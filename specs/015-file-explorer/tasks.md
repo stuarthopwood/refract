@@ -2008,6 +2008,6 @@ time" machine constraint already in force for this session.
   `done` never firing, frame cap, End-then-Home supersession, re-claim after a mid-scroll unmount,
   focus moved elsewhere, cancel.
 - [X] T032 `deleted` ghost rows (FR-010) deferred to issue #2380; spec.md Clarifications updated.
-- [ ] T033 Live-verify End-then-Home and type-ahead long jumps against a real 1000+-row folder
-  (not run in this lane; code- and unit-verified only), then flip FR-022/FR-025/SC-006 from
-  Partial to Done.
+- [X] T033 Live-verified (2026-11-28, `scripts/verify-tauri-2151-463.mjs`, 1512-file Explorer): End, Home, End each leave
+  focus on the last, first, then last row, never `<body>`, and type-ahead long jumps land focus; FR-022/FR-025/SC-006
+  are Done.

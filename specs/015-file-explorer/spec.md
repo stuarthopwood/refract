@@ -113,8 +113,8 @@ choice listed in Clarifications below.
   `done`-time lookup or one `rangeChanged` retry could miss the row and leave focus on `<body>`.
   Fixed by a per-frame focus landing (`row-focus-landing.ts`) that polls until the target row is
   mounted and focused, re-claims focus until the scroll settles, and is cancelled by any newer move,
-  a pointer press, or focus leaving the tree. Unit-tested on the pure controller; NOT live-verified
-  against a real 1000+-row tree, so FR-022/FR-025/SC-006 stay Partial until that check runs.
+  a pointer press, or focus leaving the tree. Unit-tested on the pure controller and live-verified
+  (2026-11-28, `scripts/verify-tauri-2151-463.mjs`, 1512 files): FR-022, FR-025 and SC-006 are Done.
 
 ### Carved out, not blocking
 
