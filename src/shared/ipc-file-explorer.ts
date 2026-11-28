@@ -5,9 +5,8 @@ import type { FileTreeNode, FilePreview, GitStatusMap } from './model';
 
 /** `written` carries the new hash for the next save; `conflict` means the file changed on disk and nothing was written
  * (`diskHash` is `null` when it is gone). */
-export type WriteFileResult = Result<
-  { status: 'written'; hash: string; size: number } | { status: 'conflict'; diskHash: string | null }
->;
+export type WriteFileValue = { status: 'written'; hash: string; size: number } | { status: 'conflict'; diskHash: string | null };
+export type WriteFileResult = Result<WriteFileValue>;
 
 export interface FileExplorerApi {
   /** Lists one directory's immediate children (folders first, then alphabetical); `''` is the worktree root.

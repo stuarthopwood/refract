@@ -23,6 +23,9 @@ export function evictionMessage(tab: Pick<DocumentTab, 'path'>): string {
   return `Closed ${tab.path.split('/').pop()} (${MAX_DOCUMENT_TABS_PER_SESSION}-tab limit)`
 }
 
+/** The polite refusal when the cap is full of unsaved tabs (FR-041). */
+export const OPEN_REFUSED_MESSAGE = `Couldn't open the file: ${MAX_DOCUMENT_TABS_PER_SESSION} tabs are open and the others have unsaved changes. Save or close one first.`
+
 /** The one way a row, a tool or the agent opens a file or diff tab (FR-002, FR-005, FR-006, FR-010). */
 export function openDocument(
   sessionId: string,
@@ -33,6 +36,11 @@ export function openDocument(
   const existed = documents?.tabs.some((tab) => tab.id === documentTabId(identity)) ?? false
   const openedFrom = resolveActiveTab(sessionId, useRightPaneStore.getState().activePanelId, documents) ?? undefined
   const result = useDocumentTabsStore.getState().openDocumentTab(sessionId, identity, { activate: !background, openedFrom })
+  if (result.refused) {
+    useAgentAnnouncementStore.getState().announce(OPEN_REFUSED_MESSAGE)
+    toast(OPEN_REFUSED_MESSAGE)
+    return { ...result, existed }
+  }
   if (!background) {
     // The shell only skips focus for a new tab, so an existing one must not leave the flag set for a later open.
     useRightPaneStore.setState({ open: true, suppressNextContentFocus: !focus && !existed })

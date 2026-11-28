@@ -18,7 +18,7 @@ function join(separators: string[] | string, trailing = true): string {
   return parts.join('')
 }
 
-const FIXTURES: Record<string, string> = {
+const FIXTURES = {
   LF: join('\n'),
   CRLF: join('\r\n'),
   // Every third break is a CRLF, so the file has both and `\n` is the majority.
