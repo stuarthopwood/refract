@@ -6,20 +6,21 @@
 
 use std::future::Future;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
-use std::process::{ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
-use tokio::process::{Child, ChildStderr, ChildStdout, Command};
+use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::Mutex as AsyncMutex;
-#[cfg(windows)]
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::ipc::readiness::find_version;
-use crate::process::executables::resolve_omp;
+
+#[path = "config_spawn.rs"]
+mod spawn;
+use spawn::spawn_omp;
 
 const TIMEOUT_MS: u64 = 15_000;
 const MAX_STDOUT_BYTES: usize = 1_048_576; // 1 MiB, matching `config.ts`'s own `maxBuffer`.
@@ -160,9 +161,11 @@ impl OmpExecutor for RealOmpExecutor {
                     return Err(refusal);
                 }
             }
-            let cwd = ensure_scratch_dir().await?;
             let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-            run_omp(&arg_refs, failure_message, strip_env_vars, &cwd, timeout).await
+            // One deadline spans scratch dir, `omp` lookup, spawn and wait, so a stalled pre-spawn
+            // step times out instead of holding the invocation lock.
+            let deadline = tokio::time::Instant::now() + timeout;
+            run_omp(&arg_refs, failure_message, strip_env_vars, deadline).await
         })
     }
 
@@ -182,9 +185,25 @@ impl OmpExecutor for RealOmpExecutor {
                     return Err(refusal);
                 }
             }
-            let _permit = OMP_INVOCATION_LOCK.lock().await;
-            self.call(args, failure_message, strip_env_vars).await
+            let timeout = Duration::from_millis(TIMEOUT_MS);
+            self.locked_call(args, failure_message, strip_env_vars, timeout)
+                .await
         })
+    }
+}
+
+impl RealOmpExecutor {
+    /// The deadline starts once the lock is held, so queueing never spends it.
+    async fn locked_call(
+        &self,
+        args: &[String],
+        failure_message: &str,
+        strip_env_vars: &[&str],
+        timeout: Duration,
+    ) -> Result<String, OmpConfigError> {
+        let _permit = OMP_INVOCATION_LOCK.lock().await;
+        self.call_with_timeout(args, failure_message, strip_env_vars, timeout)
+            .await
     }
 }
 
@@ -271,35 +290,20 @@ async fn run_omp(
     args: &[&str],
     failure_message: &str,
     strip_env_vars: &[&str],
-    cwd: &Path,
-    timeout: Duration,
+    deadline: tokio::time::Instant,
 ) -> Result<String, OmpConfigError> {
-    let omp_path =
-        resolve_omp().map_err(|err| OmpConfigError::new(OmpConfigErrorCode::OmpNotFound, err))?;
-    let mut command = Command::new(&omp_path);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // A timed-out `omp` must not outlive the call: an orphaned process could still write late,
-        // past the lock this guard holds.
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW.0);
-    for var in strip_env_vars {
-        command.env_remove(var);
-    }
-    let mut child = command.spawn().map_err(|err| map_spawn_error(&err))?;
+    let (cwd, mut child) = tokio::time::timeout_at(deadline, spawn_omp(args, strip_env_vars))
+        .await
+        .map_err(|_| timeout_error())??;
+    let cwd = cwd.as_path();
     let stdout_pipe = child.stdout.take().expect("configured as piped above");
     let stderr_pipe = child.stderr.take().expect("configured as piped above");
 
     // Debug-logs each call. Only the first three args are logged, so a `config set` value is never logged.
     let logged_args = &args[..args.len().min(3)];
     let start = std::time::Instant::now();
-    let timeout_result = tokio::time::timeout(
-        timeout,
+    let timeout_result = tokio::time::timeout_at(
+        deadline,
         read_capped_output(&mut child, stdout_pipe, stderr_pipe, MAX_STDOUT_BYTES),
     )
     .await;

@@ -1,5 +1,10 @@
 // Test suite for `omp/config.rs`, kept in a sibling file to stay under the line cap.
 use super::*;
+use std::process::Stdio;
+
+use tokio::process::Command;
+#[cfg(windows)]
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[test]
 fn validate_config_key_accepts_plain_identifiers_and_rejects_flags_and_dotted_keys() {
@@ -264,4 +269,30 @@ async fn the_default_config_call_is_bounded_by_the_config_deadline() {
         .await
         .unwrap_err();
     assert_eq!(err.code, OmpConfigErrorCode::Timeout);
+}
+
+#[tokio::test]
+async fn a_stalled_pre_spawn_step_times_out_releases_the_lock_and_the_next_call_proceeds() {
+    let args = vec!["--version".to_string()];
+    // Holding the scratch-dir lock stalls the first pre-spawn step of a real call.
+    let stalled_step = SCRATCH_DIR.lock().await;
+    let err = tokio::time::timeout(
+        Duration::from_secs(30),
+        RealOmpExecutor.locked_call(&args, "failed", &[], Duration::from_millis(200)),
+    )
+    .await
+    .expect("the stalled call outlived its own deadline")
+    .expect_err("the stalled step must end in a timeout");
+    assert_eq!(err.code, OmpConfigErrorCode::Timeout);
+    drop(stalled_step);
+
+    let next = tokio::time::timeout(
+        Duration::from_secs(30),
+        RealOmpExecutor.locked_call(&args, "failed", &[], Duration::from_secs(10)),
+    )
+    .await
+    .expect("the next call never got the invocation lock");
+    if let Err(err) = next {
+        assert_ne!(err.code, OmpConfigErrorCode::Timeout);
+    }
 }
