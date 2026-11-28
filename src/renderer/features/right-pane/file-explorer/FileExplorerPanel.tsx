@@ -12,6 +12,7 @@ import { useFileExplorerStore } from '@/state'
 import { usePathActionHandlers } from '../../documents/usePathActionHandlers'
 import type { ExpandableNode } from '../../../state/file-explorer-store'
 import { buildFolderRollup } from './git-decoration'
+import { createFocusLanding } from './row-focus-landing'
 import { flattenVisible, type FlatRow } from './tree-rows'
 import { keyboardActivation, openFileFromRow, pointerActivation, type RowActivation } from './row-open'
 import { TreeNodeRow, type NodeRow } from './TreeNodeRow'
@@ -40,12 +41,23 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
   const rescueFocusRef = useRef(false)
   // A ref, not state -- it drives no render of its own, only the NEXT keypress's search.
   const typeaheadRef = useRef<{ buffer: string; timer: ReturnType<typeof setTimeout> | undefined }>({ buffer: '', timer: undefined })
-  // The `querySelector(...)?.focus` call then silently finds nothing and does nothing, stranding
-  // focus on `<body>` after a key the TREE ITSELF handles -- not the separate, disclosed
-  // mouse-wheel/resize scroll-out limitation elsewhere in this file, since no further user action
-  // caused this one.
-  const moveGenRef = useRef(0)
-  const pendingFocusPathRef = useRef<string | null>(null)
+  const focusLanding = useMemo(
+    () =>
+      createFocusLanding<HTMLElement>({
+        findRow: (path) => treeContainerRef.current?.querySelector<HTMLElement>(`[data-tree-row-path="${CSS.escape(path)}"]`) ?? null,
+        isFocused: (row) => document.activeElement === row,
+        focus: (row) => row.focus({ preventScroll: true }),
+        focusOwner: () => {
+          const active = document.activeElement
+          return active === document.body ? null : active
+        },
+        schedule: (run) => {
+          const id = requestAnimationFrame(run)
+          return () => cancelAnimationFrame(id)
+        }
+      }),
+    []
+  )
   // Tracks whether focus is currently somewhere inside this panel, kept live via a document-wide
   // `focusin` listener -- NOT read at the moment `sessionId`/`status` changes: by the time this
   // component re-renders for a Session switch or a Retry, the row/button that had focus may already
@@ -172,47 +184,23 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
     }
     return undefined
   }, [selectedAbsIndex, renderedRange, rows])
-  // Looks the pending path up directly rather than trusting `tabbableAbsIndex`/any index math,
-  // since a row's actual presence in the DOM is exactly what failed last time.
-  useEffect(() => {
-    const pendingPath = pendingFocusPathRef.current
-    if (!pendingPath) return
-    if (!rowsRef.current.some((row) => row.kind === 'node' && row.node.path === pendingPath)) {
-      pendingFocusPathRef.current = null
-      return
-    }
-    const active = document.activeElement
-    if (active && active !== document.body && !treeContainerRef.current?.contains(active)) {
-      pendingFocusPathRef.current = null
-      return
-    }
-    const target = treeContainerRef.current?.querySelector<HTMLElement>(`[data-tree-row-path="${CSS.escape(pendingPath)}"]`)
-    if (!target) return
-    pendingFocusPathRef.current = null
-    target.focus({ preventScroll: true })
-  }, [renderedRange])
   // Document-level, not container-scoped: the user may click outside this panel entirely (a chat
   // message, empty space).
   useEffect(() => {
-    function clearPendingFocus(): void {
-      pendingFocusPathRef.current = null
-    }
     function clearPendingFocusIfOutside(event: FocusEvent): void {
-      if (!treeContainerRef.current?.contains(event.target as Node | null)) clearPendingFocus()
+      if (!treeContainerRef.current?.contains(event.target as Node | null)) focusLanding.cancel()
     }
-    document.addEventListener('pointerdown', clearPendingFocus, true)
+    const cancelPendingFocus = () => focusLanding.cancel()
+    document.addEventListener('pointerdown', cancelPendingFocus, true)
     document.addEventListener('focusin', clearPendingFocusIfOutside, true)
     return () => {
-      document.removeEventListener('pointerdown', clearPendingFocus, true)
+      document.removeEventListener('pointerdown', cancelPendingFocus, true)
       document.removeEventListener('focusin', clearPendingFocusIfOutside, true)
     }
-  }, [])
+  }, [focusLanding])
   useEffect(() => {
-    return () => {
-      pendingFocusPathRef.current = null
-      moveGenRef.current += 1
-    }
-  }, [sessionId])
+    return () => focusLanding.cancel()
+  }, [sessionId, focusLanding])
 
   function activateRow(node: ExpandableNode, activation: RowActivation): void {
     if (!sessionId) return
@@ -238,21 +226,8 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
   function moveToRow(row: NodeRow, absIndex: number): void {
     if (!sessionId) return
     setSelectedPath(sessionId, row.node.path)
-    pendingFocusPathRef.current = null
-    const gen = ++moveGenRef.current
-    virtuosoRef.current?.scrollIntoView({
-      index: absIndex,
-      done: () => {
-        if (gen !== moveGenRef.current) return
-        const target = treeContainerRef.current?.querySelector<HTMLElement>(`[data-tree-row-path="${CSS.escape(row.node.path)}"]`)
-        if (target) {
-          pendingFocusPathRef.current = null
-          target.focus()
-        } else {
-          pendingFocusPathRef.current = row.node.path
-        }
-      }
-    })
+    const settle = focusLanding.request(row.node.path)
+    virtuosoRef.current?.scrollIntoView({ index: absIndex, done: settle })
   }
 
   function handleTypeahead(char: string, row: NodeRow): void {

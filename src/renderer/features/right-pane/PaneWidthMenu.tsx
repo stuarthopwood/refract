@@ -21,6 +21,7 @@ import { choiceDisabled, currentChoiceValue, measurePaneLayout } from './pane-wi
 import { choiceText, widthShowsOneChat } from './pane-width-choice'
 import { rightPaneRef } from './right-pane-handle'
 import { hideChatPane, showChatPane, useCanToggleChatPane, useChatPaneHidden } from './toggle-chat-pane'
+import { chatToggleVerb } from './chat-attention'
 import { toggleRightPane } from './toggle-right-pane'
 
 const RIGHT_PANE_WIDE_WIDTH_PX = 640
@@ -69,7 +70,6 @@ function usePaneWidthMenuState() {
   }
 }
 
-const chatToggleLabel = (chatHidden: boolean) => (chatHidden ? 'Show chat' : 'Hide chat')
 const toggleChatFromMenu = (chatHidden: boolean) => (chatHidden ? showChatPane() : hideChatPane())
 
 export function PaneWidthContextMenuItems() {
@@ -89,7 +89,7 @@ export function PaneWidthContextMenuItems() {
         </>
       )}
       <ContextMenuItem icon={MessagesSquareIcon} onSelect={() => toggleChatFromMenu(state.chatHidden)} disabled={!state.canToggleChat}>
-        {chatToggleLabel(state.chatHidden)}
+        {chatToggleVerb(state.chatHidden)}
       </ContextMenuItem>
       <ContextMenuItem icon={PanelRightCloseIcon} onSelect={closePane} disabled={!state.canAct || !state.open}>
         Close pane
@@ -115,7 +115,7 @@ export function PaneWidthDropdownItems() {
         </>
       )}
       <DropdownMenuItem icon={MessagesSquareIcon} onSelect={() => toggleChatFromMenu(state.chatHidden)} disabled={!state.canToggleChat}>
-        {chatToggleLabel(state.chatHidden)}
+        {chatToggleVerb(state.chatHidden)}
       </DropdownMenuItem>
       <DropdownMenuItem icon={PanelRightCloseIcon} onSelect={closePane} disabled={!state.canAct || !state.open}>
         Close pane

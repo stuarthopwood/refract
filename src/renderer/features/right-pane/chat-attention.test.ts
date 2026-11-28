@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 // sessionDisplay.tsx (home of `isNeedsYouSession`) imports the store barrel, whose dev hook needs `window`.
 vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
 import type { SessionSummary } from '../../../shared/ipc'
-import { chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, needsYouInPanes } from './chat-attention'
+import { chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, chatToggleVerb, needsYouInPanes } from './chat-attention'
 
 function session(id: string, over: Partial<SessionSummary> = {}): SessionSummary {
   return { id, status: 'idle', archivedAt: null, hiddenAt: null, ...over } as SessionSummary
@@ -45,6 +45,13 @@ describe('chatToggleLabel', () => {
   it('appends the needs-you wording, singular and plural', () => {
     expect(chatToggleLabel(1)).toBe('Chat pane, 1 needs you')
     expect(chatToggleLabel(2)).toBe('Chat pane, 2 need you')
+  })
+})
+
+describe('chatToggleVerb', () => {
+  it('names the action a click performs', () => {
+    expect(chatToggleVerb(false)).toBe('Hide chat')
+    expect(chatToggleVerb(true)).toBe('Show chat')
   })
 })
 
