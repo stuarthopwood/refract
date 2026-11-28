@@ -1,6 +1,7 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'
 import { RailToggleTooltip } from './RailToggleTooltip'
+import { RIGHT_PANE_TOGGLE_SHORTCUT } from './rail-toggle-shortcuts'
 
 interface RightPaneToggleButtonProps {
   open: boolean
@@ -17,10 +18,10 @@ export function RightPaneToggleButton({ open, onToggle }: RightPaneToggleButtonP
     <RailIconButton
       // The name stays put: `aria-expanded` carries the state, so a verb here would announce it twice.
       label="Right pane"
-      tooltip={<RailToggleTooltip verb={rightPaneToggleVerb(open)} shortcut="Ctrl+Shift+B" />}
+      tooltip={<RailToggleTooltip verb={rightPaneToggleVerb(open)} shortcut={RIGHT_PANE_TOGGLE_SHORTCUT.text} />}
       data-rail-toggle
       aria-expanded={open}
-      aria-keyshortcuts="Control+Shift+B"
+      aria-keyshortcuts={RIGHT_PANE_TOGGLE_SHORTCUT.aria}
       onClick={onToggle}
     >
       {open ? <PanelRightCloseIcon aria-hidden /> : <PanelRightOpenIcon aria-hidden />}

@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { MessageSquareXIcon, MessagesSquareIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'
 import { RailToggleTooltip } from './RailToggleTooltip'
+import { CHAT_TOGGLE_SHORTCUT } from './rail-toggle-shortcuts'
 import { CountBadge } from '@/components/ui/count-badge'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useSessionsStore } from '@/state/sessions-store'
@@ -10,6 +11,8 @@ import { useSplitStore } from '@/state/split-store'
 import { CHAT_PANEL_DOM_ID } from './chat-panel-id'
 import { chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, chatToggleVerb, needsYouInPanes, type ChatAttention } from './chat-attention'
 import { toggleChatPane, useCanToggleChatPane, useChatPaneHidden } from './toggle-chat-pane'
+
+const CHAT_TOGGLE_REASON_ID = 'chat-toggle-disabled-reason'
 
 interface ChatPaneToggleButtonProps extends ChatAttention {
   /** Why the toggle does nothing right now, or null when it works. Shown in the tooltip, so it stays focusable instead of natively disabled. */
@@ -27,21 +30,29 @@ export function chatToggleDisabledReason(input: { canToggle: boolean; hasSession
 export function ChatPaneToggleButton({ hidden, needsYou, disabledReason, onToggle }: ChatPaneToggleButtonProps) {
   const badge = chatBadgeCount({ hidden, needsYou })
   const Glyph = hidden ? MessagesSquareIcon : MessageSquareXIcon
+  const reasonId = CHAT_TOGGLE_REASON_ID
   return (
     <RailIconButton
       label={chatToggleLabel(badge)}
-      tooltip={<RailToggleTooltip verb={chatToggleVerb(hidden)} shortcut="Ctrl+Shift+H" disabledReason={disabledReason} />}
+      tooltip={<RailToggleTooltip verb={chatToggleVerb(hidden)} shortcut={CHAT_TOGGLE_SHORTCUT.text} disabledReason={disabledReason} />}
       data-chat-toggle
       // The shared button dims only a native `disabled`; this toggle is aria-disabled so its tooltip stays reachable.
       className="relative aria-disabled:opacity-50"
       aria-expanded={!hidden}
       aria-controls={CHAT_PANEL_DOM_ID}
-      aria-keyshortcuts="Control+Shift+H"
+      aria-keyshortcuts={CHAT_TOGGLE_SHORTCUT.aria}
       aria-disabled={disabledReason === null ? undefined : true}
+      // The tooltip is hover/focus-only and not in the accessibility tree, so the reason is also a hidden description.
+      aria-describedby={disabledReason === null ? undefined : reasonId}
       onClick={disabledReason === null ? onToggle : undefined}
     >
       <Glyph aria-hidden />
       {badge > 0 && <CountBadge value={badge} tone="accent" />}
+      {disabledReason !== null && (
+        <span id={reasonId} className="sr-only">
+          {disabledReason}
+        </span>
+      )}
     </RailIconButton>
   )
 }

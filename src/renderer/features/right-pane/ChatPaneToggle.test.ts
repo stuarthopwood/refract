@@ -89,6 +89,17 @@ describe('ChatPaneToggleButton', () => {
     expect(html).not.toContain(' disabled=""')
   })
 
+  it('Given the toggle is inert, Then aria-describedby points at a visually hidden span holding the reason', () => {
+    const html = render({ disabledReason: 'Open a Session to show chat' })
+    const id = /aria-describedby="([^"]+)"/.exec(html)?.[1]
+    expect(id).toBeTruthy()
+    expect(html).toContain(`<span id="${id}" class="sr-only">Open a Session to show chat</span>`)
+  })
+
+  it('Given the toggle works, Then it has no description', () => {
+    expect(render()).not.toContain('aria-describedby')
+  })
+
   it('Given the toggle works, Then it carries no aria-disabled', () => {
     expect(render()).not.toContain('aria-disabled="')
   })
