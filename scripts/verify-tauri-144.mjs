@@ -4,14 +4,14 @@
 // Everything lives under --root (data dir, WebView2 profile, omp profile, scratch repo, evidence/); nothing touches %APPDATA%\refract-tauri.
 // Each step records PASS/FAIL and the run continues, so one launch yields a full report in evidence/results.json.
 
-import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CdpSession, isTargetOwningPort, launchViaJobObject, sleep, stopLauncher, waitForCdpTarget } from './verify-tauri-cdp.mjs';
 import { switchTheme } from './verify-tauri-scratch-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { envWithPath, prepareScratch, pwshStartupMs, rust, scanForMarker } from './verify-tauri-144-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argOf = (name, fallback) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : fallback);
@@ -51,38 +51,6 @@ async function step(id, title, fn) {
 const shot = (name) => cdp.screenshot(path.join(EVIDENCE, `${name}-${theme}.png`));
 const ev = (expr) => cdp.evaluate(expr);
 const must = (cond, message) => { if (!cond) throw new Error(message); };
-
-function rust(src, out) {
-  if (existsSync(out)) return out;
-  const r = spawnSync('rustc', ['--edition', '2021', '-O', path.join(here, src), '-o', out], { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) throw new Error(`rustc ${src} failed: ${r.stderr}`);
-  return out;
-}
-
-function sh(cmd, ...args) {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed: ${r.stderr || r.stdout}`);
-}
-
-function prepareScratch() {
-  for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
-  mkdirSync(REPO_DIR, { recursive: true });
-  if (!existsSync(path.join(REPO_DIR, '.git'))) {
-    sh('git', '-C', REPO_DIR, 'init', '-q', '-b', 'main');
-    sh('git', '-C', REPO_DIR, '-c', 'user.name=v144', '-c', 'user.email=v144@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init');
-  }
-  const exe = path.join(dirs.exe, 'refract-debug.exe');
-  copyFileSync(SOURCE_EXE, exe);
-  return exe;
-}
-
-/** A PATH with the given directories removed, set under the one `Path` key so Windows never sees two spellings. */
-function envWithPath(extra, pathValue) {
-  const env = { ...process.env, ...extra };
-  for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
-  env.Path = pathValue;
-  return env;
-}
 
 async function launch(name, exe, launcher, pathValue, webview2Dir = dirs.webview2) {
   const pidFile = path.join(dirs.exe, `${name}.pid`);
@@ -250,24 +218,6 @@ const transcript = () => ev(`document.querySelector('[aria-label="Transcript"]')
 const composer = () => ev(`(() => { const el = document.querySelector('[aria-label="Message"]'); return el ? (el.value ?? el.textContent) : ''; })()`);
 const closeButton = (name) => `document.querySelector('[aria-label=${q(`Close ${name}`)}]')`;
 
-// How long this machine's own pwsh (with the user's profile, as the terminal runs it) takes to start and exit: the floor under SC-001's 2 s.
-function pwshStartupMs() {
-  const t0 = Date.now();
-  const r = spawnSync('pwsh', ['-NoLogo', '-Command', 'exit'], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
-  return r.error ? null : Date.now() - t0;
-}
-
-function scanForMarker(roots) {
-  const hits = [];
-  const walk = (p) => {
-    const st = statSync(p);
-    if (st.isDirectory()) return readdirSync(p).forEach((n) => walk(path.join(p, n)));
-    if (readFileSync(p).includes(MARKER) || readFileSync(p).includes(Buffer.from(MARKER, 'utf16le'))) hits.push(p);
-  };
-  roots.filter(existsSync).forEach(walk);
-  return hits;
-}
-
 // ---- the visual tour, run once per theme ---------------------------------------------------------------------
 
 async function uiTour() {
@@ -302,7 +252,7 @@ async function uiTour() {
 
 async function main() {
   mkdirSync(EVIDENCE, { recursive: true });
-  const exe = prepareScratch();
+  const exe = prepareScratch(dirs, REPO_DIR, SOURCE_EXE);
   const registryBefore = existsSync(REAL_REGISTRY) ? statSync(REAL_REGISTRY).mtimeMs : null;
   const shimExe = rust('verify-tauri-omp-shim.rs', path.join(dirs.shim, 'omp.exe'));
   const launcher = rust('verify-tauri-launcher.rs', path.join(dirs.shim, 'launcher.exe'));
@@ -514,7 +464,7 @@ async function main() {
   });
   await quit(app);
   await step('S8b', 'Privacy: marker absent from the data dir, omp profile and app log', async () => {
-    const hits = scanForMarker([dirs.data, dirs['omp-agent'], app.appLog]);
+    const hits = scanForMarker([dirs.data, dirs['omp-agent'], app.appLog], MARKER);
     must(hits.length === 0, `marker found in: ${hits.join(', ')}`);
     return 'no hits';
   });

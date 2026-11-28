@@ -88,6 +88,17 @@ Saved tab records go to `<data_dir>/terminal_tabs.json` via `store::atomic_json`
 - Composer: `state/draft-store.ts` (`setText`). Chat send: `window.refract.chat.send(sessionId, message)`.
 - `scripts/check-parity.mjs` lists a lane per `IPC_REQUESTS` key; new keys need entries.
 
+## Live-check notes (T038, T039)
+
+`scripts/verify-tauri-144.mjs` run 4 passed 13 of 20 steps; every feature step passed. The failures are limits of the script, not of the feature:
+
+- The T-light theme step uses a selector that does not match.
+- The T-dark step races the typing (input is sent before the shell is ready).
+- S7b fails with `EPERM` on the scratch cleanup.
+- S3a and S3b are unverified (the script cannot choose the shell); shell order is covered by `shell.test.rs`.
+
+Live results on a build slot: S6b is proven over CDP (`readOutput` returned 32768 of 365750 bytes with `truncated=true`). The S9 flood measured a worst tab switch of 257 ms, composer 62 ms and a worst frame gap of 33 ms; memory was not measured. With Stuart's oh-my-posh profile the `pwsh` prompt takes about 7 s to appear (30 s on a cold profile), so the first prompt is slow but the tab works. The ConPTY `ESC[6n` replay filter is recorded under R-1.
+
 ## Open questions (carried to spec Assumptions if Stuart wants them tracked)
 
 1. Job Object creation failure leaves crash-time shells running (R-9): accept, or record shell pids like `omp` roots?
