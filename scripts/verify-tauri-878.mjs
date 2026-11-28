@@ -121,7 +121,11 @@ async function main() {
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
 
-    const onDisk = (name) => readFileSync(path.join(dirs.repo, name));
+    // The Session works in its own git worktree, not in the scratch repo the fixtures were committed to: edits land in the worktree.
+    const worktreePath = await cdp.evaluate(`window.refract.sessions.list().then((r) => (r.ok ? (r.value.find((s) => s.id === ${JSON.stringify(session.id)})?.worktreePath ?? null) : null))`);
+    if (!worktreePath || !existsSync(worktreePath)) throw new Error(`could not resolve the Session worktree path: ${worktreePath}`);
+    findings.push(`Session ${session.id} worktree ${worktreePath}`);
+    const onDisk = (name) => readFileSync(path.join(worktreePath, name));
     const shot = (name) => cdp.screenshot(path.join(evidence, name));
     const docText = () => cdp.evaluate(DOC_TEXT);
     const isDirty = (name) => cdp.evaluate(`(() => { const t = ${tabOf(name)}; return !!t && (t.getAttribute('aria-label') ?? '').includes('unsaved') && !!t.querySelector('[data-testid="unsaved-dot"]'); })()`);
@@ -129,11 +133,26 @@ async function main() {
     const editable = () => cdp.evaluate(`${EDITOR}?.getAttribute('contenteditable') === 'true'`);
     const waitEditor = () => cdp.waitFor(`${EDITOR}?.getAttribute('contenteditable') === 'true'`, { timeoutMs: 45_000, label: 'editable editor' });
 
-    // Radix keeps the Explorer mounted behind a document tab, so the rail button brings it back before each open.
+    // The rail button toggles on the ACTIVE PANEL id, which stays the Explorer while a document tab is selected, so a rail click would CLOSE it.
+    // Select the Explorer's own tab when it is open; click the rail only when it is closed.
     const openFile = async (name) => {
-      await cdp.click(`document.querySelector('[data-rail-button="file-explorer"]')`);
       const row = `document.querySelector('[role="tree"][aria-label="Files"] [data-tree-row-path="${name}"]')`;
-      await cdp.waitFor(`!!(${row})`, { timeoutMs: 30_000, label: `Explorer row ${name}` });
+      const rowVisible = `(() => { const r = ${row}; return !!r && r.getClientRects().length > 0 && r.getBoundingClientRect().width > 0; })()`;
+      const explorerTab = `[...document.querySelectorAll('[role="tab"]')].find((t) => (t.getAttribute('aria-label') ?? '').startsWith('File explorer'))`;
+      // The rail button toggles on the active PANEL id, which stays the Explorer while a document tab is selected: one click can close it
+      // instead of showing it. So click, and click once more if the tree is still not showing.
+      for (let attempt = 0; attempt < 2 && !(await cdp.evaluate(rowVisible)); attempt++) {
+        if (await cdp.evaluate(`!!(${explorerTab})`)) await cdp.click(explorerTab);
+        else await cdp.click(`document.querySelector('[data-rail-button="file-explorer"]')`);
+        await sleep(1_000);
+      }
+      try {
+        await cdp.waitFor(rowVisible, { timeoutMs: 15_000, label: `Explorer row ${name}` });
+      } catch (err) {
+        const state = await cdp.evaluate(`JSON.stringify({ tabs: [...document.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label')), trees: [...document.querySelectorAll('[role="tree"]')].map((t) => t.getAttribute('aria-label') + ':' + t.getClientRects().length), rows: [...document.querySelectorAll('[data-tree-row-path]')].map((r) => r.getAttribute('data-tree-row-path')).slice(0, 20), railPressed: document.querySelector('[data-rail-button="file-explorer"]')?.getAttribute('aria-pressed'), title: document.querySelector('#right-pane-panel-title')?.textContent })`);
+        console.error(`verify-878: openFile(${name}) state: ${state}`);
+        throw err;
+      }
       await cdp.click(row);
       const opened = `!!(${tabOf(name)}) || document.querySelector('#right-pane-panel-title')?.textContent.includes(${JSON.stringify(name)})`;
       try {
@@ -164,12 +183,12 @@ async function main() {
         failures.push(`ERROR in ${name}: ${err?.stack ?? err}`);
         console.error(`verify-878: ${name} FAILED:`, err?.stack ?? err);
         await cdp.screenshot(path.join(evidence, `error-${name.replace(/\W+/g, '-')}.png`)).catch(() => {});
+        if (process.env.V878_STOP_ON_ERROR) throw err;
       }
     };
 
     await cdp.waitFor(`!!document.querySelector('[data-rail-toggle]')`, { timeoutMs: 15_000, label: 'rail toggle' });
     if (await cdp.evaluate(`document.querySelector('[data-rail-toggle]').getAttribute('aria-expanded') !== 'true'`)) await cdp.click(`document.querySelector('[data-rail-toggle]')`);
-    await cdp.click(`document.querySelector('[data-rail-button="file-explorer"]')`);
     await openFile('other.txt');
 
     for (const [theme, themeLabel] of THEMES) {
@@ -254,7 +273,7 @@ async function main() {
 
       await section(`${theme}-6-disk-change`, async () => {
         const name = T('disk');
-        const diskPath = path.join(dirs.repo, name);
+        const diskPath = path.join(worktreePath, name);
         await openFile(name);
         await waitEditor();
         await caretAtLineEnd('Disk paragraph.');
