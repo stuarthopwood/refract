@@ -13,6 +13,12 @@ function render(props: Partial<Parameters<typeof ChatPaneToggleButton>[0]> = {})
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChatPaneToggleButton, full)))
 }
 
+/** The tooltip is closed in static markup, so render the node the button hands to its tooltip. */
+function tooltip(props: Partial<Parameters<typeof ChatPaneToggleButton>[0]> = {}): string {
+  const full = { hidden: false, needsYou: 0, disabledReason: null, onToggle: () => undefined, ...props }
+  return renderToStaticMarkup(ChatPaneToggleButton(full).props.tooltip)
+}
+
 describe('ChatPaneToggleButton', () => {
   it('Given chat showing, Then it is named "Chat pane", expanded, and controls the chat panel without aria-pressed', () => {
     const html = render()
@@ -23,12 +29,45 @@ describe('ChatPaneToggleButton', () => {
     expect(html).not.toContain(' aria-pressed=')
   })
 
-  it('Given chat hidden, Then aria-expanded is false, the name does not change and the glyph swaps to the off icon', () => {
+  it('Given chat hidden, Then aria-expanded is false, the name does not change and the glyph is the chat glyph, not the close glyph', () => {
     const html = render({ hidden: true })
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('aria-label="Chat pane"')
-    expect(html).toContain('lucide-message-square-off')
-    expect(render({ hidden: false })).not.toContain('lucide-message-square-off')
+    expect(html).toContain('lucide-messages-square')
+    expect(html).not.toContain('lucide-message-square-x')
+    expect(html).not.toContain('lucide-message-square-off')
+  })
+
+  it('Given chat showing, Then the glyph is the close glyph that the Chat header uses, not the chat glyph', () => {
+    const html = render({ hidden: false })
+    expect(html).toContain('lucide-message-square-x')
+    expect(html).not.toContain('lucide-messages-square')
+  })
+
+  it('Given chat showing, Then the tooltip says "Hide chat" with Ctrl+Shift+H and no hint line', () => {
+    const html = tooltip({ hidden: false })
+    expect(html).toContain('Hide chat')
+    expect(html).toContain('Ctrl+Shift+H')
+    expect(html).not.toContain('block')
+  })
+
+  it('Given chat hidden, Then the tooltip says "Show chat" with Ctrl+Shift+H', () => {
+    const html = tooltip({ hidden: true })
+    expect(html).toContain('Show chat')
+    expect(html).toContain('Ctrl+Shift+H')
+    expect(html).not.toContain('Hide chat')
+  })
+
+  it('Given any state, Then the old "Pause and Stop" hint never shows', () => {
+    expect(tooltip({ hidden: false })).not.toContain('Pause and Stop')
+    expect(tooltip({ hidden: true })).not.toContain('Pause and Stop')
+  })
+
+  it('Given the toggle is inert, Then the tooltip keeps the verb and shortcut and adds the disabled reason', () => {
+    const html = tooltip({ hidden: true, disabledReason: 'Open a Session to show chat' })
+    expect(html).toContain('Show chat')
+    expect(html).toContain('Ctrl+Shift+H')
+    expect(html).toContain('<span class="block">Open a Session to show chat</span>')
   })
 
   it('Given chat hidden and one Session needs the developer, Then the name carries the count and the badge shows it', () => {

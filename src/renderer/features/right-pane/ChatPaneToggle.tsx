@@ -1,14 +1,14 @@
 // The Chat pane toggle: the second fixed rail button, under the Right pane toggle (spec 137 FR-015, FR-033).
 import { useEffect, useRef } from 'react'
-import { MessageSquareOffIcon, MessagesSquareIcon } from 'lucide-react'
+import { MessageSquareXIcon, MessagesSquareIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'
-import { Kbd } from '@/components/ui/kbd'
+import { RailToggleTooltip } from './RailToggleTooltip'
 import { CountBadge } from '@/components/ui/count-badge'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useSessionsStore } from '@/state/sessions-store'
 import { useSplitStore } from '@/state/split-store'
 import { CHAT_PANEL_DOM_ID } from './chat-panel-id'
-import { CHAT_PANE_NAME, chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, needsYouInPanes, type ChatAttention } from './chat-attention'
+import { chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, chatToggleVerb, needsYouInPanes, type ChatAttention } from './chat-attention'
 import { toggleChatPane, useCanToggleChatPane, useChatPaneHidden } from './toggle-chat-pane'
 
 interface ChatPaneToggleButtonProps extends ChatAttention {
@@ -23,19 +23,14 @@ export function chatToggleDisabledReason(input: { canToggle: boolean; hasSession
   return input.hasSession ? 'Switch to the chat view to hide or show chat' : 'Open a Session to show chat'
 }
 
-/** Presentational half, so the markup is testable without stores. The glyph swaps when chat is hidden, like the Right pane toggle's. */
+/** Presentational half, so the markup is testable without stores. The glyph and tooltip name the action a click performs: close glyph and "Hide chat" while showing, chat glyph and "Show chat" while hidden. */
 export function ChatPaneToggleButton({ hidden, needsYou, disabledReason, onToggle }: ChatPaneToggleButtonProps) {
   const badge = chatBadgeCount({ hidden, needsYou })
-  const Glyph = hidden ? MessageSquareOffIcon : MessagesSquareIcon
+  const Glyph = hidden ? MessagesSquareIcon : MessageSquareXIcon
   return (
     <RailIconButton
       label={chatToggleLabel(badge)}
-      tooltip={
-        <>
-          {CHAT_PANE_NAME} <Kbd>Ctrl+Shift+H</Kbd>
-          <span className="block">{disabledReason ?? 'Pause and Stop stay in the command palette'}</span>
-        </>
-      }
+      tooltip={<RailToggleTooltip verb={chatToggleVerb(hidden)} shortcut="Ctrl+Shift+H" disabledReason={disabledReason} />}
       data-chat-toggle
       // The shared button dims only a native `disabled`; this toggle is aria-disabled so its tooltip stays reachable.
       className="relative aria-disabled:opacity-50"
