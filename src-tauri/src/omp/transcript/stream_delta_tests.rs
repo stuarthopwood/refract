@@ -7,25 +7,25 @@ use serde_json::{json, Value};
 use super::parse_partial_object;
 use crate::omp::transcript::{ToolStatus, TranscriptItem, TranscriptState};
 
-fn start(id: &str) -> Value {
+pub(super) fn start(id: &str) -> Value {
     json!({ "type": "message_start", "messageId": id, "message": { "role": "assistant", "content": [] } })
 }
 
-fn delta_frame(id: &str, event: Value) -> Value {
+pub(super) fn delta_frame(id: &str, event: Value) -> Value {
     json!({ "type": "message_update", "messageId": id, "message": { "role": "assistant" }, "assistantMessageEvent": event })
 }
 
-fn end(id: &str, content: Value) -> Value {
+pub(super) fn end(id: &str, content: Value) -> Value {
     json!({ "type": "message_end", "messageId": id, "message": { "role": "assistant", "content": content, "stopReason": "stop" } })
 }
 
-fn apply(state: &mut TranscriptState, frames: &[Value]) {
+pub(super) fn apply(state: &mut TranscriptState, frames: &[Value]) {
     for frame in frames {
         state.apply_frame(frame, false);
     }
 }
 
-fn text_of(item: &Arc<TranscriptItem>) -> Option<(&str, bool)> {
+pub(super) fn text_of(item: &Arc<TranscriptItem>) -> Option<(&str, bool)> {
     match &**item {
         TranscriptItem::AssistantText {
             text, streaming, ..
@@ -34,7 +34,7 @@ fn text_of(item: &Arc<TranscriptItem>) -> Option<(&str, bool)> {
     }
 }
 
-fn thinking_of(item: &Arc<TranscriptItem>) -> Option<(&str, bool)> {
+pub(super) fn thinking_of(item: &Arc<TranscriptItem>) -> Option<(&str, bool)> {
     match &**item {
         TranscriptItem::Thinking {
             text, streaming, ..
@@ -228,10 +228,12 @@ fn a_new_message_id_does_not_inherit_the_previous_blocks() {
     apply(
         &mut state,
         &[
+            start("m1"),
             delta_frame(
                 "m1",
                 json!({ "type": "text_delta", "contentIndex": 0, "delta": "one" }),
             ),
+            start("m2"),
             delta_frame(
                 "m2",
                 json!({ "type": "text_delta", "contentIndex": 0, "delta": "two" }),
@@ -319,15 +321,6 @@ fn delta_mode_cuts_wire_bytes_and_leaves_ipc_bytes_unchanged() {
     ] {
         let full = stream_bytes(kind, body, size, false);
         let delta = stream_bytes(kind, body, size, true);
-        println!(
-            "{name}: body {} B | wire full {} -> delta {} ({:.1}x) | ipc full {} -> delta {}",
-            body.len(),
-            full.wire,
-            delta.wire,
-            full.wire as f64 / delta.wire as f64,
-            full.ipc,
-            delta.ipc
-        );
         assert!(delta.wire * 20 < full.wire, "{name}: delta wire not small");
         assert_eq!(delta.ipc, full.ipc, "{name}: same rows, same patches");
     }

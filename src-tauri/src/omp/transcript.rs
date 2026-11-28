@@ -1337,9 +1337,10 @@ fn apply_frame_items(
     let frame_type = frame.get("type").and_then(Value::as_str).unwrap_or("");
     match frame_type {
         "message_start" => {
-            delta.clear();
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
-            match frame.get("message") {
+            let message = frame.get("message");
+            delta.begin(message_id, message);
+            match message {
                 Some(message) => apply_message_snapshot(items, message_id, message, true),
                 None => items,
             }
@@ -1349,7 +1350,7 @@ fn apply_frame_items(
             let event = frame.get("assistantMessageEvent");
             match event.and_then(|e| e.get("partial")) {
                 Some(partial) if !partial.is_null() => {
-                    delta.clear();
+                    delta.finish(message_id);
                     apply_message_snapshot(items, message_id, partial, true)
                 }
                 // Delta projection (#518): no `partial`, so the message is accumulated from the events.
@@ -1372,8 +1373,8 @@ fn apply_frame_items(
             }
         }
         "message_end" => {
-            delta.clear();
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
+            delta.finish(message_id);
             match frame.get("message") {
                 Some(message) => apply_message_snapshot(items, message_id, message, false),
                 None => items,

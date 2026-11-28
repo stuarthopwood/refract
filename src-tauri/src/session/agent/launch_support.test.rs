@@ -664,6 +664,30 @@ async fn enable_message_deltas_reports_false_when_an_older_omp_ignores_the_optio
 }
 
 #[tokio::test]
+async fn enable_message_deltas_reports_false_when_a_successful_reply_echoes_another_mode() {
+    for (name, data) in [
+        (
+            "full mode",
+            json!({ "events": null, "messageUpdates": "full" }),
+        ),
+        (
+            "unknown mode",
+            json!({ "events": null, "messageUpdates": "snapshot" }),
+        ),
+        (
+            "non-string mode",
+            json!({ "events": null, "messageUpdates": true }),
+        ),
+        ("no data", Value::Null),
+    ] {
+        let spy = filter_spy(Ok(json!({
+            "type": "response", "command": "set_event_filter", "success": true, "data": data,
+        })));
+        assert!(!enable_message_deltas_core(&spy).await, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn enable_message_deltas_reports_false_on_an_error_response_or_a_failed_request() {
     let refused = filter_spy(Ok(json!({ "type": "response", "success": false })));
     assert!(!enable_message_deltas_core(&refused).await);

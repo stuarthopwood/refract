@@ -10,84 +10,135 @@ use serde_json::{json, Value};
 const MAX_CONTENT_INDEX: usize = 4096;
 /// Characters trimmed off a half-received tool-argument JSON before giving up on that frame.
 const MAX_PARTIAL_JSON_TRIM: usize = 64;
+/// Delta bytes kept per message. Past it deltas are dropped until `message_end` settles the row, so a
+/// runaway stream cannot grow this state without bound.
+const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Tool-argument JSON longer than this is no longer re-parsed per delta; `toolcall_end` carries the final arguments.
+const MAX_TOOL_ARGS_PARSE_BYTES: usize = 1024 * 1024;
+/// Tool arguments are re-parsed once they have grown by 1/this of what the last parse saw, which keeps the
+/// total parse work linear in the argument size instead of quadratic in the delta count.
+const TOOL_REPARSE_DIVISOR: usize = 8;
+/// OMP interleaves records (advisor cards, IRC) with a streaming reply, so a few messages stream at once;
+/// more than this means `message_end` frames were lost.
+const MAX_TRACKED_MESSAGES: usize = 16;
 
+/// Streaming assistant messages rebuilt from delta frames, keyed by `messageId` because OMP interleaves them.
+/// A delta for an id whose `message_start` was never seen (reattach, replay, late filter ack) is skipped until
+/// its `message_end`: guessing would reset the row already on screen to just the tail.
 #[derive(Default)]
 pub(super) struct DeltaStream {
-    message_id: String,
-    /// `{ role: "assistant", content: [...] }`; `Null` until the first delta of a message.
+    messages: HashMap<String, StreamingMessage>,
+}
+
+struct StreamingMessage {
+    /// `{ role: "assistant", content: [...] }`.
     message: Value,
     /// Raw argument JSON received so far, per `toolCall` content index.
-    tool_json: HashMap<usize, String>,
+    tool_json: HashMap<usize, ToolJson>,
+    /// Delta bytes accepted so far, against `MAX_MESSAGE_BYTES`.
+    bytes: usize,
+    /// Sticky: once one delta was refused every later one is, or the text would have holes.
+    capped: bool,
+}
+
+#[derive(Default)]
+struct ToolJson {
+    raw: String,
+    /// `raw.len()` at the last parse attempt.
+    parsed_len: usize,
 }
 
 impl DeltaStream {
-    pub(super) fn clear(&mut self) {
-        self.message_id.clear();
-        self.message = Value::Null;
-        self.tool_json.clear();
+    /// Registers a streaming assistant message from its `message_start` frame.
+    pub(super) fn begin(&mut self, message_id: &str, message: Option<&Value>) {
+        let role = message.and_then(|m| m.get("role")).and_then(Value::as_str);
+        if message_id.is_empty() || role.is_some_and(|role| role != "assistant") {
+            return;
+        }
+        self.insert(message_id, StreamingMessage::seeded(message));
+    }
+
+    /// Forgets a message once `message_end` (or a full `partial` snapshot, which owns the row) settles it.
+    pub(super) fn finish(&mut self, message_id: &str) {
+        self.messages.remove(message_id);
     }
 
     /// Folds one `assistantMessageEvent` in; returns the rebuilt message, or `None` when the event
     /// changes nothing the transcript shows.
     pub(super) fn apply(&mut self, message_id: &str, event: &Value) -> Option<&Value> {
-        if self.message_id != message_id || !self.message.is_object() {
-            self.clear();
-            self.message_id = message_id.to_string();
-            self.message = json!({ "role": "assistant", "content": [] });
-        }
         let kind = event.get("type").and_then(Value::as_str)?;
         if kind == "start" {
-            self.restart(event);
-            return Some(&self.message);
+            self.insert(message_id, StreamingMessage::seeded(event.get("message")));
+            return self.messages.get(message_id).map(|m| &m.message);
         }
-        let index = event
+        let entry = self.messages.get_mut(message_id)?;
+        entry.apply_event(kind, event).then_some(&entry.message)
+    }
+
+    fn insert(&mut self, message_id: &str, message: StreamingMessage) {
+        if !self.messages.contains_key(message_id) && self.messages.len() >= MAX_TRACKED_MESSAGES {
+            self.messages.clear();
+        }
+        self.messages.insert(message_id.to_string(), message);
+    }
+}
+
+impl StreamingMessage {
+    fn seeded(message: Option<&Value>) -> Self {
+        let mut message = match message {
+            Some(message) if message.is_object() => message.clone(),
+            _ => json!({}),
+        };
+        message["role"] = json!("assistant");
+        if !message["content"].is_array() {
+            message["content"] = json!([]);
+        }
+        Self {
+            message,
+            tool_json: HashMap::new(),
+            bytes: 0,
+            capped: false,
+        }
+    }
+
+    fn apply_event(&mut self, kind: &str, event: &Value) -> bool {
+        let Some(index) = event
             .get("contentIndex")
             .and_then(Value::as_u64)
-            .map(|i| i as usize)
-            .filter(|i| *i <= MAX_CONTENT_INDEX)?;
-        let changed = match kind {
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|i| *i <= MAX_CONTENT_INDEX)
+        else {
+            return false;
+        };
+        match kind {
             "text_start" => self.start_block(index, event, "text"),
             "thinking_start" => self.start_block(index, event, "thinking"),
-            "toolcall_start" => {
-                self.tool_json.remove(&index);
-                self.start_block(index, event, "toolCall")
-            }
+            "toolcall_start" => self.start_block(index, event, "toolCall"),
             "text_delta" => self.append(index, event, "text"),
             "thinking_delta" => self.append(index, event, "thinking"),
             "toolcall_delta" => self.append_tool_args(index, event),
             "text_end" => self.end_text(index, event, "text"),
             "thinking_end" => self.end_text(index, event, "thinking"),
-            "toolcall_end" => {
-                self.tool_json.remove(&index);
-                self.replace_block(index, event.get("toolCall"))
-            }
+            "toolcall_end" => self.replace_block(index, event.get("toolCall")),
             "image_end" => self.replace_block(index, event.get("content")),
             _ => false,
-        };
-        changed.then_some(&self.message)
-    }
-
-    fn restart(&mut self, event: &Value) {
-        self.tool_json.clear();
-        self.message = match event.get("message") {
-            Some(message) if message.is_object() => message.clone(),
-            _ => json!({}),
-        };
-        self.message["role"] = json!("assistant");
-        if !self.message["content"].is_array() {
-            self.message["content"] = json!([]);
         }
     }
 
-    fn block_mut(&mut self, index: usize) -> &mut Value {
-        let content = self.message["content"]
-            .as_array_mut()
-            .expect("DeltaStream keeps `content` an array");
-        if content.len() <= index {
-            // Unknown part types are ignored by the builder, so `Null` padding is inert.
-            content.resize(index + 1, Value::Null);
+    /// Whether `len` more delta bytes fit the per-message budget.
+    fn reserve(&mut self, len: usize) -> bool {
+        if self.capped || self.bytes.saturating_add(len) > MAX_MESSAGE_BYTES {
+            self.capped = true;
+            return false;
         }
-        &mut content[index]
+        self.bytes += len;
+        true
+    }
+
+    /// Replaces the block at `index`; any tool JSON gathered for the old block belongs to it, not the new one.
+    fn set_block(&mut self, index: usize, block: Value) {
+        self.tool_json.remove(&index);
+        *block_at(&mut self.message, index) = block;
     }
 
     fn start_block(&mut self, index: usize, event: &Value, part_type: &str) -> bool {
@@ -95,7 +146,7 @@ impl DeltaStream {
             Some(block) if block.is_object() => block.clone(),
             _ => empty_block(part_type),
         };
-        *self.block_mut(index) = block;
+        self.set_block(index, block);
         true
     }
 
@@ -103,10 +154,15 @@ impl DeltaStream {
         let Some(delta) = event.get("delta").and_then(Value::as_str) else {
             return false;
         };
-        let block = self.block_mut(index);
+        if !self.reserve(delta.len()) {
+            return false;
+        }
+        let block = block_at(&mut self.message, index);
         if block.get("type").and_then(Value::as_str) != Some(part_type) {
             *block = empty_block(part_type);
+            self.tool_json.remove(&index);
         }
+        let block = block_at(&mut self.message, index);
         match block.get_mut(part_type) {
             Some(Value::String(text)) => text.push_str(delta),
             _ => block[part_type] = json!(delta),
@@ -118,10 +174,21 @@ impl DeltaStream {
         let Some(delta) = event.get("delta").and_then(Value::as_str) else {
             return false;
         };
-        let raw = self.tool_json.entry(index).or_default();
-        raw.push_str(delta);
-        let parsed = parse_partial_object(raw);
-        let block = self.block_mut(index);
+        if !self.reserve(delta.len()) {
+            return false;
+        }
+        let tool = self.tool_json.entry(index).or_default();
+        tool.raw.push_str(delta);
+        let len = tool.raw.len();
+        // The arguments shown stay as they were between parses, so they only ever grow.
+        if len > MAX_TOOL_ARGS_PARSE_BYTES
+            || len - tool.parsed_len < tool.parsed_len / TOOL_REPARSE_DIVISOR
+        {
+            return false;
+        }
+        tool.parsed_len = len;
+        let parsed = parse_partial_object(&tool.raw);
+        let block = block_at(&mut self.message, index);
         if block.get("type").and_then(Value::as_str) != Some("toolCall") {
             *block = empty_block("toolCall");
         }
@@ -144,19 +211,30 @@ impl DeltaStream {
             _ => empty_block(part_type),
         };
         block[part_type] = json!(content);
-        *self.block_mut(index) = block;
+        self.set_block(index, block);
         true
     }
 
     fn replace_block(&mut self, index: usize, block: Option<&Value>) -> bool {
         match block {
             Some(block) if !block.is_null() => {
-                *self.block_mut(index) = block.clone();
+                self.set_block(index, block.clone());
                 true
             }
             _ => false,
         }
     }
+}
+
+fn block_at(message: &mut Value, index: usize) -> &mut Value {
+    let content = message["content"]
+        .as_array_mut()
+        .expect("StreamingMessage keeps `content` an array");
+    if content.len() <= index {
+        // Unknown part types are ignored by the builder, so `Null` padding is inert.
+        content.resize(index + 1, Value::Null);
+    }
+    &mut content[index]
 }
 
 fn empty_block(part_type: &str) -> Value {
@@ -214,6 +292,9 @@ fn close_open_json(prefix: &str) -> String {
     closed
 }
 
+#[cfg(test)]
+#[path = "stream_delta_edge_tests.rs"]
+mod edge_tests;
 #[cfg(test)]
 #[path = "stream_delta_tests.rs"]
 mod tests;
