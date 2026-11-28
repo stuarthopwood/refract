@@ -14,7 +14,7 @@ import type { FilePreview } from '../../../../shared/model'
 import { useScrollMemory } from '@/features/documents/useScrollMemory'
 import { MarkdownBody } from '@/features/documents/markdown-editor/MarkdownBody'
 import { DocumentPathActions, type PathActionCallbacks } from './path-actions'
-import { INVALID_UTF8_NOTICE } from './preview-notices'
+import { InvalidUtf8Notice } from './InvalidUtf8Notice'
 
 interface FilePreviewPaneProps extends PathActionCallbacks {
   /** The tab's own path, so the header and actions stay right while a first load has no preview yet. */
@@ -187,16 +187,7 @@ export function FilePreviewPane({
             </EmptyHeader>
           </Empty>
         ) : preview.kind === 'invalid-utf8' ? (
-          // Never decoded (a lossy decode would replace bytes on save), so the file stays read-only (FR-035).
-          <Empty className="h-full">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileWarningIcon aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>{INVALID_UTF8_NOTICE.title}</EmptyTitle>
-              <EmptyDescription>{INVALID_UTF8_NOTICE.description}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <InvalidUtf8Notice />
         ) : preview.kind === 'read-error' ? (
           // Exists but unreadable (EACCES/EBUSY), unlike `'deleted'`: the file is still there.
           <Empty className="h-full">
