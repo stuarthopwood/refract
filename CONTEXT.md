@@ -356,7 +356,7 @@ _Avoid_: embedded image, remote image
 
 **Markdown editor**:
 The shared composer-styled field for writing GitHub Markdown in the Pull requests view (#1196): a Write/Preview toggle (Preview renders through the shared `Markdown`), a toolbar (Heading, Bold, Italic, Quote, Code, Link, Bulleted, Numbered and Task list) and Ctrl+B, Ctrl+I and Ctrl+K. Full size (top-level comment, with "Close pull request" and "Comment") and compact size (thread reply, no Close). Reuses the composer's tokens and does not edit `MessageInput.tsx`; the composer can adopt it later (Stuart 2026-10-29).
-_Avoid_: composer (that is the chat input), rich text editor
+_Avoid_: composer (that is the chat input), rich text editor. Not the editor of a Markdown file in a file tab, which is the **Rendered view** and **Source view** of one document.
 
 **Checks section**:
 The Overview section after the **Timeline** and before the comment box (#1198): overall state in its header, checks grouped by outcome (Action required and Failing expanded; Pending; Successful, Neutral and Skipped collapsed with counts), each row a status icon plus word, the check name and its duration, with an "Open details" row menu that opens the run in the browser. No re-run in v1; refreshes with the pending-check poll.
@@ -369,6 +369,10 @@ _Avoid_: Preview (implies read-only), WYSIWYG, edit mode
 **Source view**:
 The raw Markdown text of the same file or value, shown and edited as code. The other view behind the Rendered/Source toggle.
 _Avoid_: Code view, raw view, code only
+
+**Locked block**:
+A Mermaid diagram, YAML front matter, raw HTML block or footnote in the **Rendered view** of a Markdown file that the editor does not edit in place (spec 137, FR-044). It keeps its exact bytes, shows as a card that is focusable and names its kind, and has an Edit in Source button that jumps to the block in the **Source view**.
+_Avoid_: read-only block, widget, embed
 
 **Theme** (spec 007):
 One of the built-in dark-toned colour presets (Dark, Dark (high contrast), Obsidian -- #550, theme foundation palette v2) applying app-wide, chosen from the Settings screen's Appearance section and autosaved on choose (no preview, Save or Cancel; spec 068, #1424). Spec 008's planned profile Theme submenu reuses the same `theme-store.ts` `save`/`preview` actions and `THEMES` table, not new theme data.

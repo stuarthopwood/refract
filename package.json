@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:fast": "node scripts/test-fast.mjs",
     "check:ui-text": "node scripts/check-ui-text.mjs",
+    "check:startup-chunk": "node scripts/check-startup-chunk.mjs",
     "check:drag-regions": "node scripts/check-drag-regions.mjs",
     "check:theme-contrast": "node scripts/check-theme-contrast.mjs",
     "check:theme-ids": "node scripts/check-theme-id-parity.mjs",

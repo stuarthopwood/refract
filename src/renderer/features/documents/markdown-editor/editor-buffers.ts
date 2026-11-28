@@ -29,6 +29,10 @@ export function putBuffer(sessionId: string, tabId: string, buffer: EditorBuffer
 
 export const isDirty = (buffer: EditorBuffer): boolean => buffer.read() !== buffer.baseText
 
+/** The tab's dirty flag as the store holds it: kept in step with the buffer by `putBuffer` and `saveBuffer`. */
+export const isTabDirty = (sessionId: string, tabId: string): boolean =>
+  useDocumentTabsStore.getState().bySession[sessionId]?.tabs.find((tab) => tab.id === tabId)?.dirty === true
+
 /** A save that lost to a newer disk version, or a disk change seen while dirty; cleared by Reload and Keep mine (FR-042). */
 export interface DiskConflict {
   diskHash: string | null

@@ -5,13 +5,15 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment, type EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { fileName } from '@/components/document-path'
-import { MarkdownEditorToolbar, type EditorAction } from '@/components/markdown-editor'
+import { ESCAPE_HINT, MarkdownEditorToolbar, type EditorAction } from '@/components/markdown-editor'
+import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { activeFormats, markdownShortcuts } from './commands'
-import { getBuffer, isDirty, putBuffer, type EditorBuffer } from './editor-buffers'
+import { getBuffer, isDirty, isTabDirty, putBuffer, type EditorBuffer } from './editor-buffers'
 import { baseTheme, renderedTheme, sourceLayer } from './editorTheme'
+import { contentAttributes, dirtyAnnouncement, stickyHeaderMargin } from './editorA11y'
 import { codeLanguages } from './languages'
 import { livePreview } from './livePreview'
 import { editInSource } from './lockedBlocks'
@@ -44,6 +46,10 @@ interface Env {
   sessionId: string
   tabId: string
   path: string
+  /** Id of the visually hidden Escape-then-Tab hint the editor is described by. */
+  hintId: string
+  /** Height of the sticky header, so a scrolled-to caret clears it. */
+  headerHeight: () => number
   live: { current: Live }
   setPressed: (update: (previous: Pressed) => Pressed) => void
 }
@@ -67,9 +73,12 @@ function createState(text: string): EditorState {
   ])
 }
 
-function viewExtensions(showSource: boolean, path: string): Extension {
-  const label = `${fileName(path)}, ${showSource ? 'Source' : 'Rendered'} view, editable`
-  return [EditorView.contentAttributes.of({ 'aria-label': label }), showSource ? sourceLayer : livePreview()]
+function viewExtensions(showSource: boolean, env: Env): Extension {
+  return [
+    EditorView.contentAttributes.of(contentAttributes(env.path, showSource, env.hintId)),
+    stickyHeaderMargin(env.headerHeight),
+    showSource ? sourceLayer : livePreview()
+  ]
 }
 
 function pressedFrom(state: EditorState): Pressed {
@@ -90,10 +99,19 @@ function syncBuffer(env: Env, state: EditorState): void {
   putBuffer(sessionId, tabId, retain(buffer, state))
 }
 
+/** A screen-reader user has no dirty dot, so the clean-to-dirty change (and undoing back to clean) is spoken once, not per keystroke. */
+function syncAndAnnounce(env: Env, state: EditorState): void {
+  const wasDirty = isTabDirty(env.sessionId, env.tabId)
+  syncBuffer(env, state)
+  const message = dirtyAnnouncement(wasDirty, isTabDirty(env.sessionId, env.tabId), fileName(env.path))
+  if (message) useAgentAnnouncementStore.getState().announce(message)
+}
+
 function hostExtensions(view: EditorView, env: Env): Extension {
   return [
     EditorView.updateListener.of((update) => {
-      if (update.docChanged || (update.selectionSet && getBuffer(env.sessionId, env.tabId))) syncBuffer(env, update.state)
+      if (update.docChanged) syncAndAnnounce(env, update.state)
+      else if (update.selectionSet && getBuffer(env.sessionId, env.tabId)) syncBuffer(env, update.state)
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.reconfigured)) {
         const next = pressedFrom(update.state)
         env.setPressed((previous) => (Object.keys(next).every((key) => previous[key] === next[key]) ? previous : next))
@@ -119,7 +137,7 @@ function hostExtensions(view: EditorView, env: Env): Extension {
 }
 
 function attach(view: EditorView, env: Env): void {
-  view.dispatch({ effects: [hostLayer.reconfigure(hostExtensions(view, env)), viewLayer.reconfigure(viewExtensions(env.live.current.showSource, env.path))] })
+  view.dispatch({ effects: [hostLayer.reconfigure(hostExtensions(view, env)), viewLayer.reconfigure(viewExtensions(env.live.current.showSource, env))] })
 }
 
 export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSource, onSourceChange }: MarkdownEditorPaneProps) {
@@ -128,6 +146,8 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
   const envRef = useRef<Env | null>(null)
   const live = useRef<Live>({ text, hash, showSource, onSourceChange })
   const [pressed, setPressed] = useState<Pressed>({})
+  const headerRef = useRef<HTMLDivElement>(null)
+  const hintId = useId()
 
   useEffect(() => {
     live.current = { text, hash, showSource, onSourceChange }
@@ -139,7 +159,7 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
     // A tab switched back to keeps its buffer's state: edits, undo history and caret (FR-041).
     const kept = getBuffer(sessionId, tabId)?.state as EditorState | undefined
     const view = new EditorView({ state: kept ?? createState(live.current.text), parent: host })
-    const env: Env = { sessionId, tabId, path, live, setPressed }
+    const env: Env = { sessionId, tabId, path, hintId, headerHeight: () => headerRef.current?.offsetHeight ?? 0, live, setPressed }
     viewRef.current = view
     envRef.current = env
     attach(view, env)
@@ -171,7 +191,9 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
   }, [sessionId, tabId, text, hash])
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: viewLayer.reconfigure(viewExtensions(showSource, path)) })
+    const view = viewRef.current
+    const env = envRef.current
+    if (view && env) view.dispatch({ effects: viewLayer.reconfigure(viewExtensions(showSource, env)) })
   }, [showSource, path])
 
   const runAction = (action: EditorAction) => {
@@ -184,7 +206,7 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="sticky top-0 z-10 -mx-2 -mt-2 flex flex-wrap items-center gap-2 bg-background px-2 py-1">
+      <div ref={headerRef} className="sticky top-0 z-10 -mx-2 -mt-2 flex flex-wrap items-center gap-2 bg-background px-2 py-1">
         {/* Radix emits '' when the selected option is pressed again; a view is always showing, so that is ignored. */}
         <ToggleGroup
           type="single"
@@ -200,6 +222,9 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
         </ToggleGroup>
         <MarkdownEditorToolbar onAction={runAction} pressed={pressed} />
       </div>
+      <span id={hintId} className="sr-only">
+        {ESCAPE_HINT}
+      </span>
       <div ref={hostRef} />
     </div>
   )

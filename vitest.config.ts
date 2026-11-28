@@ -18,6 +18,7 @@ export default defineConfig({
       'scripts/cargo-cache-helpers.test.mjs',
       'scripts/check-parity.test.mjs',
       'scripts/check-drag-regions.test.mjs',
+      'scripts/check-startup-chunk.test.mjs',
       'scripts/release-changelog.test.mjs',
       'scripts/release-finish.test.mjs',
       'scripts/release-pr.test.mjs',
