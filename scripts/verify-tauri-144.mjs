@@ -5,7 +5,7 @@
 // Each step records PASS/FAIL and the run continues, so one launch yields a full report in evidence/results.json.
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,13 +84,13 @@ function envWithPath(extra, pathValue) {
   return env;
 }
 
-async function launch(name, exe, launcher, pathValue) {
+async function launch(name, exe, launcher, pathValue, webview2Dir = dirs.webview2) {
   const pidFile = path.join(dirs.exe, `${name}.pid`);
   rmSync(pidFile, { force: true });
   const env = envWithPath(
     {
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-      WEBVIEW2_USER_DATA_FOLDER: dirs.webview2,
+      WEBVIEW2_USER_DATA_FOLDER: webview2Dir,
       REFRACT_DATA_DIR: dirs.data,
       REFRACT_IMPORT_SOURCE_DIR: dirs['import-src'],
       PI_CODING_AGENT_DIR: dirs['omp-agent'],
@@ -200,9 +200,15 @@ async function typeCmd(cmd) {
   await enter();
 }
 
+/** Sends a line straight to the active tab over `terminal.input`: no focus or key-event race, for steps that are not about typing. */
+const runCmd = async (cmd) => {
+  const r = await ev(`window.refract.terminal.input(${q((await activeTab()).id)}, ${q(`${cmd}\r`)})`);
+  must(r.ok, `terminal.input failed: ${JSON.stringify(r.error)}`);
+};
+
 async function addTab() {
   const before = (await tabs()).length;
-  await cdp.click(`document.querySelector('[aria-label="New terminal"]')`);
+  await cdp.click(`document.querySelector('[aria-label^="New terminal"]')`);
   await cdp.waitFor(`${TAB_NODES}.length > ${before}`, { timeoutMs: 20_000, label: 'new tab appears' });
   await waitPrompt();
 }
@@ -266,7 +272,11 @@ function scanForMarker(roots) {
 
 async function uiTour() {
   await ensureTerminalOpen();
-  await typeCmd(`echo tour-${theme}`);
+  // A tour that follows another one starts on the tab that one ended, which no longer takes input; use a running tab.
+  const current = await activeTab();
+  const info = current && (await tabInfo(current.id));
+  if (!info || info.state.kind !== 'running') await addTab();
+  await runCmd(`echo tour-${theme}`);
   await waitOutput(new RegExp(`^tour-${theme}$`, 'm'));
   await shot('t-panel');
   await rightClickTerminal();
@@ -274,7 +284,7 @@ async function uiTour() {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 });
   await addTab();
-  await typeCmd('ping -n 30 localhost');
+  await runCmd('ping -n 30 localhost');
   await waitOutput(/Reply from/);
   const name = (await activeTab()).name;
   await cdp.click(closeButton(name));
@@ -283,7 +293,7 @@ async function uiTour() {
   await cdp.clickByText('Keep running', { inDialog: false });
   await cdp.waitFor(`!document.querySelector('[role="alertdialog"]')`, { timeoutMs: 8000, label: 'prompt dismissed' });
   await typeCmd('\u0003');
-  await typeCmd('exit');
+  await runCmd('exit');
   await cdp.waitFor(`/Shell ended/.test(document.body.innerText)`, { timeoutMs: 20_000, label: 'ended banner' });
   await shot('t-ended-banner');
 }
@@ -441,14 +451,27 @@ async function main() {
     await menuPick('Ask agent about this');
     await cdp.waitFor(`/Cannot find path|nope/.test(document.querySelector('[aria-label="Transcript"]')?.textContent ?? '')`, { timeoutMs: 20_000, label: 'turn with the error in the transcript' });
     await shot('s6-ask-agent');
+    // Quickstart step 6 says "print 1..5000", but that is only ~29 KB through the pty, under the 32 KiB cap, so it must NOT truncate.
+    // Record that, then flood with padded lines that do exceed the cap.
     await typeCmd('1..5000');
     await waitOutput(/^5000$/m, { timeoutMs: 40_000 });
+    const bare = await output((await activeTab()).id, 'recent-command');
+    log(`S6b: readOutput('recent-command') after 1..5000: ${bare.totalBytes} bytes, truncated=${bare.truncated}, source=${bare.source}`);
+    await runCmd('1..5000 | % { "line $_ padded out so every row is forty or more characters wide" }');
+    await waitOutput(/^line 5000 padded/m, { timeoutMs: 60_000 });
+    await sleep(800);
+    const flood = await output((await activeTab()).id, 'recent-command');
+    log(`S6b: readOutput('recent-command') after the padded flood: ${flood.totalBytes} bytes, kept ${new TextEncoder().encode(flood.text).length}, truncated=${flood.truncated}, source=${flood.source}`);
+    log(`S6b: recent-command text after the flood: ${q(flood.text.slice(0, 400))}`);
+    log(`S6b: last-lines tail after the flood: ${q((await output((await activeTab()).id)).text.slice(-300))}`);
+    must(flood.truncated === true && flood.totalBytes > 32_768, `readOutput did not truncate a ${flood.totalBytes}-byte flood`);
+    must(new TextEncoder().encode(flood.text).length <= 32_768, 'readOutput text is over the 32 KiB cap');
     await rightClickTerminal();
     await menuPick('Ask agent about this');
-    await cdp.waitFor(`/Truncated/.test(document.querySelector('[aria-label="Transcript"]')?.textContent ?? '')`, { timeoutMs: 20_000, label: 'truncation line in the sent turn' });
+    await cdp.waitFor(`/\\[Truncated: last 32 KiB of \\d+ KiB shown\\]/.test(document.querySelector('[aria-label="Transcript"]')?.textContent ?? '')`, { timeoutMs: 20_000, label: 'truncation line in the sent turn' });
     const toast = await cdp.waitFor(`Array.from(document.querySelectorAll('[data-sonner-toast]')).map((t) => t.textContent).find((t) => /Only the last/.test(t))`, { timeoutMs: 8000, label: 'truncation toast' });
     await shot('s6-truncated');
-    return toast;
+    return `1..5000 = ${bare.totalBytes} bytes (under the cap, truncated=${bare.truncated}); padded flood = ${flood.totalBytes} bytes, truncated; toast "${toast}"`;
   });
 
   await step('S5', 'Closing a tab with a running command asks first; Keep running keeps it, Close terminal ends it', async () => {
@@ -576,22 +599,24 @@ async function main() {
   await quit(app);
 
   // ---- launch 3/4: shell fallbacks (step 3) -----------------------------------------------------------------
-  const noPwsh = (process.env.Path ?? process.env.PATH).split(';').filter((d) => d && !existsSync(path.join(d, 'pwsh.exe'))).join(';');
+  // lstat, as the app does: Node's existsSync misses the Store `pwsh.exe` app-execution alias (a reparse point) in some processes, which left it on the PATH.
+  const isFile = (file) => { try { return !lstatSync(file).isDirectory(); } catch { return false; } };
+  const noPwsh = (process.env.Path ?? process.env.PATH).split(';').filter((d) => d && !isFile(path.join(d, 'pwsh.exe'))).join(';');
   const system32 = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
   for (const [id, title, pathValue, expected] of [
     ['S3a', 'pwsh missing from PATH: new tab is Windows PowerShell', `${dirs.shim};${noPwsh}`, 'powershell'],
     ['S3b', 'No usable PATH: new tab is %COMSPEC%', `${dirs.shim};${system32}`, 'cmd'],
   ]) {
-    app = await launch(id, exe, launcher, pathValue);
+    // Its own WebView2 profile: the previous launch's msedgewebview2 processes can still hold the shared one a moment after quit ("resource is in use").
+    app = await launch(id, exe, launcher, pathValue, path.join(dirs.webview2, id));
     await step(id, title, async () => {
       await cdp.waitFor(`!!document.querySelector('[data-repository-id]')`, { timeoutMs: 40_000 });
-      await selectSessionRow(1);
+      // A fresh Session, never one whose tabs earlier launches saved: restored tabs keep their saved shell and would pass for the new one.
+      await createSessionViaQuickCreate(cdp, REPO_NAME);
       await ensureTerminalOpen();
-      const known = new Set((await tabs()).map((t) => t.id));
-      await cdp.click(`document.querySelector('[aria-label^="New terminal"]')`);
-      await cdp.waitFor(`${TAB_NODES}.length > ${known.size}`, { timeoutMs: 20_000, label: 'tab added' });
-      const fresh = (await tabs()).find((t) => !known.has(t.id));
-      const info = await tabInfo(fresh.id);
+      await cdp.waitFor(`${TAB_NODES}.length === 1`, { timeoutMs: 20_000, label: 'the first tab of the fresh Session' });
+      await waitPrompt();
+      const info = await tabInfo((await activeTab()).id);
       await shot(`${id}-fallback`);
       must(info?.shell === expected, `new tab shell is ${info?.shell}, expected ${expected}`);
       return `tab.shell = ${info.shell}`;
