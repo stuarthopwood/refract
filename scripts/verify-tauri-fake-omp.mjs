@@ -236,6 +236,12 @@ async function main() {
       emit({ id: cmd.id, type: 'response', command: 'set_ask_dialog', success: true, data: { enabled: true } });
       return;
     }
+    // `set_event_filter{messageUpdates:"delta"}` (#518) follows set_ask_dialog on every launch and no tape lists it.
+    // Answering without the `messageUpdates` echo mimics an OMP that keeps sending full snapshots, so tapes stay valid.
+    if (cmd.type === 'set_event_filter' && !waitingFor?.includes('set_event_filter')) {
+      emit({ id: cmd.id, type: 'response', command: 'set_event_filter', success: true, data: { events: null } });
+      return;
+    }
     if (!waitingFor || !waitingFor.includes(cmd.type)) {
       process.stderr.write(`verify-tauri-fake-omp: scenario "${scenarioName}" was not waiting for "${cmd.type}" (waiting for ${JSON.stringify(waitingFor)}); dropped\n`);
       return;

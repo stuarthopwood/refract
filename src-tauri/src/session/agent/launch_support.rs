@@ -193,6 +193,36 @@ pub(super) async fn send_set_ask_dialog(agent: &SessionAgent, proc: &OmpProcess)
     enabled
 }
 
+/// Asks OMP for delta `message_update` frames (#518); the transcript builder accumulates them. Only an echoed
+/// `messageUpdates: "delta"` counts: an older OMP ignores the option and keeps sending full snapshots, which
+/// the builder also handles, so a refusal needs no notice.
+pub(super) async fn enable_message_deltas(proc: &OmpProcess) -> bool {
+    enable_message_deltas_core(proc).await
+}
+
+async fn enable_message_deltas_core<R: MessagesPageRequester>(proc: &R) -> bool {
+    let response = proc
+        .request_frame(
+            json!({ "type": "set_event_filter", "events": null, "messageUpdates": "delta" }),
+            DEFAULT_REQUEST_TIMEOUT_MS,
+        )
+        .await;
+    let enabled = response.is_ok_and(|res| {
+        res.get("success").and_then(Value::as_bool) == Some(true)
+            && res
+                .get("data")
+                .and_then(|data| data.get("messageUpdates"))
+                .and_then(Value::as_str)
+                == Some("delta")
+    });
+    if !enabled {
+        log::info!(
+            "SessionAgent: OMP did not accept delta message updates; streaming full snapshots"
+        );
+    }
+    enabled
+}
+
 /// Notice shown when `send_set_ask_dialog` resolved `enabled: false` (#572). Call it after the history merge.
 pub(super) async fn append_ask_dialog_unavailable_notice(agent: &SessionAgent, enabled: bool) {
     if enabled {

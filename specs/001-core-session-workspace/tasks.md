@@ -6180,3 +6180,12 @@ Written before the build; renderer only, under `src/renderer/features/right-pane
 
 - [x] T826 [US1] #2218: bound scratch dir, `omp` lookup, spawn and wait of a real `omp config` call by one deadline started after the invocation lock (`omp/config.rs` `locked_call`, `run_omp`; new `omp/config_spawn.rs` runs lookup and spawn off the async threads), so a stalled pre-spawn step returns a timeout and releases the lock (done).
 - [x] T827 [US1] #2218: test `a_stalled_pre_spawn_step_times_out_releases_the_lock_and_the_next_call_proceeds` in `config_tests.rs` (done).
+
+## Phase 144: Convergence (2026-11-28, issue #518, delta `message_update` frames)
+
+Rust only, under `src-tauri/src/omp/` and `src-tauri/src/session/agent/`.
+
+- [x] T828 [US1] #518: add `omp/transcript/stream_delta.rs` (`DeltaStream`) that accumulates `text_*`, `thinking_*` and `toolcall_*` deltas per message and rebuilds the `partial` the snapshot builder takes; wire it into `apply_frame_items` so `message_start`, `message_end` and any frame carrying a full `partial` reset it (`message_end` stays authoritative) (done).
+- [x] T829 [US1] #518: add `enable_message_deltas` in `session/agent/launch_support.rs`, sent right after `set_ask_dialog` in `launch.rs`, and make `scripts/verify-tauri-fake-omp.mjs` answer `set_event_filter` so tapes never stall on it (done).
+- [x] T830 [US1] #518: tests in `omp/transcript/stream_delta_tests.rs` (text, thinking, tool-call arguments, authoritative `message_end`, delta/full parity, partial-JSON closing, bytes per turn) and `launch_support.test.rs` (request shape, echo check, refusal) (done).
+- [ ] T831 [US1] #518: update `docs/PLAN.md` row #518 to "done, PR pending" and `contracts/omp-usage.md` with the `set_event_filter` step; live-check a streamed answer against the real OMP 18.22.2 (needs a running build; not done in this lane).

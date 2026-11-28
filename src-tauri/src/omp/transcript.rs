@@ -35,6 +35,8 @@ mod skill_prompt;
 use skill_prompt::try_build_skill_prompt;
 mod turn_error;
 use turn_error::{build_turn_error_item, current_turn_has_error};
+mod stream_delta;
+use stream_delta::DeltaStream;
 #[cfg(test)]
 mod notice_source_tests;
 
@@ -1330,30 +1332,49 @@ fn apply_frame_items(
     frame: &Value,
     has_user_acted: bool,
     turn_abort_requested: bool,
+    delta: &mut DeltaStream,
 ) -> Vec<Arc<TranscriptItem>> {
     let frame_type = frame.get("type").and_then(Value::as_str).unwrap_or("");
     match frame_type {
         "message_start" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
-            match frame.get("message") {
+            let message = frame.get("message");
+            delta.begin(message_id, message);
+            match message {
                 Some(message) => apply_message_snapshot(items, message_id, message, true),
                 None => items,
             }
         }
         "message_update" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
-            let partial = frame
-                .get("assistantMessageEvent")
-                .and_then(|e| e.get("partial"));
-            match partial {
+            let event = frame.get("assistantMessageEvent");
+            match event.and_then(|e| e.get("partial")) {
                 Some(partial) if !partial.is_null() => {
+                    delta.finish(message_id);
                     apply_message_snapshot(items, message_id, partial, true)
                 }
-                _ => items,
+                // Delta projection (#518): no `partial`, so the message is accumulated from the events.
+                _ => {
+                    let role = frame
+                        .get("message")
+                        .and_then(|m| m.get("role"))
+                        .and_then(Value::as_str);
+                    let rebuilt = match (event, role) {
+                        (Some(event), None | Some("assistant")) if !message_id.is_empty() => {
+                            delta.apply(message_id, event)
+                        }
+                        _ => None,
+                    };
+                    match rebuilt {
+                        Some(message) => apply_message_snapshot(items, message_id, message, true),
+                        None => items,
+                    }
+                }
             }
         }
         "message_end" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
+            delta.finish(message_id);
             match frame.get("message") {
                 Some(message) => apply_message_snapshot(items, message_id, message, false),
                 None => items,
@@ -1642,6 +1663,7 @@ pub struct TranscriptState {
     has_user_acted: bool,
     terminated_unexpectedly: bool,
     synthesis: Option<Arc<dyn synthesis_labels::SynthesisLookup>>,
+    delta: DeltaStream,
 }
 
 impl TranscriptState {
@@ -1690,7 +1712,13 @@ impl TranscriptState {
     /// `turn_abort_requested` is `session::agent`'s per-turn flag (#911).
     pub fn apply_frame(&mut self, frame: &Value, turn_abort_requested: bool) {
         let items = std::mem::take(&mut self.items);
-        self.items = apply_frame_items(items, frame, self.has_user_acted, turn_abort_requested);
+        self.items = apply_frame_items(
+            items,
+            frame,
+            self.has_user_acted,
+            turn_abort_requested,
+            &mut self.delta,
+        );
         self.relabel_subagents();
     }
 
