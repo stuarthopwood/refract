@@ -6,8 +6,8 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::launch_support::{
-    append_ask_dialog_unavailable_notice, fetch_all_messages, reattach_rebaseline_notice,
-    registry_store_error_message, send_set_ask_dialog, to_process_mode,
+    append_ask_dialog_unavailable_notice, enable_message_deltas, fetch_all_messages,
+    reattach_rebaseline_notice, registry_store_error_message, send_set_ask_dialog, to_process_mode,
 };
 use super::queued_handoff;
 use super::{AgentError, SessionAgent, SessionStatus};
@@ -333,6 +333,7 @@ impl SessionAgent {
             }
         };
         let ask_dialog_enabled = send_set_ask_dialog(self, &proc).await;
+        enable_message_deltas(&proc).await;
         let manager = self.tool_manager();
         crate::agent_tools::register_host_tools(
             &proc,

@@ -619,3 +619,54 @@ async fn gives_up_after_the_safety_cap_when_a_server_keeps_genuinely_paginating_
     assert!(!complete);
     assert_eq!(*never_ending.calls.lock().unwrap(), MAX_MESSAGE_PAGES);
 }
+
+/// Records the `set_event_filter` command and answers with a canned response.
+struct FilterSpy {
+    reply: Result<Value, String>,
+    sent: StdMutex<Vec<Value>>,
+}
+
+impl MessagesPageRequester for FilterSpy {
+    async fn request_frame(&self, cmd: Value, _timeout_ms: u64) -> Result<Value, String> {
+        self.sent.lock().unwrap().push(cmd);
+        self.reply.clone()
+    }
+}
+
+fn filter_spy(reply: Result<Value, String>) -> FilterSpy {
+    FilterSpy {
+        reply,
+        sent: StdMutex::new(Vec::new()),
+    }
+}
+
+#[tokio::test]
+async fn enable_message_deltas_requests_the_delta_projection_and_accepts_the_echo() {
+    let spy = filter_spy(Ok(json!({
+        "type": "response", "command": "set_event_filter", "success": true,
+        "data": { "events": null, "messageUpdates": "delta" },
+    })));
+    assert!(enable_message_deltas_core(&spy).await);
+    assert_eq!(
+        spy.sent.lock().unwrap().as_slice(),
+        [json!({ "type": "set_event_filter", "events": null, "messageUpdates": "delta" })]
+    );
+}
+
+#[tokio::test]
+async fn enable_message_deltas_reports_false_when_an_older_omp_ignores_the_option() {
+    // An older server ignores `messageUpdates` and does not echo it.
+    let spy = filter_spy(Ok(json!({
+        "type": "response", "command": "set_event_filter", "success": true,
+        "data": { "events": null },
+    })));
+    assert!(!enable_message_deltas_core(&spy).await);
+}
+
+#[tokio::test]
+async fn enable_message_deltas_reports_false_on_an_error_response_or_a_failed_request() {
+    let refused = filter_spy(Ok(json!({ "type": "response", "success": false })));
+    assert!(!enable_message_deltas_core(&refused).await);
+    let failed = filter_spy(Err("timed out".to_string()));
+    assert!(!enable_message_deltas_core(&failed).await);
+}
