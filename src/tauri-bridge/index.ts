@@ -393,7 +393,8 @@ const refract: RefractApi = {
 
   window: {
     popupMenu: (menuId, x, y) => request<void>(IPC_REQUESTS.WINDOW_POPUP_MENU, menuId, x, y),
-    zoom: (action) => request<void>(IPC_REQUESTS.WINDOW_ZOOM, action)
+    zoom: (action) => request<void>(IPC_REQUESTS.WINDOW_ZOOM, action),
+    answerClose: (id, answer) => request<void>(IPC_REQUESTS.WINDOW_ANSWER_CLOSE, id, answer)
   },
 
   issues: {
@@ -531,6 +532,7 @@ const refract: RefractApi = {
   onSettingsChanged: (handler) => on<Settings>(IPC_EVENTS.SETTINGS_CHANGED, handler),
   onAlarmFired: (handler) => on<Alarm>(IPC_EVENTS.ALARM_FIRED, handler),
   onUiOpenSession: (handler) => on<{ sessionId: string }>(IPC_EVENTS.UI_OPEN_SESSION, handler),
+  onCloseRequested: (handler) => on<{ id: number }>(IPC_EVENTS.WINDOW_CLOSE_REQUESTED, handler),
   onMemoryWarning: (handler) => on<LowMemoryWarning>(IPC_EVENTS.MEMORY_WARNING, handler),
   onTokenGuardLaunchWarning: (handler) =>
     on<TokenGuardLaunchWarning>(IPC_EVENTS.TOKEN_GUARD_LAUNCH_WARNING, handler),

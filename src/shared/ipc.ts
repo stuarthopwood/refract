@@ -59,6 +59,8 @@ export type AppMenuId = (typeof APP_MENU_IDS)[number];
 /** What a zoom shortcut asks the shell to do to the window's page zoom. */
 export type ZoomAction = 'in' | 'out' | 'reset';
 
+/** The renderer's answer to a window close: `prompting` stops the acknowledgement timer while a prompt is up. */
+export type CloseAnswer = 'prompting' | 'allow' | 'cancel';
 
 export type IpcErrorCode =
   | 'not-a-repo'
@@ -414,6 +416,7 @@ export const IPC_REQUESTS = {
   MODEL_SET_THINKING_LEVEL: 'model.setThinkingLevel',
   WORKING_MODE_SET: 'workingMode.set',
   WINDOW_POPUP_MENU: 'window.popupMenu',
+  WINDOW_ANSWER_CLOSE: 'window.answerClose',
   WINDOW_ZOOM: 'window.zoom',
   PULL_REQUESTS_LIST: 'pullRequests.list',
   PULL_REQUESTS_LIST_ACROSS: 'pullRequests.listAcross',
@@ -528,6 +531,7 @@ export const IPC_EVENTS = {
   UPDATES_STATE_CHANGED: 'updates:state-changed',
   REPOSITORIES_CLONE_PROGRESS: 'repositories:clone-progress',
   TERMINAL_TAB_STATE: 'terminal:tab-state',
+  WINDOW_CLOSE_REQUESTED: 'window:close-requested',
 } as const;
 
 /** The bootstrap payload (contracts/ipc.md). */
@@ -691,6 +695,8 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   window: {
     popupMenu(menuId: AppMenuId, x: number, y: number): Promise<Result<void>>;
     zoom(action: ZoomAction): Promise<Result<void>>;
+    /** Answers the question a `window:close-requested` event asked. A late or unknown `id` is ignored. */
+    answerClose(id: number, answer: CloseAnswer): Promise<Result<void>>;
   };
 
   pullRequests: PullRequestsAcrossApi & {
@@ -764,6 +770,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   onSettingsChanged(handler: (payload: Settings) => void): Unsubscribe;
   onAlarmFired(handler: (payload: Alarm) => void): Unsubscribe;
   onUiOpenSession(handler: (payload: { sessionId: string }) => void): Unsubscribe;
+  onCloseRequested(handler: (payload: { id: number }) => void): Unsubscribe;
   onMemoryWarning(handler: (payload: LowMemoryWarning) => void): Unsubscribe;
   onTokenGuardLaunchWarning(handler: (payload: TokenGuardLaunchWarning) => void): Unsubscribe;
   onTokenGuardCalls(handler: (payload: TokenGuardCalls) => void): Unsubscribe;

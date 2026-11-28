@@ -3,6 +3,7 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { TooltipProvider } from './components/ui/tooltip'
+import { QuitPrompt } from './features/documents/QuitPrompt'
 import { AppContextMenu } from './features/menus/AppContextMenu'
 import { Toaster } from './components/ui/sonner'
 import { initStores, initThemeStore, useViewStore } from './state'
@@ -40,6 +41,7 @@ createRoot(container).render(
       <App />
       <AppContextMenu />
       <Toaster />
+      <QuitPrompt />
       <BootstrapNotice />
     </TooltipProvider>
   </StrictMode>
