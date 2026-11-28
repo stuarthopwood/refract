@@ -8,6 +8,8 @@ export interface LabelledTab {
   path: string
   /** A diff whose file is no longer changed; named in the accessible name, since italics alone are not a cue. */
   dead?: boolean
+  /** A Markdown tab with unsaved edits; named in the accessible name beside its dot (FR-041). */
+  dirty?: boolean
 }
 
 function lastSegments(path: string, depth: number): string {
@@ -44,6 +46,7 @@ export function documentTabAccessibleName(tab: LabelledTab, label: string, count
   const parts = tab.kind === 'file' ? ['File', label] : ['Diff', label]
   if (tab.kind === 'diff' && tab.group) parts.push(diffGroupLabel(tab.group).toLowerCase())
   if (tab.kind === 'diff' && counts) parts.push(`+${counts.additions} \u2212${counts.deletions}`)
+  if (tab.dirty) parts.push('unsaved')
   if (tab.dead) parts.push('no longer changed')
   return parts.join(', ')
 }

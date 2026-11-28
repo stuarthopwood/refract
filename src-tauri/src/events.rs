@@ -55,6 +55,8 @@ pub const UPDATES_STATE_CHANGED: &str = "updates:state-changed";
 pub const USAGE_PROGRESS: &str = "usage:progress";
 /// A terminal tab changed state or name: `{ sessionId, tab: TabInfo }`; carries no terminal output.
 pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
+/// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
+pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";

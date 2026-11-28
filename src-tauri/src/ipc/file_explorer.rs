@@ -7,8 +7,9 @@ use serde_json::{json, Value};
 use crate::fs::explorer_watch_state as watch_state;
 use crate::fs::list_directory::{list_directory_entries, resolve_list_target, ListDirectoryError};
 use crate::fs::read_preview::read_preview as read_preview_file;
-use crate::fs::resolve::ResolveReason;
+use crate::fs::resolve::{is_unsafe_token, ResolveReason};
 use crate::fs::vscode::{clear_vscode_executable_cache, resolve_vscode_executable};
+use crate::fs::write_file::{is_markdown_path, write_file, WriteError, WriteOutcome};
 use crate::git::status::read_git_status;
 
 use super::files::{resolve_error_result, show_item_in_folder};
@@ -21,6 +22,7 @@ const MAX_RELATIVE_PATH_LENGTH: usize = 4096;
 pub fn register(d: &mut Dispatcher) {
     d.register("fileExplorer.listDirectory", file_explorer_list_directory);
     d.register("fileExplorer.readPreview", file_explorer_read_preview);
+    d.register("fileExplorer.writeFile", file_explorer_write_file);
     d.register("fileExplorer.getStatus", file_explorer_get_status);
     d.register("fileExplorer.openInVSCode", file_explorer_open_in_vscode);
     d.register("fileExplorer.reveal", file_explorer_reveal);
@@ -243,6 +245,101 @@ pub fn file_explorer_read_preview(state: AppState, args: Vec<Value>) -> HandlerF
         .map_err(|r| resolve_error_result(r, "file"))?;
         let preview = read_preview_file(resolved.real_path(), &relative_path).await;
         Ok(json!({ "preview": preview }))
+    })
+}
+
+/// Resolves `relative_path` for a write. A file deleted while its tab was open is resolved through its parent,
+/// so Save can recreate it; the parent goes through the same containment check.
+async fn resolve_write_target(
+    session_id: &str,
+    repo_path: Option<&std::path::Path>,
+    worktree_path: &std::path::Path,
+    relative_path: &str,
+) -> Result<PathBuf, IpcError> {
+    match resolve_list_target(session_id, repo_path, worktree_path, relative_path).await {
+        Ok(resolved) => Ok(resolved.real_path().to_path_buf()),
+        Err(ResolveReason::FileMissing) => {
+            let normalized = relative_path.replace('\\', "/");
+            let (parent, name) = normalized
+                .rsplit_once('/')
+                .unwrap_or(("", normalized.as_str()));
+            if name.is_empty() || name == "." || name == ".." || is_unsafe_token(name) {
+                return Err(resolve_error_result(ResolveReason::FileMissing, "file"));
+            }
+            let parent = resolve_list_target(session_id, repo_path, worktree_path, parent)
+                .await
+                .map_err(|r| resolve_error_result(r, "file"))?;
+            Ok(parent.real_path().join(name))
+        }
+        Err(reason) => Err(resolve_error_result(reason, "file")),
+    }
+}
+
+pub fn file_explorer_write_file(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        const TYPE_MSG: &str = "fileExplorer.writeFile expects a sessionId, a relativePath, the content and an expectedHash (or null)";
+        let session_id = require_str(
+            &args,
+            0,
+            MAX_SESSION_ID_LENGTH,
+            TYPE_MSG,
+            "fileExplorer.writeFile rejected an oversized sessionId or path",
+        )?;
+        let relative_path = require_str(
+            &args,
+            1,
+            MAX_RELATIVE_PATH_LENGTH,
+            TYPE_MSG,
+            "fileExplorer.writeFile rejected an oversized sessionId or path",
+        )?;
+        let content = arg_str(&args, 2)
+            .ok_or_else(|| invalid_argument(TYPE_MSG))?
+            .to_string();
+        let expected_hash = match args.get(3) {
+            Some(Value::String(hash)) => Some(hash.clone()),
+            Some(Value::Null) | None => None,
+            Some(_) => return Err(invalid_argument(TYPE_MSG)),
+        };
+        if relative_path.is_empty() || !is_markdown_path(&relative_path) {
+            return Err(IpcError::new(
+                "not-markdown",
+                "Only Markdown files can be edited and saved.",
+            ));
+        }
+        let (worktree_path, repo_path, archived) = session_context(&state, &session_id).await?;
+        if archived {
+            return Err(IpcError::new(
+                "session-archived",
+                "This Session is archived, so its files can't be changed.",
+            ));
+        }
+        let target = resolve_write_target(
+            &session_id,
+            repo_path.as_deref(),
+            &worktree_path,
+            &relative_path,
+        )
+        .await?;
+        match write_file(&target, &content, expected_hash.as_deref()).await {
+            Ok(WriteOutcome::Written { hash, size }) => {
+                Ok(json!({ "status": "written", "hash": hash, "size": size }))
+            }
+            Ok(WriteOutcome::Conflict { disk_hash }) => {
+                Ok(json!({ "status": "conflict", "diskHash": disk_hash }))
+            }
+            Err(WriteError::NotMarkdown) => Err(IpcError::new(
+                "not-markdown",
+                "Only Markdown files can be edited and saved.",
+            )),
+            Err(WriteError::TooLarge) => Err(IpcError::new(
+                "file-too-large",
+                "This file is over 1 MiB, so it can't be saved here.",
+            )),
+            Err(WriteError::Io(detail)) => Err(IpcError::new(
+                "write-failed",
+                format!("Couldn't save this file: {detail}"),
+            )),
+        }
     })
 }
 

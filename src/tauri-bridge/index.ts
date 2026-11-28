@@ -16,6 +16,7 @@ import type { ConversationChangedPayload } from '../shared/ipc-conversation-chan
 import type { AdvisorRoster, AdvisorRosterDetected } from '../shared/ipc-advisor-roster'
 import type { CloneProgressEvent, CloneStartResult, GitHubRepoListing } from '../shared/ipc-repositories-clone'
 import type { ClosedBranchesResult } from '../shared/ipc-home'
+import type { WriteFileValue } from '../shared/ipc-file-explorer'
 import type { GithubChangedPayload } from '../shared/ipc-github-changed'
 import type { GhStackState } from '../shared/ipc-github-stack'
 import type { CreatedIssue, IssueDetail, IssueLabel, IssueListResult, IssueMatch, SessionWithKickoff } from '../shared/ipc-issues'
@@ -286,6 +287,8 @@ const refract: RefractApi = {
       request<{ entries: FileTreeNode[]; truncated: number }>(IPC_REQUESTS.FILE_EXPLORER_LIST_DIRECTORY, sessionId, relativePath),
     readPreview: (sessionId, relativePath) =>
       request<{ preview: FilePreview }>(IPC_REQUESTS.FILE_EXPLORER_READ_PREVIEW, sessionId, relativePath),
+    writeFile: (sessionId, relativePath, content, expectedHash) =>
+      request<WriteFileValue>(IPC_REQUESTS.FILE_EXPLORER_WRITE_FILE, sessionId, relativePath, content, expectedHash),
     getStatus: (sessionId) => request<{ status: GitStatusMap | null }>(IPC_REQUESTS.FILE_EXPLORER_GET_STATUS, sessionId),
     openInVSCode: (sessionId, relativePath) =>
       request<{ opened: boolean }>(IPC_REQUESTS.FILE_EXPLORER_OPEN_IN_VSCODE, sessionId, relativePath),
@@ -390,7 +393,8 @@ const refract: RefractApi = {
 
   window: {
     popupMenu: (menuId, x, y) => request<void>(IPC_REQUESTS.WINDOW_POPUP_MENU, menuId, x, y),
-    zoom: (action) => request<void>(IPC_REQUESTS.WINDOW_ZOOM, action)
+    zoom: (action) => request<void>(IPC_REQUESTS.WINDOW_ZOOM, action),
+    answerClose: (id, answer) => request<void>(IPC_REQUESTS.WINDOW_ANSWER_CLOSE, id, answer)
   },
 
   issues: {
@@ -528,6 +532,7 @@ const refract: RefractApi = {
   onSettingsChanged: (handler) => on<Settings>(IPC_EVENTS.SETTINGS_CHANGED, handler),
   onAlarmFired: (handler) => on<Alarm>(IPC_EVENTS.ALARM_FIRED, handler),
   onUiOpenSession: (handler) => on<{ sessionId: string }>(IPC_EVENTS.UI_OPEN_SESSION, handler),
+  onCloseRequested: (handler) => on<{ id: number }>(IPC_EVENTS.WINDOW_CLOSE_REQUESTED, handler),
   onMemoryWarning: (handler) => on<LowMemoryWarning>(IPC_EVENTS.MEMORY_WARNING, handler),
   onTokenGuardLaunchWarning: (handler) =>
     on<TokenGuardLaunchWarning>(IPC_EVENTS.TOKEN_GUARD_LAUNCH_WARNING, handler),

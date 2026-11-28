@@ -55,6 +55,17 @@ Nothing in Refract exists only in a context menu or only on hover. Every action 
 - The Menu key and `Shift+F10` open the same menu as a right-click, once the row has focus.
 - Arrow keys and type-ahead move inside the menu; Esc closes it and returns focus to the triggering element.
 
+### Markdown editor
+
+The Markdown file editor (spec 137, FR-047, #878) is one `role="textbox"` with `aria-multiline="true"`. Its accessible name states the file and the view, for example "README.md, Rendered view, editable" or "README.md, Source view, editable", and its `aria-describedby` points at a visually hidden sentence with the keyboard escape below.
+
+- **Tab-focus escape.** Tab and Shift+Tab indent and outdent (`indentWithTab`), so Tab alone cannot leave the editor. Press Escape, then Tab, to move focus out: this is CodeMirror's tab-focus mode, and Ctrl+M toggles it too. The sentence "Press Escape, then Tab, to leave the editor." is in the Indent button's tooltip and in the editor's description, so a keyboard or screen-reader user finds it before they need it. This avoids a keyboard trap (2.1.2).
+- **Announcements.** Through the agent announcer (polite): "Unsaved changes in <name>" on the first edit after a save or load, "No unsaved changes in <name>" when undo returns to the saved text (not once per keystroke), "Saved <name>", and "<name> changed on disk, so it was not saved" on a conflict. The dirty dot is never the only signal: the tab's accessible name says "unsaved".
+- **Structure.** Headings and list levels reach assistive technology through line attributes (`role="heading"` with `aria-level`), because the Rendered view hides the syntax characters.
+- **Toolbar.** A `role="toolbar"` with a name and a roving tab index; Rendered and Source is a two-option toggle group that announces the current view; Bold, Italic and the list buttons carry `aria-pressed`.
+- **Focus and reflow.** The editor and its toolbar use the shared focus ring in every theme, and the content reflows at 200% zoom with no horizontal scroll. The sticky header adds a scroll margin (`stickyHeaderMargin`) so a caret scrolled into view is never hidden behind it (2.4.11).
+- **Open.** An NVDA pass is recorded before merge (SC-009); the live keyboard-only pass is T039.
+
 ### High contrast theme
 
 Dark (high contrast) is a theme file, not a separate design: the same components, the same zero-box rule, the same icon set, with only the token values listed above changed. A component must never branch its markup or its icon choice on which theme preset is active; only CSS custom properties change.

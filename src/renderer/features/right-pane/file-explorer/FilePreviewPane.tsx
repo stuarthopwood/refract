@@ -1,20 +1,26 @@
-// A file tab's preview: the shared header with Open in VS Code/Reveal/Copy path, Wrap and Source toggles, then the content. Wrap, Source and
-// scroll are the tab's own state, owned by the document store; `FileTabView` wires them and the handlers.
+// A file tab's preview: the shared header with Open in VS Code/Reveal/Copy path and a Wrap toggle for text files, then the content. Wrap and
+// scroll are the tab's own state, owned by the document store; `FileTabView` wires them and the handlers. A Markdown tab has no Wrap or
+// Source button here: its editor pane carries its own Rendered/Source toggle (FR-036).
 import { FileIcon, FileWarningIcon, TriangleAlertIcon, WrapTextIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { DocumentHeader } from '@/components/DocumentHeader'
 import { fileName } from '@/components/document-path'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { CodeBlock, Markdown } from '@/features/chat/Markdown'
+import { CodeBlock } from '@/features/chat/Markdown'
 import { formatByteSize } from '@/features/chat/attachments'
 import type { FilePreview } from '../../../../shared/model'
 import { useScrollMemory } from '@/features/documents/useScrollMemory'
+import { MarkdownBody } from '@/features/documents/markdown-editor/MarkdownBody'
 import { DocumentPathActions, type PathActionCallbacks } from './path-actions'
+import { InvalidUtf8Notice } from './InvalidUtf8Notice'
 
 interface FilePreviewPaneProps extends PathActionCallbacks {
   /** The tab's own path, so the header and actions stay right while a first load has no preview yet. */
   path: string
+  sessionId: string
+  tabId: string
   preview: FilePreview | null
   previewLoading: boolean
   wrap: boolean
@@ -23,6 +29,10 @@ interface FilePreviewPaneProps extends PathActionCallbacks {
   onWrapChange: (wrap: boolean) => void
   onSourceChange: (source: boolean) => void
   onScrollTopChange: (scrollTop: number) => void
+  /** Extra header actions, beside the path actions (a Markdown tab's Save button). */
+  headerActions?: ReactNode
+  /** A bar between the header and the content (the disk-change alert of a Markdown tab). */
+  banner?: ReactNode
 }
 
 // Common source extensions only, matching Shiki's grammar ids; an unrecognised one maps to `null` (plain text).
@@ -89,6 +99,8 @@ const PREVIEW_KIND_LABELS: Record<'binary' | 'too-large', string> = {
 }
 
 export function FilePreviewPane({
+  sessionId,
+  tabId,
   path,
   preview,
   previewLoading,
@@ -100,7 +112,9 @@ export function FilePreviewPane({
   onScrollTopChange,
   onOpenInVSCode,
   onReveal,
-  onCopyPath
+  onCopyPath,
+  headerActions,
+  banner
 }: FilePreviewPaneProps) {
   const scroll = useScrollMemory<HTMLDivElement>(preview !== null, scrollTop, onScrollTopChange)
 
@@ -124,22 +138,18 @@ export function FilePreviewPane({
                 onReveal={onReveal}
                 onCopyPath={onCopyPath}
               />
-              {preview?.kind === 'markdown' && (
-                // `aria-pressed` alone carries the toggle state; the accessible name stays "Source".
-                <Button type="button" variant="ghost" size="sm" className="shrink-0" aria-pressed={showSource} onClick={() => onSourceChange(!showSource)}>
-                  Source
-                </Button>
-              )}
               {preview?.kind === 'text' && (
                 <Button type="button" variant="ghost" size="sm" className="shrink-0" aria-pressed={wrap} aria-label="Wrap long lines" onClick={() => onWrapChange(!wrap)}>
                   <WrapTextIcon aria-hidden className="size-4" />
                   Wrap
                 </Button>
               )}
+              {headerActions}
             </>
           }
         />
       )}
+      {banner}
       <div ref={scroll.ref} onScroll={scroll.onScroll} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
         {firstLoad ? (
           <InlineStatus tone="loading">Loading…</InlineStatus>
@@ -176,6 +186,8 @@ export function FilePreviewPane({
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
+        ) : preview.kind === 'invalid-utf8' ? (
+          <InvalidUtf8Notice />
         ) : preview.kind === 'read-error' ? (
           // Exists but unreadable (EACCES/EBUSY), unlike `'deleted'`: the file is still there.
           <Empty className="h-full">
@@ -194,9 +206,15 @@ export function FilePreviewPane({
             className="max-h-full max-w-full self-start object-contain"
           />
         ) : preview.kind === 'markdown' ? (
-          <div className="flex flex-col gap-2">
-            {showSource ? <CodeBlock code={preview.content ?? ''} lang="markdown" wrap={wrap} hideWrap lineNumbers /> : <Markdown text={preview.content ?? ''} id={preview.path} />}
-          </div>
+          <MarkdownBody
+            sessionId={sessionId}
+            tabId={tabId}
+            path={preview.path}
+            text={preview.content ?? ''}
+            hash={preview.hash ?? null}
+            showSource={showSource}
+            onSourceChange={onSourceChange}
+          />
         ) : (
           // `kind: 'text'` (every other preview kind is handled above).
           <div className="flex flex-col gap-2">

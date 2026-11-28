@@ -106,3 +106,7 @@ jobs:
       # Scans the renderer bundle the build step just wrote to out/tauri-web.
       - name: Check UI text
         run: pnpm check:ui-text
+
+      # The editor (CodeMirror, Lezer) must stay in its own lazily loaded chunk (FR-046, SC-008); scans the same bundle.
+      - name: Check startup chunk
+        run: pnpm check:startup-chunk

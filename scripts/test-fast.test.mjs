@@ -28,11 +28,11 @@ describe('fast tier drift', () => {
     expect(localChecks).toEqual(prFastChecks);
   });
 
-  it('leaves check:ui-text as the only cargo-free ci-local check out of the fast tier', () => {
+  it('leaves the bundle-scanning checks (ui-text, startup-chunk) as the only cargo-free ci-local checks out of the fast tier', () => {
     const missingFromFast = ciLocalRuns
       .filter((run) => run.startsWith('pnpm check:'))
       .filter((run) => !prFastRuns.includes(run));
-    expect(missingFromFast).toEqual(['pnpm check:ui-text']);
+    expect(missingFromFast).toEqual(['pnpm check:ui-text', 'pnpm check:startup-chunk']);
   });
 });
 

@@ -21,4 +21,15 @@ describe('fileChangeSignature', () => {
     const entry = gitEntry('a.ts')
     expect(fileChangeSignature(snapshot({ changes: [entry] }), 'a.ts')).toBe(fileChangeSignature(snapshot({ changes: [{ ...entry }, gitEntry('b.ts')] }), 'a.ts'))
   })
+
+  // The signature is mark and add/delete counts, so an agent edit with the same counts as the last one leaves it unchanged: a dirty tab
+  // must still re-read on every new snapshot, or the disk-change bar never rises for it (live check #878, second external write).
+  it('gives a dirty tab a new key for each snapshot even when the file reads the same', () => {
+    const entry = gitEntry('a.ts')
+    const first = snapshot({ changes: [entry] })
+    const second = snapshot({ changes: [{ ...entry }] })
+    expect(fileChangeSignature(first, 'a.ts', true)).not.toBe(fileChangeSignature(second, 'a.ts', true))
+    expect(fileChangeSignature(first, 'a.ts', true)).toBe(fileChangeSignature(first, 'a.ts', true))
+    expect(fileChangeSignature(first, 'a.ts', false)).toBe(fileChangeSignature(second, 'a.ts', false))
+  })
 })

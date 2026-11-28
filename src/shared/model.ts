@@ -536,12 +536,14 @@ export type GitStatusMark = 'modified' | 'added' | 'untracked' | 'deleted' | 'ig
 export type GitStatusMap = Record<string, GitStatusMark>;
 export type { GitChangesGroupKind, GitChangesFileEntry, GitChangesHeader, GitChangesSnapshot } from './model-git-changes';
 /** Replaced wholesale on every selection change. */
-export type FilePreviewKind = 'text' | 'markdown' | 'image' | 'binary' | 'too-large' | 'deleted' | 'read-error';
+export type FilePreviewKind = 'text' | 'markdown' | 'image' | 'binary' | 'too-large' | 'deleted' | 'read-error' | 'invalid-utf8';
 
 export interface FilePreview {
   path: string;
   kind: FilePreviewKind;
   size?: number;
+  /** Hash of the raw bytes behind `content` (text and Markdown only); the editor returns it as `expectedHash` on save (#878). */
+  hash?: string;
   content?: string;
   /** Detected by magic bytes, never by file extension. */
   base64?: string;

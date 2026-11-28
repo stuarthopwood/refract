@@ -7,8 +7,8 @@ import type { PanelId } from '../features/right-pane/panel-registry'
 
 export type DocumentTabIdentity = { kind: 'file'; path: string } | { kind: 'diff'; group: GitChangesGroupKind; path: string }
 
-/** `id` is the identity string, so two identities can never share a key; `dead` is not persisted. */
-export type DocumentTab = DocumentTabIdentity & { id: string; dead: boolean }
+/** `id` is the identity string, so two identities can never share a key; `dead` and `dirty` are not persisted. */
+export type DocumentTab = DocumentTabIdentity & { id: string; dead: boolean; /** A Markdown tab with unsaved edits (FR-041). */ dirty?: boolean }
 
 export type TabKey = { kind: 'panel'; id: PanelId } | { kind: 'document'; sessionId: string; id: string }
 
@@ -34,6 +34,8 @@ export interface OpenResult {
   id: string
   /** The tab closed to stay under the cap, for the caller to announce. */
   evicted: DocumentTab | null
+  /** At the cap with every other tab dirty: nothing opened, since a dirty tab is never evicted (FR-041). */
+  refused?: true
 }
 
 export interface CloseResult {
@@ -62,9 +64,9 @@ export function documentTabDomId(id: string): string {
   return `doc-tab-${(hash >>> 0).toString(36)}`
 }
 
-/** Dead tab first, then the least recently active; never the protected (active) tab. */
+/** Dead tab first, then the least recently active; never the protected (active) tab or a dirty one (FR-041). */
 export function pickEviction(tabs: readonly DocumentTab[], recency: readonly string[], protectedId: string | null): string | null {
-  const candidates = tabs.filter((tab) => tab.id !== protectedId)
+  const candidates = tabs.filter((tab) => tab.id !== protectedId && !tab.dirty)
   const leastRecent = (list: DocumentTab[]) => list.reduce<DocumentTab | null>((best, tab) => (best === null || recency.indexOf(tab.id) < recency.indexOf(best.id) ? tab : best), null)
   return (leastRecent(candidates.filter((tab) => tab.dead)) ?? leastRecent(candidates))?.id ?? null
 }
@@ -132,6 +134,7 @@ interface DocumentTabsState {
   /** Staging or unstaging moved the file to another group: the tab follows, or merges into the tab already there. */
   retargetDiff(sessionId: string, id: string, group: GitChangesGroupKind): { id: string; merged: boolean } | null
   markDead(sessionId: string, id: string, dead: boolean): void
+  markDirty(sessionId: string, id: string, dirty: boolean): void
   /** Selects a document tab (recording its recency) or, with null, hands the selection back to the panel tabs. */
   setActiveDocument(sessionId: string, id: string | null): void
   setViewState(sessionId: string, id: string, patch: DocumentViewState): void
@@ -160,7 +163,9 @@ export const useDocumentTabsStore = create<DocumentTabsState>((set, get) => {
         write(sessionId, { ...entry, recency: touch(entry.recency, id), activeId: activate ? id : entry.activeId })
         return { id, evicted: null }
       }
-      const evictId = entry.tabs.length >= MAX_DOCUMENT_TABS_PER_SESSION ? pickEviction(entry.tabs, entry.recency, entry.activeId) : null
+      const atCap = entry.tabs.length >= MAX_DOCUMENT_TABS_PER_SESSION
+      const evictId = atCap ? pickEviction(entry.tabs, entry.recency, entry.activeId) : null
+      if (atCap && !evictId) return { id, evicted: null, refused: true }
       const evicted = entry.tabs.find((tab) => tab.id === evictId) ?? null
       const base = evictId ? removeTabs(entry, new Set([evictId])) : entry
       write(sessionId, {
@@ -212,6 +217,12 @@ export const useDocumentTabsStore = create<DocumentTabsState>((set, get) => {
       const entry = entryOf(sessionId)
       if (!entry.tabs.some((tab) => tab.id === id && tab.dead !== dead)) return
       write(sessionId, { ...entry, tabs: entry.tabs.map((tab) => (tab.id === id ? { ...tab, dead } : tab)) })
+    },
+
+    markDirty: (sessionId, id, dirty) => {
+      const entry = entryOf(sessionId)
+      if (!entry.tabs.some((tab) => tab.id === id && Boolean(tab.dirty) !== dirty)) return
+      write(sessionId, { ...entry, tabs: entry.tabs.map((tab) => (tab.id === id ? { ...tab, dirty } : tab)) })
     },
 
     setActiveDocument: (sessionId, id) => {
