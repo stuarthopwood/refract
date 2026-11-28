@@ -27,6 +27,11 @@ export function chatToggleLabel(badge: number): string {
   return attention ? `${CHAT_PANE_NAME}, ${attention}` : CHAT_PANE_NAME
 }
 
+/** The action a click performs now; the rail tooltip says it where the accessible name stays the stable "Chat pane". */
+export function chatToggleVerb(hidden: boolean): string {
+  return hidden ? 'Show chat' : 'Hide chat'
+}
+
 /** One polite message when attention rises while chat stays hidden; hiding or showing already announces itself, and a clear is silent. */
 export function chatAttentionAnnouncement(previous: ChatAttention, next: ChatAttention): string | null {
   return previous.hidden && next.hidden && next.needsYou > previous.needsYou ? chatToggleLabel(next.needsYou) : null

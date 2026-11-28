@@ -2,10 +2,8 @@
 // Roving tabindex (vertical toolbar): only the active button has `tabIndex={0}`, so Tab passes the toolbar in one stop.
 import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { RailIconButton } from '@/components/RailIconButton'
-import { Kbd } from '@/components/ui/kbd'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { CountBadge } from '@/components/ui/count-badge'
 import { useRightPaneStore } from '@/state'
@@ -16,6 +14,7 @@ import { railCountLabel, usePanelCount, type HostedPanelDescriptor, type PanelId
 import { savePanelOrder, useOrderedPanels } from './panel-order'
 import { toggleHostedPanelFromRail } from './hosted-panel-actions'
 import { toggleRightPane } from './toggle-right-pane'
+import { RightPaneToggleButton } from './RightPaneToggle'
 import { ChatPaneToggle } from './ChatPaneToggle'
 
 interface IconRailProps {
@@ -61,20 +60,7 @@ export function IconRail({ sessionId }: IconRailProps) {
       className="flex shrink-0 flex-col items-center border-l border-divider bg-sidebar-right"
       style={{ width: RAIL_WIDTH_PX }}
     >
-      <RailIconButton
-        label="Right pane"
-        tooltip={
-          <>
-            Right pane <Kbd>Ctrl+Shift+B</Kbd>
-          </>
-        }
-        data-rail-toggle
-        aria-expanded={rightPaneOpen}
-        aria-keyshortcuts="Control+Shift+B"
-        onClick={() => toggleRightPane()}
-      >
-        {rightPaneOpen ? <PanelRightCloseIcon aria-hidden /> : <PanelRightOpenIcon aria-hidden />}
-      </RailIconButton>
+      <RightPaneToggleButton open={rightPaneOpen} onToggle={() => toggleRightPane()} />
       <ChatPaneToggle />
       <div
         ref={(el) => {

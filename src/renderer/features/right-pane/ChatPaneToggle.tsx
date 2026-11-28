@@ -1,15 +1,18 @@
 // The Chat pane toggle: the second fixed rail button, under the Right pane toggle (spec 137 FR-015, FR-033).
 import { useEffect, useRef } from 'react'
-import { MessageSquareOffIcon, MessagesSquareIcon } from 'lucide-react'
+import { MessageSquareXIcon, MessagesSquareIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'
-import { Kbd } from '@/components/ui/kbd'
+import { RailToggleTooltip } from './RailToggleTooltip'
+import { CHAT_TOGGLE_SHORTCUT } from './rail-toggle-shortcuts'
 import { CountBadge } from '@/components/ui/count-badge'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useSessionsStore } from '@/state/sessions-store'
 import { useSplitStore } from '@/state/split-store'
 import { CHAT_PANEL_DOM_ID } from './chat-panel-id'
-import { CHAT_PANE_NAME, chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, needsYouInPanes, type ChatAttention } from './chat-attention'
+import { chatAttentionAnnouncement, chatBadgeCount, chatToggleLabel, chatToggleVerb, needsYouInPanes, type ChatAttention } from './chat-attention'
 import { toggleChatPane, useCanToggleChatPane, useChatPaneHidden } from './toggle-chat-pane'
+
+const CHAT_TOGGLE_REASON_ID = 'chat-toggle-disabled-reason'
 
 interface ChatPaneToggleButtonProps extends ChatAttention {
   /** Why the toggle does nothing right now, or null when it works. Shown in the tooltip, so it stays focusable instead of natively disabled. */
@@ -23,30 +26,33 @@ export function chatToggleDisabledReason(input: { canToggle: boolean; hasSession
   return input.hasSession ? 'Switch to the chat view to hide or show chat' : 'Open a Session to show chat'
 }
 
-/** Presentational half, so the markup is testable without stores. The glyph swaps when chat is hidden, like the Right pane toggle's. */
+/** Presentational half, so the markup is testable without stores. The glyph and tooltip name the action a click performs: close glyph and "Hide chat" while showing, chat glyph and "Show chat" while hidden. */
 export function ChatPaneToggleButton({ hidden, needsYou, disabledReason, onToggle }: ChatPaneToggleButtonProps) {
   const badge = chatBadgeCount({ hidden, needsYou })
-  const Glyph = hidden ? MessageSquareOffIcon : MessagesSquareIcon
+  const Glyph = hidden ? MessagesSquareIcon : MessageSquareXIcon
+  const reasonId = CHAT_TOGGLE_REASON_ID
   return (
     <RailIconButton
       label={chatToggleLabel(badge)}
-      tooltip={
-        <>
-          {CHAT_PANE_NAME} <Kbd>Ctrl+Shift+H</Kbd>
-          <span className="block">{disabledReason ?? 'Pause and Stop stay in the command palette'}</span>
-        </>
-      }
+      tooltip={<RailToggleTooltip verb={chatToggleVerb(hidden)} shortcut={CHAT_TOGGLE_SHORTCUT.text} disabledReason={disabledReason} />}
       data-chat-toggle
       // The shared button dims only a native `disabled`; this toggle is aria-disabled so its tooltip stays reachable.
       className="relative aria-disabled:opacity-50"
       aria-expanded={!hidden}
       aria-controls={CHAT_PANEL_DOM_ID}
-      aria-keyshortcuts="Control+Shift+H"
+      aria-keyshortcuts={CHAT_TOGGLE_SHORTCUT.aria}
       aria-disabled={disabledReason === null ? undefined : true}
+      // The tooltip is hover/focus-only and not in the accessibility tree, so the reason is also a hidden description.
+      aria-describedby={disabledReason === null ? undefined : reasonId}
       onClick={disabledReason === null ? onToggle : undefined}
     >
       <Glyph aria-hidden />
       {badge > 0 && <CountBadge value={badge} tone="accent" />}
+      {disabledReason !== null && (
+        <span id={reasonId} className="sr-only">
+          {disabledReason}
+        </span>
+      )}
     </RailIconButton>
   )
 }
