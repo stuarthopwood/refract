@@ -7,21 +7,9 @@ import { Compartment, type EditorState, type Extension } from '@codemirror/state
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
 import { fileName } from '@/components/document-path'
-import { MarkdownToolbar, type MarkdownAction } from '@/components/markdown-editor'
-import {
-  activeFormats,
-  insertLink,
-  markdownShortcuts,
-  setHeading,
-  toggleBold,
-  toggleBulletedList,
-  toggleInlineCode,
-  toggleItalic,
-  toggleNumberedList,
-  toggleQuote,
-  toggleTaskList,
-  type EditorCommand
-} from './commands'
+import { MarkdownEditorToolbar, type EditorAction } from '@/components/markdown-editor'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { activeFormats, markdownShortcuts } from './commands'
 import { getBuffer, isDirty, putBuffer, type EditorBuffer } from './editor-buffers'
 import { baseTheme, renderedTheme, sourceLayer } from './editorTheme'
 import { codeLanguages } from './languages'
@@ -29,6 +17,7 @@ import { livePreview } from './livePreview'
 import { editInSource } from './lockedBlocks'
 import { saveBuffer } from './save-markdown'
 import { createDocState, serializeDoc } from './serializeDoc'
+import { TOOLBAR_COMMANDS } from './toolbarCommands'
 
 export interface MarkdownEditorPaneProps {
   sessionId: string
@@ -63,19 +52,6 @@ interface Env {
 // buffer never keeps a dead mount's closures; `viewLayer` is the Rendered/Source switch itself.
 const hostLayer = new Compartment()
 const viewLayer = new Compartment()
-
-// Heading is H2 until the toolbar gets its H1 to H3 menu (T033); the rest map one to one.
-const COMMANDS: Record<string, EditorCommand> = {
-  heading: setHeading(2),
-  bold: toggleBold,
-  italic: toggleItalic,
-  quote: toggleQuote,
-  code: toggleInlineCode,
-  link: insertLink,
-  'bulleted-list': toggleBulletedList,
-  'numbered-list': toggleNumberedList,
-  'task-list': toggleTaskList
-}
 
 function createState(text: string): EditorState {
   return createDocState(text, [
@@ -198,9 +174,9 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
     viewRef.current?.dispatch({ effects: viewLayer.reconfigure(viewExtensions(showSource, path)) })
   }, [showSource, path])
 
-  const runAction = (action: MarkdownAction) => {
+  const runAction = (action: EditorAction) => {
     const view = viewRef.current
-    const command = COMMANDS[action.id]
+    const command = TOOLBAR_COMMANDS[action.id]
     if (!view || !command) return
     command(view)
     view.focus()
@@ -208,8 +184,21 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="sticky top-0 z-10 -mx-2 -mt-2 bg-background px-2 py-1">
-        <MarkdownToolbar onAction={runAction} pressed={pressed} />
+      <div className="sticky top-0 z-10 -mx-2 -mt-2 flex flex-wrap items-center gap-2 bg-background px-2 py-1">
+        {/* Radix emits '' when the selected option is pressed again; a view is always showing, so that is ignored. */}
+        <ToggleGroup
+          type="single"
+          size="sm"
+          aria-label="Markdown view"
+          value={showSource ? 'source' : 'rendered'}
+          onValueChange={(next) => {
+            if (next === 'rendered' || next === 'source') onSourceChange(next === 'source')
+          }}
+        >
+          <ToggleGroupItem value="rendered">Rendered</ToggleGroupItem>
+          <ToggleGroupItem value="source">Source</ToggleGroupItem>
+        </ToggleGroup>
+        <MarkdownEditorToolbar onAction={runAction} pressed={pressed} />
       </div>
       <div ref={hostRef} />
     </div>

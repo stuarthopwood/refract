@@ -1,7 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { describe, expect, it } from 'vitest'
-import { findLockedBlocks } from './findLocked'
+import { findLockedBlocks, type LockedBlock } from './findLocked'
 import { createDocState } from './serializeDoc'
 
 function locked(text: string) {
@@ -11,6 +11,13 @@ function locked(text: string) {
 }
 
 const kinds = (text: string) => locked(text).map((block) => block.kind)
+
+/** The only block of `text`; a missing one fails the test with the text, not with a type error. */
+function onlyBlock(text: string): LockedBlock {
+  const [block] = locked(text)
+  if (!block) throw new Error(`no locked block in ${JSON.stringify(text)}`)
+  return block
+}
 
 describe('findLockedBlocks', () => {
   describe('front matter', () => {
@@ -35,13 +42,13 @@ describe('findLockedBlocks', () => {
   describe('mermaid', () => {
     it('locks a mermaid fence and carries the diagram source as its text', () => {
       const text = 'Before\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nAfter'
-      const [block] = locked(text)
+      const block = onlyBlock(text)
       expect(block).toMatchObject({ kind: 'mermaid', text: 'graph TD\n  A-->B' })
     })
 
     it('covers the whole fence', () => {
       const text = 'Before\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nAfter'
-      const [block] = locked(text)
+      const block = onlyBlock(text)
       expect(text.slice(block.from, block.to)).toBe('```mermaid\ngraph TD\n  A-->B\n```')
     })
 
@@ -50,11 +57,11 @@ describe('findLockedBlocks', () => {
     })
 
     it("joins the diagram lines with the document's own line break", () => {
-      expect(locked('```mermaid\r\ngraph TD\r\n  A-->B\r\n```\r\n')[0].text).toBe('graph TD\r\n  A-->B')
+      expect(onlyBlock('```mermaid\r\ngraph TD\r\n  A-->B\r\n```\r\n').text).toBe('graph TD\r\n  A-->B')
     })
 
     it('keeps the source of an unclosed fence, without the closing-line cut', () => {
-      expect(locked('```mermaid\ngraph TD')[0]).toMatchObject({ kind: 'mermaid', text: '\ngraph TD' })
+      expect(onlyBlock('```mermaid\ngraph TD')).toMatchObject({ kind: 'mermaid', text: '\ngraph TD' })
     })
 
     it('leaves other fenced code unlocked', () => {
@@ -65,7 +72,7 @@ describe('findLockedBlocks', () => {
   describe('raw HTML', () => {
     it('locks an HTML block with empty card text', () => {
       const text = 'Intro\n\n<div>\n  hi\n</div>\n\nOutro'
-      const [block] = locked(text)
+      const block = onlyBlock(text)
       expect(block).toMatchObject({ kind: 'html', text: '' })
       expect(text.slice(block.from, block.to)).toBe('<div>\n  hi\n</div>')
     })
@@ -82,14 +89,14 @@ describe('findLockedBlocks', () => {
   describe('footnotes', () => {
     it('locks a definition and its indented continuation lines, not what follows', () => {
       const text = 'Text[^1]\n\n[^1]: First line\n    continued\n\nPara'
-      const [block] = locked(text)
+      const block = onlyBlock(text)
       expect(block).toMatchObject({ kind: 'footnote', text: '[^1]: First line' })
       expect(text.slice(block.from, block.to)).toBe('[^1]: First line\n    continued')
     })
 
     it('keeps blank lines between indented continuation lines', () => {
       const text = '[^a]: One\n\n    Two\n\nPara'
-      const [block] = locked(text)
+      const block = onlyBlock(text)
       expect(text.slice(block.from, block.to)).toBe('[^a]: One\n\n    Two')
     })
 
