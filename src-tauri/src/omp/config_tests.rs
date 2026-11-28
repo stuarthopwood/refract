@@ -283,26 +283,25 @@ fn echo_stub_args(output: &str) -> (PathBuf, Vec<String>) {
 
 #[tokio::test]
 async fn a_stalled_pre_spawn_step_times_out_releases_the_lock_and_the_next_call_proceeds() {
-    // Paused only while nothing but the held scratch-dir lock is pending, so no blocking
-    // filesystem work can race the virtual clock. The hold lasts no real time.
-    tokio::time::pause();
+    // Real time with a short call deadline: a paused clock auto-advances while this call queues
+    // behind another test holding the process-wide invocation lock, and fires the outer bound
+    // first. The call deadline starts only once the lock is held, so queueing never spends it.
     let stalled_step = SCRATCH_DIR.lock().await;
     let version = vec!["--version".to_string()];
     let err = tokio::time::timeout(
-        Duration::from_secs(30),
-        RealOmpExecutor.locked_call(&version, "failed", &[], Duration::from_secs(10)),
+        Duration::from_secs(60),
+        RealOmpExecutor.locked_call(&version, "failed", &[], Duration::from_millis(200)),
     )
     .await
     .expect("the stalled call outlived its own deadline")
     .expect_err("the stalled step must end in a timeout");
     assert_eq!(err.code, OmpConfigErrorCode::Timeout);
     drop(stalled_step);
-    tokio::time::resume();
 
     let (stub, args) = echo_stub_args("omp/19.1.1");
     let _stub = spawn::stub_omp::UseStub::new(stub);
     let stdout = tokio::time::timeout(
-        Duration::from_secs(30),
+        Duration::from_secs(60),
         RealOmpExecutor.locked_call(&args, "failed", &[], Duration::from_secs(30)),
     )
     .await
