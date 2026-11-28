@@ -3,12 +3,21 @@
 import type { Result } from './ipc';
 import type { FileTreeNode, FilePreview, GitStatusMap } from './model';
 
+/** `written` carries the new hash for the next save; `conflict` means the file changed on disk and nothing was written
+ * (`diskHash` is `null` when it is gone). */
+export type WriteFileResult = Result<
+  { status: 'written'; hash: string; size: number } | { status: 'conflict'; diskHash: string | null }
+>;
+
 export interface FileExplorerApi {
   /** Lists one directory's immediate children (folders first, then alphabetical); `''` is the worktree root.
    * Paths resolve through `resolveInWorktree` and must stay inside the worktree after symlink resolution, else `outside-worktree`.
    * `.git` is never returned. `truncated` counts entries past a main-side cap enforced before per-entry
    * symlink work, so a huge directory can't force unbounded `readlink`/`stat` calls. */
   listDirectory(sessionId: string, relativePath: string): Promise<Result<{ entries: FileTreeNode[]; truncated: number }>>;
+  /** Writes a Markdown file's text verbatim (#878): same containment as `readPreview`, 1 MiB cap, atomic temp-and-rename keeping permissions.
+   * `expectedHash` is the preview's `hash` (`null` when recreating a deleted file); a mismatch returns `conflict`. Errors: `not-markdown`, `file-too-large`, `write-failed`. */
+  writeFile(sessionId: string, relativePath: string, content: string, expectedHash: string | null): Promise<WriteFileResult>;
   /** Reads one file's preview with the same containment check as `listDirectory`. Binary (NUL byte in the header) and
    * image (magic bytes) are detected by content, never extension; over-cap files return `kind: 'too-large'`, never a partial read. */
   readPreview(sessionId: string, relativePath: string): Promise<Result<{ preview: FilePreview }>>;

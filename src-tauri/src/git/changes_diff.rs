@@ -120,7 +120,10 @@ async fn untracked_file_patch(
                         build_added_patch(&preview.content.unwrap_or_default()),
                         None,
                     )),
-                    FilePreviewKind::Binary => Ok((String::new(), Some(REASON_BINARY))),
+                    // Invalid UTF-8 Markdown has no text to diff, so it reads as binary.
+                    FilePreviewKind::Binary | FilePreviewKind::InvalidUtf8 => {
+                        Ok((String::new(), Some(REASON_BINARY)))
+                    }
                     FilePreviewKind::Image => Ok((String::new(), Some(REASON_IMAGE))),
                     FilePreviewKind::TooLarge => Ok((String::new(), Some(REASON_TOO_LARGE))),
                     FilePreviewKind::ReadError => Ok((String::new(), Some(REASON_READ_ERROR))),

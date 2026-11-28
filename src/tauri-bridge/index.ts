@@ -16,6 +16,7 @@ import type { ConversationChangedPayload } from '../shared/ipc-conversation-chan
 import type { AdvisorRoster, AdvisorRosterDetected } from '../shared/ipc-advisor-roster'
 import type { CloneProgressEvent, CloneStartResult, GitHubRepoListing } from '../shared/ipc-repositories-clone'
 import type { ClosedBranchesResult } from '../shared/ipc-home'
+import type { WriteFileValue } from '../shared/ipc-file-explorer'
 import type { GithubChangedPayload } from '../shared/ipc-github-changed'
 import type { GhStackState } from '../shared/ipc-github-stack'
 import type { CreatedIssue, IssueDetail, IssueLabel, IssueListResult, IssueMatch, SessionWithKickoff } from '../shared/ipc-issues'
@@ -286,6 +287,8 @@ const refract: RefractApi = {
       request<{ entries: FileTreeNode[]; truncated: number }>(IPC_REQUESTS.FILE_EXPLORER_LIST_DIRECTORY, sessionId, relativePath),
     readPreview: (sessionId, relativePath) =>
       request<{ preview: FilePreview }>(IPC_REQUESTS.FILE_EXPLORER_READ_PREVIEW, sessionId, relativePath),
+    writeFile: (sessionId, relativePath, content, expectedHash) =>
+      request<WriteFileValue>(IPC_REQUESTS.FILE_EXPLORER_WRITE_FILE, sessionId, relativePath, content, expectedHash),
     getStatus: (sessionId) => request<{ status: GitStatusMap | null }>(IPC_REQUESTS.FILE_EXPLORER_GET_STATUS, sessionId),
     openInVSCode: (sessionId, relativePath) =>
       request<{ opened: boolean }>(IPC_REQUESTS.FILE_EXPLORER_OPEN_IN_VSCODE, sessionId, relativePath),
