@@ -47,9 +47,9 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
         findRow: (path) => treeContainerRef.current?.querySelector<HTMLElement>(`[data-tree-row-path="${CSS.escape(path)}"]`) ?? null,
         isFocused: (row) => document.activeElement === row,
         focus: (row) => row.focus({ preventScroll: true }),
-        isFocusElsewhere: () => {
+        focusOwner: () => {
           const active = document.activeElement
-          return !!active && active !== document.body && !treeContainerRef.current?.contains(active)
+          return active === document.body ? null : active
         },
         schedule: (run) => {
           const id = requestAnimationFrame(run)

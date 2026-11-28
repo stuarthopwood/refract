@@ -8,7 +8,8 @@ interface FakeRow {
 function harness() {
   const mounted = new Map<string, FakeRow>()
   let focused: FakeRow | null = null
-  let elsewhere = false
+  // Some element other than a landing target (another row, or something outside the tree).
+  let other: object | null = null
   let queue: Array<() => void> = []
   const focusCalls: string[] = []
   const landing = createFocusLanding<FakeRow>({
@@ -16,9 +17,10 @@ function harness() {
     isFocused: (row) => focused === row,
     focus: (row) => {
       focused = row
+      other = null
       focusCalls.push(row.path)
     },
-    isFocusElsewhere: () => elsewhere,
+    focusOwner: () => other ?? focused,
     schedule: (run) => {
       queue.push(run)
       return () => {
@@ -36,12 +38,17 @@ function harness() {
       mounted.delete(path)
     },
     focusedPath: () => focused?.path ?? null,
-    setElsewhere: (value: boolean) => {
-      elsewhere = value
+    // Moves focus to an element that is not a landing target; `null` drops it to `<body>`.
+    setOwner: (value: object | null) => {
+      other = value
+      focused = null
     },
     frame: () => {
       const run = queue.shift()
       run?.()
+    },
+    frames: (count: number) => {
+      for (let i = 0; i < count; i += 1) queue.shift()?.()
     },
     pendingFrames: () => queue.length
   }
@@ -69,12 +76,75 @@ describe('createFocusLanding', () => {
     expect(h.pendingFrames()).toBe(1)
   })
 
-  it('stops polling after the frame cap when the row never mounts', () => {
+  it('keeps polling until exactly the frame cap when the row never mounts, then stops', () => {
     const h = harness()
     h.landing.request('missing.txt')
-    for (let i = 0; i < FOCUS_LANDING_MAX_FRAMES + 5; i += 1) h.frame()
+    h.frames(FOCUS_LANDING_MAX_FRAMES - 1)
+    expect(h.pendingFrames()).toBe(1)
+    h.frame()
     expect(h.pendingFrames()).toBe(0)
     expect(h.focusedPath()).toBeNull()
+  })
+
+  it('still lands focus when the scroll reports done only after the pre-settle frame cap was spent', () => {
+    const h = harness()
+    const settle = h.landing.request('README.md')
+    h.frames(FOCUS_LANDING_MAX_FRAMES)
+    expect(h.pendingFrames()).toBe(0)
+    h.mount('README.md')
+    settle()
+    expect(h.focusedPath()).toBe('README.md')
+    expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('gives the post-settle retry its own full frame budget, not what the pre-settle polling left over', () => {
+    const h = harness()
+    const settle = h.landing.request('README.md')
+    h.frames(FOCUS_LANDING_MAX_FRAMES - 20)
+    settle()
+    h.frames(FOCUS_LANDING_MAX_FRAMES - 40)
+    expect(h.pendingFrames()).toBe(1)
+    h.mount('README.md')
+    h.frame()
+    expect(h.focusedPath()).toBe('README.md')
+    expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('stops the post-settle retry after exactly its own frame cap', () => {
+    const h = harness()
+    const settle = h.landing.request('missing.txt')
+    settle()
+    h.frames(FOCUS_LANDING_MAX_FRAMES - 2)
+    expect(h.pendingFrames()).toBe(1)
+    h.frame()
+    expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('treats a settle after landing as inert: no refocus and no new frames', () => {
+    const h = harness()
+    const settle = h.landing.request('README.md')
+    h.mount('README.md')
+    settle()
+    expect(h.focusCalls).toEqual(['README.md'])
+    expect(h.pendingFrames()).toBe(0)
+    h.unmount('README.md')
+    h.mount('README.md')
+    settle()
+    expect(h.focusCalls).toEqual(['README.md'])
+    expect(h.focusedPath()).toBeNull()
+    expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('treats a settle after the post-settle cap as inert: no refocus and no new frames', () => {
+    const h = harness()
+    const settle = h.landing.request('README.md')
+    settle()
+    h.frames(FOCUS_LANDING_MAX_FRAMES)
+    expect(h.pendingFrames()).toBe(0)
+    h.mount('README.md')
+    settle()
+    expect(h.focusCalls).toEqual([])
+    expect(h.pendingFrames()).toBe(0)
   })
 
   it('lets a newer End-then-Home request win and ignores the older request settling late', () => {
@@ -108,11 +178,53 @@ describe('createFocusLanding', () => {
   it('does not pull focus back after the user moved it outside the tree', () => {
     const h = harness()
     h.landing.request('README.md')
-    h.setElsewhere(true)
+    h.setOwner({ outside: true })
     h.mount('README.md')
     h.frame()
     expect(h.focusedPath()).toBeNull()
+    expect(h.focusCalls).toEqual([])
     expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('does not steal focus from another in-tree row the user moved to after the request began', () => {
+    const h = harness()
+    h.setOwner({ row: 'origin' })
+    h.landing.request('README.md')
+    h.setOwner({ row: 'user-picked' })
+    h.mount('README.md')
+    h.frame()
+    expect(h.focusCalls).toEqual([])
+    expect(h.pendingFrames()).toBe(0)
+  })
+
+  it('claims focus from the element that held it when the request began', () => {
+    const h = harness()
+    h.setOwner({ row: 'origin' })
+    h.landing.request('README.md')
+    h.mount('README.md')
+    h.frame()
+    expect(h.focusedPath()).toBe('README.md')
+  })
+
+  it('claims focus from <body> after the origin row was unmounted', () => {
+    const h = harness()
+    h.setOwner({ row: 'origin' })
+    h.landing.request('README.md')
+    h.setOwner(null)
+    h.mount('README.md')
+    h.frame()
+    expect(h.focusedPath()).toBe('README.md')
+  })
+
+  it('re-claims focus from a stale copy of the target row it focused itself', () => {
+    const h = harness()
+    h.landing.request('README.md')
+    h.mount('README.md')
+    h.frame()
+    h.mount('README.md')
+    h.frame()
+    expect(h.focusCalls).toEqual(['README.md', 'README.md'])
+    expect(h.pendingFrames()).toBe(1)
   })
 
   it('cancel stops a pending landing', () => {
