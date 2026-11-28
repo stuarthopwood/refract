@@ -34,6 +34,8 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
 
   return (
     <FilePreviewPane
+      sessionId={sessionId}
+      tabId={tabId}
       path={path}
       preview={entry?.preview ?? null}
       previewLoading={entry?.loading ?? true}

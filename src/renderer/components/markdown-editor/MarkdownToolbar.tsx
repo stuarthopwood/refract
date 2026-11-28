@@ -35,7 +35,14 @@ export const MARKDOWN_ACTIONS: readonly MarkdownAction[] = [
   { id: 'task-list', label: 'Task list', Icon: ListChecks, apply: applyTaskList }
 ]
 
-export function MarkdownToolbar({ onAction, disabled }: { onAction: (action: MarkdownAction) => void; disabled?: boolean }) {
+interface MarkdownToolbarProps {
+  onAction: (action: MarkdownAction) => void
+  disabled?: boolean
+  /** `aria-pressed` per action id for the toggles the caret sits in; an id left out is a plain action. */
+  pressed?: Readonly<Record<string, boolean>>
+}
+
+export function MarkdownToolbar({ onAction, disabled, pressed }: MarkdownToolbarProps) {
   return (
     <ToolbarPrimitive.Root aria-label="Markdown formatting" className="flex items-center gap-1">
       {MARKDOWN_ACTIONS.map((action) => (
@@ -45,6 +52,7 @@ export function MarkdownToolbar({ onAction, disabled }: { onAction: (action: Mar
           Icon={action.Icon}
           shortcut={action.shortcut}
           disabled={disabled}
+          pressed={pressed?.[action.id]}
           onPress={() => onAction(action)}
         />
       ))}

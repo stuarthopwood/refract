@@ -6,15 +6,18 @@ import { fileName } from '@/components/document-path'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { CodeBlock, Markdown } from '@/features/chat/Markdown'
+import { CodeBlock } from '@/features/chat/Markdown'
 import { formatByteSize } from '@/features/chat/attachments'
 import type { FilePreview } from '../../../../shared/model'
 import { useScrollMemory } from '@/features/documents/useScrollMemory'
+import { MarkdownBody } from '@/features/documents/markdown-editor/MarkdownBody'
 import { DocumentPathActions, type PathActionCallbacks } from './path-actions'
 
 interface FilePreviewPaneProps extends PathActionCallbacks {
   /** The tab's own path, so the header and actions stay right while a first load has no preview yet. */
   path: string
+  sessionId: string
+  tabId: string
   preview: FilePreview | null
   previewLoading: boolean
   wrap: boolean
@@ -89,6 +92,8 @@ const PREVIEW_KIND_LABELS: Record<'binary' | 'too-large', string> = {
 }
 
 export function FilePreviewPane({
+  sessionId,
+  tabId,
   path,
   preview,
   previewLoading,
@@ -194,9 +199,15 @@ export function FilePreviewPane({
             className="max-h-full max-w-full self-start object-contain"
           />
         ) : preview.kind === 'markdown' ? (
-          <div className="flex flex-col gap-2">
-            {showSource ? <CodeBlock code={preview.content ?? ''} lang="markdown" wrap={wrap} hideWrap lineNumbers /> : <Markdown text={preview.content ?? ''} id={preview.path} />}
-          </div>
+          <MarkdownBody
+            sessionId={sessionId}
+            tabId={tabId}
+            path={preview.path}
+            text={preview.content ?? ''}
+            hash={preview.hash ?? null}
+            showSource={showSource}
+            onSourceChange={onSourceChange}
+          />
         ) : (
           // `kind: 'text'` (every other preview kind is handled above).
           <div className="flex flex-col gap-2">
