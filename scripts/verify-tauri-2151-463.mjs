@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-// Live CDP check for two lanes against one scratch debug build.
-//   #2151: both rail toggles read Hide/Show chat (Ctrl+Shift+H) and Hide/Show right pane (Ctrl+Shift+B) in their
-//          tooltips and swap glyphs between states, in Dark and Light.
-//   #463:  in a 1500+ file Explorer, End then Home then End leaves `document.activeElement` on the last, first, then
-//          last row (never <body>, sampled for 3 s after each key); type-ahead long jumps also land focus.
-// Isolation per skill refract-tauri-live-check-isolation: scratch data dir, WebView2 profile and import dir, fake omp,
-// scratch git repo, and the real %APPDATA%\refract-tauri\registry.json hashed before and after.
-// Env: REFRACT_2151_463_SCRATCH_DIR, REFRACT_2151_463_PORT (default 9354). Needs the shared CARGO_TARGET_DIR.
+// Live CDP check of #2151 (rail toggle tooltips/glyphs, Dark and Light) and #463 (Explorer End/Home/End keeps focus
+// on a row, never <body>) against one scratch debug build.
+// Isolated per skill refract-tauri-live-check-isolation: scratch data/profile/import dirs, fake omp, scratch git repo,
+// real registry.json hashed before and after.
+// Env: REFRACT_2151_463_SCRATCH_DIR, REFRACT_2151_463_PORT (default 9354); needs the shared CARGO_TARGET_DIR.
 
 import { mkdtempSync, writeFileSync, existsSync, copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
