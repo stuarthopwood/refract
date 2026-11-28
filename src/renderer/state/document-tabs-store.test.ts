@@ -154,6 +154,54 @@ describe('eviction', () => {
   })
 })
 
+describe('dirty tabs (FR-041)', () => {
+  const fill = (activeFirst = true) => {
+    for (let i = 0; i < MAX_DOCUMENT_TABS_PER_SESSION; i++) open(`f${i}.ts`, activeFirst && i === 0)
+  }
+
+  it('markDirty flags and clears a tab, and keeps the state object when nothing changes', () => {
+    open('a.ts')
+    store().markDirty('s1', 'file:a.ts', true)
+    expect(session().tabs[0]?.dirty).toBe(true)
+    const before = store().bySession
+    store().markDirty('s1', 'file:a.ts', true)
+    store().markDirty('s1', 'file:nope.ts', true)
+    expect(store().bySession).toBe(before)
+    store().markDirty('s1', 'file:a.ts', false)
+    expect(session().tabs[0]?.dirty).toBe(false)
+  })
+
+  it('never evicts a dirty tab, even the least recent one', () => {
+    fill()
+    store().markDirty('s1', 'file:f1.ts', true)
+    expect(pickEviction(session().tabs, session().recency, 'file:f0.ts')).not.toBe('file:f1.ts')
+    expect(open('extra.ts', false).evicted?.id).not.toBe('file:f1.ts')
+    expect(ids()).toContain('file:f1.ts')
+  })
+
+  it('refuses the new tab when every candidate is dirty, changing nothing', () => {
+    fill()
+    for (let i = 1; i < MAX_DOCUMENT_TABS_PER_SESSION; i++) store().markDirty('s1', `file:f${i}.ts`, true)
+    const before = store().bySession
+    const result = open('extra.ts', false)
+    expect(result).toMatchObject({ evicted: null, refused: true })
+    expect(store().bySession).toBe(before)
+    expect(ids()).not.toContain('file:extra.ts')
+  })
+
+  it('still opens an already-open dirty tab at the cap', () => {
+    fill()
+    for (let i = 1; i < MAX_DOCUMENT_TABS_PER_SESSION; i++) store().markDirty('s1', `file:f${i}.ts`, true)
+    expect(open('f3.ts').refused).toBeUndefined()
+    expect(session().activeId).toBe('file:f3.ts')
+  })
+
+  it('does not carry the dirty flag through a restore', () => {
+    store().restore({ s1: { tabs: [file('a.md')], activeId: 'file:a.md', recency: ['file:a.md'] } })
+    expect(session().tabs[0]).not.toHaveProperty('dirty')
+  })
+})
+
 describe('retargetDiff', () => {
   it('moves a diff tab to its new group in place, keeping position and selection', () => {
     store().openDocumentTab('s1', diff('a.ts', 'changes'), { activate: true })

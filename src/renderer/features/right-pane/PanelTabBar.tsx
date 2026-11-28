@@ -18,6 +18,8 @@ import { compactPanelCount, documentTabIcon, formatPanelCount, getPanelDescripto
 import { closeHostedPanel } from './hosted-panel-actions'
 import { AllTabsMenu } from './AllTabsMenu'
 import { applyCloseResult } from './document-tab-actions'
+import { requestClose } from './document-close-flow'
+import { DocumentClosePrompt } from './DocumentClosePrompt'
 import { documentTabAccessibleName, documentTabLabels } from './document-tab-labels'
 import { EMPTY_PANE_FOCUS_SELECTORS, firstMatch } from './pane-focus-targets'
 import { useRevealActiveTab } from './useRevealActiveTab'
@@ -78,15 +80,24 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
 
   function closeItem(item: TabItem): void {
     const remaining = items.length - 1
-    if (item.kind === 'panel') closeHostedPanel(item.id, { skipFocusFallback: true })
-    else if (sessionId) applyCloseResult(sessionId, useDocumentTabsStore.getState().closeDocumentTab(sessionId, item.tab.id))
-    requestAnimationFrame(() => {
-      if (remaining === 1) return wrapperRef.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus()
-      // The strip is gone and the launcher shows; without a target focus would fall to the body.
-      if (remaining === 0) return firstMatch(EMPTY_PANE_FOCUS_SELECTORS, (selector) => document.querySelector<HTMLElement>(selector))?.focus()
-      const next = activeItemKey(resolveActiveTab(sessionId, useRightPaneStore.getState().activePanelId, sessionId ? useDocumentTabsStore.getState().bySession[sessionId] : undefined))
-      if (next) tabRefs.current[next]?.focus()
-    })
+    const refocus = () =>
+      requestAnimationFrame(() => {
+        if (remaining === 1) return wrapperRef.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus()
+        // The strip is gone and the launcher shows; without a target focus would fall to the body.
+        if (remaining === 0) return firstMatch(EMPTY_PANE_FOCUS_SELECTORS, (selector) => document.querySelector<HTMLElement>(selector))?.focus()
+        const next = activeItemKey(resolveActiveTab(sessionId, useRightPaneStore.getState().activePanelId, sessionId ? useDocumentTabsStore.getState().bySession[sessionId] : undefined))
+        if (next) tabRefs.current[next]?.focus()
+      })
+    if (item.kind === 'panel') {
+      closeHostedPanel(item.id, { skipFocusFallback: true })
+      refocus()
+    } else if (sessionId) {
+      // A dirty tab asks first; the close and the refocus wait for the answer.
+      requestClose(sessionId, [item.tab.id], () => {
+        applyCloseResult(sessionId, useDocumentTabsStore.getState().closeDocumentTab(sessionId, item.tab.id))
+        refocus()
+      })
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>, item: TabItem): void {
@@ -99,20 +110,23 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
   }
 
   return (
-    <PanelTabStrip
-      sessionId={sessionId}
-      items={items}
-      labels={labels}
-      activeKey={activeKey}
-      wrapperRef={wrapperRef}
-      tabListRef={tabListRef}
-      documentScrollerRef={documentScrollerRef}
-      panelScrollerRef={panelScrollerRef}
-      tabRefs={tabRefs}
-      onSelect={select}
-      onClose={closeItem}
-      onKeyDown={handleKeyDown}
-    />
+    <>
+      <PanelTabStrip
+        sessionId={sessionId}
+        items={items}
+        labels={labels}
+        activeKey={activeKey}
+        wrapperRef={wrapperRef}
+        tabListRef={tabListRef}
+        documentScrollerRef={documentScrollerRef}
+        panelScrollerRef={panelScrollerRef}
+        tabRefs={tabRefs}
+        onSelect={select}
+        onClose={closeItem}
+        onKeyDown={handleKeyDown}
+      />
+      <DocumentClosePrompt />
+    </>
   )
 }
 
@@ -258,6 +272,7 @@ function DocumentTabButton({ tab, label, sessionId, selected, tabRef, onSelect, 
         >
           <Icon aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 shrink-[100] truncate">{label}</span>
+          {tab.dirty && <span aria-hidden data-testid="unsaved-dot" className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />}
           {counts && (
             <span className={cn('shrink-0 text-xs', COMPACT_HIDE)}>
               <DiffStatCounts added={counts.additions} removed={counts.deletions} />

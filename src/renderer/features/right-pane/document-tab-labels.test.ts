@@ -47,4 +47,13 @@ describe('documentTabAccessibleName', () => {
   it('does not call a live tab stale', () => {
     expect(documentTabAccessibleName({ kind: 'diff', group: 'changes', path: 'a.ts', dead: false }, 'a.ts')).not.toContain('no longer changed')
   })
+
+  it('says a tab with unsaved edits is unsaved, before the stale note', () => {
+    expect(documentTabAccessibleName({ ...file('notes/a.md'), dirty: true }, 'a.md')).toBe('File, a.md, unsaved')
+    expect(documentTabAccessibleName({ ...file('notes/a.md'), dirty: true, dead: true }, 'a.md')).toBe('File, a.md, unsaved, no longer changed')
+  })
+
+  it('does not call a clean tab unsaved', () => {
+    expect(documentTabAccessibleName({ ...file('notes/a.md'), dirty: false }, 'a.md')).not.toContain('unsaved')
+  })
 })

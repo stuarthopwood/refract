@@ -2,6 +2,7 @@
 // scroll are the tab's own state, owned by the document store; `FileTabView` wires them and the handlers. A Markdown tab has no Wrap or
 // Source button here: its editor pane carries its own Rendered/Source toggle (FR-036).
 import { FileIcon, FileWarningIcon, TriangleAlertIcon, WrapTextIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { DocumentHeader } from '@/components/DocumentHeader'
 import { fileName } from '@/components/document-path'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -27,6 +28,10 @@ interface FilePreviewPaneProps extends PathActionCallbacks {
   onWrapChange: (wrap: boolean) => void
   onSourceChange: (source: boolean) => void
   onScrollTopChange: (scrollTop: number) => void
+  /** Extra header actions, beside the path actions (a Markdown tab's Save button). */
+  headerActions?: ReactNode
+  /** A bar between the header and the content (the disk-change alert of a Markdown tab). */
+  banner?: ReactNode
 }
 
 // Common source extensions only, matching Shiki's grammar ids; an unrecognised one maps to `null` (plain text).
@@ -106,7 +111,9 @@ export function FilePreviewPane({
   onScrollTopChange,
   onOpenInVSCode,
   onReveal,
-  onCopyPath
+  onCopyPath,
+  headerActions,
+  banner
 }: FilePreviewPaneProps) {
   const scroll = useScrollMemory<HTMLDivElement>(preview !== null, scrollTop, onScrollTopChange)
 
@@ -136,10 +143,12 @@ export function FilePreviewPane({
                   Wrap
                 </Button>
               )}
+              {headerActions}
             </>
           }
         />
       )}
+      {banner}
       <div ref={scroll.ref} onScroll={scroll.onScroll} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
         {firstLoad ? (
           <InlineStatus tone="loading">Loading…</InlineStatus>

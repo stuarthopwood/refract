@@ -6,7 +6,8 @@ vi.mock('@/state/agent-announcement-store', () => ({ useAgentAnnouncementStore: 
 import { useDocumentTabsStore } from '@/state/document-tabs-store'
 import { frontActiveTab, useRightPaneStore } from '@/state/right-pane-store'
 import { useSplitStore } from '@/state/split-store'
-import { applyCloseResult, bulkCloseAnnouncement, runBulkClose } from './document-tab-actions'
+import { applyCloseResult, bulkCloseAnnouncement, bulkCloseTargets, runBulkClose } from './document-tab-actions'
+import { cancelClose, closeWithoutSaving, useClosePromptStore } from './document-close-flow'
 
 const open = (path: string, activate = false) => useDocumentTabsStore.getState().openDocumentTab('s1', { kind: 'file', path }, { activate })
 
@@ -56,6 +57,41 @@ describe('runBulkClose', () => {
     open('a.ts')
     runBulkClose('s1', 'stale', null)
     expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('asks before closing when a tab holds unsaved edits, and closes after Don\'t save', () => {
+    const { id } = open('a.md')
+    open('b.ts')
+    useDocumentTabsStore.getState().markDirty('s1', id, true)
+    runBulkClose('s1', 'all', null)
+    expect(useDocumentTabsStore.getState().bySession.s1?.tabs).toHaveLength(2)
+    expect(useClosePromptStore.getState().pending?.documents).toEqual([{ tabId: id, path: 'a.md' }])
+    closeWithoutSaving()
+    expect(useDocumentTabsStore.getState().bySession.s1?.tabs).toEqual([])
+    expect(announce).toHaveBeenCalledWith('Closed 2 file and diff tabs')
+  })
+
+  it('keeps every tab open when the prompt is cancelled', () => {
+    const { id } = open('a.md')
+    open('b.ts')
+    useDocumentTabsStore.getState().markDirty('s1', id, true)
+    runBulkClose('s1', 'others', 'file:b.ts')
+    cancelClose()
+    expect(useDocumentTabsStore.getState().bySession.s1?.tabs).toHaveLength(2)
+    expect(announce).not.toHaveBeenCalled()
+  })
+})
+
+describe('bulkCloseTargets', () => {
+  it('lists what each action would close', () => {
+    open('a.ts')
+    open('b.ts')
+    open('c.ts')
+    useDocumentTabsStore.getState().markDead('s1', 'file:c.ts', true)
+    expect(bulkCloseTargets('s1', 'others', 'file:a.ts')).toEqual(['file:b.ts', 'file:c.ts'])
+    expect(bulkCloseTargets('s1', 'all', null)).toEqual(['file:a.ts', 'file:b.ts', 'file:c.ts'])
+    expect(bulkCloseTargets('s1', 'stale', null)).toEqual(['file:c.ts'])
+    expect(bulkCloseTargets('s1', 'others', 'file:nope.ts')).toEqual([])
   })
 })
 
