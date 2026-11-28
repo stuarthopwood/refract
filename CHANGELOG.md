@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.52.0 (2026-11-28)
+
+### Features
+
+- feat(terminal): add a Terminal panel to the right pane (#3) (https://github.com/stuarthopwood/refract/pull/2379)
+- feat(right-pane): edit Markdown file tabs in Rendered and Source views (https://github.com/stuarthopwood/refract/pull/2385)
+
+### Fixes
+
+- fix(right-pane): rail toggles show the action glyph and Show or Hide tooltips (https://github.com/stuarthopwood/refract/pull/2382)
+- fix(file-explorer): land keyboard focus on the target row after long jumps (https://github.com/stuarthopwood/refract/pull/2383)
+- fix(scripts): drop the shebang so the startup-chunk test can import the check (https://github.com/stuarthopwood/refract/pull/2386)
+
+### Other
+
+- docs(right-pane): spec the editable Markdown tabs on CodeMirror 6 (#878) (https://github.com/stuarthopwood/refract/pull/2381)
+
 ## v0.51.0 (2026-11-28)
 
 ### Features
