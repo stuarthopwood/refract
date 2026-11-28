@@ -23,6 +23,12 @@ The shell has no enforced minimum window size: the window opens at 1280 × 800 (
 - Persistence: `Settings.rightPane.documentTabs` and `chatCollapsed`. (FR-011)
 - Width: 520 px cap removed; 240 px floor kept; Wide preset 640 (disabled where it cannot fit); 4096 px sanity ceiling; `widthPx` is the source of truth and chat is the remainder. (FR-021 to FR-024)
 
+**Session 2026-11-28, #878 Markdown editor (decided by Skippy in away mode, delegated by Stuart; grill of 2026-10-15 plus the spike report and the `Decided (away mode, spike 2026-11-28)` comment on #878)**
+- Editor: CodeMirror 6 with one document per Markdown file tab. Rendered view is a live-preview decoration layer over the source text; Source view is the same editor without it. Lezer is the only parser in the editor path. Hard to reverse, so recorded in ADR 0017. (FR-036, FR-037)
+- Fidelity: a save changes only the edited ranges and keeps every other byte, including CRLF, LF and mixed endings. A `lineSeparator` facet set from the file's majority ending at load, and one `serializeDoc(state)` helper, are the only save path. (FR-038, FR-039)
+- Surface: the retargeted file tab of this spec, not #732's main-area tab. The #878 grill items 5 to 10 (save, conflict, toolbar, locked blocks, terms) carry over unchanged. (FR-041 to FR-044)
+- Load: CodeMirror loads through `import()` and never joins the startup chunk. (FR-046)
+
 ## User scenarios
 
 ### User story 1 - Read a file in its own tab (P1)
@@ -60,6 +66,18 @@ A developer clicks a file in the File explorer and reads it in a tab beside the 
 1. **Given** tabs open for two Sessions and chat hidden, **When** the app restarts, **Then** each Session shows its tabs, active tab and eviction recency, and chat is still hidden (when you are in the chat view).
 2. **Given** a restored file tab whose file is gone, **Then** it shows "This file no longer exists" rather than an error.
 
+### User story 6 - Edit a Markdown file in its tab (P1)
+A developer opens `README.md` from the File explorer and edits it where it is rendered, then saves, and `git diff` shows only the lines they changed.
+**Independent test**: open a CRLF `.md` file, change one word, press Ctrl+S, compare the bytes: only that word differs.
+**Acceptance scenarios**:
+1. **Given** a `.md` or `.markdown` file, **When** the developer opens it, **Then** its file tab shows the Rendered view, editable in place, with the formatting toolbar and a Rendered/Source toggle; any other file kind stays read-only.
+2. **Given** the Rendered view, **When** the developer selects "Source", **Then** the same text shows as editable code with line numbers, Markdown highlighting and find, the toolbar stays, and the caret, the undo history and the unsaved edits are kept in both directions.
+3. **Given** a file with CRLF, LF or mixed endings, **When** the developer edits one paragraph and saves, **Then** every byte outside the edited range, including every line ending, is unchanged; a save with no edit writes identical bytes.
+4. **Given** unsaved edits, **Then** the tab shows a dirty marker and its accessible name says "unsaved"; Ctrl+S or the Save button writes the file, clears the marker and announces the result politely; closing a dirty tab asks Save, Don't save or Cancel.
+5. **Given** the file changes on disk, **When** the tab has no unsaved edits, **Then** it reloads quietly; **and when** it has unsaved edits, **Then** an alert bar offers Reload, Keep mine and Compare, and nothing is overwritten until the developer chooses.
+6. **Given** a Mermaid diagram, YAML front matter, raw HTML or a footnote, **Then** the Rendered view shows a locked block that keeps its bytes and has an "Edit in Source" button that jumps to it in Source.
+7. **Given** the editor has focus, **When** the developer presses Escape then Tab, **Then** focus leaves the editor to the next control; Tab on its own indents.
+
 ### Edge cases
 - No Session open or a Session with no Project (Personal Agent): file and diff tabs are not offered; the existing "No repository" states stay.
 - 21st document tab: the dead tab closes first, else the least recently active; the opened tab and the active tab are never the one closed; a toast and a polite announcement say "Closed Foo.ts (20-tab limit)".
@@ -69,6 +87,10 @@ A developer clicks a file in the File explorer and reads it in a tab beside the 
 - You drag the right pane wide enough that the chat panel collapses: chat state syncs to collapsed and the invariant holds (FR-018). You collapse the right pane while chat is collapsed: chat shows.
 - Stored `open: false` with `chatCollapsed: true` (hand edit or older bug): `restoreRightPane` normalises it to `chatCollapsed: false`.
 - Narrow window: the layout has no window minimum (see Grounding), so a window can be narrower than rail 48 px + Session list 220 px + chat 360 px + pane 240 px (about 870 px). Then "Show chat" gives chat its 360 px and closes the right pane (tabs and `widthPx` kept) when 240 px does not remain. The Wide preset is disabled when 640 px plus chat 360 px, the rail and the visible Session list do not fit (about 1330 px at the default 280 px Session list). Chat keeps its minimum, and the toggle stays the way to maximise the right pane.
+- A Markdown file that is over 1 MiB, binary, unreadable or not valid UTF-8 opens read-only with today's notice, never editable (FR-035).
+- A Markdown file with a UTF-8 BOM, no trailing newline or a lone `\r` keeps those bytes exactly (FR-038).
+- A dirty tab is never chosen for eviction and unsaved edits are not persisted; if every candidate is dirty, the new tab is refused with a polite announcement (FR-041).
+- The file is deleted while its tab is open: the tab shows "This file was deleted", keeps the unsaved text, and Save as recreates it (FR-035).
 
 ## Requirements
 
@@ -114,11 +136,29 @@ A developer clicks a file in the File explorer and reads it in a tab beside the 
 - FR-031: Docs: update `docs/design/components.md:147` (Wide 520, the 240..520 range) and `:148` (tab bar), `CONTEXT.md:371` ("Wide 520", "no Min/Default/Max"; add Document tab and Chat collapse terms), `docs/design/accessibility.md` (the 2.5.7 note and its Open entry), the Tooltip and Diff stat sections, and the "Reusable components first" inventory; amend specs 024 and 035 with a "superseded by 137" note.
 - FR-032: Panel liveness: live state that a panel's unmount drops (such as the git watcher count) is reacquired by the document view that replaces it (see FR-012).
 
+**Markdown editing (#878)**
+- FR-035: Scope. A file tab whose preview kind is `markdown` (`.md`, `.markdown`) opens editable in the Rendered view; every other kind stays read-only until #470. A Markdown file over 1 MiB, binary, unreadable or not valid UTF-8 stays read-only with the existing notices: the read decodes with `String::from_utf8_lossy` (`read_preview.rs`), and saving a lossy decode would replace bytes, so the read reports invalid UTF-8 instead of substituting. A file deleted while its tab is open shows "This file was deleted", keeps the editor text and offers Save as to recreate it.
+- FR-036: One document, two views. Each Markdown file tab holds one CodeMirror 6 `EditorState`. The Rendered view is a live-preview decoration layer over the source text (syntax hidden off the caret, formatting drawn over it); the Source view is the same `EditorView` without that layer (a `Compartment`), with line numbers, Markdown highlighting and find and replace. Switching keeps the caret, the undo history and the unsaved edits. For a Markdown tab the Rendered/Source toggle replaces `FilePreviewPane`'s Wrap and Source toggles, and the per-tab `source` view state of FR-012 means the Source view. "Rendered view" and "Source view" are the terms; "preview" names neither, because both are editable.
+- FR-037: Lezer (`@lezer/markdown` with GFM) is the only Markdown parser in the editor path. Remark, `react-markdown` and `remark-stringify` do not decorate, edit or save a file in the editor.
+- FR-038: Byte fidelity. A save changes only the ranges the developer edited; every other byte keeps its value, including CRLF, LF and mixed line endings, a UTF-8 BOM, a lone `\r` and the presence or absence of a trailing newline. At load the file's majority line ending (the first one on a tie, LF when there is none) sets `EditorState.lineSeparator`; minority endings on untouched lines stay as they were. Load then save with no edit writes identical bytes.
+- FR-039: One save path. Every write calls one `serializeDoc(state)` helper (`state.sliceDoc(0)` under the facet). Nothing on the save path calls `doc.toString()`, which converts CRLF to LF, and no code outside the helper reads the document for a write.
+- FR-040: Write path, Rust only. A new `fileExplorer.writeFile(sessionId, path, content, expectedHash)` in `src-tauri/src/fs/` (beside `read_preview.rs`), registered in `src-tauri/src/ipc/file_explorer.rs` and declared in `src/shared/ipc-file-explorer.ts`: the same worktree path containment as `readPreview`, refusing anything outside the worktree; an atomic write (temp file then rename) that keeps the file's permissions; the 1 MiB cap. `readPreview` adds a content hash, and `expectedHash` is the hash of the content the editor loaded: a mismatch returns a conflict and writes nothing. The renderer gains no filesystem capability (Constitution V).
+- FR-041: Save, dirty and close. Ctrl+S and a Save button save; there is no autosave. A dirty tab shows a dot and its accessible name says "unsaved" (extends FR-026). Closing a dirty tab (close button, Delete, middle-click, Close others, Close all files and diffs) and quitting with one open ask Save, Don't save or Cancel. Eviction (FR-010) never closes a dirty tab; when every candidate is dirty the new tab is refused with a polite announcement. Unsaved edits are not persisted (FR-011 stores identity only). After a save the Explorer's Git marks update through the existing watcher.
+- FR-042: Disk changes (extends FR-012). A clean Markdown tab reloads quietly when the file changes; the reload on activate and on snapshot change applies to clean tabs only. A dirty tab shows a `role="alert"` bar "The agent changed this file on disk" with Reload (drops the edits), Keep mine (the next save overwrites, with the new disk hash as `expectedHash`) and Compare (disk against yours); a `writeFile` conflict shows the same bar. Nothing overwrites silently either way.
+- FR-043: Toolbar. A `role="toolbar"` with an accessible name and a roving tab index (one Tab stop, Arrow keys between buttons), exactly: Heading (menu, H1 to H3), Bold, Italic, Quote, Inline code, Code block, Link, Bulleted list, Numbered list, Task list, Outdent, Indent, Table; a two-option Rendered/Source toggle group on its left announces the current view. Bold, Italic and the list buttons carry `aria-pressed` from the syntax tree at the caret. Every button has a tooltip naming its shortcut (Ctrl+B, Ctrl+I, Ctrl+K for Link, Tab and Shift+Tab for Indent and Outdent) and Markdown typing shortcuts work ("## " makes a heading, "- " a list). The same commands act in the Source view, where Bold wraps the selection in `**` and Table inserts a skeleton. Each command is a pure state-to-transaction function; the controls come from shared components (ADR 0003).
+- FR-044: Locked blocks. Mermaid, YAML front matter, raw HTML and footnotes appear in the Rendered view as locked blocks that keep their bytes: Mermaid drawn, front matter as a collapsed "Front matter" strip, HTML sanitised or as an "HTML block" chip. Each is focusable, announces its kind ("Mermaid diagram, locked, Edit in Source"), and has an Edit in Source button that jumps to the block in the Source view.
+- FR-045: Untrusted content. Remote images and badges do not load (Constitution V); the Rendered view shows their alt text in a placeholder, as the chat does. Raw HTML never executes. The CSP stays as it is.
+- FR-046: Lazy load. CodeMirror, `@lezer/markdown` and their extensions load through a dynamic `import()` the first time a Markdown file tab becomes active, so no `@codemirror/*` or `@lezer/*` module is in the startup chunk; until the chunk resolves the tab shows the read-only rendering and a polite "Loading editor" status. Code-fence language parsers load on demand, not with the editor chunk.
+- FR-047: Accessibility (WCAG 2.2 AA). The editor is one `role="textbox"` with `aria-multiline="true"` and an accessible name such as "README.md, Rendered view, editable" (or "Source view"). Because Tab indents, a keyboard escape exists: Escape then Tab moves focus out (CodeMirror's tab-focus mode, also Ctrl+M), and the toolbar tooltip for Indent and `docs/design/accessibility.md` both say so. Headings and list levels reach assistive technology through line attributes (`role="heading"` with `aria-level`) [INFERENCE: not tested in the spike; confirm with NVDA]. The dirty state, the save result and the conflict bar use the announcer store and `role="alert"`; formatting is never shown by colour alone; focus rings show in every theme; the Rendered view reflows at 200% zoom with no horizontal scroll.
+- FR-048: Docs. ADR 0017 records the engine decision; `docs/design/components.md` gains the Markdown editor and its toolbar; `docs/design/accessibility.md` gains the textbox role and the Tab-focus escape; `CONTEXT.md` keeps Rendered view and Source view and adds Locked block; the #878 comment records the retarget to FR-035 to FR-048.
+
 ## Key entities
 - **Document tab**: a file or diff tab in the right pane, per Session. New glossary term in `CONTEXT.md`.
 - **Tab item**: the render model `PanelTabBar` takes (id, kind, icon, label, tooltip, closable, trailing).
 - **Active tab**: the one selection union over panel and document tabs, derived for the front Session.
 - **Chat collapse**: the chat area at zero width, persisted as a preference and applied only in the chat view. New glossary term.
+- **Markdown editor**: one CodeMirror 6 document per Markdown file tab, shown as the Rendered view or the Source view; saves through `serializeDoc`.
+- **Locked block**: a Markdown block the Rendered view cannot edit in place (Mermaid, front matter, raw HTML, footnote); its bytes never change. New glossary term.
 
 ## Success criteria
 - SC-001: Open ten files and diffs; each is one tab, no duplicates, any reachable by keyboard alone; opening the 21st evicts per FR-010 with a visible announcement.
@@ -126,6 +166,11 @@ A developer clicks a file in the File explorer and reads it in a tab beside the 
 - SC-003: Restart restores tabs, active tab, recency and chat state; a deleted file shows the deleted state.
 - SC-004: A streaming Session keeps streaming while chat is hidden, in a single chat and in a Split, with scroll position and drafts intact (live check, including a scroll-position assertion).
 - SC-005: `pnpm ci:local` green; new logic has co-located tests; every guard's test fails when the guard is removed (mutation proof).
+- SC-006: A fixture test round-trips real Markdown in CRLF, LF and mixed-ending copies (plus a BOM and a no-trailing-newline case): load then `serializeDoc` is byte-identical, and after one paragraph edit only bytes inside that paragraph differ. Replacing `serializeDoc` with `doc.toString()` makes the test fail (mutation proof).
+- SC-007: Live check on a scratch worktree: edit one paragraph of a CRLF `README.md`, press Ctrl+S, and `git diff` lists only that paragraph; the Explorer's Git mark updates; a stale `expectedHash` returns a conflict and leaves the file unchanged.
+- SC-008: The built startup chunk contains no `@codemirror/*` or `@lezer/*` module, and opening the first Markdown tab fetches the editor chunk.
+- SC-009: Keyboard-only pass: reach the toolbar, switch views, type, indent with Tab and leave the editor with Escape then Tab, with no trap; the a11y reviewer confirms the `textbox` role and names, and an NVDA pass is recorded before merge.
+- SC-010: Disk change with unsaved edits shows the alert bar; Reload, Keep mine and Compare each act as FR-042 says, and a dirty tab is never evicted or closed without the prompt.
 
 ## Out of scope
-Editing (#878), drag-reorder of tabs, split or pinned document tabs, a preview-tab mode, centre-pane tabs (#1102, #732).
+Editing any file other than Markdown (#470 reuses the write path, save and conflict model of FR-040 to FR-042), drag-reorder of tabs, split or pinned document tabs, a preview-tab mode, centre-pane tabs (#1102, #732).
