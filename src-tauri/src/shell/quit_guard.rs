@@ -57,7 +57,14 @@ impl CloseAnswer {
 /// already timed out can never decide the next one.
 struct CloseAsk {
     next_id: AtomicU64,
-    slot: Mutex<Option<(u64, UnboundedSender<CloseAnswer>)>>,
+    slot: Mutex<Option<OpenQuestion>>,
+}
+
+struct OpenQuestion {
+    id: u64,
+    tx: UnboundedSender<CloseAnswer>,
+    /// The renderer said a person is deciding.
+    prompting: bool,
 }
 
 impl CloseAsk {
@@ -68,23 +75,45 @@ impl CloseAsk {
         }
     }
 
+    /// Opens a new question, dropping any open one: its waiter sees the channel close.
     fn begin(&self) -> (u64, UnboundedReceiver<CloseAnswer>) {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = unbounded_channel();
-        *self.slot.lock().expect("close ask mutex poisoned") = Some((id, tx));
+        *self.slot.lock().expect("close ask mutex poisoned") = Some(OpenQuestion {
+            id,
+            tx,
+            prompting: false,
+        });
         (id, rx)
     }
 
     /// False when `id` is not the question in flight.
     fn deliver(&self, id: u64, answer: CloseAnswer) -> bool {
-        let slot = self.slot.lock().expect("close ask mutex poisoned");
-        matches!(slot.as_ref(), Some((current, tx)) if *current == id && tx.send(answer).is_ok())
+        let mut slot = self.slot.lock().expect("close ask mutex poisoned");
+        match slot.as_mut() {
+            Some(open) if open.id == id && open.tx.send(answer).is_ok() => {
+                if answer == CloseAnswer::Prompting {
+                    open.prompting = true;
+                }
+                true
+            }
+            _ => false,
+        }
     }
 
-    fn end(&self, id: u64) {
+    fn is_prompting(&self) -> bool {
+        let slot = self.slot.lock().expect("close ask mutex poisoned");
+        slot.as_ref().is_some_and(|open| open.prompting)
+    }
+
+    /// Closes question `id`; false when a newer question already replaced it.
+    fn end(&self, id: u64) -> bool {
         let mut slot = self.slot.lock().expect("close ask mutex poisoned");
-        if matches!(slot.as_ref(), Some((current, _)) if *current == id) {
+        if matches!(slot.as_ref(), Some(open) if open.id == id) {
             *slot = None;
+            true
+        } else {
+            false
         }
     }
 }
@@ -105,16 +134,19 @@ async fn wait_for_decision(
     answer
 }
 
-/// Asks the renderer whether the app may close. False when it declined, or did not answer in time.
-async fn renderer_allows_close(app: &AppHandle) -> bool {
+/// Asks the renderer whether the app may close. `Some(false)` when it declined, or did not answer in time;
+/// `None` when a newer question replaced this one while it waited.
+async fn renderer_allows_close(app: &AppHandle) -> Option<bool> {
     let (id, mut rx) = CLOSE_ASK.begin();
     events::emit(app, WINDOW_CLOSE_REQUESTED, serde_json::json!({ "id": id }));
     let answer = wait_for_decision(&mut rx, ACK_TIMEOUT).await;
-    CLOSE_ASK.end(id);
+    if !CLOSE_ASK.end(id) {
+        return None;
+    }
     if answer == CloseAnswer::Cancel {
         log::info!("refract-tauri: close held back by the renderer (cancelled or unanswered)");
     }
-    answer == CloseAnswer::Allow
+    Some(answer == CloseAnswer::Allow)
 }
 
 /// Holds a window close back until the renderer and any running removal allow it, then closes the window.
@@ -130,7 +162,10 @@ pub fn on_close_requested(window: &WebviewWindow, event: &WindowEvent) {
     tauri::async_runtime::spawn(async move {
         if confirm_quit(window.app_handle()).await {
             QUIT_CONFIRMED.store(true, Ordering::SeqCst);
-            let _ = window.close();
+            if window.close().is_err() {
+                // The close that would have consumed the flag never happened; a stale flag would skip the next guard.
+                QUIT_CONFIRMED.store(false, Ordering::SeqCst);
+            }
         }
     });
 }
@@ -139,10 +174,17 @@ pub fn on_close_requested(window: &WebviewWindow, event: &WindowEvent) {
 /// nothing is being deleted (or the user chose to quit anyway).
 /// Holds no state, so a caller that then fails to quit leaves the guard intact.
 pub async fn confirm_quit(app: &AppHandle) -> bool {
-    if PROMPTING.swap(true, Ordering::SeqCst) {
+    // A second close while the question is only awaiting its acknowledgement is a double click: ignore it.
+    // Once the renderer said `prompting` the user may have lost the dialog, so ask afresh; beginning a
+    // new question drops the old one, whose waiter then holds the window open and leaves the flag to us.
+    if PROMPTING.swap(true, Ordering::SeqCst) && !CLOSE_ASK.is_prompting() {
         return false;
     }
-    let allowed = renderer_allows_close(app).await && removal_allows_quit(app).await;
+    let allowed = match renderer_allows_close(app).await {
+        None => return false,
+        Some(true) => removal_allows_quit(app).await,
+        Some(false) => false,
+    };
     PROMPTING.store(false, Ordering::SeqCst);
     allowed
 }
@@ -268,5 +310,21 @@ mod tests {
         assert!(!waiter.is_finished());
         ask.deliver(id, CloseAnswer::Allow);
         assert_eq!(waiter.await.unwrap(), CloseAnswer::Allow);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_question_after_prompting_replaces_the_first() {
+        let ask = CloseAsk::new();
+        let (first, mut first_rx) = ask.begin();
+        assert!(!ask.is_prompting());
+        ask.deliver(first, CloseAnswer::Prompting);
+        assert!(ask.is_prompting());
+        let waiter = tokio::spawn(async move { wait_for_decision(&mut first_rx, SHORT).await });
+        let (second, _second_rx) = ask.begin();
+        assert!(!ask.is_prompting());
+        assert_eq!(waiter.await.unwrap(), CloseAnswer::Cancel);
+        assert!(!ask.end(first));
+        assert!(!ask.deliver(first, CloseAnswer::Allow));
+        assert!(ask.deliver(second, CloseAnswer::Allow));
     }
 }

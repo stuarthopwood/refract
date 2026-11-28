@@ -4,13 +4,25 @@ import { toast } from 'sonner'
 import { fileName } from '@/components/document-path'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useDocumentTabsStore } from '@/state/document-tabs-store'
-import { getBuffer, isDirty, setConflict } from './editor-buffers'
+import { bufferKey, getBuffer, isDirty, setConflict } from './editor-buffers'
 
 export type SaveOutcome = 'saved' | 'conflict' | 'failed'
 
 const announce = (message: string) => useAgentAnnouncementStore.getState().announce(message)
 
-export async function saveBuffer(sessionId: string, tabId: string, path: string): Promise<SaveOutcome> {
+// A second save for the same tab while one is writing joins it: a second write would carry the old hash and report a false conflict.
+const inFlight = new Map<string, Promise<SaveOutcome>>()
+
+export function saveBuffer(sessionId: string, tabId: string, path: string): Promise<SaveOutcome> {
+  const key = bufferKey(sessionId, tabId)
+  const running = inFlight.get(key)
+  if (running) return running
+  const started = writeBuffer(sessionId, tabId, path).finally(() => inFlight.delete(key))
+  inFlight.set(key, started)
+  return started
+}
+
+async function writeBuffer(sessionId: string, tabId: string, path: string): Promise<SaveOutcome> {
   const buffer = getBuffer(sessionId, tabId)
   if (!buffer) return 'failed'
   const content = buffer.read()

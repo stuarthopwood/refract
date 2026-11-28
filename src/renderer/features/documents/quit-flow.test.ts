@@ -119,4 +119,43 @@ describe('the prompt choices', () => {
     await saving
     expect(prompt().busy).toBe(false)
   })
+
+  it('a newer close request during Save all is not answered with the old id', async () => {
+    let finish: (outcome: string) => void = () => undefined
+    saveBuffer.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)))
+    const saving = saveAllAndQuit()
+    handleCloseRequested(8)
+    answerClose.mockClear()
+    useDocumentTabsStore.getState().markDirty('s1', 'file:a.md', false)
+    finish('saved')
+    await saving
+    expect(answerClose).not.toHaveBeenCalledWith(7, expect.anything())
+    expect(prompt().closeId).toBe(8)
+  })
+
+  it('edits made while the write ran keep the window open', async () => {
+    saveBuffer.mockImplementation(async () => 'saved')
+    await saveAllAndQuit()
+    expect(answerClose).not.toHaveBeenCalled()
+    expect(prompt().error).toBe("1 file could not be saved. Cancel to fix them, or choose Don't save.")
+  })
+})
+
+describe('a newer close request during saveAllAndQuit', () => {
+  it("does not answer the old id, and a successful old save can't allow the new close", async () => {
+    openDirty('s1', 'a.md')
+    handleCloseRequested(7)
+    answerClose.mockClear()
+    let finish: (outcome: string) => void = () => undefined
+    saveBuffer.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)))
+    const saving = saveAllAndQuit()
+    // The backend asks again (the user closed once more); the tab is still unsaved.
+    handleCloseRequested(8)
+    useDocumentTabsStore.getState().markDirty('s1', 'file:a.md', false)
+    finish('saved')
+    await saving
+    expect(answerClose).not.toHaveBeenCalledWith(7, expect.anything())
+    expect(answerClose).not.toHaveBeenCalledWith(8, 'allow')
+    expect(prompt()).toMatchObject({ closeId: 8, busy: false })
+  })
 })

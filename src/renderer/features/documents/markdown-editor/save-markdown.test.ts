@@ -118,4 +118,24 @@ describe('saveBuffer', () => {
     expect(getBuffer('s1', TAB)?.baseText).toBe(CRLF_TEXT + 'edit')
     expect(tab()?.dirty).toBe(true)
   })
+
+  it('a second save while one is writing joins it: one write, one outcome, no false conflict', async () => {
+    openEdited()
+    let finish: (value: unknown) => void = () => undefined
+    writeFile.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const first = saveBuffer('s1', TAB, 'docs/a.md')
+    const second = saveBuffer('s1', TAB, 'docs/a.md')
+    expect(second).toBe(first)
+    finish({ ok: true, value: { status: 'written', hash: 'h1', size: 1 } })
+    await expect(Promise.all([first, second])).resolves.toEqual(['saved', 'saved'])
+    expect(writeFile).toHaveBeenCalledOnce()
+  })
+
+  it('once a save settles the next one writes again', async () => {
+    openEdited()
+    writeFile.mockResolvedValue({ ok: false, error: { code: 'write-failed', message: 'disk full' } })
+    await saveBuffer('s1', TAB, 'docs/a.md')
+    await saveBuffer('s1', TAB, 'docs/a.md')
+    expect(writeFile).toHaveBeenCalledTimes(2)
+  })
 })

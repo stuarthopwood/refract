@@ -1,5 +1,5 @@
 import { SaveIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DiffView } from '@/features/chat/DiffView'
 import { useFileExplorerStore, useGitChangesStore } from '@/state'
@@ -13,6 +13,7 @@ import { diskChangeFor } from './markdown-editor/disk-change'
 import { keepMine, readComparison, reloadFromDisk, saveAsNew, type DiskComparison } from './markdown-editor/disk-change-actions'
 import { bufferKey, getBuffer, useConflictStore } from './markdown-editor/editor-buffers'
 import { saveBuffer } from './markdown-editor/save-markdown'
+import { focusAfterAnswer, SAVE_FOCUS_ATTRIBUTE } from './focus-after-answer'
 import { useFileExplorerWatch } from './useFileExplorerWatch'
 import { usePathActionHandlers } from './usePathActionHandlers'
 
@@ -33,6 +34,8 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
   const [epoch, setEpoch] = useState(0)
   const [busy, setBusy] = useState(false)
   const [comparison, setComparison] = useState<DiskComparison | null>(null)
+  const [answered, setAnswered] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
 
   useFileExplorerWatch(sessionId)
   useGitChangesWatch(sessionId)
@@ -59,12 +62,19 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
     if (!change) setComparison(null)
   }, [change])
 
-  const answer = async (run: () => Promise<unknown>): Promise<void> => {
+  // After the answer's own render, so a reloaded editor is already mounted.
+  useEffect(() => {
+    if (answered > 0) focusAfterAnswer(rootRef.current)
+  }, [answered])
+
+  // Comparing keeps the bar up, so only the answers that settle it send focus back to the document.
+  const answer = async (run: () => Promise<unknown>, refocus = true): Promise<void> => {
     setBusy(true)
     try {
       await run()
     } finally {
       setBusy(false)
+      if (refocus) setAnswered((count) => count + 1)
     }
   }
 
@@ -81,7 +91,7 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
           })
         }
         onKeepMine={() => void answer(() => keepMine(sessionId, tabId, path))}
-        onCompare={() => (comparison ? setComparison(null) : void answer(async () => setComparison(await readComparison(sessionId, tabId, path))))}
+        onCompare={() => (comparison ? setComparison(null) : void answer(async () => setComparison(await readComparison(sessionId, tabId, path)), false))}
         onSaveAs={() => void answer(() => saveAsNew(sessionId, tabId, path))}
       />
       {comparison && (
@@ -97,6 +107,7 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
       type="button"
       variant="ghost"
       size="sm"
+      {...{ [SAVE_FOCUS_ATTRIBUTE]: '' }}
       className="shrink-0 aria-disabled:opacity-50"
       aria-disabled={!dirty}
       onClick={() => dirty && void saveBuffer(sessionId, tabId, path)}
@@ -107,22 +118,24 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
   )
 
   return (
-    <FilePreviewPane
-      key={epoch}
-      sessionId={sessionId}
-      tabId={tabId}
-      path={path}
-      preview={showing}
-      previewLoading={entry?.loading ?? true}
-      wrap={view?.wrap ?? false}
-      showSource={view?.source ?? false}
-      scrollTop={view?.scrollTop}
-      onWrapChange={(wrap) => setView(sessionId, tabId, { wrap })}
-      onSourceChange={(source) => setView(sessionId, tabId, { source })}
-      onScrollTopChange={(scrollTop) => setView(sessionId, tabId, { scrollTop })}
-      headerActions={saveButton}
-      banner={bar}
-      {...actions}
-    />
+    <div ref={rootRef} className="contents">
+      <FilePreviewPane
+        key={epoch}
+        sessionId={sessionId}
+        tabId={tabId}
+        path={path}
+        preview={showing}
+        previewLoading={entry?.loading ?? true}
+        wrap={view?.wrap ?? false}
+        showSource={view?.source ?? false}
+        scrollTop={view?.scrollTop}
+        onWrapChange={(wrap) => setView(sessionId, tabId, { wrap })}
+        onSourceChange={(source) => setView(sessionId, tabId, { source })}
+        onScrollTopChange={(scrollTop) => setView(sessionId, tabId, { scrollTop })}
+        headerActions={saveButton}
+        banner={bar}
+        {...actions}
+      />
+    </div>
   )
 }

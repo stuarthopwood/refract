@@ -24,6 +24,9 @@ export function DiskChangeBar({ change, busy, comparing, onReload, onKeepMine, o
       // drag-regions-allow: renders above the Markdown editor in the right pane's tab body, below the pane's own header, so it never touches App.tsx's strip despite the `border-b` shape.
       <PaneBanner
         data-testid="disk-change-bar"
+        role="none"
+        titleRole="alert"
+        detailRole="alert"
         className="shrink-0 border-b border-border p-2"
         severity="warning"
         title="This file was deleted"
@@ -40,6 +43,9 @@ export function DiskChangeBar({ change, busy, comparing, onReload, onKeepMine, o
     // drag-regions-allow: renders above the Markdown editor in the right pane's tab body, below the pane's own header, so it never touches App.tsx's strip despite the `border-b` shape.
     <PaneBanner
       data-testid="disk-change-bar"
+      role="none"
+      titleRole="alert"
+      detailRole="alert"
       className="shrink-0 border-b border-border p-2"
       severity="warning"
       title="The agent changed this file on disk"

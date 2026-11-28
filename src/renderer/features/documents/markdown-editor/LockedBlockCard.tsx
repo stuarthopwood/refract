@@ -11,7 +11,7 @@ interface LockedBlockCardProps {
 /** A locked block in the Rendered view: focusable, names its kind, and offers the one way to change it. */
 export function LockedBlockCard({ kind, text, onEdit }: LockedBlockCardProps) {
   return (
-    <div role="group" aria-label={lockedName(kind)} tabIndex={0} className="my-1 rounded-md border border-border bg-locked-block-bg p-2 text-sm">
+    <div role="group" aria-label={lockedName(kind)} className="my-1 rounded-md border border-border bg-locked-block-bg p-2 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium text-muted-foreground">{LOCKED_TITLES[kind]}</span>
         <Button type="button" variant="outline" size="sm" onClick={onEdit}>

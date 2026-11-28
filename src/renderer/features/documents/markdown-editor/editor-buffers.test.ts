@@ -102,4 +102,10 @@ describe('conflicts', () => {
     setConflict('s1', 'file:a.md', null)
     expect(key('file:a.md')).toBeUndefined()
   })
+
+  it('clearing a conflict removes the key instead of storing undefined', () => {
+    setConflict('s1', 'file:a.md', { diskHash: 'h9' })
+    setConflict('s1', 'file:a.md', null)
+    expect(Object.keys(useConflictStore.getState().byKey)).toEqual([])
+  })
 })

@@ -42,7 +42,13 @@ export const useConflictStore = create<{ byKey: Record<string, DiskConflict | un
 
 export function setConflict(sessionId: string, tabId: string, conflict: DiskConflict | null): void {
   const key = bufferKey(sessionId, tabId)
-  useConflictStore.setState((state) => ({ byKey: { ...state.byKey, [key]: conflict ?? undefined } }))
+  useConflictStore.setState((state) => {
+    if (conflict) return { byKey: { ...state.byKey, [key]: conflict } }
+    if (!(key in state.byKey)) return state
+    const byKey = { ...state.byKey }
+    delete byKey[key]
+    return { byKey }
+  })
 }
 
 export function dropBuffer(sessionId: string, tabId: string): void {

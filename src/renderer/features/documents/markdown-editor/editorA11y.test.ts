@@ -24,7 +24,7 @@ describe('contentAttributes', () => {
 
 describe('the Tab escape', () => {
   it('states the Escape-then-Tab way out once, on the Indent button and in the editor description', () => {
-    expect(ESCAPE_HINT).toBe('Press Escape, then Tab, to leave the editor.')
+    expect(ESCAPE_HINT).toBe('Press Escape, then Tab within two seconds, to leave the editor.')
     expect(EDITOR_ACTIONS.find((action) => action.id === 'indent')?.hint).toBe(ESCAPE_HINT)
   })
 

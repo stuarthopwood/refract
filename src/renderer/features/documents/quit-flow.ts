@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { useDocumentTabsStore } from '@/state/document-tabs-store'
 import { dirtyTabIds } from './markdown-editor/editor-buffers'
-import { saveBuffer } from './markdown-editor/save-markdown'
+import { couldNotSaveMessage, saveAllChecked } from './markdown-editor/save-all'
 
 export interface DirtyDocument {
   sessionId: string
@@ -56,18 +56,20 @@ export async function saveAllAndQuit(): Promise<void> {
   const { closeId, busy } = useQuitPromptStore.getState()
   if (closeId === null || busy) return
   useQuitPromptStore.setState({ busy: true, error: null })
+  let failed: DirtyDocument[] = []
   try {
-    for (const { sessionId, tabId, path } of listDirtyDocuments()) await saveBuffer(sessionId, tabId, path)
+    failed = await saveAllChecked(listDirtyDocuments())
   } finally {
+    // Any tab dirty now counts, including ones edited while the writes ran.
     const left = listDirtyDocuments()
     // The user may have cancelled or the close been replaced while the writes ran.
     if (useQuitPromptStore.getState().closeId === closeId) {
-      if (left.length === 0) {
+      if (left.length === 0 && failed.length === 0) {
         useQuitPromptStore.setState(IDLE)
         answer(closeId, 'allow')
       } else {
-        const noun = left.length === 1 ? 'file' : 'files'
-        useQuitPromptStore.setState({ documents: left, busy: false, error: `${left.length} ${noun} could not be saved. Cancel to fix them, or choose Don't save.` })
+        const count = Math.max(left.length, failed.length)
+        useQuitPromptStore.setState({ documents: left, busy: false, error: couldNotSaveMessage(count, "Cancel to fix them, or choose Don't save.") })
       }
     }
   }

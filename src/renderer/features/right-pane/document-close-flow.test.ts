@@ -91,6 +91,17 @@ describe('the answers', () => {
     expect(prompt().pending?.documents).toHaveLength(2)
   })
 
+  it('a tab edited again while its write ran counts as unsaved and the tab stays open', async () => {
+    const proceed = vi.fn()
+    requestClose('s1', [open('a.md', true)], proceed)
+    // 'saved' for the text written, but the tab is still dirty: more typing landed during the write.
+    saveBuffer.mockResolvedValue('saved')
+    await saveAndClose()
+    expect(proceed).not.toHaveBeenCalled()
+    expect(prompt().error).toBe("1 file could not be saved. Cancel to keep it open, or choose Don't save.")
+    expect(prompt().pending?.documents).toEqual([{ tabId: 'file:a.md', path: 'a.md' }])
+  })
+
   it('is inert while a save is running', async () => {
     const proceed = vi.fn()
     requestClose('s1', [open('a.md', true)], proceed)

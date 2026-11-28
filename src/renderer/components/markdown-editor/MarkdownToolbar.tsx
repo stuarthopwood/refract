@@ -35,7 +35,7 @@ import {
 } from './markdownFormat'
 
 /** The Tab key indents, so the way out is stated where Indent is offered and again to a screen reader in the editor (FR-047). */
-export const ESCAPE_HINT = 'Press Escape, then Tab, to leave the editor.'
+export const ESCAPE_HINT = 'Press Escape, then Tab within two seconds, to leave the editor.'
 
 /** One toolbar button. `A` is the type of the entries of its `menu`: a button with a menu opens it instead of acting. */
 interface ToolbarAction<A> {

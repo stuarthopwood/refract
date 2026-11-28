@@ -3,7 +3,7 @@
 // its own bookkeeping and only gains the question; nothing closes until the user has answered.
 import { create } from 'zustand'
 import { useDocumentTabsStore } from '@/state/document-tabs-store'
-import { saveBuffer } from '../documents/markdown-editor/save-markdown'
+import { couldNotSaveMessage, saveAllChecked } from '../documents/markdown-editor/save-all'
 
 export interface ClosingDocument {
   tabId: string
@@ -48,24 +48,22 @@ export async function saveAndClose(): Promise<void> {
   const { pending, busy } = useClosePromptStore.getState()
   if (!pending || busy) return
   useClosePromptStore.setState({ busy: true, error: null })
-  const failed: ClosingDocument[] = []
+  let failed: ClosingDocument[] = []
   try {
-    for (const document of pending.documents) {
-      if ((await saveBuffer(pending.sessionId, document.tabId, document.path)) !== 'saved') failed.push(document)
-    }
+    const targets = pending.documents.map((document) => ({ ...document, sessionId: pending.sessionId }))
+    failed = (await saveAllChecked(targets)).map(({ tabId, path }) => ({ tabId, path }))
   } finally {
     // Cancel is inert while busy, so the question is still the one asked; a replaced one is left alone.
     if (useClosePromptStore.getState().pending === pending) {
-      const left = dirtyAmong(pending.sessionId, failed.map((document) => document.tabId))
       if (failed.length === 0) {
         useClosePromptStore.setState(IDLE)
         pending.proceed()
       } else {
-        const noun = failed.length === 1 ? 'file' : 'files'
+        const left = dirtyAmong(pending.sessionId, failed.map((document) => document.tabId))
         useClosePromptStore.setState({
           pending: { ...pending, documents: left.length > 0 ? left : failed },
           busy: false,
-          error: `${failed.length} ${noun} could not be saved. Cancel to keep ${failed.length === 1 ? 'it' : 'them'} open, or choose Don't save.`
+          error: couldNotSaveMessage(failed.length, `Cancel to keep ${failed.length === 1 ? 'it' : 'them'} open, or choose Don't save.`)
         })
       }
     }

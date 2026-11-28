@@ -1,6 +1,7 @@
 // Receives only an already-contained, realpath'd path; the caller owns containment checks (as `read_preview`).
 
-use std::path::Path;
+use std::future::Future;
+use std::path::{Path, PathBuf};
 
 use super::read_preview::{content_hash, MAX_PREVIEW_BYTES};
 
@@ -77,27 +78,57 @@ pub async fn write_file(
         .unwrap_or_default();
     let temp = dir.join(format!(".{name}.refract-{}.tmp", uuid::Uuid::new_v4()));
 
+    match replace_via_temp(real_path, &temp, content, expected_hash, |from, to| {
+        tokio::fs::rename(from, to)
+    })
+    .await?
+    {
+        Some(conflict) => Ok(conflict),
+        None => Ok(WriteOutcome::Written {
+            hash: content_hash(content.as_bytes()),
+            size: content.len() as u64,
+        }),
+    }
+}
+
+/// Writes `temp`, re-checks the disk hash, then renames it over `real_path`. Returns the conflict when the file
+/// changed since the first check (that window is a few ms wide, not the whole write); `None` means renamed.
+/// `temp` is removed on every path except a successful rename.
+async fn replace_via_temp<R, Fut>(
+    real_path: &Path,
+    temp: &Path,
+    content: &str,
+    expected_hash: Option<&str>,
+    rename: R,
+) -> Result<Option<WriteOutcome>, WriteError>
+where
+    R: FnOnce(PathBuf, PathBuf) -> Fut,
+    Fut: Future<Output = std::io::Result<()>>,
+{
     let result = async {
-        tokio::fs::write(&temp, content.as_bytes())
+        tokio::fs::write(temp, content.as_bytes())
             .await
             .map_err(io_error)?;
         // A fresh temp file gets default permissions; copy the original's so a save never changes them.
         if let Ok(meta) = tokio::fs::metadata(real_path).await {
-            tokio::fs::set_permissions(&temp, meta.permissions())
+            tokio::fs::set_permissions(temp, meta.permissions())
                 .await
                 .map_err(io_error)?;
         }
-        tokio::fs::rename(&temp, real_path).await.map_err(io_error)
+        let current = disk_hash(real_path).await?;
+        if current.as_deref() != expected_hash {
+            return Ok(Some(WriteOutcome::Conflict { disk_hash: current }));
+        }
+        rename(temp.to_path_buf(), real_path.to_path_buf())
+            .await
+            .map_err(io_error)?;
+        Ok(None)
     }
     .await;
-    if let Err(err) = result {
-        let _ = tokio::fs::remove_file(&temp).await;
-        return Err(err);
+    if !matches!(result, Ok(None)) {
+        let _ = tokio::fs::remove_file(temp).await;
     }
-    Ok(WriteOutcome::Written {
-        hash: content_hash(content.as_bytes()),
-        size: content.len() as u64,
-    })
+    result
 }
 
 #[cfg(test)]
@@ -204,6 +235,50 @@ mod tests {
             names.push(entry.file_name().to_string_lossy().into_owned());
         }
         assert_eq!(names, vec!["a.md".to_string()]);
+    }
+
+    async fn dir_names(dir: &Path) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut rd = tokio::fs::read_dir(dir).await.unwrap();
+        while let Some(entry) = rd.next_entry().await.unwrap() {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names
+    }
+
+    #[tokio::test]
+    async fn a_failed_rename_leaves_no_temp_file_and_the_target_untouched() {
+        let dir = scratch_dir().await;
+        let path = dir.join("a.md");
+        let temp = dir.join(".a.md.refract-test.tmp");
+        tokio::fs::write(&path, b"x").await.unwrap();
+        let out = replace_via_temp(&path, &temp, "y", Some(&content_hash(b"x")), |_, _| async {
+            Err(std::io::Error::other("rename refused"))
+        })
+        .await;
+        assert_eq!(out, Err(WriteError::Io("rename refused".to_string())));
+        assert_eq!(dir_names(&dir).await, vec!["a.md".to_string()]);
+        assert_eq!(tokio::fs::read(&path).await.unwrap(), b"x");
+    }
+
+    #[tokio::test]
+    async fn a_change_between_the_check_and_the_rename_is_a_conflict_not_a_write() {
+        let dir = scratch_dir().await;
+        let path = dir.join("a.md");
+        let temp = dir.join(".a.md.refract-test.tmp");
+        tokio::fs::write(&path, b"changed on disk").await.unwrap();
+        let out = replace_via_temp(&path, &temp, "y", Some(&content_hash(b"x")), |_, _| async {
+            panic!("the rename must not run after a mismatch")
+        })
+        .await;
+        assert_eq!(
+            out,
+            Ok(Some(WriteOutcome::Conflict {
+                disk_hash: Some(content_hash(b"changed on disk"))
+            }))
+        );
+        assert_eq!(dir_names(&dir).await, vec!["a.md".to_string()]);
+        assert_eq!(tokio::fs::read(&path).await.unwrap(), b"changed on disk");
     }
 
     #[cfg(unix)]
