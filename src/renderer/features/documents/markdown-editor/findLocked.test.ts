@@ -33,8 +33,7 @@ describe('findLockedBlocks', () => {
   })
 
   describe('mermaid', () => {
-    // KNOWN BUG in findLocked.ts: the body slice ends at the closing fence line's start, so the line break before it stays in `text`.
-    it.fails('locks a mermaid fence and carries the diagram source as its text', () => {
+    it('locks a mermaid fence and carries the diagram source as its text', () => {
       const text = 'Before\n\n```mermaid\ngraph TD\n  A-->B\n```\n\nAfter'
       const [block] = locked(text)
       expect(block).toMatchObject({ kind: 'mermaid', text: 'graph TD\n  A-->B' })
@@ -50,8 +49,7 @@ describe('findLockedBlocks', () => {
       expect(kinds('```Mermaid\nflowchart LR\n```')).toEqual(['mermaid'])
     })
 
-    // KNOWN BUG in findLocked.ts: it skips `lineBreak.length` (2 for CRLF) but document offsets count a break as 1.
-    it.fails("joins the diagram lines with the document's own line break", () => {
+    it("joins the diagram lines with the document's own line break", () => {
       expect(locked('```mermaid\r\ngraph TD\r\n  A-->B\r\n```\r\n')[0].text).toBe('graph TD\r\n  A-->B')
     })
 

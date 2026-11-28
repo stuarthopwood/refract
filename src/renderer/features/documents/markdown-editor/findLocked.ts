@@ -50,7 +50,8 @@ export function findLockedBlocks(state: EditorState): LockedBlock[] {
         if (info && state.sliceDoc(info.from, info.to).trim().toLowerCase() === 'mermaid') {
           const open = state.doc.lineAt(node.from)
           const close = state.doc.lineAt(node.to)
-          const body = close.number > open.number ? state.sliceDoc(open.to + state.lineBreak.length, close.from) : ''
+          // Document offsets count a line break as 1 whatever its width; the body spans the first body line's start to the last body line's end.
+          const body = close.number > open.number + 1 ? state.sliceDoc(state.doc.line(open.number + 1).from, state.doc.line(close.number - 1).to) : ''
           // An unclosed fence has no closing line to cut off.
           const closed = /^\s*(`{3,}|~{3,})\s*$/.test(close.text) && close.number > open.number
           blocks.push({ kind: 'mermaid', from: node.from, to: node.to, text: closed ? body : state.sliceDoc(open.to, node.to) })
