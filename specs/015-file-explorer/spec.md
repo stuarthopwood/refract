@@ -73,9 +73,9 @@ choice listed in Clarifications below.
   to show it on). Posted to issue #463 for Stuart's decision; conservative choice taken for now
   (not blocking this PR): FR-010 is read as covering modified/added/untracked only for anything
   rendered as a row, `deleted` stays a real, correct value in the underlying map (useful to #464's
-  future reuse) but is never expected to render here. **A (pending)**: synthetic "ghost" rows for
-  a deleted tracked file (so the mark has somewhere to render) are deferred, not built this round
-  -- Stuart can overrule and ask for them in a follow-up.
+  future reuse) but is never expected to render here. **A (decided, #463)**: synthetic "ghost" rows
+  for a deleted tracked file (so the mark has somewhere to render) are deferred to issue #2380;
+  FR-010's `deleted` mark is not built in this spec.
 - **Q (PR #671 gate rounds 7-13, A11y/Code/Verif reviewers)**: FR-022's roving-tabindex tree is
   virtualised (`react-virtuoso`), and FR-025 says resizing/switching panels MUST NOT lose the
   tree's current focus position. When the focused (and possibly selected) row scrolls out of the
@@ -108,8 +108,13 @@ choice listed in Clarifications below.
   rounds 14-17 are in `tasks.md`'s own "Round 14/15/16/17 gate fixes" sections, not restated here.
   Posted to issue #463; conservative choice taken for now (not blocking this PR, but FR-022,
   FR-025 and SC-006 are marked Partial in the AC table rather than Done until this is resolved).
-  **A (pending)**: root cause not established for either case; needs a dedicated investigation
-  session, recommended as its own follow-up story/issue.
+  **A (convergence, #463)**: cause was a single-shot focus handoff: `scrollIntoView`'s `done` is a
+  scroll-idle signal, not a DOM-commit signal, and a newer jump can supersede it, so one
+  `done`-time lookup or one `rangeChanged` retry could miss the row and leave focus on `<body>`.
+  Fixed by a per-frame focus landing (`row-focus-landing.ts`) that polls until the target row is
+  mounted and focused, re-claims focus until the scroll settles, and is cancelled by any newer move,
+  a pointer press, or focus leaving the tree. Unit-tested on the pure controller; NOT live-verified
+  against a real 1000+-row tree, so FR-022/FR-025/SC-006 stay Partial until that check runs.
 
 ### Carved out, not blocking
 
