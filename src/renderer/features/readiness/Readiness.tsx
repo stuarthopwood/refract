@@ -48,10 +48,11 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
   const detailId = useId()
   const hasRepositories = useRepositoriesStore((state) => state.repositories.length > 0)
 
-  const runChecks = useCallback(async () => {
+  // `pinned` keeps that step's detail (and its Re-check button) mounted while the results clear, so a keyboard re-check does not strand focus on <body>.
+  const runChecks = useCallback(async (pinned: ReadinessStepKey | null = null) => {
     const id = ++runId.current
     setResults({})
-    setPicked(null)
+    setPicked(pinned)
     setDismissed(false)
     for (const key of CHECK_ORDER) {
       setRunningKey(key)
@@ -111,7 +112,7 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
 
   const recheck = () => {
     setRechecking(true)
-    void runChecks()
+    void runChecks(selectedKey)
   }
 
   return (

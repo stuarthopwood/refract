@@ -147,9 +147,16 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     const updateFocusFlag = () => {
       chatHadFocusRef.current = !!chatPaneRef.current?.contains(document.activeElement)
     }
+    // `focusin` never fires when focus falls to <body>; a frame after `focusout` the active element is settled
+    // (it stays put when only the window blurs), so the flag cannot stay true once focus is gone.
+    const updateAfterFocusOut = () => requestAnimationFrame(updateFocusFlag)
     updateFocusFlag()
     document.addEventListener('focusin', updateFocusFlag)
-    return () => document.removeEventListener('focusin', updateFocusFlag)
+    document.addEventListener('focusout', updateAfterFocusOut)
+    return () => {
+      document.removeEventListener('focusin', updateFocusFlag)
+      document.removeEventListener('focusout', updateAfterFocusOut)
+    }
   }, [])
   const prevSessionIdRef = useRef<string | null>(null)
   const autoFocusRef = useRef(false)

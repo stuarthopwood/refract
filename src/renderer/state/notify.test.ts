@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { info, error, dismiss } = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { info, error, dismiss } }))
+import { dismissSlashCommandRefusalToast, notifyComposerRefusal, notifyInfo, notifyPersistentError } from './notify'
 
-import { dismissSlashCommandRefusalToast, notifyComposerRefusal, notifyInfo } from './notify'
+// notify.ts creates its assertive region once and reuses it, so every test shares this one stand-in.
+const region = { textContent: '', isConnected: true, setAttribute: vi.fn(), className: '' }
 
 describe('notifyInfo (#2135)', () => {
-  const region = { textContent: '', isConnected: true, setAttribute: vi.fn(), className: '' }
-
   beforeEach(() => {
     vi.useFakeTimers()
     region.textContent = ''
@@ -86,5 +86,47 @@ describe('notifyComposerRefusal (#1827)', () => {
     dismissSlashCommandRefusalToast('s1')
 
     expect(dismiss).not.toHaveBeenCalled()
+  })
+})
+
+describe('notifyPersistentError (#1921)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    region.textContent = ''
+    vi.stubGlobal('document', { createElement: () => region, body: { appendChild: vi.fn() } })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    error.mockClear()
+  })
+
+  // The toast's visible title and description are what sonner's polite live region would read a second time.
+  function toastNode(argument: unknown): { props: { 'aria-hidden': boolean; children: string } } {
+    return argument as { props: { 'aria-hidden': boolean; children: string } }
+  }
+
+  it('hides the visible message from assistive technology while keeping the close button', () => {
+    notifyPersistentError('Could not save')
+
+    const [title, options] = error.mock.lastCall as [unknown, { closeButton: boolean }]
+    expect(toastNode(title).props).toEqual({ 'aria-hidden': true, children: 'Could not save' })
+    expect(options.closeButton).toBe(true)
+  })
+
+  it('hides the description too and announces both once, assertively', () => {
+    notifyPersistentError('Could not save', { description: 'Disk is full' })
+    vi.runAllTimers()
+
+    const options = error.mock.lastCall?.[1] as { description: unknown }
+    expect(toastNode(options.description).props).toEqual({ 'aria-hidden': true, children: 'Disk is full' })
+    expect(region.textContent).toBe('Could not save. Disk is full')
+  })
+
+  it('keys the toast on the message text so a repeat replaces it', () => {
+    notifyPersistentError('Could not save')
+
+    expect(error.mock.lastCall?.[1]).toMatchObject({ id: 'persistent-error:Could not save', duration: Infinity })
   })
 })

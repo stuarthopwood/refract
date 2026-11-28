@@ -6189,3 +6189,10 @@ Rust only, under `src-tauri/src/omp/` and `src-tauri/src/session/agent/`.
 - [x] T829 [US1] #518: add `enable_message_deltas` in `session/agent/launch_support.rs`, sent right after `set_ask_dialog` in `launch.rs`, and make `scripts/verify-tauri-fake-omp.mjs` answer `set_event_filter` so tapes never stall on it (done).
 - [x] T830 [US1] #518: tests in `omp/transcript/stream_delta_tests.rs` (text, thinking, tool-call arguments, authoritative `message_end`, delta/full parity, partial-JSON closing, bytes per turn) and `launch_support.test.rs` (request shape, echo check, refusal) (done).
 - [ ] T831 [US1] #518: update `docs/PLAN.md` row #518 to "done, PR pending" and `contracts/omp-usage.md` with the `set_event_filter` step; live-check a streamed answer against the real OMP 18.22.2 (needs a running build; not done in this lane).
+
+## Phase 145: Convergence (#1921 single toast announcement; #71 accessibility remainder)
+
+- [x] T832 `notify.ts`, `notify.test.ts`: `notifyPersistentError` hides the visible toast text from assistive technology so the assertive region is the only announcer (once), per the #1921 decision (missing)
+- [x] T833 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
+- [x] T834 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
+- [x] T835 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)
