@@ -14,9 +14,9 @@ export const baseTheme = EditorView.theme({
   '.cm-content': { caretColor: 'var(--foreground)', padding: '0.5rem 0', fontFamily: 'var(--font-brand)', lineHeight: '1.6' },
   '.cm-scroller': { overflow: 'visible', fontFamily: 'inherit' },
   '.cm-cursor': { borderLeftColor: 'var(--foreground)' },
-  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'color-mix(in oklab, var(--ring) 30%, transparent)' },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection-bg)' },
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--muted-foreground)', border: 'none' },
-  '.cm-activeLine': { backgroundColor: 'color-mix(in oklab, var(--muted) 50%, transparent)' },
+  '.cm-activeLine': { backgroundColor: 'var(--editor-active-line-bg)' },
   '.cm-panels': { backgroundColor: 'var(--card)', color: 'var(--foreground)', borderBottom: '1px solid var(--border)' }
 })
 

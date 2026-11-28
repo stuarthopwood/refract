@@ -6,10 +6,15 @@ use super::read_preview::{content_hash, MAX_PREVIEW_BYTES};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum WriteOutcome {
-    Written { hash: String, size: u64 },
+    Written {
+        hash: String,
+        size: u64,
+    },
     /// The bytes on disk no longer match what the editor loaded; nothing was written.
     /// `disk_hash` is `None` when the file is gone.
-    Conflict { disk_hash: Option<String> },
+    Conflict {
+        disk_hash: Option<String>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -100,8 +105,7 @@ mod tests {
     use super::*;
 
     async fn scratch_dir() -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("refract-write-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("refract-write-test-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&dir).await.unwrap();
         dir
     }
@@ -215,7 +219,11 @@ mod tests {
         write_file(&path, "y", Some(&content_hash(b"x")))
             .await
             .unwrap();
-        let mode = tokio::fs::metadata(&path).await.unwrap().permissions().mode();
+        let mode = tokio::fs::metadata(&path)
+            .await
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o640);
     }
 }

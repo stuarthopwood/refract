@@ -61,6 +61,7 @@
   --color-destructive-tint-bg: var(--destructive-tint-bg);
   --color-destructive-tint-strong-bg: var(--destructive-tint-strong-bg);
   --color-switch-off-dark-bg: var(--switch-off-dark-bg);
+  --color-locked-block-bg: var(--locked-block-bg);
   --color-preview-bar-bg: var(--preview-bar-bg);
   --color-tab-close-hover-bg: var(--tab-close-hover-bg);
   --color-chart-cursor-bg: var(--chart-cursor-bg);
@@ -412,6 +413,9 @@ samp {
   --preview-bar-bg: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
   --tab-close-hover-bg: color-mix(in oklab, var(--foreground) 10%, transparent);
   --chart-cursor-bg: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --locked-block-bg: color-mix(in oklab, var(--muted) 40%, transparent);
+  --editor-selection-bg: color-mix(in oklab, var(--ring) 30%, transparent);
+  --editor-active-line-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   --focus-glow: color-mix(in oklab, var(--ring) 50%, transparent);
   --elevated-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
   /* #2173: menus and popovers sit one surface step above the page (`--surface-3`); `--surface-hover` equals

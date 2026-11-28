@@ -260,7 +260,9 @@ async fn resolve_write_target(
         Ok(resolved) => Ok(resolved.real_path().to_path_buf()),
         Err(ResolveReason::FileMissing) => {
             let normalized = relative_path.replace('\\', "/");
-            let (parent, name) = normalized.rsplit_once('/').unwrap_or(("", normalized.as_str()));
+            let (parent, name) = normalized
+                .rsplit_once('/')
+                .unwrap_or(("", normalized.as_str()));
             if name.is_empty() || name == "." || name == ".." || is_unsafe_token(name) {
                 return Err(resolve_error_result(ResolveReason::FileMissing, "file"));
             }
@@ -290,7 +292,9 @@ pub fn file_explorer_write_file(state: AppState, args: Vec<Value>) -> HandlerFut
             TYPE_MSG,
             "fileExplorer.writeFile rejected an oversized sessionId or path",
         )?;
-        let content = arg_str(&args, 2).ok_or_else(|| invalid_argument(TYPE_MSG))?.to_string();
+        let content = arg_str(&args, 2)
+            .ok_or_else(|| invalid_argument(TYPE_MSG))?
+            .to_string();
         let expected_hash = match args.get(3) {
             Some(Value::String(hash)) => Some(hash.clone()),
             Some(Value::Null) | None => None,

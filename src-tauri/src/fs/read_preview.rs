@@ -334,7 +334,9 @@ mod tests {
             std::env::temp_dir().join(format!("refract-preview-test-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&dir).await.unwrap();
         let path = dir.join("a.md");
-        tokio::fs::write(&path, [b'h', b'i', 0xff, 0xfe]).await.unwrap();
+        tokio::fs::write(&path, [b'h', b'i', 0xff, 0xfe])
+            .await
+            .unwrap();
         let preview = read_preview(&path, "a.md").await;
         assert_eq!(preview.kind, FilePreviewKind::InvalidUtf8);
         assert!(preview.content.is_none());

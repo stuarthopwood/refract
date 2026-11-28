@@ -21,6 +21,7 @@ export function DiskChangeBar({ change, busy, comparing, onReload, onKeepMine, o
   const buttonProps = { type: 'button', size: 'sm', 'aria-disabled': busy, className: 'aria-disabled:opacity-50' } as const
   if (change.kind === 'deleted') {
     return (
+      // drag-regions-allow: renders above the Markdown editor in the right pane's tab body, below the pane's own header, so it never touches App.tsx's strip despite the `border-b` shape.
       <PaneBanner
         data-testid="disk-change-bar"
         className="shrink-0 border-b border-border p-2"
@@ -36,6 +37,7 @@ export function DiskChangeBar({ change, busy, comparing, onReload, onKeepMine, o
     )
   }
   return (
+    // drag-regions-allow: renders above the Markdown editor in the right pane's tab body, below the pane's own header, so it never touches App.tsx's strip despite the `border-b` shape.
     <PaneBanner
       data-testid="disk-change-bar"
       className="shrink-0 border-b border-border p-2"
