@@ -1,5 +1,10 @@
 // Test suite for `omp/config.rs`, kept in a sibling file to stay under the line cap.
 use super::*;
+use std::process::Stdio;
+
+use tokio::process::Command;
+#[cfg(windows)]
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[test]
 fn validate_config_key_accepts_plain_identifiers_and_rejects_flags_and_dotted_keys() {
@@ -264,4 +269,91 @@ async fn the_default_config_call_is_bounded_by_the_config_deadline() {
         .await
         .unwrap_err();
     assert_eq!(err.code, OmpConfigErrorCode::Timeout);
+}
+
+/// A short-lived stand-in for `omp`: the platform shell, with args that echo `output` and exit.
+fn echo_stub_args(output: &str) -> (PathBuf, Vec<String>) {
+    #[cfg(windows)]
+    let (shell, flag) = ("cmd", "/C");
+    #[cfg(not(windows))]
+    let (shell, flag) = ("sh", "-c");
+    let path = which::which_global(shell).expect("the platform shell is on PATH");
+    (path, vec![flag.to_string(), format!("echo {output}")])
+}
+
+#[tokio::test]
+async fn a_stalled_pre_spawn_step_times_out_releases_the_lock_and_the_next_call_proceeds() {
+    // Real time with a short call deadline: a paused clock auto-advances while this call queues
+    // behind another test holding the process-wide invocation lock, and fires the outer bound
+    // first. The call deadline starts only once the lock is held, so queueing never spends it.
+    let stalled_step = SCRATCH_DIR.lock().await;
+    let version = vec!["--version".to_string()];
+    let err = tokio::time::timeout(
+        Duration::from_secs(60),
+        RealOmpExecutor.locked_call(&version, "failed", &[], Duration::from_millis(200)),
+    )
+    .await
+    .expect("the stalled call outlived its own deadline")
+    .expect_err("the stalled step must end in a timeout");
+    assert_eq!(err.code, OmpConfigErrorCode::Timeout);
+    drop(stalled_step);
+
+    let (stub, args) = echo_stub_args("omp/19.1.1");
+    let _stub = spawn::stub_omp::UseStub::new(stub);
+    let stdout = tokio::time::timeout(
+        Duration::from_secs(60),
+        RealOmpExecutor.locked_call(&args, "failed", &[], Duration::from_secs(30)),
+    )
+    .await
+    .expect("the next call never got the invocation lock")
+    .expect("the next call must run to completion");
+    assert!(stdout.contains("omp/19.1.1"), "unexpected stdout: {stdout}");
+}
+
+/// The deadline drops a spawn whose blocking lookup is still running. The thread then finishes
+/// late and spawns a child nobody waits on, which must die with its `Child` handle.
+#[tokio::test]
+async fn a_child_spawned_after_the_callers_deadline_is_killed_when_it_is_dropped() {
+    #[cfg(windows)]
+    let (long_lived, long_args) = ("ping", vec!["-n", "30", "127.0.0.1"]);
+    #[cfg(not(windows))]
+    let (long_lived, long_args) = ("sleep", vec!["30"]);
+    let stub = which::which_global(long_lived).expect("the stub executable is on PATH");
+
+    let (lookup_started_tx, lookup_started_rx) = tokio::sync::oneshot::channel::<()>();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    let (pipe_tx, pipe_rx) = tokio::sync::oneshot::channel::<ChildStdout>();
+    let spawn = spawn::spawn_omp_with(
+        move || {
+            let _ = lookup_started_tx.send(());
+            release_rx
+                .blocking_recv()
+                .expect("the test releases the lookup");
+            Ok(stub)
+        },
+        &long_args,
+        &[],
+        move |child| {
+            let stdout = child.stdout.take().expect("configured as piped");
+            let _ = pipe_tx.send(stdout);
+        },
+    );
+    // The caller's deadline, simulated: it fires once the lookup is blocking a thread, and
+    // dropping the spawn future abandons it exactly as `timeout_at` does.
+    tokio::select! {
+        _ = spawn => panic!("the lookup is blocked, so the spawn cannot finish"),
+        _ = lookup_started_rx => {}
+    }
+
+    release_tx.send(()).expect("the lookup is still waiting");
+    let mut pipe = tokio::time::timeout(Duration::from_secs(10), pipe_rx)
+        .await
+        .expect("the abandoned spawn never produced a child")
+        .expect("the child's pipe was handed out");
+    // EOF on the pipe means the child exited; a live child would hold it open for ~29s.
+    let mut sink = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), pipe.read_to_end(&mut sink))
+        .await
+        .expect("a child spawned after the deadline was left running")
+        .expect("reading the dead child's pipe");
 }
