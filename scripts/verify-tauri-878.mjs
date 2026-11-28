@@ -55,6 +55,9 @@ function git(repoDir, args) {
 }
 
 function seedFiles(repoDir) {
+  // The Session worktree is checked out under core.autocrlf=true, which turns every fixture LF into CRLF (33 bytes became 36).
+  // `* -text` makes git store and check out the exact bytes, so on-disk size checks compare against the fixture bytes.
+  writeFileSync(path.join(repoDir, '.gitattributes'), '* -text\n');
   // other.txt keeps a second tab open so the strip renders a tablist (a lone tab shows only a title, no dirty dot).
   writeFileSync(path.join(repoDir, 'other.txt'), 'other\n');
   for (const [theme] of THEMES) for (const [kind, body] of Object.entries(BODIES)) writeFileSync(path.join(repoDir, fileName(theme, kind)), body);

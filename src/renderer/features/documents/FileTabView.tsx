@@ -29,7 +29,7 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
   const view = useDocumentTabsStore((s) => s.bySession[sessionId]?.view[tabId])
   const dirty = useDocumentTabsStore((s) => s.bySession[sessionId]?.tabs.find((tab) => tab.id === tabId)?.dirty === true)
   const conflict = useConflictStore((s) => s.byKey[bufferKey(sessionId, tabId)])
-  const signature = useGitChangesStore((s) => fileChangeSignature(s.bySession[sessionId]?.snapshot, path))
+  const signature = useGitChangesStore((s) => fileChangeSignature(s.bySession[sessionId]?.snapshot, path, dirty))
   const actions = usePathActionHandlers(sessionId)
   const [epoch, setEpoch] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -42,14 +42,11 @@ export function FileTabView({ sessionId, tabId, path }: FileTabViewProps) {
   useEffect(() => {
     void useGitChangesStore.getState().load(sessionId)
   }, [sessionId])
-  // Mounting is activating: an inactive tab has no view, so it reloads here and again on each snapshot change.
+  // Mounting is activating: an inactive tab has no view, so it reloads here and again on each snapshot change. A dirty tab also reads
+  // anew when it turns dirty (the preview can predate its own last save) and on every snapshot, so a second external edit raises the bar.
   useEffect(() => {
     void useFileExplorerStore.getState().loadPreview(sessionId, path)
   }, [sessionId, path, signature])
-  // The preview can predate this tab's own last save, so editing starts from a fresh read before any disk change is judged.
-  useEffect(() => {
-    if (dirty) void useFileExplorerStore.getState().loadPreview(sessionId, path)
-  }, [dirty, sessionId, path])
 
   const setView = useDocumentTabsStore.getState().setViewState
   const preview = entry?.preview ?? null
