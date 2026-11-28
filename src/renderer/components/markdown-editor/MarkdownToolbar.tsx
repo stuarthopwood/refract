@@ -1,9 +1,7 @@
 import * as React from 'react'
 import { Toolbar as ToolbarPrimitive } from 'radix-ui'
 import { Bold, Code, Heading, Italic, Link, List, ListChecks, ListOrdered, Quote, type LucideIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ToolbarIconButton } from './ToolbarIconButton'
 import {
   applyBold,
   applyBulletedList,
@@ -41,29 +39,14 @@ export function MarkdownToolbar({ onAction, disabled }: { onAction: (action: Mar
   return (
     <ToolbarPrimitive.Root aria-label="Markdown formatting" className="flex items-center gap-1">
       {MARKDOWN_ACTIONS.map((action) => (
-        <Tooltip key={action.id}>
-          <TooltipTrigger asChild>
-            <ToolbarPrimitive.Button asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={action.label}
-                aria-keyshortcuts={action.shortcut}
-                disabled={disabled}
-                // Keep the textarea's selection: a mouse press on the button must not blur it.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onAction(action)}
-              >
-                <action.Icon aria-hidden="true" />
-              </Button>
-            </ToolbarPrimitive.Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {action.label}
-            {action.shortcut ? <Kbd>{action.shortcut}</Kbd> : null}
-          </TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          key={action.id}
+          label={action.label}
+          Icon={action.Icon}
+          shortcut={action.shortcut}
+          disabled={disabled}
+          onPress={() => onAction(action)}
+        />
       ))}
     </ToolbarPrimitive.Root>
   )
