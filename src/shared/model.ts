@@ -91,6 +91,9 @@ export interface Alarm { id: string; label: string; fireAtMs: number; active: bo
 export const MAX_ALARMS = 20
 export const MAX_ALARM_LABEL_CHARS = 80
 
+/** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
+export type PersonalAgentOrbPlacement = 'chat' | 'composer' | 'row';
+
 export interface Settings {
   version: 1;
   approvalMode: ApprovalMode;
@@ -103,6 +106,7 @@ export interface Settings {
   showSampleData: boolean;
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
+  personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; expandedConversationSessionIds: string[]; }

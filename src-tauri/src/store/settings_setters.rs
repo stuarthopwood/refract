@@ -1,7 +1,7 @@
 // Plain-replace setters of `SettingsStore`; child module of `settings.rs` for the size cap (#806).
 use super::{
     clamp_pull_requests_list_width_px, ChatWidth, HolidayTouches, SessionListCollapse, Settings,
-    SettingsStore,
+    SettingsStore, ToolTargets,
 };
 
 impl SettingsStore {
@@ -76,6 +76,40 @@ impl SettingsStore {
     ) -> std::io::Result<Settings> {
         let next = Settings {
             pull_requests_list_width_px: clamp_pull_requests_list_width_px(width_px),
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Merges ONE field into `transcript_display`, so a quick second toggle cannot revert the
+    /// first (#457).
+    pub async fn set_transcript_display(
+        &mut self,
+        field: &str,
+        visible: bool,
+    ) -> std::io::Result<Settings> {
+        let mut transcript_display = self.data.transcript_display.clone();
+        match field {
+            "thinking" => transcript_display.thinking = visible,
+            "toolCalls" => transcript_display.tool_calls = visible,
+            "toolNames" => transcript_display.tool_names = visible,
+            "expandAnsweredAsks" => transcript_display.expand_answered_asks = visible,
+            _ => return Ok(self.data.clone()),
+        }
+        let next = Settings {
+            transcript_display,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Sets only `transcript_display.tool_targets`; a separate setter because the value is a
+    /// three-way enum, not a flag (#1758).
+    pub async fn set_tool_targets(&mut self, value: ToolTargets) -> std::io::Result<Settings> {
+        let mut transcript_display = self.data.transcript_display.clone();
+        transcript_display.tool_targets = value;
+        let next = Settings {
+            transcript_display,
             ..self.data.clone()
         };
         self.persist_whole(next).await
