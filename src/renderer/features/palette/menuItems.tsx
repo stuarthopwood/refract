@@ -1,4 +1,4 @@
-import { BookPlusIcon, ClipboardPasteIcon, ClipboardTypeIcon, CopyIcon, ScissorsIcon, SpellCheckIcon, TextSelectIcon } from 'lucide-react'
+import { ClipboardPasteIcon, ClipboardTypeIcon, CopyIcon, ScissorsIcon, TextSelectIcon } from 'lucide-react'
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut } from '@/components/ui/context-menu'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { chordText, findAction, isActionEnabled } from './actionRegistry'
@@ -38,41 +38,6 @@ export function actionMenuItem(id: string, options: ActionMenuItemOptions = {}) 
       {label}
       {hint && <ContextMenuShortcut>{hint}</ContextMenuShortcut>}
     </ContextMenuItem>
-  )
-}
-
-/** The disabled placeholder shown while the spell checker answers, so the group above Cut/Copy/Paste already has a row. */
-export function spellingPendingItem() {
-  return (
-    <>
-      <ContextMenuItem key="spelling-pending" aria-disabled disabled icon={SpellCheckIcon} onSelect={(event) => event.preventDefault()}>
-        Checking spelling…
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-    </>
-  )
-}
-
-/** Spelling suggestions for the word at the caret (#1431) plus "Add to dictionary", shown above the text-edit items. A misspelt word with no suggestions still offers Add. */
-export function spellingItems({ misspelt, suggestions, word, onReplace, onAdd }: { misspelt: boolean; suggestions: string[]; word: string; onReplace: (text: string) => void; onAdd: () => void }) {
-  if (!misspelt) return null
-  return (
-    <>
-      {suggestions.length === 0 && (
-        <ContextMenuItem aria-disabled inset onSelect={(event) => event.preventDefault()}>
-          <span className="opacity-50">No suggestions</span>
-        </ContextMenuItem>
-      )}
-      {suggestions.map((suggestion) => (
-        <ContextMenuItem key={suggestion} icon={SpellCheckIcon} onSelect={() => onReplace(suggestion)}>
-          {suggestion}
-        </ContextMenuItem>
-      ))}
-      <ContextMenuItem icon={BookPlusIcon} onSelect={onAdd}>
-        Add “{word}” to dictionary
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-    </>
   )
 }
 

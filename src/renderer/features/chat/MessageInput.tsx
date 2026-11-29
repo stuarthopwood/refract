@@ -27,8 +27,9 @@ import { useSlashMenuCompletion } from './useSlashMenuCompletion'
 import { HashPicker } from './HashPicker'
 import { useHashPicker } from './useHashPicker'
 import { composerComboboxAria } from './composerComboboxAria'
-import { isRestoreChord } from './composerKeys'
-import { TransientCue } from '@/components/TransientCue'
+import { clearDraftWithEscape, restoreDraftWithChord, useDiscardEscapeStashOnLeave } from './composerEscapeClear'
+import type { EscapeClearPorts } from './composerEscapeClear'
+import { DraftClearedCue } from './DraftClearedCue'
 import { useTransientFlag } from '@/lib/use-transient-flag'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
@@ -152,6 +153,14 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   // An inert overlay can't act as a `placeholder` for assistive tech, so its text is exposed via `aria-describedby` (#533).
   const composerHintId = `${sessionId}-composer-hint`
   const [draftClearedCue, showDraftClearedCue, hideDraftClearedCue] = useTransientFlag(DRAFT_CLEARED_CUE_MS)
+  useDiscardEscapeStashOnLeave(sessionId)
+  const escapeClearPorts: EscapeClearPorts = {
+    clearForEscape: () => useDraftStore.getState().clearForEscape(sessionId),
+    restoreEscapeCleared: () => useDraftStore.getState().restoreEscapeCleared(sessionId),
+    announce: announceAttachment,
+    showCue: showDraftClearedCue,
+    hideCue: hideDraftClearedCue
+  }
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const indent = useComposerIndent(textareaRef, announceAttachment)
@@ -510,15 +519,10 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     }
     if (hashPicker.handleKeyDown(event)) return
     // Ctrl+Z in the composer Esc just emptied puts the draft back; anywhere else it stays the browser's own undo. (#71)
-    if (isRestoreChord(event, text)) {
-      const restored = useDraftStore.getState().restoreEscapeCleared(sessionId)
-      if (restored !== null) {
-        event.preventDefault()
-        hideDraftClearedCue()
-        announceAttachment('Draft restored.')
-        requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
-        return
-      }
+    const restored = restoreDraftWithChord(event, text, escapeClearPorts)
+    if (restored !== null) {
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
+      return
     }
     // Tab accepts a shown suggestion; modified Tab or IME composition keeps normal focus movement.
     // `ghost.text === text` rejects a suggestion computed against a draft changed outside onChange (#358).
@@ -567,10 +571,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       event.preventDefault()
       clearGhostState()
       // The text chips go with the text (`setText` bypasses onChange's `pruneDanglingChips`); the store keeps both so Ctrl+Z can undo. (#71)
-      if (useDraftStore.getState().clearForEscape(sessionId)) {
-        announceAttachment('Draft cleared. Press Ctrl+Z to restore.')
-        showDraftClearedCue()
-      }
+      clearDraftWithEscape(escapeClearPorts)
     }
   }
 
@@ -763,7 +764,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   const composerClearanceRef = useComposerClearanceCallbackRef() // #980 gate round 2: hoisted out of JSX for clarity
 
   return (
-    <div ref={composerClearanceRef} className="flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
+    <div ref={composerClearanceRef} className="relative flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
       {disabled && (
         <span id={stopReasonId} className="sr-only">
           {placeholder}
@@ -799,7 +800,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       <p role="status" aria-live="polite" className={sending ? 'text-xs text-muted-foreground' : 'sr-only'}>
         {sending ? 'Sending…' : ''}
       </p>
-      <TransientCue show={draftClearedCue && text === ''}>Draft cleared. Undo (Ctrl+Z)</TransientCue>
+      <DraftClearedCue active={draftClearedCue} text={text} />
       <ComposerBox>
         <ComposerCodePreview text={text} enabled={!disabled} />
         <ComposerField disabled={disabled}>

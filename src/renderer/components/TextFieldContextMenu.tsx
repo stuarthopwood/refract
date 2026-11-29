@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { lookupSpelling, type SpellingResult } from '@/features/menus/fieldSpelling'
 import type { TextField, TextFieldMenuAction } from '@/features/menus/textFieldActions'
-import { spellingItems, spellingPendingItem, textEditItems } from '@/features/palette/menuItems'
+import { spellingItems, spellingPendingItem } from '@/features/menus/spellingMenuItems'
+import { textEditItems } from '@/features/palette/menuItems'
 
 export interface TextFieldMenuState {
   hasSelection: boolean
