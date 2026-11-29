@@ -234,7 +234,8 @@ describe('AskedUserLine answers in the accent colour (#2303, FR-355 to FR-357)',
   it('colours_the_expanded_answer_label_accent_and_not_the_question', () => {
     const html = render(ANSWERED, true)
     expect(html).toMatch(/<span class="[^"]*text-accent-text[^"]*">Postgres<\/span>/)
-    expect(html.match(/<div[^>]*data-asked-question[^>]*>.*?<\/p>/s)?.[0] ?? '').not.toMatch(/Which database\?[^]*text-accent-text[^]*<ul/)
+    expect(html.match(/data-asked-question[^>]*><[^>]*>/)?.[0]).toContain('font-medium')
+    expect(html.match(/data-asked-question[^>]*><[^>]*>/)?.[0]).not.toContain('text-accent-text')
   })
 
   it('baseline_aligns_the_expanded_answer_row_and_the_recommended_mark', () => {

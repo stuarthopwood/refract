@@ -125,6 +125,16 @@ describe('themeNavTarget', () => {
     expect(themeNavTarget('End', 3, two)).toBe(24)
   })
 
+  it('returns_null_for_home_and_end_when_there_are_no_rows', () => {
+    expect(themeNavTarget('Home', 0, [])).toBeNull()
+    expect(themeNavTarget('End', 0, [])).toBeNull()
+  })
+
+  it('stays_put_when_the_neighbouring_column_is_empty', () => {
+    expect(themeNavTarget('ArrowRight', 1, [3, 0])).toBe(1)
+    expect(themeNavTarget('ArrowLeft', 0, [0, 3])).toBe(0)
+  })
+
   it('returns_null_for_any_other_key', () => {
     expect(themeNavTarget('Enter', 3, three)).toBeNull()
     expect(themeNavTarget('a', 3, three)).toBeNull()
