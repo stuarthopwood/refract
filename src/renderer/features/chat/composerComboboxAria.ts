@@ -1,5 +1,5 @@
-// The composer is a combobox only while a suggestion list (slash menu or `#` picker) is open: otherwise it is a plain multi-line
-// textbox, so a screen reader does not announce a popup that does not exist (#71).
+// The composer is always a multi-line combobox, with `aria-expanded` flipping as the suggestion list (slash menu or `#` picker)
+// opens: toggling `role` itself would make some screen readers drop focus context and re-announce the field on every `/` (#71).
 export interface ComposerSuggestionState {
   slashListOpen: boolean
   slashControls: string
@@ -10,19 +10,21 @@ export interface ComposerSuggestionState {
 }
 
 export interface ComposerComboboxAria {
-  role: 'combobox' | undefined
-  'aria-autocomplete': 'list' | undefined
-  'aria-expanded': true | undefined
+  role: 'combobox'
+  'aria-multiline': true
+  'aria-autocomplete': 'list'
+  'aria-expanded': boolean
   'aria-controls': string | undefined
   'aria-activedescendant': string | undefined
 }
 
 export function composerComboboxAria(state: ComposerSuggestionState): ComposerComboboxAria {
+  const base = { role: 'combobox', 'aria-multiline': true, 'aria-autocomplete': 'list' } as const
   if (state.slashListOpen) {
-    return { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': true, 'aria-controls': state.slashControls, 'aria-activedescendant': state.slashActiveDescendant }
+    return { ...base, 'aria-expanded': true, 'aria-controls': state.slashControls, 'aria-activedescendant': state.slashActiveDescendant }
   }
   if (state.hashExpanded) {
-    return { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': true, 'aria-controls': state.hashControls, 'aria-activedescendant': state.hashActiveDescendant }
+    return { ...base, 'aria-expanded': true, 'aria-controls': state.hashControls, 'aria-activedescendant': state.hashActiveDescendant }
   }
-  return { role: undefined, 'aria-autocomplete': undefined, 'aria-expanded': undefined, 'aria-controls': undefined, 'aria-activedescendant': undefined }
+  return { ...base, 'aria-expanded': false, 'aria-controls': undefined, 'aria-activedescendant': undefined }
 }
