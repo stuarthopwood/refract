@@ -111,4 +111,4 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
   it('reserves_the_labels_height_above_every_row_so_the_label_never_covers_text', () => {
     for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpt-4\b/)
   })
- })
+})
