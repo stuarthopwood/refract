@@ -63,6 +63,7 @@ async fn should_stop_without_running_once_the_app_is_quitting() {
 
 #[test]
 fn should_give_the_single_flight_to_one_caller_and_free_it_on_drop() {
+    let _serial = TEST_SERIAL.blocking_lock();
     let first = try_begin();
     assert!(first.is_some());
     assert!(is_running());
