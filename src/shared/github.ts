@@ -69,6 +69,7 @@ export interface PullRequestDetail {
   mergeDisabledReason: string | null; // adds "This pull request has merge conflicts.", a blocked
   // state's own reason, etc. on top of reviewDisabledReason; null when Merge is available
   allowedMergeMethods: MergeMethod[]; // only the methods this repository allows for this pull request
+  viewerDefaultMergeMethod: MergeMethod | null; // GitHub's last-used or repository default method; null when unknown
   additions: number;
   deletions: number;
   changedFilesCount: number;

@@ -1,9 +1,11 @@
-// A titled Settings group (CONTEXT.md "Settings group"): an `h3` heading, an optional hint, and a
-// stack of `SettingRow`s divided by `--divider`. `role="group"` is labelled by the heading.
+// A titled Settings group (CONTEXT.md "Settings group"): a raised `Card` (FR-240) holding an `h3`
+// heading, an optional hint, and a stack of `SettingRow`s divided by `--divider`. Groups are
+// separated by whitespace only. `role="group"` is labelled by the heading.
 // `iconSlot` reserves the leading 16px icon column in every row, so labels stay aligned when only
 // some rows have a distinct glyph.
 import { createContext, useContext, useId } from 'react'
 import type { ReactNode } from 'react'
+import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 const IconSlotContext = createContext(false)
@@ -28,7 +30,13 @@ export function SettingsGroup({ title, description, headingId, descriptionId, ic
   const headingElementId = headingId ?? `${generatedId}-heading`
   const descriptionElementId = descriptionId ?? `${generatedId}-description`
   return (
-    <div role="group" aria-labelledby={headingElementId} className={cn('mb-6 flex flex-col last:mb-0', className)}>
+    <Card
+      edge="strong"
+      role="group"
+      aria-labelledby={headingElementId}
+      aria-describedby={description ? descriptionElementId : undefined}
+      className={cn('mb-6 gap-0 px-(--card-spacing) pb-0 last:mb-0', className)}
+    >
       <h3 id={headingElementId} className="text-sm font-medium">
         {title}
       </h3>
@@ -40,6 +48,6 @@ export function SettingsGroup({ title, description, headingId, descriptionId, ic
       <IconSlotContext.Provider value={iconSlot}>
         <div className="flex flex-col divide-y divide-divider">{children}</div>
       </IconSlotContext.Provider>
-    </div>
+    </Card>
   )
 }

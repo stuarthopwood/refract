@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
@@ -52,7 +51,6 @@ export function AppearanceSection() {
         <TextSizeGroup />
         <ChatRowSpacingGroup />
         {/* Spec 012 (research.md decisions 9, 14) and #1048: these apply live. */}
-        <Separator className="mb-6 bg-divider" />
         <SettingsGroup title="Decoration">
           <div>
             <SettingSwitchRow

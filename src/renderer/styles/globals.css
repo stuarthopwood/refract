@@ -2731,3 +2731,9 @@ samp {
     text-decoration: underline 2px solid;
   }
 }
+/* #1874 (FR-241): the card edge is a `ring` box-shadow, which forced colors removes; a strong-edged Card (the Settings group) keeps an outline. */
+@media (forced-colors: active) {
+  [data-slot='card'][data-edge='strong'] {
+    outline: 1px solid CanvasText;
+  }
+}
