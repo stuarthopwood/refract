@@ -20,6 +20,7 @@ fn session(kind: SessionKind) -> Session {
         created_at: String::new(),
         last_activity_at: String::new(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,

@@ -35,6 +35,7 @@ fn make_session(id: &str, repository_id: &str) -> Session {
         created_at: "2026-01-01T00:00:00.000Z".to_string(),
         last_activity_at: "2026-01-01T00:00:00.000Z".to_string(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -448,6 +449,8 @@ async fn archiving_a_parent_keeps_every_link() {
     assert_eq!(child.parent_session_id.as_deref(), Some("p"));
 }
 
+#[path = "registry_archived_by.test.rs"]
+mod archived_by;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {
     let mut policy = crate::mcp_policy::McpPolicy::default();
     policy.servers.insert(

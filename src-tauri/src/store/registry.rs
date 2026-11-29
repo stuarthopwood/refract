@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::atomic_json::{quarantine, read_json_file, write_json_file};
+pub use super::registry_error::{
+    RegistryError, RegistryErrorCode, RegistryStoreError, REPOSITORY_HAS_SESSIONS_MESSAGE,
+};
 use super::session_kind::{
     check_new_session, check_session_patch, personal_agent_protected, warn_duplicate_personal,
 };
@@ -63,6 +66,14 @@ pub struct Session {
     pub created_at: String,
     pub last_activity_at: String,
     pub archived_at: Option<String>,
+    /// `"cleanup"` when auto-cleanup archived this Session; absent for a hand archive (#476).
+    /// Anything else in the file reads as absent, so only cleanup can ever be what is trusted.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_archived_by"
+    )]
+    pub archived_by: Option<String>,
     /// Hide-from-list flag, independent of `archived_at` (#748).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden_at: Option<String>,
@@ -104,6 +115,21 @@ pub struct LastModel {
     pub name: Option<String>,
 }
 
+/// Only the value cleanup writes is read back; a hand-edited or future value reads as none.
+fn read_archived_by<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .filter(|v| *v == ARCHIVED_BY_CLEANUP)
+        .map(str::to_string))
+}
+
+/// The `archived_by` value for a Session archived by auto-cleanup.
+pub const ARCHIVED_BY_CLEANUP: &str = "cleanup";
+
 /// A partial update to one `Session`. Tri-state fields: `None` = unchanged, `Some(None)` = clear,
 /// `Some(Some(v))` = set; other fields are only ever set, so `None` = unchanged.
 #[derive(Debug, Clone, Default)]
@@ -118,6 +144,8 @@ pub struct SessionPatch {
     pub stopped_on_request_conversation: Option<Option<String>>,
     pub stopped_on_request_at_size: Option<Option<i64>>,
     pub archived_at: Option<Option<String>>,
+    /// Tri-state (`Some(None)` = clear), written in the same update as `archived_at` (#476).
+    pub archived_by: Option<Option<String>>,
     /// Tri-state (`Some(None)` = unhide) (#748).
     pub hidden_at: Option<Option<String>>,
     /// Set on every model pin and role un-pin (#741).
@@ -143,76 +171,6 @@ fn default_registry() -> Registry {
         version: 1,
         repositories: Vec::new(),
         sessions: Vec::new(),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RegistryErrorCode {
-    Duplicate,
-    NotFound,
-    HasSessions,
-    PersonalAgentExists,
-    PersonalAgentProtected,
-    InvalidShape,
-}
-
-impl RegistryErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Duplicate => "duplicate",
-            Self::NotFound => "not-found",
-            Self::HasSessions => "has-sessions",
-            Self::PersonalAgentExists => "personal-agent-exists",
-            Self::PersonalAgentProtected => "personal-agent-protected",
-            Self::InvalidShape => "invalid-shape",
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct RegistryError {
-    pub code: RegistryErrorCode,
-    pub message: String,
-}
-
-impl RegistryError {
-    pub fn new(code: RegistryErrorCode, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for RegistryError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl std::error::Error for RegistryError {}
-
-/// Single source of truth for the `has-sessions` refusal text.
-pub const REPOSITORY_HAS_SESSIONS_MESSAGE: &str =
-    "Delete this project's Sessions before removing it.";
-
-/// Any error a `RegistryStore` method can produce: a business-rule `RegistryError` or an I/O
-/// failure writing `registry.json`.
-#[derive(Debug)]
-pub enum RegistryStoreError {
-    Registry(RegistryError),
-    Io(std::io::Error),
-}
-
-impl From<RegistryError> for RegistryStoreError {
-    fn from(err: RegistryError) -> Self {
-        Self::Registry(err)
-    }
-}
-
-impl From<std::io::Error> for RegistryStoreError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Io(err)
     }
 }
 
@@ -474,6 +432,9 @@ impl RegistryStore {
             }
             if let Some(value) = patch.stopped_on_request_at_size {
                 session.stopped_on_request_at_size = value;
+            }
+            if let Some(value) = patch.archived_by {
+                session.archived_by = value;
             }
             if let Some(value) = patch.archived_at {
                 session.archived_at = value;

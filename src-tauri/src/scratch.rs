@@ -178,7 +178,11 @@ pub async fn process_dir(label: &str) -> io::Result<PathBuf> {
     process_dir_in(&root(), &mut dirs, label).await
 }
 
-async fn process_dir_in(root: &Path, dirs: &mut ProcessDirs, label: &str) -> io::Result<PathBuf> {
+pub(crate) async fn process_dir_in(
+    root: &Path,
+    dirs: &mut ProcessDirs,
+    label: &str,
+) -> io::Result<PathBuf> {
     if dirs.closed {
         return Err(io::Error::other("the app is quitting"));
     }

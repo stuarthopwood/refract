@@ -21,6 +21,7 @@ import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { initHolidayOverrides } from './holiday-store'
 import { afterFirstFrame } from './first-frame'
 import { notifyAlarm } from './notify'
+import { handleSessionCleanupSummary } from './session-cleanup-events'
 import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
 import { handleConversationChanged } from './conversation-changed'
@@ -110,6 +111,8 @@ export function initStores(): void {
     void store.refresh()
     showDeleteFailureToast({ id: sessionId, name }, error)
   })
+  // #476 (FR-275): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
+  window.refract.onSessionCleanupSummary(handleSessionCleanupSummary)
   window.refract.onSessionActivity(({ sessionId, activity }) => {
     useSessionsStore.getState().applyActivity(sessionId, activity)
   })

@@ -10,7 +10,6 @@ pub use super::chat_width::ChatWidth;
 pub use super::holiday_touches::HolidayTouches;
 
 pub use super::approval_mode::ApprovalMode;
-
 // `ThemeId` lives in `theme_id.rs` (#806); re-exported so callers keep their import path.
 pub use super::theme_id::ThemeId;
 
@@ -112,8 +111,7 @@ pub struct Settings {
     pub pull_requests_list_width_px: i64,
     /// Right pane open/width/panels/active tab (`right_pane.rs`, #538).
     pub right_pane: RightPaneState,
-    /// Word-prediction ghost-text switch; default `false` because the prediction daemon cost
-    /// 463 MB with two Sessions (#772).
+    /// Word-prediction ghost-text switch; default `false`: the daemon cost 463 MB (#772).
     pub word_prediction_enabled: bool,
     /// Default Clone from GitHub folder; `None` when unset (`default_clone_folder.rs`, #867).
     pub default_clone_folder: Option<String>,
@@ -125,6 +123,8 @@ pub struct Settings {
     pub alarm_sounds: bool,
     /// Opt-in Conversation retention; default off (`conversation_retention.rs`, #2161).
     pub conversation_retention: ConversationRetention,
+    /// Session cleanup periods (`session_cleanup.rs`, #476); the last-run summary rides in `extra`.
+    pub session_cleanup: SessionCleanup,
     /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
     pub mcp_policy: crate::mcp_policy::McpPolicy,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
@@ -165,6 +165,9 @@ mod code_ligatures;
 #[path = "conversation_retention.rs"]
 mod conversation_retention;
 pub use conversation_retention::ConversationRetention;
+#[path = "session_cleanup.rs"]
+pub mod session_cleanup;
+pub use session_cleanup::SessionCleanup;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
@@ -265,6 +268,7 @@ impl SettingsStore {
         let session_notification_sounds = notification_sounds::parse_session(&object);
         let alarm_sounds = notification_sounds::parse_alarm(&object);
         let conversation_retention = conversation_retention::parse(&object);
+        let session_cleanup = session_cleanup::parse(&object);
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
@@ -303,7 +307,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 39] = [
+        const KNOWN_FIELDS: [&str; 40] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -342,6 +346,7 @@ impl SettingsStore {
             notification_sounds::SESSION_KEY,
             notification_sounds::ALARM_KEY,
             conversation_retention::KEY,
+            session_cleanup::KEY,
             mcp_policy::KEY,
         ];
         let extra: Map<String, Value> = object
@@ -389,6 +394,7 @@ impl SettingsStore {
             session_notification_sounds,
             alarm_sounds,
             conversation_retention,
+            session_cleanup,
             mcp_policy,
             extra,
         };
@@ -492,6 +498,7 @@ impl SettingsStore {
         default_clone_folder::write(&mut map, &self.data.default_clone_folder);
         alarms::write(&mut map, &self.data.alarms);
         conversation_retention::write(&mut map, self.data.conversation_retention);
+        session_cleanup::write(&mut map, self.data.session_cleanup);
         mcp_policy::write(&mut map, &self.data);
         notification_sounds::write(
             &mut map,

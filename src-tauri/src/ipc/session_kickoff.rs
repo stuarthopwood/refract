@@ -184,6 +184,7 @@ pub(super) fn issues_new_session(state: AppState, args: Vec<Value>) -> HandlerFu
             created_at: now.clone(),
             last_activity_at: now,
             archived_at: None,
+            archived_by: None,
             hidden_at: None,
             paused_held: None,
             current_turn_subagents: None,
