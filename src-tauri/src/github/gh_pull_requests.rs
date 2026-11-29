@@ -232,6 +232,17 @@ pub struct GhCommit {
     pub message_headline: Option<String>,
 }
 
+/// One entry of `latestReviews`: a reviewer's most recent review. `state` stays a string so a value
+/// GitHub adds later maps to "no standing verdict" instead of failing the detail load.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GhLatestReview {
+    #[serde(default)]
+    pub author: Option<GhActor>,
+    #[serde(default)]
+    pub state: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GhRestFileLite {
@@ -270,9 +281,14 @@ pub struct GhPrViewDetail {
     /// True for a fork PR, whose code a "New session" would run an agent against untrusted.
     pub is_cross_repository: bool,
     pub head_repository_owner: Option<GhActor>,
+    /// `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or empty/absent when no review is required.
+    #[serde(default)]
+    pub review_decision: Option<String>,
+    #[serde(default)]
+    pub latest_reviews: Vec<GhLatestReview>,
 }
 
-const VIEW_FIELDS: &str = "title,number,state,author,baseRefName,headRefName,reviewRequests,assignees,labels,commits,mergeStateStatus,mergeable,additions,deletions,changedFiles,files,isDraft,statusCheckRollup,updatedAt,headRefOid,body,isCrossRepository,headRepositoryOwner";
+const VIEW_FIELDS: &str = "title,number,state,author,baseRefName,headRefName,reviewRequests,assignees,labels,commits,mergeStateStatus,mergeable,additions,deletions,changedFiles,files,isDraft,statusCheckRollup,updatedAt,headRefOid,body,isCrossRepository,headRepositoryOwner,reviewDecision,latestReviews";
 
 pub async fn view_pull_request_detail(
     repo_path: &Path,

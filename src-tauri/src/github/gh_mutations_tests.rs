@@ -283,6 +283,38 @@ fn classify_merge_failure_redacts_a_github_token_found_in_stderr() {
 }
 
 #[test]
+fn build_update_branch_argv_merges_by_default_and_rebases_on_request() {
+    assert_eq!(
+        build_update_branch_argv(42, "octocat/refract", false),
+        vec!["pr", "update-branch", "42", "--repo", "octocat/refract"]
+    );
+    assert_eq!(
+        build_update_branch_argv(42, "octocat/refract", true),
+        vec![
+            "pr",
+            "update-branch",
+            "42",
+            "--repo",
+            "octocat/refract",
+            "--rebase"
+        ]
+    );
+}
+
+#[test]
+fn classify_update_branch_failure_reads_a_conflict_as_not_mergeable() {
+    let error = classify_update_branch_failure("merge conflict between base and head", "");
+    assert_eq!(error.code, GhErrorCode::NotMergeable);
+    assert_eq!(error.message, "merge conflict between base and head");
+}
+
+#[test]
+fn classify_update_branch_failure_falls_back_to_shared_gh_failure_classification() {
+    let error = classify_update_branch_failure("not logged into any GitHub hosts", "");
+    assert_eq!(error.code, GhErrorCode::GhUnavailable);
+}
+
+#[test]
 fn repository_merge_settings_wire_deserializes_a_non_trivial_combination() {
     // Shaped like `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`.
     let json = r#"{
