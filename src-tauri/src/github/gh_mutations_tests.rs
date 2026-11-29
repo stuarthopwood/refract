@@ -20,16 +20,80 @@ fn merge_method_parse_rejects_unknown_literal() {
     assert_eq!(MergeMethod::parse("bogus"), None);
 }
 
-fn wire(merge: bool, squash: bool, rebase: bool) -> AllowedMergeMethodsWire {
-    AllowedMergeMethodsWire {
+fn wire(merge: bool, squash: bool, rebase: bool) -> RepositoryMergeSettingsWire {
+    RepositoryMergeSettingsWire {
         merge_commit_allowed: merge,
         squash_merge_allowed: squash,
         rebase_merge_allowed: rebase,
+        viewer_default_merge_method: None,
     }
 }
 
 #[test]
-fn allowed_merge_methods_from_wire_covers_every_boolean_combination_in_order() {
+fn merge_settings_from_wire_maps_every_viewer_default_literal() {
+    for (literal, expected) in [
+        ("MERGE", Some(MergeMethod::Merge)),
+        ("SQUASH", Some(MergeMethod::Squash)),
+        ("squash", Some(MergeMethod::Squash)),
+        ("REBASE", Some(MergeMethod::Rebase)),
+        ("SOMETHING_NEW", None),
+    ] {
+        let mut wire = wire(true, true, true);
+        wire.viewer_default_merge_method = Some(literal.to_string());
+        let settings = merge_settings_from_wire(&wire);
+        assert_eq!(settings.viewer_default, expected, "{literal}");
+        assert_eq!(settings.allowed.len(), 3);
+    }
+}
+
+#[test]
+fn merge_settings_from_wire_has_no_default_when_the_field_is_absent() {
+    let json = r#"{
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": false,
+        "rebaseMergeAllowed": false
+    }"#;
+    let wire: RepositoryMergeSettingsWire = serde_json::from_str(json).unwrap();
+    let settings = merge_settings_from_wire(&wire);
+    assert_eq!(settings.viewer_default, None);
+    assert_eq!(settings.allowed, vec![MergeMethod::Merge]);
+}
+
+#[test]
+fn merge_settings_from_wire_has_no_default_when_the_field_is_explicitly_null() {
+    let json = r#"{
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": false,
+        "rebaseMergeAllowed": false,
+        "viewerDefaultMergeMethod": null
+    }"#;
+    let wire: RepositoryMergeSettingsWire = serde_json::from_str(json).unwrap();
+    let settings = merge_settings_from_wire(&wire);
+    assert_eq!(settings.viewer_default, None);
+    assert_eq!(settings.allowed, vec![MergeMethod::Merge]);
+}
+
+#[test]
+fn merge_settings_wire_deserializes_the_real_gh_shape_with_a_default() {
+    // Shaped like `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod`.
+    let json = r#"{
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": false,
+        "viewerDefaultMergeMethod": "SQUASH"
+    }"#;
+    let wire: RepositoryMergeSettingsWire = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        merge_settings_from_wire(&wire),
+        RepositoryMergeSettings {
+            allowed: vec![MergeMethod::Merge, MergeMethod::Squash],
+            viewer_default: Some(MergeMethod::Squash),
+        }
+    );
+}
+
+#[test]
+fn repository_merge_settings_from_wire_covers_every_boolean_combination_in_order() {
     // Order is always merge/squash/rebase, whichever booleans are set.
     let cases: [(bool, bool, bool, &[MergeMethod]); 8] = [
         (false, false, false, &[]),
@@ -63,7 +127,7 @@ fn allowed_merge_methods_from_wire_covers_every_boolean_combination_in_order() {
     ];
     for (merge, squash, rebase, expected) in cases {
         assert_eq!(
-            allowed_merge_methods_from_wire(&wire(merge, squash, rebase)),
+            repository_merge_settings_from_wire(&wire(merge, squash, rebase)),
             expected.to_vec(),
             "merge={merge} squash={squash} rebase={rebase}"
         );
@@ -219,14 +283,14 @@ fn classify_merge_failure_redacts_a_github_token_found_in_stderr() {
 }
 
 #[test]
-fn allowed_merge_methods_wire_deserializes_a_non_trivial_combination() {
+fn repository_merge_settings_wire_deserializes_a_non_trivial_combination() {
     // Shaped like `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`.
     let json = r#"{
         "mergeCommitAllowed": false,
         "squashMergeAllowed": true,
         "rebaseMergeAllowed": false
     }"#;
-    let wire: AllowedMergeMethodsWire = serde_json::from_str(json).unwrap();
+    let wire: RepositoryMergeSettingsWire = serde_json::from_str(json).unwrap();
     assert!(!wire.merge_commit_allowed);
     assert!(wire.squash_merge_allowed);
     assert!(!wire.rebase_merge_allowed);
