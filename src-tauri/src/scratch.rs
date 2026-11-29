@@ -156,11 +156,17 @@ impl ProcessDirs {
         }
     }
 
-    /// Closing and removing happen together, so nothing can create a folder the quit then misses.
-    fn shut_down(&mut self) {
+    /// Closing and taking the folders happen together, so nothing can create a folder the quit
+    /// then misses. The caller removes the returned paths, off the lock.
+    fn close(&mut self) -> Vec<PathBuf> {
         self.closed = true;
-        remove_in(self);
+        std::mem::take(&mut self.dirs).into_values().collect()
     }
+}
+
+/// Closes without waiting: `None` when something holds the lock.
+fn try_close(lock: &AsyncMutex<ProcessDirs>) -> Option<Vec<PathBuf>> {
+    lock.try_lock().ok().map(|mut dirs| dirs.close())
 }
 
 static PROCESS_DIRS: AsyncMutex<ProcessDirs> = AsyncMutex::const_new(ProcessDirs::new());
@@ -186,15 +192,30 @@ async fn process_dir_in(root: &Path, dirs: &mut ProcessDirs, label: &str) -> io:
     Ok(path)
 }
 
-/// Runs on a normal quit: a static's `Drop` never runs at `process::exit`.
+/// Runs on a normal quit: a static's `Drop` never runs at `process::exit`. Only the lock wait is
+/// async; the removal runs on the blocking pool, so a caller's timeout can fire during a slow disk.
 pub async fn remove_process_dirs() {
-    PROCESS_DIRS.lock().await.shut_down();
+    let paths = PROCESS_DIRS.lock().await.close();
+    if let Err(err) = tokio::task::spawn_blocking(move || remove_all(&paths)).await {
+        log::warn!("scratch: the removal task failed: {err}");
+    }
 }
 
-/// Removes every handed-out folder and forgets it. Each path is a child `make_folder` made.
-fn remove_in(dirs: &mut ProcessDirs) {
-    for path in std::mem::take(&mut dirs.dirs).into_values() {
-        remove_tree(&path);
+/// For when `remove_process_dirs` ran out of time. Closes the door if the lock is free now and
+/// starts the removal without waiting for it; a held lock is logged, since the quit cannot wait.
+pub fn close_after_timeout() {
+    match try_close(&PROCESS_DIRS) {
+        Some(paths) => {
+            tokio::task::spawn_blocking(move || remove_all(&paths));
+        }
+        None => log::warn!("scratch: the process folders are still locked, so they stay open"),
+    }
+}
+
+/// Each path is a child `make_folder` made.
+fn remove_all(paths: &[PathBuf]) {
+    for path in paths {
+        remove_tree(path);
     }
 }
 

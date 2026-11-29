@@ -104,35 +104,62 @@ async fn process_dirs_for_two_labels_are_separate_folders() {
 }
 
 #[tokio::test]
-async fn remove_in_deletes_every_folder_empties_the_map_and_a_later_call_recreates() {
+async fn close_marks_closed_and_returns_the_paths_without_touching_disk() {
+    let root = test_root();
+    let mut dirs = ProcessDirs::new();
+    let a = process_dir_in(&root, &mut dirs, "a").await.unwrap();
+    let b = process_dir_in(&root, &mut dirs, "b").await.unwrap();
+
+    let mut taken = dirs.close();
+    taken.sort();
+
+    assert_eq!(taken, vec![a.clone(), b.clone()]);
+    assert!(dirs.closed && dirs.dirs.is_empty());
+    assert!(a.exists() && b.exists(), "closing only hands the paths over");
+    assert!(dirs.close().is_empty(), "a second close has nothing left");
+}
+
+#[tokio::test]
+async fn remove_all_deletes_every_folder_and_leaves_the_root() {
     let root = test_root();
     let mut dirs = ProcessDirs::new();
     let a = process_dir_in(&root, &mut dirs, "a").await.unwrap();
     let b = process_dir_in(&root, &mut dirs, "b").await.unwrap();
     tokio::fs::write(a.join("f.txt"), b"x").await.unwrap();
 
-    remove_in(&mut dirs);
+    remove_all(&dirs.close());
 
     assert!(!a.exists() && !b.exists());
-    assert!(dirs.dirs.is_empty());
     assert!(root.exists(), "only the handed-out folders go");
-    let again = process_dir_in(&root, &mut dirs, "a").await.unwrap();
-    assert!(again.exists());
-    assert_ne!(again, a);
 }
 
 #[tokio::test]
-async fn after_shut_down_process_dir_fails_and_makes_no_folder() {
+async fn after_close_process_dir_fails_and_makes_no_folder() {
     let root = test_root();
     let mut dirs = ProcessDirs::new();
-    let made = process_dir_in(&root, &mut dirs, "a").await.unwrap();
+    process_dir_in(&root, &mut dirs, "a").await.unwrap();
+    remove_all(&dirs.close());
 
-    dirs.shut_down();
-
-    assert!(!made.exists());
     assert!(process_dir_in(&root, &mut dirs, "a").await.is_err());
     assert!(process_dir_in(&root, &mut dirs, "b").await.is_err());
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn try_close_closes_a_free_lock_and_skips_a_held_one() {
+    let root = test_root();
+    let lock = AsyncMutex::new(ProcessDirs::new());
+    let made = process_dir_in(&root, &mut *lock.lock().await, "a")
+        .await
+        .unwrap();
+
+    let held = lock.lock().await;
+    assert_eq!(try_close(&lock), None, "a held lock is not waited for");
+    assert!(!held.closed);
+    drop(held);
+
+    assert_eq!(try_close(&lock), Some(vec![made]));
+    assert!(lock.lock().await.closed);
 }
 
 #[tokio::test]
