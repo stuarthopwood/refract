@@ -11,7 +11,6 @@ import { SortableTable, type SortableColumn } from '@/components/SortableTable'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
-import { useSettingsStore } from '@/state/settings-store'
 import { CleanupDetailList } from './CleanupDetailList'
 import { CLOSED, cleanupDialogReducer, type CleanupDialogState } from './session-cleanup-dialog-state'
 import {
@@ -28,7 +27,6 @@ import {
   type PlanDescription,
   type PlanRow
 } from './session-cleanup-model'
-import { DEFAULT_SESSION_CLEANUP } from '../../../shared/model'
 import type { CleanupPlan, CleanupSkippedRow } from '../../../shared/session-cleanup'
 
 const NO_SORT = { key: '', dir: 'asc' as const }
@@ -42,7 +40,7 @@ const SKIPPED_COLUMNS: SortableColumn<CleanupSkippedRow>[] = [
   { key: 'reason', header: 'Why it was skipped', render: (row) => SKIP_REASON_LABELS[row.reason] }
 ]
 
-// Branch sits under the title and the date carries the action's own timestamp, so five columns fit `md`.
+// Branch sits under the title and the date carries the action's own timestamp, so three columns fit `md`.
 function planColumns(unticked: readonly string[], locked: boolean, onToggle: (id: string) => void): SortableColumn<PlanRow>[] {
   return [
     {
@@ -74,12 +72,13 @@ function planColumns(unticked: readonly string[], locked: boolean, onToggle: (id
   ]
 }
 
-function descriptionFor(state: CleanupDialogState, described: PlanDescription | null): string {
+function descriptionFor(state: CleanupDialogState, described: PlanDescription | null, plan: CleanupPlan | null): string {
   if (state.phase === 'loading') return 'Looking for Sessions to clean up.'
   if (state.phase === 'done') return 'The cleanup has finished.'
   if (state.phase === 'error') return 'The list could not be loaded.'
   if (described !== null && described.listed === 0) return 'No Session is waiting to be archived or deleted.'
-  return 'Untick a Session to keep it. Archiving is reversible.'
+  const untick = 'Untick a Session to skip it in this cleanup.'
+  return plan && plan.archive.length > 0 ? `${untick} Archiving is reversible.` : untick
 }
 
 interface PlanSectionProps {
@@ -141,8 +140,6 @@ function PlanBody({ plan, unticked, locked, onToggle }: { plan: CleanupPlan; unt
 
 export interface SessionCleanupDialogViewProps {
   state: CleanupDialogState
-  /** A delete period is set, so the scheduled run will delete once this review has happened. */
-  autoDelete: boolean
   cancelRef: RefObject<HTMLButtonElement | null>
   onToggle(id: string): void
   onRetry(): void
@@ -151,7 +148,7 @@ export interface SessionCleanupDialogViewProps {
   onCloseAutoFocus(): void
 }
 
-export function SessionCleanupDialogView({ state, autoDelete, cancelRef, onToggle, onRetry, onConfirm, onCancel, onCloseAutoFocus }: SessionCleanupDialogViewProps) {
+export function SessionCleanupDialogView({ state, cancelRef, onToggle, onRetry, onConfirm, onCancel, onCloseAutoFocus }: SessionCleanupDialogViewProps) {
   const plan = state.phase === 'ready' || state.phase === 'running' ? state.plan : null
   const unticked = state.phase === 'ready' || state.phase === 'running' ? state.unticked : []
   const described = plan ? describePlan(plan, unticked) : null
@@ -166,7 +163,7 @@ export function SessionCleanupDialogView({ state, autoDelete, cancelRef, onToggl
       busy={busy}
       size="md"
       title={dialogTitle(described)}
-      description={descriptionFor(state, described)}
+      description={descriptionFor(state, described, plan)}
       // An empty listing has nothing to confirm, so Close is the only button; all-unticked keeps a disabled confirm.
       confirmLabel={described && described.listed > 0 ? described.confirmLabel : undefined}
       busyLabel="Cleaning up…"
@@ -184,7 +181,7 @@ export function SessionCleanupDialogView({ state, autoDelete, cancelRef, onToggl
       </p>
       {state.phase === 'loading' && <InlineStatus tone="loading" density="compact">Loading Sessions…</InlineStatus>}
       {state.phase === 'error' && <RetryButton busy={false} onRetry={onRetry} handoffTo={cancelRef} />}
-      {plan && autoDelete && <p className="text-xs text-muted-foreground">{DELETE_CONSENT_NOTE}</p>}
+      {plan && plan.delete.length > 0 && <p className="text-xs text-muted-foreground">{DELETE_CONSENT_NOTE}</p>}
       {plan && <PlanBody plan={plan} unticked={unticked} locked={busy} onToggle={onToggle} />}
       {state.phase === 'done' && (
         <>
@@ -198,7 +195,6 @@ export function SessionCleanupDialogView({ state, autoDelete, cancelRef, onToggl
 
 export function SessionCleanupDialog({ open, onClose, returnFocusRef }: { open: boolean; onClose(): void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const [state, dispatch] = useReducer(cleanupDialogReducer, CLOSED)
-  const autoDelete = useSettingsStore((settings) => (settings.settings.sessionCleanup ?? DEFAULT_SESSION_CLEANUP).deleteAfterDays !== null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // A listing that returns after the dialog was closed and reopened must not land on the newer one.
   const request = useRef(0)
@@ -235,7 +231,6 @@ export function SessionCleanupDialog({ open, onClose, returnFocusRef }: { open: 
   return (
     <SessionCleanupDialogView
       state={state}
-      autoDelete={autoDelete}
       cancelRef={cancelRef}
       onToggle={(id) => dispatch({ type: 'toggle', id })}
       onRetry={() => void load()}

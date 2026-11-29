@@ -32,7 +32,6 @@ const ready = (over: { plan?: CleanupPlan; unticked?: string[]; error?: string |
 function view(state: CleanupDialogState, over: Partial<SessionCleanupDialogViewProps> = {}): Element {
   return SessionCleanupDialogView({
     state,
-    autoDelete: false,
     cancelRef: { current: null },
     onToggle: () => undefined,
     onRetry: () => undefined,
@@ -155,8 +154,8 @@ describe('SessionCleanupDialogView', () => {
     expect(notes(ready({ plan: { ...plan, archive: many } })).join(' ')).toContain('5 more ticked Sessions wait for the next cleanup.')
   })
 
-  it('should state the delete consent only while a delete period is set', () => {
-    const consent = (autoDelete: boolean) => find(childrenOf(view(ready(), { autoDelete })), 'p').some((paragraph) => paragraph.props.children === DELETE_CONSENT_NOTE)
+  it('should state the delete consent only when the plan has delete rows', () => {
+    const consent = (withDelete: boolean) => find(childrenOf(view(ready({ plan: { ...plan, delete: withDelete ? plan.delete : [] } }))), 'p').some((paragraph) => paragraph.props.children === DELETE_CONSENT_NOTE)
     expect(consent(true)).toBe(true)
     expect(consent(false)).toBe(false)
   })

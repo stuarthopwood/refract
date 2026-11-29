@@ -22,7 +22,7 @@ describe('SessionCleanupGroup', () => {
     expect(markup).toContain('reversible')
     expect(markup).toContain('Checked automatically while Refract is open.')
     expect(markup).toContain('Sessions you archived are never deleted')
-    expect(markup).toContain('cannot be undone')
+    expect(markup).not.toContain('cannot be undone')
   })
 
   it('should offer Clean up now as a button described by the last run line', () => {

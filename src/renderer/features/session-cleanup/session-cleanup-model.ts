@@ -48,7 +48,7 @@ export const SKIP_REASON_LABELS: Record<CleanupSkipReason, string> = {
 
 /** Said wherever a delete period is offered or armed: opening Clean up now once switches on the scheduled deletes. */
 export const DELETE_CONSENT_NOTE =
-  'After you review the list in Clean up now, matching archived Sessions are deleted automatically, at most 10 per run. Deleting removes the worktree, local branch and Conversations and cannot be undone.'
+  'Once you open Clean up now, matching archived Sessions are deleted automatically, at most 10 per run, even if you cancel. Deleting removes the worktree, local branch and Conversations and cannot be undone.'
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
 
@@ -129,7 +129,8 @@ export function dialogTitle(described: Pick<PlanDescription, 'archive' | 'delete
 
 export function deleteCappedNote(plan: CleanupPlan): string | null {
   if (plan.deleteCapped <= 0) return null
-  return `${plural(plan.deleteCapped, 'more archived Session is', 'more archived Sessions are')} ready to delete. At most 10 are deleted per cleanup, so they wait for the next one.`
+  // 10 mirrors the Rust DELETE_CAP.
+  return `${plural(plan.deleteCapped, 'more archived Session is', 'more archived Sessions are')} ready to delete. At most 10 are deleted per run, so they wait for the next one.`
 }
 
 /** `sessions.cleanupRun` takes a bounded id list, so ticked rows past it are said to wait rather than silently dropped. */

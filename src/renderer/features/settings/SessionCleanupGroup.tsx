@@ -53,6 +53,9 @@ export function SessionCleanupGroup() {
     void useSessionCleanupStore.getState().load()
   }, [])
   const details = lastCleanupDetails(last)
+  const deleteAfterDays = useSettingsStore((state) => (state.settings.sessionCleanup ?? DEFAULT_SESSION_CLEANUP).deleteAfterDays)
+  const baseDelete = 'Deletes a Session Refract archived itself, this long after. Sessions you archived are never deleted.'
+  const deleteDescription = deleteAfterDays === null ? baseDelete : `${baseDelete} ${DELETE_CONSENT_NOTE}`
 
   return (
     <SettingsGroup title="Session cleanup">
@@ -67,13 +70,13 @@ export function SessionCleanupGroup() {
         field="deleteAfterDays"
         id="session-cleanup-delete"
         label="Delete archived Sessions"
-        description={`Deletes a Session Refract archived itself, this long after. Sessions you archived are never deleted. ${DELETE_CONSENT_NOTE}`}
+        description={deleteDescription}
         choices={DELETE_PERIOD_DAYS}
       />
       <SettingRow
         id="session-cleanup-run"
         label="Clean up now"
-        description="Lists what would be archived or deleted and waits for your confirmation."
+        description="Lists what would be archived or deleted, then applies it when you confirm."
         labelAsText
         note={
           loaded && (
