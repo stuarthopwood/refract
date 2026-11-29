@@ -101,6 +101,10 @@ pub struct Settings {
     pub show_finished_turn_times: bool,
     /// Stacked pull requests via `gh stack`; default on (#1867).
     pub stacked_pull_requests: bool,
+    /// Personal Agent orb per placement: chat message, composer, Session row; default on (#2061).
+    pub personal_agent_orb_chat: bool,
+    pub personal_agent_orb_composer: bool,
+    pub personal_agent_orb_row: bool,
     /// Text size scales (`typography.rs`).
     pub typography: Typography,
     /// Collapsed/expanded state of session list groups; the renderer is the sole writer (#735).
@@ -165,6 +169,8 @@ mod default_clone_folder;
 mod finished_turn_times;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
+#[path = "personal_agent_orb.rs"]
+pub mod personal_agent_orb;
 #[path = "reduce_motion.rs"]
 mod reduce_motion;
 #[path = "scrollbar_map.rs"]
@@ -257,6 +263,12 @@ impl SettingsStore {
         let conversation_retention = conversation_retention::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
+        let personal_agent_orb_chat =
+            personal_agent_orb::parse(&object, personal_agent_orb::CHAT_KEY);
+        let personal_agent_orb_composer =
+            personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
+        let personal_agent_orb_row =
+            personal_agent_orb::parse(&object, personal_agent_orb::ROW_KEY);
         let typography = typography::parse(&object);
 
         // Default `false`; see `Settings::word_prediction_enabled` for why (#772).
@@ -286,7 +298,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 35] = [
+        const KNOWN_FIELDS: [&str; 38] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -312,6 +324,9 @@ impl SettingsStore {
             scrollbar_map::KEY,
             finished_turn_times::KEY,
             stacked_pull_requests::KEY,
+            personal_agent_orb::CHAT_KEY,
+            personal_agent_orb::COMPOSER_KEY,
+            personal_agent_orb::ROW_KEY,
             typography::KEY,
             "wordPredictionEnabled",
             "sessionListCollapse",
@@ -355,6 +370,9 @@ impl SettingsStore {
             show_scrollbar_map,
             show_finished_turn_times,
             stacked_pull_requests,
+            personal_agent_orb_chat,
+            personal_agent_orb_composer,
+            personal_agent_orb_row,
             typography,
             word_prediction_enabled,
             session_list_collapse,
@@ -449,6 +467,7 @@ impl SettingsStore {
             stacked_pull_requests::KEY.to_string(),
             json!(self.data.stacked_pull_requests),
         );
+        personal_agent_orb::write(&mut map, &self.data);
         typography::write(&mut map, self.data.typography);
         map.insert(
             "wordPredictionEnabled".to_string(),
@@ -544,40 +563,6 @@ impl SettingsStore {
         self.raw_watermark_enabled = Some(enabled);
         let next = Settings {
             watermark_enabled: enabled,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// Merges ONE field into `transcript_display`, so a quick second toggle cannot revert the
-    /// first (#457).
-    pub async fn set_transcript_display(
-        &mut self,
-        field: &str,
-        visible: bool,
-    ) -> std::io::Result<Settings> {
-        let mut transcript_display = self.data.transcript_display.clone();
-        match field {
-            "thinking" => transcript_display.thinking = visible,
-            "toolCalls" => transcript_display.tool_calls = visible,
-            "toolNames" => transcript_display.tool_names = visible,
-            "expandAnsweredAsks" => transcript_display.expand_answered_asks = visible,
-            _ => return Ok(self.data.clone()),
-        }
-        let next = Settings {
-            transcript_display,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// Sets only `transcript_display.tool_targets`; a separate setter because the value is a
-    /// three-way enum, not a flag (#1758).
-    pub async fn set_tool_targets(&mut self, value: ToolTargets) -> std::io::Result<Settings> {
-        let mut transcript_display = self.data.transcript_display.clone();
-        transcript_display.tool_targets = value;
-        let next = Settings {
-            transcript_display,
             ..self.data.clone()
         };
         self.persist_whole(next).await

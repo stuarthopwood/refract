@@ -52,8 +52,8 @@ pub struct ToolAccess {
 }
 
 impl ToolAccess {
-    /// A Session at `depth` in the Session tree: `Root` at any depth, since a child must be able to
-    /// report to its parent. Rust enforces the tree limits from the registry, never from this.
+    /// `Root` at any depth, since a child must be able to report to its parent. Rust enforces the
+    /// tree limits from the registry, never from this.
     pub fn for_depth(depth: usize) -> Self {
         Self {
             role: Role::Root,

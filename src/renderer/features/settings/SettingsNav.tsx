@@ -6,6 +6,7 @@ import type { SettingIcon } from '@/components/settings/SettingRow'
 import { cn } from '@/lib/utils'
 import {
   BellIcon,
+  BotIcon,
   BrainIcon,
   FolderIcon,
   LayersIcon,
@@ -27,6 +28,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDescriptor[] = [
   { id: 'appearance', label: 'Appearance', icon: PaletteIcon },
   { id: 'chat', label: 'Chat', icon: MessageSquareIcon },
   { id: 'status-line', label: 'Status line', icon: PanelBottomIcon },
+  { id: 'personal-agent', label: 'Personal Agent', icon: BotIcon },
   { id: 'models', label: 'Models', icon: BrainIcon },
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontalIcon },
   { id: 'sessions', label: 'Sessions', icon: LayersIcon },

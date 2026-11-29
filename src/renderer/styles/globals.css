@@ -2499,6 +2499,33 @@ samp {
   }
 }
 
+/* Personal Agent orb (#2061, FR-238): the marks differ by shape, so motion is only extra. It runs while
+ * a turn runs (`data-animated`), and rests on a static frame under reduced motion (the global rules above
+ * collapse it) and forced colours. Slow, one pulse about every 1.6s, far under three flashes a second. */
+@keyframes agent-orb-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes agent-orb-pulse {
+  50% { transform: scale(0.6); }
+}
+.agent-orb-spin,
+.agent-orb-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-orb[data-animated='true'] .agent-orb-spin {
+  animation: agent-orb-spin 2.4s linear infinite;
+}
+.agent-orb[data-animated='true'] .agent-orb-pulse {
+  animation: agent-orb-pulse 1.6s ease-in-out infinite;
+}
+@media (forced-colors: active) {
+  .agent-orb-spin,
+  .agent-orb-pulse {
+    animation: none !important;
+  }
+}
+
 *::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
 *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
 *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: calc(var(--scrollbar-size) / 2); }

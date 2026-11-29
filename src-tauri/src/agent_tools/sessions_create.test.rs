@@ -577,3 +577,57 @@ async fn a_failed_rename_is_reported_as_a_warning_with_the_generated_name() {
     let (name, warning) = apply_name(h.registry(), &ghost, None).await;
     assert_eq!((name.as_str(), warning), ("name-ghost", None));
 }
+
+fn personal() -> Session {
+    let mut p = row("pa", "repo", None);
+    p.kind = crate::store::session_kind::SessionKind::Personal;
+    p.repository_id = None;
+    p.branch = None;
+    p.base_branch = None;
+    p.worktree_path = None;
+    p
+}
+
+#[tokio::test]
+async fn a_personal_caller_is_refused_with_the_worktree_reason_in_every_mode() {
+    for (yolo, parent) in [(false, None), (true, Some("me")), (true, None)] {
+        let mut rows = me();
+        rows.push(personal());
+        let mut h = host(rows).await;
+        h.caller = "pa".into();
+        h.yolo = yolo;
+        let h = Arc::new(h);
+        let args = match parent {
+            Some(id) => json!({ "prompt": "p", "parent_id": id }),
+            None => json!({ "prompt": "p" }),
+        };
+        let err = create_with(&h, &args).await.expect_err("refused");
+        assert_eq!(err.code, NO_WORKTREE, "{args}");
+        assert!(err.message.contains("needs a Worktree"), "{}", err.message);
+        assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+        assert_eq!(session_count(&h).await, 2);
+    }
+}
+
+#[tokio::test]
+async fn a_project_caller_naming_the_personal_agent_as_parent_gets_the_worktree_reason() {
+    let mut rows = me();
+    rows.push(personal());
+    let mut h = host(rows).await;
+    h.yolo = false;
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "parent_id": "pa" })).await;
+    assert_eq!(code(result), NO_WORKTREE);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 2);
+}
+
+#[tokio::test]
+async fn a_project_caller_still_creates_a_child_beside_a_personal_agent() {
+    let mut rows = me();
+    rows.push(personal());
+    let h = Arc::new(host(rows).await);
+    let created = create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(created["parentId"], "me");
+    assert_eq!(session_count(&h).await, 3);
+}

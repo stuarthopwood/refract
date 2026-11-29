@@ -69,6 +69,7 @@ pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
 pub mod settings_finished_turn_times;
 pub mod settings_notification_sounds;
+pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
 pub mod settings_scrollbar_map;
 pub mod settings_stacked_pull_requests;
@@ -183,6 +184,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_alarms::register(dispatcher);
     settings_finished_turn_times::register(dispatcher);
     settings_status_style::register(dispatcher);
+    settings_personal_agent_orb::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     debug::register(dispatcher);
     readiness::register(dispatcher);

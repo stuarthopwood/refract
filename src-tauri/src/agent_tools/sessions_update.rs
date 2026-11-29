@@ -12,6 +12,7 @@ use super::approval;
 use super::panels;
 use super::router::{approval_outcome, ToolError, CANCELLED, INVALID_INPUT};
 use super::sessions::{live_status, manager_gone, NOT_FOUND};
+use super::sessions_create::no_worktree;
 use super::sessions_send::SESSION_NOT_RUNNING;
 use super::tree_gate;
 use crate::session::agent::{PendingRequest, SessionAgent, SharedRegistry};
@@ -140,6 +141,9 @@ fn check_tree(sessions: &[Session], caller_id: &str, request: &Request) -> Resul
         .iter()
         .find(|s| s.id == caller_id)
         .ok_or_else(caller_gone)?;
+    if caller.is_personal() && !matches!(request.parent, ParentArg::Unchanged) {
+        return Err(no_worktree());
+    }
     let target = sessions
         .iter()
         .find(|s| s.id == request.id && !s.is_personal())
@@ -153,8 +157,11 @@ fn check_tree(sessions: &[Session], caller_id: &str, request: &Request) -> Resul
     if let ParentArg::Id(parent_id) = &request.parent {
         let parent = sessions
             .iter()
-            .find(|s| s.id == *parent_id && !s.is_personal())
+            .find(|s| s.id == *parent_id)
             .ok_or_else(|| not_found(parent_id))?;
+        if parent.is_personal() {
+            return Err(no_worktree());
+        }
         if parent.archived_at.is_some() {
             return Err(invalid(format!("Session {parent_id} is archived")));
         }
