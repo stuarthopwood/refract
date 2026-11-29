@@ -16,8 +16,9 @@ working mode's plan and does not \
 replace it; the OMP todo is for your own scratch tracking. Give the developer the items only they \
 can do by setting `owner` to `human` when you create or add them (`agent` is the default, `either` \
 lets both complete it). You cannot edit or remove what the developer wrote, or complete a step \
-that is theirs. Keep it current in the same turn as the work: set a step `in_progress` when you \
-start it, `complete` once it is verified, and `blocked` when it stalls (say why in your reply); add \
+that is theirs. Keep it current in the same turn as the work: before you start a step, set it \
+`in_progress` in its own update; set it `complete` once its work is verified; never jump from \
+`upcoming` straight to `complete`. Set `blocked` when it stalls (say why in your reply); add \
 and remove steps as the scope changes, and before ending a turn make the checklist match what is \
 done. A step you hand to a subagent is yours to update, from the subagent's result when it arrives. \
 A step cannot start while a step in its `dependsOn` is unfinished. If this Session is in plan mode \

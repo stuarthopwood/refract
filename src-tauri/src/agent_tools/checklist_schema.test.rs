@@ -96,8 +96,9 @@ fn description_carries_keep_current_guidance_under_the_cap() {
     let text = description();
     for phrase in [
         "same turn as the work",
-        "`in_progress` when you start it",
-        "`complete` once it is verified",
+        "before you start a step, set it `in_progress` in its own update",
+        "set it `complete` once its work is verified",
+        "never jump from `upcoming` straight to `complete`",
         "`blocked` when it stalls",
         "make the checklist match what is done",
         "yours to update, from the subagent's result",
