@@ -16,6 +16,8 @@ export interface MarkdownOptions {
   inert?: boolean
   // See `embedded` on Markdown's props.
   embedded?: boolean
+  // See `repositoryId` on Markdown's props.
+  repositoryId?: string
 }
 
 export const MarkdownOptionsContext = React.createContext<MarkdownOptions>({ githubStyle: false })

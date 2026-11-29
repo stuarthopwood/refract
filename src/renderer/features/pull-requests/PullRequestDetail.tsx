@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { OpenOnGitHubButton } from '@/components/OpenOnGitHubButton'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { Markdown } from '@/features/chat/Markdown'
 import { usePinnedPanelsStore } from '@/state'
 import { createSessionFromItem, findExistingSession } from '@/features/sessions/startSessionFromItem'
@@ -175,7 +176,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         <div className={cn('flex justify-between gap-2', compact ? 'flex-col' : 'flex-wrap items-start')}>
           <div className="min-w-[200px] flex-1">
             <h2 ref={headingRef} tabIndex={-1} className="line-clamp-2 text-lg font-semibold outline-none">
-              {detail.title} <span className="font-normal text-muted-foreground">#{detail.number}</span>
+              <RepositoryRefText text={detail.title} repositoryId={repositoryId} /> <span className="font-normal text-muted-foreground">#{detail.number}</span>
             </h2>
             <p className="text-xs text-muted-foreground">
               <span className="font-code">{detail.headBranch}</span> into <span className="font-code">{detail.baseBranch}</span> by{' '}
@@ -287,7 +288,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         <TabsContent value="overview" className="relative min-h-0 flex-1 overflow-auto">
           <div className="p-4">
             <ReviewConsensus timeline={detail.timeline} authorLogin={detail.author.login} />
-            <Markdown id={`pr-${detail.number}-description`} text={detail.description || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} />
+            <Markdown id={`pr-${detail.number}-description`} text={detail.description || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
           </div>
           <Timeline repositoryId={repositoryId} number={number} entries={detail.timeline} viewerLogin={detail.viewerLogin} replyDrafts={replyDrafts} onReplyDraftChange={(threadId, value) => setReplyDrafts((prev) => ({ ...prev, [threadId]: value }))} onChanged={() => void load()} />
           <ChecksSection checks={detail.checks} checkState={detail.checkState} />
