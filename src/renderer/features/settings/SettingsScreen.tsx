@@ -12,6 +12,7 @@ import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
 import { AdvancedSection } from './AdvancedSection'
 import { McpPolicySection } from './McpPolicySection'
+import { PreinstalledSection } from './PreinstalledSection'
 import { RightPaneSection } from './RightPaneSection'
 import { SessionsSection } from './SessionsSection'
 import { NotificationsSection } from './NotificationsSection'
@@ -68,6 +69,8 @@ export function SettingsScreen() {
             <PersonalAgentSection />
           ) : settingsSection === 'panels' ? (
             <RightPaneSection />
+          ) : settingsSection === 'preinstalled' ? (
+            <PreinstalledSection />
           ) : (
             <StatusLineSection />
           )}

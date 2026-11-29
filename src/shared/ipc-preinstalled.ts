@@ -10,7 +10,8 @@ export const IPC_PREINSTALLED_REQUESTS = {
   PREINSTALLED_COMMANDS_REMOVE: 'preinstalled.commands.remove',
   PREINSTALLED_ITEMS_LIST: 'preinstalled.items.list',
   PREINSTALLED_ITEMS_SET_ENABLED: 'preinstalled.items.setEnabled',
-  PREINSTALLED_ITEMS_RESET: 'preinstalled.items.reset'
+  PREINSTALLED_ITEMS_RESET: 'preinstalled.items.reset',
+  PREINSTALLED_ITEMS_OPEN: 'preinstalled.items.open'
 } as const
 
 /** A command the developer can edit; a macro sends `prompt` as the user's turn. */
@@ -68,6 +69,8 @@ export interface PreinstalledApi {
     setEnabled(kind: PreinstalledItemKind, name: string, enabled: boolean): Promise<Result<PreinstalledItem[]>>
     /** Restores a default skill or hook file to the bundle and clears Edited; refused for any other item. */
     reset(kind: PreinstalledItemKind, name: string): Promise<Result<PreinstalledItem[]>>
+    /** Opens the listed file in the developer's default editor; the path comes from the list, never the caller. */
+    open(kind: PreinstalledItemKind, name: string): Promise<Result<void>>
   }
 }
 
