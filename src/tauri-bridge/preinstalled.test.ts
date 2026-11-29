@@ -53,4 +53,12 @@ describe('preinstalledBridge', () => {
     expect(request).toHaveBeenCalledWith('preinstalled.items.setEnabled', 'skill', 'refract-handoff', false)
     expect(request).toHaveBeenCalledWith('preinstalled.items.reset', 'hook', 'refract-safe-delete')
   })
+
+  it('items_open_sends_kind_origin_and_name', async () => {
+    const { request, bridge } = bridgeWith()
+
+    await bridge.items.open('skill', 'user', 'refract-handoff')
+
+    expect(request).toHaveBeenCalledWith('preinstalled.items.open', 'skill', 'user', 'refract-handoff')
+  })
 })

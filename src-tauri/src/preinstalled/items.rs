@@ -24,7 +24,7 @@ pub struct ItemView {
     pub clash: Option<String>,
 }
 
-const CLASH_TEXT: &str = "A skill with this name is also installed in your own omp folders, so omp shows one of the two under a prefixed name.";
+const CLASH_TEXT: &str = "A skill with this name is also installed in your own agent folders, so one of the two is shown under a different name.";
 
 /// The name an omp command list uses for a skill: `skill:<name>`, with the prefix optional here.
 fn skill_name(command: &str) -> &str {

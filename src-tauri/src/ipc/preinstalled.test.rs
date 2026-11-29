@@ -443,28 +443,95 @@ async fn items_list_adds_the_developers_own_skills_and_hooks_without_an_enabled_
 }
 
 #[tokio::test]
-async fn an_item_path_comes_from_the_list_for_default_and_own_items_and_unknowns_are_not_found() {
+async fn an_item_path_is_found_by_kind_origin_and_name_and_unknowns_are_not_found() {
     let state = make_state("items-open").await;
     let agent = crate::test_scratch::path("refract-ipc-open-agent");
     let hook = agent.join("hooks").join("mine.js");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
     std::fs::write(&hook, "// My hook.\n").unwrap();
+    let find = |kind, origin, name: &'static str| {
+        let (state, agent) = (state.clone(), agent.clone());
+        async move { item_path_in(&state, Some(&agent), kind, origin, name).await }
+    };
 
-    let own = item_path_in(&state, Some(&agent), "hook", "mine").await;
-    let default = item_path_in(&state, Some(&agent), "skill", "refract-handoff").await;
-    let unknown = item_path_in(&state, Some(&agent), "skill", "mine").await;
+    let own = find(Kind::Hook, Origin::User, "mine").await;
+    let default = find(Kind::Skill, Origin::Default, "refract-handoff").await;
+    let wrong_origin = find(Kind::Hook, Origin::Default, "mine").await;
+    let unknown = find(Kind::Skill, Origin::User, "mine").await;
 
     assert_eq!(own.unwrap(), hook.to_string_lossy().as_ref());
     assert!(default.unwrap().ends_with("SKILL.md"));
+    assert_eq!(wrong_origin.unwrap_err().code, "not-found");
     assert_eq!(unknown.unwrap_err().code, "not-found");
 }
 
 #[tokio::test]
-async fn items_open_refuses_a_bad_kind_and_missing_arguments_before_opening_anything() {
+async fn a_user_skill_and_a_default_skill_sharing_a_name_open_their_own_files() {
+    let state = make_state("items-open-clash").await;
+    let agent = crate::test_scratch::path("refract-ipc-clash-agent");
+    let own = agent
+        .join("skills")
+        .join("refract-handoff")
+        .join("SKILL.md");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "---\nname: refract-handoff\n---\n").unwrap();
+
+    let user = item_path_in(
+        &state,
+        Some(&agent),
+        Kind::Skill,
+        Origin::User,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+    let default = item_path_in(
+        &state,
+        Some(&agent),
+        Kind::Skill,
+        Origin::Default,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(user, own.to_string_lossy().as_ref());
+    assert_ne!(default, user);
+    assert!(default.starts_with(state.data_dir.to_string_lossy().as_ref()));
+}
+
+#[tokio::test]
+async fn resolving_an_item_path_installs_nothing_and_writes_no_manifest() {
+    let state = make_state("items-open-pure").await;
+
+    item_path_in(
+        &state,
+        None,
+        Kind::Skill,
+        Origin::Default,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+
+    assert!(!state.data_dir.join("preinstalled").exists());
+}
+
+#[test]
+fn a_hook_is_revealed_and_never_opened_while_a_skill_opens() {
+    assert_eq!(open_action(Kind::Hook), OpenAction::Reveal);
+    assert_eq!(open_action(Kind::Skill), OpenAction::Open);
+}
+
+#[tokio::test]
+async fn items_open_refuses_a_bad_kind_a_bad_origin_and_missing_arguments_before_opening_anything()
+{
     let state = make_state("items-open-refuse").await;
 
     for args in [
-        vec![json!("command"), json!("readme")],
+        vec![json!("command"), json!("default"), json!("readme")],
+        vec![json!("skill"), json!("system"), json!("refract-handoff")],
+        vec![json!("skill"), json!("refract-handoff")],
         vec![json!("skill")],
         vec![],
     ] {

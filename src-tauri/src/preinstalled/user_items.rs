@@ -193,6 +193,14 @@ pub async fn list(agent_dir: &Path) -> Vec<UserItem> {
     out
 }
 
+/// The developer's own `kind` item called `name`, found by scanning only their folders.
+pub async fn find(agent_dir: &Path, kind: Kind, name: &str) -> Option<UserItem> {
+    list(agent_dir)
+        .await
+        .into_iter()
+        .find(|item| item.kind == kind && item.name == name)
+}
+
 #[cfg(test)]
 #[path = "user_items.test.rs"]
 mod tests;

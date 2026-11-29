@@ -35,23 +35,29 @@ export interface PreinstalledCommandInput {
 
 export type PreinstalledItemKind = 'skill' | 'hook'
 
-/**
- * A skill or hook row. `origin: 'default'` ships with Refract; `origin: 'user'` is one of the developer's
- * own in their omp folders, listed read-only. `path` is the file the developer opens to edit it.
- */
-export interface PreinstalledItem {
+/** The fields every skill or hook row has, whoever owns the file. */
+interface PreinstalledItemBase {
   kind: PreinstalledItemKind
   name: string
   description: string
+  /** The file the developer opens to edit it. */
   path: string
-  /** Set for a default item only: Refract does not switch the developer's own. */
-  enabled?: boolean
   /** True when a default file differs from the bundle; always false for the developer's own. */
   edited: boolean
-  origin: 'default' | 'user'
-  /** Why another skill of the same name makes omp show one of the two prefixed, or null. */
+  /** Why another skill of the same name is also installed, or null. */
   clash: string | null
 }
+
+/**
+ * A skill or hook row. `origin: 'default'` ships with Refract and can be switched off; `origin: 'user'`
+ * is one of the developer's own in their agent folders, listed read-only with no `enabled`. A default
+ * and an own item can share a name, so identity is kind + origin + name.
+ */
+export type PreinstalledItem =
+  | (PreinstalledItemBase & { origin: 'default'; enabled: boolean })
+  | (PreinstalledItemBase & { origin: 'user' })
+
+export type PreinstalledItemOrigin = PreinstalledItem['origin']
 
 /** Every call returns the whole list as it now stands; a refused edit is `invalid-argument` with the reason. */
 export interface PreinstalledApi {
@@ -69,8 +75,12 @@ export interface PreinstalledApi {
     setEnabled(kind: PreinstalledItemKind, name: string, enabled: boolean): Promise<Result<PreinstalledItem[]>>
     /** Restores a default skill or hook file to the bundle and clears Edited; refused for any other item. */
     reset(kind: PreinstalledItemKind, name: string): Promise<Result<PreinstalledItem[]>>
-    /** Opens the listed file in the developer's default editor; the path comes from the list, never the caller. */
-    open(kind: PreinstalledItemKind, name: string): Promise<Result<void>>
+    /**
+     * Opens a skill's file in the developer's editor, or shows a hook in its folder so it is never
+     * run. The path comes from the list, never the caller; `origin` picks between a default and an
+     * own item of the same name.
+     */
+    open(kind: PreinstalledItemKind, origin: PreinstalledItemOrigin, name: string): Promise<Result<void>>
   }
 }
 

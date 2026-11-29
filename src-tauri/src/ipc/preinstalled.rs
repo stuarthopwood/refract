@@ -11,7 +11,7 @@ use crate::preinstalled::bundled;
 use crate::preinstalled::commands::{self, EffectiveCommand};
 use crate::preinstalled::install::{self, ResetError};
 use crate::preinstalled::items::{self, ItemView};
-use crate::preinstalled::manifest::{self, Manifest, ManifestError};
+use crate::preinstalled::manifest::{self, Kind, Manifest, ManifestError, Origin};
 use crate::preinstalled::user_items::{self, UserItem};
 use crate::session::agent::builtin_claimed_names;
 
@@ -298,41 +298,89 @@ fn items_reset(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
-/// The file of the listed skill or hook `kind`/`name`, default or the developer's own. The path
-/// always comes from the list, never from the caller.
+/// How a listed file is shown: a skill opens in the default editor, but a hook is only revealed in
+/// its folder, because opening a `.js` file may run it under Windows Script Host.
+#[derive(Debug, PartialEq, Eq)]
+enum OpenAction {
+    Open,
+    Reveal,
+}
+
+fn open_action(kind: Kind) -> OpenAction {
+    match kind {
+        Kind::Hook => OpenAction::Reveal,
+        Kind::Skill | Kind::Command => OpenAction::Open,
+    }
+}
+
+/// The file of the skill or hook `kind`/`origin`/`name`. A default item is resolved from the bundle
+/// and an own item by scanning the developer's folders only: no install, no manifest, no full
+/// list. The path never comes from the caller.
 async fn item_path_in(
     state: &AppState,
     agent_dir: Option<&std::path::Path>,
-    kind: &str,
+    kind: Kind,
+    origin: Origin,
     name: &str,
 ) -> Result<String, IpcError> {
-    let rows = items_wire_in(state, agent_dir).await?;
-    rows.as_array()
-        .into_iter()
-        .flatten()
-        .find(|row| row["kind"] == kind && row["name"] == name)
-        .and_then(|row| row["path"].as_str())
-        .map(str::to_string)
-        .ok_or_else(|| not_found(format!("{name} is not a listed {kind}.")))
+    let path = match origin {
+        Origin::Default => bundled::BUNDLED
+            .iter()
+            .find(|b| b.kind == kind && b.name == name)
+            .and_then(|b| install::file_path(&state.data_dir, b.kind, b.name))
+            .map(|file| file.to_string_lossy().into_owned()),
+        Origin::User => match agent_dir {
+            Some(dir) => user_items::find(dir, kind, name).await.map(|i| i.path),
+            None => None,
+        },
+    };
+    path.ok_or_else(|| {
+        not_found(format!(
+            "{name} is not a listed {} from {}.",
+            kind.as_str(),
+            origin.as_str()
+        ))
+    })
 }
 
-/// Opens a listed skill or hook file in the developer's default editor.
+fn parse_origin(text: &str) -> Result<Origin, String> {
+    match text {
+        "default" => Ok(Origin::Default),
+        "user" => Ok(Origin::User),
+        other => Err(format!("{other} is not an origin.")),
+    }
+}
+
+fn show(action: OpenAction, path: String) -> Result<(), String> {
+    match action {
+        OpenAction::Open => {
+            tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
+        }
+        OpenAction::Reveal => super::files::show_item_in_folder(std::path::Path::new(&path))
+            .map_err(|e| e.to_string()),
+    }
+}
+
+/// Opens a listed skill, or reveals a listed hook, by kind, origin and name.
 fn items_open(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let (Some(kind), Some(name)) = (
+        let (Some(kind), Some(origin), Some(name)) = (
             args.first().and_then(Value::as_str),
             args.get(1).and_then(Value::as_str),
+            args.get(2).and_then(Value::as_str),
         ) else {
             return Err(invalid_argument(
-                "preinstalled.items.open expects (kind, name)",
+                "preinstalled.items.open expects (kind, origin, name)",
             ));
         };
         let kind = items::parse_kind(kind).map_err(invalid_argument)?;
-        let path = item_path_in(&state, user_agent_dir().as_deref(), kind.as_str(), name).await?;
-        tokio::task::spawn_blocking(move || tauri_plugin_opener::open_path(path, None::<&str>))
+        let origin = parse_origin(origin).map_err(invalid_argument)?;
+        let path = item_path_in(&state, user_agent_dir().as_deref(), kind, origin, name).await?;
+        let action = open_action(kind);
+        tokio::task::spawn_blocking(move || show(action, path))
             .await
             .map_err(|err| IpcError::new("open-failed", err.to_string()))?
-            .map_err(|err| IpcError::new("open-failed", err.to_string()))?;
+            .map_err(|err| IpcError::new("open-failed", err))?;
         Ok(Value::Null)
     })
 }
