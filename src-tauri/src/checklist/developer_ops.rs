@@ -2,10 +2,11 @@
 // or the authorship limits; the developer can reopen a completed item and edit anything but the
 // three fields fixed at creation.
 
+use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemStatus, LastDeveloperOp, OpKind};
 use super::ops::{
     add_item, bump_rev, edit_item, find, move_item, reject_locked, remove_item, set_status,
-    set_value, Applied, ChecklistError, ChecklistOp, ErrorCode,
+    set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
 };
 
 /// One op per call (`checklist.mutate`). `base_rev` only guards the agent's changes: two developer
@@ -27,20 +28,24 @@ pub fn apply_developer(
             added_ids.push(id);
         }
         ChecklistOp::Edit {
-            id, text, group, ..
+            id,
+            text,
+            group,
+            depends_on,
+            ..
         } => {
-            let at = find(&next, id)?;
+            find(&next, id)?;
             reject_locked(op)?;
+            let fields = EditFields {
+                text: text.as_deref(),
+                group: group.as_deref(),
+                depends_on: depends_on.as_deref(),
+            };
+            let changed = edit_item(&mut next, id, fields, rev, Actor::Developer)?;
+            let at = find(&next, id)?;
             let item = &mut next.items[at];
-            let fields = edit_item(
-                item,
-                text.as_deref(),
-                group.as_deref(),
-                rev,
-                Actor::Developer,
-            )?;
             item.edited_by_developer = true;
-            record(item, OpKind::Edit, rev, fields);
+            record(item, OpKind::Edit, rev, changed);
         }
         ChecklistOp::Move { id, after } => {
             move_item(&mut next, id, after.as_deref(), rev, Actor::Developer)?;
@@ -48,10 +53,19 @@ pub fn apply_developer(
             record(&mut next.items[at], OpKind::Move, rev, Vec::new());
         }
         ChecklistOp::Remove { id } => {
-            remove_item(&mut next, id, rev, Actor::Developer)?;
+            for dependent in remove_item(&mut next, id, rev, Actor::Developer)? {
+                let at = find(&next, &dependent)?;
+                record(
+                    &mut next.items[at],
+                    OpKind::Edit,
+                    rev,
+                    vec!["dependsOn".into()],
+                );
+            }
         }
         ChecklistOp::SetStatus { id, status } => {
             let at = find(&next, id)?;
+            check_can_start(&next, id, *status)?;
             let item = &mut next.items[at];
             // Any value counts here, the agent's included; only the agent's own gate is stricter.
             if *status == ItemStatus::Complete && item.requires_value && item.value.is_none() {
@@ -67,6 +81,7 @@ pub fn apply_developer(
             record(item, OpKind::SetValue, rev, Vec::new());
         }
     }
+    refresh_waiting(&mut next);
     Ok(Applied {
         checklist: next,
         added_ids,

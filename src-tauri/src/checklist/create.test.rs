@@ -11,6 +11,7 @@ fn new_item(text: &str) -> NewItem {
         requires_value: None,
         agent_completable: None,
         group: None,
+        depends_on: None,
     }
 }
 

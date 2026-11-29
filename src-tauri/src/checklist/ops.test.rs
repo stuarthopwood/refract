@@ -53,7 +53,11 @@ fn status_rev_is_checklist_rev() {
 
     // A text change stamps `rev` but is not a status change.
     let rev = bump_rev(&mut list);
-    edit_item(&mut list.items[0], Some("new"), None, rev, Actor::Agent).unwrap();
+    let fields = EditFields {
+        text: Some("new"),
+        ..EditFields::default()
+    };
+    edit_item(&mut list, "i1", fields, rev, Actor::Agent).unwrap();
     assert_eq!(list.items[0].rev, 3);
     assert_eq!(list.items[0].status_rev, 2);
 }
@@ -82,6 +86,7 @@ fn forty_first_item_too_large() {
         requires_value: None,
         agent_completable: None,
         group: None,
+        depends_on: None,
     };
     assert_eq!(
         add_item(&mut list, None, &new, 2, Actor::Agent),
@@ -129,10 +134,10 @@ fn add_op_unknown_owner_invalid_input() {
 }
 
 #[test]
-fn error_code_all_has_thirteen() {
-    assert_eq!(ErrorCode::ALL.len(), 13);
+fn error_code_all_has_sixteen() {
+    assert_eq!(ErrorCode::ALL.len(), 16);
     let names: std::collections::HashSet<_> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(names.len(), 13);
+    assert_eq!(names.len(), 16);
     assert_eq!(
         ErrorCode::NotAgentCompletable.as_str(),
         "not_agent_completable"

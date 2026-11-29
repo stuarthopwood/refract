@@ -1,10 +1,11 @@
 // Agent authority and all-or-none apply. The agent has bounded authority
 // over what the developer wrote or filled in, and a completed item is frozen for it.
 
+use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus};
 use super::ops::{
     add_item, bump_rev, check_op_count, edit_item, find, move_item, reject_locked, remove_item,
-    set_status, set_value, Applied, ChecklistError, ChecklistOp, ErrorCode,
+    set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
 };
 
 /// Applies an agent's op batch to a checklist all-or-none under agent authority.
@@ -22,6 +23,7 @@ pub fn apply_agent(
     for op in ops {
         apply_one(&mut next, op, rev, &mut added_ids)?;
     }
+    refresh_waiting(&mut next);
     Ok(Applied {
         checklist: next,
         added_ids,
@@ -90,7 +92,11 @@ fn apply_one(
             added_ids.push(id);
         }
         ChecklistOp::Edit {
-            id, text, group, ..
+            id,
+            text,
+            group,
+            depends_on,
+            ..
         } => {
             let at = find(list, id)?;
             frozen(&list.items[at])?;
@@ -98,13 +104,12 @@ fn apply_one(
             if is_developer_owned(&list.items[at]) {
                 return Err(ChecklistError::item(ErrorCode::DeveloperItem, id));
             }
-            edit_item(
-                &mut list.items[at],
-                text.as_deref(),
-                group.as_deref(),
-                rev,
-                Actor::Agent,
-            )?;
+            let fields = EditFields {
+                text: text.as_deref(),
+                group: group.as_deref(),
+                depends_on: depends_on.as_deref(),
+            };
+            edit_item(list, id, fields, rev, Actor::Agent)?;
         }
         ChecklistOp::Move { id, after } => {
             frozen(&list.items[find(list, id)?])?;
@@ -124,6 +129,7 @@ fn apply_one(
             if *status == ItemStatus::Complete {
                 complete_allowed(&list.items[at])?;
             }
+            check_can_start(list, id, *status)?;
             set_status(&mut list.items[at], *status, rev, Actor::Agent);
         }
         ChecklistOp::SetValue { id, value } => {
