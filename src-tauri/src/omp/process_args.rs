@@ -17,8 +17,10 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
 }
 
 /// The launch arguments for pre-installed items: the skills overlay (`--config`) and one `--hook`
-/// pair per enabled hook, by name. Nothing here fails a launch: when the items are not ready or the
-/// manifest cannot be read, the launch carries on without them and returns a warning.
+/// pair per enabled hook, by name. Nothing here fails a launch. When the install was not clean
+/// (`ready` is an `Err`) or the overlay cannot be built, the launch carries on with what it can
+/// load and returns a warning, so one failed file never drops the others (for example a hook that
+/// guards deletes).
 async fn preinstalled_args(
     data_dir: &Path,
     agent_config: Option<&Path>,
@@ -26,17 +28,18 @@ async fn preinstalled_args(
 ) -> (Vec<String>, Vec<String>) {
     let mut args = Vec::new();
     let mut warnings = Vec::new();
-    let manifest = match ready {
-        Ok(()) => manifest::load(data_dir)
-            .await
-            .map_err(|err| err.to_string()),
-        Err(why) => Err(why),
-    };
-    let manifest = match manifest {
+    let install_failed = ready.is_err();
+    if let Err(why) = ready {
+        log::warn!("preinstalled: install was not clean: {why}");
+        warnings.push(format!("Pre-installed items were not fully loaded: {why}"));
+    }
+    let manifest = match manifest::load(data_dir).await {
         Ok(manifest) => manifest,
-        Err(why) => {
-            log::warn!("preinstalled: items not loaded: {why}");
-            warnings.push(format!("Pre-installed items were not loaded: {why}"));
+        Err(err) => {
+            log::warn!("preinstalled: items not loaded: {err}");
+            if !install_failed {
+                warnings.push(format!("Pre-installed items were not loaded: {err}"));
+            }
             return (args, warnings);
         }
     };
@@ -47,12 +50,21 @@ async fn preinstalled_args(
         .map(|i| i.name.clone())
         .collect();
     disabled.sort();
-    match preinstalled_overlay::write(data_dir, agent_config, &disabled).await {
-        Ok(file) => {
-            args.push("--config".to_string());
-            args.push(file.to_string_lossy().into_owned());
+    // Without the developer's config location the overlay would replace their skill lists.
+    match agent_config {
+        None => {
+            log::warn!("preinstalled: omp agent folder unknown, skills overlay skipped");
+            warnings.push(preinstalled_overlay::AGENT_DIR_UNKNOWN.to_string());
         }
-        Err(warning) => warnings.push(warning),
+        Some(config) => {
+            match preinstalled_overlay::write(data_dir, Some(config), &disabled).await {
+                Ok(file) => {
+                    args.push("--config".to_string());
+                    args.push(file.to_string_lossy().into_owned());
+                }
+                Err(warning) => warnings.push(warning),
+            }
+        }
     }
     let mut hooks: Vec<&Item> = manifest
         .items
@@ -61,8 +73,16 @@ async fn preinstalled_args(
         .collect();
     hooks.sort_by(|a, b| a.name.cmp(&b.name));
     for hook in hooks {
-        // The path comes from the validated name, never from a manifest `path` string.
-        match install::file_path(data_dir, Kind::Hook, &hook.name).filter(|file| file.is_file()) {
+        // The path comes from the validated name, never from a manifest `path` string, and must
+        // be a regular file: a link could point the agent at a file outside the data folder.
+        let file = install::file_path(data_dir, Kind::Hook, &hook.name);
+        let regular = match &file {
+            Some(file) => tokio::fs::symlink_metadata(file)
+                .await
+                .is_ok_and(|meta| meta.is_file()),
+            None => false,
+        };
+        match file.filter(|_| regular) {
             Some(file) => {
                 args.push("--hook".to_string());
                 args.push(file.to_string_lossy().into_owned());
@@ -80,6 +100,22 @@ pub(super) async fn build_args(
     opts: &OmpProcessOptions,
 ) -> Result<(Vec<String>, Vec<String>), ProcessError> {
     let ready = crate::preinstalled::ensure_ready().await;
+    let data_dir = crate::data_dir();
+    let guard = super::token_guard::args::launch_args(&data_dir, opts.stacked_prs).await;
+    let agent_config = super::advisor_roster::agent_dir().map(|dir| dir.join("config.yml"));
+    build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await
+}
+
+/// Split from `build_args` so a test can pass its own folders and the token guard result without
+/// touching the real data folder or omp config. The skills overlay and hooks come last, so no
+/// other `--config` can replace the skill lists they carry.
+async fn build_args_in(
+    opts: &OmpProcessOptions,
+    data_dir: &Path,
+    agent_config: Option<&Path>,
+    ready: Result<(), String>,
+    guard: (Vec<String>, Vec<String>),
+) -> Result<(Vec<String>, Vec<String>), ProcessError> {
     let mut args = vec![
         "--mode".to_string(),
         "rpc-ui".to_string(),
@@ -91,21 +127,18 @@ pub(super) async fn build_args(
     if opts.no_session {
         args.push("--no-session".to_string());
     }
-    let (guard_args, mut warnings) =
-        super::token_guard::args::launch_args(&crate::data_dir(), opts.stacked_prs).await;
+    let (guard_args, mut warnings) = guard;
     args.extend(guard_args);
-    let agent_config = super::advisor_roster::agent_dir().map(|dir| dir.join("config.yml"));
-    let (item_args, item_warnings) =
-        preinstalled_args(&crate::data_dir(), agent_config.as_deref(), ready).await;
-    args.extend(item_args);
-    warnings.extend(item_warnings);
     if opts.plan_mode {
-        args.extend(plan_overlay_args(&crate::data_dir()).await?);
+        args.extend(plan_overlay_args(data_dir).await?);
     }
     if let Some(path) = &opts.extra_config {
         args.push("--config".to_string());
         args.push(path.to_string_lossy().into_owned());
     }
+    let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;
+    args.extend(item_args);
+    warnings.extend(item_warnings);
     Ok((args, warnings))
 }
 

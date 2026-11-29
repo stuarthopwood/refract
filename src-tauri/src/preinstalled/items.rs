@@ -31,9 +31,24 @@ fn skill_name(command: &str) -> &str {
     command.strip_prefix("skill:").unwrap_or(command)
 }
 
+/// A path as one comparable string: `/` separators, no `\\?\` prefix, no trailing slash, and case
+/// folded, since Windows treats `c:` and `C:` (and `\` and `/`) as the same place.
+fn normalised(path: &str) -> String {
+    let slashed = path.replace('\\', "/");
+    let plain = slashed.strip_prefix("//?/").unwrap_or(&slashed);
+    plain.trim_end_matches('/').to_lowercase()
+}
+
+fn is_under(path: &str, base: &str) -> bool {
+    let (path, base) = (normalised(path), normalised(base));
+    path.strip_prefix(&base)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// A skill-source command in the agent's own list with this skill's name whose file is not ours.
 /// A command without a reported path cannot be told apart from our own copy, so it is not a clash.
 pub fn has_clash(name: &str, base: &Path, raw: &[Value]) -> bool {
+    let base = base.to_string_lossy();
     raw.iter().any(|command| {
         command.get("source").and_then(Value::as_str) == Some("skill")
             && command
@@ -43,7 +58,7 @@ pub fn has_clash(name: &str, base: &Path, raw: &[Value]) -> bool {
             && command
                 .get("path")
                 .and_then(Value::as_str)
-                .is_some_and(|p| !Path::new(p).starts_with(base))
+                .is_some_and(|p| !is_under(p, &base))
     })
 }
 

@@ -123,7 +123,6 @@ async fn an_edited_file_survives_a_changed_bundle_and_still_reads_as_edited() {
 
     let report = ensure_installed(&root, &[SKILL_V2]).await;
 
-    assert_eq!(report.kept_edited, vec!["probe-skill"]);
     assert!(report.written.is_empty());
     let on_disk = std::fs::read(skill_file(&root)).unwrap();
     assert_eq!(on_disk, b"my own skill\n");
@@ -152,26 +151,50 @@ async fn a_deleted_file_is_written_again() {
 }
 
 #[tokio::test]
-async fn reset_rewrites_the_bundle_over_an_edit() {
-    let root = scratch("reset");
-    ensure_installed(&root, &[SKILL_V1]).await;
-    std::fs::write(skill_file(&root), "edited\n").unwrap();
+async fn a_file_on_disk_with_no_manifest_is_adopted_when_it_matches_the_bundle() {
+    let root = scratch("adopt-same");
+    std::fs::create_dir_all(skill_file(&root).parent().unwrap()).unwrap();
+    std::fs::write(skill_file(&root), SKILL_V1.content).unwrap();
 
-    reset(&root, Kind::Skill, "probe-skill", &[SKILL_V1])
-        .await
-        .unwrap();
+    let report = ensure_installed(&root, &[SKILL_V1]).await;
 
-    assert_eq!(
-        std::fs::read_to_string(skill_file(&root)).unwrap(),
-        SKILL_V1.content
-    );
+    assert_eq!(report, InstallReport::default());
     assert_eq!(
         saved_hash(&root, Kind::Skill, "probe-skill").await,
         file_hash(SKILL_V1.content.as_bytes())
     );
-    assert!(reset(&root, Kind::Skill, "other", &[SKILL_V1])
-        .await
-        .is_err());
+}
+
+#[tokio::test]
+async fn a_file_on_disk_with_no_manifest_counts_as_edited_when_it_differs() {
+    let root = scratch("adopt-different");
+    std::fs::create_dir_all(skill_file(&root).parent().unwrap()).unwrap();
+    std::fs::write(skill_file(&root), "my own skill\n").unwrap();
+
+    let report = ensure_installed(&root, &[SKILL_V1]).await;
+
+    assert_eq!(report, InstallReport::default());
+    let on_disk = std::fs::read(skill_file(&root)).unwrap();
+    assert_eq!(on_disk, b"my own skill\n");
+    let recorded = saved_hash(&root, Kind::Skill, "probe-skill").await;
+    assert_eq!(recorded, file_hash(SKILL_V1.content.as_bytes()));
+    assert_ne!(file_hash(&on_disk), recorded, "the file reads as Edited");
+}
+
+#[tokio::test]
+async fn an_upgraded_bundle_description_reaches_the_manifest() {
+    let root = scratch("description");
+    ensure_installed(&root, &[SKILL_V1]).await;
+
+    ensure_installed(&root, &[SKILL_V2]).await;
+
+    let saved = manifest::load(&root).await.unwrap();
+    let row = saved
+        .items
+        .iter()
+        .find(|i| i.name == "probe-skill")
+        .unwrap();
+    assert_eq!(row.description, "v2");
 }
 
 #[tokio::test]

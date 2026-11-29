@@ -45,6 +45,16 @@ fn names(envelope: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The row called `name`, so a test does not depend on where it sits in the list.
+fn row<'a>(envelope: &'a Value, name: &str) -> &'a Value {
+    envelope["value"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap_or_else(|| panic!("no row named {name}"))
+}
+
 fn save_args(name: &str, prompt: &str) -> Vec<Value> {
     vec![json!({ "name": name, "description": "A macro", "prompt": prompt })]
 }
@@ -56,10 +66,10 @@ async fn list_offers_the_bundled_readme_marked_as_a_default() {
     let envelope = call(&state, "preinstalled.commands.list", vec![]).await;
 
     assert_eq!(envelope["ok"], true);
-    assert_eq!(envelope["value"][0]["name"], "readme");
-    assert_eq!(envelope["value"][0]["origin"], "default");
-    assert_eq!(envelope["value"][0]["enabled"], true);
-    assert_eq!(envelope["value"][0]["edited"], false);
+    let readme = row(&envelope, "readme");
+    assert_eq!(readme["origin"], "default");
+    assert_eq!(readme["enabled"], true);
+    assert_eq!(readme["edited"], false);
 }
 
 #[tokio::test]
@@ -74,7 +84,7 @@ async fn save_adds_a_user_command_and_returns_the_whole_list() {
     .await;
 
     assert_eq!(names(&envelope), ["readme", "standup"]);
-    assert_eq!(envelope["value"][1]["origin"], "user");
+    assert_eq!(row(&envelope, "standup")["origin"], "user");
 }
 
 #[tokio::test]
@@ -87,10 +97,10 @@ async fn save_of_a_default_marks_it_edited_and_reset_restores_it() {
         save_args("readme", "Mine."),
     )
     .await;
-    assert_eq!(saved["value"][0]["edited"], true);
+    assert_eq!(row(&saved, "readme")["edited"], true);
     let reset = call(&state, "preinstalled.commands.reset", vec![json!("readme")]).await;
 
-    assert_eq!(reset["value"][0]["edited"], false);
+    assert_eq!(row(&reset, "readme")["edited"], false);
 }
 
 #[tokio::test]
@@ -174,7 +184,7 @@ async fn list_reports_why_a_builtin_hides_a_command() {
 
     let envelope = call(&state, "preinstalled.commands.list", vec![]).await;
 
-    let reason = envelope["value"][0]["hiddenReason"].as_str().unwrap();
+    let reason = row(&envelope, "readme")["hiddenReason"].as_str().unwrap();
     assert!(reason.contains("built-in"), "{reason}");
 }
 
@@ -209,8 +219,8 @@ async fn set_enabled_turns_a_command_off_and_on() {
     )
     .await;
 
-    assert_eq!(off["value"][0]["enabled"], false);
-    assert_eq!(on["value"][0]["enabled"], true);
+    assert_eq!(row(&off, "readme")["enabled"], false);
+    assert_eq!(row(&on, "readme")["enabled"], true);
 }
 
 #[tokio::test]
@@ -330,7 +340,10 @@ async fn items_list_installs_and_offers_the_bundled_handoff_skill() {
 async fn items_set_enabled_flips_the_flag_and_leaves_the_file_alone() {
     let state = make_state("items-toggle").await;
     let listed = call(&state, "preinstalled.items.list", vec![]).await;
-    let path = listed["value"][0]["path"].as_str().unwrap().to_string();
+    let path = row(&listed, "refract-handoff")["path"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let before = std::fs::read(&path).unwrap();
 
     let off = call(
@@ -340,7 +353,7 @@ async fn items_set_enabled_flips_the_flag_and_leaves_the_file_alone() {
     )
     .await;
 
-    assert_eq!(off["value"][0]["enabled"], false);
+    assert_eq!(row(&off, "refract-handoff")["enabled"], false);
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 

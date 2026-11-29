@@ -3,18 +3,16 @@
 // `omp` is never touched. A file is replaced only when it is still the previous bundle (by hash).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::bundled::BundledItem;
-use super::manifest::{self, file_hash, Item, Kind, ManifestError};
+use super::manifest::{self, file_hash, Item, Kind, ManifestError, Origin};
+use crate::omp::token_guard::write_atomic_if_changed;
 
 /// What one `ensure_installed` run did, by item name.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct InstallReport {
     /// Files written: new, restored after deletion, or upgraded from an unedited bundle.
     pub written: Vec<String>,
-    /// Files the developer edited and the bundle moved past; left as they are.
-    pub kept_edited: Vec<String>,
     /// Items that could not be installed, with the reason.
     pub failed: Vec<String>,
 }
@@ -53,33 +51,9 @@ pub fn file_path(root: &Path, kind: Kind, name: &str) -> Option<PathBuf> {
     relative_path(kind, name).map(|rel| base_dir(root).join(rel))
 }
 
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-/// Temp file in the same folder, then rename, so a crash never leaves half a file in place.
-async fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    tokio::fs::create_dir_all(dir).await?;
-    let tmp = dir.join(format!(
-        ".{}.{}.{}.tmp",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
-        std::process::id(),
-        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
-    if let Err(err) = tokio::fs::write(&tmp, bytes).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(err);
-    }
-    let renamed = tokio::fs::rename(&tmp, path).await;
-    if renamed.is_err() {
-        let _ = tokio::fs::remove_file(&tmp).await;
-    }
-    renamed
-}
-
 enum Outcome {
     Unchanged,
     Written,
-    KeptEdited,
 }
 
 /// Decides and applies the upgrade rule for one file against the hash the manifest last held.
@@ -96,14 +70,15 @@ async fn install_one(
             if existing_hash == fresh_hash {
                 Ok(Outcome::Unchanged)
             } else if existing_hash == previous_hash {
-                write_atomic(path, fresh).await?;
+                write_atomic_if_changed(path, fresh).await?;
                 Ok(Outcome::Written)
             } else {
-                Ok(Outcome::KeptEdited)
+                // Edited by the developer, or a file the manifest never recorded: left as found.
+                Ok(Outcome::Unchanged)
             }
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            write_atomic(path, fresh).await?;
+            write_atomic_if_changed(path, fresh).await?;
             Ok(Outcome::Written)
         }
         Err(err) => Err(err),
@@ -140,10 +115,6 @@ pub async fn ensure_installed(root: &Path, bundled: &[BundledItem]) -> InstallRe
                 report.written.push(item.name.to_string());
                 recorded.push(item);
             }
-            Ok(Outcome::KeptEdited) => {
-                report.kept_edited.push(item.name.to_string());
-                recorded.push(item);
-            }
             Err(err) => report.failed.push(format!("{}: {err}", item.name)),
         }
     }
@@ -170,34 +141,14 @@ fn record_hash(items: &mut Vec<Item>, bundled: &BundledItem) {
         Some(existing) => {
             existing.bundled_hash = fresh.bundled_hash;
             existing.path = fresh.path;
+            // A bundled skill or hook has no description the developer can edit, so a newer
+            // bundle's wording must reach Settings.
+            if existing.origin == Origin::Default {
+                existing.description = fresh.description;
+            }
         }
         None => items.push(fresh),
     }
-}
-
-/// Rewrites a default skill or hook from the bundle, discarding the developer's edit.
-pub async fn reset(
-    root: &Path,
-    kind: Kind,
-    name: &str,
-    bundled: &[BundledItem],
-) -> Result<(), String> {
-    let item = bundled
-        .iter()
-        .find(|b| b.kind == kind && b.name == name)
-        .ok_or_else(|| {
-            format!("{name} is not a pre-installed item, so there is nothing to reset.")
-        })?;
-    let path = file_path(root, kind, name).ok_or_else(|| format!("{name} is not a file name."))?;
-    write_atomic(&path, item.content.as_bytes())
-        .await
-        .map_err(|err| format!("{name} could not be restored: {err}"))?;
-    manifest::update(root, |m| {
-        record_hash(&mut m.items, item);
-        Ok::<_, ManifestError>(())
-    })
-    .await
-    .map_err(|err| err.to_string())
 }
 
 #[cfg(test)]

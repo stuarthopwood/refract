@@ -1,7 +1,7 @@
 // Unit tests for `preinstalled::items`.
 
 use super::*;
-use crate::preinstalled::{bundled, manifest, prepare};
+use crate::preinstalled::{manifest, prepare};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -50,19 +50,14 @@ async fn the_bundled_skill_is_listed_with_its_file_and_is_not_edited() {
 }
 
 #[tokio::test]
-async fn an_edited_file_reads_as_edited_and_a_reset_clears_it() {
+async fn an_edited_file_reads_as_edited() {
     let root = scratch("edited");
     prepare(&root).await.unwrap();
     std::fs::write(skill_file(&root), "---\nname: refract-handoff\n---\nmine\n").unwrap();
 
     let saved = manifest::load(&root).await.unwrap();
-    assert!(list(&root, &saved, &[]).await.iter().any(|r| r.edited));
 
-    install::reset(&root, Kind::Skill, "refract-handoff", bundled::BUNDLED)
-        .await
-        .unwrap();
-    let saved = manifest::load(&root).await.unwrap();
-    assert!(list(&root, &saved, &[]).await.iter().all(|r| !r.edited));
+    assert!(list(&root, &saved, &[]).await.iter().any(|r| r.edited));
 }
 
 #[tokio::test]
@@ -124,6 +119,30 @@ fn a_skill_command_from_another_folder_with_the_same_name_is_a_clash() {
         "refract-handoff",
         &base,
         &[json!({ "name": "skill:refract-handoff", "source": "skill" })]
+    ));
+}
+
+#[test]
+fn the_folder_check_ignores_drive_case_separators_and_the_extended_prefix() {
+    let base = Path::new("C:\\Data\\preinstalled");
+    let command =
+        |path: &str| json!({ "name": "skill:refract-handoff", "source": "skill", "path": path });
+
+    for ours in [
+        "c:\\data\\preinstalled\\skills\\refract-handoff\\SKILL.md",
+        "C:/Data/preinstalled/skills/refract-handoff/SKILL.md",
+        "\\\\?\\C:\\Data\\preinstalled\\skills\\refract-handoff\\SKILL.md",
+    ] {
+        assert!(
+            !has_clash("refract-handoff", base, &[command(ours)]),
+            "{ours}"
+        );
+    }
+    // A sibling whose name merely starts with ours is another folder.
+    assert!(has_clash(
+        "refract-handoff",
+        base,
+        &[command("C:\\Data\\preinstalled-other\\SKILL.md")]
     ));
 }
 

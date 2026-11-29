@@ -1,6 +1,6 @@
 ---
 name: refract-handoff
-description: Write HANDOFF.md at the root of the Session's worktree so the next Session can pick the work up with /readme.
+description: Write HANDOFF.md at the root of the Session's worktree when the developer asks to hand off or wrap up, so the next Session can resume with /readme.
 ---
 
 # Write a handoff

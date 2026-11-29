@@ -30,8 +30,12 @@ pub(crate) async fn write_atomic_if_changed(path: &Path, bytes: &[u8]) -> io::Re
     let mut tmp_name = path.as_os_str().to_os_string();
     tmp_name.push(format!(".{}.{}.tmp", std::process::id(), unique_suffix()));
     let tmp = std::path::PathBuf::from(tmp_name);
-    tokio::fs::write(&tmp, bytes).await?;
     let swapped = async {
+        // Flushed before the rename, so a crash never leaves the new name on empty bytes.
+        let mut file = tokio::fs::File::create(&tmp).await?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, bytes).await?;
+        file.sync_all().await?;
+        drop(file);
         if let Ok(meta) = tokio::fs::metadata(path).await {
             tokio::fs::set_permissions(&tmp, meta.permissions()).await?;
         }

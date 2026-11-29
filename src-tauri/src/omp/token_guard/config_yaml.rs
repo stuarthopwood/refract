@@ -140,21 +140,42 @@ fn scalar(raw: &str) -> Result<String, String> {
     Ok(raw.to_string())
 }
 
-/// The entries of a one-line `[a, "b"]` list; commas inside quotes do not split.
+/// The entries of a one-line `[a, "b"]` list; commas inside quotes do not split. A quote opens
+/// only at the start of an entry, so `[C:\O'Brien, x]` keeps its apostrophe.
 fn flow_list(inner: &str) -> Result<Vec<String>, String> {
     let mut items = Vec::new();
     let mut quote: Option<char> = None;
     let mut start = 0;
+    let mut at_entry_start = true;
+    let mut skip_next = false;
     for (i, c) in inner.char_indices() {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
         match quote {
+            // `''` is an escaped apostrophe inside a single-quoted entry.
+            Some('\'') if c == '\'' => {
+                if inner[i + 1..].starts_with('\'') {
+                    skip_next = true;
+                } else {
+                    quote = None;
+                }
+            }
+            Some('"') if c == '\\' => skip_next = true,
             Some(q) if c == q => quote = None,
             Some(_) => {}
-            None if c == '"' || c == '\'' => quote = Some(c),
             None if c == ',' => {
                 items.push(scalar(&inner[start..i])?);
                 start = i + 1;
+                at_entry_start = true;
+                continue;
             }
+            None if at_entry_start && (c == '"' || c == '\'') => quote = Some(c),
             None => {}
+        }
+        if !c.is_whitespace() {
+            at_entry_start = false;
         }
     }
     let last = inner[start..].trim();
@@ -164,16 +185,41 @@ fn flow_list(inner: &str) -> Result<Vec<String>, String> {
     Ok(items)
 }
 
+/// `"key":` or `'key':` at the start of a line: a spelling this reader does not follow.
+fn is_quoted_key(line: &str, key: &str) -> bool {
+    let trimmed = line.trim_start();
+    ['"', '\''].into_iter().any(|q| {
+        trimmed
+            .strip_prefix(q)
+            .and_then(|r| r.strip_prefix(key))
+            .and_then(|r| r.strip_prefix(q))
+            .is_some_and(|r| r.trim_start().starts_with(':'))
+    })
+}
+
 /// Where `parent.leaf` is written: a top-level dotted entry, or `leaf:` inside the top-level
-/// `parent:` block. Returns the line index and the indent of that line.
-fn find_key(lines: &[&str], parent: &str, leaf: &str) -> Option<(usize, usize)> {
+/// `parent:` block. Returns the line index and the indent of that line, `None` when the key is
+/// not there. A `parent` written in a shape this reader cannot follow (quoted key, flow map,
+/// scalar, tab indent) is an `Err`: reading it as absent would let a caller replace the list.
+fn find_key(lines: &[&str], parent: &str, leaf: &str) -> Result<Option<(usize, usize)>, String> {
     let dotted = format!("{parent}.{leaf}");
+    let unsupported = || format!("{parent} is written in a form that cannot be read here");
     for (i, line) in lines.iter().enumerate() {
         if !is_content(line) || indent_of(line) != 0 {
             continue;
         }
+        if is_quoted_key(line, parent) {
+            return Err(unsupported());
+        }
         if is_entry(line, &dotted) {
-            return Some((i, 0));
+            return Ok(Some((i, 0)));
+        }
+        if is_entry(line, parent) && !is_block_header(line, parent) {
+            let value = line.split_once(':').map_or("", |(_, v)| v);
+            if matches!(without_comment(value.trim()), "null" | "~") {
+                continue;
+            }
+            return Err(unsupported());
         }
         if !is_block_header(line, parent) {
             continue;
@@ -182,27 +228,36 @@ fn find_key(lines: &[&str], parent: &str, leaf: &str) -> Option<(usize, usize)> 
             .iter()
             .position(|l| is_content(l) && indent_of(l) == 0)
             .map_or(lines.len(), |n| i + 1 + n);
-        let child_indent = lines[i + 1..block_end]
+        let block = &lines[i + 1..block_end];
+        if block.iter().any(|l| is_content(l) && l.starts_with('\t')) {
+            return Err(unsupported());
+        }
+        let Some(child_indent) = block.iter().find(|l| is_content(l)).map(|l| indent_of(l)) else {
+            return Ok(None);
+        };
+        if block
             .iter()
-            .find(|l| is_content(l))
-            .map(|l| indent_of(l))?;
-        return (i + 1..block_end)
+            .any(|l| is_content(l) && indent_of(l) == child_indent && is_quoted_key(l, leaf))
+        {
+            return Err(unsupported());
+        }
+        return Ok((i + 1..block_end)
             .find(|&j| {
                 is_content(lines[j])
                     && indent_of(lines[j]) == child_indent
                     && is_entry(lines[j], leaf)
             })
-            .map(|j| (j, child_indent));
+            .map(|j| (j, child_indent)));
     }
-    None
+    Ok(None)
 }
 
 /// The string list at `parent.leaf`; an absent key or `null` is an empty list. A shape this
-/// line-based reader does not understand (a multi-line flow list, a nested entry) is an `Err`, so
-/// the caller can refuse to copy a value it might get wrong.
+/// line-based reader does not understand (a multi-line flow list, a nested entry, an unreadable
+/// `parent`) is an `Err`, so the caller can refuse to copy a value it might get wrong.
 pub fn string_list(text: &str, parent: &str, leaf: &str) -> Result<Vec<String>, String> {
     let lines: Vec<&str> = text.lines().collect();
-    let Some((at, indent)) = find_key(&lines, parent, leaf) else {
+    let Some((at, indent)) = find_key(&lines, parent, leaf)? else {
         return Ok(Vec::new());
     };
     let value = lines[at].split_once(':').map_or("", |(_, v)| v);
@@ -369,6 +424,49 @@ mod tests {
         assert_eq!(
             string_list(text, "skills", "ignoredSkills").unwrap(),
             vec!["a", "b"]
+        );
+    }
+
+    #[test]
+    fn a_parent_in_a_shape_it_cannot_follow_is_an_error_not_an_empty_list() {
+        for text in [
+            "skills: {customDirectories: [/a]}\n",
+            "\"skills\":\n  customDirectories:\n    - /a\n",
+            "'skills':\n  customDirectories:\n    - /a\n",
+            "skills: enabled\n",
+            "skills:\n\tcustomDirectories:\n\t\t- /a\n",
+            "skills:\n  \"customDirectories\":\n    - /a\n",
+        ] {
+            assert!(
+                string_list(text, "skills", "customDirectories").is_err(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_null_or_empty_parent_is_an_empty_list() {
+        for text in [
+            "skills: null\n",
+            "skills: ~ # none\n",
+            "skills:\n",
+            "other: 1\n",
+        ] {
+            assert!(
+                string_list(text, "skills", "customDirectories")
+                    .unwrap()
+                    .is_empty(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_quote_opens_only_at_the_start_of_an_entry() {
+        let text = "skills:\n  customDirectories: [C:\\O'Brien, x, 'it''s, ok', \"a,b\"]\n";
+        assert_eq!(
+            string_list(text, "skills", "customDirectories").unwrap(),
+            vec!["C:\\O'Brien", "x", "it's, ok", "a,b"]
         );
     }
 }
