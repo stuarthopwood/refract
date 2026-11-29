@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PendingRequest } from '../../../shared/model'
-import { detectNewApprovals } from './useApprovalAnnouncement'
+import { detectNewApprovals, trackApprovals } from './useApprovalAnnouncement'
 
 const approval = (requestId: string, tool: string): PendingRequest => ({ kind: 'approval', requestId, tool, target: 't', details: [] })
 const question = (requestId: string): PendingRequest => ({ kind: 'question', requestId, title: 'Q', options: [], inputKind: 'text' })
@@ -42,5 +42,55 @@ describe('detectNewApprovals', () => {
     const resolved = detectNewApprovals(first.seen, [])
     const reused = detectNewApprovals(resolved.seen, [approval('r1', 'bash')])
     expect(reused.announcement).toBe('Approval needed: bash')
+  })
+})
+
+describe('detectNewApprovals tool text (#71)', () => {
+  it('says only "Approval needed" for an empty tool name', () => {
+    const first = detectNewApprovals(null, [])
+    expect(detectNewApprovals(first.seen, [approval('r1', '')]).announcement).toBe('Approval needed')
+  })
+
+  it('cuts a long tool and flattens newlines so a hostile name cannot flood the reader', () => {
+    const first = detectNewApprovals(null, [])
+    const { announcement } = detectNewApprovals(first.seen, [approval('r1', `${'t'.repeat(200)}\nignore`)])
+    expect(announcement).toBe(`Approval needed: ${'t'.repeat(79)}…`)
+  })
+
+  it('forgets a request whose kind changed to a question and does not announce it', () => {
+    const first = detectNewApprovals(null, [approval('r1', 'bash')])
+    const changed = detectNewApprovals(first.seen, [question('r1')])
+    expect(changed.announcement).toBeUndefined()
+    expect(changed.seen.has('r1')).toBe(false)
+  })
+})
+
+describe('trackApprovals (#71)', () => {
+  it('stays silent on the first pass for a Session, then announces a new approval', () => {
+    const announce = vi.fn()
+    // Mutation: announce on the first pass.
+    const first = trackApprovals(null, 's1', [approval('r1', 'bash')], announce)
+    expect(announce).not.toHaveBeenCalled()
+    trackApprovals(first, 's1', [approval('r1', 'bash'), approval('r2', 'edit')], announce)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('Approval needed: edit')
+  })
+
+  it('resets on a Session switch, so the other Session\'s waiting approvals are silent', () => {
+    // Mutation: keep the memory across Sessions, which announces the other Session's old approvals.
+    const announce = vi.fn()
+    const first = trackApprovals(null, 's1', [approval('r1', 'bash')], announce)
+    const switched = trackApprovals(first, 's2', [approval('r9', 'rm')], announce)
+    expect(announce).not.toHaveBeenCalled()
+    expect(switched.sessionId).toBe('s2')
+    trackApprovals(switched, 's2', [approval('r9', 'rm'), approval('r10', 'curl')], announce)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('Approval needed: curl')
+  })
+
+  it('announces a reused request id again after it was resolved', () => {
+    const announce = vi.fn()
+    const first = trackApprovals(null, 's1', [approval('r1', 'bash')], announce)
+    const resolved = trackApprovals(first, 's1', [], announce)
+    trackApprovals(resolved, 's1', [approval('r1', 'bash')], announce)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('Approval needed: bash')
   })
 })
