@@ -2,12 +2,37 @@
 
 use std::path::Path;
 
-use crate::store::registry::Session;
+use crate::store::registry::{Repository, Session};
 
 use super::apply::{apply, Outcome};
-use super::model::McpPolicy;
+use super::model::{effective, McpPolicy};
 use super::ownership::Target;
 use super::user_servers;
+
+/// The policy a launch applies: the Project's override over the global default.
+pub fn stored_policy(
+    global: &McpPolicy,
+    repositories: &[Repository],
+    session: &Session,
+) -> McpPolicy {
+    let project = session
+        .project_binding()
+        .and_then(|binding| repositories.iter().find(|r| r.id == binding.repository_id))
+        .and_then(|repository| repository.mcp_policy.as_ref());
+    effective(global, project)
+}
+
+/// The transcript notice for an outcome that left the policy unapplied, with its level. The
+/// text comes from fixed reasons, so no env value, header or token can reach it.
+pub fn launch_notice(outcome: &Outcome) -> Option<(String, &'static str)> {
+    match outcome {
+        Outcome::Unavailable(reason) => {
+            Some((format!("MCP policy not applied: {reason}."), "info"))
+        }
+        Outcome::Failed(reason) => Some((format!("MCP policy not applied: {reason}."), "error")),
+        Outcome::Applied | Outcome::Unchanged => None,
+    }
+}
 
 /// Writes or clears the Session's worktree file for `policy`. The Personal Agent has no
 /// worktree and gets nothing. A refusal or failure logs a notice with no copied value.

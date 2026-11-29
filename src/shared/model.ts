@@ -14,6 +14,8 @@ export interface Repository {
   defaultBranch: string;
   addedAt: string;
   color?: ProjectColor;
+  // Per-Project MCP policy override (#2155); absent means the Project follows the global default.
+  mcpPolicy?: McpPolicy;
   // NEVER persisted in `registry.json` -- the remote can change on disk with no Refract action.
   // Optional only because it is absent until that first computation.
   remote?: RepositoryRemote;
@@ -93,6 +95,27 @@ export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
 export type PersonalAgentOrbPlacement = 'chat' | 'composer' | 'row';
+/** One MCP server's switches; a missing switch means on (#2155). */
+export interface McpServerPolicy { enabled?: boolean; instructions?: boolean }
+/** Server name to its switches; a server with no entry is on and on. */
+export type McpPolicy = Record<string, McpServerPolicy>;
+/** Which of a server's two switches a write sets. */
+export type McpPolicySwitch = 'enabled' | 'instructions';
+/** A Settings row: names, flags and fixed reasons only, never a command, env value, header or token. */
+export interface McpServerRow {
+  name: string;
+  /** False for a server seen only in a Session's tool list: it has no entry to copy. */
+  fromNativeFiles: boolean;
+  /** `null` is "unknown": no Session has reported a tool list yet. */
+  toolCount: number | null;
+  /** Effective switches for the asked Project, or the global default. */
+  enabled: boolean;
+  instructions: boolean;
+  /** Why the switches cannot take effect for this server, or `null`. */
+  unavailableReason: string | null;
+}
+export interface McpProjectPolicy { repositoryId: string; policy: McpPolicy }
+export interface McpPolicyView { global: McpPolicy; projects: McpProjectPolicy[]; servers: McpServerRow[] }
 
 export interface Settings {
   version: 1;
@@ -107,6 +130,7 @@ export interface Settings {
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
   personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
+  mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; expandedConversationSessionIds: string[]; }

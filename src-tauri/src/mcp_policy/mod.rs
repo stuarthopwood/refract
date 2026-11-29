@@ -7,6 +7,8 @@ pub mod launch_hook;
 pub mod model;
 pub mod ownership;
 pub mod render;
+pub mod rows;
+pub mod tool_counts;
 pub mod user_servers;
 
 pub use apply::{apply, cleanup, Outcome};
