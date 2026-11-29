@@ -80,6 +80,25 @@ fn complete_allowed(item: &ChecklistItem) -> Result<(), ChecklistError> {
     Ok(())
 }
 
+/// The remove cascade rewrites every dependent's `dependsOn`, so it may not reach an item the
+/// agent could not edit itself: a completed one, or one the developer wrote or edited.
+fn check_dependents_writable(list: &Checklist, removed_id: &str) -> Result<(), ChecklistError> {
+    for dependent in list
+        .items
+        .iter()
+        .filter(|i| i.depends_on.iter().any(|d| d == removed_id))
+    {
+        frozen(dependent)?;
+        if is_developer_owned(dependent) {
+            return Err(ChecklistError::item(
+                ErrorCode::DeveloperItem,
+                &dependent.id,
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn apply_one(
     list: &mut Checklist,
     op: &ChecklistOp,
@@ -121,6 +140,7 @@ fn apply_one(
             if is_developer_owned(item) || has_developer_value(item) {
                 return Err(ChecklistError::item(ErrorCode::DeveloperItem, id));
             }
+            check_dependents_writable(list, id)?;
             remove_item(list, id, rev, Actor::Agent)?;
         }
         ChecklistOp::SetStatus { id, status } => {

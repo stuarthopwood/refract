@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use super::dependencies::repair_after_load;
 use super::model::{ChecklistFile, FILE_VERSION};
 
 const KEEP_CORRUPT: usize = 3;
@@ -55,6 +56,7 @@ pub async fn load(file: &Path) -> Result<ChecklistFile, LoadError> {
     match parsed.and_then(|v| serde_json::from_value::<ChecklistFile>(v).ok()) {
         Some(mut loaded) => {
             loaded.version = FILE_VERSION;
+            repair_after_load(&mut loaded);
             Ok(loaded)
         }
         None => Ok(quarantine(file, dir, &name).await),

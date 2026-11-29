@@ -132,7 +132,8 @@ pub struct ChecklistItem {
     /// Ids this item waits for; written by `add` and `edit`, cleared of a removed id (#2167).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
-    /// Derived: the incomplete subset of `depends_on`, refreshed on load and after every op. Never read from disk.
+    /// Derived: the incomplete subset of `depends_on`, refreshed on load and after every op. Never
+    /// read from or written to disk; only the wire carries it.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub waiting_on: Vec<String>,
 }

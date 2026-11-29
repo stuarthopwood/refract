@@ -204,3 +204,38 @@ async fn tool_unavailable_dropped_with_session() {
     assert!(!store.tool_unavailable("s1"));
     assert!(store.tool_unavailable("s2"));
 }
+
+#[tokio::test]
+async fn waiting_on_reaches_the_wire_not_the_disk_and_returns_after_a_restart() {
+    use crate::checklist::dependencies::refresh_waiting;
+    use crate::checklist::test_support::{checklist, item};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = ChecklistStore::new(dir.path().to_path_buf());
+    async fn waiting(store: &ChecklistStore) -> Result<Vec<String>, StoreError> {
+        store
+            .read(&live("s1"), |f| {
+                f.active.as_ref().unwrap().items[1].waiting_on.clone()
+            })
+            .await
+    }
+
+    store
+        .apply(&live("s1"), |f| {
+            let mut dependent = item("i2");
+            dependent.depends_on = vec!["i1".to_string()];
+            let mut list = checklist(vec![item("i1"), dependent]);
+            refresh_waiting(&mut list);
+            f.active = Some(list);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let on_disk = std::fs::read_to_string(dir.path().join("s1.json")).unwrap();
+    assert!(!on_disk.contains("waitingOn"));
+    assert!(on_disk.contains("dependsOn"));
+    assert_eq!(waiting(&store).await.unwrap(), ["i1"]);
+    let restarted = ChecklistStore::new(dir.path().to_path_buf());
+    assert_eq!(waiting(&restarted).await.unwrap(), ["i1"]);
+}

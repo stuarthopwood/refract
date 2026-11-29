@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::Mutex as AsyncMutex;
 
+use super::dependencies::{clear_file_waiting, refresh_file_waiting};
 use super::model::ChecklistFile;
 use super::ops::ChecklistError;
 use super::records::settle_all;
@@ -149,9 +150,11 @@ impl ChecklistStore {
         let mut next = ChecklistFile::clone(current);
         let out = apply(&mut next).map_err(StoreError::Op)?;
         if next != **current {
-            write_json_file(&path, &next)
-                .await
-                .map_err(StoreError::StoreFailed)?;
+            // `waitingOn` is wire-only: emptied for the write, then derived again for the swap.
+            clear_file_waiting(&mut next);
+            let written = write_json_file(&path, &next).await;
+            refresh_file_waiting(&mut next);
+            written.map_err(StoreError::StoreFailed)?;
             *slot = Slot::Loaded(Box::new(next));
         }
         Ok(out)

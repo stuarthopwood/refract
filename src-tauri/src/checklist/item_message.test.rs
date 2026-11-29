@@ -260,3 +260,23 @@ fn a_refused_call_writes_no_record() {
     );
     assert!(file.send_records.is_empty());
 }
+
+#[test]
+fn do_this_item_is_refused_while_waiting_and_works_after_the_dependency_completes() {
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    let mut file = file_with(vec![item("i1"), dependent]);
+    let before = file.clone();
+    let base = rev_of(&file);
+
+    let err = prepare(&mut file, "p1", "i2", base, SendAction::Complete, None).unwrap_err();
+    assert_eq!(err.code, ErrorCode::WaitingOnDependency);
+    assert_eq!(err.item_ids, ["i1"]);
+    assert_eq!(file, before);
+
+    let list = file.active.as_mut().unwrap();
+    list.items[0] = crate::checklist::test_support::completed("i1", Actor::Developer);
+    let out = prepare(&mut file, "p1", "i2", base, SendAction::Complete, None).unwrap();
+    assert!(out.changed);
+    assert!(file.pending_complete.iter().any(|e| e.item_id == "i2"));
+}

@@ -365,3 +365,124 @@ fn property_completed_items_and_developer_values_survive_any_agent_ops() {
     // A generator whose calls were all rejected would pass the invariants without testing them.
     assert!(accepted > 500, "only {accepted} calls were accepted");
 }
+
+fn waiting_pair() -> Checklist {
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    checklist(vec![item("i1"), dependent])
+}
+
+#[test]
+fn in_progress_is_refused_while_a_dependency_is_unfinished_and_allowed_after() {
+    let list = waiting_pair();
+    let start = || vec![json!({"op": "setStatus", "id": "i2", "status": "in_progress"})];
+    let err = run(&list, start()).unwrap_err();
+    assert_eq!(err.code, ErrorCode::WaitingOnDependency);
+    assert_eq!(err.item_ids, ["i1"]);
+
+    let mut done = list.clone();
+    done.items[0] = completed("i1", Actor::Developer);
+    let started = run(&done, start()).unwrap().checklist;
+    assert_eq!(get(&started, "i2").status, ItemStatus::InProgress);
+}
+
+#[test]
+fn a_batch_that_completes_the_dependency_first_may_start_the_dependent() {
+    let list = waiting_pair();
+    let out = run(
+        &list,
+        vec![
+            json!({"op": "setStatus", "id": "i1", "status": "complete"}),
+            json!({"op": "setStatus", "id": "i2", "status": "in_progress"}),
+        ],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(get(&out, "i2").status, ItemStatus::InProgress);
+}
+
+#[test]
+fn add_and_edit_dependencies_go_through_the_agent_ops_and_a_cycle_is_refused() {
+    let list = checklist(vec![item("i1"), item("i2")]);
+    let out = run(
+        &list,
+        vec![
+            json!({"op": "add", "item": {"text": "c", "dependsOn": ["i1", "i2"]}}),
+            json!({"op": "edit", "id": "i2", "dependsOn": ["i1"]}),
+        ],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(get(&out, "i3").depends_on, ["i1", "i2"]);
+    assert_eq!(get(&out, "i2").depends_on, ["i1"]);
+
+    let mut cleared = out.clone();
+    cleared.issued_seen_rev = cleared.rev;
+    let out = run(
+        &cleared,
+        vec![json!({"op": "edit", "id": "i3", "dependsOn": []})],
+    )
+    .unwrap()
+    .checklist;
+    assert!(get(&out, "i3").depends_on.is_empty());
+
+    let cyclic = run(
+        &cleared,
+        vec![json!({"op": "edit", "id": "i1", "dependsOn": ["i2"]})],
+    );
+    assert_eq!(code(cyclic), ErrorCode::DependencyCycle);
+    let unknown = run(
+        &cleared,
+        vec![json!({"op": "add", "item": {"text": "c", "dependsOn": ["i9"]}})],
+    );
+    assert_eq!(code(unknown), ErrorCode::UnknownItem);
+    let too_many: Vec<String> = (0..11).map(|n| format!("i{n}")).collect();
+    let capped = run(
+        &cleared,
+        vec![json!({"op": "add", "item": {"text": "c", "dependsOn": too_many}})],
+    );
+    assert_eq!(code(capped), ErrorCode::TooManyDependencies);
+}
+
+#[test]
+fn agent_remove_clears_dependents_stamps_them_and_retires_the_id() {
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    let list = checklist(vec![item("i1"), dependent]);
+
+    let out = run(&list, vec![json!({"op": "remove", "id": "i1"})])
+        .unwrap()
+        .checklist;
+
+    let kept = get(&out, "i2");
+    assert!(kept.depends_on.is_empty());
+    assert!(kept.waiting_on.is_empty());
+    assert_eq!((kept.rev, kept.updated_by), (out.rev, Actor::Agent));
+    let added = run(
+        &out,
+        vec![json!({"op": "add", "item": {"text": "later"}})],
+    )
+    .unwrap();
+    assert_eq!(added.added_ids, ["i3"]);
+}
+
+#[test]
+fn agent_remove_is_refused_when_a_dependent_is_developer_written_edited_or_complete() {
+    let mut edited = item("i2");
+    edited.depends_on = vec!["i1".to_string()];
+    edited.edited_by_developer = true;
+    let mut written = developer_item("i2");
+    written.depends_on = vec!["i1".to_string()];
+    let mut done = completed("i2", Actor::Agent);
+    done.depends_on = vec!["i1".to_string()];
+
+    for (dependent, expected) in [
+        (edited, ErrorCode::DeveloperItem),
+        (written, ErrorCode::DeveloperItem),
+        (done, ErrorCode::ItemComplete),
+    ] {
+        let list = checklist(vec![item("i1"), dependent]);
+        let refused = run(&list, vec![json!({"op": "remove", "id": "i1"})]);
+        assert_eq!(code(refused), expected);
+    }
+}
