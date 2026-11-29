@@ -13,13 +13,15 @@ interface SettingSwitchRowProps {
   description: ReactNode
   checked: boolean
   icon?: SettingIcon
+  /** The switch cannot be changed; the row dims. Say why in `description`, which the switch points at. */
+  disabled?: boolean
   onCheckedChange: (checked: boolean) => void
 }
 
-export function SettingSwitchRow({ id, label, description, checked, icon, onCheckedChange }: SettingSwitchRowProps) {
+export function SettingSwitchRow({ id, label, description, checked, icon, disabled = false, onCheckedChange }: SettingSwitchRowProps) {
   return (
-    <SettingRow id={id} label={label} description={description} icon={icon}>
-      <Switch id={id} aria-describedby={`${id}-description`} checked={checked} onCheckedChange={onCheckedChange} />
+    <SettingRow id={id} label={label} description={description} icon={icon} disabled={disabled}>
+      <Switch id={id} aria-describedby={`${id}-description`} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
     </SettingRow>
   )
 }
