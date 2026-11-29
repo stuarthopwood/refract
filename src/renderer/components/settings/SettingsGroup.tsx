@@ -34,6 +34,7 @@ export function SettingsGroup({ title, description, headingId, descriptionId, ic
       edge="strong"
       role="group"
       aria-labelledby={headingElementId}
+      aria-describedby={description ? descriptionElementId : undefined}
       className={cn('mb-6 gap-0 px-(--card-spacing) pb-0 last:mb-0', className)}
     >
       <h3 id={headingElementId} className="text-sm font-medium">

@@ -30,10 +30,23 @@ describe('SettingsGroup', () => {
     expect(html.indexOf('<h3 id="sounds-heading"')).toBeGreaterThan(html.indexOf('>'))
   })
 
-  it('keeps_the_description_inside_the_card', () => {
+  it('describes_the_group_by_a_description_that_follows_the_heading', () => {
     const html = render({ description: 'A hint' })
-    expect(html).toContain('A hint')
+    const descriptionId = /<p id="([^"]+)"[^>]*>A hint<\/p>/.exec(html)?.[1]
+    expect(descriptionId).toBeDefined()
+    expect(rootTag(html)).toContain(`aria-describedby="${descriptionId}"`)
+    expect(html.indexOf('A hint')).toBeGreaterThan(html.indexOf('</h3>'))
     expect(html.lastIndexOf('A hint')).toBeLessThan(html.lastIndexOf('</div>'))
+  })
+
+  it('omits_aria_describedby_without_a_description', () => {
+    expect(rootTag(render())).not.toContain('aria-describedby')
+  })
+
+  it('places_the_heading_before_the_first_row', () => {
+    const html = render()
+    expect(html.indexOf('</h3>')).toBeGreaterThan(-1)
+    expect(html.indexOf('</h3>')).toBeLessThan(html.indexOf('data-row'))
   })
 
   it('separates_groups_by_whitespace_with_no_divider_on_the_root', () => {
@@ -46,8 +59,11 @@ describe('SettingsGroup', () => {
 
   it('keeps_the_row_divider_class_on_the_row_stack', () => {
     const html = render()
-    const stack = html.slice(html.indexOf('<div class="flex flex-col divide-y'))
-    expect(stack).toContain('divide-y divide-divider')
-    expect(stack).toContain('data-row')
+    const rowAt = html.indexOf('<div data-row')
+    const stackStart = html.lastIndexOf('<div class="', rowAt)
+    const stackTag = html.slice(stackStart, html.indexOf('>', stackStart) + 1)
+    expect(rowAt).toBeGreaterThan(stackStart)
+    expect(stackTag).toContain('divide-y')
+    expect(stackTag).toContain('divide-divider')
   })
 })
