@@ -11,17 +11,34 @@ interface SettingSwitchRowProps {
   label: string
   /** Text, or text with a small inline status (for example `GhStackNotice`). */
   description: ReactNode
+  /** Why the switch is disabled. Shown at full strength (the description dims with the row) and described by the switch. */
+  note?: ReactNode
+  /** The id of a note another row shows, when this row's switch is disabled for the same reason. */
+  describedBy?: string
   checked: boolean
   icon?: SettingIcon
-  /** The switch cannot be changed; the row dims. Say why in `description`, which the switch points at. */
+  /** The switch cannot be changed; the row dims. Say why in `note`, which the switch points at. */
   disabled?: boolean
   onCheckedChange: (checked: boolean) => void
 }
 
-export function SettingSwitchRow({ id, label, description, checked, icon, disabled = false, onCheckedChange }: SettingSwitchRowProps) {
+/** The id `SettingSwitchRow` gives its `note`, for a sibling switch's `describedBy`. */
+export function switchNoteId(id: string): string {
+  return `${id}-note`
+}
+
+export function SettingSwitchRow({ id, label, description, note, describedBy, checked, icon, disabled = false, onCheckedChange }: SettingSwitchRowProps) {
+  const described = [`${id}-description`, note ? switchNoteId(id) : undefined, describedBy].filter(Boolean).join(' ')
   return (
-    <SettingRow id={id} label={label} description={description} icon={icon} disabled={disabled}>
-      <Switch id={id} aria-describedby={`${id}-description`} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+    <SettingRow
+      id={id}
+      label={label}
+      description={description}
+      note={note ? <span id={switchNoteId(id)} className="text-xs text-muted-foreground">{note}</span> : undefined}
+      icon={icon}
+      disabled={disabled}
+    >
+      <Switch id={id} aria-describedby={described} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
     </SettingRow>
   )
 }
