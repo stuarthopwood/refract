@@ -178,6 +178,43 @@ async fn sessions_restore_clears_archived_at_back_to_none() {
 }
 
 #[tokio::test]
+async fn should_clear_archived_by_when_a_cleanup_archived_session_is_restored() {
+    let dir = temp_registry_dir("restore-clears-archived-by");
+    let state = make_state(&dir).await;
+    state
+        .registry
+        .lock()
+        .await
+        .add_repository(make_repository("repo-1", "C:/nowhere/repo"))
+        .await
+        .expect("add_repository");
+    let mut session = make_session(
+        "session-cleanup",
+        "repo-1",
+        "C:/nowhere/worktree",
+        "feature",
+    );
+    session.archived_at = Some("2026-01-01T00:00:00.000Z".to_string());
+    session.archived_by = Some(crate::store::registry::ARCHIVED_BY_CLEANUP.to_string());
+    state
+        .registry
+        .lock()
+        .await
+        .add_session(session.clone())
+        .await
+        .expect("add_session");
+
+    sessions_restore(state.clone(), vec![Value::String(session.id.clone())])
+        .await
+        .expect("restore must succeed");
+
+    let registry = state.registry.lock().await;
+    let restored = registry.get_session(&session.id).expect("session exists");
+    assert_eq!(restored.archived_at, None);
+    assert_eq!(restored.archived_by, None);
+}
+
+#[tokio::test]
 async fn sessions_restore_into_a_full_parent_is_child_limit_until_a_slot_frees() {
     let dir = temp_registry_dir("restore-child-limit");
     let state = make_state(&dir).await;
