@@ -126,7 +126,10 @@ async fn load_derives_the_waiting_on_the_shared_fixture_holds() {
     for (list, raw_list) in lists.zip(raw_lists) {
         for (item, raw_item) in list.items.iter().zip(raw_list["items"].as_array().unwrap()) {
             let expected: Vec<String> = serde_json::from_value(
-                raw_item.get("waitingOn").cloned().unwrap_or(Value::Array(Vec::new())),
+                raw_item
+                    .get("waitingOn")
+                    .cloned()
+                    .unwrap_or(Value::Array(Vec::new())),
             )
             .unwrap();
             assert_eq!(item.waiting_on, expected, "item {}", item.id);

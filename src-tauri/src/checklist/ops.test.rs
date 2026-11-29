@@ -193,7 +193,14 @@ fn add_accepts_depends_on_and_edit_replaces_or_clears_it() {
 fn add_and_edit_refuse_unknown_cycle_and_oversized_dependencies() {
     let mut list = checklist(vec![item("i1"), item("i2")]);
     let refused = |list: &mut Checklist, depends_on: Vec<String>| {
-        add_item(list, None, &new_with("x", Some(depends_on)), 2, Actor::Agent).unwrap_err()
+        add_item(
+            list,
+            None,
+            &new_with("x", Some(depends_on)),
+            2,
+            Actor::Agent,
+        )
+        .unwrap_err()
     };
     assert_eq!(
         refused(&mut list, ids(&["i9"])),

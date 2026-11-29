@@ -458,11 +458,7 @@ fn agent_remove_clears_dependents_stamps_them_and_retires_the_id() {
     assert!(kept.depends_on.is_empty());
     assert!(kept.waiting_on.is_empty());
     assert_eq!((kept.rev, kept.updated_by), (out.rev, Actor::Agent));
-    let added = run(
-        &out,
-        vec![json!({"op": "add", "item": {"text": "later"}})],
-    )
-    .unwrap();
+    let added = run(&out, vec![json!({"op": "add", "item": {"text": "later"}})]).unwrap();
     assert_eq!(added.added_ids, ["i3"]);
 }
 
