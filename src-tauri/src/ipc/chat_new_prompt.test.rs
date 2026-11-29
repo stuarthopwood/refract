@@ -456,6 +456,25 @@ async fn a_macro_on_a_stopped_session_is_handled_like_any_other_message() {
     let macro_result = with_macro.send("/standup", None).await.map_err(|e| e.code);
 
     assert_eq!(macro_result, plain_result);
+    // The same delivery as a plain send, carrying the composed macro prompt rather than the typed text.
+    assert!(macro_result.is_ok(), "{macro_result:?}");
+    let prompts: Vec<Value> = with_macro
+        .commands()
+        .await
+        .into_iter()
+        .filter(|c| c["type"] == "prompt")
+        .map(|c| c["message"].clone())
+        .collect();
+    assert_eq!(prompts, [json!("Summarise my day.")]);
+    assert_eq!(
+        plain
+            .types()
+            .await
+            .iter()
+            .filter(|t| *t == "prompt")
+            .count(),
+        1
+    );
     plain.finish().await;
     with_macro.finish().await;
 }

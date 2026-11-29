@@ -86,3 +86,45 @@ async fn start_unchecked_is_not_refused_by_the_deleting_claim() {
     let err = agent.start_unchecked().await.unwrap_err();
     assert_ne!(err.code, "already-deleting");
 }
+
+#[tokio::test]
+async fn a_start_clears_the_previous_lifes_reported_commands() {
+    let id = format!("session-start-commands-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+    let worktree = agent
+        .registry
+        .lock()
+        .await
+        .get_session(&id)
+        .and_then(|s| s.worktree_path.clone())
+        .unwrap();
+    tokio::fs::create_dir_all(&worktree).await.unwrap();
+    agent
+        .handle_frame(serde_json::json!({
+            "type": "available_commands_update",
+            "commands": [{ "name": "review", "source": "file" }],
+        }))
+        .await;
+    assert!(!agent.raw_commands().await.is_empty());
+
+    // `node` stands in for omp: it spawns, rejects the rpc arguments and exits, so the start fails
+    // after the clear and before any frame of its own could repopulate the list.
+    let previous = crate::process::executables::resolve_omp();
+    crate::process::executables::prime_omp_cache(which::which_global("node").unwrap());
+    // `launch` directly: `start` would stop at the git worktree check, which a scratch dir cannot pass.
+    let session = agent.require_session().await.unwrap();
+    let result = agent
+        .launch(&session, std::path::PathBuf::from(&worktree), false, "")
+        .await;
+    if let Ok(path) = previous {
+        crate::process::executables::prime_omp_cache(path);
+    }
+
+    let err = result.unwrap_err();
+    assert!(
+        err.message.contains("exited") || err.code == "start-failed",
+        "{err:?}"
+    );
+    assert!(agent.raw_commands().await.is_empty());
+    assert!(agent.available_commands().await.is_empty());
+}
