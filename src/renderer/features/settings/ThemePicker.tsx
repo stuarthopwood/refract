@@ -13,10 +13,11 @@ import { ThemeSwatchChip } from '@/components/ui/theme-swatch-chip'
 import { checkThemeContrast, describeWarning } from '@/lib/themeContrast'
 import { cn } from '@/lib/utils'
 import { useThemeEntries } from '@/lib/useThemeEntries'
-import { groupStartOffsets, rowIndex } from '@/lib/themeGroups'
+import { groupStartOffsets, rowIndex, themeNavTarget } from '@/lib/themeGroups'
 import type { ThemeEntry } from '@/lib/themeGroups'
 import { useThemeStore } from '@/state'
 import { useThemeFileActions } from './useThemeFileActions'
+import { ThemeColumn, THEME_GRID_CLASS } from './ThemeColumn'
 import { ThemeFormatDialog } from './ThemeFormatDialog'
 
 // Hand-rolled radiogroup (roving tabindex): arrows and Home/End both move focus and save the choice.
@@ -41,6 +42,7 @@ export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
   const refresh = useThemeStore((s) => s.refreshCustomThemes)
   const contrast = useMemo(() => new Map(customThemes.map((t) => [t.id, checkThemeContrast(t)])), [customThemes])
   const groupStarts = useMemo(() => groupStartOffsets(builtinGroups), [builtinGroups])
+  const columnLengths = useMemo(() => [...builtinGroups.map((g) => g.entries.length), ...(customs.length > 0 ? [customs.length] : [])], [builtinGroups, customs])
 
   useEffect(() => {
     void refresh()
@@ -48,11 +50,7 @@ export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
   const choose = (e: ThemeEntry) => void chooseEntry(e)
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number | null = null
-    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = Math.min(index + 1, all.length - 1)
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = Math.max(index - 1, 0)
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = all.length - 1
+    const next = themeNavTarget(event.key, index, columnLengths)
     const target = next === null ? undefined : all[next]
     if (next === null || !target) return
     event.preventDefault()
@@ -123,23 +121,18 @@ export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
   }
 
   return (
-    <div className="max-w-sm">
-      {/* ARIA 1.2 radiogroup owns only radios, so it cannot hold a labelled `group` per section: the section is the radiogroup and this wrapper is the group that carries the overall label. Arrow keys still walk every row. */}
-      <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className="flex flex-col gap-1">
-        {builtinGroups.map((group, g) => {
-          const headingId = `theme-group-${group.label.toLowerCase()}`
-          return (
-            <div key={group.label} role="radiogroup" aria-labelledby={headingId} className="flex flex-col gap-1">
-              <p id={headingId} className="px-2 pt-1 text-xs text-muted-foreground">{group.label} themes</p>
-              {group.entries.map((e, i) => renderRow(e, rowIndex(g, i, groupStarts, builtins.length)))}
-            </div>
-          )
-        })}
+    <div className="max-w-3xl">
+      {/* ARIA 1.2 radiogroup owns only radios, so it cannot hold a labelled `group` per section: each column is the radiogroup and this grid is the group that carries the overall label. Arrow keys walk the columns. */}
+      <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className={THEME_GRID_CLASS}>
+        {builtinGroups.map((group, g) => (
+          <ThemeColumn key={group.label} headingId={`theme-group-${group.label.toLowerCase()}`} heading={group.label}>
+            {group.entries.map((e, i) => renderRow(e, rowIndex(g, i, groupStarts, builtins.length)))}
+          </ThemeColumn>
+        ))}
         {customs.length > 0 && (
-          <div role="radiogroup" aria-labelledby="theme-group-custom" className="flex flex-col gap-1">
-            <p id="theme-group-custom" className="px-2 pt-2 text-xs text-muted-foreground">Custom</p>
+          <ThemeColumn headingId="theme-group-custom" heading="Custom">
             {customs.map((e, i) => renderRow(e, rowIndex(null, i, groupStarts, builtins.length)))}
-          </div>
+          </ThemeColumn>
         )}
       </div>
       {rejected.map((r) => (
