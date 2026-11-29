@@ -388,6 +388,14 @@ impl SessionManager {
         self.schedule_agents_update();
     }
 
+    /// Whether the Session is shown in a pane; cleanup never touches one the user is looking at.
+    pub fn is_visible(&self, session_id: &str) -> bool {
+        self.visible_ids
+            .lock()
+            .expect("visible_ids mutex poisoned")
+            .contains(session_id)
+    }
+
     /// Sets which Sessions forward patches. A newly visible Session gets a full snapshot flush.
     pub async fn set_visible(&self, session_ids: Vec<String>) {
         let next: HashSet<String> = session_ids.into_iter().take(2).collect();
