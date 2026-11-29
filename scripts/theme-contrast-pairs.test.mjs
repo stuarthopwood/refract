@@ -53,6 +53,20 @@ describe('theme contrast pairs', () => {
     expect(min('input', 'background')).toBe(4.5);
     expect(min('ring', 'muted')).toBe(4.5);
   });
+
+  it('pairs_hold_the_composer_banner_detail_text_to_4_5_on_each_tint_over_the_pane', () => {
+    for (const severity of ['warning', 'error', 'info']) {
+      const pair = PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === `severity-${severity}-bg`);
+      expect(pair, severity).toMatchObject({ min: 4.5, on: 'background' });
+    }
+  });
+
+  it('pairs_hold_the_error_tone_icon_and_the_paused_hover_fill', () => {
+    expect(PAIRS.find((p) => p.fg === 'destructive' && p.bg === 'severity-error-bg')).toMatchObject({ min: 3, on: 'background' });
+    // The paused Cancel pause button hovers to `bg-background`, since `--accent` equals `--muted`, the paused frame.
+    expect(PAIRS.find((p) => p.fg === 'foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
+    expect(PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
+  });
 });
 
 describe('dark high contrast pair table', () => {

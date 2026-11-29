@@ -1,11 +1,10 @@
 // Pause mode (#477): wraps the chat body (transcript, composer, banners above it). While the
 // Session is Paused the body is blurred and inert and an overlay offers Resume; Space resumes the
 // paused pane the keyboard is in. A Pausing Session (turn still running) stays interactive: new
-// messages are held, and a slim banner above the body reads "Pausing after this turn" with Cancel.
+// messages are held, and the "Pausing after this turn" banner above the composer (`usePauseBanner.ts`) offers Cancel.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { PauseIcon, PlayIcon } from 'lucide-react'
-import { PaneBanner } from '@/components/PaneBanner'
 import { Button } from '@/components/ui/button'
 import { LoadingOverlay } from '@/components/ui/loading-overlay'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -89,13 +88,6 @@ export function PausedBody({ sessionId, children }: { sessionId: string; childre
 
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col">
-      {pause === 'pausing' && (
-        <PaneBanner role="region" aria-label="Pausing" severity="warning" title="Pausing after this turn" className="shrink-0 px-4 py-2">
-          <Button type="button" variant="ghost" size="xs" onClick={() => void setSessionPaused(sessionId, false)}>
-            Cancel pause
-          </Button>
-        </PaneBanner>
-      )}
       <LoadingOverlay
         loading={paused}
         delayMs={0}
