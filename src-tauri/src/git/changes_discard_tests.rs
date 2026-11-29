@@ -185,6 +185,85 @@ async fn a_conflicted_file_is_refused_in_every_group() {
     assert!(status(&repo).await.starts_with("UU README.md"));
 }
 
+#[tokio::test]
+async fn a_staged_rename_is_refused_from_either_half_and_nothing_changes() {
+    let repo = init_repo().await;
+    run_git(&repo, &["mv", "README.md", "MOVED.md"]).await;
+    let before = status(&repo).await;
+    assert!(before.starts_with("R  README.md -> MOVED.md"), "{before}");
+
+    for half in ["MOVED.md", "README.md"] {
+        let result = discard_files(&repo, DiscardGroup::Staged, &paths(&[half])).await;
+        assert!(result.is_err(), "{half} is half of a rename");
+    }
+
+    assert_eq!(read(&repo, "MOVED.md").await, "seed\n");
+    assert_eq!(status(&repo).await, before);
+}
+
+#[tokio::test]
+async fn a_plain_staged_add_is_not_mistaken_for_a_rename() {
+    let repo = init_repo().await;
+    write(&repo, "new.txt", "brand new\n").await;
+    run_git(&repo, &["add", "new.txt"]).await;
+
+    discard_files(&repo, DiscardGroup::Staged, &paths(&["new.txt"]))
+        .await
+        .expect("discard");
+
+    assert!(!repo.join("new.txt").exists());
+}
+
+#[tokio::test]
+async fn untracked_group_refuses_an_alias_of_a_tracked_file() {
+    let repo = init_repo().await;
+
+    let result = discard_files(&repo, DiscardGroup::Untracked, &paths(&["README.md."])).await;
+
+    // On Windows the trailing dot resolves to the tracked file, so the call must refuse; elsewhere
+    // the alias names nothing and there is nothing to delete.
+    #[cfg(windows)]
+    assert!(result.is_err());
+    let _ = result;
+    assert_eq!(read(&repo, "README.md").await, "seed\n");
+}
+
+#[tokio::test]
+async fn untracked_group_refuses_an_ignored_file() {
+    let repo = init_repo().await;
+    write(&repo, ".gitignore", "secret.txt\n").await;
+    write(&repo, "secret.txt", "keep me\n").await;
+
+    let result = discard_files(&repo, DiscardGroup::Untracked, &paths(&["secret.txt"])).await;
+
+    assert!(result.is_err());
+    assert_eq!(read(&repo, "secret.txt").await, "keep me\n");
+}
+
+#[tokio::test]
+async fn paths_inside_the_git_directory_are_refused_in_every_group() {
+    let repo = init_repo().await;
+    write(&repo, ".git/hooks/x", "hook\n").await;
+
+    for bad in [
+        ".git/hooks/x",
+        ".GIT/hooks/x",
+        ".git./hooks/x",
+        "dir/.git/x",
+    ] {
+        for group in [
+            DiscardGroup::Changes,
+            DiscardGroup::Staged,
+            DiscardGroup::Untracked,
+        ] {
+            let result = discard_files(&repo, group, &paths(&[bad])).await;
+            assert!(result.is_err(), "{bad:?} must be refused for {group:?}");
+        }
+    }
+
+    assert_eq!(read(&repo, ".git/hooks/x").await, "hook\n");
+}
+
 #[test]
 fn only_the_three_discardable_groups_parse() {
     assert_eq!(DiscardGroup::parse("changes"), Some(DiscardGroup::Changes));

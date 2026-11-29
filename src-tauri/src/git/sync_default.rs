@@ -61,6 +61,24 @@ fn usable(default: &str) -> bool {
     !default.is_empty() && !default.starts_with('-')
 }
 
+/// A user's own ssh setup (env or `core.sshCommand`) wins; otherwise ssh must never prompt.
+async fn fetch_env(worktree: &Path) -> Vec<(&'static str, &'static str)> {
+    let mut env = FETCH_ENV.to_vec();
+    let user_set = std::env::var_os("GIT_SSH_COMMAND").is_some()
+        || git_raw(
+            worktree,
+            &["config", "--get", "core.sshCommand"],
+            Some(COUNT_TIMEOUT),
+        )
+        .await
+        .code
+            == 0;
+    if !user_set {
+        env.push(("GIT_SSH_COMMAND", "ssh -o BatchMode=yes"));
+    }
+    env
+}
+
 /// Quiet-fetches `origin/<default>`; `true` when the fetch succeeded. `repo_key` names the
 /// repository so concurrent callers share one fetch.
 pub async fn fetch_default(repo_key: &str, worktree: &Path, default: &str) -> bool {
@@ -77,7 +95,8 @@ pub async fn fetch_default(repo_key: &str, worktree: &Path, default: &str) -> bo
             "origin",
             refspec.as_str(),
         ];
-        git_raw_env(worktree, &args, FETCH_ENV, Some(FETCH_TIMEOUT))
+        let env = fetch_env(worktree).await;
+        git_raw_env(worktree, &args, &env, Some(FETCH_TIMEOUT))
             .await
             .code
             == 0
@@ -93,7 +112,7 @@ pub async fn behind_default(worktree: &Path, default: &str) -> Option<u32> {
     let range = format!("HEAD..origin/{default}");
     let result = git_raw(
         worktree,
-        &["rev-list", "--count", &range],
+        &["-c", "core.fsmonitor=false", "rev-list", "--count", &range],
         Some(COUNT_TIMEOUT),
     )
     .await;
@@ -119,6 +138,19 @@ pub async fn is_dirty(worktree: &Path) -> bool {
     result.code != 0 || !result.stdout.trim().is_empty()
 }
 
+/// The branch checked out right now; `None` on a detached HEAD. Read live because the stored
+/// branch name goes stale when the user switches branches inside the worktree.
+pub async fn current_branch(worktree: &Path) -> Option<String> {
+    let result = git_raw(
+        worktree,
+        &["symbolic-ref", "--short", "HEAD"],
+        Some(COUNT_TIMEOUT),
+    )
+    .await;
+    let name = result.stdout.trim();
+    (result.code == 0 && !name.is_empty()).then(|| name.to_string())
+}
+
 fn failure(what: &str, result: &GitRawResult) -> GitError {
     let detail = match result.stderr.trim() {
         "" => result.stdout.trim(),
@@ -131,12 +163,26 @@ fn failure(what: &str, result: &GitRawResult) -> GitError {
 }
 
 async fn merge_in_progress(worktree: &Path) -> bool {
-    let args = ["rev-parse", "-q", "--verify", "MERGE_HEAD"];
+    let args = [
+        "-c",
+        "core.fsmonitor=false",
+        "rev-parse",
+        "-q",
+        "--verify",
+        "MERGE_HEAD",
+    ];
     git_raw(worktree, &args, Some(COUNT_TIMEOUT)).await.code == 0
 }
 
 async fn conflicting_files(worktree: &Path) -> Vec<String> {
-    let args = ["diff", "--name-only", "--diff-filter=U", "-z"];
+    let args = [
+        "-c",
+        "core.fsmonitor=false",
+        "diff",
+        "--name-only",
+        "--diff-filter=U",
+        "-z",
+    ];
     let result = git_raw(worktree, &args, Some(COUNT_TIMEOUT)).await;
     result
         .stdout
@@ -169,9 +215,9 @@ pub async fn merge_default(
     } else {
         MergeMode::Merge
     };
-    let args: [&str; 3] = match mode {
-        MergeMode::FastForward => ["merge", "--ff-only", &target],
-        MergeMode::Merge => ["merge", "--no-edit", &target],
+    let args: [&str; 5] = match mode {
+        MergeMode::FastForward => ["-c", "core.fsmonitor=false", "merge", "--ff-only", &target],
+        MergeMode::Merge => ["-c", "core.fsmonitor=false", "merge", "--no-edit", &target],
     };
     let result = git_raw(worktree, &args, Some(MERGE_TIMEOUT)).await;
     if result.code == 0 {
@@ -181,7 +227,12 @@ pub async fn merge_default(
         return Err(failure("merge", &result));
     }
     let files = conflicting_files(worktree).await;
-    let abort = git_raw(worktree, &["merge", "--abort"], Some(COUNT_TIMEOUT)).await;
+    let abort = git_raw(
+        worktree,
+        &["-c", "core.fsmonitor=false", "merge", "--abort"],
+        Some(COUNT_TIMEOUT),
+    )
+    .await;
     if abort.code != 0 {
         return Err(failure("merge --abort", &abort));
     }

@@ -254,3 +254,29 @@ async fn fetches_of_different_repositories_do_not_share() {
 
     assert_eq!(runs.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn the_live_branch_is_read_and_a_detached_head_has_none() {
+    let rig = rig().await;
+    assert_eq!(current_branch(&rig.work).await.as_deref(), Some("main"));
+
+    run_git(&rig.work, &["switch", "-q", "-c", "feature"]).await;
+    assert_eq!(current_branch(&rig.work).await.as_deref(), Some("feature"));
+
+    run_git(&rig.work, &["switch", "-q", "--detach"]).await;
+    assert_eq!(current_branch(&rig.work).await, None);
+}
+
+#[tokio::test]
+async fn ssh_is_forced_non_interactive_unless_the_user_chose_a_command() {
+    if std::env::var_os("GIT_SSH_COMMAND").is_some() {
+        return;
+    }
+    let rig = rig().await;
+    let ssh = |env: &[(&str, &str)]| env.iter().any(|(key, _)| *key == "GIT_SSH_COMMAND");
+
+    assert!(ssh(&fetch_env(&rig.work).await));
+
+    run_git(&rig.work, &["config", "core.sshCommand", "my-ssh"]).await;
+    assert!(!ssh(&fetch_env(&rig.work).await));
+}

@@ -273,31 +273,37 @@ pub fn git_changes_unstage_all(state: AppState, args: Vec<Value>) -> HandlerFutu
     })
 }
 
+/// Validates every `gitChanges.discard` argument before any Session or disk access.
+fn parse_discard_args(args: &[Value]) -> Result<(String, DiscardGroup, Vec<String>), IpcError> {
+    const TYPE_MSG: &str =
+        "gitChanges.discard expects a string sessionId, a string group and a string[] paths";
+    let session_id = require_str(
+        args,
+        0,
+        MAX_SESSION_ID_LENGTH,
+        TYPE_MSG,
+        "gitChanges.discard rejected an oversized sessionId",
+    )?;
+    let group = require_str(
+        args,
+        1,
+        MAX_GROUP_LENGTH,
+        TYPE_MSG,
+        "gitChanges.discard rejected an oversized group",
+    )?;
+    let group = DiscardGroup::parse(&group).ok_or_else(|| {
+        invalid_argument(
+            "gitChanges.discard group must be \"changes\", \"staged\" or \"untracked\"",
+        )
+    })?;
+    let paths = require_paths(args, 2, TYPE_MSG)?;
+    Ok((session_id, group, paths))
+}
+
 /// Restores or deletes the named files of one group (#1839); unrecoverable, so the renderer confirms first.
 pub fn git_changes_discard(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        const TYPE_MSG: &str =
-            "gitChanges.discard expects a string sessionId, a string group and a string[] paths";
-        let session_id = require_str(
-            &args,
-            0,
-            MAX_SESSION_ID_LENGTH,
-            TYPE_MSG,
-            "gitChanges.discard rejected an oversized sessionId",
-        )?;
-        let group = require_str(
-            &args,
-            1,
-            MAX_GROUP_LENGTH,
-            TYPE_MSG,
-            "gitChanges.discard rejected an oversized group",
-        )?;
-        let group = DiscardGroup::parse(&group).ok_or_else(|| {
-            invalid_argument(
-                "gitChanges.discard group must be \"changes\", \"staged\" or \"untracked\"",
-            )
-        })?;
-        let paths = require_paths(&args, 2, TYPE_MSG)?;
+        let (session_id, group, paths) = parse_discard_args(&args)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         {
             // Write guard: a delete must not interleave with readers of the files being removed.
@@ -413,3 +419,7 @@ pub fn git_changes_stop_watching(_state: AppState, args: Vec<Value>) -> HandlerF
         Ok(Value::Null)
     })
 }
+
+#[cfg(test)]
+#[path = "git_changes_tests.rs"]
+mod tests;

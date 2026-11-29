@@ -26,10 +26,31 @@ impl DiscardGroup {
     }
 }
 
-const GIT_PREFIX: [&str; 3] = ["--literal-pathspecs", "-c", "core.fsmonitor=false"];
+// `core.ignorecase=false`: every path comes from git itself, so a path that only matches a tracked
+// one case-insensitively is an alias and must not resolve to it.
+const GIT_PREFIX: [&str; 5] = [
+    "--literal-pathspecs",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.ignorecase=false",
+];
 
 fn refuse(message: String) -> GitError {
     GitError::new(GitErrorCode::OutsideWorktree, message)
+}
+
+/// Nothing under `.git` is ever a discard target. Windows ignores trailing dots and spaces and
+/// has the `GIT~1` short name, so those spellings count as `.git` too.
+fn refuse_git_dir(path: &str) -> Result<(), GitError> {
+    let is_git_dir = |segment: &str| {
+        let name = segment.trim_end_matches(['.', ' ']).to_ascii_lowercase();
+        name == ".git" || name == "git~1"
+    };
+    if path.split(['/', '\\']).any(is_git_dir) {
+        return Err(refuse(format!("refused: {path} is inside .git")));
+    }
+    Ok(())
 }
 
 /// Restores or deletes exactly the named FILE paths of `group`; folders are never passed.
@@ -43,6 +64,7 @@ pub async fn discard_files(
     }
     for path in paths {
         validate_pathspec(worktree_path, path)?;
+        refuse_git_dir(path)?;
     }
     refuse_unmerged(worktree_path, paths).await?;
     match group {
@@ -83,8 +105,10 @@ async fn restore(worktree_path: &Path, flags: &[&str], paths: &[String]) -> Resu
 }
 
 /// `restore --source=HEAD` cannot name a path HEAD lacks (a newly added file), so those are
-/// removed from the index and the worktree with `rm -f` instead.
+/// removed from the index and the worktree with `rm -f` instead. A rename is refused: its
+/// added half would be deleted outright while the removed half stayed deleted.
 async fn discard_staged(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
+    refuse_renames(worktree_path, paths).await?;
     let mut args: Vec<&str> = GIT_PREFIX.to_vec();
     args.extend(["ls-tree", "-r", "--name-only", "-z", "HEAD", "--"]);
     args.extend(paths.iter().map(String::as_str));
@@ -111,11 +135,33 @@ async fn discard_staged(worktree_path: &Path, paths: &[String]) -> Result<(), Gi
     Ok(())
 }
 
-/// Refuses any path git tracks (an unmerged file is tracked), so `untracked` can never delete
-/// committed or conflicted work.
-async fn refuse_tracked(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
+/// Detection needs the whole index: with a pathspec, git sees only one half of a rename and
+/// reports it as a plain add or delete.
+async fn refuse_renames(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
     let mut args: Vec<&str> = GIT_PREFIX.to_vec();
-    args.extend(["ls-files", "--cached", "-z", "--"]);
+    args.extend(["diff", "--cached", "-M", "--name-status", "-z", "HEAD"]);
+    let listing = git(worktree_path, &args).await?;
+    let mut fields = listing.split('\0').filter(|field| !field.is_empty());
+    while let Some(status) = fields.next() {
+        let halves = if status.starts_with(['R', 'C']) { 2 } else { 1 };
+        for _ in 0..halves {
+            let Some(path) = fields.next() else { break };
+            if halves == 2 && paths.iter().any(|requested| requested == path) {
+                return Err(refuse(format!(
+                    "refused: {path} is part of a staged rename, which cannot be discarded"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every path must appear byte-for-byte in git's own untracked listing, so a tracked file, an
+/// ignored file or an alias of one (a trailing-dot name on Windows, a differently-cased name on a
+/// case-insensitive filesystem) can never be deleted. A path that no longer exists is fine.
+async fn require_untracked(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
+    let mut args: Vec<&str> = GIT_PREFIX.to_vec();
+    args.extend(["ls-files", "--others", "--exclude-standard", "-z", "--"]);
     args.extend(paths.iter().map(String::as_str));
     let result = git_raw(worktree_path, &args, None).await;
     if result.code != 0 {
@@ -124,10 +170,19 @@ async fn refuse_tracked(worktree_path: &Path, paths: &[String]) -> Result<(), Gi
             format!("git ls-files failed: {}", result.stderr.trim()),
         ));
     }
-    if let Some(tracked) = result.stdout.split('\0').find(|p| !p.is_empty()) {
-        return Err(refuse(format!(
-            "refused: {tracked} is not an untracked file"
-        )));
+    let listed: HashSet<&str> = result
+        .stdout
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .collect();
+    for path in paths {
+        if listed.contains(path.as_str()) {
+            continue;
+        }
+        match tokio::fs::symlink_metadata(worktree_path.join(path)).await {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err(refuse(format!("refused: {path} is not an untracked file"))),
+        }
     }
     Ok(())
 }
@@ -155,7 +210,7 @@ async fn check_deletable(root: &Path, relative: &str) -> Result<bool, GitError> 
 }
 
 async fn delete_untracked(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
-    refuse_tracked(worktree_path, paths).await?;
+    require_untracked(worktree_path, paths).await?;
     let root = tokio::fs::canonicalize(worktree_path).await?;
     let mut doomed = Vec::with_capacity(paths.len());
     for path in paths {
