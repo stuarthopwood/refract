@@ -93,6 +93,7 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
             default_branch: "main".into(),
             added_at: LONG_AGO.into(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .expect("add repository");
