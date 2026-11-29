@@ -28,6 +28,10 @@ _Avoid_: Task, thread, chat (for the whole unit)
 The single built-in **Session** not linked to a **Project**: a general-purpose chat agent for questions and side work, run from the developer's home folder with no **Worktree**. Exactly one; opened from the launcher button above the **Projects** list, and created the first time it is opened. Display name defaults to "My Agent" and can be renamed like any **Session**'s. It cannot be archived or deleted; it can be stopped, started, paused and renamed, and can hold many **Conversations**. Repo-only features (git changes, file explorer, pull requests, diff, **Worktree** actions) show disabled in it.
 _Avoid_: My Agent (a default display name, not a second term), project-less session, chatbot, assistant
 
+**Agent orb**:
+The small animated, decorative mark that shows the **Personal Agent**'s state (idle, thinking, working, waiting on you, error) in the chat, on the composer status line and on its **Session** row (#2061). Pure CSS or SVG, `aria-hidden`, shown for the **Personal Agent** only; each of the three placements has its own Settings switch.
+_Avoid_: avatar, mascot, status dot (a **Session**'s state icon is a different control)
+
 **Child Session**:
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.
 _Avoid_: Sub-session, nested session, spawned session
