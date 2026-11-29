@@ -16,6 +16,10 @@ async function writeClipboard(text: string): Promise<boolean> {
 
 const MAX_PASTE_CHARS = 1_000_000
 
+function isPassword(field: TextField): boolean {
+  return field.type === 'password'
+}
+
 function isLiveFocused(field: TextField): boolean {
   return field.isConnected && document.activeElement === field
 }
@@ -54,10 +58,11 @@ export async function runTextFieldAction(field: TextField, action: TextEditActio
       field.select()
       return
     case 'copy':
-      if (copyText !== '') await writeClipboard(copyText)
+      if (copyText !== '' && !isPassword(field)) await writeClipboard(copyText)
       return
     case 'cut':
-      // Delete only after a confirmed write, and only if the text and selection did not move meanwhile.
+      // A password never reaches the clipboard. Delete only after a confirmed write, and only if the text and selection did not move meanwhile.
+      if (isPassword(field)) return
       if (!(await writeClipboard(selected))) return
       if (!isLiveFocused(field) || field.value !== value || field.selectionStart !== start || field.selectionEnd !== end) return
       document.execCommand('delete')

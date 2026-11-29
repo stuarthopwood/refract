@@ -27,6 +27,7 @@ export function AppContextMenu() {
   const fieldRef = useRef<TextField | null>(null)
   const pendingRef = useRef<TextFieldMenuAction | null>(null)
   const copyTextRef = useRef('')
+  const openedFromRef = useRef<HTMLElement | null>(null)
   const [target, setTarget] = useState<Target | null>(null)
 
   const onUnhandled = useCallback((event: MouseEvent) => {
@@ -45,6 +46,7 @@ export function AppContextMenu() {
       next = { kind: 'selection' }
     }
     fieldRef.current = field
+    openedFromRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     copyTextRef.current = !field
       ? (window.getSelection()?.toString() ?? '')
       : next?.kind === 'field' && next.hasSelection
@@ -74,7 +76,9 @@ export function AppContextMenu() {
           const field = fieldRef.current
           const action = pendingRef.current
           pendingRef.current = null
-          field?.focus()
+          // Closing must not strand focus on <body>: a field takes it back, any other target hands it to whatever had it before the menu.
+          const returnTo = field ?? openedFromRef.current
+          if (returnTo?.isConnected) returnTo.focus()
           if (field && action) void runTextFieldMenuAction(field, action, copyTextRef.current)
           else if (!field && action === 'copy') void copySelection(copyTextRef.current)
         }}
