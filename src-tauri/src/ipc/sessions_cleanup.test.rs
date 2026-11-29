@@ -407,7 +407,10 @@ async fn should_post_the_summary_once_per_run_and_never_for_an_empty_run() {
     );
 
     let summary = run(&fx, &[&merged.id], &[]).await.expect("run");
-    assert_eq!(fx.summaries.lock().unwrap().as_slice(), [summary.clone()]);
+    assert_eq!(
+        fx.summaries.lock().unwrap().as_slice(),
+        std::slice::from_ref(&summary)
+    );
     let last = sessions_cleanup_last(fx.state.clone(), vec![])
         .await
         .unwrap();
