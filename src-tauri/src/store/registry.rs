@@ -120,8 +120,11 @@ fn read_archived_by<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    let value = Option::<String>::deserialize(deserializer)?;
-    Ok(value.filter(|v| v == ARCHIVED_BY_CLEANUP))
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .filter(|v| *v == ARCHIVED_BY_CLEANUP)
+        .map(str::to_string))
 }
 
 /// The `archived_by` value for a Session archived by auto-cleanup.

@@ -88,7 +88,11 @@ async fn should_clear_delete_listed_only_when_the_delete_period_changes() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store.set_session_cleanup(Some(7), Some(30)).await.unwrap();
-    let listed = store.set_delete_listed(true).await.unwrap();
+    let listed = store
+        .mark_delete_listed(Some(30))
+        .await
+        .unwrap()
+        .expect("written");
     assert!(listed.session_cleanup.delete_listed);
 
     let same_delete = store.set_session_cleanup(Some(3), Some(30)).await.unwrap();
@@ -96,6 +100,21 @@ async fn should_clear_delete_listed_only_when_the_delete_period_changes() {
 
     let changed = store.set_session_cleanup(Some(3), Some(60)).await.unwrap();
     assert!(!changed.session_cleanup.delete_listed);
+}
+
+#[tokio::test]
+async fn should_mark_listed_only_for_the_period_the_plan_used() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store.set_session_cleanup(Some(7), Some(60)).await.unwrap();
+
+    assert!(store.mark_delete_listed(Some(30)).await.unwrap().is_none());
+    assert!(store.mark_delete_listed(None).await.unwrap().is_none());
+    assert!(!store.get().session_cleanup.delete_listed);
+
+    assert!(store.mark_delete_listed(Some(60)).await.unwrap().is_some());
+    assert!(store.get().session_cleanup.delete_listed);
+    assert!(store.mark_delete_listed(Some(60)).await.unwrap().is_none());
 }
 
 #[tokio::test]

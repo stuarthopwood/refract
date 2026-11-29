@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::github::pr_merged::MergedLookup;
+use crate::session::cleanup::plan::DELETE_CAP;
 use crate::session::SessionStatus;
 use crate::store::registry::ARCHIVED_BY_CLEANUP;
 use crate::store::session_kind::SessionKind;
@@ -60,6 +61,10 @@ struct FakeOps {
     sizes: HashMap<String, u64>,
     errors: HashMap<String, (&'static str, &'static str)>,
     calls: Mutex<Vec<String>>,
+    /// Blocks a delete only from the second `delete_blocker` call on, as a program starting after
+    /// the plan was built would.
+    late_blockers: HashMap<String, SkipReason>,
+    blocker_calls: Mutex<HashMap<String, u32>>,
 }
 
 impl FakeOps {
@@ -92,8 +97,14 @@ impl PlanProbe for FakeOps {
             MergedLookup::NotMerged
         }
     }
-    async fn delete_blocker(&self, _session: &Session) -> Option<SkipReason> {
-        None
+    async fn delete_blocker(&self, session: &Session) -> Option<SkipReason> {
+        let mut calls = self.blocker_calls.lock().unwrap();
+        let seen = calls.entry(session.id.clone()).or_insert(0);
+        *seen += 1;
+        if *seen < 2 {
+            return None;
+        }
+        self.late_blockers.get(&session.id).copied()
     }
 }
 
@@ -367,4 +378,96 @@ fn should_serialize_the_summary_with_the_contract_field_names() {
     assert_eq!(value["readyToDelete"], 3);
     assert!(value["freedBytes"].is_null());
     assert_eq!(value["finishedAt"], NOW_ISO);
+}
+
+#[tokio::test]
+async fn should_skip_a_delete_that_became_blocked_after_the_plan() {
+    let mut ops = FakeOps::default();
+    ops.late_blockers
+        .insert("d1".into(), SkipReason::Uncommitted);
+    let sessions = [cleanup_archived("d1"), cleanup_archived("d2")];
+
+    let summary = run(
+        &ops,
+        &sessions,
+        true,
+        ids(&[], &["d1", "d2"]),
+        Trigger::Manual,
+    )
+    .await;
+
+    assert_eq!(ops.calls(), vec!["delete:d2"]);
+    assert_eq!(summary.deleted, 1);
+    assert_eq!(summary.skipped.len(), 1);
+    assert_eq!(summary.skipped[0].session_id, "d1");
+    assert_eq!(summary.skipped[0].action, SkipAction::Delete);
+    assert_eq!(summary.skipped[0].reason, SkipReason::Uncommitted);
+}
+
+#[tokio::test]
+async fn should_count_the_ready_sessions_past_the_delete_cap_as_ready_to_delete() {
+    let ops = FakeOps::default();
+    let all: Vec<Session> = (0..DELETE_CAP + 3)
+        .map(|n| cleanup_archived(&format!("d{n:02}")))
+        .collect();
+    let named: Vec<String> = all.iter().take(DELETE_CAP).map(|s| s.id.clone()).collect();
+    let named: Vec<&str> = named.iter().map(String::as_str).collect();
+
+    let summary = run(&ops, &all, false, ids(&[], &named), Trigger::Schedule).await;
+
+    assert!(ops.calls().is_empty());
+    assert_eq!(summary.ready_to_delete as usize, DELETE_CAP + 3);
+}
+
+#[tokio::test]
+async fn should_cut_a_long_error_message_in_the_failed_row() {
+    let mut ops = FakeOps::default();
+    ops.errors
+        .insert("broken".into(), ("git-failed", LONG_MESSAGE));
+
+    let summary = run(
+        &ops,
+        &[cleanup_archived("broken")],
+        true,
+        ids(&[], &["broken"]),
+        Trigger::Manual,
+    )
+    .await;
+
+    let message = &summary.failed[0].message;
+    assert_eq!(message.chars().count(), MAX_ERROR_CHARS + 3);
+    assert!(message.ends_with("..."));
+}
+
+const LONG_MESSAGE: &str = concat!(
+    "error: the removal ended badly and git wrote a great deal about it, ",
+    "error: the removal ended badly and git wrote a great deal about it, ",
+    "error: the removal ended badly and git wrote a great deal about it, ",
+    "error: the removal ended badly and git wrote a great deal about it, ",
+    "error: the removal ended badly and git wrote a great deal about it, ",
+    "error: the removal ended badly and git wrote a great deal about it, "
+);
+
+#[tokio::test]
+async fn should_stop_waiting_for_a_removal_that_outlasts_its_bound() {
+    let _held = crate::ipc::sessions_lifecycle::delete_in_flight::claim("wait-stuck")
+        .expect("not in flight");
+
+    let finished = wait_until_removed("wait-stuck", Duration::from_millis(250)).await;
+
+    assert!(!finished);
+}
+
+#[tokio::test]
+async fn should_stop_waiting_once_the_removal_ended() {
+    assert!(wait_until_removed("wait-none", Duration::from_millis(250)).await);
+
+    let held = crate::ipc::sessions_lifecycle::delete_in_flight::claim("wait-ends")
+        .expect("not in flight");
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(held);
+    });
+
+    assert!(wait_until_removed("wait-ends", Duration::from_secs(5)).await);
 }

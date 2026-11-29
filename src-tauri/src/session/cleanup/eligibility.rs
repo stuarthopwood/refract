@@ -25,24 +25,6 @@ pub enum SkipReason {
     Failed,
 }
 
-impl SkipReason {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Personal => "personal",
-            Self::Deleting => "deleting",
-            Self::Running => "running",
-            Self::NeedsYou => "needs-you",
-            Self::OpenInPane => "open-in-pane",
-            Self::HasChildren => "has-children",
-            Self::PrUnavailable => "pr-unavailable",
-            Self::Uncommitted => "uncommitted",
-            Self::Unpushed => "unpushed",
-            Self::Holder => "holder",
-            Self::Failed => "failed",
-        }
-    }
-}
-
 fn reached(now_ms: i64, from_ms: i64, days: u32) -> bool {
     now_ms >= from_ms.saturating_add(i64::from(days) * DAY_MS)
 }

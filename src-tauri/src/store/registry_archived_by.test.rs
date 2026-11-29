@@ -56,8 +56,14 @@ async fn should_read_a_session_archived_before_archived_by_existed_as_hand_archi
 }
 
 #[tokio::test]
-async fn should_read_an_unknown_or_null_archived_by_as_absent() {
-    for stored in [r#","archivedBy":"someone-else""#, r#","archivedBy":null"#] {
+async fn should_read_an_unknown_null_or_non_string_archived_by_as_absent() {
+    for stored in [
+        r#","archivedBy":"someone-else""#,
+        r#","archivedBy":null"#,
+        r#","archivedBy":7"#,
+        r#","archivedBy":{"by":"cleanup"}"#,
+        r#","archivedBy":["cleanup"]"#,
+    ] {
         let store = open_with_archived_by(stored).await;
         assert_eq!(
             store.get_session("s1").unwrap().archived_by,

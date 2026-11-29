@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 use std::future::Future;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
@@ -13,7 +13,7 @@ use super::plan::{plan_with, CleanupPlan, CleanupSkippedRow, LiveProbe, PlanProb
 use super::scheduler::RunGuard;
 use crate::ipc::sessions_lifecycle::archive_core::archive_core;
 use crate::ipc::sessions_lifecycle::delete_core::delete_core;
-use crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting;
+use crate::ipc::sessions_lifecycle::delete_in_flight::{is_deleting, take_failure};
 use crate::ipc::{now_iso8601, AppState, IpcError};
 use crate::store::registry::{Session, ARCHIVED_BY_CLEANUP};
 use crate::store::settings::SessionCleanup;
@@ -123,6 +123,18 @@ fn title_of(sessions: &[Session], id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A stored message is only ever shown in a row of the summary, so a runaway git error is cut.
+const MAX_ERROR_CHARS: usize = 300;
+
+fn trim_message(message: String) -> String {
+    if message.chars().count() <= MAX_ERROR_CHARS {
+        return message;
+    }
+    let mut cut: String = message.chars().take(MAX_ERROR_CHARS).collect();
+    cut.push_str("...");
+    cut
+}
+
 /// A program holding the worktree or a removal already running is a normal skip; anything else is
 /// a failure the user should read. Neither is retried in the same run.
 fn record_error(
@@ -148,7 +160,7 @@ fn record_error(
         None => summary.failed.push(CleanupFailedRow {
             session_id: id.to_string(),
             title,
-            message: err.message,
+            message: trim_message(err.message),
         }),
     }
 }
@@ -200,6 +212,17 @@ pub(crate) async fn run_with<O: CleanupOps>(
             summary.ready_to_delete += 1;
             continue;
         }
+        // The plan ran before earlier deletes in this run, which can take minutes; work done or a
+        // program started since must still stop this one.
+        if let Some(reason) = ops.delete_blocker(session).await {
+            summary.skipped.push(CleanupSkippedRow {
+                session_id: id.clone(),
+                title: session.name.clone(),
+                action: SkipAction::Delete,
+                reason,
+            });
+            continue;
+        }
         let size = ops.folder_size(session).await;
         match ops.delete(session).await {
             Ok(()) => {
@@ -211,6 +234,10 @@ pub(crate) async fn run_with<O: CleanupOps>(
             Err(err) => record_error(&mut summary, sessions, id, SkipAction::Delete, err),
         }
     }
+    if !may_delete {
+        // Ready Sessions past `DELETE_CAP` are as ready as the ones named in `ids`.
+        summary.ready_to_delete += plan.delete_capped;
+    }
     summary
 }
 
@@ -221,7 +248,22 @@ pub(crate) fn now_ms() -> i64 {
 }
 
 /// How often the delete path is asked whether the background removal ended.
-const REMOVAL_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+const REMOVAL_POLL: Duration = Duration::from_millis(100);
+/// A removal that outlasts this is reported as failed so a stuck one cannot hold the cleanup
+/// single-flight flag for good; it keeps running in the background. Tests get a far longer budget
+/// than production, as for `CHECK_BOUND` in `git/worktree_delete_check.rs`, for a loaded machine.
+const REMOVAL_BOUND: Duration = Duration::from_secs(if cfg!(test) { 600 } else { 300 });
+
+/// `true` once the background removal of `id` has ended, `false` when `bound` ran out first.
+async fn wait_until_removed(id: &str, bound: Duration) -> bool {
+    tokio::time::timeout(bound, async {
+        while is_deleting(id) {
+            tokio::time::sleep(REMOVAL_POLL).await;
+        }
+    })
+    .await
+    .is_ok()
+}
 
 impl CleanupOps for LiveProbe<'_> {
     async fn archive(&self, id: &str) -> Result<(), IpcError> {
@@ -232,8 +274,11 @@ impl CleanupOps for LiveProbe<'_> {
         delete_core(self.state, &session.id).await?;
         // `delete_core` hands the removal to a background task; the registry entry going away is
         // the success signal, and the task has already raised the failure event otherwise.
-        while is_deleting(&session.id) {
-            tokio::time::sleep(REMOVAL_POLL).await;
+        if !wait_until_removed(&session.id, REMOVAL_BOUND).await {
+            return Err(IpcError::new(
+                "git-failed",
+                "Deleting this Session is taking too long. It keeps going in the background.",
+            ));
         }
         let still_listed = self
             .state
@@ -243,10 +288,9 @@ impl CleanupOps for LiveProbe<'_> {
             .get_session(&session.id)
             .is_some();
         if still_listed {
-            return Err(IpcError::new(
-                "git-failed",
-                "Deleting this Session did not finish.",
-            ));
+            return Err(take_failure(&session.id).unwrap_or_else(|| {
+                IpcError::new("git-failed", "Deleting this Session did not finish.")
+            }));
         }
         Ok(())
     }

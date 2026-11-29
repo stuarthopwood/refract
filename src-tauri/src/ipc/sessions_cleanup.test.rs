@@ -275,6 +275,20 @@ async fn should_not_write_settings_when_previewing_without_a_delete_period() {
 }
 
 #[tokio::test]
+async fn should_not_mark_listed_when_the_preview_lists_nothing_to_delete() {
+    let _serial = TEST_SERIAL.lock().await;
+    let fx = fixture(Some(7)).await;
+    seed(&fx, Kind::ArchivedByHand).await;
+    let _gh = install_gh(vec![]);
+
+    let plan = preview(&fx).await.expect("preview");
+
+    assert!(ids(&plan, "delete").is_empty());
+    assert!(!delete_listed(&fx).await);
+    assert!(fx.settings_changed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn should_archive_only_the_merged_session_on_a_manual_run() {
     let _serial = TEST_SERIAL.lock().await;
     let fx = fixture(None).await;
