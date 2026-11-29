@@ -28,6 +28,7 @@ import { SessionDetailsCard } from './SessionDetailsCard'
 import { describeStartProgress, describeStartProgressLabel } from './startProgressDisplay'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from './sessionDisplay'
 import { useSessionRowActions } from './useSessionRowActions'
+import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
 import { useSessionRowActivity } from './useSessionRowActivity'
 import { SessionAgentsButton } from './SessionAgentsButton'
 import { SessionRowTable } from './SessionRowTable'
@@ -85,25 +86,6 @@ const TRAILING_TIME_CLASS = cn(
   '[@media(hover:hover)]:group-has-[[data-slot="context-menu-trigger"][data-state="open"]]:invisible'
 )
 
-/** The row's line 2 is one slot; the first match wins (#567). */
-function lineTwoKind(
-  session: SessionSummary,
-  activityText: string | null,
-  deleting: boolean
-): 'deleting' | 'start-progress' | 'terminated' | 'archived' | 'activity' | 'branch' {
-  if (deleting) return 'deleting'
-  if (session.startProgress) return 'start-progress'
-  const terminated =
-    session.status === 'stopped' &&
-    session.terminatedUnexpectedly &&
-    session.stopReason !== 'worktree-missing' &&
-    session.stopReason !== 'start-failed'
-  if (terminated) return 'terminated'
-  if (session.archivedAt) return 'archived'
-  if (activityText && (session.status === 'working' || session.status === 'needs-you')) return 'activity'
-  return 'branch'
-}
-
 export type SessionRowProps =
   // `repository` is absent for the Personal Agent, which belongs to no Project.
   // `from` is the "from <parent>" line of a top-level row in a group that draws no tree (#1862); a tree row's own line comes from `tree`.
@@ -141,7 +123,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { repository } = props
   const fg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-fg'
   const metaFg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-meta-fg'
-  const lineTwo = lineTwoKind(session, activityText, deleting)
+  const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)))
   // "focused pane" is announced only while a Split is open; in a single pane it repeats `aria-current`.
   const accessibleName = [
     session.name,
@@ -209,7 +191,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         <ContextMenuTrigger asChild disabled={isRowContextMenuDisabled({ deleting, renaming })}>
           <div
             className={cn(
-              'relative flex w-full min-h-11 items-start gap-1 pr-2 py-1',
+              'relative flex w-full items-start gap-1 pr-2 py-1',
+              rowKeepsTwoLines(lineTwo, Boolean(from)) && 'min-h-11',
               tree ? 'pl-[calc(1.5rem+var(--tree-indent,0px))]' : 'pl-6',
               deleting && 'opacity-60',
               showSelected ? 'bg-session-row-selected-bg text-session-row-selected-fg' : !deleting && 'hover:bg-session-row-hover-bg'
