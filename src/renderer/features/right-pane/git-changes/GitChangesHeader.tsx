@@ -22,22 +22,22 @@ export function GitChangesHeader({ header, repository, sessionId }: GitChangesHe
       <span className="min-w-0 truncate" title={header.branch}>
         <RefText text={header.branch} repository={repository} sessionId={sessionId} />
       </span>
-      <span className="shrink-0 text-muted-foreground">from {header.baseBranch}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        <PullButton sessionId={sessionId} />
-        {header.aheadBehind && (
-          <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-            <span aria-hidden className="flex items-center gap-1">
-              <ArrowUpIcon className="size-4" />
-              <span className="tabular-nums">{header.aheadBehind.ahead}</span>
-              <ArrowDownIcon className="size-4" />
-              <span className="tabular-nums">{header.aheadBehind.behind}</span>
-            </span>
-            <span className="sr-only">
-              {header.aheadBehind.ahead} ahead, {header.aheadBehind.behind} behind
-            </span>
+      <span className="min-w-0 truncate text-muted-foreground">from {header.baseBranch}</span>
+      {header.aheadBehind && (
+        <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
+          <span aria-hidden className="flex items-center gap-1">
+            <ArrowUpIcon className="size-4" />
+            <span className="tabular-nums">{header.aheadBehind.ahead}</span>
+            <ArrowDownIcon className="size-4" />
+            <span className="tabular-nums">{header.aheadBehind.behind}</span>
           </span>
-        )}
+          <span className="sr-only">
+            {header.aheadBehind.ahead} ahead, {header.aheadBehind.behind} behind
+          </span>
+        </span>
+      )}
+      <span className="ml-auto flex shrink-0 items-center">
+        <PullButton sessionId={sessionId} branch={header.branch} />
       </span>
     </div>
   )

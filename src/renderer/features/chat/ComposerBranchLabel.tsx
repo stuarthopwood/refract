@@ -48,7 +48,7 @@ export function ComposerBranchLabel({ sessionId }: { sessionId: string }) {
           </div>
         </TooltipContent>
       </Tooltip>
-      <PullButton sessionId={sessionId} />
+      <PullButton sessionId={sessionId} branch={branch.name} appearance="composer" />
     </>
   )
 }

@@ -40,6 +40,6 @@ describe('GitChangesHeader references', () => {
   it('mounts_Pull_for_the_Session', () => {
     vi.mocked(PullButton).mockClear()
     render('feature/login')
-    expect(vi.mocked(PullButton).mock.calls[0]?.[0]).toEqual({ sessionId: 's1' })
+    expect(vi.mocked(PullButton).mock.calls[0]?.[0]).toEqual({ sessionId: 's1', branch: 'feature/login' })
   })
 })

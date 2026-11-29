@@ -65,12 +65,12 @@ describe('useSyncStore.refresh', () => {
 })
 
 describe('useSyncStore.pull', () => {
-  it('Given a merge, When pulled, Then the git-changes and Explorer stores refresh and one result is announced', async () => {
+  it('Given a merge, When pulled, Then the git-changes and Explorer stores refresh and the start and the result are announced', async () => {
     pullDefault.mockResolvedValue({ ok: true, value: { status: 'merged', mode: 'merge', commits: 2, defaultBranch: 'main' } })
     await useSyncStore.getState().pull('s-merge')
     expect(load).toHaveBeenCalledExactlyOnceWith('s-merge')
     expect(refreshGitStatus).toHaveBeenCalledExactlyOnceWith('s-merge')
-    expect(announce).toHaveBeenCalledExactlyOnceWith('Merged 2 commits from origin/main')
+    expect(announce.mock.calls.map((call) => call[0])).toEqual(['Pulling the default branch\'s remote…', 'Merged 2 commits from origin/main'])
     expect(useSyncStore.getState().bySession['s-merge']).toMatchObject({ behind: 0, pulling: false })
   })
 

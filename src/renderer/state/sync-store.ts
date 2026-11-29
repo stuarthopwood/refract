@@ -13,6 +13,7 @@ import {
   entryAfterPullError,
   entryAfterStatus,
   pullAnnouncement,
+  pullStartAnnouncement,
   type SyncEntry
 } from './sync-logic'
 
@@ -28,7 +29,8 @@ interface SyncStoreState {
   /** Sends the agent a prompt to merge `origin/<default>`, then clears the conflict notice. */
   askAgentToMerge(sessionId: string): Promise<boolean>
   dismissNotice(sessionId: string): void
-  forgetSession(sessionId: string): void
+  /** Drops the entry of every Session no longer listed, so a deleted Session's count never lingers. */
+  pruneSessions(listedIds: ReadonlySet<string>): void
 }
 
 const refreshInFlight = new Map<string, Promise<void>>()
@@ -77,6 +79,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
 
     async pull(sessionId) {
       if (get().bySession[sessionId]?.pulling) return { status: 'error', message: 'A pull is already running' }
+      useChatAreaAnnouncer.getState().announce(pullStartAnnouncement(get().bySession[sessionId]?.defaultBranch ?? null))
       patch(sessionId, (entry) => ({ ...entry, pulling: true, error: null, conflict: null }))
       let outcome: PullOutcome
       try {
@@ -123,12 +126,11 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       patch(sessionId, (entry) => ({ ...entry, conflict: null, error: null }))
     },
 
-    forgetSession(sessionId) {
+    pruneSessions(listedIds) {
       set((state) => {
-        if (!(sessionId in state.bySession)) return state
-        const bySession = { ...state.bySession }
-        delete bySession[sessionId]
-        return { bySession }
+        const kept = Object.entries(state.bySession).filter(([sessionId]) => listedIds.has(sessionId))
+        if (kept.length === Object.keys(state.bySession).length) return state
+        return { bySession: Object.fromEntries(kept) }
       })
     }
   }

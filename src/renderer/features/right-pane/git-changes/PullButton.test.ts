@@ -10,7 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { PullButtonView } from './PullButton'
 
 function render(props: Partial<Parameters<typeof PullButtonView>[0]> = {}): string {
-  const full = { behind: 3, defaultBranch: 'main', pulling: false, blockedReason: null, onPull: () => undefined, ...props }
+  const full = { behind: 3, defaultBranch: 'main', branch: 'feat/x', pulling: false, blockedReason: null, onPull: () => undefined, ...props }
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PullButtonView, full)))
 }
 
@@ -42,7 +42,17 @@ describe('PullButtonView', () => {
     expect(render({ blockedReason: 'turn-running' })).toContain('The agent is working. Pull when its turn ends.')
   })
 
-  it('Given no block, When rendered, Then there is no description to point at', () => {
-    expect(render()).not.toContain('aria-describedby')
+  it('Given no block, When rendered, Then the description still names the merge', () => {
+    const html = render()
+    expect(html).toContain('aria-describedby=')
+    expect(html).toContain('Merge 3 new commits from origin/main into this branch.')
+  })
+
+  it('Given a known default branch, When rendered, Then the accessible name says what the button does', () => {
+    expect(render()).toContain('aria-label="Pull (3): merge 3 commits from origin/main into feat/x"')
+  })
+
+  it('Given an unknown default branch, When rendered, Then it never reads origin/the default branch', () => {
+    expect(render({ defaultBranch: null })).not.toContain('origin/the default')
   })
 })

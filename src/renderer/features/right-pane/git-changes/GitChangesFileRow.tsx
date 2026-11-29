@@ -12,7 +12,7 @@ import { enterActivation } from './diff-row-open'
 import type { RowActivation } from '../file-explorer/row-open'
 import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../shared/model'
 import { IconButton } from '@/components/IconButton'
-import type { DiscardRequest } from './useDiscardConfirm'
+import type { DiscardRequest } from './discard-request'
 
 /** What a pointer or key gesture on a row means for the selection (#1839 FR-321). */
 export type SelectIntent = 'click' | 'toggle' | 'range' | 'extend-down' | 'extend-up'
@@ -142,8 +142,7 @@ export function GitChangesFileRow({
     >
       <button
         type="button"
-        role="option"
-        aria-selected={isConflict ? undefined : selected}
+        aria-pressed={isConflict ? undefined : selected}
         data-git-row-path={entry.path}
         onClick={handleClick}
         onKeyDown={handleKeyDown}

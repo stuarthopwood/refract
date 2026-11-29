@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MinusIcon, PlusIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
@@ -22,7 +23,7 @@ import { GROUP_LABELS } from './diff-group-label'
 import { focusGitRowInGroup, focusNearestGroupTrigger } from './focus'
 import { clickRow, extend, isSelected, range, toggle, type GitSelection } from './git-selection'
 import { folderKey, groupByFolder } from './group-by-folder'
-import type { DiscardRequest } from './useDiscardConfirm'
+import type { DiscardRequest } from './discard-request'
 
 const BULK_ACTION: Record<GitChangesGroupKind, { label: string; icon: LucideIcon } | null> = {
   conflicts: null,
@@ -99,7 +100,16 @@ export function GitChangesGroup({
   const visiblePaths = buckets.flatMap((bucket) =>
     bucket.folder === '' || (folderOpen[folderKey(kind, bucket.folder)] ?? true) ? bucket.entries.map((entry) => entry.path) : []
   )
-  const selectedHere = selection.group === kind ? selection.paths : []
+  const visibleSet = new Set(visiblePaths)
+  // Collapsing a folder hides its rows, so they leave the count and every action but stay remembered for when it reopens.
+  const selectedHere = selection.group === kind ? selection.paths.filter((path) => visibleSet.has(path)) : []
+
+  function clearSelection(): void {
+    const anchor = selection.group === kind ? selection.anchor : null
+    onSelectionChange({ group: null, paths: [], anchor: null })
+    // The bar unmounts with its Clear button, so focus goes to the row the selection grew from, else this group's header.
+    if (anchor === null || !visibleSet.has(anchor) || !focusGitRowInGroup(sessionId, kind, anchor)) triggerRef.current?.focus()
+  }
 
   function handleSelect(path: string, intent: SelectIntent): void {
     if (intent === 'click') onSelectionChange(clickRow(kind, path))
@@ -113,7 +123,7 @@ export function GitChangesGroup({
   }
 
   const renderRow = (entry: GitChangesFileEntry, showFolder: boolean) => (
-    <li key={entry.path} role="presentation">
+    <li key={entry.path}>
       <GitChangesFileRow
         entry={entry}
         group={kind}
@@ -133,26 +143,20 @@ export function GitChangesGroup({
         <GroupHeaderRow>
           <GroupHeaderTrigger label={label} count={entries.length} triggerRef={triggerRef} />
           {(kind === 'changes' || kind === 'untracked') && (
-            <Tooltip>
-              <TooltipTrigger asChild aria-describedby={undefined}>
-                <Button
-                  ref={discardAllRef}
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Discard all in ${label}`}
-                  className={cn('shrink-0', HEADER_ACTION_BUTTON_CLASS)}
-                  onClick={() =>
-                    onDiscard({ group: kind, paths: entries.map((entry) => entry.path) }, () => {
-                      if (discardAllRef.current?.isConnected) discardAllRef.current.focus()
-                      else focusNearestGroupTrigger(sessionId, kind)
-                    })
-                  }
-                >
-                  <Trash2Icon aria-hidden className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{`Discard all in ${label}`}</TooltipContent>
-            </Tooltip>
+            <IconButton
+              ref={discardAllRef}
+              size="icon-xs"
+              label={`Discard all in ${label}`}
+              className={cn('shrink-0', HEADER_ACTION_BUTTON_CLASS)}
+              onClick={() =>
+                onDiscard({ group: kind, paths: entries.map((entry) => entry.path) }, () => {
+                  if (discardAllRef.current?.isConnected) discardAllRef.current.focus()
+                  else focusNearestGroupTrigger(sessionId, kind)
+                })
+              }
+            >
+              <Trash2Icon aria-hidden />
+            </IconButton>
           )}
           {bulk && (
             <Tooltip>
@@ -183,22 +187,16 @@ export function GitChangesGroup({
               sessionId={sessionId}
               group={kind}
               paths={selectedHere}
-              onClear={() => onSelectionChange({ group: null, paths: [], anchor: null })}
-              onDiscard={(request) => onDiscard(request, () => focusNearestGroupTrigger(sessionId, kind))}
+              onClear={clearSelection}
+              onDiscard={onDiscard}
             />
           )}
-          <ul
-            data-git-group-list={kind}
-            role="listbox"
-            aria-multiselectable={kind !== 'conflicts' || undefined}
-            aria-label={`${label} files`}
-            className="flex flex-col gap-0 py-1"
-          >
+          <ul data-git-group-list={kind} aria-label={`${label} files`} className="flex flex-col gap-0 py-1">
             {buckets.map((bucket) =>
               bucket.folder === '' ? (
                 bucket.entries.map((entry) => renderRow(entry, true))
               ) : (
-                <li key={`folder:${bucket.folder}`} role="presentation">
+                <li key={`folder:${bucket.folder}`}>
                   <GitChangesFolderHeader
                     sessionId={sessionId}
                     group={kind}
@@ -208,7 +206,7 @@ export function GitChangesGroup({
                     onOpenChange={(next) => useGitChangesStore.getState().setFolderOpen(sessionId, folderKey(kind, bucket.folder), next)}
                     onDiscard={onDiscard}
                   >
-                    <ul role="presentation" className="flex flex-col gap-0">
+                    <ul className="flex flex-col gap-0">
                       {bucket.entries.map((entry) => renderRow(entry, false))}
                     </ul>
                   </GitChangesFolderHeader>

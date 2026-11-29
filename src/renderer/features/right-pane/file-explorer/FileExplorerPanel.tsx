@@ -8,11 +8,12 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { useFileExplorerWatch } from '../../documents/useFileExplorerWatch'
 import { Switch } from '@/components/ui/switch'
 import { isFocusStranded } from '@/lib/focus'
-import { useFileExplorerStore } from '@/state'
+import { useFileExplorerStore, useGitChangesStore } from '@/state'
 import { usePathActionHandlers } from '../../documents/usePathActionHandlers'
 import type { ExpandableNode } from '../../../state/file-explorer-store'
 import { buildFolderRollup } from './git-decoration'
-import { explorerGitItems, explorerGitTargets, type ExplorerGitKey } from './git-menu'
+import { explorerGitCommand, explorerGitItems, explorerGitTargets, type ExplorerGitKey } from './git-menu'
+import { groupLookup } from './git-actions'
 import { useDiscardConfirm } from '../git-changes/useDiscardConfirm'
 import { runPathAction } from '../git-changes/git-path-actions'
 import { createFocusLanding } from './row-focus-landing'
@@ -151,17 +152,20 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
 
   const rows = useMemo(() => flattenVisible(root, showIgnored), [root, showIgnored])
   const gitStatusMap = useFileExplorerStore((s) => (sessionId ? s.bySession[sessionId]?.gitStatus : undefined))
+  const gitSnapshot = useGitChangesStore((s) => (sessionId ? s.bySession[sessionId]?.snapshot : null))
   const folderRollup = useMemo(() => buildFolderRollup(gitStatusMap ?? {}), [gitStatusMap])
+  const gitGroups = useMemo(() => groupLookup(gitSnapshot), [gitSnapshot])
   const { requestDiscard, dialog: discardDialog } = useDiscardConfirm(sessionId ?? '')
   function onGitAction(node: ExpandableNode, key: ExplorerGitKey, returnFocus: () => void): void {
     if (!sessionId) return
-    const targets = explorerGitTargets(node, gitStatusMap)
-    if (key === 'discard') {
-      if (targets.discard) requestDiscard(targets.discard, returnFocus)
+    const command = explorerGitCommand(explorerGitTargets(node, gitStatusMap, gitGroups), key)
+    if (!command) return
+    if (command.type === 'discard') {
+      requestDiscard(command.request, returnFocus)
       return
     }
     // Explorer rows have no panel group to hand focus to, so the row keeps it.
-    void runPathAction(sessionId, key, key === 'stage' ? targets.stage : targets.unstage, 'changes').then(returnFocus)
+    void runPathAction(sessionId, command.action, command.paths, 'changes').then(returnFocus)
   }
   rowsRef.current = rows
 
@@ -465,7 +469,7 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
                         onOpenInVSCode={onOpenInVSCode}
                         onReveal={onReveal}
                         onCopyPath={onCopyPath}
-                        gitItems={explorerGitItems(row.node, gitStatusMap)}
+                        gitItems={explorerGitItems(row.node, gitStatusMap, gitGroups)}
                         onGitAction={onGitAction}
                       />
                     )

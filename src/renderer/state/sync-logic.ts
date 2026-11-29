@@ -61,10 +61,24 @@ export function pullDisabledReason(blockedReason: SyncBlockedReason | null): str
   return blockedReason ? BLOCKED_TEXT[blockedReason] : null
 }
 
-export function pullTooltip(input: { behind: number; defaultBranch: string; blockedReason: SyncBlockedReason | null }): string {
-  const action = `Merge ${plural(input.behind, 'new commit')} from origin/${input.defaultBranch} into this branch.`
+/** `origin/<default>`, or a plain phrase while the default branch is unknown, so the text never reads "origin/the default branch". */
+function defaultRef(defaultBranch: string | null): string {
+  return defaultBranch ? `origin/${defaultBranch}` : "the default branch's remote"
+}
+
+export function pullTooltip(input: { behind: number; defaultBranch: string | null; blockedReason: SyncBlockedReason | null }): string {
+  const action = `Merge ${plural(input.behind, 'new commit')} from ${defaultRef(input.defaultBranch)} into this branch.`
   const reason = pullDisabledReason(input.blockedReason)
   return reason ? `${action} ${reason}` : action
+}
+
+/** The button's accessible name: the visible "Pull (n)" first, then what it does. */
+export function pullAriaLabel(input: { behind: number; defaultBranch: string | null; branch: string }): string {
+  return `Pull (${input.behind}): merge ${plural(input.behind, 'commit')} from ${defaultRef(input.defaultBranch)} into ${input.branch}`
+}
+
+export function pullStartAnnouncement(defaultBranch: string | null): string {
+  return `Pulling ${defaultRef(defaultBranch)}…`
 }
 
 export function conflictNoticeText(files: readonly string[], defaultBranch: string): string {
