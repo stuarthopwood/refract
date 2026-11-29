@@ -115,7 +115,10 @@ async fn close_marks_closed_and_returns_the_paths_without_touching_disk() {
 
     assert_eq!(taken, vec![a.clone(), b.clone()]);
     assert!(dirs.closed && dirs.dirs.is_empty());
-    assert!(a.exists() && b.exists(), "closing only hands the paths over");
+    assert!(
+        a.exists() && b.exists(),
+        "closing only hands the paths over"
+    );
     assert!(dirs.close().is_empty(), "a second close has nothing left");
 }
 
