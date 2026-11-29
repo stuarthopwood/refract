@@ -1,10 +1,10 @@
-// Pure wording and counting for Session cleanup (#476, FR-273, FR-274, FR-276): the period choices, the
+// Pure wording and counting for Session cleanup (#476, FR-274, FR-275, FR-277): the period choices, the
 // skip reasons as text, the dialog's counts and the notice a run posts. No React, so it is tested directly.
 import { formatByteSize } from '@/lib/formatBytes'
 import type { IpcError } from '../../../shared/ipc'
 import type { CleanupPlan, CleanupSkipReason, CleanupSummary, SessionCleanupSettings } from '../../../shared/model'
 
-/** Mirrors the Rust allow-lists (FR-268); main rejects any other value as `invalid-argument`. */
+/** Mirrors the Rust allow-lists (FR-269); main rejects any other value as `invalid-argument`. */
 export const ARCHIVE_PERIOD_DAYS: readonly (number | null)[] = [null, 1, 3, 7, 14, 30]
 export const DELETE_PERIOD_DAYS: readonly (number | null)[] = [null, 7, 14, 30, 60, 90]
 
@@ -113,7 +113,7 @@ export function deleteCappedNote(plan: CleanupPlan): string | null {
   return `${plural(plan.deleteCapped, 'more archived session is', 'more archived sessions are')} ready to delete. At most 10 are deleted per cleanup, so they wait for the next one.`
 }
 
-/** The one quiet notice for a run (FR-274); `null` when there is nothing worth saying. */
+/** The one quiet notice for a run (FR-275); `null` when there is nothing worth saying. */
 export function summaryNotice(summary: CleanupSummary): string | null {
   const parts: string[] = []
   if (summary.archived > 0) {

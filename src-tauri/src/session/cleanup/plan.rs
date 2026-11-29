@@ -1,4 +1,4 @@
-// Builds the Session cleanup dry run (#476, FR-271 to FR-273): what would be archived, what would
+// Builds the Session cleanup dry run (#476, FR-272 to FR-274): what would be archived, what would
 // be deleted and what is skipped with a reason. It reads the registry and the world through a
 // probe and changes nothing, so the preview, the scheduler and a manual run share one rule set.
 
@@ -18,7 +18,7 @@ use crate::store::session_tree::live_children;
 use crate::store::settings::SessionCleanup;
 use crate::usage::timeutil::parse_iso_ms;
 
-/// Most Sessions one run deletes, so a wrong rule cannot empty the list in a single pass (FR-272).
+/// Most Sessions one run deletes, so a wrong rule cannot empty the list in a single pass (FR-273).
 pub const DELETE_CAP: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

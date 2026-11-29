@@ -1,4 +1,4 @@
-// The Clean up now dialog as a pure state machine (#476, FR-273, FR-276): closed, loading the dry-run
+// The Clean up now dialog as a pure state machine (#476, FR-274, FR-277): closed, loading the dry-run
 // listing, ready (rows ticked or not), running the confirmed run, then done with the summary.
 import type { CleanupPlan, CleanupSummary } from '../../../shared/model'
 

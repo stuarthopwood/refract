@@ -43,7 +43,7 @@ interface Session {
 }
 ```
 
-`archivedBy` (issue #476, FR-272): `'cleanup'` only when Session cleanup archived this Session, never set by a hand archive. It is cleared on unarchive, and only a Session carrying it is ever auto-deleted. A row with any other value reads as absent.
+`archivedBy` (issue #476, FR-273): `'cleanup'` only when Session cleanup archived this Session, never set by a hand archive. It is cleared on unarchive, and only a Session carrying it is ever auto-deleted. A row with any other value reads as absent.
 
 Rules:
 
@@ -93,7 +93,7 @@ has happened), persists every later toggle debounced by about 300ms (flushed on
 `settings:changed` broadcast. `collapsedRepositoryIds` is pruned to existing Repository ids only
 after a successful `repositories.list` load or a successful `repositories.remove`.
 
-### `sessionCleanup` and `sessionCleanupLast` (issue #476, FR-267 to FR-277)
+### `sessionCleanup` and `sessionCleanupLast` (issue #476, FR-268 to FR-278)
 
 ```ts
 interface SessionCleanupSettings {
@@ -103,7 +103,7 @@ interface SessionCleanupSettings {
 }
 ```
 
-`Settings.sessionCleanup` is set whole through `settings.setSessionCleanup`, which rejects any value outside those lists with `invalid-argument` and clears `deleteListed` whenever `deleteAfterDays` changes. `deleteListed` is written only by main: `sessions.cleanupPreview` sets it to `true` when a delete period is set, and a scheduled run deletes only while it is `true` (FR-273); the renderer cannot set it. A missing key reads as the defaults, an explicit `null` as Never, and an out-of-range value as the default.
+`Settings.sessionCleanup` is set whole through `settings.setSessionCleanup`, which rejects any value outside those lists with `invalid-argument` and clears `deleteListed` whenever `deleteAfterDays` changes. `deleteListed` is written only by main: `sessions.cleanupPreview` sets it to `true` when a delete period is set, and a scheduled run deletes only while it is `true` (FR-274); the renderer cannot set it. A missing key reads as the defaults, an explicit `null` as Never, and an out-of-range value as the default.
 
 `sessionCleanupLast` is the `CleanupSummary` JSON of the latest run that archived, deleted or failed something. It has no `Settings` field: it rides in the settings file's unknown keys, so every save keeps it. A run that did nothing never replaces it, and `sessions.cleanupLast` returns `null` before the first one.
 

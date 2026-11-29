@@ -1,4 +1,4 @@
-// Settings > Sessions > Session cleanup > Clean up now (#476, FR-273, FR-276, SC-059). The dialog always
+// Settings > Sessions > Session cleanup > Clean up now (#476, FR-274, FR-277, SC-059). The dialog always
 // shows the dry-run listing first and sends only the rows left ticked; main re-checks every id.
 // `SessionCleanupDialogView` is presentational (tested by walking its element tree); the container owns
 // the bridge calls and focus.

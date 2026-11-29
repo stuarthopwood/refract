@@ -515,10 +515,10 @@ export interface OrphanLogFolder { folder: string; sizeBytes: number; }
 export interface SessionLogsSweepPreview { folders: OrphanLogFolder[]; totalBytes: number; }
 export interface SessionLogsSweepRun { deleted: number; failed: number; bytesFreed: number; }
 
-/** Session cleanup (#476, FR-268): `null` means Never. Main owns the allowed values and `deleteListed` (FR-273). */
+/** Session cleanup (#476, FR-269): `null` means Never. Main owns the allowed values and `deleteListed` (FR-274). */
 export interface SessionCleanupSettings { archiveAfterDays: number | null; deleteAfterDays: number | null; deleteListed: boolean; }
 export const DEFAULT_SESSION_CLEANUP: Readonly<SessionCleanupSettings> = Object.freeze({ archiveAfterDays: 7, deleteAfterDays: null, deleteListed: false });
-/** Why a Session is left alone by a cleanup run (FR-271); each reason is shown as text beside the row. */
+/** Why a Session is left alone by a cleanup run (FR-272); each reason is shown as text beside the row. */
 export type CleanupSkipReason = 'personal' | 'deleting' | 'running' | 'needs-you' | 'open-in-pane' | 'has-children' | 'pr-unavailable' | 'uncommitted' | 'unpushed' | 'holder' | 'failed';
 export interface CleanupArchiveRow { sessionId: string; title: string; branch: string; prNumber: number; prMergedAt: string; lastActivityAt: string; }
 export interface CleanupDeleteRow { sessionId: string; title: string; branch: string; archivedAt: string; }

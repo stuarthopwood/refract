@@ -773,7 +773,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   onSessionDeleteFailed(
     handler: (payload: { sessionId: string; error: { code: IpcErrorCode; message: string } }) => void
   ): Unsubscribe;
-  onSessionCleanupSummary(handler: (summary: CleanupSummary) => void): Unsubscribe; // #476 (FR-274): one quiet notice per run that did or found something
+  onSessionCleanupSummary(handler: (summary: CleanupSummary) => void): Unsubscribe; // #476 (FR-275): one quiet notice per run that did or found something
   onTranscriptPatch(handler: (payload: { sessionId: string; ops: TranscriptOp[] }) => void): Unsubscribe;
   onQueueUpdate(handler: (payload: { sessionId: string; followUp: string[]; steering: string[] }) => void): Unsubscribe;
   onRequestPending(handler: (payload: { sessionId: string; request: PendingRequest }) => void): Unsubscribe;

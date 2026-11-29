@@ -111,7 +111,7 @@ export function initStores(): void {
     void store.refresh()
     showDeleteFailureToast({ id: sessionId, name }, error)
   })
-  // #476 (FR-274): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
+  // #476 (FR-275): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
   window.refract.onSessionCleanupSummary(handleSessionCleanupSummary)
   window.refract.onSessionActivity(({ sessionId, activity }) => {
     useSessionsStore.getState().applyActivity(sessionId, activity)

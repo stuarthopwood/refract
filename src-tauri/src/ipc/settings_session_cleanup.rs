@@ -1,4 +1,4 @@
-// IPC handler for `settings.setSessionCleanup` (#476, FR-268). Own file for the 600-line cap (#806).
+// IPC handler for `settings.setSessionCleanup` (#476, FR-269). Own file for the 600-line cap (#806).
 use serde_json::Value;
 
 use super::{AppState, Dispatcher, HandlerFuture, IpcError};

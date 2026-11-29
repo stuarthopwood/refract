@@ -1,4 +1,4 @@
-// Runs a Session cleanup (#476, FR-270 to FR-274). Every id is checked again against the plan
+// Runs a Session cleanup (#476, FR-271 to FR-275). Every id is checked again against the plan
 // rules at run time, so a stale preview or a Session that changed since can never be acted on. It
 // archives through `archive_core` and deletes through `delete_core`, never forced.
 
@@ -59,7 +59,7 @@ pub struct CleanupSummary {
     pub deleted: u32,
     /// `None` when no deleted Session's folder could be measured.
     pub freed_bytes: Option<u64>,
-    /// Delete-eligible Sessions a scheduled run left for the user to list first (FR-273).
+    /// Delete-eligible Sessions a scheduled run left for the user to list first (FR-274).
     pub ready_to_delete: u32,
     pub skipped: Vec<CleanupSkippedRow>,
     pub failed: Vec<CleanupFailedRow>,
@@ -183,7 +183,7 @@ pub(crate) async fn run_with<O: CleanupOps>(
         }
     }
 
-    // A scheduled run deletes only after the user has listed these Sessions once (FR-273).
+    // A scheduled run deletes only after the user has listed these Sessions once (FR-274).
     let may_delete = trigger == Trigger::Manual || settings.delete_listed;
     for id in first_seen(&ids.delete) {
         let Some(session) = sessions
