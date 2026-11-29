@@ -121,6 +121,21 @@ pnpm build        # must pass before a change lands on main
 
 1. Open Sessions until free memory drops below the threshold in `src/main/memory.ts`. Expect: a warning within 10 s naming the number of live agents; **Stop agent** on an idle Session frees its memory and the Session stays listed and reopens with its conversation.
 
+**Settings theme picker columns (FR-350 to FR-354, SC-087, issue #2311)**
+
+1. Open Settings > Appearance at the default window size. Expect: **Light** and **Dark** side by side, each about 10 rows tall and scrolling on its own with its heading staying in view, and **Import theme...** visible without scrolling the page; with a custom theme present a third **Custom** column, and none once it is removed (FR-350).
+2. Narrow the window. Expect: the columns stack into one by themselves (FR-351).
+3. With a dark theme selected, reopen Settings. Expect: it is in view in the Dark column and the page has not moved (FR-352).
+4. Press Down at a column's last row (nothing moves), Right and Left across columns (same row, clamped to the last row), Home and End. Expect: every move selects and saves the theme, and Tab enters and leaves the picker in one stop (FR-353).
+5. Tab through every row in a light, a dark and the Dark (high contrast) theme. Expect: the focus ring is not clipped at the scroll edges, and a screen reader names each column as its own radiogroup (FR-354, SC-087).
+
+**Ask card answers in the accent colour (FR-355 to FR-357, SC-088, issue #2303)**
+
+1. Finish an ask with a recommended single-choice answer, a multiple-choice answer, a long recommended answer that wraps to three lines, an unanswered question and a note. Collapsed, expect each answer in the accent colour after its arrow and each question in the body colour, a long row truncating without losing the arrow (FR-355).
+2. Expand the card. Expect: the same split, the question bold and the answer regular; on the wrapped recommended answer the **Recommended** text sits on the first line's baseline and the check icon on the first line; the unanswered row stays muted (FR-356).
+3. Switch the OS to a forced-colors theme. Expect: the arrow and the weight still separate question from answer (FR-357).
+4. Read the answer text against the card in a light, a dark and the Dark (high contrast) theme. Expect: it passes 4.5:1 (SC-088).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:

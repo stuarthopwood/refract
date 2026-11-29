@@ -149,6 +149,7 @@ export const PAIRS = [
   { fg: 'severity-success', bg: 'surface-1', min: 4.5 },
   { fg: 'severity-error', bg: 'chat-card-bg', on: 'background', min: 4.5 },
   { fg: 'severity-error', bg: 'surface-1', min: 4.5 },
+  // The next row also gates the finished Ask card's answer text (#2303), which paints on `--chat-card-bg`.
   { fg: 'accent-text', bg: 'chat-card-bg', on: 'background', min: 4.5 },
   { fg: 'accent-text', bg: 'surface-1', min: 4.5 },
   // The running Stage header paints `--state-working-tint` over the card fill over the page; its muted metadata, title and running duration read on that stack.
