@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.52.1 (2026-11-28)
+
+### Fixes
+
+- fix(omp): bound omp config calls by one deadline after the lock (https://github.com/stuarthopwood/refract/pull/2388)
+- perf(omp): stream assistant messages from OMP delta frames (https://github.com/stuarthopwood/refract/pull/2389)
+
 ## v0.52.0 (2026-11-28)
 
 ### Features
