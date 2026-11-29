@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.53.0 (2026-11-29)
+
+### Features
+
+- feat(sessions): Personal Agent reaches Sessions in every Project (https://github.com/stuarthopwood/refract/pull/2398)
+- feat(personal-agent): animated orb with Settings toggles and a one-line idle row (https://github.com/stuarthopwood/refract/pull/2399)
+
+### Other
+
+- docs(spec): Personal Agent reach, orb and one-line row (epic 2060) (https://github.com/stuarthopwood/refract/pull/2397)
+- docs(plan): mark epic 2060 done (https://github.com/stuarthopwood/refract/pull/2401)
+
 ## v0.52.2 (2026-11-29)
 
 ### Fixes

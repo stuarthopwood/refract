@@ -331,7 +331,7 @@ pub(super) async fn build_detail(
     let view_fut = gh_pull_requests::view_pull_request_detail(repo_path, number);
     let files_fut = gh_pull_requests::get_changed_files_with_patch(repo_path, number);
     let threads_fut = gh_mutations::get_review_threads_and_timeline(repo_path, number);
-    let methods_fut = gh_mutations::get_allowed_merge_methods(repo_path);
+    let methods_fut = gh_mutations::get_repository_merge_settings(repo_path);
     let owner_repo_fut = gh::owner_repo_for(repo_path);
     let viewer_fut = viewer_login(repo_path);
 
@@ -341,7 +341,7 @@ pub(super) async fn build_detail(
         files_fut,
         viewer_fut
     );
-    let (view, threads_and_timeline, allowed_merge_methods, owner_repo) = result?;
+    let (view, threads_and_timeline, merge_settings, owner_repo) = result?;
 
     let state = map_pull_request_state(&view.state, view.is_draft);
     let mergeable_state = map_mergeable_state(&view.mergeable);
@@ -373,7 +373,8 @@ pub(super) async fn build_detail(
         mergeable_state,
         review_disabled_reason,
         merge_disabled_reason,
-        allowed_merge_methods,
+        allowed_merge_methods: merge_settings.allowed,
+        viewer_default_merge_method: merge_settings.viewer_default,
         additions: view.additions,
         deletions: view.deletions,
         changed_files_count: view.changed_files,

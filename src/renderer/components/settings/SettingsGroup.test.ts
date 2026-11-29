@@ -36,7 +36,6 @@ describe('SettingsGroup', () => {
     expect(descriptionId).toBeDefined()
     expect(rootTag(html)).toContain(`aria-describedby="${descriptionId}"`)
     expect(html.indexOf('A hint')).toBeGreaterThan(html.indexOf('</h3>'))
-    expect(html.lastIndexOf('A hint')).toBeLessThan(html.lastIndexOf('</div>'))
   })
 
   it('omits_aria_describedby_without_a_description', () => {

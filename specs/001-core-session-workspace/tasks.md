@@ -6269,6 +6269,15 @@ Written before the build; renderer plus one Rust settings key. Starts after Phas
 - [x] T876 [US1] #2061: add `src/renderer/features/settings/PersonalAgentSection.tsx` (new) with one labelled switch per placement, listed in `SettingsNav.tsx` and mounted by `SettingsScreen.tsx`; a change applies at once. Add `PersonalAgentSection.test.ts` (labels, keyboard operation, each switch writes only its own field). Per FR-237 (done; switches are the native `SettingSwitchRow` button, so keyboard operation is the browser's)
 - [x] T877 [US1] #2061: update `docs/PLAN.md` (#2061 has no row of its own; the epic #2060 row and the Last updated line record it as done); run the touched tests, `pnpm typecheck`, `pnpm check:theme-contrast`, `pnpm check:spacing`, `pnpm check:file-size`, `pnpm check:comment-density` and the Rust settings tests; live-check all three placements in the five states, light and dark, reduced motion and forced colors, plus a Project Session, with screenshots on the PR, per SC-053 (done, PR #2399; `ci:local` 26/26 and live check PASS)
 
+## Phase 152: Convergence (2026-11-29, issue #498 AC5, Merge dialog default method, FR-239)
+
+Rust under `src-tauri/src/github/` and `src-tauri/src/ipc/pull_requests/`, renderer under `src/renderer/features/pull-requests/`.
+
+- [x] T878 [US1] #498: read `viewerDefaultMergeMethod` in `get_repository_merge_settings` (`github/gh_mutations.rs`, formerly `get_allowed_merge_methods`) in the same `gh repo view --json` call, map `MERGE`, `SQUASH` and `REBASE` to `MergeMethod` (anything else to `None`), and carry it as `viewer_default_merge_method` through `PullRequestDetail` (`ipc/pull_requests/mapping.rs`, `mod.rs`), per FR-239. Tests in `gh_mutations_tests.rs` (done).
+- [x] T879 [US1] #498: add `viewerDefaultMergeMethod: MergeMethod | null` to `src/shared/github.ts`, a pure `initialMergeMethod` in `features/pull-requests/merge-method.ts`, and use it for `MergeDialog.tsx`'s initial state through a new prop from `PullRequestDetail.tsx`, per FR-239. Tests in `merge-method.test.ts` for the preselect, the not-allowed fallback and the missing default (done).
+- [x] T880 [US1] #498: run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, the scoped github `cargo test`, `pnpm typecheck`, vitest on `features/pull-requests`, `pnpm check:file-size`, `pnpm check:comment-density` and `pnpm check:parity` (done, all green).
+- [x] T881 [US1] #498: live-check the dialog against a repository whose default is squash (needs a running build; not done in this lane). Live-checked 2026-11-29 on scratch build: squash radio `aria-checked=true` on open, Rebase pick resets to squash on reopen, Cancel merged nothing (PR #2239 stayed Open).
+
 ## Phase 153: Convergence (2026-11-29, issue #1874, Settings group cards, FR-240, FR-241, SC-055)
 
 Written before the build; renderer only. T878 to T881 and Phase 152 are reserved by an unmerged branch. Assessment: `SettingsGroup.tsx` renders a heading plus rows with `divide-y divide-divider` between rows and no card surface, so FR-240 and FR-241 are missing.
