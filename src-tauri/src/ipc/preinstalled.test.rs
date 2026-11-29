@@ -438,7 +438,12 @@ async fn items_list_adds_the_developers_own_skills_and_hooks_without_an_enabled_
         .collect();
     assert_eq!(
         kinds,
-        [("skill", "default"), ("skill", "user"), ("hook", "user")]
+        [
+            ("skill", "default"),
+            ("hook", "default"),
+            ("skill", "user"),
+            ("hook", "user")
+        ]
     );
 }
 
