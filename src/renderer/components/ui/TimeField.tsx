@@ -154,6 +154,7 @@ function TimeField({ value, onChange, disabled, className, onBlur, ...props }: T
             type="text"
             inputMode="numeric"
             autoComplete="off"
+            spellCheck={false}
             maxLength={5}
             placeholder="HH:MM"
             disabled={disabled}

@@ -97,6 +97,7 @@ export function ScaleControl({ role, id, description, scale, onScaleChange, font
           <Input
             ref={inputRef}
             inputMode="numeric"
+            spellCheck={false}
             role="spinbutton"
             aria-valuemin={MIN_PERCENT}
             aria-valuemax={MAX_PERCENT}

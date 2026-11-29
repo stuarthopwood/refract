@@ -112,9 +112,9 @@ export function SearchField({
               'aria-expanded': combobox ? true : undefined,
               'aria-controls': combobox?.listboxId,
               'aria-activedescendant': combobox?.activeDescendantId,
-              autoComplete: 'off',
-              spellCheck: false
+              autoComplete: 'off'
             })}
+        spellCheck={false}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={instant ? placeholder : `${placeholder} (${FILTER_MIN_CHARS}+ characters)`}

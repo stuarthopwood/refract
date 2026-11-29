@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 import { CopyIcon } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { textEditItems, type TextEditAction } from '@/features/palette/menuItems'
-import { copySelection, runTextFieldAction, type TextField } from './textFieldActions'
+import { TextFieldMenuItems, type TextFieldMenuState } from '@/components/TextFieldContextMenu'
+import { copySelection, runTextFieldMenuAction, type TextField, type TextFieldMenuAction } from './textFieldActions'
 import { useBlockNativeContextMenu } from './useBlockNativeContextMenu'
 import { keyboardMenuAnchor } from '@/lib/menuAnchor'
 
-type Target = { kind: 'field'; hasSelection: boolean; editable: boolean; hasText: boolean } | { kind: 'selection' }
+type Target = ({ kind: 'field'; field: TextField } & TextFieldMenuState) | { kind: 'selection' }
 
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'])
 
@@ -18,14 +18,14 @@ function textFieldOf(node: EventTarget | null): TextField | null {
 
 /**
  * The one themed menu for every right-click no other Refract menu handles: text fields get
- * Cut/Copy/Paste/Select all, selected read-only text gets Copy, anything else gets nothing.
+ * spelling suggestions and Cut/Copy/Paste/Select all, selected read-only text gets Copy, anything else gets nothing.
  * Mounted once at the renderer root; it re-dispatches the event at a hidden trigger so Radix
  * positions the menu at the pointer.
  */
 export function AppContextMenu() {
   const triggerRef = useRef<HTMLSpanElement>(null)
   const fieldRef = useRef<TextField | null>(null)
-  const pendingRef = useRef<TextEditAction | null>(null)
+  const pendingRef = useRef<TextFieldMenuAction | null>(null)
   const copyTextRef = useRef('')
   const [target, setTarget] = useState<Target | null>(null)
 
@@ -36,6 +36,7 @@ export function AppContextMenu() {
       const secret = field instanceof HTMLInputElement && field.type === 'password'
       next = {
         kind: 'field',
+        field,
         hasSelection: !secret && field.selectionStart !== field.selectionEnd,
         editable: !field.readOnly && !field.disabled,
         hasText: field.value !== ''
@@ -74,12 +75,12 @@ export function AppContextMenu() {
           const action = pendingRef.current
           pendingRef.current = null
           field?.focus()
-          if (field && action) void runTextFieldAction(field, action, copyTextRef.current)
+          if (field && action) void runTextFieldMenuAction(field, action, copyTextRef.current)
           else if (!field && action === 'copy') void copySelection(copyTextRef.current)
         }}
       >
         {target?.kind === 'field' ? (
-          textEditItems({ ...target, onSelect: (action) => (pendingRef.current = action) })
+          <TextFieldMenuItems field={target.field} state={target} onPick={(action) => (pendingRef.current = action)} />
         ) : (
           <ContextMenuItem icon={CopyIcon} onSelect={() => (pendingRef.current = 'copy')}>
             Copy

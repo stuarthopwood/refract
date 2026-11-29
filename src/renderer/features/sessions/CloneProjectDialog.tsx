@@ -342,6 +342,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               ref={pasteRef}
               value={paste}
               placeholder="owner/name or https://github.com/owner/name"
+              spellCheck={false}
               aria-invalid={pasteError ? true : undefined}
               aria-describedby={pasteError ? 'clone-paste-error' : undefined}
               onChange={(event) => {
@@ -369,6 +370,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                 ref={destinationRef}
                 value={destination}
                 placeholder="C:\Repos\my-project"
+                spellCheck={false}
                 className="flex-1"
                 aria-invalid={destinationError ? true : undefined}
                 aria-describedby={destinationError ? 'clone-destination-error' : undefined}
