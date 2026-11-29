@@ -53,7 +53,10 @@ pub async fn load(file: &Path) -> Result<ChecklistFile, LoadError> {
         return Err(LoadError::Unsupported);
     }
     match parsed.and_then(|v| serde_json::from_value::<ChecklistFile>(v).ok()) {
-        Some(loaded) => Ok(loaded),
+        Some(mut loaded) => {
+            loaded.version = FILE_VERSION;
+            Ok(loaded)
+        }
         None => Ok(quarantine(file, dir, &name).await),
     }
 }

@@ -5,8 +5,9 @@
 use serde::{Deserialize, Serialize};
 
 // CAPS-BEGIN: `src/shared/checklist.test.ts` reads this block as text; keep one `pub const NAME: type = value;` per line.
-/// Schema version of the on-disk checklist file.
-pub const FILE_VERSION: u32 = 1;
+/// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; a version 1 file
+/// reads unchanged (the field defaults to empty) and is rewritten as version 2 on its next save.
+pub const FILE_VERSION: u32 = 2;
 /// Byte cap for an item's text.
 pub const MAX_TEXT_BYTES: usize = 200;
 /// Byte cap for a checklist title.

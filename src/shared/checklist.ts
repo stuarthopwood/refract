@@ -108,7 +108,7 @@ export interface ChecklistFile {
 
 /** Rust `MAX_*` constants in `checklist/model.rs`, camelCased (`MAX_TEXT_BYTES` -> `maxTextBytes`). */
 export const CHECKLIST_CAPS = {
-  fileVersion: 1,
+  fileVersion: 2,
   maxTextBytes: 200,
   maxTitleBytes: 120,
   maxGroupBytes: 60,

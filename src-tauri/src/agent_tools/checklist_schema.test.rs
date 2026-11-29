@@ -90,3 +90,34 @@ fn agent_completable_description_names_the_complete_this_step_send() {
     assert!(text.contains("complete this step"));
     assert!(!text.contains("Whether you may"));
 }
+
+#[test]
+fn description_carries_keep_current_guidance_under_the_cap() {
+    let text = description();
+    for phrase in [
+        "same turn as the work",
+        "`in_progress` when you start it",
+        "`complete` once it is verified",
+        "`blocked` when it stalls",
+        "make the checklist match what is done",
+        "yours to update, from the subagent's result",
+    ] {
+        assert!(text.contains(phrase), "missing: {phrase}");
+    }
+    assert!(text.len() <= 2000, "description is {} bytes", text.len());
+}
+
+#[test]
+fn depends_on_is_capped_on_create_items_add_item_and_edit() {
+    let schema = parameters();
+    let op = &schema["properties"]["ops"]["items"]["properties"];
+    let cap = json!(crate::checklist::model::MAX_DEPENDS_ON);
+    for node in [
+        &schema["properties"]["items"]["items"]["properties"]["dependsOn"],
+        &op["item"]["properties"]["dependsOn"],
+        &op["dependsOn"],
+    ] {
+        assert_eq!(node["type"], json!("array"));
+        assert_eq!(node["maxItems"], cap);
+    }
+}

@@ -1,6 +1,7 @@
 use super::*;
 
 const FIXTURE: &str = include_str!("fixtures/checklist-v1.json");
+const FIXTURE_V2: &str = include_str!("fixtures/checklist-v2.json");
 
 fn names(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
@@ -72,10 +73,10 @@ async fn leftover_tmp_deleted() {
 }
 
 #[tokio::test]
-async fn version_two_refused_file_untouched() {
+async fn version_three_refused_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let newer = br#"{"version": 2, "somethingNew": true}"#;
+    let newer = br#"{"version": 3, "somethingNew": true}"#;
     std::fs::write(&file, newer).unwrap();
 
     let result = load(&file).await;
@@ -98,12 +99,33 @@ async fn missing_version_quarantined() {
 }
 
 #[tokio::test]
-async fn valid_file_equals_saved() {
+async fn version_two_file_equals_saved() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let saved: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
+    let saved: ChecklistFile = serde_json::from_str(FIXTURE_V2).unwrap();
     std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
 
     assert_eq!(load(&file).await.unwrap(), saved);
+    assert_eq!(names(dir.path()), ["s1.json"]);
+}
+
+#[tokio::test]
+async fn version_one_file_loads_and_is_upgraded_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    let saved: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
+    assert_eq!(saved.version, 1);
+    std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.version, 2);
+    assert_eq!(
+        ChecklistFile {
+            version: 1,
+            ..loaded
+        },
+        saved
+    );
     assert_eq!(names(dir.path()), ["s1.json"]);
 }
