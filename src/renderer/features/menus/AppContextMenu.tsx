@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { CopyIcon } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { TextFieldMenuItems, type TextFieldMenuState } from '@/components/TextFieldContextMenu'
-import { copySelection, runTextFieldMenuAction, type TextField, type TextFieldMenuAction } from './textFieldActions'
+import { copySelection, runTextFieldMenuAction, TEXT_FIELD_MENU_LABEL, type TextField, type TextFieldMenuAction } from './textFieldActions'
 import { useBlockNativeContextMenu } from './useBlockNativeContextMenu'
 import { keyboardMenuAnchor } from '@/lib/menuAnchor'
 
@@ -69,7 +69,7 @@ export function AppContextMenu() {
         <span ref={triggerRef} aria-hidden className="pointer-events-none fixed left-0 top-0 size-0" />
       </ContextMenuTrigger>
       <ContextMenuContent
-        aria-label="Text editing"
+        aria-label={TEXT_FIELD_MENU_LABEL}
         collisionPadding={8}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

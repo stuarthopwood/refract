@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 vi.mock('@/state', () => ({ notify: vi.fn() }))
 
-import { runTextFieldMenuAction } from './textFieldActions'
+import { blurredIntoTextFieldMenu, runTextFieldMenuAction } from './textFieldActions'
 import type { TextField } from './textFieldActions'
 
 const writeText = vi.fn()
@@ -89,5 +89,23 @@ describe('runTextFieldMenuAction secrets', () => {
     await runTextFieldMenuAction(field('abc'), 'copy', 'abc')
 
     expect(writeText).toHaveBeenCalledWith('abc')
+  })
+})
+
+describe('blurredIntoTextFieldMenu', () => {
+  const closest = vi.fn()
+
+  test('Given focus moved into the text-field menu, Then the blur is reported as menu-bound', () => {
+    closest.mockReturnValue({})
+
+    expect(blurredIntoTextFieldMenu({ relatedTarget: { closest } })).toBe(true)
+    expect(closest).toHaveBeenCalledWith('[role="menu"][aria-label="Text editing"]')
+  })
+
+  test('Given focus moved elsewhere or nowhere, Then the blur is not menu-bound', () => {
+    closest.mockReturnValue(null)
+
+    expect(blurredIntoTextFieldMenu({ relatedTarget: { closest } })).toBe(false)
+    expect(blurredIntoTextFieldMenu({ relatedTarget: null })).toBe(false)
   })
 })

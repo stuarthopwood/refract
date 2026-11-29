@@ -4,6 +4,14 @@ import type { TextEditAction } from '@/features/palette/menuItems'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 
+/** Accessible name of the themed text-field menu (`AppContextMenu`). */
+export const TEXT_FIELD_MENU_LABEL = 'Text editing'
+
+/** True when a blur moved focus into the text-field menu: a field that commits on blur (the rename inputs) must stay open so the menu's Cut/Paste act on it and focus returns to it. */
+export function blurredIntoTextFieldMenu(event: { relatedTarget: Pick<Element, 'closest'> | null }): boolean {
+  return event.relatedTarget?.closest(`[role="menu"][aria-label="${TEXT_FIELD_MENU_LABEL}"]`) != null
+}
+
 /** A text-field menu pick: a text-edit action, a spelling replacement of `word` at `start`..`end`, or adding `addWord` to the dictionary. */
 export type TextFieldMenuAction = TextEditAction | { replace: string; word: string; start: number; end: number } | { addWord: string }
 

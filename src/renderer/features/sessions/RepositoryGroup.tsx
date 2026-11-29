@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { RemoveRepositoryDialog } from '@/features/sessions/RemoveRepositoryDialog'
+import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import { focusRepositoryGroupOrReadiness, focusSessionsNav } from '@/lib/focus'
 import { NewSessionDialog } from '@/features/sessions/NewSessionDialog'
 import { notify, useRepositoriesStore, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
@@ -199,7 +200,9 @@ export function RepositoryGroup({
                   setDraftName(event.target.value)
                   setRenameError(null)
                 }}
-                onBlur={() => void commitRename()}
+                onBlur={(event) => {
+                  if (!blurredIntoTextFieldMenu(event)) void commitRename()
+                }}
                 onKeyDown={handleNameKeyDown}
                 aria-label="Project name"
                 aria-invalid={renameError ? true : undefined}

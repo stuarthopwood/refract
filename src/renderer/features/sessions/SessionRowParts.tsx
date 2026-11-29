@@ -3,6 +3,7 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import type { SessionRowAction } from './sessionActions'
 import type { useSessionRowActions } from './useSessionRowActions'
 
@@ -46,7 +47,9 @@ export function SessionRenameInput({ row }: { row: RowState }) {
       autoFocus
       value={row.draftName}
       onChange={(event) => row.setDraftName(event.target.value)}
-      onBlur={() => void row.commitRename()}
+      onBlur={(event) => {
+        if (!blurredIntoTextFieldMenu(event)) void row.commitRename()
+      }}
       onKeyDown={row.handleNameKeyDown}
       aria-label="Session name"
       className="flex-1 border-ring px-2 py-1 text-sm"
