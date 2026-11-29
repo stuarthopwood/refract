@@ -48,6 +48,7 @@ vi.mock('./ChecklistItemSourceLine', () => ({
   }
 }))
 
+import { ComposerMarkdownMirror, composerMarkdownSegments } from './composerMarkdownMirror'
 import { SessionSourceLine } from './SessionSourceLine'
 import { UserMessageRow, type UserItem } from './UserMessageRow'
 
@@ -315,10 +316,11 @@ describe('UserMessageRow references (#1864, FR-255)', () => {
 })
 
 describe('composer stays plain (#1864, FR-256)', () => {
-  it('does_not_import_the_reference_renderer', () => {
-    const sources = import.meta.glob('./composerMarkdownMirror.tsx', { query: '?raw', import: 'default', eager: true })
-    const source = Object.values(sources)[0] as string
-    expect(source.length).toBeGreaterThan(0)
-    expect(source).not.toMatch(/RefText|ItemRefLink|rehypeItemRefs/)
+  it('should draw a #123 in the draft as plain text, with no link or hover card', () => {
+    const text = '**fix** #12 and other/lib#7'
+    const segments = composerMarkdownSegments(text, true) ?? []
+    const html = renderToStaticMarkup(createElement(ComposerMarkdownMirror, { segments, text, mirrorRef: { current: null } }))
+    expect(html).toContain('#12')
+    expect(html).not.toMatch(/<button|<a[ >]|data-item-type|tabindex/i)
   })
 })

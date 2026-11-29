@@ -31,6 +31,11 @@ export function IssueTitle({ repositoryId, title, number }: { repositoryId: stri
   )
 }
 
+/** The issue description: GitHub Markdown whose `#123` references resolve against the repository (no Session here, FR-254). */
+export function IssueBody({ id, body, repositoryId }: { id: string; body: string; repositoryId: string }) {
+  return <Markdown id={id} text={body || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
+}
+
 export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
   const [detail, setDetail] = useState<IssueDetailData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -123,13 +128,7 @@ export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-4">
-        <Markdown
-          id={`issue-${detail.ownerRepo}-${detail.number}-body`}
-          text={detail.body || '_No description._'}
-          githubStyle
-          resolveImage={resolvePullRequestImage}
-          repositoryId={repositoryId}
-        />
+        <IssueBody id={`issue-${detail.ownerRepo}-${detail.number}-body`} body={detail.body} repositoryId={repositoryId} />
       </div>
     </div>
   )

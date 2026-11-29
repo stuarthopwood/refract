@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import { EMPTY_READOUT_ENTRY, usePinnedPanelsStore, useReadoutStore, useRepositoriesStore, useSessionsStore } from '@/state'
+import { EMPTY_READOUT_ENTRY, usePinnedPanelsStore, useReadoutStore, useSessionsStore } from '@/state'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import { LinkedIssueControls } from './LinkedIssueControls'
 import { PullRequestControls } from './PullRequestControls'
 import { TouchedRefControls } from './TouchedRefControls'
@@ -9,9 +10,8 @@ const EMPTY_TOUCHED: TouchedRef[] = []
 
 /** Chat header PR and linked-issue controls; the Session's origin issue leads the linked issues (#1310, #1315). */
 export function HeaderPrControls({ sessionId }: { sessionId: string }) {
-  const repositoryId = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.repositoryId)
+  const { repositoryId, repository } = useSessionRepository(sessionId)
   const originNumber = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.originIssue?.number)
-  const repository = useRepositoriesStore((s) => s.repositories.find((candidate) => candidate.id === repositoryId))
   const originTitle = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.originIssue?.title)
   const pullRequest = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.pullRequest ?? null)
   const touched = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.touched ?? EMPTY_TOUCHED)

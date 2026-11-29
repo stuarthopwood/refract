@@ -73,13 +73,16 @@ describe('SessionDetailsCard branch line references (#1864, FR-255)', () => {
       )
     )
 
-  it('links_a_reference_in_the_branch_against_the_Sessions_Project', () => {
-    expect(render(repository)).toMatch(/<button[^>]*>.*#12<\/button>/)
+  it('links_a_reference_in_the_branch_as_a_non_focusable_span_because_the_card_closes_on_blur', () => {
+    const html = render(repository)
+    expect(html).toMatch(/<span class="text-accent-text underline[^>]*>.*#12/)
+    expect(html).not.toMatch(/<button[^>]*>[^<]*(<[^>]*>)*[^<]*#12/)
+    expect(html).not.toMatch(/tabindex/i)
   })
 
   it('leaves_a_bare_reference_as_text_without_a_Project', () => {
     const html = render(undefined)
     expect(html).toContain('fix #12 crash')
-    expect(html).not.toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(html).not.toContain('text-accent-text underline')
   })
 })

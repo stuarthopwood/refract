@@ -7,7 +7,7 @@ import rehypeSanitize from 'rehype-sanitize'
 import { cn } from '@/lib/utils'
 import { safeUrl } from '@/lib/safe-url'
 import { parseFileReference, looksWithinWorktree, isLinkableFilePath } from '@/lib/linkify'
-import { notifyPersistentError, useRepositoriesStore, useSessionsStore } from '@/state'
+import { notifyPersistentError, useSessionsStore } from '@/state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InlineCode } from '@/components/ui/inline-code'
 import { CodeBlock } from './CodeBlock'
@@ -16,6 +16,7 @@ import { linkClassName, mutedLinkClassName } from './linkStyles'
 import { LinkActions } from './LinkActions'
 import { ItemRefLink } from '@/components/ItemRefLink'
 import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import {
   MarkdownBlockquote,
   MarkdownOptionsContext,
@@ -272,8 +273,7 @@ const components: Components & Record<typeof ITEM_REF_TAG, (props: { children?: 
     const sessionId = React.useContext(LinkContext)
     const { repositoryId: viewRepositoryId } = React.useContext(MarkdownOptionsContext)
     // The Pull requests and Issues views have no Session, so their `repositoryId` prop gives `#123` its Project (FR-254).
-    const repositoryId = useSessionsStore((state) => state.sessions.find((session) => session.id === sessionId)?.repositoryId) ?? viewRepositoryId
-    const repository = useRepositoriesStore((state) => state.repositories.find((candidate) => candidate.id === repositoryId))
+    const { repository } = useSessionRepository(sessionId, viewRepositoryId)
     return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },
   p: Paragraph,

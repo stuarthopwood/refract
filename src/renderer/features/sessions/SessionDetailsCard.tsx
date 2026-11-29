@@ -114,7 +114,7 @@ export function SessionDetailsCard({
                 <div className="flex items-center gap-2 text-xs">
                   <GitBranchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate">
-                    <RefText text={projectSession.branch} repository={repository} sessionId={session.id} />
+                    <RefText text={projectSession.branch} repository={repository} sessionId={session.id} nested />
                   </span>
                   <span className="shrink-0 text-muted-foreground">from {session.baseBranch}</span>
                 </div>

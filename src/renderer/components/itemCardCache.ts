@@ -14,18 +14,21 @@ interface CacheEntry {
 // Insertion order is recency order: a hit is deleted and re-inserted, so the first key is the oldest.
 const cache = new Map<string, CacheEntry>()
 
-function cacheKey(target: ItemRefTarget): string {
-  return `${target.repositoryId}|${target.owner ?? ''}/${target.repo ?? ''}#${target.number}`
+function cacheKey(repositoryId: string, target: ItemRefTarget): string {
+  return `${repositoryId}|${target.owner ?? ''}/${target.repo ?? ''}#${target.number}`
 }
 
 /** The card a lookup already resolved, or undefined; never starts a lookup. */
 export function peekCard(target: ItemRefTarget): ItemCard | undefined {
-  const hit = cache.get(cacheKey(target))
+  if (target.repositoryId === null) return undefined
+  const hit = cache.get(cacheKey(target.repositoryId, target))
   return hit && Date.now() - hit.at < CACHE_MS ? hit.value : undefined
 }
 
+/** No Project means no clone to look the item up in: null, as for a failed lookup. */
 export function lookupCard(target: ItemRefTarget): Promise<ItemCard | null> {
-  const key = cacheKey(target)
+  if (target.repositoryId === null) return Promise.resolve(null)
+  const key = cacheKey(target.repositoryId, target)
   const hit = cache.get(key)
   if (hit) {
     cache.delete(key)

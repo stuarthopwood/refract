@@ -13,6 +13,11 @@ export function RefTextPlain({ children }: { children: React.ReactNode }) {
   return <PlainContext.Provider value>{children}</PlainContext.Provider>
 }
 
+/** True under `RefTextPlain`: a wrapper that resolves the Project itself can skip its stores. */
+export function useInsideRefTextPlain(): boolean {
+  return React.useContext(PlainContext)
+}
+
 export interface RefTextProps {
   text: string
   /** The Project the text belongs to; undefined links only `owner/repo#123` (FR-256). */
@@ -26,7 +31,7 @@ export interface RefTextProps {
 }
 
 export function RefText({ text, repository, sessionId = null, plain = false, nested = false }: RefTextProps) {
-  const insidePlain = React.useContext(PlainContext)
+  const insidePlain = useInsideRefTextPlain()
   const parts = plain || insidePlain ? null : splitItemRefs(text)
   if (!parts) return <>{text}</>
   return (

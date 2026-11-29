@@ -116,6 +116,13 @@ describe('lookupCard', () => {
     expect(peekCard(TARGET)).toBeUndefined()
   })
 
+  it('should resolve null without an IPC call for a reference with no Project', async () => {
+    const noProject: ItemRefTarget = { repositoryId: null, owner: 'other', repo: 'lib', number: 7, inProject: false }
+    await expect(lookupCard(noProject)).resolves.toBeNull()
+    expect(peekCard(noProject)).toBeUndefined()
+    expect(lookup).not.toHaveBeenCalled()
+  })
+
   it('lets a slow failure not delete the entry that replaced it', async () => {
     vi.useFakeTimers()
     try {

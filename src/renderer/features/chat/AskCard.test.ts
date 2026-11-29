@@ -126,6 +126,13 @@ describe('AskCard item references (#1864, FR-253)', () => {
     expect(row).not.toContain('data-item-type')
   })
 
+  it('Given a #123 in the question text, Then the question links it, resolved against the Session Project', () => {
+    const html = render(question({ multi: false, question: 'Should we close #34?', options: [{ label: 'Yes' }] }))
+    const body = html.match(/aria-label="Question"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? html
+    expect(body).toContain('#34')
+    expect(html).toMatch(/data-item-type="unknown"[^>]*>[^<]*(<[^>]*>)*[^<]*#34/)
+  })
+
   it('Given several questions, Then a tab header with a reference stays one button', () => {
     const request = {
       kind: 'ask',

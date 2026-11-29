@@ -41,6 +41,20 @@ interface PullRequestDetailProps {
   compact?: boolean
 }
 
+/** The heading text: GitHub title with `#123` references as links; the pull request's own number stays plain. */
+export function PullRequestTitleText({ title, number, repositoryId }: { title: string; number: number; repositoryId: string }) {
+  return (
+    <>
+      <RepositoryRefText text={title} repositoryId={repositoryId} /> <span className="font-normal text-muted-foreground">#{number}</span>
+    </>
+  )
+}
+
+/** The Overview description: GitHub Markdown whose `#123` references resolve against the repository (no Session here, FR-254). */
+export function PullRequestDescription({ number, description, repositoryId }: { number: number; description: string; repositoryId: string }) {
+  return <Markdown id={`pr-${number}-description`} text={description || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
+}
+
 export function PullRequestDetail({ repositoryId, number, compact = false }: PullRequestDetailProps) {
   const [detail, setDetail] = useState<PullRequestDetailData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -176,7 +190,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         <div className={cn('flex justify-between gap-2', compact ? 'flex-col' : 'flex-wrap items-start')}>
           <div className="min-w-[200px] flex-1">
             <h2 ref={headingRef} tabIndex={-1} className="line-clamp-2 text-lg font-semibold outline-none">
-              <RepositoryRefText text={detail.title} repositoryId={repositoryId} /> <span className="font-normal text-muted-foreground">#{detail.number}</span>
+              <PullRequestTitleText title={detail.title} number={detail.number} repositoryId={repositoryId} />
             </h2>
             <p className="text-xs text-muted-foreground">
               <span className="font-code">{detail.headBranch}</span> into <span className="font-code">{detail.baseBranch}</span> by{' '}
@@ -288,7 +302,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         <TabsContent value="overview" className="relative min-h-0 flex-1 overflow-auto">
           <div className="p-4">
             <ReviewConsensus timeline={detail.timeline} authorLogin={detail.author.login} />
-            <Markdown id={`pr-${detail.number}-description`} text={detail.description || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
+            <PullRequestDescription number={detail.number} description={detail.description} repositoryId={repositoryId} />
           </div>
           <Timeline repositoryId={repositoryId} number={number} entries={detail.timeline} viewerLogin={detail.viewerLogin} replyDrafts={replyDrafts} onReplyDraftChange={(threadId, value) => setReplyDrafts((prev) => ({ ...prev, [threadId]: value }))} onChanged={() => void load()} />
           <ChecksSection checks={detail.checks} checkState={detail.checkState} />

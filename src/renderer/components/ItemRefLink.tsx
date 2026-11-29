@@ -74,8 +74,6 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   if (streaming) return <span className="text-accent-text underline underline-offset-2">{text}</span>
 
   const lookup = (forTarget: ItemRefTarget): Promise<ItemCard | null> => {
-    // No Project means no clone to look the item up in: a click goes straight to GitHub and no card shows.
-    if (!repository) return Promise.resolve(null)
     const found = lookupCard(forTarget)
     void found.then(refreshIcon)
     return found

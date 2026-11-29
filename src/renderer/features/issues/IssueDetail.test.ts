@@ -7,12 +7,17 @@ import type { Repository } from '../../../shared/model'
 const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
 
 vi.mock('@/state', () => ({
+  notifyPersistentError: vi.fn(),
+  useSyntaxTheme: () => 'github-dark',
+  useThemeKey: () => 'light',
   usePinnedPanelsStore: { getState: () => ({}) },
+  useSessionsStore: (select: (state: { sessions: [] }) => unknown) => select({ sessions: [] }),
   useRepositoriesStore: (select: (state: { repositories: Repository[] }) => unknown) => select({ repositories: [REPOSITORY] })
 }))
 vi.mock('@/features/pull-requests/prImages', () => ({ resolvePullRequestImage: vi.fn() }))
 
-import { IssueTitle } from './IssueDetail'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { IssueBody, IssueTitle } from './IssueDetail'
 
 const render = (title: string) => renderToStaticMarkup(createElement(IssueTitle, { repositoryId: 'repo-1', title, number: 7 }))
 
@@ -31,5 +36,20 @@ describe('IssueTitle', () => {
 
   it('renders a title with no reference as plain text', () => {
     expect(render('Nothing to link')).not.toContain('<button')
+  })
+})
+
+describe('IssueBody', () => {
+  const renderBody = (body: string) =>
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(IssueBody, { id: 'issue-body', body, repositoryId: 'repo-1' })))
+
+  it('should resolve a reference through the repository with an empty sessions store', () => {
+    const html = renderBody('Blocked by #12')
+    expect(html).toContain('<button')
+    expect(html).toContain('#12')
+  })
+
+  it('should leave a body with no reference unlinked', () => {
+    expect(renderBody('Nothing to link')).not.toContain('<button')
   })
 })
