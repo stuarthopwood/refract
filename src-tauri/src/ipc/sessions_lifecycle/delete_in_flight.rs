@@ -137,6 +137,13 @@ async fn remove(
     )
     .await
     .map_err(map_git_error)?;
+    // After the worktree is gone, so a refused delete keeps its policy file; this drops the hash record.
+    let data_dir = state.registry.lock().await.data_dir().to_path_buf();
+    if let Some(target) =
+        crate::mcp_policy::Target::for_session(Path::new(binding.worktree_path), &data_dir, id)
+    {
+        crate::mcp_policy::cleanup(&target).await;
+    }
 
     if let Some(session_dir) = &session.session_dir {
         match crate::ipc::conversations_delete::omp_sessions_root() {

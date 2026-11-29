@@ -1,0 +1,46 @@
+// The launch hook: it runs before the omp launch arguments are built and can never block a start.
+
+use std::path::Path;
+
+use crate::store::registry::Session;
+
+use super::apply::{apply, Outcome};
+use super::model::McpPolicy;
+use super::ownership::Target;
+use super::user_servers;
+
+/// Writes or clears the Session's worktree file for `policy`. The Personal Agent has no
+/// worktree and gets nothing. A refusal or failure logs a notice with no copied value.
+pub async fn apply_for_launch(
+    session: &Session,
+    work_dir: &Path,
+    data_dir: &Path,
+    agent_dir: Option<&Path>,
+    policy: &McpPolicy,
+) -> Outcome {
+    if session.is_personal() {
+        return Outcome::Unchanged;
+    }
+    let Some(target) = Target::for_session(work_dir, data_dir, &session.id) else {
+        return Outcome::Unchanged;
+    };
+    // The user's files only matter when something is to be written.
+    let user = match (policy.changes_nothing(), agent_dir) {
+        (false, Some(dir)) => user_servers::read(dir).await,
+        _ => user_servers::UserServers {
+            project_config_enabled: true,
+            ..Default::default()
+        },
+    };
+    let outcome = apply(&target, policy, &user).await;
+    match &outcome {
+        Outcome::Unavailable(reason) => log::warn!("mcp policy: unavailable: {reason}"),
+        Outcome::Failed(notice) => log::warn!("mcp policy: {notice}"),
+        Outcome::Applied | Outcome::Unchanged => {}
+    }
+    outcome
+}
+
+#[cfg(test)]
+#[path = "launch_hook.test.rs"]
+mod tests;

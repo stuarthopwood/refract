@@ -214,6 +214,18 @@ impl SessionAgent {
         // No turn survives a relaunch, so every entry left over from the last life is settled.
         self.settle_checklist_all().await;
 
+        // Before the launch arguments are built, so omp reads the worktree file on this start. The
+        // policy store is not wired yet, so every server keeps omp's default and nothing is written.
+        let agent_dir = crate::omp::advisor_roster::agent_dir();
+        let data_dir = self.registry.lock().await.data_dir().to_path_buf();
+        crate::mcp_policy::apply_for_launch(
+            session,
+            &work_dir,
+            &data_dir,
+            agent_dir.as_deref(),
+            &crate::mcp_policy::McpPolicy::default(),
+        )
+        .await;
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.pass_cwd_flag = pass_cwd_flag;
