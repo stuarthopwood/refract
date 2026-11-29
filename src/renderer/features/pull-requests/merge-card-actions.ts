@@ -36,6 +36,11 @@ export function mergeActionModel(input: {
   return { primary: entries.find((entry) => entry.id === method) ?? entries[0] ?? null, entries }
 }
 
+/** The method the Merge dialog opens on for a chosen entry; the stack merge carries no method, so the dialog picks its own. */
+export function dialogMethodForEntry(entry: MergeEntryId): MergeMethod | null {
+  return entry === 'stack' ? null : entry
+}
+
 export type UpdateMethod = 'merge' | 'rebase'
 
 export const UPDATE_ENTRIES: readonly { id: UpdateMethod; label: string }[] = [

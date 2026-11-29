@@ -1,4 +1,5 @@
-import type { Result } from '../../../shared/ipc'
+import type { Result, UpdateBranchInput } from '../../../shared/ipc'
+import type { UpdateMethod } from './merge-card-actions'
 import type { MergeCardStatus, MergeCardStatusId } from './merge-card-status'
 
 /** What the card shows after an Update branch call. */
@@ -30,6 +31,22 @@ export async function runUpdateBranch(busy: { current: boolean }, call: () => Pr
   } finally {
     busy.current = false
   }
+}
+
+/**
+ * One Update branch click: sends the method with the head the viewer saw (so a moved head is rejected as
+ * stale) and asks the caller to refetch when the outcome says the view is out of date. Null: a call was running.
+ */
+export async function submitUpdateBranch(input: {
+  busy: { current: boolean }
+  method: UpdateMethod
+  headSha: string
+  send(request: UpdateBranchInput): Promise<Result<void>>
+  onChanged(): void
+}): Promise<UpdateBranchOutcome | null> {
+  const outcome = await runUpdateBranch(input.busy, () => input.send({ method: input.method, expectedHeadSha: input.headSha }))
+  if (outcome?.refetch) input.onChanged()
+  return outcome
 }
 
 /** Null on the first render and while the status is unchanged, so a poll that changes nothing announces nothing. */

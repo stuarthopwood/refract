@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { MergeMethod } from '../../../shared/github'
 import { MergeCardActions, type MergeCardActionsProps } from './MergeCardActions'
-import { mergeActionModel } from './merge-card-actions'
+import { dialogMethodForEntry, mergeActionModel } from './merge-card-actions'
 import { initialMergeMethod } from './merge-method'
 
 const ALL: MergeMethod[] = ['merge', 'squash', 'rebase']
@@ -65,6 +65,16 @@ describe('mergeActionModel stacked', () => {
   })
 })
 
+describe('dialogMethodForEntry', () => {
+  it('should open the dialog with no method for the stack merge', () => {
+    expect(dialogMethodForEntry('stack')).toBeNull()
+  })
+
+  it.each<MergeMethod>(['merge', 'squash', 'rebase'])('should pass %s through as the dialog\'s initial method', (method) => {
+    expect(dialogMethodForEntry(method)).toBe(method)
+  })
+})
+
 describe('MergeCardActions', () => {
   it('should hide Update branch when the pull request is not behind its base', () => {
     expect(render({ behindBase: false })).not.toContain('Update branch')
@@ -76,9 +86,12 @@ describe('MergeCardActions', () => {
     expect(html).toContain('aria-label="More update branch options"')
   })
 
-  it('should disable Update branch and say it is updating while busy', () => {
+  it('should mark Update branch busy, not disabled, so keyboard focus stays on it while updating', () => {
     const html = render({ behindBase: true, updateBusy: true })
     expect(html).toContain('Updating branch')
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).not.toContain('disabled=""')
   })
 
   it('should label the primary Merge button with the default method', () => {
@@ -97,7 +110,20 @@ describe('MergeCardActions', () => {
     expect(html).not.toContain('More merge options')
   })
 
-  it('should disable Merge when it is blocked', () => {
-    expect(render({ mergeDisabled: true, allowedMergeMethods: ['squash'] })).toContain('disabled=""')
+  it('should mark a blocked Merge aria-disabled and described by the reason, without a real disabled', () => {
+    const html = render({ mergeDisabled: true, allowedMergeMethods: ['squash'], reasonId: 'why' })
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain('aria-describedby="why"')
+    expect(html).not.toContain('disabled=""')
+  })
+
+  it('should not mark Merge aria-disabled when it is allowed', () => {
+    expect(render({ allowedMergeMethods: ['squash'], reasonId: 'why' })).not.toContain('aria-disabled="true"')
+  })
+
+  it('should group each split button under a label', () => {
+    const html = render({ behindBase: true })
+    expect(html).toContain('role="group" aria-label="Update branch"')
+    expect(html).toContain('role="group" aria-label="Merge"')
   })
 })

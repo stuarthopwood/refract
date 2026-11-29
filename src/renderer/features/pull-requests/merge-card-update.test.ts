@@ -2,7 +2,7 @@ import { CircleCheckIcon } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Result } from '../../../shared/ipc'
 import type { MergeCardStatus } from './merge-card-status'
-import { runUpdateBranch, statusAnnouncement, updateBranchOutcome } from './merge-card-update'
+import { runUpdateBranch, statusAnnouncement, submitUpdateBranch, updateBranchOutcome } from './merge-card-update'
 
 function failure(code: 'stale' | 'not-mergeable' | 'invalid-argument', message: string): Result<void> {
   return { ok: false, error: { code, message } }
@@ -64,5 +64,43 @@ describe('runUpdateBranch', () => {
     await runUpdateBranch(busy, call)
     expect((await runUpdateBranch(busy, call))?.message).toBe('Conflict')
     expect(call).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('submitUpdateBranch', () => {
+  const ok = async (): Promise<Result<void>> => ({ ok: true, value: undefined })
+
+  it('should send the chosen method with the loaded head sha as expectedHeadSha', async () => {
+    const send = vi.fn(ok)
+    await submitUpdateBranch({ busy: { current: false }, method: 'merge', headSha: 'abc123', send, onChanged: () => undefined })
+    expect(send).toHaveBeenCalledWith({ method: 'merge', expectedHeadSha: 'abc123' })
+  })
+
+  it('should send rebase when Update with rebase is chosen', async () => {
+    const send = vi.fn(ok)
+    await submitUpdateBranch({ busy: { current: false }, method: 'rebase', headSha: 'abc123', send, onChanged: () => undefined })
+    expect(send).toHaveBeenCalledWith({ method: 'rebase', expectedHeadSha: 'abc123' })
+  })
+
+  it('should call onChanged once when the outcome asks for a refetch', async () => {
+    const onChanged = vi.fn()
+    const outcome = await submitUpdateBranch({ busy: { current: false }, method: 'merge', headSha: 'abc', send: ok, onChanged })
+    expect(outcome?.tone).toBe('notice')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('should not call onChanged when GitHub refuses the update', async () => {
+    const onChanged = vi.fn()
+    const send = async (): Promise<Result<void>> => failure('not-mergeable', 'Conflict')
+    const outcome = await submitUpdateBranch({ busy: { current: false }, method: 'merge', headSha: 'abc', send, onChanged })
+    expect(outcome?.message).toBe('Conflict')
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('should send nothing and return null while an update is already running', async () => {
+    const send = vi.fn(ok)
+    const outcome = await submitUpdateBranch({ busy: { current: true }, method: 'merge', headSha: 'abc', send, onChanged: () => undefined })
+    expect(outcome).toBeNull()
+    expect(send).not.toHaveBeenCalled()
   })
 })

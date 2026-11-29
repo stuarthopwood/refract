@@ -21,7 +21,7 @@ import { CHECK_STATE_DISPLAY } from './PullRequestRow'
 import { Timeline } from './Timeline'
 import { CommentBox } from './CommentBox'
 import { MergeCard } from './MergeCard'
-import type { MergeEntryId } from './merge-card-actions'
+import { dialogMethodForEntry, type MergeEntryId } from './merge-card-actions'
 import { mergeCardStatus } from './merge-card-status'
 import { resolvePullRequestImage } from './prImages'
 import { ChangesTab } from './ChangesTab'
@@ -185,7 +185,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
     <Timeline repositoryId={repositoryId} number={number} entries={entries} viewerLogin={detail.viewerLogin} replyDrafts={replyDrafts} onReplyDraftChange={(threadId, value) => setReplyDrafts((prev) => ({ ...prev, [threadId]: value }))} onChanged={() => void load()} />
   )
   function handleCardMerge(entry: MergeEntryId): void {
-    setMergeMethod(entry === 'stack' ? null : entry)
+    setMergeMethod(dialogMethodForEntry(entry))
     setMergeOpen(true)
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { cn } from '@/lib/utils'
 import type { PullRequestDetail } from '../../../shared/github'
@@ -8,7 +8,7 @@ import { MergeCardColumn } from './MergeCardColumn'
 import type { MergeEntryId, UpdateMethod } from './merge-card-actions'
 import { approvalsColumn, checksColumn, commentsColumn, REVIEWER_VERDICT_LABEL } from './merge-card-columns'
 import type { MergeCardStatus, MergeCardStatusId } from './merge-card-status'
-import { runUpdateBranch, statusAnnouncement, type UpdateBranchOutcome } from './merge-card-update'
+import { statusAnnouncement, submitUpdateBranch, type UpdateBranchOutcome } from './merge-card-update'
 
 export interface MergeCardProps {
   repositoryId: string
@@ -29,8 +29,8 @@ export interface MergeCardProps {
 function ApprovalsList({ verdicts }: { verdicts: PullRequestDetail['reviewerVerdicts'] }) {
   return (
     <ul className="flex flex-col gap-1 text-sm">
-      {verdicts.map(({ reviewer, verdict }) => (
-        <li key={reviewer.login} className="flex flex-wrap items-center gap-x-2">
+      {verdicts.map(({ reviewer, verdict }, index) => (
+        <li key={`${index}-${reviewer.login}`} className="flex flex-wrap items-center gap-x-2">
           <span>{reviewer.name ?? reviewer.login}</span>
           <span className="text-xs text-muted-foreground">{REVIEWER_VERDICT_LABEL[verdict]}</span>
         </li>
@@ -46,6 +46,8 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
   const [announcement, setAnnouncement] = useState('')
   const updatingRef = useRef(false)
   const previousStatusRef = useRef<MergeCardStatusId | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const reasonId = useId()
   const Icon = status.icon
 
   useEffect(() => {
@@ -58,13 +60,23 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
     if (updatingRef.current) return
     setUpdateBusy(true)
     setOutcome(null)
-    const next = await runUpdateBranch(updatingRef, () =>
-      window.refract.pullRequests.updateBranch(repositoryId, number, { method, expectedHeadSha: detail.headSha })
-    )
+    const next = await submitUpdateBranch({
+      busy: updatingRef,
+      method,
+      headSha: detail.headSha,
+      send: (request) => window.refract.pullRequests.updateBranch(repositoryId, number, request),
+      onChanged
+    })
     setUpdateBusy(false)
     if (next === null) return
     setOutcome(next)
-    if (next.refetch) onChanged()
+    // The refetch drops Update branch once the pull request is no longer behind, which would strand focus on a removed button.
+    if (next.tone === 'notice') headingRef.current?.focus()
+  }
+
+  function handleMerge(entry: MergeEntryId): void {
+    setOutcome(null)
+    onMerge(entry)
   }
 
   const checks = checksColumn(detail)
@@ -77,8 +89,12 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
         <div className="flex min-w-0 items-center gap-2">
           <Icon aria-hidden className={cn('size-5 shrink-0', status.colorClass)} />
           <div className="min-w-0">
-            <h3 className="text-base font-semibold">{status.headline}</h3>
-            <p className="text-sm text-muted-foreground">{status.reason}</p>
+            <h3 ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">
+              {status.headline}
+            </h3>
+            <p id={reasonId} className="text-sm text-muted-foreground">
+              {status.reason}
+            </p>
           </div>
         </div>
         <MergeCardActions
@@ -87,14 +103,23 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
           viewerDefaultMergeMethod={detail.viewerDefaultMergeMethod}
           stacked={stacked}
           mergeDisabled={mergeDisabled}
+          reasonId={reasonId}
           updateBusy={updateBusy}
           onUpdateBranch={(method) => void handleUpdateBranch(method)}
-          onMerge={onMerge}
+          onMerge={handleMerge}
           mergeButtonRef={mergeButtonRef}
         />
       </div>
-      {outcome && (
-        <InlineStatus tone={outcome.tone} density="compact" className="bg-muted/50 px-4">
+      {/* Mounted from the first render: a live region added together with its text is often not announced. */}
+      <div role="status">
+        {outcome?.tone === 'notice' && (
+          <InlineStatus density="compact" className="bg-muted/50 px-4">
+            {outcome.message}
+          </InlineStatus>
+        )}
+      </div>
+      {outcome?.tone === 'error' && (
+        <InlineStatus tone="error" density="compact" className="bg-muted/50 px-4">
           {outcome.message}
         </InlineStatus>
       )}
