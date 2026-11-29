@@ -1,5 +1,5 @@
 // What a click on a chat `#123` reference does (#1950): pin an in-Project item in the right pane, else open GitHub.
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { ItemRefTarget } from './itemRefs'
 
 export interface OpenItemRefDeps {

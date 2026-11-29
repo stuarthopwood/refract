@@ -88,6 +88,8 @@ export const PAIRS = [
   // `--input` is the border of every Input/Textarea/Select/outline control.
   { fg: 'input', bg: 'background', min: 3 },
   // Control-edge tokens (`--border-strong` aliases `--border`); the 'token missing' path fires if a theme omits one.
+  // #1874 (FR-241): `border` on `background` is also the Settings group card's edge (`Card edge="strong"` is `ring-border`) on the page, and
+  // `border` on `card` below is the same edge against the card fill, so no second pair is needed.
   { fg: 'border', bg: 'background', min: 3 },
   { fg: 'border', bg: 'card', min: 3 },
   { fg: 'border', bg: 'popover', min: 3 },

@@ -26,6 +26,8 @@ import type {
   ModelRoleId,
   PendingRequest,
   PersonalAgentOrbPlacement,
+  McpPolicyView,
+  McpPolicySwitch,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -272,6 +274,12 @@ export interface MergeInput {
   headBranch?: string;
 }
 
+/** `pullRequests.updateBranch` input; the head the viewer saw is checked before the update runs (FR-021). */
+export interface UpdateBranchInput {
+  method: 'merge' | 'rebase';
+  expectedHeadSha: string;
+}
+
 /** Re-exported so existing imports from `../../shared/ipc` keep working (#891). */
 export type { LeftoverSummary } from './ipc-sessions';
 
@@ -399,6 +407,10 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
   SETTINGS_SET_PERSONAL_AGENT_ORB: 'settings.setPersonalAgentOrb',
+  SETTINGS_GET_MCP_POLICY: 'settings.getMcpPolicy',
+  SETTINGS_SET_MCP_POLICY: 'settings.setMcpPolicy',
+  SETTINGS_SET_MCP_PROJECT_POLICY: 'settings.setMcpProjectPolicy',
+  SETTINGS_CLEAR_MCP_PROJECT_POLICY: 'settings.clearMcpProjectPolicy',
   SETTINGS_SET_SESSION_NOTIFICATION_SOUNDS: 'settings.setSessionNotificationSounds',
   SETTINGS_SET_ALARM_SOUNDS: 'settings.setAlarmSounds',
   SETTINGS_UPSERT_ALARM: 'settings.upsertAlarm',
@@ -436,6 +448,7 @@ export const IPC_REQUESTS = {
   PULL_REQUESTS_UNRESOLVE_THREAD: 'pullRequests.unresolveThread',
   PULL_REQUESTS_SUBMIT_REVIEW: 'pullRequests.submitReview',
   PULL_REQUESTS_MERGE: 'pullRequests.merge',
+  PULL_REQUESTS_UPDATE_BRANCH: 'pullRequests.updateBranch',
   PULL_REQUESTS_CLOSE: 'pullRequests.close',
   PULL_REQUESTS_FETCH_IMAGE: 'pullRequests.fetchImage',
   PULL_REQUESTS_NEW_SESSION_FROM_PULL_REQUEST: 'pullRequests.newSessionFromPullRequest',
@@ -678,6 +691,11 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
     setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
+    // Issue #2155: with a `repositoryId` the rows carry that Project's effective switches. Never carries env values, headers or commands.
+    getMcpPolicy(repositoryId?: string): Promise<Result<McpPolicyView>>;
+    setMcpPolicy(server: string, switchName: McpPolicySwitch, value: boolean): Promise<Result<Settings>>; // Global default; pushes settings:changed.
+    setMcpProjectPolicy(repositoryId: string, server: string, switchName: McpPolicySwitch, value: boolean): Promise<Result<Repository>>; // Keeps the global value of the other switch.
+    clearMcpProjectPolicy(repositoryId: string): Promise<Result<Repository>>;
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     setSessionCleanup(value: { archiveAfterDays: number | null; deleteAfterDays: number | null }): Promise<Result<Settings>>; // Issue #476: whole-row write; `invalid-argument` for a period outside the allowed choices; clears `deleteListed` when the delete period changes.
@@ -719,6 +737,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     unresolveThread(repositoryId: string, number: number, threadId: string): Promise<Result<void>>;
     submitReview(repositoryId: string, number: number, input: SubmitReviewInput): Promise<Result<{ id: string }>>;
     merge(repositoryId: string, number: number, input: MergeInput): Promise<Result<void>>;
+    updateBranch(repositoryId: string, number: number, input: UpdateBranchInput): Promise<Result<void>>;
     close(repositoryId: string, number: number): Promise<Result<Record<string, never>>>;
     fetchImage(url: string): Promise<Result<{ dataUrl: string }>>;
     newSessionFromPullRequest(repositoryId: string, number: number): Promise<Result<SessionWithKickoff>>;

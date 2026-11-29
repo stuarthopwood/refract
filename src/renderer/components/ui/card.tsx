@@ -1,17 +1,27 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+// `strong` swaps the 10% `--elevated-edge` hairline for `--border`, the 3:1 control edge (WCAG 1.4.11),
+// for cards that stand alone on the page and have no other cue to their extent (Settings groups).
+const CARD_EDGE_CLASS = {
+  subtle: "ring-elevated-edge",
+  strong: "ring-border",
+} as const
+
 function Card({
   className,
   size = "default",
+  edge = "subtle",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & { size?: "default" | "sm"; edge?: keyof typeof CARD_EDGE_CLASS }) {
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-edge={edge}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-elevated-edge [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        CARD_EDGE_CLASS[edge],
         className
       )}
       {...props}

@@ -42,6 +42,7 @@ import type {
   TokenGuardSnapshot,
   ForkResult,
   MergeInput,
+  UpdateBranchInput,
   PullRequestListResult,
   RefractApi,
   Readiness,
@@ -82,6 +83,7 @@ import type {
   ModelRoleId,
   PendingRequest,
   Repository,
+  McpPolicyView,
   RepositoryRemote,
   Session,
   SessionListCollapse,
@@ -343,6 +345,10 @@ const refract: RefractApi = {
     setShowScrollbarMap: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SCROLLBAR_MAP, enabled),
     setStackedPullRequests: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STACKED_PULL_REQUESTS, enabled),
     setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
+    getMcpPolicy: (repositoryId) => request<McpPolicyView>(IPC_REQUESTS.SETTINGS_GET_MCP_POLICY, ...(repositoryId === undefined ? [] : [repositoryId])),
+    setMcpPolicy: (server, switchName, value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_MCP_POLICY, server, switchName, value),
+    setMcpProjectPolicy: (repositoryId, server, switchName, value) => request<Repository>(IPC_REQUESTS.SETTINGS_SET_MCP_PROJECT_POLICY, repositoryId, server, switchName, value),
+    clearMcpProjectPolicy: (repositoryId) => request<Repository>(IPC_REQUESTS.SETTINGS_CLEAR_MCP_PROJECT_POLICY, repositoryId),
     setTypography: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TYPOGRAPHY, value),
     setConversationRetention: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CONVERSATION_RETENTION, value),
     setSessionCleanup: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_CLEANUP, value),
@@ -445,6 +451,8 @@ const refract: RefractApi = {
       request<{ id: string }>(IPC_REQUESTS.PULL_REQUESTS_SUBMIT_REVIEW, repositoryId, number, input),
     merge: (repositoryId, number, input: MergeInput) =>
       request<void>(IPC_REQUESTS.PULL_REQUESTS_MERGE, repositoryId, number, input),
+    updateBranch: (repositoryId, number, input: UpdateBranchInput) =>
+      request<void>(IPC_REQUESTS.PULL_REQUESTS_UPDATE_BRANCH, repositoryId, number, input),
     close: (repositoryId, number) => request<Record<string, never>>(IPC_REQUESTS.PULL_REQUESTS_CLOSE, repositoryId, number),
     fetchImage: (url) => request<{ dataUrl: string }>(IPC_REQUESTS.PULL_REQUESTS_FETCH_IMAGE, url),
     newSessionFromPullRequest: (repositoryId, number) =>

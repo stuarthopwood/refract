@@ -1,16 +1,27 @@
 // The repo has no jsdom: the card is rendered to a string and the markup is asserted on.
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { AskQuestion, PendingRequest } from '../../../shared/model'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { AskQuestion, PendingRequest, Repository } from '../../../shared/model'
 import { EMPTY_ASK_QUESTION_DRAFT } from '@/state/ask-picks-store'
 import { AskCard, buildAnswers, formatDeadlineText, runUnlessBusy } from './AskCard'
 
-// The markdown renderer and the state barrel need a browser `window` at import; neither is under test.
-vi.mock('./Markdown', () => ({ Markdown: ({ text }: { text: string }) => text }))
-vi.mock('@/state', () => ({ notify: vi.fn() }))
+const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
+
+// The state barrel needs a browser `window` at import and is not under test; the card's references read the Session's Project from it.
+vi.mock('@/state', () => ({
+  notify: vi.fn(),
+  notifyPersistentError: vi.fn(),
+  usePinnedPanelsStore: { getState: () => ({}) },
+  useSessionsStore: (select: (state: unknown) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
+  useRepositoriesStore: (select: (state: unknown) => unknown) => select({ repositories: [REPOSITORY] })
+}))
 
 type AskRequest = Extract<PendingRequest, { kind: 'ask' }>
+
+// Option labels render item references, whose hover card needs a tooltip provider.
+const markup = (element: ReactElement) => renderToStaticMarkup(createElement(TooltipProvider, null, element))
 
 function question(overrides: Partial<AskQuestion> = {}): AskQuestion {
   return { id: 'q1', question: 'Which checks?', multi: true, options: [{ label: 'Lint, fast', recommended: true }, { label: 'Tests', recommended: true }, { label: 'Docs' }], ...overrides }
@@ -18,7 +29,7 @@ function question(overrides: Partial<AskQuestion> = {}): AskQuestion {
 
 function render(q: AskQuestion): string {
   const request = { kind: 'ask', requestId: 'r1', questions: [q] } as AskRequest
-  return renderToStaticMarkup(createElement(AskCard, { sessionId: 's1', request }))
+  return markup(createElement(AskCard, { sessionId: 's1', request }))
 }
 
 describe('AskCard Use Recommended (#1985 rest)', () => {
@@ -46,7 +57,7 @@ describe('formatDeadlineText', () => {
 describe('AskCard option notes (#1987)', () => {
   function renderHost(q: AskQuestion, hostCall: boolean): string {
     const request = { kind: 'ask', requestId: 'r1', questions: [q], hostCall } as AskRequest
-    return renderToStaticMarkup(createElement(AskCard, { sessionId: 's1', request }))
+    return markup(createElement(AskCard, { sessionId: 's1', request }))
   }
 
   it('shows the "Press N" hint on a refract_ask card only', () => {
@@ -94,5 +105,45 @@ describe('runUnlessBusy', () => {
     const submit = vi.fn()
     runUnlessBusy(false, submit)
     expect(submit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AskCard item references (#1864, FR-253)', () => {
+  const SINGLE = question({ multi: false, question: 'Which one?', options: [{ label: 'Fix #12 first' }, { label: 'Plain choice' }] })
+  const rowOf = (html: string, index: number) => html.match(new RegExp(`<button[^>]*aria-labelledby="[^"]*-opt-${index}-label"[^>]*>([\\s\\S]*?)</button>`))?.[1]
+
+  it('Given an option label with #123, Then the label shows a non-focusable reference inside the row button', () => {
+    const row = rowOf(render(SINGLE), 0)
+    expect(row).toContain('#12')
+    expect(row).toContain('data-item-type="unknown"')
+    // A second interactive element inside the row would be a second tab stop (FR-258).
+    expect(row).not.toMatch(/<button|<a[ >]|tabindex/i)
+  })
+
+  it('Given an option label with no reference, Then it renders as before', () => {
+    const row = rowOf(render(SINGLE), 1)
+    expect(row).toContain('Plain choice')
+    expect(row).not.toContain('data-item-type')
+  })
+
+  it('Given a #123 in the question text, Then the question links it, resolved against the Session Project', () => {
+    const html = render(question({ multi: false, question: 'Should we close #34?', options: [{ label: 'Yes' }] }))
+    const body = html.match(/aria-label="Question"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? html
+    expect(body).toContain('#34')
+    expect(html).toMatch(/data-item-type="unknown"[^>]*>[^<]*(<[^>]*>)*[^<]*#34/)
+  })
+
+  it('Given several questions, Then a tab header with a reference stays one button', () => {
+    const request = {
+      kind: 'ask',
+      requestId: 'r1',
+      questions: [
+        { id: 'q1', header: 'Issue #7', question: 'First?', multi: false, options: [{ label: 'A' }] },
+        { id: 'q2', header: 'Second', question: 'Second?', multi: false, options: [{ label: 'B' }] }
+      ]
+    } as AskRequest
+    const tab = markup(createElement(AskCard, { sessionId: 's1', request })).match(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/)?.[1]
+    expect(tab).toContain('#7')
+    expect(tab).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 })

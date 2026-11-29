@@ -7,17 +7,55 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { UserAvatar } from '@/components/UserAvatar'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { StatePill } from '@/features/pull-requests/StatePill'
+import { READOUT_CHECK_DISPLAY } from '@/features/pull-requests/check-display'
+import { Badge } from '@/components/ui/badge'
+import { EyeIcon, MessageSquareWarningIcon, UserCheckIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { usePinnedPanelsStore, useRepositoriesStore, useSessionsStore } from '@/state'
+import { usePinnedPanelsStore } from '@/state'
 import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
-import { linkClassName } from './linkStyles'
+import type { ItemCard } from '../../shared/ipc-item-refs'
+import type { Repository } from '../../shared/model'
+import { linkClassName } from '@/features/chat/linkStyles'
 import { lookupCard, peekCard } from './itemCardCache'
 import { ownerRepoOf, resolveItemRef, type ItemRefTarget } from './itemRefs'
 import { ItemTypeIcon, itemDisplayState, itemTypeVisual } from './ItemTypeIcon'
 import { isMiddleButton, openItemRef, wantsBrowser } from './openItemRef'
 import { openInBrowser } from '@/lib/openInBrowser'
+
+// The underline and the type icon are the non-colour cues (WCAG 1.4.1) when the reference is not a link of its own.
+const NESTED_CLASS = 'text-accent-text underline underline-offset-2 [overflow-wrap:anywhere]'
+
+// Words and icons carry the meaning; the colour only reinforces it.
+const CHECKS_KEY = { passing: 'pass', failing: 'fail', pending: 'pending' } as const
+const REVIEW_DISPLAY = {
+  approved: { icon: UserCheckIcon, label: 'Approved', colorClass: 'text-severity-success' },
+  'changes-requested': { icon: MessageSquareWarningIcon, label: 'Changes requested', colorClass: 'text-severity-error' },
+  'review-required': { icon: EyeIcon, label: 'Review required', colorClass: 'text-severity-warning' }
+} as const
+
+/** Checks and review state of a pull request; each is absent when GitHub reports none. */
+function PullRequestStatus({ card }: { card: ItemCard }) {
+  const checks = card.checks ? READOUT_CHECK_DISPLAY[CHECKS_KEY[card.checks]] : null
+  const review = card.reviewState ? REVIEW_DISPLAY[card.reviewState] : null
+  if (!checks && !review) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      {checks && (
+        <span className={cn('inline-flex items-center gap-1', checks.colorClass)}>
+          <checks.icon aria-hidden className="size-4" />
+          {checks.label}
+        </span>
+      )}
+      {review && (
+        <span className={cn('inline-flex items-center gap-1', review.colorClass)}>
+          <review.icon aria-hidden className="size-4" />
+          {review.label}
+        </span>
+      )}
+    </div>
+  )
+}
 
 export function ItemCardBody({ card }: { card: ItemCard }) {
   return (
@@ -42,14 +80,36 @@ export function ItemCardBody({ card }: { card: ItemCard }) {
           {card.baseRef} &larr; {card.headRef}
         </div>
       )}
+      {card.kind === 'pull-request' && <PullRequestStatus card={card} />}
+      {card.labels.length > 0 && (
+        <ul aria-label="Labels" className="flex flex-wrap gap-1">
+          {card.labels.map((label) => (
+            <li key={label}>
+              <Badge variant="secondary" className="max-w-full">
+                <span className="truncate" title={label}>
+                  {label}
+                </span>
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
 
-export function ItemRefLink({ text, sessionId, streaming }: { text: string; sessionId: string | null; streaming: boolean }) {
-  const repositoryId = useSessionsStore((state) => state.sessions.find((session) => session.id === sessionId)?.repositoryId)
-  const repository = useRepositoriesStore((state) => state.repositories.find((candidate) => candidate.id === repositoryId))
-  const target = React.useMemo(() => (repository ? resolveItemRef(text, repository) : null), [text, repository])
+export interface ItemRefLinkProps {
+  text: string
+  /** The Project the text belongs to. Undefined resolves only `owner/repo#123`, which opens on GitHub. */
+  repository: Repository | undefined
+  sessionId: string | null
+  streaming?: boolean
+  /** Inside a button or link (FR-258): a non-focusable span with the hover card, so a click runs the enclosing action. */
+  nested?: boolean
+}
+
+export function ItemRefLink({ text, repository, sessionId, streaming = false, nested = false }: ItemRefLinkProps) {
+  const target = React.useMemo(() => resolveItemRef(text, repository), [text, repository])
   const [card, setCard] = React.useState<ItemCard | null | 'loading'>('loading')
   const [open, setOpen] = React.useState(false)
   // A lookup resolving fills the cache; this re-renders so the icon reads it.
@@ -76,6 +136,39 @@ export function ItemRefLink({ text, sessionId, streaming }: { text: string; sess
     })
   }
   const typeWord = itemTypeVisual(peekCard(target)).label
+  const label = (
+    <>
+      <ItemTypeIcon card={peekCard(target)} className="mr-1" />
+      {typeWord && <span className="sr-only">{typeWord} </span>}
+      {text}
+    </>
+  )
+
+  const trigger = nested ? (
+    // No tab stop and no second interactive element: the enclosing row's button takes the click (FR-258).
+    <span className={NESTED_CLASS} aria-describedby={open ? contentId : undefined}>
+      {label}
+    </span>
+  ) : (
+    <Button
+      type="button"
+      variant="link"
+      className={cn(linkClassName, 'inline h-auto min-h-6 p-0 whitespace-normal')}
+      aria-describedby={open ? contentId : undefined}
+      onClick={openItem}
+      // Middle click does not raise `click`; without the mousedown guard Windows starts autoscroll.
+      onMouseDown={(event) => {
+        if (isMiddleButton(event.button)) event.preventDefault()
+      }}
+      onAuxClick={(event) => {
+        if (isMiddleButton(event.button)) openItem(event)
+      }}
+    >
+      {label}
+    </Button>
+  )
+  // No Project: nothing to look up, so no card; the click still opens GitHub.
+  if (!repository) return trigger
 
   return (
     <>
@@ -89,27 +182,9 @@ export function ItemRefLink({ text, sessionId, streaming }: { text: string; sess
           void lookup(target).then(setCard)
         }}
       >
-        <HoverCardTrigger asChild>
-          <Button
-            type="button"
-            variant="link"
-            className={cn(linkClassName, 'inline h-auto min-h-6 p-0 whitespace-normal')}
-            aria-describedby={open ? contentId : undefined}
-            onClick={openItem}
-            // Middle click does not raise `click`; without the mousedown guard Windows starts autoscroll.
-            onMouseDown={(event) => {
-              if (isMiddleButton(event.button)) event.preventDefault()
-            }}
-            onAuxClick={(event) => {
-              if (isMiddleButton(event.button)) openItem(event)
-            }}
-          >
-            <ItemTypeIcon card={peekCard(target)} className="mr-1" />
-            {typeWord && <span className="sr-only">{typeWord} </span>}
-            {text}
-          </Button>
-        </HoverCardTrigger>
-        <HoverCardContent id={contentId} side="top" align="start">
+        <HoverCardTrigger asChild>{trigger}</HoverCardTrigger>
+        {/* The card is portalled, but React still bubbles its clicks to an enclosing row's action. */}
+        <HoverCardContent id={contentId} side="top" align="start" onClick={nested ? (event) => event.stopPropagation() : undefined}>
           {card === 'loading' ? (
             <InlineStatus tone="loading" density="compact" className="p-0">
               Loading {text}…
@@ -123,7 +198,7 @@ export function ItemRefLink({ text, sessionId, streaming }: { text: string; sess
           )}
         </HoverCardContent>
       </HoverCard>
-      <ReorderAnnouncer text={announcement.text} serial={announcement.serial} />
+      {!nested && <ReorderAnnouncer text={announcement.text} serial={announcement.serial} />}
     </>
   )
 }

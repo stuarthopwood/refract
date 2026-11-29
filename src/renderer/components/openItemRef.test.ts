@@ -1,6 +1,6 @@
 // Issue #1950: the click decision for a chat `#123` reference. Each case names the guard it pins.
 import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { ItemRefTarget } from './itemRefs'
 import { isMiddleButton, openItemRef, wantsBrowser, type OpenItemRefDeps } from './openItemRef'
 
@@ -16,8 +16,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: null,
-  headRef: null
+  headRef: null,
+  checks: null,
+  reviewState: null
 }
 const OPENER = { tagName: 'BUTTON' } as unknown as HTMLElement
 

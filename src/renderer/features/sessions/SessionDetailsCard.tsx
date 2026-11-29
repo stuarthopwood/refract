@@ -7,6 +7,7 @@ import { IconButton } from '@/components/IconButton'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { ReasoningGaugeIcon } from '@/components/ReasoningGaugeIcon'
 import { useSessionsStore } from '@/state'
+import { RefText } from '@/components/RefText'
 import { formatModelLabel, formatThinkingLevelLabel, MODEL_NOT_KNOWN } from '@/lib/modelDisplay'
 import { friendlyProviderLabel } from '@/lib/providerLabels'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
@@ -112,7 +113,9 @@ export function SessionDetailsCard({
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <GitBranchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{session.branch}</span>
+                  <span className="truncate">
+                    <RefText text={projectSession.branch} repository={repository} sessionId={session.id} nested />
+                  </span>
                   <span className="shrink-0 text-muted-foreground">from {session.baseBranch}</span>
                 </div>
                 <div className="flex items-start gap-2 text-xs text-muted-foreground">

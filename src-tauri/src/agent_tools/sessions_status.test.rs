@@ -48,6 +48,7 @@ async fn manager_with(rows: Vec<Session>) -> Arc<SessionManager> {
                 default_branch: "main".into(),
                 added_at: "2026-01-01T00:00:00.000Z".into(),
                 color: None,
+                mcp_policy: None,
             })
             .await
             .unwrap();

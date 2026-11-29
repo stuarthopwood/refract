@@ -22,6 +22,9 @@ pub struct Repository {
     /// Project colour for its Session list header (#887); absent until chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ProjectColor>,
+    /// Per-Project MCP policy override (#2155); absent means the global default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_policy: Option<crate::mcp_policy::McpPolicy>,
 }
 
 /// A Project colour: a named preset or a custom hex stored as typed (#887).
@@ -339,6 +342,32 @@ impl RegistryStore {
         let previous = std::mem::replace(&mut self.data.repositories[index].color, color);
         if let Err(err) = self.persist().await {
             self.data.repositories[index].color = previous;
+            let _ = self.persist().await;
+            return Err(err.into());
+        }
+        Ok(self.data.repositories[index].clone())
+    }
+
+    /// Sets or clears a Project's MCP policy override; rolls back on a failed write (#2155).
+    pub async fn update_repository_mcp_policy(
+        &mut self,
+        id: &str,
+        policy: Option<crate::mcp_policy::McpPolicy>,
+    ) -> Result<Repository, RegistryStoreError> {
+        let index = self
+            .data
+            .repositories
+            .iter()
+            .position(|r| r.id == id)
+            .ok_or_else(|| {
+                RegistryError::new(
+                    RegistryErrorCode::NotFound,
+                    format!("Project not found: {id}"),
+                )
+            })?;
+        let previous = std::mem::replace(&mut self.data.repositories[index].mcp_policy, policy);
+        if let Err(err) = self.persist().await {
+            self.data.repositories[index].mcp_policy = previous;
             let _ = self.persist().await;
             return Err(err.into());
         }

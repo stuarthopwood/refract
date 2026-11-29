@@ -272,3 +272,118 @@ fn item_summary_serialises_camel_case_with_kebab_kind() {
         })
     );
 }
+
+const PULL_JSON: &str = r#"{"merged":false,"isDraft":false,"baseRefName":"main","headRefName":"feat/x",
+    "reviewDecision":"CHANGES_REQUESTED",
+    "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}"#;
+
+fn raw_item(labels: &str, pull_request: &str) -> RawItem {
+    serde_json::from_str(&format!(
+        r#"{{"number":3,"title":"t","state":"open","html_url":"https://github.com/a/b/pull/3",
+            "created_at":"2026-01-01T00:00:00Z","user":{{"login":"u","avatar_url":null}},
+            "labels":{labels},"pull_request":{pull_request}}}"#
+    ))
+    .unwrap()
+}
+
+#[test]
+fn labels_are_parsed_in_order_and_bounded() {
+    let raw = raw_item(
+        r#"[{"name":"bug","color":"d73a4a"},{"name":"help wanted"}]"#,
+        "null",
+    );
+    assert_eq!(label_names(raw.labels), ["bug", "help wanted"]);
+    let many: Vec<RawLabel> = (0..30)
+        .map(|n| RawLabel {
+            name: format!("l{n}"),
+        })
+        .collect();
+    assert_eq!(label_names(many).len(), MAX_CARD_LABELS);
+    let long = vec![RawLabel {
+        name: "x".repeat(200),
+    }];
+    assert_eq!(label_names(long)[0].len(), MAX_LABEL_CHARS);
+}
+
+#[test]
+fn a_payload_without_labels_has_none() {
+    let raw: RawItem = serde_json::from_str(
+        r#"{"number":3,"title":"t","state":"open","html_url":"https://github.com/a/b/issues/3",
+            "created_at":"2026-01-01T00:00:00Z","user":null}"#,
+    )
+    .unwrap();
+    assert!(raw.labels.is_empty());
+}
+
+#[test]
+fn checks_roll_up_from_the_latest_commit() {
+    let states = [
+        ("SUCCESS", Some(ChecksState::Passing)),
+        ("FAILURE", Some(ChecksState::Failing)),
+        ("ERROR", Some(ChecksState::Failing)),
+        ("PENDING", Some(ChecksState::Pending)),
+        ("EXPECTED", Some(ChecksState::Pending)),
+        ("SOMETHING_NEW", None),
+    ];
+    for (state, expected) in states {
+        let json = PULL_JSON.replace("\"FAILURE\"", &format!("\"{state}\""));
+        let pull: RawPull = serde_json::from_str(&json).unwrap();
+        assert_eq!(checks_of(&pull), expected, "{state}");
+    }
+    let no_rollup: RawPull = serde_json::from_str(
+        r#"{"merged":false,"isDraft":false,"baseRefName":"a","headRefName":"b",
+            "reviewDecision":null,"commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}"#,
+    )
+    .unwrap();
+    assert_eq!(checks_of(&no_rollup), None);
+}
+
+#[test]
+fn review_decision_maps_to_a_review_state() {
+    let decisions = [
+        (Some("APPROVED"), Some(ReviewState::Approved)),
+        (
+            Some("CHANGES_REQUESTED"),
+            Some(ReviewState::ChangesRequested),
+        ),
+        (Some("REVIEW_REQUIRED"), Some(ReviewState::ReviewRequired)),
+        (Some("OTHER"), None),
+        (None, None),
+    ];
+    for (decision, expected) in decisions {
+        let mut pull: RawPull = serde_json::from_str(PULL_JSON).unwrap();
+        pull.review_decision = decision.map(String::from);
+        assert_eq!(review_state_of(&pull), expected);
+    }
+}
+
+#[test]
+fn a_pull_request_card_carries_labels_checks_and_review_state() {
+    let raw = raw_item(r#"[{"name":"bug"}]"#, r#"{"url":"x"}"#);
+    let pull: RawPull = serde_json::from_str(PULL_JSON).unwrap();
+    let card = serde_json::to_value(build_card(&slug(), 3, raw, Some(pull), None)).unwrap();
+    assert_eq!(card["kind"], "pull-request");
+    assert_eq!(card["labels"], serde_json::json!(["bug"]));
+    assert_eq!(card["checks"], "failing");
+    assert_eq!(card["reviewState"], "changes-requested");
+    assert_eq!(card["baseRef"], "main");
+    assert_eq!(card["headRef"], "feat/x");
+}
+
+#[test]
+fn an_issue_card_has_labels_but_no_checks_or_review_state() {
+    let raw = raw_item(r#"[{"name":"bug"}]"#, "null");
+    let card = serde_json::to_value(build_card(&slug(), 3, raw, None, None)).unwrap();
+    assert_eq!(card["kind"], "issue");
+    assert_eq!(card["labels"], serde_json::json!(["bug"]));
+    assert!(card["checks"].is_null());
+    assert!(card["reviewState"].is_null());
+    assert!(card["baseRef"].is_null());
+}
+
+#[test]
+fn the_pull_query_takes_its_inputs_as_variables() {
+    assert!(PULL_QUERY.starts_with("query($owner: String!, $name: String!, $number: Int!)"));
+    assert!(PULL_QUERY.contains("reviewDecision"));
+    assert!(PULL_QUERY.contains("statusCheckRollup"));
+}

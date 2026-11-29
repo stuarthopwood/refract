@@ -148,6 +148,13 @@ implementation.
 |---|---|---|
 | `listCache.read()` | `{ pullRequests: PullRequestAcrossResult \| null; issues: IssueListResult \| null }` | The last good default open Pull requests and Issues lists, read once at startup (`src/renderer/state/list-cache-hydration.ts`) so the lists show rows before `gh` answers. A list is `null` when nothing usable is cached; a missing, corrupt or unreadable `listCache.json` in the data dir yields both `null`, never an error. Read-only for the renderer: Rust writes the file itself, behind the `pullRequests.listAcross` and `issues.list` replies, and only for the default open key (tab all, state open, no query or label, first page, every registered Project, none skipped). A section over 4 MiB is dropped. Hydrated rows are marked `stale` and show a quiet "refreshing" hint until the fresh result lands. Every text field came from GitHub and is untrusted. |
 
+### Pull request merge card (issue #1880, FR-261, FR-266)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `pullRequests.updateBranch(repositoryId, number, { method, expectedHeadSha })` | `void` | `method` is `'merge'` or `'rebase'`. Runs `gh pr update-branch <n> --repo <owner/repo>` (plus `--rebase` for `'rebase'`). Refuses `invalid-argument` for a bad `method` or an empty `expectedHeadSha`, and `stale` when the FR-021 staleness check or the head-SHA comparison fails; `gh pr update-branch` has no head-SHA flag, so the handler compares the head itself. A `gh` failure maps through the same `GhError` path as `pullRequests.merge`. Success forgets the staleness cache entry and emits the `github changed` event for the pull request. |
+| `pullRequests.detail` additions | `behindBase: boolean`, `reviewDecision: 'approved' \| 'changes-requested' \| 'review-required' \| null`, `reviewerVerdicts: { reviewer: PullRequestActor; verdict: 'approved' \| 'changes-requested' \| 'commented' \| 'pending' }[]` | `behindBase` is `mergeStateStatus` BEHIND; `reviewDecision` is GitHub's value (`REVIEW_REQUIRED`, `APPROVED`, `CHANGES_REQUESTED`; empty or absent is `null`); `reviewerVerdicts` joins `latestReviews` (a dismissed review is dropped) with the pending `reviewRequests`, and a re-requested reviewer reads `'pending'`. `mergeableState` stays `'unknown'` while GitHub is still computing. `pullRequests.merge` is unchanged and carries stack merge (FR-263). |
+
 ### Window (spec 001 T100, FR-057)
 
 | Method | Returns | Notes |

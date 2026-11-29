@@ -3,7 +3,7 @@
 import { CircleDotIcon, GitPullRequestIcon, HashIcon, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PULL_REQUEST_STATE_DISPLAY } from '@/features/pull-requests/PullRequestRow'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 
 export interface ItemTypeVisual {
   Icon: LucideIcon

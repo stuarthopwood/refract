@@ -4,6 +4,7 @@ import { DetailPaneSkeleton } from '@/components/LoadingSkeletons'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { DEFAULT_GROUP_OPEN, useGitChangesStore } from '@/state'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import { pointerActivation, type RowActivation } from '../file-explorer/row-open'
 import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../shared/model'
 import { GitChangesGroup } from './GitChangesGroup'
@@ -21,6 +22,7 @@ export function GitChangesPanel({ sessionId }: { sessionId: string | null }) {
   }, [sessionId])
 
   const sessionEntry = useGitChangesStore((s) => (sessionId ? s.bySession[sessionId] : undefined))
+  const { repository } = useSessionRepository(sessionId)
   const groupOpen = useGitChangesStore((s) => (sessionId ? s.groupOpenBySession[sessionId] : undefined)) ?? DEFAULT_GROUP_OPEN
   const activationRef = useRef<RowActivation>(pointerActivation({ ctrlKey: false, metaKey: false }))
   const [hasEverLoadedSnapshot, setHasEverLoadedSnapshot] = useState(false)
@@ -71,7 +73,7 @@ export function GitChangesPanel({ sessionId }: { sessionId: string | null }) {
       }}
       className="flex h-full flex-col overflow-hidden"
     >
-      {snapshot && <GitChangesHeader header={snapshot.header} />}
+      {snapshot && <GitChangesHeader header={snapshot.header} repository={repository} sessionId={sessionId} />}
       {/* A background refresh failure over a stale-but-known snapshot: quiet, mounted only while it
           fails, and distinct from GitCommitBox's role="alert" for an action failure. */}
       {snapshot && sessionEntry?.loadError && (

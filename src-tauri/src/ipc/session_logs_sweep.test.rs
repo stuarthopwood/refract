@@ -60,6 +60,7 @@ fn rig() -> Rig {
             default_branch: "main".to_string(),
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         }],
         sessions: Vec::new(),
     };

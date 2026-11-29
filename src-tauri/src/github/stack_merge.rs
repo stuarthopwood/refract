@@ -227,6 +227,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_card_merge_of_a_stacked_pull_request_runs_squash_stack_merge_and_never_the_plain_merge(
+    ) {
+        // The merge card sends `pullRequests.merge` with `headBranch`; a PR in the viewed stack
+        // must take the stack route, whose argv squashes, and a failure must stay a failure.
+        let route = route(&parse_view(0, THREE), 2, false);
+        assert_eq!(route, Route::Stack);
+        assert!(merge_argv(2).iter().any(|a| a == "--squash"));
+        let plain_ran = std::sync::atomic::AtomicBool::new(false);
+        let stack = async { Err(map_merge_failure(3, "conflict", "")) };
+        let plain = async {
+            plain_ran.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        };
+        let err = run_route(route, stack, plain).await.unwrap_err();
+        assert_eq!(err.code, GhErrorCode::NotMergeable);
+        assert!(!plain_ran.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test]
     async fn the_plain_route_never_runs_the_stack_merge() {
         let stack_ran = std::sync::atomic::AtomicBool::new(false);
         let stack = async {

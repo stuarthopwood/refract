@@ -15,6 +15,7 @@ import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { StackBadge } from '@/components/StackBadge'
 import type { StackPosition } from '../../../shared/stack-chain'
 import { RelativeTime, formatFullDateTime } from '@/components/relative-time'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { ROW_KEBAB_INSET_CLASS } from '@/components/RowKebabMenu'
 import { cn } from '@/lib/utils'
 
@@ -71,8 +72,8 @@ export function PullRequestRow({ pullRequest, selected, stack, onSelect }: PullR
           this row's own hand-copied rounded-pill/inset span. */}
       {selected && <ActiveIndicatorBar />}
       <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{pullRequest.title}</span>
-        <span className="shrink-0 text-xs font-normal text-muted-foreground">#{pullRequest.number}</span>
+        <span className="min-w-0 flex-1 truncate"><RepositoryRefText text={pullRequest.title} repositoryId={pullRequest.repositoryId} nested /></span>
+        <span className="shrink-0 text-xs font-normal text-muted-foreground"><RepositoryRefText text={`#${pullRequest.number}`} repositoryId={pullRequest.repositoryId} nested /></span>
       </span>
       <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">

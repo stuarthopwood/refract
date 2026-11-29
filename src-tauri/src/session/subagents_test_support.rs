@@ -30,6 +30,7 @@ pub(in crate::session) async fn agent_fixture(visible: bool) -> AgentFixture {
             default_branch: "main".to_string(),
             added_at: "2026-11-26T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .unwrap();

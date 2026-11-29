@@ -10,6 +10,7 @@ import type { MessageSource } from '../../../shared/model'
 const mocks = vi.hoisted(() => {
   const state = {
     sessions: [] as { id: string }[],
+    repositories: [] as unknown[],
     open: undefined as unknown as (id: string, userAction?: boolean) => Promise<null>,
     replaceFocused: undefined as unknown as (id: string) => void
   }
@@ -22,9 +23,15 @@ const mocks = vi.hoisted(() => {
     { getState: () => state }
   )
   const useSplitStore = { getState: () => state }
-  return { state, select, useSessionsStore, useSplitStore, focusSessionPane: vi.fn(), focusSessionsNav: vi.fn(), menuText: vi.fn(), lineProps: vi.fn() }
+  const useRepositoriesStore = (selector: (s: typeof state) => unknown) => selector(state)
+  return { state, select, useSessionsStore, useSplitStore, useRepositoriesStore, focusSessionPane: vi.fn(), focusSessionsNav: vi.fn(), menuText: vi.fn(), lineProps: vi.fn() }
 })
-vi.mock('@/state', () => ({ useSessionsStore: mocks.useSessionsStore, useSplitStore: mocks.useSplitStore }))
+vi.mock('@/state', () => ({
+  useSessionsStore: mocks.useSessionsStore,
+  useSplitStore: mocks.useSplitStore,
+  useRepositoriesStore: mocks.useRepositoriesStore,
+  usePinnedPanelsStore: { getState: () => ({}) }
+}))
 vi.mock('@/lib/focus', () => ({ focusSessionPane: mocks.focusSessionPane, focusSessionsNav: mocks.focusSessionsNav }))
 
 // The menu and the checklist line are seen only through the props the row hands them.
@@ -41,6 +48,7 @@ vi.mock('./ChecklistItemSourceLine', () => ({
   }
 }))
 
+import { ComposerMarkdownMirror, composerMarkdownSegments } from './composerMarkdownMirror'
 import { SessionSourceLine } from './SessionSourceLine'
 import { UserMessageRow, type UserItem } from './UserMessageRow'
 
@@ -268,5 +276,51 @@ describe('UserMessageRow Refract context lines (#2320)', () => {
     const html = render({ ...base, text: HINT, source: SOURCE })
     expect(html).not.toContain('data-slot="context-line-strip"')
     expect(html).toContain('[Refract]')
+  })
+})
+
+describe('UserMessageRow references (#1864, FR-255)', () => {
+  const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } }
+
+  beforeEach(() => {
+    mocks.state.sessions = [{ id: 'pane-a', repositoryId: 'repo-1' } as { id: string }, { id: 'pane-b', repositoryId: 'repo-2' } as { id: string }]
+    mocks.state.repositories = [REPOSITORY, { id: 'repo-2', remote: { kind: 'has', owner: 'other', repo: 'lib' } }]
+  })
+
+  it('links_a_typed_reference_in_the_sent_message', () => {
+    const html = render({ ...base, text: 'Please fix #12 first' })
+    expect(html).toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(html).toContain('Please fix ')
+  })
+
+  it('links_owner_repo_references_too', () => {
+    expect(render({ ...base, text: 'see other/lib#7' })).toMatch(/<button[^>]*>.*other\/lib#7<\/button>/)
+  })
+
+  it('resolves_against_the_pane_session_project_not_the_focused_one', () => {
+    // Without a Project a bare #12 stays text; with this row's own Session it links.
+    expect(render({ ...base, text: 'fix #12' }, undefined, 'pane-b')).toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(render({ ...base, text: 'fix #12' }, undefined, null)).not.toContain('<button')
+  })
+
+  it('leaves_a_reference_in_code_as_plain_text', () => {
+    const html = render({ ...base, text: 'run `git revert #12` now' })
+    expect(html).toContain('git revert #12')
+    expect(html).not.toMatch(/<button[^>]*>.*#12<\/button>/)
+  })
+
+  it('keeps_the_copy_text_as_typed', () => {
+    render({ ...base, text: 'Please fix #12 first' })
+    expect(mocks.menuText).toHaveBeenCalledWith('Please fix #12 first')
+  })
+})
+
+describe('composer stays plain (#1864, FR-256)', () => {
+  it('should draw a #123 in the draft as plain text, with no link or hover card', () => {
+    const text = '**fix** #12 and other/lib#7'
+    const segments = composerMarkdownSegments(text, true) ?? []
+    const html = renderToStaticMarkup(createElement(ComposerMarkdownMirror, { segments, text, mirrorRef: { current: null } }))
+    expect(html).toContain('#12')
+    expect(html).not.toMatch(/<button|<a[ >]|data-item-type|tabindex/i)
   })
 })

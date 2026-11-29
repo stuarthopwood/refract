@@ -6,6 +6,7 @@ pub mod fs;
 pub mod git;
 pub mod github;
 pub mod ipc;
+pub mod mcp_policy;
 pub mod omp;
 pub mod process;
 pub mod session;
