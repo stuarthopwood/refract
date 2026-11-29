@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.52.2 (2026-11-29)
+
+### Fixes
+
+- fix(composer): readable ghost text and spell-check menu in every text field (https://github.com/stuarthopwood/refract/pull/2392)
+- fix(a11y): announce persistent errors and Session status changes once (https://github.com/stuarthopwood/refract/pull/2393)
+- fix(a11y): close the remaining WCAG items (https://github.com/stuarthopwood/refract/pull/2394)
+
 ## v0.52.1 (2026-11-28)
 
 ### Fixes
