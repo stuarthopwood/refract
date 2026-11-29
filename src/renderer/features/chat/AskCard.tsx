@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { CheckIcon } from 'lucide-react'
 import type { ChatAnswer } from '../../../shared/ipc'
-import type { AskQuestion, PendingRequest } from '../../../shared/model'
+import type { AskQuestion, PendingRequest, Repository } from '../../../shared/model'
 import { Button } from '@/components/ui/button'
 import { CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AskFormFooter } from '@/components/AskFormFooter'
@@ -12,9 +12,11 @@ import { choiceDigitIndex, focusChoiceRow, focusedOptionIndex, isNoteShortcut, i
 import { type AskChoiceNotes, OptionNoteHint } from '@/components/OptionNote'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { RefText } from '@/components/RefText'
+import { useRepositoriesStore, useSessionsStore } from '@/state'
 import { markAskFocusPendingWithFallback } from '@/state/ask-focus-intent'
 import { type AskDraftQuestion, EMPTY_ASK_QUESTION_DRAFT, useAskPicksStore } from '@/state/ask-picks-store'
-import { Markdown } from './Markdown'
+import { LinkContext, Markdown } from './Markdown'
 import { splitQuestionHeading } from './RequestCard'
 import { sendAnswer } from './askAnswerError'
 import { pickedNotes } from './askNotes'
@@ -86,6 +88,8 @@ export function AskCard({ sessionId, request }: AskCardProps) {
   const [tabEpoch, setTabEpoch] = React.useState(0)
   const [editingNote, setEditingNote] = React.useState<{ questionId: string; label: string } | null>(null)
 
+  const repositoryId = useSessionsStore((state) => state.sessions.find((session) => session.id === sessionId)?.repositoryId)
+  const repository = useRepositoriesStore((state) => state.repositories.find((candidate) => candidate.id === repositoryId))
   const draft = useAskPicksStore((state) => state.bySession[sessionId]?.[request.requestId])
   const setActiveQuestion = useAskPicksStore((state) => state.setActiveQuestion)
   const selectSingleOption = useAskPicksStore((state) => state.selectSingleOption)
@@ -292,6 +296,7 @@ export function AskCard({ sessionId, request }: AskCardProps) {
       busy={busy}
       showIncompleteNote={incompleteNoteId === activeQuestion.id && activeIncomplete}
       groupIdPrefix={groupAriaId}
+      refs={{ repository, sessionId }}
       onSelectSingle={(label) => selectSingleOption(sessionId, request.requestId, activeQuestion.id, label)}
       onPickSingle={handlePickSingle}
       onSelectOther={() => selectOther(sessionId, request.requestId, activeQuestion.id)}
@@ -305,7 +310,9 @@ export function AskCard({ sessionId, request }: AskCardProps) {
   )
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    // Bind the question and description Markdown to this Session so their references link and pin here (#1864).
+    <LinkContext.Provider value={sessionId}>
+    {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div ref={cardRootRef} onKeyDown={handleKeyDown}>
       <AskFormShell>
         {questions.length > 1 ? (
@@ -323,7 +330,7 @@ export function AskCard({ sessionId, request }: AskCardProps) {
                           aria-describedby={undefined}
                           className="max-w-40 gap-1"
                         >
-                          <span className="min-w-0 truncate">{label}</span>
+                          <span className="min-w-0 truncate"><RefText text={label} repository={repository} sessionId={sessionId} nested /></span>
                           {answered && (
                             <>
                               <CheckIcon aria-hidden className="size-4 shrink-0" />
@@ -371,6 +378,7 @@ export function AskCard({ sessionId, request }: AskCardProps) {
         />
       </AskFormShell>
     </div>
+    </LinkContext.Provider>
   )
 }
 
@@ -389,10 +397,12 @@ interface AskQuestionBodyProps {
   onAcceptRecommended: () => void
   onEnterInOther: () => void
   notes: AskChoiceNotes | undefined
+  /** Where the option labels' references resolve and pin (#1864). */
+  refs: { repository: Repository | undefined; sessionId: string }
 }
 
 const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(function AskQuestionBody(
-  { question, draft, busy, showIncompleteNote, groupIdPrefix, onSelectSingle, onPickSingle, onSelectOther, onToggleMulti, onCustomInput, onToggleOtherTicked, onEnterInOther, onAcceptRecommended, notes },
+  { question, draft, busy, showIncompleteNote, groupIdPrefix, onSelectSingle, onPickSingle, onSelectOther, onToggleMulti, onCustomInput, onToggleOtherTicked, onEnterInOther, onAcceptRecommended, notes, refs },
   ref
 ) {
   const { heading, body } = splitQuestionHeading(question.question)
@@ -454,6 +464,7 @@ const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(f
           onPick={onPickSingle}
           onAcceptRecommended={opensOnRecommended(question) ? onAcceptRecommended : undefined}
           notes={notes}
+          refs={refs}
         />
         {notes && <OptionNoteHint />}
         {showIncompleteNote && (

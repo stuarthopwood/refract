@@ -8,10 +8,11 @@ import { PULL_REQUEST_STATE_DISPLAY } from '@/features/pull-requests/PullRequest
 import { IssueIcon } from './IssueIcon'
 import { openTouched } from './openTouched'
 import { usePinFromMenu } from './usePinFromMenu'
-import type { TouchedRef } from '../../../../shared/model'
+import type { Repository, TouchedRef } from '../../../../shared/model'
 
 interface TouchedRefControlsProps {
   sessionId: string
+  repository: Repository | undefined
   /** `badge` leads with the newest item; `overflow` is only the "+N" menu beside the #1315 controls. */
   mode: 'badge' | 'overflow'
   /** Newest first. */
@@ -43,7 +44,7 @@ function TouchedState({ item, speakState = true }: { item: TouchedRef; speakStat
 }
 
 /** Header badge for pull requests and issues the session touched (#1587), or the "+N" menu of the rest. */
-export function TouchedRefControls({ sessionId, mode, items }: TouchedRefControlsProps) {
+export function TouchedRefControls({ sessionId, repository, mode, items }: TouchedRefControlsProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const { markPinned, onCloseAutoFocus } = usePinFromMenu()
   const first = items[0]
@@ -80,7 +81,15 @@ export function TouchedRefControls({ sessionId, mode, items }: TouchedRefControl
     )
   }
 
-  const badgeProps = { ref: triggerRef, icon: <TouchedState item={first} speakState={false} />, text: refLabel(first), status: first.state, extra, itemTitle: first.title || undefined }
+  const badgeProps = {
+    ref: triggerRef,
+    icon: <TouchedState item={first} speakState={false} />,
+    text: refLabel(first),
+    refScope: { repository, sessionId },
+    status: first.state,
+    extra,
+    itemTitle: first.title || undefined
+  }
   return (
     <div className="flex shrink-0 items-center gap-1">
       {extra > 0 ? (
