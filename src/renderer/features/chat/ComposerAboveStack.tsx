@@ -1,9 +1,8 @@
-// The stack mounted directly above the composer in `ChatPane.tsx`: the pinned todo panel, the Queued panel, the advisor roster
-// and current-work banners, then the one banner slot (#2169: Hand off failed, Retry, Agent stopped, Pausing, Long conversation;
-// the most severe shows, the rest sit behind "+N more"), last so it sits directly above the composer. Background agents live in
-// the Subagents card and panel, not here. One mount point so `ChatPane.tsx` (a baseline-capped file) does not grow.
+// The stack mounted directly above the composer in `ChatPane.tsx`; the banner slot (#2169) comes last so it sits directly above it.
+// One mount point so `ChatPane.tsx` (a baseline-capped file) does not grow.
 import { AdvisorRosterNotice } from './AdvisorRosterNotice'
 import { ComposerBannerSlot } from './ComposerBannerSlot'
+import { collectBanners } from './composerBanners'
 import { CurrentWorkBanner } from './CurrentWorkBanner'
 import { useLongConversationBanners } from './LongConversation'
 import { PinnedTodoPanel } from './PinnedTodoPanel'
@@ -20,14 +19,14 @@ export function ComposerAboveStack({ sessionId, stoppedBarAllowed, queued }: { s
   const retry = useRetryBanner(sessionId)
   const stopped = useAgentStoppedBanner(sessionId, stoppedBarAllowed)
   const pause = usePauseBanner(sessionId)
-  const entries = [retry, stopped, pause, ...longConversation].filter((entry) => entry !== null)
+  const entries = collectBanners({ retry, stopped, pause, longConversation })
   return (
     <>
       <PinnedTodoPanel sessionId={sessionId} />
       <QueuedPanel queued={queued} />
       <AdvisorRosterNotice sessionId={sessionId} />
       <CurrentWorkBanner sessionId={sessionId} />
-      <ComposerBannerSlot entries={entries} />
+      <ComposerBannerSlot sessionId={sessionId} entries={entries} />
     </>
   )
 }

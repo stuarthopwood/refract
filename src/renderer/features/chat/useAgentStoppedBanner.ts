@@ -8,14 +8,43 @@ import { focusSessionPane } from '@/lib/focus'
 import { useSessionsStore, useSettingsStore, useSplitStore } from '@/state'
 import type { ComposerBanner } from './composerBanners'
 
+interface StoppedBannerState {
+  allowed: boolean
+  stopped: boolean
+  enabled: boolean
+  deleting: boolean
+  sessionName: string
+}
+
+export function agentStoppedEntry(state: StoppedBannerState, onStart: () => void, onDontShowAgain: () => void): ComposerBanner | null {
+  const { allowed, stopped, enabled, deleting, sessionName } = state
+  if (!allowed || !stopped || !enabled || deleting) return null
+  return {
+    id: 'agent-stopped',
+    severity: 'warning',
+    title: 'Agent stopped',
+    role: 'region',
+    label: `Agent stopped: ${sessionName}`,
+    slot: 'agent-stopped-bar',
+    actions: [
+      { label: 'Start agent', ariaLabel: `Start agent for ${sessionName}`, variant: 'ghost', onClick: onStart },
+      {
+        label: "Don't show again",
+        ariaLabel: `Don't show again, ${sessionName}`,
+        variant: 'text',
+        className: 'text-muted-foreground underline underline-offset-2 hover:decoration-2',
+        onClick: onDontShowAgain
+      }
+    ]
+  }
+}
+
 export function useAgentStoppedBanner(sessionId: string, allowed: boolean): ComposerBanner | null {
   const stopped = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'stopped')
   const enabled = useSettingsStore((s) => s.settings.showAgentStoppedBar !== false)
   const deleting = useSessionsStore((s) => s.deletingIds.has(sessionId))
   const setShowAgentStoppedBar = useSettingsStore((s) => s.setShowAgentStoppedBar)
   const sessionName = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.name ?? 'Session')
-
-  if (!allowed || !stopped || !enabled || deleting) return null
 
   async function handleDontShowAgain() {
     if (!(await setShowAgentStoppedBar(false))) return
@@ -33,22 +62,5 @@ export function useAgentStoppedBanner(sessionId: string, allowed: boolean): Comp
     requestAnimationFrame(() => focusSessionPane(sessionId))
   }
 
-  return {
-    id: 'agent-stopped',
-    severity: 'warning',
-    title: 'Agent stopped',
-    role: 'region',
-    label: `Agent stopped: ${sessionName}`,
-    slot: 'agent-stopped-bar',
-    actions: [
-      { label: 'Start agent', ariaLabel: `Start agent for ${sessionName}`, onClick: handleStart },
-      {
-        label: "Don't show again",
-        ariaLabel: `Don't show again, ${sessionName}`,
-        variant: 'text',
-        className: 'text-muted-foreground underline underline-offset-2 hover:decoration-2',
-        onClick: () => void handleDontShowAgain()
-      }
-    ]
-  }
+  return agentStoppedEntry({ allowed, stopped, enabled, deleting, sessionName }, handleStart, () => void handleDontShowAgain())
 }

@@ -20,16 +20,24 @@ describe('PaneBanner tones', () => {
     expect(render({ severity: 'warning', role: 'region', title: 'T' })).toContain('role="region"')
   })
 
+  it.each([
+    ['error', 'text-destructive', 'border-severity-error', 'bg-severity-error-bg'],
+    ['warning', 'text-severity-warning', 'border-severity-warning', 'bg-severity-warning-bg'],
+    ['paused', 'text-state-paused', 'border-border', 'bg-muted'],
+    ['info', 'text-severity-info', 'border-severity-info', 'bg-severity-info-bg']
+  ] as [PaneBannerSeverity, string, string, string][])('paints the %s tone with its icon colour, and its tint and border only when framed', (severity, icon, border, tint) => {
+    const plain = render({ severity, title: 'T' })
+    expect(plain).toContain(icon)
+    expect(plain).not.toContain(tint)
+    const framed = render({ severity, title: 'T', framed: true })
+    expect(framed).toContain(icon)
+    expect(framed).toContain(border)
+    expect(framed).toContain(tint)
+  })
+
   it('gives every tone its own icon colour', () => {
     const colours = Object.values(PANE_BANNER_TONES).map((tone) => tone.icon)
     expect(new Set(colours).size).toBe(colours.length)
-  })
-
-  it('adds the tint and border only when framed', () => {
-    expect(render({ severity: 'info', title: 'T' })).not.toContain('bg-severity-info-bg')
-    const framed = render({ severity: 'info', title: 'T', framed: true })
-    expect(framed).toContain('bg-severity-info-bg')
-    expect(framed).toContain('border-severity-info')
   })
 
   it('renders the detail and the actions slot', () => {

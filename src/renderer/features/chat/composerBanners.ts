@@ -1,5 +1,4 @@
-// Pure model of the one banner slot above the composer (#2169, FR-287 to FR-289): the entry shape the banner hooks return,
-// the severity order and the "+N more" split. Rendering lives in `ComposerBannerSlot.tsx`.
+// Pure model of the banner slot above the composer (#2169, FR-287 to FR-289); rendering lives in `ComposerBannerSlot.tsx`.
 import type { FocusEventHandler, ReactNode } from 'react'
 import type { PaneBannerSeverity } from '@/components/PaneBanner'
 
@@ -20,8 +19,6 @@ export interface ComposerBanner {
   severity: PaneBannerSeverity
   title: ReactNode
   detail?: ReactNode
-  /** Id on the detail node, for an action's `aria-describedby`. */
-  detailId?: string
   /** Each migrated banner passes the role it already had (FR-290); absent means the tone's default. */
   role?: string
   label?: string
@@ -31,6 +28,8 @@ export interface ComposerBanner {
   actions?: ComposerBannerAction[]
   onFocus?: FocusEventHandler<HTMLElement>
   onBlur?: FocusEventHandler<HTMLElement>
+  /** Called when the slot hides this banner behind "+N more" while it stays live, so it can drop focus-restore state. */
+  onDemote?: () => void
 }
 
 const SEVERITY_RANK: Record<PaneBannerSeverity, number> = { error: 0, warning: 1, paused: 2, info: 3 }
@@ -44,4 +43,42 @@ export function orderBanners(entries: readonly ComposerBanner[]): ComposerBanner
 export function splitBanners(entries: readonly ComposerBanner[], expanded: boolean): { shown: ComposerBanner[]; more: number } {
   const ordered = orderBanners(entries)
   return { shown: expanded ? ordered : ordered.slice(0, 1), more: Math.max(0, ordered.length - 1) }
+}
+
+/** The hooks' entries in their tie-break order (retry, stopped, pause, then long conversation); nulls dropped. */
+export function collectBanners(parts: {
+  retry: ComposerBanner | null
+  stopped: ComposerBanner | null
+  pause: ComposerBanner | null
+  longConversation: readonly ComposerBanner[]
+}): ComposerBanner[] {
+  return [parts.retry, parts.stopped, parts.pause, ...parts.longConversation].filter((entry) => entry !== null)
+}
+
+/** Live entries that were shown last render and are now hidden behind the toggle (an ended banner is gone from `entries`). */
+export function demotedBanners(previouslyShown: readonly ComposerBanner[], entries: readonly ComposerBanner[], shown: readonly ComposerBanner[]): ComposerBanner[] {
+  const shownIds = new Set(shown.map((entry) => entry.id))
+  return entries.filter((entry) => !shownIds.has(entry.id) && previouslyShown.some((prev) => prev.id === entry.id))
+}
+
+/** A stored expansion means nothing once there is nothing behind the toggle. */
+export function isSlotOpen(expanded: boolean, more: number): boolean {
+  return expanded && more > 0
+}
+
+/** The `PaneBanner` props for one entry, including the handlers the retry banner uses to track focus. */
+export function paneBannerProps(entry: ComposerBanner) {
+  return {
+    framed: true,
+    severity: entry.severity,
+    title: entry.title,
+    detail: entry.detail,
+    detailMono: false,
+    role: entry.role,
+    'aria-label': entry.label,
+    'data-slot': entry.slot ?? 'pane-banner',
+    'data-testid': entry.testId,
+    onFocus: entry.onFocus,
+    onBlur: entry.onBlur
+  }
 }

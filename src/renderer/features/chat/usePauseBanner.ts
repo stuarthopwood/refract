@@ -15,16 +15,17 @@ export function pauseBannerEntry(pause: string | undefined, cancel: () => void):
     // Region, not alert: PausedBody's polite announcer already speaks the change once.
     role: 'region',
     label: 'Pausing',
-    actions: [{ label: 'Cancel pause', onClick: cancel }]
+    // The ghost hover fill is `bg-muted`, the paused frame's own colour, so it would not show; `bg-accent` does.
+    actions: [{ label: 'Cancel pause', variant: 'ghost', className: 'hover:bg-accent', onClick: cancel }]
   }
+}
+
+/** The button leaves with the banner; focus goes to the composer rather than <body>, but only once the pause was actually cancelled. */
+export async function cancelPause(sessionId: string): Promise<void> {
+  if (await setSessionPaused(sessionId, false)) focusSessionPane(sessionId)
 }
 
 export function usePauseBanner(sessionId: string): ComposerBanner | null {
   const pause = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.pause)
-  return pauseBannerEntry(pause, () => {
-    // The button leaves with the banner; focus goes to the composer rather than <body>.
-    void setSessionPaused(sessionId, false).then((ok) => {
-      if (ok) focusSessionPane(sessionId)
-    })
-  })
+  return pauseBannerEntry(pause, () => void cancelPause(sessionId))
 }

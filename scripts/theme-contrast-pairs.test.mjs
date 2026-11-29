@@ -60,6 +60,12 @@ describe('theme contrast pairs', () => {
       expect(pair, severity).toMatchObject({ min: 4.5, on: 'background' });
     }
   });
+
+  it('pairs_hold_the_error_tone_icon_and_the_paused_hover_fill', () => {
+    expect(PAIRS.find((p) => p.fg === 'destructive' && p.bg === 'severity-error-bg')).toMatchObject({ min: 3, on: 'background' });
+    expect(PAIRS.find((p) => p.fg === 'foreground' && p.bg === 'accent')).toMatchObject({ min: 4.5 });
+    expect(PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === 'accent')).toMatchObject({ min: 4.5 });
+  });
 });
 
 describe('dark high contrast pair table', () => {

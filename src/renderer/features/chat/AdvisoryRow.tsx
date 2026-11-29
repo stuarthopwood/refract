@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { InlineCode } from '@/components/ui/inline-code'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
+import { FocusHandoffOnUnmount } from '@/components/FocusHandoffOnUnmount'
 import { SourceTag } from '@/components/SourceTag'
 import { CopyButton } from '@/components/ui/copy-button'
 import { extractAdvisoryLocations, type AdvisoryLocation } from '@/lib/advisory-locations'
@@ -250,18 +251,6 @@ interface AdvisoryRunRowProps {
   sessionId: string | undefined
   onReveal?: () => void
   onQueuedAnnounce: (text: string) => void
-}
-
-function FocusHandoffOnUnmount({ onFocusLost, children }: { onFocusLost: () => void; children: React.ReactNode }) {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const onFocusLostRef = React.useRef(onFocusLost)
-  onFocusLostRef.current = onFocusLost
-  React.useLayoutEffect(() => {
-    return () => {
-      if (ref.current?.contains(document.activeElement)) onFocusLostRef.current()
-    }
-  }, [])
-  return <div ref={ref}>{children}</div>
 }
 
 export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }: AdvisoryRunRowProps) {

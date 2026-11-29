@@ -7,7 +7,7 @@ import { ComposerBannerSlot } from './ComposerBannerSlot'
 import type { ComposerBanner } from './composerBanners'
 
 const entry = (id: string, severity: ComposerBanner['severity'], extra: Partial<ComposerBanner> = {}): ComposerBanner => ({ id, severity, title: `Title ${id}`, ...extra })
-const render = (entries: ComposerBanner[]): string => renderToStaticMarkup(createElement(ComposerBannerSlot, { entries }))
+const render = (entries: ComposerBanner[]): string => renderToStaticMarkup(createElement(ComposerBannerSlot, { sessionId: 's1', entries }))
 
 describe('ComposerBannerSlot', () => {
   it('renders nothing for no entries', () => {
@@ -26,6 +26,7 @@ describe('ComposerBannerSlot', () => {
     expect(html).toContain('Title err')
     expect(html).not.toContain('Title info')
     expect(html).toContain('+1 more')
+    expect(html).toContain('aria-label="+1 more notices"')
     expect(html).toContain('aria-expanded="false"')
   })
 
@@ -54,8 +55,7 @@ describe('ComposerBannerSlot', () => {
   it('renders each action as a button, with aria-disabled and its description kept', () => {
     const html = render([
       entry('a', 'info', {
-        detail: 'why',
-        detailId: 'why-id',
+        detail: createElement('span', { id: 'why-id' }, 'why'),
         actions: [
           { label: 'Dismiss', onClick: () => {} },
           { label: 'Hand off', variant: 'default', ariaDisabled: true, describedBy: 'why-id', onClick: () => {} }

@@ -40,11 +40,16 @@ function useHandOff(sessionId: string) {
   }
 }
 
-function announcementFor(calls: number): string {
+export function announcementFor(calls: number): string {
   if (calls >= LONG_CONVERSATION_BANNER_CALLS) {
     return `Very long conversation, over ${LONG_CONVERSATION_BANNER_CALLS} model calls. Hand off to continue in a fresh conversation.`
   }
   return `Long conversation, over ${LONG_CONVERSATION_CALLS} model calls. You can hand off to a fresh conversation.`
+}
+
+/** True when `calls` moved up across the 300 or 500 threshold since `was`. */
+export function crossedThreshold(was: number, calls: number): boolean {
+  return [LONG_CONVERSATION_CALLS, LONG_CONVERSATION_BANNER_CALLS].some((t) => was < t && calls >= t)
 }
 
 // Text for the polite status: set only when a threshold is crossed upward after the first count
@@ -61,7 +66,7 @@ function useThresholdAnnouncement(sessionId: string, calls: number | undefined):
     }
     if (before.calls === undefined || calls === undefined) return
     const was = before.calls
-    if ([LONG_CONVERSATION_CALLS, LONG_CONVERSATION_BANNER_CALLS].some((t) => was < t && calls >= t)) {
+    if (crossedThreshold(was, calls)) {
       setText(announcementFor(calls))
     } else if (calls < was) {
       setText('')
@@ -106,17 +111,24 @@ export function LongConversationChip({ sessionId }: { sessionId: string }) {
   )
 }
 
+export interface LongConversationState {
+  calls: number
+  dismissedAt: number | null
+  error: string | null
+  handOff: { disabled: boolean; reason: string | null; run: () => void }
+  reasonId: string
+  onDismissError: () => void
+  onDismissBanner: () => void
+}
+
+/** The banner returns once the count has grown `LONG_CONVERSATION_BANNER_REPEAT` calls past the count it was dismissed at. */
+export function showsLongConversationBanner(calls: number, dismissedAt: number | null): boolean {
+  return calls >= LONG_CONVERSATION_BANNER_CALLS && (dismissedAt === null || calls >= dismissedAt + LONG_CONVERSATION_BANNER_REPEAT)
+}
+
 /** The "Hand off failed" error and the Long conversation info entries for the composer banner slot (#2169). */
-export function useLongConversationBanners(sessionId: string): ComposerBanner[] {
-  const entry = useTokenGuardCallsStore((s) => s.bySession[sessionId])
-  const error = useTokenGuardCallsStore((s) => s.handoffError[sessionId] ?? null)
-  const handOff = useHandOff(sessionId)
-  const calls = entry?.calls ?? 0
-  const dismissedAt = entry?.bannerDismissedAt ?? null
-  const showBanner =
-    calls >= LONG_CONVERSATION_BANNER_CALLS &&
-    (dismissedAt === null || calls >= dismissedAt + LONG_CONVERSATION_BANNER_REPEAT)
-  const reasonId = `long-conversation-banner-reason-${sessionId}`
+export function longConversationEntries(state: LongConversationState): ComposerBanner[] {
+  const { calls, dismissedAt, error, handOff, reasonId } = state
   const banners: ComposerBanner[] = []
   if (error) {
     banners.push({
@@ -126,18 +138,10 @@ export function useLongConversationBanners(sessionId: string): ComposerBanner[] 
       detail: error,
       role: 'alert',
       slot: 'handoff-error',
-      actions: [
-        {
-          label: 'Dismiss',
-          onClick: () => {
-            useTokenGuardCallsStore.getState().dismissHandoffError(sessionId)
-            focusSessionPane(sessionId)
-          }
-        }
-      ]
+      actions: [{ label: 'Dismiss', ariaLabel: 'Dismiss hand off error', variant: 'text', onClick: state.onDismissError }]
     })
   }
-  if (showBanner) {
+  if (showsLongConversationBanner(calls, dismissedAt)) {
     banners.push({
       id: 'long-conversation',
       severity: 'info',
@@ -145,7 +149,7 @@ export function useLongConversationBanners(sessionId: string): ComposerBanner[] 
       detail: (
         <>
           Hand off to continue in a fresh conversation with a summary. Nothing is blocked.
-          {handOff.reason && <span id={reasonId}>{` ${handOff.reason}.`}</span>}
+          {handOff.reason && <span id={reasonId}>{` ${handOff.reason}${handOff.reason.endsWith('…') ? '' : '.'}`}</span>}
         </>
       ),
       role: 'region',
@@ -153,22 +157,37 @@ export function useLongConversationBanners(sessionId: string): ComposerBanner[] 
       slot: 'long-conversation-banner',
       actions: [
         {
-          label: 'Dismiss',
-          onClick: () => {
-            useTokenGuardCallsStore.getState().dismissBanner(sessionId)
-            focusSessionPane(sessionId)
-          }
-        },
-        {
           label: 'Hand off',
-          variant: 'default',
+          variant: 'ghost',
           ariaDisabled: handOff.disabled,
           describedBy: handOff.reason ? reasonId : undefined,
           className: DISABLED_BUTTON_CLASS,
           onClick: handOff.run
-        }
+        },
+        { label: 'Dismiss', ariaLabel: 'Dismiss long conversation notice', variant: 'text', onClick: state.onDismissBanner }
       ]
     })
   }
   return banners
+}
+
+export function useLongConversationBanners(sessionId: string): ComposerBanner[] {
+  const entry = useTokenGuardCallsStore((s) => s.bySession[sessionId])
+  const error = useTokenGuardCallsStore((s) => s.handoffError[sessionId] ?? null)
+  const handOff = useHandOff(sessionId)
+  return longConversationEntries({
+    calls: entry?.calls ?? 0,
+    dismissedAt: entry?.bannerDismissedAt ?? null,
+    error,
+    handOff,
+    reasonId: `long-conversation-banner-reason-${sessionId}`,
+    onDismissError: () => {
+      useTokenGuardCallsStore.getState().dismissHandoffError(sessionId)
+      focusSessionPane(sessionId)
+    },
+    onDismissBanner: () => {
+      useTokenGuardCallsStore.getState().dismissBanner(sessionId)
+      focusSessionPane(sessionId)
+    }
+  })
 }

@@ -4,42 +4,34 @@
 // (`readout_activity.rs`); the Session row reads the same field. The current-work banner leaves
 // the retry text to this banner so only one retry line shows. It is a non-live region: the start
 // and the end of the retry are announced once through the chat-area announcer.
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'
 import { focusSessionPane } from '@/lib/focus'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import type { ComposerBanner } from './composerBanners'
 import { stopAndRestore } from './restoreQueue'
 
-export function useRetryBanner(sessionId: string): ComposerBanner | null {
-  const retry = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.retry)
-  const announce = useChatAreaAnnouncer((s) => s.announce)
-  const wasRetrying = useRef(false)
-  const focusInside = useRef(false)
-  const stopping = useRef(false)
+interface RetryState {
+  attempt: number
+  maxAttempts: number
+}
 
-  useEffect(() => {
-    if (retry && !wasRetrying.current) announce(`Retrying, attempt ${retry.attempt} of ${retry.maxAttempts}`)
-    if (wasRetrying.current && !retry) {
-      announce('Retry finished')
-      if (focusInside.current) {
-        focusInside.current = false
-        focusSessionPane(sessionId)
-      }
-    }
-    wasRetrying.current = !!retry
-  }, [retry, announce, sessionId])
-
-  async function handleStop() {
-    if (stopping.current) return
-    stopping.current = true
+/** Wraps an async action so a second call while one runs is ignored. */
+export function guardReentry(run: () => Promise<unknown>): () => Promise<void> {
+  let running = false
+  return async () => {
+    if (running) return
+    running = true
     try {
-      await stopAndRestore(sessionId, () => focusSessionPane(sessionId))
+      await run()
     } finally {
-      stopping.current = false
+      running = false
     }
   }
+}
 
+/** `focusInside` records that focus is on the banner, so "Retry finished" can hand it to the composer instead of <body>. */
+export function retryBannerEntry(retry: RetryState | null | undefined, focusInside: { current: boolean }, onStop: () => void): ComposerBanner | null {
   if (!retry) return null
   return {
     id: 'retry',
@@ -57,6 +49,39 @@ export function useRetryBanner(sessionId: string): ComposerBanner | null {
       // A button removed with focus fires blur on a disconnected target: keep the flag then.
       if (event.target instanceof Node && event.target.isConnected) focusInside.current = false
     },
-    actions: [{ label: 'Stop', ariaLabel: 'Stop retrying', variant: 'text', onClick: () => void handleStop() }]
+    // Hidden behind "+N more" while still retrying: the slot already moved focus, so "Retry finished" must not steal it.
+    onDemote: () => {
+      focusInside.current = false
+    },
+    actions: [{ label: 'Stop', ariaLabel: 'Stop retrying', variant: 'ghost', onClick: onStop }]
   }
+}
+
+export function useRetryBanner(sessionId: string): ComposerBanner | null {
+  const retry = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.retry)
+  const announce = useChatAreaAnnouncer((s) => s.announce)
+  const wasRetrying = useRef(false)
+  const focusInside = useRef(false)
+  const stop = useMemo(() => guardReentry(() => stopAndRestore(sessionId, () => focusSessionPane(sessionId))), [sessionId])
+
+  useEffect(
+    () => () => {
+      focusInside.current = false
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (retry && !wasRetrying.current) announce(`Retrying, attempt ${retry.attempt} of ${retry.maxAttempts}`)
+    if (wasRetrying.current && !retry) {
+      announce('Retry finished')
+      if (focusInside.current) {
+        focusInside.current = false
+        focusSessionPane(sessionId)
+      }
+    }
+    wasRetrying.current = !!retry
+  }, [retry, announce, sessionId])
+
+  return retryBannerEntry(retry, focusInside, () => void stop())
 }

@@ -323,6 +323,7 @@ export const PAIRS = [
   ...['warning', 'error', 'info'].map((severity) => ({ fg: 'muted-foreground', bg: `severity-${severity}-bg`, on: 'background', min: 4.5 })),
   { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
   // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.
+  // Its Cancel pause button hovers to `bg-accent` (the ghost's own `bg-muted` would vanish into the frame): `foreground` and `muted-foreground` on `accent` are gated above at 4.5.
   ...DARK_HC_PAIRS,
 ]
 
