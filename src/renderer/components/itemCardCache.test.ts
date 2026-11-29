@@ -1,6 +1,6 @@
 // Issue #1950 / #610: render may read the cache but never starts a lookup; failures never stick.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import { clearCardCache, lookupCard, peekCard } from './itemCardCache'
 import type { ItemRefTarget } from './itemRefs'
 
@@ -40,6 +40,15 @@ describe('peekCard', () => {
     await lookupCard(TARGET)
     expect(peekCard(TARGET)).toEqual(CARD)
     expect(lookup).toHaveBeenCalledTimes(1)
+  })
+
+  it('keys the cache per repository and number, so another one is a separate lookup', async () => {
+    lookup.mockResolvedValue({ ok: true, value: CARD })
+    await lookupCard(TARGET)
+    expect(peekCard({ ...TARGET, number: 8 })).toBeUndefined()
+    expect(peekCard({ ...TARGET, repositoryId: 'repo-2' })).toBeUndefined()
+    await lookupCard({ ...TARGET, number: 8 })
+    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('is undefined for a failed lookup, which is not cached', async () => {

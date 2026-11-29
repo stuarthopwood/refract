@@ -1,7 +1,7 @@
 // Finds `#123` / `owner/repo#123` in Markdown prose (#1155) and resolves one to a lookup target.
 // Parsing a reference to a Project item reuses `parseItemRef` (the New Session dialog's parser).
-import type { Repository } from '../../../shared/model'
-import { parseItemRef } from '../sessions/githubItemRef'
+import type { Repository } from '../../shared/model'
+import { parseItemRef } from '@/features/sessions/githubItemRef'
 
 // The lookbehind rejects `abc#1`, `a.b/c#1`, `&#123;` and `##1`; the lookahead rejects `#1abc`.
 const ITEM_REF = /(?<![\w/.&#-])(?:([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}))?#(\d{1,10})(?!\w)/g
@@ -41,16 +41,22 @@ export function ownerRepoOf(target: Pick<ItemRefTarget, 'owner' | 'repo'>, repos
   return remote?.kind === 'has' ? `${remote.owner}/${remote.repo}` : null
 }
 
-/** Null for a bare `#123` when the Project has no GitHub repository: that stays plain text. */
-export function resolveItemRef(text: string, repository: Repository): ItemRefTarget | null {
+/**
+ * Null for a bare `#123` when the Project has no GitHub repository, or when there is no Project at all:
+ * that stays plain text. Without a Project a qualified `owner/repo#123` still resolves, with an empty
+ * `repositoryId` (there is no clone to look it up in, so it only opens on GitHub).
+ */
+export function resolveItemRef(text: string, repository: Repository | undefined): ItemRefTarget | null {
   const qualified = /^([^/#]+)\/([^#]+)#(\d+)$/.exec(text)
   if (!qualified) {
+    if (!repository) return null
     const parsed = parseItemRef(text, repository, 'issue')
     return repository.remote?.kind === 'has' && parsed.ok
       ? { repositoryId: repository.id, owner: null, repo: null, number: parsed.ref.number, inProject: true }
       : null
   }
   const [, owner, repo, number] = qualified
+  if (!repository) return { repositoryId: '', owner: owner!, repo: repo!, number: Number(number), inProject: false }
   const parsed = parseItemRef(`https://github.com/${owner}/${repo}/issues/${number}`, repository)
   const base = { repositoryId: repository.id, number: Number(number) }
   return parsed.ok

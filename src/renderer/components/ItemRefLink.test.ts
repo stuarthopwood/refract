@@ -3,15 +3,16 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
+import type { Repository } from '../../shared/model'
 
 const mocks = vi.hoisted(() => {
-  const repository = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } }
-  const state = { sessions: [{ id: 'sess-1', repositoryId: 'repo-1' }], repositories: [repository] }
+  const state = {}
   const store = Object.assign((selector: (s: typeof state) => unknown) => selector(state), { getState: () => state })
   return { store }
 })
-vi.mock('@/state', () => ({ useSessionsStore: mocks.store, useRepositoriesStore: mocks.store, usePinnedPanelsStore: mocks.store }))
+const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
+vi.mock('@/state', () => ({ usePinnedPanelsStore: mocks.store }))
 
 import { clearCardCache, lookupCard } from './itemCardCache'
 import { ItemCardBody, ItemRefLink } from './ItemRefLink'
@@ -31,7 +32,9 @@ const CARD: ItemCard = {
   headRef: null
 }
 const lookup = vi.fn()
-const render = (text: string, streaming = false) => renderToStaticMarkup(createElement(ItemRefLink, { text, sessionId: 'sess-1', streaming }))
+// `repository: null` is "no Project" (an `undefined` option would fall back to the default).
+const render = (text: string, { streaming = false, nested = false, repository = REPOSITORY as Repository | null } = {}) =>
+  renderToStaticMarkup(createElement(ItemRefLink, { text, repository: repository ?? undefined, sessionId: 'sess-1', streaming, nested }))
 
 beforeEach(() => {
   clearCardCache()
@@ -55,7 +58,7 @@ describe('ItemRefLink render', () => {
   })
 
   it('stays inert text with no icon while streaming', () => {
-    expect(render('#5', true)).not.toContain('data-item-type')
+    expect(render('#5', { streaming: true })).not.toContain('data-item-type')
   })
 
   it('adds the type word to the link name once the type is known, and not before', async () => {
@@ -63,6 +66,24 @@ describe('ItemRefLink render', () => {
     lookup.mockResolvedValue({ ok: true, value: { ...CARD, kind: 'pull-request' } })
     await lookupCard({ repositoryId: 'repo-1', owner: null, repo: null, number: 5, inProject: true })
     expect(render('#5')).toContain('<span class="sr-only">Pull request </span>')
+  })
+
+  it('renders only owner/repo#123 as a link with no Project, with no card and no lookup', () => {
+    expect(render('#5', { repository: null })).toBe('#5')
+    const html = render('other/lib#5', { repository: null })
+    expect(html).toContain('<button')
+    expect(html).toContain('other/lib#5')
+    expect(lookup).not.toHaveBeenCalled()
+  })
+})
+
+describe('ItemRefLink nested inside a button or link', () => {
+  it('renders a span with the underline and icon cues, no tab stop and no second interactive element', () => {
+    const html = render('#5', { nested: true })
+    expect(html).toContain('<span')
+    expect(html).toContain('underline')
+    expect(html).toContain('data-item-type="unknown"')
+    expect(html).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 })
 

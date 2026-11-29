@@ -1,6 +1,6 @@
 // The five-minute per-repository-and-number cache behind the chat `#123` hover card and type icon
 // (#1155, #1950). Only hover, focus and click call `lookupCard`; render only `peekCard` (#610).
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { ItemRefTarget } from './itemRefs'
 
 const CACHE_MS = 5 * 60 * 1000

@@ -1,6 +1,6 @@
 // Issue #1950: the click decision for a chat `#123` reference. Each case names the guard it pins.
 import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { ItemRefTarget } from './itemRefs'
 import { isMiddleButton, openItemRef, wantsBrowser, type OpenItemRefDeps } from './openItemRef'
 

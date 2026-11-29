@@ -7,15 +7,15 @@ import rehypeSanitize from 'rehype-sanitize'
 import { cn } from '@/lib/utils'
 import { safeUrl } from '@/lib/safe-url'
 import { parseFileReference, looksWithinWorktree, isLinkableFilePath } from '@/lib/linkify'
-import { notifyPersistentError, useSessionsStore } from '@/state'
+import { notifyPersistentError, useRepositoriesStore, useSessionsStore } from '@/state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InlineCode } from '@/components/ui/inline-code'
 import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { linkClassName, mutedLinkClassName } from './linkStyles'
 import { LinkActions } from './LinkActions'
-import { ItemRefLink } from './ItemRefLink'
-import { ITEM_REF_TAG, rehypeItemRefs } from './itemRefs'
+import { ItemRefLink } from '@/components/ItemRefLink'
+import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
 import {
   MarkdownBlockquote,
   MarkdownOptionsContext,
@@ -270,7 +270,9 @@ const components: Components & Record<typeof ITEM_REF_TAG, (props: { children?: 
   [ITEM_REF_TAG]: ({ children }) => {
     const streaming = React.useContext(StreamingContext)
     const sessionId = React.useContext(LinkContext)
-    return <ItemRefLink text={String(children)} sessionId={sessionId} streaming={streaming} />
+    const repositoryId = useSessionsStore((state) => state.sessions.find((session) => session.id === sessionId)?.repositoryId)
+    const repository = useRepositoriesStore((state) => state.repositories.find((candidate) => candidate.id === repositoryId))
+    return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },
   p: Paragraph,
   ul: UnorderedList,
