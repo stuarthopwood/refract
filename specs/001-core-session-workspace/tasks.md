@@ -6198,3 +6198,10 @@ Renderer only.
 - [x] T833 [US1] #1851: promote the composer's context menu into `components/TextFieldContextMenu.tsx` (spelling suggestions, add to dictionary, cut, copy, paste, select all) and mount it from `AppContextMenu` for every editable field, with `features/menus/fieldSpelling.ts` picking the word to check (done).
 - [x] T834 [US1] #1851: turn spell check on by default in `ui/input.tsx` and `ui/textarea.tsx`; opt code-like fields (paths, URLs, IDs, numbers, times, search over code) out with `spellCheck={false}` (done). Tests: `ui/input.test.ts` and `features/menus/fieldSpelling.test.ts`.
 - [ ] T835 [US1] #1105, #1851: update `docs/PLAN.md` rows; live-check the ghost suffix in a light and a dark theme and the shared menu on a dialog field (needs a running build; not done in this lane).
+
+## Phase 146: Convergence (#1921 single toast announcement; #71 accessibility remainder)
+
+- [x] T836 `notify.ts`, `notify.test.ts`: `notifyPersistentError` hides the visible toast text from assistive technology so the assertive region is the only announcer (once), per the #1921 decision (missing)
+- [x] T837 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
+- [x] T838 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
+- [x] T839 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)
