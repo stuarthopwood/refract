@@ -1,5 +1,5 @@
 // The repo has no jsdom, so the view (a function holding no hooks) is called and its element tree walked.
-// `PlanBody` is a pure function component of the same file, so the walk expands it too.
+// `PlanBody` and `PlanSection` are pure function components of the same file, so the walk expands them too.
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
@@ -7,9 +7,11 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { RetryButton } from '@/components/RetryButton'
 import { SortableTable } from '@/components/SortableTable'
 import { CheckboxItem } from '@/components/ui/checkbox'
-import type { CleanupPlan } from '../../../shared/session-cleanup'
+import type { CleanupPlan, CleanupSummary } from '../../../shared/session-cleanup'
+import { CleanupDetailList } from './CleanupDetailList'
 import { SessionCleanupDialogView, type SessionCleanupDialogViewProps } from './SessionCleanupDialog'
 import type { CleanupDialogState } from './session-cleanup-dialog-state'
+import { DELETE_CONSENT_NOTE } from './session-cleanup-model'
 
 type Props = Record<string, unknown>
 type Element = ReactElement<Props>
@@ -30,6 +32,7 @@ const ready = (over: { plan?: CleanupPlan; unticked?: string[]; error?: string |
 function view(state: CleanupDialogState, over: Partial<SessionCleanupDialogViewProps> = {}): Element {
   return SessionCleanupDialogView({
     state,
+    autoDelete: false,
     cancelRef: { current: null },
     onToggle: () => undefined,
     onRetry: () => undefined,
@@ -40,12 +43,14 @@ function view(state: CleanupDialogState, over: Partial<SessionCleanupDialogViewP
   }) as Element
 }
 
-/** Every element of the tree whose type is `type`, in DOM order, looking through `PlanBody`. */
+const EXPANDED: Record<string, true> = { PlanBody: true, PlanSection: true }
+
+/** Every element of the tree whose type is `type`, in DOM order, looking through the plan components. */
 function find(node: ReactNode, type: unknown, found: Element[] = []): Element[] {
   Children.forEach(node, (child) => {
     if (!isValidElement<Props>(child)) return
     if (child.type === type) found.push(child)
-    if (typeof child.type === 'function' && child.type.name === 'PlanBody') find((child.type as (props: Props) => ReactNode)(child.props), type, found)
+    if (typeof child.type === 'function' && EXPANDED[child.type.name]) find((child.type as (props: Props) => ReactNode)(child.props), type, found)
     else find(child.props.children as ReactNode, type, found)
   })
   return found
@@ -54,13 +59,20 @@ function find(node: ReactNode, type: unknown, found: Element[] = []): Element[] 
 const childrenOf = (root: Element): ReactNode => root.props.children as ReactNode
 const tables = (state: CleanupDialogState): Element[] => find(childrenOf(view(state)), SortableTable)
 const cell = (table: Element | undefined, columnKey: string, row: unknown): ReactNode => (table?.props.columns as { key: string; render(row: unknown): ReactNode }[]).find((c) => c.key === columnKey)?.render(row)
+const textOf = (element: Element): string => Children.toArray(element.props.children as ReactNode).filter((child) => typeof child === 'string').join('')
 const archiveRow = { id: 'a2', action: 'archive', title: 'Add search', branch: 'feat/search', dateLabel: 'd' }
+const summaryDone: CleanupSummary = { finishedAt: 'now', trigger: 'manual', archived: 2, deleted: 0, freedBytes: null, readyToDelete: 0, skipped: [], failed: [] }
 
 describe('SessionCleanupDialogView', () => {
-  it('should be the Clean up now dialog, open in every phase but closed', () => {
+  it('should be the Clean up now dialog while closed or loading, open in every phase but closed', () => {
     expect(view({ phase: 'closed' }).type).toBe(ConfirmAlertDialog)
     expect(view({ phase: 'closed' }).props.open).toBe(false)
-    expect(view(ready()).props).toMatchObject({ open: true, title: 'Clean up now', size: 'md' })
+    expect(view({ phase: 'loading' }).props).toMatchObject({ open: true, title: 'Clean up now', size: 'md' })
+  })
+
+  it('should name both actions in the title once a delete is ticked', () => {
+    expect(view(ready()).props.title).toBe('Archive and delete Sessions?')
+    expect(view(ready({ unticked: ['d1'] })).props.title).toBe('Clean up now')
   })
 
   it('should name the counts on the confirm button and announce them politely', () => {
@@ -68,7 +80,7 @@ describe('SessionCleanupDialogView', () => {
     expect(root.props.confirmLabel).toBe('Archive 2 and delete 1')
     expect(root.props.tone).toBe('destructive')
     const [status] = find(childrenOf(root), 'p')
-    expect(status?.props).toMatchObject({ role: 'status', 'aria-live': 'polite', children: '2 sessions to archive, 1 session to delete, 1 skipped.' })
+    expect(status?.props).toMatchObject({ role: 'status', 'aria-live': 'polite', children: '2 Sessions to archive, 1 Session to delete, 1 skipped.' })
   })
 
   it('should count only the ticked rows and not be destructive when no delete is left ticked', () => {
@@ -77,16 +89,43 @@ describe('SessionCleanupDialogView', () => {
     expect(root.props.tone).toBe('default')
   })
 
-  it('should disable the confirm when every row is unticked', () => {
-    expect(view(ready({ unticked: ['a1', 'a2', 'd1'] })).props.confirmDisabled).toBe(true)
+  it('should keep a disabled Clean up button when every row is unticked', () => {
+    const root = view(ready({ unticked: ['a1', 'a2', 'd1'] }))
+    expect(root.props).toMatchObject({ confirmDisabled: true, confirmLabel: 'Clean up' })
     expect(view(ready()).props.confirmDisabled).toBe(false)
   })
 
-  it('should list one row per Session under a named table with its columns', () => {
+  it('should split the rows into an archive table and a destructive delete table', () => {
+    const [archive, remove] = tables(ready())
+    expect(archive?.props.caption).toBe('Sessions to archive')
+    expect(remove?.props.caption).toBe('Sessions to delete')
+    expect((archive?.props.rows as { title: string }[]).map((row) => row.title)).toEqual(['Fix login', 'Add search'])
+    expect((remove?.props.rows as { title: string }[]).map((row) => row.title)).toEqual(['Old work'])
+    expect((archive?.props.columns as { header: string }[]).map((column) => column.header)).toEqual(['Include', 'Session', 'When'])
+    const [archiveHeading, deleteHeading] = find(childrenOf(view(ready())), 'h3')
+    expect(textOf(archiveHeading as Element)).toBe('Archive (2)')
+    expect(textOf(deleteHeading as Element)).toBe('Delete (1), cannot be undone')
+    expect(String(deleteHeading?.props.className)).toContain('text-destructive')
+    expect(String(archiveHeading?.props.className)).not.toContain('text-destructive')
+  })
+
+  it('should omit the delete section when nothing is waiting to be deleted', () => {
+    const state = ready({ plan: { ...plan, delete: [], skipped: [] } })
+    expect(tables(state).map((table) => table.props.caption)).toEqual(['Sessions to archive'])
+  })
+
+  it('should hold the listing in a bounded, focusable, labelled scroll region', () => {
+    const [region] = find(childrenOf(view(ready())), 'div')
+    expect(region?.props).toMatchObject({ role: 'region', 'aria-label': 'Sessions to clean up', tabIndex: 0 })
+    expect(String(region?.props.className)).toContain('max-h-60')
+    expect(String(region?.props.className)).toContain('overflow-y-auto')
+  })
+
+  it('should put the branch under the title in the Session cell', () => {
     const [table] = tables(ready())
-    expect(table?.props.caption).toBe('Sessions to archive or delete')
-    expect((table?.props.rows as { action: string; title: string }[]).map((row) => `${row.action}:${row.title}`)).toEqual(['archive:Fix login', 'archive:Add search', 'delete:Old work'])
-    expect((table?.props.columns as { header: string }[]).map((column) => column.header)).toEqual(['Include', 'Action', 'Session', 'Branch', 'Date'])
+    const text = JSON.stringify(cell(table, 'title', archiveRow))
+    expect(text).toContain('Add search')
+    expect(text).toContain('feat/search')
   })
 
   it('should give each row checkbox an accessible name and its ticked state', () => {
@@ -104,20 +143,33 @@ describe('SessionCleanupDialogView', () => {
   })
 
   it('should show a skipped Session with its plain-text reason in a separate table', () => {
-    const skipped = tables(ready())[1]
-    expect(skipped?.props.caption).toBe('Skipped sessions')
+    const skipped = tables(ready())[2]
+    expect(skipped?.props.caption).toBe('Skipped Sessions')
     expect(cell(skipped, 'reason', (skipped?.props.rows as unknown[])[0])).toBe('Has uncommitted changes')
   })
 
-  it('should show Nothing to clean up and disable the confirm for an empty plan', () => {
+  it('should say how many deletions and ticked rows wait for the next cleanup', () => {
+    const notes = (state: CleanupDialogState) => find(childrenOf(view(state)), InlineStatus).map((status) => status.props.children)
+    expect(notes(ready({ plan: { ...plan, deleteCapped: 3 } })).join(' ')).toContain('3 more archived Sessions are ready to delete')
+    const many = Array.from({ length: 205 }, (_, n) => ({ ...plan.archive[0]!, sessionId: `m${n}` }))
+    expect(notes(ready({ plan: { ...plan, archive: many } })).join(' ')).toContain('5 more ticked Sessions wait for the next cleanup.')
+  })
+
+  it('should state the delete consent only while a delete period is set', () => {
+    const consent = (autoDelete: boolean) => find(childrenOf(view(ready(), { autoDelete })), 'p').some((paragraph) => paragraph.props.children === DELETE_CONSENT_NOTE)
+    expect(consent(true)).toBe(true)
+    expect(consent(false)).toBe(false)
+  })
+
+  it('should show only Close for an empty plan', () => {
     const root = view(ready({ plan: { ...plan, archive: [], delete: [], skipped: [] } }))
     expect(find(childrenOf(root), InlineStatus).map((status) => status.props.children)).toContain('Nothing to clean up')
-    expect(root.props.confirmDisabled).toBe(true)
+    expect(root.props.confirmLabel).toBeUndefined()
   })
 
   it('should show a loading line and no confirm while the listing loads', () => {
     const root = view({ phase: 'loading' })
-    expect(find(childrenOf(root), InlineStatus)[0]?.props).toMatchObject({ tone: 'loading', children: 'Loading sessions…' })
+    expect(find(childrenOf(root), InlineStatus)[0]?.props).toMatchObject({ tone: 'loading', children: 'Loading Sessions…' })
     expect(root.props.confirmLabel).toBeUndefined()
   })
 
@@ -132,7 +184,7 @@ describe('SessionCleanupDialogView', () => {
   it('should show a run failure as text and keep the rows', () => {
     const state = ready({ error: 'A cleanup is already running. Try again when it finishes.' })
     expect(view(state).props.error).toBe('A cleanup is already running. Try again when it finishes.')
-    expect(tables(state)).toHaveLength(2)
+    expect(tables(state)).toHaveLength(3)
   })
 
   it('should be busy while running and ignore a click on a checkbox', () => {
@@ -147,10 +199,17 @@ describe('SessionCleanupDialogView', () => {
   })
 
   it('should report the result and offer Close once done', () => {
-    const root = view({ phase: 'done', summary: { finishedAt: 'now', trigger: 'manual', archived: 2, deleted: 0, freedBytes: null, readyToDelete: 0, skipped: [], failed: [] } })
+    const root = view({ phase: 'done', summary: summaryDone })
     expect(root.props.cancelLabel).toBe('Close')
     expect(root.props.confirmLabel).toBeUndefined()
-    expect(find(childrenOf(root), InlineStatus)[0]?.props.children).toBe('Archived 2 sessions whose pull requests merged')
+    expect(find(childrenOf(root), InlineStatus)[0]?.props.children).toBe('Archived 2 Sessions whose pull requests merged.')
+  })
+
+  it('should list the skipped Sessions of a finished run keyed by Session', () => {
+    const skipped: CleanupSummary['skipped'] = [{ sessionId: 's1', title: 'Same', action: 'archive', reason: 'running' }, { sessionId: 's2', title: 'Same', action: 'archive', reason: 'running' }]
+    const root = view({ phase: 'done', summary: { ...summaryDone, skipped } })
+    const [list] = find(childrenOf(root), CleanupDetailList)
+    expect((list?.props.details as { key: string }[]).map((detail) => detail.key)).toEqual(['skipped:archive:s1', 'skipped:archive:s2'])
   })
 
   it('should wire cancel and the focus hand-back', () => {

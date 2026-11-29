@@ -18,13 +18,13 @@ describe('handleSessionCleanupSummary', () => {
   it('should show one quiet notice for a run that archived sessions', () => {
     handleSessionCleanupSummary(summary({ archived: 3 }))
     expect(notifyQuiet).toHaveBeenCalledOnce()
-    expect(notifyQuiet).toHaveBeenCalledWith('Archived 3 sessions whose pull requests merged')
+    expect(notifyQuiet).toHaveBeenCalledWith('Archived 3 Sessions whose pull requests merged.')
   })
 
   it('should show a notice for a run that deleted, or only found sessions ready to delete', () => {
     handleSessionCleanupSummary(summary({ deleted: 2, freedBytes: 1.4 * 1024 ** 3 }))
     handleSessionCleanupSummary(summary({ readyToDelete: 3 }))
-    expect(notifyQuiet.mock.calls.map(([text]) => text)).toEqual(['Deleted 2 archived sessions, freed 1.4 GB', '3 archived sessions are ready to delete'])
+    expect(notifyQuiet.mock.calls.map(([text]) => text)).toEqual(['Deleted 2 archived Sessions. Freed 1.4 GB.', '3 archived Sessions are ready to delete.'])
   })
 
   it('should show no notice for a summary with nothing to report', () => {

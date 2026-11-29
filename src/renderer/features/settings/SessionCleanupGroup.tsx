@@ -5,9 +5,11 @@ import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { CleanupDetailList } from '@/features/session-cleanup/CleanupDetailList'
 import { SessionCleanupDialog } from '@/features/session-cleanup/SessionCleanupDialog'
 import {
   ARCHIVE_PERIOD_DAYS,
+  DELETE_CONSENT_NOTE,
   DELETE_PERIOD_DAYS,
   lastCleanupDetails,
   lastCleanupLine,
@@ -57,38 +59,32 @@ export function SessionCleanupGroup() {
       <PeriodRow
         field="archiveAfterDays"
         id="session-cleanup-archive"
-        label="Archive merged sessions"
-        description="Archives a Session this long after its pull request merged. Archiving keeps the conversation and is reversible."
+        label="Archive merged Sessions"
+        description="Archives a Session this long after its pull request merged. Archiving keeps the conversation and is reversible. Checked automatically while Refract is open."
         choices={ARCHIVE_PERIOD_DAYS}
       />
       <PeriodRow
         field="deleteAfterDays"
         id="session-cleanup-delete"
-        label="Delete archived sessions"
-        description="Deletes the worktree and local branch of a Session Refract archived itself, this long after. Sessions you archived are never deleted. Nothing is deleted until you have opened Clean up now once."
+        label="Delete archived Sessions"
+        description={`Deletes a Session Refract archived itself, this long after. Sessions you archived are never deleted. ${DELETE_CONSENT_NOTE}`}
         choices={DELETE_PERIOD_DAYS}
       />
       <SettingRow
         id="session-cleanup-run"
-        controlId="session-cleanup-run-button"
         label="Clean up now"
         description="Lists what would be archived or deleted and waits for your confirmation."
+        labelAsText
         note={
           loaded && (
-            <span id="session-cleanup-last" className="flex flex-col gap-1 text-xs text-muted-foreground">
-              <span>{lastCleanupLine(last)}</span>
-              {details.length > 0 && (
-                <ul className="list-disc pl-4">
-                  {details.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </span>
+            <div id="session-cleanup-last" className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <div>{lastCleanupLine(last)}</div>
+              <CleanupDetailList details={details} />
+            </div>
           )
         }
       >
-        <Button id="session-cleanup-run-button" ref={buttonRef} variant="outline" size="sm" aria-describedby="session-cleanup-run-description session-cleanup-last" onClick={() => setOpen(true)}>
+        <Button id="session-cleanup-run-button" ref={buttonRef} variant="outline" size="sm" aria-haspopup="dialog" aria-describedby="session-cleanup-run-description" onClick={() => setOpen(true)}>
           Clean up now…
         </Button>
       </SettingRow>

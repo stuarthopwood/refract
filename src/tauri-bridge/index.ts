@@ -68,11 +68,10 @@ import type { CustomTheme, ThemeList } from '../shared/ipc-themes'
 import type { DependencyInstallProgress, UpdateState } from '../shared/updates'
 import type { GitHubAccount, GitHubAddFlowProgress, OmpProviderState } from '../shared/accounts'
 import type { ImageContent, SideChatRecord } from '../shared/frames'
+import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
   Alarm,
   CatalogKind,
-  CleanupPlan,
-  CleanupSummary,
   ConversationInfo,
   ConversationTree,
   RetentionPreview,

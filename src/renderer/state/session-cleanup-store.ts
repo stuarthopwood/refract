@@ -11,13 +11,31 @@ interface SessionCleanupStore {
   setLast(summary: CleanupSummary): void
 }
 
+/** The record crosses the bridge as untyped JSON; a malformed one is dropped rather than rendered, since the line reads its fields unguarded. */
+export function isCleanupSummary(value: unknown): value is CleanupSummary {
+  if (typeof value !== 'object' || value === null) return false
+  const summary = value as Record<string, unknown>
+  return (
+    typeof summary.finishedAt === 'string' &&
+    (summary.trigger === 'schedule' || summary.trigger === 'manual') &&
+    typeof summary.archived === 'number' &&
+    typeof summary.deleted === 'number' &&
+    typeof summary.readyToDelete === 'number' &&
+    (summary.freedBytes === null || typeof summary.freedBytes === 'number') &&
+    Array.isArray(summary.skipped) &&
+    Array.isArray(summary.failed)
+  )
+}
+
 export const useSessionCleanupStore = create<SessionCleanupStore>((set) => ({
   last: null,
   loaded: false,
   load: async () => {
     const result = await window.refract.sessions.cleanupLast()
+    if (!result.ok) return
+    const value: unknown = result.value
     // A summary event that arrived while this was in flight is newer than the stored one.
-    if (result.ok) set((state) => ({ last: state.last ?? result.value, loaded: true }))
+    set((state) => ({ last: state.last ?? (isCleanupSummary(value) ? value : null), loaded: true }))
   },
   setLast: (summary) => set({ last: summary, loaded: true })
 }))
