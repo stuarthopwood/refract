@@ -1,23 +1,37 @@
 // Finds `#123` / `owner/repo#123` in Markdown prose (#1155) and resolves one to a lookup target.
 // Parsing a reference to a Project item reuses `parseItemRef` (the New Session dialog's parser).
-import type { Repository } from '../../../shared/model'
-import { parseItemRef } from '../sessions/githubItemRef'
+import type { Repository } from '../../shared/model'
+import { parseItemRef } from '@/features/sessions/githubItemRef'
 
+// Segments follow the backend's `is_valid_owner_or_repo_segment`: no `.`/`..` repo, no leading `-` or `.` owner.
 // The lookbehind rejects `abc#1`, `a.b/c#1`, `&#123;` and `##1`; the lookahead rejects `#1abc`.
-const ITEM_REF = /(?<![\w/.&#-])(?:([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}))?#(\d{1,10})(?!\w)/g
+const OWNER = '[A-Za-z0-9][A-Za-z0-9-]{0,38}'
+const REPO = '(?!\\.{1,2}#)[A-Za-z0-9._-]{1,100}'
+const ITEM_REF = new RegExp(`(?<![\\w/.&#-])(?:(${OWNER})\\/(${REPO}))?#(\\d{1,10})(?!\\w)`, 'g')
+const QUALIFIED_REF = new RegExp(`^(${OWNER})\\/(${REPO})#(\\d{1,10})$`)
 
 export const ITEM_REF_TAG = 'item-ref'
 
-export interface ItemRefTarget {
+/** An item in the Project's own repository, or a qualified `owner/repo#123` that names it. */
+interface InProjectRefTarget {
   /** The Project the chat belongs to; the backend uses its checkout for `gh`. */
   repositoryId: string
-  /** Both null means the Project's own GitHub repository. */
-  owner: string | null
-  repo: string | null
+  owner: null
+  repo: null
   number: number
-  /** False when `owner/repo` names a repository that is not this Project's. */
-  inProject: boolean
+  inProject: true
 }
+
+/** A qualified `owner/repo#123` that is not this Project's; `repositoryId` is null with no Project (nothing to look it up in). */
+interface OutsideRefTarget {
+  repositoryId: string | null
+  owner: string
+  repo: string
+  number: number
+  inProject: false
+}
+
+export type ItemRefTarget = InProjectRefTarget | OutsideRefTarget
 
 /** Splits `text` into plain strings and matched references, or null when it has none. */
 export function splitItemRefs(text: string): Array<{ text: string; ref: boolean }> | null {
@@ -41,24 +55,30 @@ export function ownerRepoOf(target: Pick<ItemRefTarget, 'owner' | 'repo'>, repos
   return remote?.kind === 'has' ? `${remote.owner}/${remote.repo}` : null
 }
 
-/** Null for a bare `#123` when the Project has no GitHub repository: that stays plain text. */
-export function resolveItemRef(text: string, repository: Repository): ItemRefTarget | null {
-  const qualified = /^([^/#]+)\/([^#]+)#(\d+)$/.exec(text)
+/**
+ * Null for a bare `#123` when the Project has no GitHub repository, or when there is no Project at all:
+ * that stays plain text. Without a Project a qualified `owner/repo#123` still resolves, with a null
+ * `repositoryId` (there is no clone to look it up in, so it only opens on GitHub).
+ */
+export function resolveItemRef(text: string, repository: Repository | undefined): ItemRefTarget | null {
+  const qualified = QUALIFIED_REF.exec(text)
   if (!qualified) {
+    if (!repository) return null
     const parsed = parseItemRef(text, repository, 'issue')
     return repository.remote?.kind === 'has' && parsed.ok
       ? { repositoryId: repository.id, owner: null, repo: null, number: parsed.ref.number, inProject: true }
       : null
   }
-  const [, owner, repo, number] = qualified
+  const [, owner, repo, digits] = qualified
+  const number = Number(digits)
+  if (!repository) return { repositoryId: null, owner: owner!, repo: repo!, number, inProject: false }
   const parsed = parseItemRef(`https://github.com/${owner}/${repo}/issues/${number}`, repository)
-  const base = { repositoryId: repository.id, number: Number(number) }
   return parsed.ok
-    ? { ...base, owner: null, repo: null, inProject: true }
-    : { ...base, owner: owner!, repo: repo!, inProject: false }
+    ? { repositoryId: repository.id, owner: null, repo: null, number, inProject: true }
+    : { repositoryId: repository.id, owner: owner!, repo: repo!, number, inProject: false }
 }
 
-interface HastNode {
+export interface HastNode {
   type: string
   tagName?: string
   value?: string

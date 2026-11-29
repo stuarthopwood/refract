@@ -8,6 +8,7 @@ import { ColourDot } from '@/components/ColourDot'
 import { LabelOverflow } from '@/components/LabelOverflow'
 import { splitOverflowLabels } from '@/components/overflowLabels'
 import { RelativeTime, formatFullDateTime } from '@/components/relative-time'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { ROW_KEBAB_INSET_CLASS } from '@/components/RowKebabMenu'
 import { cn } from '@/lib/utils'
 import type { IssueListItem } from '../../../shared/ipc-issues'
@@ -54,8 +55,9 @@ export function IssueRow({ issue, selected, onSelect }: IssueRowProps) {
         className="flex w-full flex-col gap-1 text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-(length:--focus-ring-width) focus-visible:after:outline-solid focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-ring"
       >
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{issue.title}</span>
-          <span className="shrink-0 text-xs font-normal text-muted-foreground">#{issue.number}</span>
+          {/* `relative z-10` lifts the reference above the button's `::after` overlay so the hover card can open; the click still bubbles to the button. */}
+          <span className="relative z-10 min-w-0 flex-1 truncate"><RepositoryRefText text={issue.title} repositoryId={issue.repositoryId} nested /></span>
+          <span className="relative z-10 shrink-0 text-xs font-normal text-muted-foreground"><RepositoryRefText text={`#${issue.number}`} repositoryId={issue.repositoryId} nested /></span>
         </span>
         <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">

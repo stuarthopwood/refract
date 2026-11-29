@@ -2,10 +2,12 @@
 // It never derives a fallback; the view-model owns that (FR-145), so an absent goal leaves no gap.
 import { TargetIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SessionRefText } from '@/components/SessionRefText'
 import { cn } from '@/lib/utils'
 import { ICON_SLOT_CLASS } from '../../chat/CollapsedLine'
 
-export function GoalStrip({ goal, className }: { goal: string | undefined; className?: string }) {
+/** `sessionId` resolves a bare `#123` in the goal against that Session's Project (#1864); the strip is not a button, so the link is a real one. */
+export function GoalStrip({ goal, sessionId = null, className }: { goal: string | undefined; sessionId?: string | null; className?: string }) {
   if (!goal) return null
   return (
     <Tooltip>
@@ -16,7 +18,9 @@ export function GoalStrip({ goal, className }: { goal: string | undefined; class
           </span>
           <span className="shrink-0 font-medium text-muted-foreground">Goal:</span>
           {/* The clamp only hides overflow visually; the whole text stays in the DOM for a screen reader. */}
-          <span className="line-clamp-2 min-w-0 break-words text-foreground">{goal}</span>
+          <span className="line-clamp-2 min-w-0 break-words text-foreground">
+            <SessionRefText text={goal} sessionId={sessionId} />
+          </span>
         </div>
       </TooltipTrigger>
       <TooltipContent>

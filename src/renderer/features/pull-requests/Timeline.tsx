@@ -57,7 +57,7 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
             if (commits.length === 1) {
               return (
                 <Item key={`commit-${first.sha}`}>
-                  <CommitRow entry={first} />
+                  <CommitRow repositoryId={repositoryId} entry={first} />
                 </Item>
               )
             }
@@ -67,7 +67,7 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
                 <ul>
                   {commits.map((commit) => (
                     <li key={commit.sha}>
-                      <CommitRow entry={commit} />
+                      <CommitRow repositoryId={repositoryId} entry={commit} />
                     </li>
                   ))}
                 </ul>
@@ -79,13 +79,13 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
             case 'comment':
               return (
                 <Item key={`comment-${entry.id}`}>
-                  <CommentCard entry={entry} viewerLogin={viewerLogin} />
+                  <CommentCard repositoryId={repositoryId} entry={entry} viewerLogin={viewerLogin} />
                 </Item>
               )
             case 'review':
               return (
                 <Item key={`review-${entry.review.id}`}>
-                  <ReviewCard entry={entry} viewerLogin={viewerLogin} />
+                  <ReviewCard repositoryId={repositoryId} entry={entry} viewerLogin={viewerLogin} />
                 </Item>
               )
             case 'review-thread':

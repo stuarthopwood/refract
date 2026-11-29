@@ -1,8 +1,12 @@
 // The repo has no DOM, so the badge renders to a string.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Repository } from '../../shared/model'
+
+// The reference inside the badge reaches the state barrel, which needs a browser `window`.
+vi.mock('@/state', () => ({ usePinnedPanelsStore: { getState: () => ({}) } }))
 import { HeaderRefBadge, headerRefBadgeName, headerRefBadgeTooltip } from './HeaderRefBadge'
 
 const render = (props: { text: string; status?: string; extra?: number; action: string }): string =>
@@ -46,5 +50,16 @@ describe('HeaderRefBadge', () => {
 
   test('Given a lone item, Then no overflow count renders', () => {
     expect(render({ text: '#1738', action: 'open issue' })).not.toContain('+')
+  })
+
+  test('Given an item reference, Then the text is a card trigger span without a second button and without its own type icon showing', () => {
+    const repository = { id: 'r', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
+    const html = renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement(HeaderRefBadge, { icon: null, text: '#1738', action: 'open issue', refScope: { repository, sessionId: 's1' } }))
+    )
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain('data-item-type')
+    expect(html).toContain('[&amp;_[data-item-type]]:hidden')
+    expect(html).toContain('aria-label="#1738: open issue"')
   })
 })

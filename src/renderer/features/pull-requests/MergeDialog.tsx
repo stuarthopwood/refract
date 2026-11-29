@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
 import type { MergeMethod } from '../../../shared/github'
 import type { StackPosition } from '../../../shared/stack-chain'
-import { initialMergeMethod } from './merge-method'
+import { openingMergeMethod } from './merge-method'
 import { mergeDialogStack, mergeInputFor, mergeLayersText, stackFeatureOn } from './stack-view'
 
 /** Props for {@link MergeDialog}. */
@@ -22,6 +22,8 @@ export interface MergeDialogProps {
   allowedMergeMethods: MergeMethod[]
   /** GitHub's `viewerDefaultMergeMethod`; preselected when allowed. */
   viewerDefaultMergeMethod: MergeMethod | null
+  /** The method picked in the merge card's menu; it wins over the default while the repository allows it. */
+  initialMethod?: MergeMethod | null
   open: boolean
   onOpenChange(open: boolean): void
   onMerged(): void
@@ -51,6 +53,7 @@ export function MergeDialog({
   stack,
   allowedMergeMethods,
   viewerDefaultMergeMethod,
+  initialMethod,
   open,
   onOpenChange,
   onMerged,
@@ -58,12 +61,12 @@ export function MergeDialog({
   restoreFocusFallbackTo
 }: MergeDialogProps) {
   const [method, setMethod] = useState<MergeMethod>(() =>
-    initialMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod)
+    openingMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod, initialMethod)
   )
   // Re-derive on each open so a method left over from before a reload is replaced; the deps exclude
   // the props so a pick made while the dialog is open is never overridden.
   useEffect(() => {
-    if (open) setMethod(initialMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod))
+    if (open) setMethod(openingMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod, initialMethod))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   const [submitting, setSubmitting] = useState(false)

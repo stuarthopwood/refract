@@ -30,7 +30,7 @@ vi.mock('@/state/gh-stack-store', () => ({
   })
 }))
 
-function checkedMethods(allowed: MergeMethod[], viewerDefault: MergeMethod | null): string[] {
+function checkedMethods(allowed: MergeMethod[], viewerDefault: MergeMethod | null, initialMethod?: MergeMethod): string[] {
   const html = renderToStaticMarkup(
     createElement(MergeDialog, {
       repositoryId: 'r',
@@ -41,6 +41,7 @@ function checkedMethods(allowed: MergeMethod[], viewerDefault: MergeMethod | nul
       stack: null,
       allowedMergeMethods: allowed,
       viewerDefaultMergeMethod: viewerDefault,
+      initialMethod,
       open: true,
       onOpenChange: () => undefined,
       onMerged: () => undefined,
@@ -60,5 +61,13 @@ describe('MergeDialog default merge method', () => {
 
   it('opens with the first allowed method when the default is not allowed', () => {
     expect(checkedMethods(['rebase', 'merge'], 'squash')).toEqual(['rebase'])
+  })
+
+  it('should open with the method chosen in the card menu when it is allowed', () => {
+    expect(checkedMethods(['merge', 'squash', 'rebase'], 'squash', 'rebase')).toEqual(['rebase'])
+  })
+
+  it('should fall back to the default when the chosen method is not allowed', () => {
+    expect(checkedMethods(['merge', 'squash'], 'squash', 'rebase')).toEqual(['squash'])
   })
 })

@@ -6,6 +6,7 @@ mod extra_handlers;
 mod handlers;
 mod mapping;
 mod stack_refs_cache;
+mod update_branch;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -25,8 +26,9 @@ use handlers::PullRequestStateFilter;
 
 use mapping::{
     build_timeline, compute_merge_disabled_reason, compute_review_disabled_reason, map_actor,
-    map_changed_files, map_check_state, map_mergeable_state, map_pull_request_state,
-    PullRequestDetail, PullRequestSummary,
+    map_behind_base, map_changed_files, map_check_state, map_mergeable_state,
+    map_pull_request_state, map_review_decision, map_reviewer_verdicts, PullRequestDetail,
+    PullRequestSummary,
 };
 
 pub fn register(d: &mut Dispatcher) {
@@ -51,6 +53,10 @@ pub fn register(d: &mut Dispatcher) {
         handlers::pull_requests_submit_review,
     );
     d.register("pullRequests.merge", handlers::pull_requests_merge);
+    d.register(
+        "pullRequests.updateBranch",
+        update_branch::pull_requests_update_branch,
+    );
     d.register(
         "pullRequests.newSessionFromPullRequest",
         handlers::pull_requests_new_session_from_pull_request,
@@ -342,6 +348,12 @@ pub(super) async fn build_detail(
         viewer_fut
     );
     let (view, threads_and_timeline, merge_settings, owner_repo) = result?;
+    // Needs the base and head the view returned, so it cannot join the batch above. A failure is
+    // not fatal: `map_behind_base` falls back to `mergeStateStatus`.
+    let behind_by =
+        gh_pull_requests::view_behind_by(repo_path, &view.base_ref_name, &view.head_ref_oid)
+            .await
+            .ok();
 
     let state = map_pull_request_state(&view.state, view.is_draft);
     let mergeable_state = map_mergeable_state(&view.mergeable);
@@ -364,6 +376,9 @@ pub(super) async fn build_detail(
             .map(|a| map_actor(Some(a)))
             .collect(),
         assignees: view.assignees.iter().map(|a| map_actor(Some(a))).collect(),
+        reviewer_verdicts: map_reviewer_verdicts(&view.reviews, &view.review_requests),
+        review_decision: map_review_decision(view.review_decision.as_deref()),
+        behind_base: map_behind_base(behind_by, &view.merge_state_status),
         labels: view.labels.iter().map(|label| label.name.clone()).collect(),
         description: view.body.clone(),
         timeline,

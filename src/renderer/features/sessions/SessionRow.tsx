@@ -35,6 +35,7 @@ import { SessionRowTable } from './SessionRowTable'
 import {
   ContextActionItems,
   DropdownActionItems,
+  RowBranchText,
   SessionRenameInput,
   onContextMenuOpenChange,
   onDropdownOpenChange
@@ -121,7 +122,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const activityText = useSessionRowActivity(session)
   const rowOrb = useAgentOrb(session, 'row')
   if (props.layout === 'table') {
-    return <SessionRowTable session={session} projectName={props.projectName} surface={props.surface} row={row} />
+    return <SessionRowTable session={session} repository={props.repository} projectName={props.projectName} surface={props.surface} row={row} />
   }
   const { repository } = props
   const fg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-fg'
@@ -184,7 +185,11 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {activityText}
       </span>
     ) : (
-      session.branch && <span className={cn('truncate font-code text-xs', linePad, metaFg)}>{session.branch}</span>
+      session.branch && (
+        <span className={cn('truncate font-code text-xs', linePad, metaFg)}>
+          <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />
+        </span>
+      )
     )
   const lineTwoNode = parentTree ? <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} /> : lineTwoSlot
 

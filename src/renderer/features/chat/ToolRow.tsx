@@ -1,13 +1,14 @@
 import * as React from 'react'
 import type { TranscriptItem } from '../../../shared/model'
-import { FileLinkButton } from './Markdown'
+import { LinkContext, FileLinkButton } from './Markdown'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { DiffView } from './DiffView'
 import { ToolCallDialog } from './ToolCallDialog'
 import { ToolIcon } from '@/components/ToolIcon'
+import { SessionRefText } from '@/components/SessionRefText'
 import { formatDuration, type RowStatus } from './toolStatus'
 import { resolveToolDisplay, toolRowLabel } from './toolDisplay'
-import { fullIntentLine, joinAriaParts, toolAriaHead, toolRowMeta, toolRowSummary, ToolTarget, toolTargetDisplay, useShowToolNames, useToolTargets } from './toolRowParts'
+import { fullIntentLine, joinAriaParts, toolAriaHead, toolLabelNode, toolRowMeta, toolRowSummary, ToolTarget, toolTargetDisplay, useShowToolNames, useToolTargets } from './toolRowParts'
 import { commandRowText, sanitizeLines } from './formatToolCommand'
 import { callDuration, callLead, editStatForItem, diffStatAriaText, joinMetaParts } from './toolRowLabels'
 import type { ToolGroup } from './groupToolItems'
@@ -89,6 +90,7 @@ function errorLine(item: ToolItem): string {
 
 export function ToolCallBody({ item, label, dialogOpen, onDialogOpenChange }: ToolCallBodyProps) {
   const isDone = item.status === 'done'
+  const sessionId = React.useContext(LinkContext)
   const summary = isDone && item.tool !== 'bash' ? quietSummary(item.output) : undefined
   const fullIntent = fullIntentLine(item.intent, label)
   const writeLineCount = item.write
@@ -99,7 +101,11 @@ export function ToolCallBody({ item, label, dialogOpen, onDialogOpenChange }: To
 
   return (
     <>
-      {fullIntent && <p className="[overflow-wrap:anywhere] text-xs leading-chat text-tool-row-fg">{fullIntent}</p>}
+      {fullIntent && (
+        <p className="[overflow-wrap:anywhere] text-xs leading-chat text-tool-row-fg">
+          <SessionRefText text={fullIntent} sessionId={sessionId} />
+        </p>
+      )}
       {item.edit && <DiffView path={item.edit.path} oldText={item.edit.oldText} newText={item.edit.newText} capped />}
       {isDone && item.write && (
         <p className="text-xs leading-chat text-tool-row-fg">
@@ -124,6 +130,7 @@ interface ToolCallRowProps {
 
 export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange, defaultOpen }: ToolCallRowProps) {
   const showToolNames = useShowToolNames()
+  const sessionId = React.useContext(LinkContext)
   const toolTargets = useToolTargets()
   const [open, setOpen] = React.useState(defaultOpen ?? false)
   const display = resolveToolDisplay(item.tool, item.target)
@@ -146,7 +153,7 @@ export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange,
       icon={<ToolIcon icon={display.icon} tone={failed ? 'error' : 'muted'} />}
       iconTooltip={targetDisplay.tooltip}
       iconTooltipInName={targetDisplay.tooltipInName}
-      label={label}
+      label={toolLabelNode(label, sessionId)}
       labelClassName={failed ? 'text-tool-row-error-fg' : undefined}
       summary={toolRowSummary(rawId, targetDisplay.chip)}
       summaryWrap={summaryWrap}
@@ -173,6 +180,7 @@ interface ToolGroupRowProps {
 
 export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps) {
   const [open, setOpen] = React.useState(false)
+  const sessionId = React.useContext(LinkContext)
   const [openDialogItemIdState, setOpenDialogItemId] = React.useState<string | null>(null)
   const openDialogItemId =
     openDialogItemIdState != null && group.items.some((item) => item.id === openDialogItemIdState) ? openDialogItemIdState : null
@@ -210,7 +218,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const toolTargets = useToolTargets()
   const targetDisplay = toolTargetDisplay(toolTargets, display.rawId, solo ? rowTarget(last) : undefined, rawId !== undefined)
   const toolLabel = toolRowLabel(first.tool, first.target, solo ? last.intent : undefined, verbPhase)
-  const visibleLabel = solo ? toolLabel : `${toolLabel} \u00d7${group.items.length}`
+  const visibleLabel = solo ? toolLabelNode(toolLabel, sessionId) : `${toolLabel} \u00d7${group.items.length}`
   const failed = status === 'error'
   const summary =
     skillName !== undefined

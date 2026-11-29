@@ -9,7 +9,10 @@ const readout = vi.hoisted(() => ({ subagents: [] as { id: string; toolCallId: s
 vi.mock('@/state', () => ({
   EMPTY_READOUT_ENTRY: { subagents: [] },
   useReadoutStore: (select: (s: { bySession: Record<string, { subagents: unknown[] }> }) => unknown) => select({ bySession: { s1: { subagents: readout.subagents } } }),
-  useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: {} })
+  useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: {} }),
+  useSessionsStore: (select: (s: { sessions: object[] }) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
+  useRepositoriesStore: (select: (s: { repositories: object[] }) => unknown) => select({ repositories: [{ id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } }] }),
+  usePinnedPanelsStore: { getState: () => ({}) }
 }))
 vi.mock('../right-pane/hosted-panel-actions', () => ({ openHostedPanel }))
 // Wraps the real `ListCardButton` to capture the `onClick` the sub-card hands it: the repo has no jsdom, so a click cannot be dispatched.
@@ -114,6 +117,17 @@ describe('SubagentCardBody (#1928, FR-148)', () => {
     expect(html).not.toContain('Files touched')
     expect(html).not.toContain('border-t border-divider')
     expect(html).not.toContain('flex min-w-0 flex-wrap items-center gap-1"')
+  })
+
+  // #1864, FR-253/FR-258: the sub-card button holds the body, so its references are non-focusable spans; the panel's row is a div and links them.
+  it('links a reference in the role in the panel row, and keeps it a non-focusable span inside the sub-card button', () => {
+    // Mutation: render the role as a string, or drop `nested` for the button case.
+    const a = agent({ role: 'Fix #12', whatItDid: 'Done' })
+    const link = renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, sessionId: 's1' }))
+    const inButton = renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, sessionId: 's1', interactive: false }))
+    expect(link).toMatch(/<button[^>]*>(?:(?!<\/button>).)*#12<\/button>/)
+    expect(inButton).toContain('#12')
+    expect(inButton).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 
   it('omits an empty file list and a blank trigger rather than rendering an empty row', () => {

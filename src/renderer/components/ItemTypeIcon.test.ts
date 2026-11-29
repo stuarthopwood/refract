@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 
 // The PR state map is imported from a module that reaches the stores, which assume a browser `window`.
 vi.mock('@/state', () => ({}))
@@ -20,8 +20,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: null,
-  headRef: null
+  headRef: null,
+  checks: null,
+  reviewState: null
 }
 
 describe('itemTypeVisual', () => {
