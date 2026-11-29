@@ -123,6 +123,19 @@ type SubagentSynthesisCache = Record<string /* toolCallId */, { overallGoal?: st
 
 The model-written labels of each live `task()` call, so a restart or replay shows them with no new model call. Written atomically (temp file then rename) once per `toolCallId` when the `tiny`-role call returns; an absent or corrupt file is read as empty, and a history item with no entry stays unlabelled. Lives under the data folder, not the worktree. `role` and `overallGoal` are mirrored on the in-memory `SubagentSummary`; `filesTouched` and `recentSteps` are held only in memory.
 
+### `checklists/<sessionId>.json` (epic #2015, issue #2167, FR-330)
+
+```ts
+interface ChecklistFile { version: 2; active: Checklist | null; /* archived checklists */ }
+interface ChecklistItem { id: string; text: string; status: ItemStatus; /* ... */ dependsOn?: string[]; waitingOn?: string[] }
+```
+
+One file per Session, in the checklist folder of the data folder. `version` is 2. Refract loads versions 1 and 2 and refuses 3 and above, leaving the file untouched; a version 1 file loads with empty `dependsOn` on every item and is saved as version 2 on the next write.
+
+`dependsOn` lists the ids of the items an item must wait for. It holds at most 10 ids, has no duplicates, never names the item itself, and has no loop through other items. It is omitted from the file when empty. Item ids are never reused, so a stored id is stable. Removing an item removes its id from every `dependsOn` that listed it.
+
+`waitingOn` is derived: Rust recomputes it as the incomplete subset of `dependsOn` (empty once the item is complete) after every change and every load, so a stored value never goes stale. The renderer reads it and never writes it.
+
 ## Derived from OMP (not stored by Refract)
 
 ### Conversation

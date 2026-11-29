@@ -1,14 +1,17 @@
 import { Spinner } from '@/components/ui/spinner'
 import { memo, useId } from 'react'
+import { DependencyLinks } from '@/components/DependencyLinks'
 import { InlineStatus } from '@/components/InlineStatus'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
-import type { ItemRefusal } from '@/state/checklist-store'
+import { selectRowHighlight, useChecklistHighlightStore } from '@/state/checklist-highlight'
+import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
-import { isWaiting, waitingLabel } from './checklist-dependencies'
+import { isWaiting } from './checklist-dependencies'
+import { DependsOnDisclosure } from './DependsOnDisclosure'
 import { needsValueToTick } from './checklist-tick'
 
 interface ChecklistRowProps {
@@ -26,6 +29,11 @@ interface ChecklistRowProps {
 
 const PLAIN_TEXT = 'whitespace-pre-wrap break-words'
 
+function showHighlight(sessionId: string, itemId: string): void {
+  const items = selectSessionChecklist(useChecklistStore.getState(), sessionId).checklist?.items
+  if (items !== undefined) useChecklistHighlightStore.getState().show(items, itemId)
+}
+
 /** One checklist item: tick, text, status with icon and word, who completed it, its value, and why a tick was refused. */
 function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, onTick }: ChecklistRowProps) {
   const id = useId()
@@ -37,14 +45,29 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const completedBy = complete ? (item.completedBy ?? item.updatedBy) : undefined
   const statusId = `${id}-status`
   const describedBy = [showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
+  const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
 
   return (
     <li
       data-slot="checklist-row"
       data-checklist-item={item.id}
+      data-dependency-highlight={highlight?.relation}
       aria-current={item.status === 'next' ? 'step' : undefined}
-      className="flex items-start gap-2 border-b border-divider px-2 py-2 text-sm last:border-b-0"
+      // Hover or focus anywhere in the row marks its neighbours; leaving the row, not a child of it, clears them.
+      onMouseEnter={() => showHighlight(sessionId, item.id)}
+      onMouseLeave={() => useChecklistHighlightStore.getState().clear()}
+      onFocus={() => showHighlight(sessionId, item.id)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
+      }}
+      // The ring is inset and the label absolute, so marking a row never moves its neighbours.
+      className={cn('relative flex items-start gap-2 border-b border-divider px-2 py-2 text-sm last:border-b-0', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
     >
+      {highlight !== undefined && (
+        <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-foreground">
+          {highlight.relation === 'blocks' ? 'Blocks' : 'Depends on'} #{highlight.of}
+        </span>
+      )}
       <span className="grid size-6 shrink-0 place-items-center">
         <CheckboxItem
           checked={complete}
@@ -78,9 +101,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
           </p>
         )}
         {isWaiting(item) && (
-          <p data-waiting-line className="text-xs text-muted-foreground">
-            {waitingLabel(item.waitingOn ?? [])}
-          </p>
+          <DependencyLinks data-waiting-line lead="Waiting on" ids={item.waitingOn ?? []} onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })} />
         )}
         {needsValue && (
           <p id={reasonId} className="text-xs text-muted-foreground">
@@ -92,6 +113,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {refusalMessage(refusal)}
           </InlineStatus>
         )}
+        {!complete && <DependsOnDisclosure sessionId={sessionId} item={item} />}
         <ChecklistItemControls sessionId={sessionId} checklistId={checklistId} item={item} agentRunning={agentRunning} />
       </div>
     </li>

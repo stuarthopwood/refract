@@ -171,7 +171,9 @@ describe('ChecklistRow controls', () => {
     expect(selectItemDraft(useChecklistDraftsStore.getState(), b)).toBeUndefined()
     expect(useChecklistDraftsStore.getState().inFlight[b]).toBeUndefined()
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
-    expect(out.match(/aria-controls=/g)).toBeNull()
+    // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
+    expect(out.match(/aria-controls=/g)).toHaveLength(2)
+    expect(out.match(/Depends on/g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })

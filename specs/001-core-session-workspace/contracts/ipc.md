@@ -112,6 +112,22 @@ The tree commands report `entry-not-found` (`entryId` is not an entry of the cur
 
 A chat error surfaces as `prompt-failed` (a failed prompt, abort, or queue command) or `agent-not-running` (no live process); a chat error is never reported as `reattach-failed` (that code is `conversations.open`-only, see above). `chat.predictWord`/`chat.predictWordFeedback` are a partial exception: they never report `agent-not-running` specifically, since a missing/not-yet-started live `OmpProcess` is itself just a `null`/no-op result, not a failure -- but a malformed argument or an unknown `sessionId` still returns its normal `invalid-argument`/`not-found` code first, before ever reaching the agent, same as every other `chat.*` method.
 
+### Checklist (epic #2226, issue #2167, FR-330 to FR-338)
+
+| Method | Returns | Notes |
+|---|---|---|
+| `checklist.get(sessionId)` | `{ checklist, toolUnavailable }` | The Session's active **Checklist**, or `null`. |
+| `checklist.mutate(sessionId, checklistId, baseRev, requestId, op)` | `Checklist` or `{ error, checklist }` | One developer change: `add`, `edit`, `move`, `remove`, `setStatus` or `setValue`. A refusal carries the checklist as it now stands so the panel can resync. |
+| `checklist.itemMessage(sessionId, checklistId, itemId, baseRev, action, text?)` | `{ delivery, checklist }` or `{ error, checklist }` | Sends **ask**, **value** or **complete** for one item. |
+
+`checklist:update` carries the whole checklist, never a delta. Drop a payload whose `rev` is not above the one you hold.
+
+Dependencies (issue #2167):
+
+- An item has `dependsOn`, a list of item ids it must wait for (at most 10, omitted when empty). `add` takes it in `item.dependsOn`. `edit` takes `dependsOn` and replaces the whole list; `[]` clears it.
+- An item that has an incomplete dependency carries `waitingOn`, the ids it still waits for. Rust derives it on every snapshot, so the renderer reads it and never stores it. Once the last dependency completes, `waitingOn` is gone.
+- A change is refused, and nothing is applied, with `unknown_item` (an id that is not on the checklist), `dependency_cycle` (a self-dependency or a loop), `too_many_dependencies` (more than 10) or `waiting_on_dependency` (setting an item that waits on an incomplete dependency to `in_progress`, whether by the agent, the developer or **Do this item**; the refusal names the unmet ids). A duplicate id in the list collapses to one. Removing an item removes it from every `dependsOn` that listed it.
+
 ### Settings (FR-015, FR-020)
 
 | Method | Returns |

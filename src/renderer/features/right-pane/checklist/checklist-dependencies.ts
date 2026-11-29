@@ -57,3 +57,26 @@ export function highlightFor(items: readonly DependencyNode[], itemId: string): 
 
 /** "Waiting on #2, #3": the item ids shown with a leading hash, as the row's link line reads. */
 export const waitingLabel = (ids: readonly string[]): string => `Waiting on ${ids.map((id) => `#${id}`).join(', ')}`
+
+/** One choice in an item's "Depends on" list. */
+export interface DependencyOption {
+  id: string
+  text: string
+  selected: boolean
+  /** Why it cannot be added, shown as text beside it; null when it can be toggled. A chosen option can always be removed. */
+  disabledReason: string | null
+}
+
+/** Every other item as a choice for `itemId`'s dependencies; one that would close a loop, or exceed the cap, is disabled with its reason. */
+export function dependencyOptions(items: readonly (DependencyNode & { text: string })[], itemId: string, maxDependsOn: number): DependencyOption[] {
+  const chosen = new Set(dependenciesOf(items.find((entry) => entry.id === itemId) ?? { id: itemId, status: '' }))
+  return items
+    .filter((entry) => entry.id !== itemId)
+    .map((entry) => {
+      const selected = chosen.has(entry.id)
+      let disabledReason: string | null = null
+      if (!selected && wouldCycle(items, itemId, entry.id)) disabledReason = `Would make a loop: #${entry.id} already depends on #${itemId}.`
+      else if (!selected && chosen.size >= maxDependsOn) disabledReason = `An item can depend on at most ${maxDependsOn} others.`
+      return { id: entry.id, text: entry.text, selected, disabledReason }
+    })
+}
