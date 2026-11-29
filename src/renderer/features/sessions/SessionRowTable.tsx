@@ -14,20 +14,23 @@ import { DeleteDialog } from '@/features/sessions/DeleteDialog'
 import { ArchiveParentDialog } from './ArchiveParentDialog'
 import { cn } from '@/lib/utils'
 import type { SessionSummary } from '../../../shared/ipc'
+import type { Repository } from '../../../shared/model'
 import { HiddenMarker } from './HiddenMarker'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTime } from './sessionDisplay'
-import { ContextActionItems, DropdownActionItems, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
+import { ContextActionItems, DropdownActionItems, RowBranchText, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
 import { isRowContextMenuDisabled } from './rowContextMenu'
 import type { SessionRowSurface } from './sessionRowSurface'
 import type { useSessionRowActions } from './useSessionRowActions'
 
 export function SessionRowTable({
   session,
+  repository,
   projectName,
   surface,
   row
 }: {
   session: SessionSummary
+  repository: Repository | undefined
   projectName: string
   surface: SessionRowSurface
   row: ReturnType<typeof useSessionRowActions>
@@ -78,7 +81,7 @@ export function SessionRowTable({
                   </span>
                   <span className="flex min-w-0 items-center gap-1 font-code text-xs text-muted-foreground">
                     <GitBranchIcon aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">{session.branch}</span>
+                    <span className="truncate">{session.branch && <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />}</span>
                   </span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">

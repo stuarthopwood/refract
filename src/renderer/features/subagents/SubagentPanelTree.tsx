@@ -5,6 +5,7 @@ import { ChevronRightIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { TruncatedText, useFocusVisibleWithin } from '@/components/TruncatedText'
 import { FileChipList } from '@/components/FileChip'
+import { SessionRefText } from '@/components/SessionRefText'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
@@ -70,7 +71,8 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
           <SubagentStatusIcon status={summary.status} />
         </span>
         <TruncatedText tooltip={summary.name ?? summary.nameOrTask} className="flex-1" focused={focused}>
-          {summary.name ?? summary.nameOrTask}
+          {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
+          <SessionRefText text={summary.name ?? summary.nameOrTask} sessionId={sessionId} nested />
           {summary.background && (
             <>
               {' '}
@@ -111,7 +113,7 @@ export const AgentsGroupSection = memo(function AgentsGroupSection({ group, coll
         >
           <ChevronRightIcon aria-hidden className="size-4 shrink-0 transition-transform group-data-[state=open]/trigger:rotate-90 motion-reduce:transition-none" />
           <TruncatedText tooltip={group.repositoryName ? `${group.name} ${group.repositoryName}` : group.name} className="flex-1" focused={focused}>
-            {group.name}
+            <SessionRefText text={group.name} sessionId={group.sessionId} nested />
             {group.repositoryName && (
               <>
                 {' '}

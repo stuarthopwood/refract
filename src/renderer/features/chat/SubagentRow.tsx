@@ -2,6 +2,7 @@ import * as React from 'react'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'
 import { cn } from '@/lib/utils'
 import { FileChipList } from '@/components/FileChip'
+import { SessionRefText } from '@/components/SessionRefText'
 import { ListCardButton } from '@/components/ListCardButton'
 import { openHostedPanel } from '../right-pane/hosted-panel-actions'
 import { SUBAGENT_STATUS_LABEL, SubagentStatusGlyph } from '../subagents/subagentStatus'
@@ -27,6 +28,8 @@ interface SubagentCardBodyProps {
   fallbackLabel?: string
   /** Id for the outcome text, so the card button can point `aria-describedby` at it. */
   outcomeId?: string
+  /** The Session the agent belongs to: `#123` in the role and outcome resolves against its Project (#1864). */
+  sessionId?: string | null
 }
 
 /**
@@ -42,7 +45,7 @@ export function flatBodyHasContent(agent: Pick<SubAgentItem, 'status' | 'role' |
 // The card body: name, role, what it did, provenance and files, then a live heartbeat and
 // sub-steps while it runs. Every optional part renders nothing when absent, so no empty row or gap is
 // left behind. The chat sub-card button and the panel's tree row both draw it, so it needs no transcript item.
-export function SubagentCardBody({ agent, flat = false, interactive = true, fallbackLabel, outcomeId }: SubagentCardBodyProps) {
+export function SubagentCardBody({ agent, flat = false, interactive = true, fallbackLabel, outcomeId, sessionId = null }: SubagentCardBodyProps) {
   const { status, duration, name, role, whatItDid, triggeredBy, filesTouched, liveDetail, subSteps } = agent
   const running = status === 'running'
   const hasProvenanceRow = causalBadgeText(triggeredBy) != null || (filesTouched?.length ?? 0) > 0
@@ -52,11 +55,13 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
   const flatLead = hasRole ? role : fallbackLabel
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
   // The sub-card button (`interactive` false) holds this body, and a button may hold only phrasing content: spans (`block`/`flex`), never `p`/`ul`/`li`,
-  // so its outcome is plain text there; the panel's tree row is a `div` and keeps the shared Markdown.
+  // so its outcome is plain text there; the panel's tree row is a `div` and keeps the shared Markdown. Inside that button a reference is `nested`
+  // (no second tab stop, FR-258); the agent's name is an identifier, so it stays plain.
+  const nested = !interactive
   return (
     <span className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
       {flat ? (
-        flatLead && <span className="block min-w-0 truncate text-xs text-muted-foreground">{flatLead}</span>
+        flatLead && <span className="block min-w-0 truncate text-xs text-muted-foreground"><SessionRefText text={flatLead} sessionId={sessionId} nested={nested} /></span>
       ) : (
         <span className="flex min-w-0 items-center gap-2 text-xs">
           <span className="flex shrink-0 items-center gap-1">
@@ -64,7 +69,7 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
             {status !== 'finished' && <span aria-hidden="true" className="text-muted-foreground">{SUBAGENT_STATUS_LABEL[status]}</span>}
           </span>
           <span className="min-w-0 truncate font-mono text-sm font-semibold text-card-foreground">{name}</span>
-          {hasRole && <span className="min-w-0 truncate text-muted-foreground">{role}</span>}
+          {hasRole && <span className="min-w-0 truncate text-muted-foreground"><SessionRefText text={role} sessionId={sessionId} nested={nested} /></span>}
           {!running && duration != null && <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{duration}</span>}
         </span>
       )}
@@ -75,7 +80,7 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
           </div>
         ) : (
           <span id={outcomeId} title={plainSummary(whatItDid)} className="block line-clamp-2 break-words text-sm text-card-foreground">
-            {plainSummary(whatItDid)}
+            <SessionRefText text={plainSummary(whatItDid)} sessionId={sessionId} nested={nested} />
           </span>
         ))}
       {hasProvenanceRow && (
@@ -131,7 +136,7 @@ export function SubagentCardButton({ item, agent, sessionId, flat = false, stage
   const fallbackLabel = repeatsStageTitle(agent.name, stageTitle) ? undefined : agent.name
   // Nothing to draw under the Stage header: no button either, so no empty guide line or invisible tab stop remains.
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
-  const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} />
+  const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} sessionId={sessionId} />
   if (!match || !sessionId) return <div className={cn('min-w-0', !flat && SUBAGENT_CARD_SURFACE_CLASS)}>{body}</div>
   return (
     <ListCardButton

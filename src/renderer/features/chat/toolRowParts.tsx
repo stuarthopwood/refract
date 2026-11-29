@@ -3,6 +3,9 @@ import { useSettingsStore } from '@/state'
 import { DEFAULT_TRANSCRIPT_DISPLAY, isToolTargets, type ToolTargets } from '../../../shared/transcriptDisplay'
 import { cn } from '@/lib/utils'
 import { InlineCode } from '@/components/ui/inline-code'
+import { RefTextPlain } from '@/components/RefText'
+import { SessionRefText } from '@/components/SessionRefText'
+import { splitItemRefs } from '@/components/itemRefs'
 import { SummaryWrapContext } from './CollapsedLine'
 import { StatusIcon, type RowStatus } from './toolStatus'
 import { toolAriaPrefix } from './toolVerbs'
@@ -62,7 +65,8 @@ export function ToolTarget({ className, inline, children }: { className?: string
   const wrapped = React.useContext(SummaryWrapContext) || inline === true
   return (
     <InlineCode data-slot="tool-target" className={cn(TARGET_CHIP_CLASS, wrapped ? TARGET_WRAPPED_CLASS : TARGET_COLLAPSED_CLASS, className)}>
-      {children}
+      {/* A command, path or pattern is code: a reference in it stays plain (FR-256). */}
+      <RefTextPlain>{children}</RefTextPlain>
     </InlineCode>
   )
 }
@@ -70,6 +74,12 @@ export function ToolTarget({ className, inline, children }: { className?: string
 // The chip for a non-empty target text; a non-code target (a skill name) stays out of the chip.
 export function toolTargetChip(text: string | undefined): React.ReactNode | undefined {
   return text ? <ToolTarget>{text}</ToolTarget> : undefined
+}
+
+// FR-253: the label is the call's own prose (the intent), so its references link. It sits in the row's trigger button, so it is nested
+// (FR-258); a label with no reference stays a string, which keeps its `title`.
+export function toolLabelNode(label: string, sessionId: string | null): React.ReactNode {
+  return splitItemRefs(label) ? <SessionRefText text={label} sessionId={sessionId} nested /> : label
 }
 
 // While wrapping, the raw id and target flow as one run of text. Collapsed, the id is its own flex

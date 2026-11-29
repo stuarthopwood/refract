@@ -4,17 +4,18 @@ import { READOUT_CHECK_DISPLAY } from '@/features/pull-requests/check-display'
 import { PULL_REQUEST_STATE_DISPLAY } from '@/features/pull-requests/PullRequestRow'
 import { usePinnedPanelsStore } from '@/state'
 import { pullRequestBadgeStatus } from './pullRequestBadgeStatus'
-import type { PullRequestDisplayState, SessionPullRequest } from '../../../../shared/model'
+import type { PullRequestDisplayState, Repository, SessionPullRequest } from '../../../../shared/model'
 
 interface PullRequestControlsProps {
   sessionId: string
   repositoryId: string
+  repository: Repository | undefined
   pullRequest: SessionPullRequest
   liveState: PullRequestDisplayState | null
 }
 
 /** The header's PR badge (state, number, checks); clicking it pins the pull request. */
-export function PullRequestControls({ sessionId, repositoryId, pullRequest, liveState }: PullRequestControlsProps) {
+export function PullRequestControls({ sessionId, repositoryId, repository, pullRequest, liveState }: PullRequestControlsProps) {
   const checks = pullRequest.checks ? READOUT_CHECK_DISPLAY[pullRequest.checks] : null
   const ChecksIcon = checks?.icon
   const state = liveState ?? pullRequest.state
@@ -26,6 +27,7 @@ export function PullRequestControls({ sessionId, repositoryId, pullRequest, live
       <HeaderRefBadge
         icon={<StateIcon aria-hidden className={cn('size-4', display.colorClass)} />}
         text={`#${pullRequest.number}`}
+        refScope={{ repository, sessionId }}
         status={pullRequestBadgeStatus(state, pullRequest.checks)}
         action="open pull request"
         trailing={

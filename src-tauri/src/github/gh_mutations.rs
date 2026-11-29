@@ -483,6 +483,80 @@ fn classify_merge_failure(stderr: &str, stdout: &str) -> GhError {
     map_gh_failure(stderr, stdout)
 }
 
+/// `expectedHeadOid` makes GitHub refuse the update if the head moved after the caller read it,
+/// so the head check and the update are one atomic call (FR-021); `gh pr update-branch` has no
+/// such pin. The variables are `-f` fields, never interpolated into the query.
+const UPDATE_BRANCH_MUTATION: &str = "mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $updateMethod: PullRequestBranchUpdateMethod!) { updatePullRequestBranch(input: {pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, updateMethod: $updateMethod}) { pullRequest { id } } }";
+
+/// Brings the head branch up to date with its base: a head mismatch is `Stale`, a conflict
+/// `NotMergeable`. `pull_request_id` is the GraphQL node id, not the number.
+pub async fn update_branch(
+    repo_path: &Path,
+    pull_request_id: &str,
+    expected_head_oid: &str,
+    rebase: bool,
+) -> Result<(), GhError> {
+    let owned_args = build_update_branch_argv(pull_request_id, expected_head_oid, rebase);
+    let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
+    let result = gh_raw(
+        repo_path,
+        &args,
+        None,
+        Duration::from_millis(super::gh::TIMEOUT_MS),
+    )
+    .await?;
+    if result.code != 0 {
+        return Err(classify_update_branch_failure(
+            &result.stderr,
+            &result.stdout,
+        ));
+    }
+    Ok(())
+}
+
+/// `gh api graphql` argv for the update-branch mutation; the merge method is the GraphQL enum.
+fn build_update_branch_argv(
+    pull_request_id: &str,
+    expected_head_oid: &str,
+    rebase: bool,
+) -> Vec<String> {
+    let update_method = if rebase { "REBASE" } else { "MERGE" };
+    vec![
+        "api".to_string(),
+        "graphql".to_string(),
+        "-f".to_string(),
+        format!("query={UPDATE_BRANCH_MUTATION}"),
+        "-f".to_string(),
+        format!("pullRequestId={pull_request_id}"),
+        "-f".to_string(),
+        format!("expectedHeadOid={expected_head_oid}"),
+        "-f".to_string(),
+        format!("updateMethod={update_method}"),
+    ]
+}
+
+/// A moved head is `Stale` and a conflict is a `NotMergeable` the card can explain; anything else
+/// goes through the shared `map_gh_failure` classification.
+fn classify_update_branch_failure(stderr: &str, stdout: &str) -> GhError {
+    let text = format!("{stderr}\n{stdout}").to_lowercase();
+    if text.contains("head branch was modified")
+        || text.contains("head branch is out of date")
+        || text.contains("expected head")
+    {
+        return GhError::new(
+            GhErrorCode::Stale,
+            non_empty_or(stderr, stdout, "The head branch has moved on GitHub."),
+        );
+    }
+    if text.contains("conflict") {
+        return GhError::new(
+            GhErrorCode::NotMergeable,
+            non_empty_or(stderr, stdout, "The branch has conflicts with its base."),
+        );
+    }
+    map_gh_failure(stderr, stdout)
+}
+
 #[cfg(test)]
 #[path = "gh_mutations_tests.rs"]
 mod tests;

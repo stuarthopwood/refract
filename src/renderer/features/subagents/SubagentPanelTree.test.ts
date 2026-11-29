@@ -2,9 +2,13 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } }
 vi.mock('@/state', () => ({
   useSettingsStore: (select: (s: unknown) => unknown) => select({ settings: { transcriptDisplay: { thinking: true, tools: true } } }),
-  useSyntaxTheme: () => 'github-dark'
+  useSyntaxTheme: () => 'github-dark',
+  useSessionsStore: (select: (s: unknown) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
+  useRepositoriesStore: (select: (s: unknown) => unknown) => select({ repositories: [REPOSITORY] }),
+  usePinnedPanelsStore: { getState: () => ({}) }
 }))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentsGroup } from '../../../shared/ipc'
@@ -78,6 +82,17 @@ describe('AgentsGroupSection', () => {
     const html = render([subagentSummary({ nameOrTask: 'Bg', id: 'bg', status: 'running', background: true })])
     expect(html).toMatch(/>Background</)
     expect(textOf(html)).toContain('Bg Background')
+  })
+
+  // #1864, FR-258: the group header and each agent row are one button, so a reference in them is a non-focusable span.
+  it('shows a reference in the Session name or an agent name without adding a button or tab stop', () => {
+    // Mutation: drop `nested` (a button inside the row button), or render the name as a plain string.
+    const plain = render([subagentSummary({ nameOrTask: 'Fix the bug', id: 'a', status: 'running' })], { name: 'Fix the bug' })
+    const html = render([subagentSummary({ nameOrTask: 'Fix #12', id: 'a', status: 'running' })], { name: 'Port #7' })
+    expect(html).toContain('#7')
+    expect(html).toContain('#12')
+    expect(html).not.toMatch(/<a[ >]|tabindex/i)
+    expect(html.match(/<button/g)).toHaveLength(plain.match(/<button/g)!.length)
   })
 
   it('closes the list of a closed group but keeps the header', () => {

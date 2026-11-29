@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Markdown } from '@/features/chat/Markdown'
+import { RefText } from '@/components/RefText'
 import { RecommendedBadge } from '@/components/RecommendedBadge'
 import { CHECKBOX_BOX_CLASS, CheckboxIndicator, CheckboxItem, OPTION_MARK_CLASS, OPTION_RECOMMENDED_ROW_CLASS, OPTION_ROW_CLASS } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -7,6 +8,7 @@ import { ACCEPTS_ENTER_ATTRIBUTE, ASK_OPTION_ATTRIBUTE, MAX_DIGIT_OPTIONS, isPla
 import { type AskChoiceNotes, OPTION_NOTE_HINT_ROW_CLASS, OptionNoteSlot } from '@/components/OptionNote'
 import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
+import type { Repository } from '../../shared/model'
 
 const OTHER_MAX_LENGTH = 4096
 const CHECKED_MARK_CLASS =
@@ -64,6 +66,13 @@ interface AskChoiceGroupProps {
   onAcceptRecommended?: (() => void) | undefined
   /** Offers a note on each picked listed option (`refract_ask` only); absent, rows render exactly as before. */
   notes?: AskChoiceNotes | undefined
+  /** Where `#123` in an option label resolves and pins; absent, labels stay plain text (#1864). */
+  refs?: OptionRefs | undefined
+}
+
+export interface OptionRefs {
+  repository: Repository | undefined
+  sessionId: string
 }
 
 /** A radio value no option can collide with, so "Other" is one more row of the same group. */
@@ -105,11 +114,12 @@ export function describedByOf(option: AskChoiceOption, descId: string, reasonId:
   return ids.length > 0 ? ids.join(' ') : undefined
 }
 
-function OptionLabel({ option, labelId, descId, reasonId }: { option: AskChoiceOption; labelId: string; descId: string; reasonId: string }) {
+function OptionLabel({ option, labelId, descId, reasonId, refs }: { option: AskChoiceOption; labelId: string; descId: string; reasonId: string; refs: OptionRefs | undefined }) {
   return (
     <>
       <span id={labelId} className="col-start-2 min-w-0 break-words">
-        {option.label}
+        {/* The row is itself the button, so the reference inside it is a non-focusable span (FR-258). */}
+        {refs ? <RefText text={option.label} repository={refs.repository} sessionId={refs.sessionId} nested /> : option.label}
         {option.recommended && <RecommendedBadge reason={option.reason} />}
       </span>
       {option.recommended && option.reason && (
@@ -230,7 +240,7 @@ export function AskChoiceGroup(props: AskChoiceGroupProps) {
               <span aria-hidden className={cn(OPTION_MARK_CLASS, CHECKBOX_BOX_CLASS, CHECKED_MARK_CLASS)}>
                 <CheckboxIndicator />
               </span>
-              <OptionLabel option={option} labelId={labelId} descId={descId} reasonId={reasonId} />
+              <OptionLabel option={option} labelId={labelId} descId={descId} reasonId={reasonId} refs={props.refs} />
             </CheckboxItem>
           )
         })}
@@ -286,7 +296,7 @@ export function AskChoiceGroup(props: AskChoiceGroupProps) {
               <span aria-hidden className={cn(OPTION_MARK_CLASS, RADIO_RING_CLASS)}>
                 <RadioGroupIndicator />
               </span>
-              <OptionLabel option={option} labelId={labelId} descId={descId} reasonId={reasonId} />
+              <OptionLabel option={option} labelId={labelId} descId={descId} reasonId={reasonId} refs={props.refs} />
             </RadioGroupItem>
           )
         })}

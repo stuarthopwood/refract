@@ -3,7 +3,7 @@ import { MessageSquareIcon } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
 import type { TranscriptItem } from '../../../shared/model'
 import { UserAvatar } from '@/components/UserAvatar'
-import { Markdown } from './Markdown'
+import { LinkContext, Markdown } from './Markdown'
 import { FileAttachmentChip } from './FileAttachmentChip'
 import { MessageImageGrid } from '@/components/MessageImageGrid'
 import { MessageMenu } from './MessageMenu'
@@ -115,7 +115,12 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
             </div>
           )}
           {item.images && item.images.length > 0 && <MessageImageGrid images={item.images} className="mb-2" />}
-          {body.trim() !== '' && <Markdown id={item.id} text={body} variant="chat" className="text-chat-user-bubble-fg" />}
+          {/* The row's own Session, so a reference in the sent text resolves against that Session's Project and pins in its pane (FR-255); the composer's field stays plain (FR-256). */}
+          {body.trim() !== '' && (
+            <LinkContext.Provider value={sessionId}>
+              <Markdown id={item.id} text={body} variant="chat" className="text-chat-user-bubble-fg" />
+            </LinkContext.Provider>
+          )}
           {/* An image-only message whose images are missing still says so (#744). */}
           {body.trim() === '' && contextLines.length === 0 && !hasAttachments && <p className="text-sm text-muted-foreground">Image attached</p>}
         </MessageContent>

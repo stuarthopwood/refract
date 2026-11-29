@@ -42,6 +42,7 @@ import type {
   TokenGuardSnapshot,
   ForkResult,
   MergeInput,
+  UpdateBranchInput,
   PullRequestListResult,
   RefractApi,
   Readiness,
@@ -444,6 +445,8 @@ const refract: RefractApi = {
       request<{ id: string }>(IPC_REQUESTS.PULL_REQUESTS_SUBMIT_REVIEW, repositoryId, number, input),
     merge: (repositoryId, number, input: MergeInput) =>
       request<void>(IPC_REQUESTS.PULL_REQUESTS_MERGE, repositoryId, number, input),
+    updateBranch: (repositoryId, number, input: UpdateBranchInput) =>
+      request<void>(IPC_REQUESTS.PULL_REQUESTS_UPDATE_BRANCH, repositoryId, number, input),
     close: (repositoryId, number) => request<Record<string, never>>(IPC_REQUESTS.PULL_REQUESTS_CLOSE, repositoryId, number),
     fetchImage: (url) => request<{ dataUrl: string }>(IPC_REQUESTS.PULL_REQUESTS_FETCH_IMAGE, url),
     newSessionFromPullRequest: (repositoryId, number) =>

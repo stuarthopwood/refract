@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { EMPTY_READOUT_ENTRY, usePinnedPanelsStore, useReadoutStore, useSessionsStore } from '@/state'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import { LinkedIssueControls } from './LinkedIssueControls'
 import { PullRequestControls } from './PullRequestControls'
 import { TouchedRefControls } from './TouchedRefControls'
@@ -9,7 +10,7 @@ const EMPTY_TOUCHED: TouchedRef[] = []
 
 /** Chat header PR and linked-issue controls; the Session's origin issue leads the linked issues (#1310, #1315). */
 export function HeaderPrControls({ sessionId }: { sessionId: string }) {
-  const repositoryId = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.repositoryId)
+  const { repositoryId, repository } = useSessionRepository(sessionId)
   const originNumber = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.originIssue?.number)
   const originTitle = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.originIssue?.title)
   const pullRequest = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.pullRequest ?? null)
@@ -47,9 +48,11 @@ export function HeaderPrControls({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      {repositoryId && pullRequest && <PullRequestControls sessionId={sessionId} repositoryId={repositoryId} pullRequest={pullRequest} liveState={liveState} />}
-      {repositoryId && <LinkedIssueControls sessionId={sessionId} repositoryId={repositoryId} issues={linkedIssues} />}
-      <TouchedRefControls sessionId={sessionId} mode={hasLinked ? 'overflow' : 'badge'} items={touchedItems} />
+      {repositoryId && pullRequest && (
+        <PullRequestControls sessionId={sessionId} repositoryId={repositoryId} repository={repository} pullRequest={pullRequest} liveState={liveState} />
+      )}
+      {repositoryId && <LinkedIssueControls sessionId={sessionId} repositoryId={repositoryId} repository={repository} issues={linkedIssues} />}
+      <TouchedRefControls sessionId={sessionId} repository={repository} mode={hasLinked ? 'overflow' : 'badge'} items={touchedItems} />
     </>
   )
 }

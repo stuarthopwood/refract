@@ -1,5 +1,5 @@
-// The Overview's Checks section (spec 038 FR-011, FR-012): the overall state, then the checks
-// grouped by outcome -- only Action required and Failing expanded; Pending, Successful, Neutral
+// The checks list the merge card's Checks column expands to (spec 038 FR-011, FR-012; spec 001 FR-264):
+// the checks grouped by outcome -- only Action required and Failing expanded; Pending, Successful, Neutral
 // and Skipped collapsed. Every row pairs its status icon with the outcome word (never colour
 // alone) and offers "Open details" through an https ExternalLink, as ChangesTab does (no IPC).
 import { ChevronRightIcon, CircleAlertIcon, MinusCircleIcon, SkipForwardIcon } from 'lucide-react'
@@ -84,16 +84,10 @@ function CheckRow({ check }: { check: PullRequestCheck }) {
   )
 }
 
-export function ChecksSection({ checks, checkState }: { checks: PullRequestDetail['checks']; checkState: PullRequestDetail['checkState'] }) {
-  if (checks.length === 0) return null
-  const overall = CHECK_STATE_DISPLAY[checkState]
-  const OverallIcon = overall.icon
+/** The grouped list only: the roll-up state and the passing count are the column's summary line (`checksColumn`). */
+export function ChecksList({ checks }: { checks: PullRequestDetail['checks'] }) {
   return (
-    <section aria-label="Checks" className="px-4 pt-2 pb-4">
-      <h3 className={cn('mb-2 flex items-center gap-2 text-base font-semibold', overall.colorClass)}>
-        <OverallIcon aria-hidden className="size-4" />
-        {overall.label}
-      </h3>
+    <div role="group" aria-label="Checks">
       {GROUPS.map(({ outcome, defaultOpen }) => {
         const rows = checks.filter((check) => check.outcome === outcome)
         if (rows.length === 0) return null
@@ -113,6 +107,6 @@ export function ChecksSection({ checks, checkState }: { checks: PullRequestDetai
           </Collapsible>
         )
       })}
-    </section>
+    </div>
   )
 }

@@ -14,8 +14,9 @@ import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { linkClassName, mutedLinkClassName } from './linkStyles'
 import { LinkActions } from './LinkActions'
-import { ItemRefLink } from './ItemRefLink'
-import { ITEM_REF_TAG, rehypeItemRefs } from './itemRefs'
+import { ItemRefLink } from '@/components/ItemRefLink'
+import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import {
   MarkdownBlockquote,
   MarkdownOptionsContext,
@@ -270,7 +271,10 @@ const components: Components & Record<typeof ITEM_REF_TAG, (props: { children?: 
   [ITEM_REF_TAG]: ({ children }) => {
     const streaming = React.useContext(StreamingContext)
     const sessionId = React.useContext(LinkContext)
-    return <ItemRefLink text={String(children)} sessionId={sessionId} streaming={streaming} />
+    const { repositoryId: viewRepositoryId } = React.useContext(MarkdownOptionsContext)
+    // The Pull requests and Issues views have no Session, so their `repositoryId` prop gives `#123` its Project (FR-254).
+    const { repository } = useSessionRepository(sessionId, viewRepositoryId)
+    return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },
   p: Paragraph,
   ul: UnorderedList,
@@ -378,16 +382,18 @@ interface MarkdownProps {
   embedded?: boolean
   // Pull requests view only: resolves an image URL to a `data:` URL; omitted means images stay alt-text links.
   resolveImage?: (url: string) => Promise<string | null>
+  // Pull requests and Issues views: the Project whose `#123` references this text holds; chat gets it from the Session instead.
+  repositoryId?: string
 }
 
 // Agent/tool text is untrusted: react-markdown yields a hast tree (never raw HTML) and
 // rehype-sanitize strips anything outside its default schema. `streaming` goes via context so
 // `components` stays static.
-function MarkdownImpl({ text, id, streaming = false, inert = false, className, githubStyle = false, variant = 'default', embedded = false, resolveImage }: MarkdownProps) {
+function MarkdownImpl({ text, id, streaming = false, inert = false, className, githubStyle = false, variant = 'default', embedded = false, resolveImage, repositoryId }: MarkdownProps) {
   // Replaces (not extends) mdast's default `clobberPrefix`: rehype-sanitize already adds `user-content-`.
   const footnotePrefix = React.useMemo(() => `${id.replace(/[^a-zA-Z0-9_-]/g, '-')}-`, [id])
   const remarkRehypeOptions = React.useMemo(() => ({ clobberPrefix: footnotePrefix }), [footnotePrefix])
-  const options = React.useMemo(() => ({ githubStyle, variant, resolveImage, inert, embedded }), [githubStyle, variant, resolveImage, inert, embedded])
+  const options = React.useMemo(() => ({ githubStyle, variant, resolveImage, inert, embedded, repositoryId }), [githubStyle, variant, resolveImage, inert, embedded, repositoryId])
   return (
     <StreamingContext.Provider value={streaming || inert}>
       <MarkdownOptionsContext.Provider value={options}>

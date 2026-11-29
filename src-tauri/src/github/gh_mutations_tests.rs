@@ -283,6 +283,70 @@ fn classify_merge_failure_redacts_a_github_token_found_in_stderr() {
 }
 
 #[test]
+fn build_update_branch_argv_merges_by_default_and_rebases_on_request() {
+    for (rebase, method) in [(false, "MERGE"), (true, "REBASE")] {
+        let argv = build_update_branch_argv("PR_node1", "abc123", rebase);
+        assert_eq!(&argv[..3], ["api", "graphql", "-f"]);
+        assert!(argv[3].starts_with("query=mutation("));
+        assert!(argv[3].contains("updatePullRequestBranch"));
+        assert!(argv[3].contains("expectedHeadOid"));
+        assert_eq!(
+            &argv[4..],
+            [
+                "-f",
+                "pullRequestId=PR_node1",
+                "-f",
+                "expectedHeadOid=abc123",
+                "-f",
+                &format!("updateMethod={method}"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn should_keep_update_branch_variables_out_of_the_query_text() {
+    let argv = build_update_branch_argv("PR_x\"; drop", "abc", false);
+    assert!(!argv[3].contains("PR_x"));
+    assert!(argv.contains(&"pullRequestId=PR_x\"; drop".to_string()));
+}
+
+#[test]
+fn should_classify_a_moved_head_in_the_graphql_error_texts_as_stale() {
+    for text in [
+        "gh: Head branch was modified. Review and try the update again.",
+        "gh: Head branch is out of date. Review and try the update again.",
+        "gh: Expected head OID did not match the pull request head",
+    ] {
+        let error = classify_update_branch_failure(text, "");
+        assert_eq!(error.code, GhErrorCode::Stale, "{text}");
+    }
+    let from_stdout = classify_update_branch_failure(
+        "gh: GraphQL: something",
+        r#"{"errors":[{"message":"Head branch was modified. Review and try the update again."}]}"#,
+    );
+    assert_eq!(from_stdout.code, GhErrorCode::Stale);
+}
+
+#[test]
+fn should_classify_graphql_conflict_error_texts_as_not_mergeable() {
+    for text in [
+        "merge conflict between base and head",
+        "gh: GraphQL: Cannot update PR branch due to conflicts",
+    ] {
+        let error = classify_update_branch_failure(text, "");
+        assert_eq!(error.code, GhErrorCode::NotMergeable, "{text}");
+        assert_eq!(error.message, text);
+    }
+}
+
+#[test]
+fn classify_update_branch_failure_falls_back_to_shared_gh_failure_classification() {
+    let error = classify_update_branch_failure("not logged into any GitHub hosts", "");
+    assert_eq!(error.code, GhErrorCode::GhUnavailable);
+}
+
+#[test]
 fn repository_merge_settings_wire_deserializes_a_non_trivial_combination() {
     // Shaped like `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`.
     let json = r#"{

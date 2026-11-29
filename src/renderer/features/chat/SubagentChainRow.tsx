@@ -150,7 +150,7 @@ export function StageGroupRow({ group, sessionId }: { group: StageGroup; session
           {/* A context-less solo Stage's goal renders here, before "Uses:", matching the context-bearing order. */}
           {!group.context && soloItem && (
             <div className={columnClassName}>
-              <SubagentGoalPreview task={soloItem.task} />
+              <SubagentGoalPreview task={soloItem.task} sessionId={sessionId} />
             </div>
           )}
           <StageUsesLine dependencies={group.view.dependencies} sessionId={sessionId} className={columnClassName} />
@@ -261,6 +261,7 @@ export function SubagentChainRow({ stages, sessionId }: { stages: StageGroup[]; 
       headerStats={headerStats}
       stages={stages.map((stage) => stage.view)}
       goal={overallGoal}
+      sessionId={sessionId}
       durationMs={durationMs}
       open={open}
       onOpenChange={onOpenChange}
