@@ -20,6 +20,10 @@ _Avoid_: Project (for the remote side), remote (alone)
 An optional colour the developer chooses for a **Project**, shown on its header in the session list. None until chosen.
 _Avoid_: Accent, tag colour, label colour
 
+**MCP policy**:
+Per MCP server, whether it is enabled and whether it sends its instructions to the model, set as a global default in Settings with an optional per-**Project** override (#2155). Refract applies it by writing an untracked `.omp/mcp.json` into each **Session**'s **Worktree** at start and resume; it never edits the user's own OMP config, and a change reaches new and restarted **Sessions** only. A **Project** whose repository owns `.omp/mcp.json` has no policy, and Settings says why.
+_Avoid_: MCP settings, tool filter
+
 **Session**:
 One unit of work: a **Worktree** plus the **Conversations** held in it. One entry in the session list; lives until the developer archives or deletes it. A **Project** has many **Sessions**; a **Session** has exactly one **Worktree**, except the **Personal Agent**, which belongs to no **Project** and has none. Its display name is independent of its branch and worktree folder name: renaming never touches either, and the new name shows everywhere at once (list, chat header, branch picker, notifications).
 _Avoid_: Task, thread, chat (for the whole unit)

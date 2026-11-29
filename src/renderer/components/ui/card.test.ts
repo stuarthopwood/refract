@@ -1,0 +1,33 @@
+// #1874: Card's `edge` prop picks the ring colour and is exposed as `data-edge` (forced-colors keys off it).
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { Card } from './card'
+
+const rootTag = (props: { edge?: 'subtle' | 'strong' }): string => {
+  const html = renderToStaticMarkup(createElement(Card, props))
+  return html.slice(0, html.indexOf('>') + 1)
+}
+
+describe('Card edge', () => {
+  it('defaults_to_the_subtle_elevated_edge', () => {
+    const root = rootTag({})
+    expect(root).toContain('data-edge="subtle"')
+    expect(root).toContain('ring-elevated-edge')
+    expect(root).not.toContain('ring-border')
+  })
+
+  it('renders_the_subtle_edge_when_asked', () => {
+    const root = rootTag({ edge: 'subtle' })
+    expect(root).toContain('data-edge="subtle"')
+    expect(root).toContain('ring-elevated-edge')
+    expect(root).not.toContain('ring-border')
+  })
+
+  it('renders_the_strong_edge_with_the_control_border_ring', () => {
+    const root = rootTag({ edge: 'strong' })
+    expect(root).toContain('data-edge="strong"')
+    expect(root).toContain('ring-border')
+    expect(root).not.toContain('ring-elevated-edge')
+  })
+})
