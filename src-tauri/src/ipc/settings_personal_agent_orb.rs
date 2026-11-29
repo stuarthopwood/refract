@@ -8,7 +8,8 @@ use crate::store::settings::personal_agent_orb::Placement;
 const CHANNEL: &str = "settings.setPersonalAgentOrb";
 
 pub fn register(d: &mut Dispatcher) {
-    d.register(CHANNEL, settings_set_personal_agent_orb);
+    // A string literal, so scripts/check-parity.mjs can see the registration.
+    d.register("settings.setPersonalAgentOrb", settings_set_personal_agent_orb);
 }
 
 /// An unknown placement or a non-boolean flag is an invalid-argument error, never coerced.
