@@ -20,12 +20,13 @@ const rustDir = new URL('../../src-tauri/src/checklist/', import.meta.url);
 const read = (name: string): string => readFileSync(fileURLToPath(new URL(name, rustDir)), 'utf8');
 
 const file = JSON.parse(read('fixtures/checklist-v1.json')) as ChecklistFile;
+const fileV2 = JSON.parse(read('fixtures/checklist-v2.json')) as ChecklistFile;
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort();
 const union = (rows: object[]): string[] => sorted(new Set(rows.flatMap((row) => Object.keys(row))));
 
 describe('checklist mirror', () => {
   it('fixture_parses_with_every_key', () => {
-    const checklists = [file.active!, ...file.archived];
+    const checklists = [file.active!, ...file.archived, fileV2.active!];
     const items = checklists.flatMap((c) => c.items);
     expect(sorted(Object.keys(file))).toEqual(sorted(FILE_KEYS));
     for (const c of checklists) expect(sorted(Object.keys(c))).toEqual(sorted(CHECKLIST_KEYS));

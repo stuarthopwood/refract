@@ -45,6 +45,10 @@ export interface ChecklistItem {
   completedBy?: Actor;
   editedByDeveloper: boolean;
   lastDeveloperOps: LastDeveloperOp[];
+  /** Item ids this one waits for; omitted when empty. */
+  dependsOn?: string[];
+  /** Derived by Rust on every snapshot: the incomplete subset of `dependsOn`; omitted when empty. */
+  waitingOn?: string[];
 }
 
 /** A removed item's id, kept so the agent can be told it is gone. */
@@ -118,6 +122,7 @@ export const CHECKLIST_CAPS = {
   maxRemoved: 40,
   maxRecentRequests: 16,
   maxUserChanges: 20,
+  maxDependsOn: 10,
 } as const;
 
 // `Record<keyof T, true>` makes each list exhaustive: adding a field to an interface fails to compile
@@ -165,6 +170,8 @@ export const ITEM_KEYS = key<ChecklistItem>({
   completedBy: true,
   editedByDeveloper: true,
   lastDeveloperOps: true,
+  dependsOn: true,
+  waitingOn: true,
 });
 /** Property names of a last-developer-op entry. */
 export const LAST_DEVELOPER_OP_KEYS = key<LastDeveloperOp>({ kind: true, rev: true, fields: true });

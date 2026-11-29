@@ -28,11 +28,14 @@ pub enum ErrorCode {
     ItemComplete,
     ChecklistExists,
     NotAgentCompletable,
+    DependencyCycle,
+    TooManyDependencies,
+    WaitingOnDependency,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -46,6 +49,9 @@ impl ErrorCode {
         Self::ItemComplete,
         Self::ChecklistExists,
         Self::NotAgentCompletable,
+        Self::DependencyCycle,
+        Self::TooManyDependencies,
+        Self::WaitingOnDependency,
     ];
 
     /// The wire name of the code.
@@ -64,6 +70,9 @@ impl ErrorCode {
             Self::ItemComplete => "item_complete",
             Self::ChecklistExists => "checklist_exists",
             Self::NotAgentCompletable => "not_agent_completable",
+            Self::DependencyCycle => "dependency_cycle",
+            Self::TooManyDependencies => "too_many_dependencies",
+            Self::WaitingOnDependency => "waiting_on_dependency",
         }
     }
 }
@@ -318,6 +327,8 @@ pub fn add_item(
             completed_by: None,
             edited_by_developer: false,
             last_developer_ops: Vec::new(),
+            depends_on: Vec::new(),
+            waiting_on: Vec::new(),
         },
     );
     Ok(id)

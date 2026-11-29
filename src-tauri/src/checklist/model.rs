@@ -33,6 +33,8 @@ pub const MAX_REMOVED: usize = 40;
 pub const MAX_RECENT_REQUESTS: usize = 16;
 /// Most developer changes reported in one result.
 pub const MAX_USER_CHANGES: usize = 20;
+/// Most item ids one item may depend on.
+pub const MAX_DEPENDS_ON: usize = 10;
 // CAPS-END
 
 /// Progress state of a checklist item.
@@ -126,6 +128,12 @@ pub struct ChecklistItem {
     pub completed_by: Option<Actor>,
     pub edited_by_developer: bool,
     pub last_developer_ops: Vec<LastDeveloperOp>,
+    /// Ids this item waits for; written by `add` and `edit`, cleared of a removed id (#2167).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+    /// Derived: the incomplete subset of `depends_on`, refreshed on load and after every op. Never read from disk.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_on: Vec<String>,
 }
 
 /// A retired item id. The id is never reused (the counter only rises); this list is only for the
