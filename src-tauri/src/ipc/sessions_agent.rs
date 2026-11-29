@@ -114,6 +114,14 @@ pub(crate) fn try_lock_resuming(id: &str) -> Option<ResumingGuard> {
     }
 }
 
+/// True while any Session is being resumed, so background cleanup leaves the registry alone.
+pub(crate) fn any_resuming() -> bool {
+    !RESUMING_IDS
+        .lock()
+        .expect("resuming_ids mutex poisoned")
+        .is_empty()
+}
+
 pub(crate) struct ResumingGuard {
     id: String,
 }

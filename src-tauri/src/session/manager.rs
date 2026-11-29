@@ -252,6 +252,10 @@ impl SessionManager {
             .emit_session_delete_failed(session_id, code, message);
     }
 
+    pub fn emit_session_cleanup_summary(&self, summary: &Value) {
+        self.events.emit_session_cleanup_summary(summary);
+    }
+
     pub fn emit_settings_changed(&self, settings: &Value) {
         self.events.emit_settings_changed(settings);
     }

@@ -17,6 +17,9 @@ pub const SESSION_DELETED: &str = "sessions:deleted";
 pub const CHECKLIST_UPDATE: &str = "checklist:update";
 /// Background `sessions.delete` failed: `{ sessionId, error: { code, message } }`.
 pub const SESSION_DELETE_FAILED: &str = "sessions:delete-failed";
+/// A Session cleanup run (#476) archived, deleted or failed something, or found Sessions ready to
+/// delete: the `CleanupSummary`.
+pub const SESSION_CLEANUP_SUMMARY: &str = "sessions:cleanup-summary";
 pub const TRANSCRIPT_PATCH: &str = "transcript:patch";
 pub const QUEUE_UPDATE: &str = "queue:update";
 pub const REQUEST_PENDING: &str = "request:pending";
@@ -244,6 +247,11 @@ impl EventSink {
                 "error": { "code": code, "message": message },
             }),
         );
+    }
+
+    /// `sessions:cleanup-summary`: the finished run's summary, also kept as `sessionCleanupLast`.
+    pub fn emit_session_cleanup_summary(&self, summary: &serde_json::Value) {
+        self.send(SESSION_CLEANUP_SUMMARY, summary.clone());
     }
 
     /// Serialises `ops` from a borrowed payload, avoiding a `serde_json::Value` copy.

@@ -13,7 +13,7 @@ use crate::github::pr_merged::{merged_pr_for_branch, MergedLookup};
 use crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting;
 use crate::ipc::{now_iso8601, AppState};
 use crate::session::SessionStatus;
-use crate::store::registry::Session;
+use crate::store::registry::{Registry, Session};
 use crate::store::session_tree::live_children;
 use crate::store::settings::SessionCleanup;
 use crate::usage::timeutil::parse_iso_ms;
@@ -231,12 +231,23 @@ pub(crate) async fn plan_with<P: PlanProbe>(
 
 /// The live probe: the Session manager, `gh` through `pr_merged`, `delete_check` and the holder
 /// check. Repository paths are snapshotted once so the registry lock is not held across them.
-struct LiveProbe<'a> {
-    state: &'a AppState,
+pub(super) struct LiveProbe<'a> {
+    pub(super) state: &'a AppState,
     repository_paths: HashMap<String, String>,
 }
 
-impl LiveProbe<'_> {
+impl<'a> LiveProbe<'a> {
+    pub(super) fn new(state: &'a AppState, registry: &Registry) -> Self {
+        Self {
+            state,
+            repository_paths: registry
+                .repositories
+                .iter()
+                .map(|r| (r.id.clone(), r.path.clone()))
+                .collect(),
+        }
+    }
+
     fn repository_path(&self, session: &Session) -> Option<&Path> {
         let repository_id = session.repository_id.as_deref()?;
         self.repository_paths
@@ -305,14 +316,7 @@ impl PlanProbe for LiveProbe<'_> {
 /// The dry run: reads the registry and settings snapshot passed in and changes nothing.
 pub async fn build_plan(state: &AppState, settings: SessionCleanup, now_ms: i64) -> CleanupPlan {
     let registry = state.registry.lock().await.snapshot();
-    let probe = LiveProbe {
-        state,
-        repository_paths: registry
-            .repositories
-            .iter()
-            .map(|r| (r.id.clone(), r.path.clone()))
-            .collect(),
-    };
+    let probe = LiveProbe::new(state, &registry);
     plan_with(&probe, &registry.sessions, settings, now_ms, now_iso8601()).await
 }
 
