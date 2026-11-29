@@ -60,4 +60,9 @@ impl SessionAgent {
     pub async fn available_commands(&self) -> Vec<Value> {
         self.state.lock().await.commands.clone()
     }
+
+    /// The list OMP last reported, before Refract's filtering.
+    pub async fn raw_commands(&self) -> Vec<Value> {
+        self.state.lock().await.raw_commands.clone()
+    }
 }

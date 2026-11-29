@@ -48,8 +48,9 @@ mod types;
 pub use chat::{outcome_name, MessageDelivery};
 pub use command_wait::COMMANDS_WAIT;
 pub use commands::{
-    classify_slash_invocation, classify_unsupported_arguments, parse_slash_command,
-    SlashInvocationClassification, SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
+    builtin_claimed_names, classify_slash_invocation, classify_unsupported_arguments,
+    filter_supported_commands, parse_slash_command, SlashInvocationClassification,
+    SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
 };
 pub use detached_action::{finish_within, LostAction, Waited};
 pub use handoff_queue::{
@@ -87,6 +88,8 @@ struct AgentState {
     queue_steering: Vec<String>,
     pending: Vec<PendingRequest>,
     commands: Vec<Value>,
+    // What OMP last reported, before filtering: a pre-installed command is checked against its builtins.
+    raw_commands: Vec<Value>,
     process: Option<Arc<OmpProcess>>,
     // Set by `ask_dialog` (#572).
     #[allow(dead_code)]
@@ -197,6 +200,7 @@ impl SessionAgent {
                 queue_steering: Vec::new(),
                 pending: Vec::new(),
                 commands: Vec::new(),
+                raw_commands: Vec::new(),
                 process: None,
                 ask_dialog_enabled: false,
                 turn_generation: 1, // odd/"not yet settled", not 0 (gate-fix #856)

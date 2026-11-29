@@ -1,4 +1,5 @@
-// `chat.send` with `/new <prompt>` (#1827) against a real `AppState` and a stub omp that logs each command.
+// `chat.send` with `/new <prompt>` (#1827) and pre-installed macros (#2046) against a real
+// `AppState` and a stub omp that logs each command.
 // The Stopped-Session launch path is covered where the helper lives (`start_with_message.test.rs`).
 
 use std::path::PathBuf;
@@ -322,5 +323,65 @@ async fn new_with_a_prompt_on_a_busy_session_is_refused_as_not_idle() {
 
     assert_eq!(err.code, "not-idle");
     assert!(r.commands().await.is_empty());
+    r.finish().await;
+}
+
+/// Adds a user command to the Session's manifest, as Settings would.
+async fn add_macro(r: &Rig, name: &str, prompt: &str, enabled: bool) {
+    use crate::preinstalled::manifest::{update, Item, Kind, ManifestError, Origin};
+    update(&r.state.data_dir, |manifest| {
+        manifest.items.push(Item {
+            kind: Kind::Command,
+            name: name.to_string(),
+            path: None,
+            bundled_hash: String::new(),
+            enabled,
+            origin: Origin::User,
+            description: "a macro".to_string(),
+            prompt: Some(prompt.to_string()),
+        });
+        Ok::<_, ManifestError>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_macro_sends_its_prompt_then_the_typed_text_as_the_users_turn() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "standup", "Summarise my day.", true).await;
+
+    let sent = r.send("/standup focus on tests", None).await.unwrap();
+
+    assert_eq!(sent, json!({ "queued": false }));
+    let commands = r.commands().await;
+    let prompts: Vec<&Value> = commands.iter().filter(|c| c["type"] == "prompt").collect();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["message"], "Summarise my day.\n\nfocus on tests");
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn a_disabled_macro_is_an_unknown_command_and_sends_nothing() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "standup", "Summarise my day.", false).await;
+
+    let err = r.send("/standup", None).await.unwrap_err();
+
+    assert_eq!(err.code, "unknown-command");
+    assert!(r.commands().await.is_empty());
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn a_macro_named_like_a_refract_command_never_replaces_it() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "new", "Hijacked.", true).await;
+
+    r.send("/new", None).await.unwrap();
+
+    let commands = r.commands().await;
+    assert!(commands.iter().any(|c| c["type"] == "new_session"));
+    assert!(!commands.iter().any(|c| c["type"] == "prompt"));
     r.finish().await;
 }

@@ -5,10 +5,12 @@ use serde_json::{json, Value};
 use crate::omp::images::{
     validate_image_attachment_decoded, validate_image_attachment_shape, ImageValidationError,
 };
+use crate::preinstalled::commands::resolve_macro;
 use crate::session::agent::{
-    classify_slash_invocation, classify_unsupported_arguments, is_chat_answer, parse_slash_command,
-    FirstMessage, SessionAgent, SlashInvocationClassification, StartStage, StartThenSendError,
-    SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
+    builtin_claimed_names, classify_slash_invocation, classify_unsupported_arguments,
+    filter_supported_commands, is_chat_answer, parse_slash_command, FirstMessage, SessionAgent,
+    SlashInvocationClassification, StartStage, StartThenSendError, SubcommandRefusal,
+    NATIVE_RESERVED_COMMANDS,
 };
 use crate::session::{model, SessionManager};
 
@@ -263,6 +265,18 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
                     .map_err(map_chat_error)?;
                 return Ok(serde_json::json!({ "queued": false }));
             }
+            // After the Refract-native commands, before the reserved refusal: a reserved name is never an
+            // offered macro, and a macro's prompt goes to the agent as the user's turn.
+            let raw = agent.raw_commands().await;
+            let macros =
+                crate::preinstalled::load_effective(&state.data_dir, &builtin_claimed_names(&raw))
+                    .await;
+            if let Some(prompt) = resolve_macro(&name, &rest, &macros) {
+                return agent
+                    .send(prompt, parsed_images)
+                    .await
+                    .map_err(map_chat_error);
+            }
             // Refused locally, never forwarded to OMP, even if OMP later adds one of these.
             if is_native_reserved(name.as_str()) {
                 return Err(unknown_command_error(&original_name, &rest));
@@ -439,11 +453,16 @@ pub fn chat_commands(state: AppState, args: Vec<Value>) -> HandlerFuture {
         }
         let agent = manager(&state).get_or_create_agent(session_id);
         let mut commands = agent.available_commands().await;
-        // A Session whose agent has not reported yet serves the last list OMP reported. (#1812)
+        // A Session whose agent has not reported yet serves the last list OMP reported, filtered again
+        // so a macro that exists now is listed before any start. (#1812)
         if commands.is_empty() {
-            commands = crate::store::last_commands::load()
+            let raw = crate::store::last_commands::load()
                 .await
                 .unwrap_or_default();
+            let macros =
+                crate::preinstalled::load_effective(&state.data_dir, &builtin_claimed_names(&raw))
+                    .await;
+            commands = filter_supported_commands(&raw, &macros);
         }
         Ok(Value::Array(commands))
     })

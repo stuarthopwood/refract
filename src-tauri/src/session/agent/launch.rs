@@ -301,7 +301,9 @@ impl SessionAgent {
         // Clears the previous life's slash-command list before the frame listener starts,
         // so it cannot wipe this life's own list.
         {
-            self.state.lock().await.commands = Vec::new();
+            let mut state = self.state.lock().await;
+            state.commands = Vec::new();
+            state.raw_commands = Vec::new();
         }
         // Subscribed before `wait_ready`, so no frame, including ready-wait frames, is missed.
         self.spawn_frame_listener(proc.clone(), proc.subscribe());

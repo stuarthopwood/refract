@@ -2,6 +2,8 @@
 
 use serde_json::{json, Value};
 
+use crate::preinstalled::commands::EffectiveCommand;
+
 pub(super) fn string_array(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -78,28 +80,39 @@ const NATIVE_BUILT_COMMANDS: &[(&str, &str)] = &[
     ("models", "Open model role settings"),
 ];
 
-/// Filters the raw command list. Non-builtin commands are listed unpruned.
-/// Builtins are shown only when verified, and then only with their verified subcommands.
-pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
-    // Collected before pruning, so a non-builtin command cannot shadow a dropped builtin.
-    // Reserved names are seeded too, so a command that can never run is not listed.
-    let mut builtin_claimed: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    builtin_claimed.extend(NATIVE_RESERVED_COMMANDS.iter().copied());
-    // `switch` is always seeded, so a custom command cannot take its name.
-    builtin_claimed.insert("switch");
+/// Names and aliases the agent reports on builtin sources, including builtins `filter_supported_commands`
+/// later drops, so a pre-installed command cannot take a name a builtin holds.
+pub fn builtin_claimed_names(raw: &[Value]) -> std::collections::HashSet<&str> {
+    let mut claimed = std::collections::HashSet::new();
     for command in raw {
         if !is_builtin_source(command.get("source").and_then(Value::as_str)) {
             continue;
         }
         if let Some(name) = command.get("name").and_then(Value::as_str) {
-            builtin_claimed.insert(name);
+            claimed.insert(name);
         }
         if let Some(aliases) = command.get("aliases").and_then(Value::as_array) {
-            for alias in aliases.iter().filter_map(Value::as_str) {
-                builtin_claimed.insert(alias);
-            }
+            claimed.extend(aliases.iter().filter_map(Value::as_str));
         }
     }
+    claimed
+}
+
+/// Filters the raw command list. Non-builtin commands are listed unpruned.
+/// Builtins are shown only when verified, and then only with their verified subcommands.
+/// Offered pre-installed commands (`macros`) are appended with `source: "preinstalled"`, unless a
+/// builtin holds the name; a file or skill command of the same name is dropped in their favour.
+pub fn filter_supported_commands(raw: &[Value], macros: &[EffectiveCommand]) -> Vec<Value> {
+    // Collected before pruning, so a non-builtin command cannot shadow a dropped builtin.
+    // Reserved names are seeded too, so a command that can never run is not listed.
+    let mut builtin_claimed = builtin_claimed_names(raw);
+    builtin_claimed.extend(NATIVE_RESERVED_COMMANDS.iter().copied());
+    // `switch` is always seeded, so a custom command cannot take its name.
+    builtin_claimed.insert("switch");
+    let macros: Vec<&EffectiveCommand> = macros
+        .iter()
+        .filter(|m| m.is_offered() && !builtin_claimed.contains(m.name.as_str()))
+        .collect();
     let mut out: Vec<Value> = NATIVE_BUILT_COMMANDS
         .iter()
         .map(|(name, description)| {
@@ -123,7 +136,7 @@ pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
                             .any(|alias| builtin_claimed.contains(alias))
                     })
                     .unwrap_or(false);
-            if shadows_a_builtin {
+            if shadows_a_builtin || macros.iter().any(|m| m.name == name) {
                 continue;
             }
             out.push(command.clone());
@@ -160,6 +173,9 @@ pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
         }
         out.push(pruned);
     }
+    out.extend(macros.iter().map(
+        |m| json!({ "name": m.name, "description": m.description, "source": "preinstalled" }),
+    ));
     out
 }
 
