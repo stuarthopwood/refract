@@ -59,7 +59,7 @@ fn an_old_sweep_removes_only_the_dead_owner_folder() {
     let dead = plant(&root, &name(DEAD_PID));
     let live = plant(&root, &name(LIVE_PID));
     let unparseable = plant(&root, "refract-dep-leftover");
-    let file = root.join(format!("{}.log", name(DEAD_PID)));
+    let file = root.join(name(DEAD_PID));
     std::fs::write(&file, b"x").unwrap();
 
     let report = sweep_in(&root, SystemTime::now() + OLD, &alive);
@@ -123,16 +123,7 @@ fn a_relative_or_bare_root_is_not_the_literal_root() {
 #[test]
 fn a_junction_out_of_the_root_is_skipped_and_its_target_left_whole() {
     let (root, outside) = planted();
-    let link = root.join(name(DEAD_PID));
-    let made = std::process::Command::new("cmd")
-        .arg("/C")
-        .arg("mklink")
-        .arg("/J")
-        .arg(&link)
-        .arg(&outside)
-        .output()
-        .unwrap();
-    assert!(made.status.success(), "{made:?}");
+    crate::test_scratch::make_junction(&root.join(name(DEAD_PID)), &outside);
 
     let report = sweep_in(&root, SystemTime::now() + OLD, &alive);
 
@@ -145,4 +136,76 @@ fn a_junction_out_of_the_root_is_skipped_and_its_target_left_whole() {
         }
     );
     assert!(outside.join("keep.txt").exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_junction_root_is_refused_and_what_it_points_at_left_whole() {
+    let base = crate::test_scratch::path("t");
+    let outside = base.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let victim = plant(&outside, &name(DEAD_PID));
+    let root = base.join(ROOT_NAME);
+    crate::test_scratch::make_junction(&root, &outside);
+
+    let report = sweep_in(&root, SystemTime::now() + OLD, &alive);
+
+    assert_eq!(report, SweepReport::default());
+    assert!(victim.exists());
+}
+
+#[test]
+fn a_missing_root_reports_nothing() {
+    let root = crate::test_scratch::path(ROOT_NAME);
+    assert_eq!(
+        sweep_in(&root, SystemTime::now() + OLD, &alive),
+        SweepReport::default()
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn an_entry_that_cannot_be_removed_counts_as_failed_and_the_sweep_goes_on() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (root, _outside) = planted();
+    // NTFS lists by name, so the locked 1111 folder is met before the removable 1112 one.
+    let locked = plant(&root, &name(DEAD_PID));
+    let removable = plant(&root, &name(DEAD_PID + 1));
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(locked.join("inner").join("f.txt"))
+        .unwrap();
+
+    let report = sweep_in(&root, SystemTime::now() + OLD, &alive);
+
+    assert_eq!(
+        report,
+        SweepReport {
+            removed: 1,
+            kept: 0,
+            failed: 1
+        }
+    );
+    assert!(locked.exists());
+    assert!(!removable.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_folder_owned_by_a_running_process_is_kept_by_the_real_liveness_check() {
+    let (root, _outside) = planted();
+    let mine = plant(&root, &name(std::process::id()));
+
+    let report = sweep_in(&root, SystemTime::now() + OLD, &is_pid_alive);
+
+    assert_eq!(
+        report,
+        SweepReport {
+            removed: 0,
+            kept: 1,
+            failed: 0
+        }
+    );
+    assert!(mine.exists());
 }

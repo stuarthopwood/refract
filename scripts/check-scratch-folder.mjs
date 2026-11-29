@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Fails when production Rust creates scratch outside the `scratch` module: any `temp_dir(` call
-// in `src-tauri/src` that is not in the table below, or a table row whose count no longer matches.
-// Test code is skipped: whole test files, and everything after a file's first `#[cfg(test)]`.
+// Fails when production Rust creates scratch outside the `scratch` module: any `temp_dir` use (call or
+// function value) in `src-tauri/src` that is not in the table below, or a row whose count no longer matches.
+// Test code is skipped: whole test files, and everything from the first `#[cfg(test)]` that opens a `mod`.
 // Usage: node scripts/check-scratch-folder.mjs
 // Exit: 1 on a stray call or a stale row, 0 otherwise.
 
@@ -19,11 +19,14 @@ export const ALLOWED = [
   { file: 'github/repo_list.rs', count: 1, reason: 'neutral cwd for `gh repo list`, creates no file' },
   { file: 'ipc/readiness.rs', count: 2, reason: 'neutral cwd for the `git` and `gh` version probes' },
   { file: 'updates/checker.rs', count: 1, reason: 'neutral cwd for the updater probe, creates no file' },
+  { file: 'usage/project_label.rs', count: 1, reason: 'compares a cwd against the temp folder, creates no file' },
 ];
 
 const TEST_FILE = /(\.test\.rs|_tests\.rs)$/;
-const CALL = /\btemp_dir\(/;
-const DEFINITION = /\bfn\s+temp_dir\(/;
+const CALL = /\btemp_dir\b/g;
+const DEFINITION = /\bfn\s+temp_dir\b/;
+const TEST_ATTRIBUTE = /^\s*#\[cfg\(\s*(?:all\(\s*)?test\s*[,)]/;
+const MODULE = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+/;
 
 function* rustFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -36,15 +39,22 @@ function* rustFiles(dir) {
   }
 }
 
-/** The 1-based line numbers of each production `temp_dir(` call in one file's source. */
+/** True when the `#[cfg(test)]`-style attribute at `index` opens a `mod` block (not a lone test-only item). */
+function opensTestModule(lines, index) {
+  let next = index;
+  while (next < lines.length && /^\s*#\[/.test(lines[next])) next += 1;
+  return next < lines.length && MODULE.test(lines[next]);
+}
+
+/** The 1-based line numbers of each production `temp_dir` use in one file's source. */
 export function findCalls(source) {
   const lines = source.split('\n');
-  const end = lines.findIndex((line) => line.includes('#[cfg(test)]'));
+  const end = lines.findIndex((line, index) => TEST_ATTRIBUTE.test(line) && opensTestModule(lines, index));
   const production = end === -1 ? lines : lines.slice(0, end);
   const found = [];
   production.forEach((line, index) => {
-    if (line.trimStart().startsWith('//')) return;
-    if (CALL.test(line) && !DEFINITION.test(line)) found.push(index + 1);
+    if (line.trimStart().startsWith('//') || DEFINITION.test(line)) return;
+    for (const _ of line.matchAll(CALL)) found.push(index + 1);
   });
   return found;
 }

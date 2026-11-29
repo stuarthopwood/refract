@@ -62,7 +62,8 @@ impl std::error::Error for OmpConfigError {}
 pub async fn ensure_scratch_dir() -> Result<PathBuf, OmpConfigError> {
     crate::scratch::process_dir("omp-config")
         .await
-        .map_err(|_| {
+        .map_err(|err| {
+            log::warn!("omp config: could not prepare the scratch working directory: {err}");
             OmpConfigError::new(
                 OmpConfigErrorCode::OmpFailed,
                 "Could not prepare a working directory for omp.",

@@ -360,7 +360,16 @@ pub fn run() {
                 )
                 .await;
                 ipc::repositories_clone::shutdown_all().await;
-                scratch::remove_process_dirs().await;
+                // Bounded so a wedged lock or a slow disk cannot hold the quit open.
+                if tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    scratch::remove_process_dirs(),
+                )
+                .await
+                .is_err()
+                {
+                    log::warn!("scratch: removing the process folders timed out on quit");
+                }
                 // Runs after agents stop, so install-on-quit never interrupts one.
                 updates::run_install_on_quit_hook(&update_state, &updates_dir).await;
                 // Covers quits that skip `CloseRequested`; the window may already be gone.

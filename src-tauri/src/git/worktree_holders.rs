@@ -368,7 +368,9 @@ mod imp {
         out
     }
 
-    /// True only if `pid` is a real, still-running process. Diagnostic-only, never a decision.
+    /// Only `ERROR_INVALID_PARAMETER` proves no such process exists. Any other `OpenProcess`
+    /// failure (e.g. access denied) leaves the pid possibly running, so it reads as alive: the
+    /// scratch sweep deletes a dead owner's folder, and a wrong "dead" would delete a live one's.
     pub(crate) fn is_pid_alive(pid: u32) -> bool {
         use windows::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
         use windows::Win32::System::Threading::{
@@ -390,14 +392,22 @@ mod imp {
         }
         // SAFETY: read-only API calls; handle closed via `HandleGuard` on every return path.
         unsafe {
-            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-                return false;
+            let handle = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                Ok(handle) => handle,
+                Err(err) => return !open_error_means_no_such_process(err.code()),
             };
             let guard = HandleGuard(handle);
             let mut exit_code: u32 = 0;
-            GetExitCodeProcess(guard.0, &mut exit_code).is_ok()
-                && exit_code == STILL_ACTIVE.0 as u32
+            // A failed exit-code read proves nothing, so it keeps the pid alive.
+            match GetExitCodeProcess(guard.0, &mut exit_code) {
+                Ok(()) => exit_code == STILL_ACTIVE.0 as u32,
+                Err(_) => true,
+            }
         }
+    }
+
+    pub(super) fn open_error_means_no_such_process(code: windows::core::HRESULT) -> bool {
+        code == windows::Win32::Foundation::ERROR_INVALID_PARAMETER.to_hresult()
     }
 
     /// Returns named Restart Manager holders under `worktree_path`, minus `exclude_pids`.
@@ -534,3 +544,25 @@ mod tests {
 #[cfg(test)]
 #[path = "worktree_holders_probe_tests.rs"]
 mod probe_tests;
+
+#[cfg(all(test, windows))]
+mod pid_tests {
+    use super::imp::{is_pid_alive, open_error_means_no_such_process};
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER};
+
+    #[test]
+    fn only_invalid_parameter_means_no_such_process() {
+        assert!(open_error_means_no_such_process(
+            ERROR_INVALID_PARAMETER.to_hresult()
+        ));
+        assert!(!open_error_means_no_such_process(
+            ERROR_ACCESS_DENIED.to_hresult()
+        ));
+    }
+
+    #[test]
+    fn this_process_is_alive_and_pid_zero_is_not() {
+        assert!(is_pid_alive(std::process::id()));
+        assert!(!is_pid_alive(0));
+    }
+}

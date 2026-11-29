@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use super::{parse_name, root, ROOT_NAME};
+use super::{is_real_dir, parse_name, root, ROOT_NAME};
 use crate::git::worktree_holders::is_pid_alive;
 
 const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
@@ -39,7 +39,10 @@ pub async fn sweep_stale() -> SweepReport {
     let report =
         tokio::task::spawn_blocking(|| sweep_in(&root(), SystemTime::now(), &is_pid_alive))
             .await
-            .unwrap_or_default();
+            .unwrap_or_else(|err| {
+                log::warn!("scratch: the sweep task failed: {err}");
+                SweepReport::default()
+            });
     log::info!(
         "scratch: sweep removed {}, kept {}, failed {}",
         report.removed,
@@ -55,6 +58,18 @@ fn sweep_in(root: &Path, now: SystemTime, is_alive: &dyn Fn(u32) -> bool) -> Swe
     if !is_literal_root(root) {
         log::warn!("scratch: sweep refused {}", root.display());
         return report;
+    }
+    // A missing root is the normal case (nothing ever made scratch); a link is refused outright.
+    match fs::symlink_metadata(root) {
+        Ok(meta) if is_real_dir(&meta) => {}
+        Ok(_) => {
+            log::warn!(
+                "scratch: sweep refused {}: not a real folder",
+                root.display()
+            );
+            return report;
+        }
+        Err(_) => return report,
     }
     let Ok(entries) = fs::read_dir(root) else {
         return report;
@@ -92,7 +107,7 @@ fn sweep_entry(
 ) -> std::io::Result<bool> {
     // `symlink_metadata` so a link or junction is seen as the link, never as its target.
     let meta = fs::symlink_metadata(entry.path())?;
-    if !meta.is_dir() || is_reparse_point(&meta) {
+    if !is_real_dir(&meta) {
         return Ok(false);
     }
     let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
@@ -106,18 +121,6 @@ fn sweep_entry(
     }
     fs::remove_dir_all(entry.path())?;
     Ok(true)
-}
-
-#[cfg(windows)]
-fn is_reparse_point(meta: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn is_reparse_point(meta: &fs::Metadata) -> bool {
-    meta.file_type().is_symlink()
 }
 
 #[cfg(test)]

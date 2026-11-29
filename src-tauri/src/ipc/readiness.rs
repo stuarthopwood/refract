@@ -300,7 +300,7 @@ async fn check_omp_signed_in() -> Check {
     let scratch_dir = scratch.to_path_buf();
 
     let opts = OmpProcessOptions {
-        cwd: scratch_dir.clone(),
+        cwd: scratch_dir,
         approval_mode: ApprovalMode::Ask,
         omp_path: None,
         no_session: true,

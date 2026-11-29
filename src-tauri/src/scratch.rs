@@ -1,6 +1,7 @@
 // The one home for every scratch file the shipped app makes: `<temp>/refract-scratch/`.
 // Keeping it in the system temp folder lets the OS and disk cleaners reclaim what a crash leaves.
 use std::collections::BTreeMap;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -91,10 +92,44 @@ async fn make_folder(root: &Path, label: &str) -> io::Result<PathBuf> {
             "a scratch label is lowercase ASCII letters, digits and hyphens",
         ));
     }
-    tokio::fs::create_dir_all(root).await?;
+    create_root(root).await?;
     let path = root.join(format_name(std::process::id(), label, &Uuid::new_v4()));
     tokio::fs::create_dir(&path).await?;
     Ok(path)
+}
+
+/// Private to the owner on Unix. A pre-placed link or junction is refused: the folders made under
+/// it, and the delete of them, would land wherever it points.
+async fn create_root(root: &Path) -> io::Result<()> {
+    let mut builder = tokio::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(root).await?;
+    if !is_real_dir(&tokio::fs::symlink_metadata(root).await?) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the scratch root is a link, not a folder",
+        ));
+    }
+    Ok(())
+}
+
+/// `meta` must come from `symlink_metadata`, so a link is seen as the link, never as its target.
+pub(crate) fn is_real_dir(meta: &fs::Metadata) -> bool {
+    meta.is_dir() && !is_reparse_point(meta)
+}
+
+#[cfg(windows)]
+fn is_reparse_point(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(meta: &fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
 }
 
 /// A removal failure is logged, never raised: it runs from `Drop`, where it cannot fail the owner.
@@ -106,31 +141,59 @@ fn remove_tree(path: &Path) {
     }
 }
 
-pub(crate) type ProcessDirs = BTreeMap<String, PathBuf>;
+/// The folders handed out for the life of the process, and whether quit has closed the door.
+#[derive(Default)]
+pub(crate) struct ProcessDirs {
+    dirs: BTreeMap<String, PathBuf>,
+    closed: bool,
+}
 
-static PROCESS_DIRS: AsyncMutex<ProcessDirs> = AsyncMutex::const_new(BTreeMap::new());
+impl ProcessDirs {
+    pub(crate) const fn new() -> Self {
+        Self {
+            dirs: BTreeMap::new(),
+            closed: false,
+        }
+    }
+
+    /// Closing and removing happen together, so nothing can create a folder the quit then misses.
+    fn shut_down(&mut self) {
+        self.closed = true;
+        remove_in(self);
+    }
+}
+
+static PROCESS_DIRS: AsyncMutex<ProcessDirs> = AsyncMutex::const_new(ProcessDirs::new());
 
 /// One folder per label for the life of the process. It is recreated when something removed it.
+/// Fails once the app is quitting: a folder made after the quit sweep would never be removed.
 pub async fn process_dir(label: &str) -> io::Result<PathBuf> {
     let mut dirs = PROCESS_DIRS.lock().await;
     process_dir_in(&root(), &mut dirs, label).await
 }
 
 async fn process_dir_in(root: &Path, dirs: &mut ProcessDirs, label: &str) -> io::Result<PathBuf> {
-    if let Some(path) = dirs.get(label) {
+    if dirs.closed {
+        return Err(io::Error::other("the app is quitting"));
+    }
+    if let Some(path) = dirs.dirs.get(label) {
         if tokio::fs::try_exists(path).await.unwrap_or(false) {
             return Ok(path.clone());
         }
     }
     let path = make_folder(root, label).await?;
-    dirs.insert(label.to_string(), path.clone());
+    dirs.dirs.insert(label.to_string(), path.clone());
     Ok(path)
 }
 
 /// Runs on a normal quit: a static's `Drop` never runs at `process::exit`.
 pub async fn remove_process_dirs() {
-    let mut dirs = PROCESS_DIRS.lock().await;
-    for path in std::mem::take(&mut *dirs).into_values() {
+    PROCESS_DIRS.lock().await.shut_down();
+}
+
+/// Removes every handed-out folder and forgets it. Each path is a child `make_folder` made.
+fn remove_in(dirs: &mut ProcessDirs) {
+    for path in std::mem::take(&mut dirs.dirs).into_values() {
         remove_tree(&path);
     }
 }
