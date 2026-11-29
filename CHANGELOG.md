@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.56.0 (2026-11-29)
+
+### Features
+
+- feat(chat): one shared pane banner above the composer (#2169) (https://github.com/stuarthopwood/refract/pull/2416)
+- feat(scratch): one %TEMP%/refract-scratch folder with mandatory cleanup (#1972) (https://github.com/stuarthopwood/refract/pull/2418)
+- feat(session-cleanup): archive Sessions whose pull request merged and delete after a period (#476) (https://github.com/stuarthopwood/refract/pull/2420)
+
+### Fixes
+
+- fix(scratch): drop the shebang so vitest can import check-scratch-folder (https://github.com/stuarthopwood/refract/pull/2423)
+- fix(tests): isolate parallel Rust tests that flake on Windows (#2368) (https://github.com/stuarthopwood/refract/pull/2424)
+
+### Other
+
+- docs/plan epic 2223 done (https://github.com/stuarthopwood/refract/pull/2417)
+- docs/plan 2026 11 29 1271 (https://github.com/stuarthopwood/refract/pull/2422)
+
 ## v0.55.0 (2026-11-29)
 
 ### Features
