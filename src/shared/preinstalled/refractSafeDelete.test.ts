@@ -41,7 +41,7 @@ const BLOCKED: Array<[string, string, string]> = [
   ['rm -rf -- *', 'target "*"', 'rm'],
   ['rm -rf build ..', 'target ".."', 'rm'],
   ['rm -rf $HOME', 'variable or substitution', 'rm'],
-  ['rm -rf "$TARGET"', 'variable or substitution', 'rm'],
+  ['rm -rf "$TARGET"', 'target "$TARGET"', 'rm'],
   ['rm -rf "$(pwd)"', 'variable or substitution', 'rm'],
   ['rm -rf `pwd`', 'variable or substitution', 'rm'],
   ['echo a; rm -rf .', 'target "."', 'rm'],
@@ -115,6 +115,54 @@ const BLOCKED: Array<[string, string, string]> = [
   ['rm -rf a?', 'target "a?"', 'rm'],
   ['rm -rf a[1]', 'target "a[1]"', 'rm'],
   ['rm -rf dist\\*', 'target "dist\\*"', 'rm'],
+  // A heredoc body is skipped without quote tracking, so an apostrophe in it cannot hide a later delete.
+  ["cat <<EOF\nit's here\nEOF\nrm -rf *", 'target "*"', 'rm'],
+  ["cat <<'EOF'\nit's here\nEOF\nrm -rf *", 'target "*"', 'rm'],
+  ['cat <<-EOF\n\tdon"t\n\tEOF\nrm -rf *', 'target "*"', 'rm'],
+  ['cat <<"EOF"\nit\'s\nEOF\nrm -rf .', 'target "."', 'rm'],
+  ['cat <<EOF && rm -rf .\nbody\nEOF', 'target "."', 'rm'],
+  ['cat <<EOF\n$(rm -rf *)\nEOF', 'target "*"', 'rm'],
+  // A substitution is one word, never a statement boundary, and its text is scanned as a command.
+  ['find $(pwd) -delete', 'starts at "$(pwd)"', 'find'],
+  ['find `pwd` -delete', 'starts at "`pwd`"', 'find'],
+  ['echo `rm -rf .`', 'target "."', 'rm'],
+  ['echo "$(rm -rf *)"', 'target "*"', 'rm'],
+  // A word-final backslash before a redirect or a digit still closes the path (Windows quotes).
+  ['rd /s /q "C:\\">nul', 'target "C:\\"', 'rd'],
+  ['rd /s /q "C:\\"2>nul', 'target "C:\\"', 'rd'],
+  // Leading redirects do not hide the command, and `&` inside a redirect is not a statement boundary.
+  ['2>&1 rm -rf .', 'target "."', 'rm'],
+  ['&>/dev/null rm -rf .', 'target "."', 'rm'],
+  ['>/dev/null rm -rf *', 'target "*"', 'rm'],
+  // find: a filter counts only before the action, and a negated filter does not narrow it.
+  ['find . -delete -name x', 'starts at "."', 'find'],
+  ['find . ! -name x -delete', 'starts at "."', 'find'],
+  ['find . -not -name x -delete', 'starts at "."', 'find'],
+  // cmd expands %VAR%; cmd has no # comment and no single quote.
+  ['rd /s /q %CD%', 'target "%CD%"', 'rd'],
+  ['cmd /c "echo a # b & rd /s /q C:\\"', 'target "C:', 'rd'],
+  ["cmd /c \"echo it's & rd /s /q C:\\\\\"", 'target "C:', 'rd'],
+  // A backslash before a separator in cmd or pwsh text is a path separator, not an escape.
+  ['cmd /c "rd /s /q C:\\& echo x"', 'target "C:', 'rd'],
+  ['pwsh -c "Remove-Item -Recurse C:\\; echo x"', 'target "C:', 'remove-item'],
+  // Wrapper flag values and input-derived targets.
+  ['sudo -Eu root rm -rf /', 'target "/"', 'rm'],
+  ['xargs --max-procs 4 rm -rf', 'targets come from input', 'rm'],
+  ['xargs -P 4 rm -rf', 'targets come from input', 'rm'],
+  ["env -S 'rm -rf .'", 'target "."', 'rm'],
+  ['xargs -I% rm -rf %', 'targets come from input', 'rm'],
+  ["xargs sh -c 'rm -rf {}'", 'targets come from input', 'rm'],
+  // Expansions.
+  ['rm -rf ~root', 'target "~root"', 'rm'],
+  ['rm -rf {~,x}', 'target "{~,x}"', 'rm'],
+  ['rm -rf C:{,}', 'target "C:{,}"', 'rm'],
+  // NT-prefixed drive roots.
+  ['rm -rf \\\\?\\C:\\', 'target', 'rm'],
+  ['rm -rf "\\\\?\\C:\\"', 'target', 'rm'],
+  ['Remove-Item -Recurse \\\\?\\C:\\', 'target', 'remove-item'],
+  // A package manager's -C or --dir takes a value, so it is not the verb.
+  ['pnpm -C x exec rimraf .', 'target "."', 'rimraf'],
+  ['pnpm --dir x exec rimraf .', 'target "."', 'rimraf'],
 ]
 
 const ALLOWED = [
@@ -167,6 +215,17 @@ const ALLOWED = [
   'rm -rf x/~',
   'Remove-Item -Path a,b',
   'Remove-Item a.txt,b.txt -Force',
+  'Remove-Item a, b',
+  'cat <<EOF\nrm -rf *\nEOF',
+  "cat <<'EOF'\nit's rm -rf .\nEOF\nrm -rf build",
+  'cat <<-EOF\n\trm -rf *\n\tEOF\necho done',
+  'rm -rf build &>/dev/null',
+  'rm -rf build >&2',
+  'echo $(pwd)',
+  'find $(pwd)/dist -name x -delete',
+  'rm -rf "{a,b}"',
+  'echo "unclosed',
+  'pnpm -C x exec vitest run',
 ]
 
 // Wraps a command in `bash -c '...'` the given number of times.
@@ -206,6 +265,17 @@ describe('refract-safe-delete hook', () => {
     expect(reason).toContain(cause)
     expect(reason).toContain(EXAMPLE)
   })
+
+  // Fail closed when the text never closes and a delete word is in it; the tokenizer may have lost sight of the delete.
+  it.each(['echo "oops; rm -rf build', "echo 'it; rm -rf build", 'cat <<EOF\nrm -rf build', 'echo $(rm -rf build', 'echo `rm -rf build', 'echo "x" "y; find . -delete'])(
+    'blocks the unparseable %j',
+    async (command) => {
+      const handler = (await bindHook()).get('tool_call')!
+      const result = handler(bash(command))
+      expect(result?.block).toBe(true)
+      expect(result?.reason).toBe('Not run: the command could not be parsed safely; split it into simpler commands.')
+    },
+  )
 
   it('blocks a shell nested past the depth cap and allows one within it', async () => {
     const handler = (await bindHook()).get('tool_call')!
