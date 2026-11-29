@@ -92,7 +92,7 @@ describe('GitSelectionBar actions', () => {
   it('Given a successful Stage, When chosen, Then the paths are staged and the selection clears', async () => {
     const props = baseProps()
     byLabel(tree(props), 'Stage 3 files').onClick()
-    await vi.waitFor(() => expect(props.onClear).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(props.onClear).toHaveBeenCalledExactlyOnceWith(PATHS))
     expect(mocks.runPathAction).toHaveBeenCalledExactlyOnceWith('s1', 'stage', PATHS, 'changes')
   })
 

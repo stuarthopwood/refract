@@ -18,7 +18,8 @@ export function GitSelectionBar({
   sessionId: string
   group: GitChangesGroupKind
   paths: readonly string[]
-  onClear(): void
+  /** `acted` names the rows a finished action covered, so a late finish can tell the selection has moved on; the Clear button passes none. */
+  onClear(acted?: readonly string[]): void
   onDiscard(request: DiscardRequest, returnFocus: () => void): void
 }) {
   const [pending, setPending] = useState(false)
@@ -30,7 +31,7 @@ export function GitSelectionBar({
     if (pending) return
     setPending(true)
     try {
-      if (await runPathAction(sessionId, staged ? 'unstage' : 'stage', paths, group)) onClear()
+      if (await runPathAction(sessionId, staged ? 'unstage' : 'stage', paths, group)) onClear(paths)
     } finally {
       setPending(false)
     }
@@ -66,7 +67,7 @@ export function GitSelectionBar({
         <Trash2Icon aria-hidden />
         Discard
       </Button>
-      <IconButton size="icon-xs" label="Clear selection" onClick={onClear} className="text-muted-foreground">
+      <IconButton size="icon-xs" label="Clear selection" onClick={() => onClear()} className="text-muted-foreground">
         <XIcon aria-hidden />
       </IconButton>
     </div>

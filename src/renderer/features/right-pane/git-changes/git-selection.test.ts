@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_SELECTION, clickRow, extend, isSelected, range, reconcile, toggle } from './git-selection'
+import { EMPTY_SELECTION, clickRow, extend, isReplacedSelection, isSelected, range, reconcile, toggle } from './git-selection'
 
 const ordered = ['a', 'b', 'c', 'd']
 
@@ -58,5 +58,14 @@ describe('git selection', () => {
     expect(reconcile(picked, groups)).toEqual({ group: 'changes', paths: ['b'], anchor: 'b' })
     expect(reconcile(picked, { ...groups, changes: [] })).toEqual(EMPTY_SELECTION)
     expect(reconcile(picked, null)).toEqual(EMPTY_SELECTION)
+  })
+
+  it('isReplacedSelection_is_true_only_when_a_different_non_empty_pick_has_taken_over', () => {
+    const acted = ['a', 'b']
+    expect(isReplacedSelection({ group: 'changes', paths: ['a', 'b'], anchor: 'a' }, 'changes', acted)).toBe(false)
+    expect(isReplacedSelection({ group: 'changes', paths: ['b', 'a'], anchor: 'b' }, 'changes', acted)).toBe(false)
+    expect(isReplacedSelection(EMPTY_SELECTION, 'changes', acted)).toBe(false)
+    expect(isReplacedSelection({ group: 'untracked', paths: ['u1'], anchor: 'u1' }, 'changes', acted)).toBe(true)
+    expect(isReplacedSelection({ group: 'changes', paths: ['a'], anchor: 'a' }, 'changes', acted)).toBe(true)
   })
 })

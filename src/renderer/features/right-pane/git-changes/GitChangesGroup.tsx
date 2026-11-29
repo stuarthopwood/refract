@@ -21,7 +21,7 @@ import { GitChangesFolderHeader } from './GitChangesFolderHeader'
 import { GitSelectionBar } from './GitSelectionBar'
 import { GROUP_LABELS } from './diff-group-label'
 import { focusGitRowInGroup, focusNearestGroupTrigger } from './focus'
-import { clickRow, extend, isSelected, range, toggle, type GitSelection } from './git-selection'
+import { clickRow, extend, isReplacedSelection, isSelected, range, toggle, type GitSelection } from './git-selection'
 import { folderKey, groupByFolder } from './group-by-folder'
 import type { DiscardRequest } from './discard-request'
 
@@ -104,7 +104,14 @@ export function GitChangesGroup({
   // Collapsing a folder hides its rows, so they leave the count and every action but stay remembered for when it reopens.
   const selectedHere = selection.group === kind ? selection.paths.filter((path) => visibleSet.has(path)) : []
 
-  function clearSelection(): void {
+  // The Stage/Unstage that calls `clearSelection` resolves after its refresh, so by then this render's `selection` is stale.
+  const selectionRef = useRef(selection)
+  useEffect(() => {
+    selectionRef.current = selection
+  }, [selection])
+
+  function clearSelection(acted?: readonly string[]): void {
+    if (acted && isReplacedSelection(selectionRef.current, kind, acted)) return
     const anchor = selection.group === kind ? selection.anchor : null
     onSelectionChange({ group: null, paths: [], anchor: null })
     // The bar unmounts with its Clear button, so focus goes to the row the selection grew from, else this group's header.
