@@ -109,6 +109,14 @@ pnpm build        # must pass before a change lands on main
 5. Open the Subagents panel and narrow it. Expect: tinted rows instead of nested borders, one vertical scroll bar per split region, none on the panel, no horizontal scroll, and long paths wrap or truncate with a tooltip (FR-218). The composer has no separate agent list; **Show** on a card agent opens the panel on that agent (FR-213).
 6. From a second Session, send a message to a Session that is `Working`. Expect: it is delivered as a steer into the turn in progress, not queued for **Send now**; a paused target still holds it, and a developer-typed message still goes to the follow-up queue (FR-219).
 
+**Session cleanup (FR-267 to FR-277, SC-059, issue #476)**
+
+1. Open Settings > Sessions > **Session cleanup**. Expect: **Archive merged sessions** and **Delete archived sessions** selects, each with "Never" and a number of days, each described in one line, and a **Clean up now…** button with a "Last cleanup" line below it (FR-276).
+2. Set **Archive merged sessions** to 1 day, with a scratch repository, `gh` signed in and a Session whose pull request merged, then choose **Clean up now…**. Expect: a dialog with a table listing that Session as **Archive** (title, branch, date), a separate **Skipped** table with a plain-text reason for each skipped Session, and a confirm button that names the live counts; a Session with an open pull request is listed nowhere (FR-273).
+3. Untick a row. Expect: the confirm button's counts fall by one. Press Escape. Expect: nothing runs. Reopen and confirm. Expect: the Session is archived and one quiet notice reads "Archived 1 session whose pull request merged"; the Last cleanup line updates (FR-274).
+4. Set **Delete archived sessions** to a period. Expect: nothing is deleted until **Clean up now…** has been opened once; a Session Refract archived itself is then listed as **Delete**, a dirty one is skipped with its reason, and a Session you archived yourself is never listed (FR-270, FR-271).
+5. Keyboard and screen reader: Tab reaches both selects and the button with their labels; the dialog traps focus and returns it to **Clean up now…**; the counts are announced after loading and the result after the run; an error or `cleanup-running` is shown as text (SC-059).
+
 **Memory (FR-037, FR-038, SC-010)**
 
 1. Open Sessions until free memory drops below the threshold in `src/main/memory.ts`. Expect: a warning within 10 s naming the number of live agents; **Stop agent** on an idle Session frees its memory and the Session stays listed and reopens with its conversation.

@@ -1,0 +1,98 @@
+// Settings > Sessions > Session cleanup (#476, FR-268, FR-276, SC-059): the two periods, the manual
+// "Clean up now" and the last run. Choosing a period applies at once, like the other Settings selects.
+import { useEffect, useRef, useState } from 'react'
+import { SettingRow } from '@/components/settings/SettingRow'
+import { SettingsGroup } from '@/components/settings/SettingsGroup'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SessionCleanupDialog } from '@/features/session-cleanup/SessionCleanupDialog'
+import {
+  ARCHIVE_PERIOD_DAYS,
+  DELETE_PERIOD_DAYS,
+  lastCleanupDetails,
+  lastCleanupLine,
+  periodChange,
+  periodLabel,
+  periodToValue,
+  valueToPeriod,
+  type CleanupPeriodField
+} from '@/features/session-cleanup/session-cleanup-model'
+import { useSettingsStore } from '@/state/settings-store'
+import { useSessionCleanupStore } from '@/state/session-cleanup-store'
+import { DEFAULT_SESSION_CLEANUP } from '../../../shared/model'
+
+function PeriodRow({ field, id, label, description, choices }: { field: CleanupPeriodField; id: string; label: string; description: string; choices: readonly (number | null)[] }) {
+  const stored = useSettingsStore((state) => state.settings.sessionCleanup ?? DEFAULT_SESSION_CLEANUP)
+  const setSessionCleanup = useSettingsStore((state) => state.setSessionCleanup)
+  return (
+    <SettingRow id={id} controlId={`${id}-select`} label={label} description={description}>
+      <Select value={periodToValue(stored[field])} onValueChange={(value) => void setSessionCleanup(periodChange(stored, field, valueToPeriod(value)))}>
+        <SelectTrigger id={`${id}-select`} aria-describedby={`${id}-description`}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((days) => (
+            <SelectItem key={periodToValue(days)} value={periodToValue(days)}>
+              {periodLabel(days)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingRow>
+  )
+}
+
+export function SessionCleanupGroup() {
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const last = useSessionCleanupStore((state) => state.last)
+  const loaded = useSessionCleanupStore((state) => state.loaded)
+  useEffect(() => {
+    void useSessionCleanupStore.getState().load()
+  }, [])
+  const details = lastCleanupDetails(last)
+
+  return (
+    <SettingsGroup title="Session cleanup">
+      <PeriodRow
+        field="archiveAfterDays"
+        id="session-cleanup-archive"
+        label="Archive merged sessions"
+        description="Archives a Session this long after its pull request merged. Archiving keeps the conversation and is reversible."
+        choices={ARCHIVE_PERIOD_DAYS}
+      />
+      <PeriodRow
+        field="deleteAfterDays"
+        id="session-cleanup-delete"
+        label="Delete archived sessions"
+        description="Deletes the worktree and local branch of a Session Refract archived itself, this long after. Sessions you archived are never deleted. Nothing is deleted until you have opened Clean up now once."
+        choices={DELETE_PERIOD_DAYS}
+      />
+      <SettingRow
+        id="session-cleanup-run"
+        controlId="session-cleanup-run-button"
+        label="Clean up now"
+        description="Lists what would be archived or deleted and waits for your confirmation."
+        note={
+          loaded && (
+            <span id="session-cleanup-last" className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <span>{lastCleanupLine(last)}</span>
+              {details.length > 0 && (
+                <ul className="list-disc pl-4">
+                  {details.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </span>
+          )
+        }
+      >
+        <Button id="session-cleanup-run-button" ref={buttonRef} variant="outline" size="sm" aria-describedby="session-cleanup-run-description session-cleanup-last" onClick={() => setOpen(true)}>
+          Clean up now…
+        </Button>
+      </SettingRow>
+      <SessionCleanupDialog open={open} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />
+    </SettingsGroup>
+  )
+}
