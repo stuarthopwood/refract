@@ -9,7 +9,12 @@ use crate::ipc::project_session::{project_binding, refuse_if_personal};
 use crate::ipc::{map_registry_error, not_found, now_iso8601, AppState, IpcError};
 
 /// Stops the live agent if any, then stamps `archivedAt`; children keep their parent link.
-pub(crate) async fn archive_core(state: &AppState, id: &str) -> Result<(), IpcError> {
+/// `archived_by` is `None` for a hand archive and `Some("cleanup")` only from auto-cleanup (#476).
+pub(crate) async fn archive_core(
+    state: &AppState,
+    id: &str,
+    archived_by: Option<&str>,
+) -> Result<(), IpcError> {
     delete_in_flight::refuse_if_deleting(id)?;
     match state.registry.lock().await.get_session(id) {
         Some(session) => refuse_if_personal(session)?,
@@ -38,6 +43,7 @@ pub(crate) async fn archive_core(state: &AppState, id: &str) -> Result<(), IpcEr
             id,
             SessionPatch {
                 archived_at: Some(Some(now_iso8601())),
+                archived_by: Some(archived_by.map(str::to_string)),
                 ..Default::default()
             },
         )
@@ -84,7 +90,7 @@ pub(crate) async fn archive_subtree_core(state: &AppState, id: &str) -> Result<(
     }
     let mut archived = Vec::new();
     for member in &ids {
-        archive_core(state, member)
+        archive_core(state, member, None)
             .await
             .map_err(|error| partial_failure(error, &archived))?;
         archived.push(member.clone());
@@ -131,6 +137,7 @@ pub(crate) async fn restore_core(state: &AppState, id: &str) -> Result<(), IpcEr
             id,
             SessionPatch {
                 archived_at: Some(None),
+                archived_by: Some(None),
                 ..Default::default()
             },
         )

@@ -125,6 +125,8 @@ pub struct Settings {
     pub alarm_sounds: bool,
     /// Opt-in Conversation retention; default off (`conversation_retention.rs`, #2161).
     pub conversation_retention: ConversationRetention,
+    /// Session cleanup periods (`session_cleanup.rs`, #476); the last-run summary rides in `extra`.
+    pub session_cleanup: SessionCleanup,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -163,6 +165,9 @@ mod code_ligatures;
 #[path = "conversation_retention.rs"]
 mod conversation_retention;
 pub use conversation_retention::ConversationRetention;
+#[path = "session_cleanup.rs"]
+pub mod session_cleanup;
+pub use session_cleanup::SessionCleanup;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
@@ -261,6 +266,7 @@ impl SettingsStore {
         let session_notification_sounds = notification_sounds::parse_session(&object);
         let alarm_sounds = notification_sounds::parse_alarm(&object);
         let conversation_retention = conversation_retention::parse(&object);
+        let session_cleanup = session_cleanup::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
         let personal_agent_orb_chat =
@@ -298,7 +304,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 38] = [
+        const KNOWN_FIELDS: [&str; 39] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -337,6 +343,7 @@ impl SettingsStore {
             notification_sounds::SESSION_KEY,
             notification_sounds::ALARM_KEY,
             conversation_retention::KEY,
+            session_cleanup::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -383,6 +390,7 @@ impl SettingsStore {
             session_notification_sounds,
             alarm_sounds,
             conversation_retention,
+            session_cleanup,
             extra,
         };
 
@@ -485,6 +493,7 @@ impl SettingsStore {
         default_clone_folder::write(&mut map, &self.data.default_clone_folder);
         alarms::write(&mut map, &self.data.alarms);
         conversation_retention::write(&mut map, self.data.conversation_retention);
+        session_cleanup::write(&mut map, self.data.session_cleanup);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,

@@ -72,6 +72,7 @@ pub mod settings_notification_sounds;
 pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
 pub mod settings_scrollbar_map;
+pub mod settings_session_cleanup;
 pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
@@ -178,6 +179,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_reduce_motion::register(dispatcher);
     settings_conversation_retention::register(dispatcher);
     settings_notification_sounds::register(dispatcher);
+    settings_session_cleanup::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);

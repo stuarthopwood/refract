@@ -60,6 +60,14 @@ pub struct Session {
     pub created_at: String,
     pub last_activity_at: String,
     pub archived_at: Option<String>,
+    /// `"cleanup"` when auto-cleanup archived this Session; absent for a hand archive (#476).
+    /// Anything else in the file reads as absent, so only cleanup can ever be what is trusted.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_archived_by"
+    )]
+    pub archived_by: Option<String>,
     /// Hide-from-list flag, independent of `archived_at` (#748).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden_at: Option<String>,
@@ -101,6 +109,18 @@ pub struct LastModel {
     pub name: Option<String>,
 }
 
+/// Only the value cleanup writes is read back; a hand-edited or future value reads as none.
+fn read_archived_by<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(value.filter(|v| v == ARCHIVED_BY_CLEANUP))
+}
+
+/// The `archived_by` value for a Session archived by auto-cleanup.
+pub const ARCHIVED_BY_CLEANUP: &str = "cleanup";
+
 /// A partial update to one `Session`. Tri-state fields: `None` = unchanged, `Some(None)` = clear,
 /// `Some(Some(v))` = set; other fields are only ever set, so `None` = unchanged.
 #[derive(Debug, Clone, Default)]
@@ -115,6 +135,8 @@ pub struct SessionPatch {
     pub stopped_on_request_conversation: Option<Option<String>>,
     pub stopped_on_request_at_size: Option<Option<i64>>,
     pub archived_at: Option<Option<String>>,
+    /// Tri-state (`Some(None)` = clear), written in the same update as `archived_at` (#476).
+    pub archived_by: Option<Option<String>>,
     /// Tri-state (`Some(None)` = unhide) (#748).
     pub hidden_at: Option<Option<String>>,
     /// Set on every model pin and role un-pin (#741).
@@ -445,6 +467,9 @@ impl RegistryStore {
             }
             if let Some(value) = patch.stopped_on_request_at_size {
                 session.stopped_on_request_at_size = value;
+            }
+            if let Some(value) = patch.archived_by {
+                session.archived_by = value;
             }
             if let Some(value) = patch.archived_at {
                 session.archived_at = value;

@@ -200,6 +200,7 @@ pub(in crate::agent_tools) fn row(id: &str, repo: &str, parent: Option<&str>) ->
         created_at: "2026-01-01T00:00:00.000Z".into(),
         last_activity_at: "2026-01-01T00:00:00.000Z".into(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
