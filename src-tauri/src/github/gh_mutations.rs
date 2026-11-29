@@ -355,10 +355,25 @@ struct AllowedMergeMethodsWire {
     merge_commit_allowed: bool,
     squash_merge_allowed: bool,
     rebase_merge_allowed: bool,
+    /// `MERGE`, `SQUASH` or `REBASE`; kept as a string so a value GitHub adds later degrades to
+    /// "no default" instead of failing the whole detail load.
+    #[serde(default)]
+    viewer_default_merge_method: Option<String>,
 }
 
-/// Repository merge-method settings (`gh repo view --json`), mapped to `allowedMergeMethods`.
-pub async fn get_allowed_merge_methods(repo_path: &Path) -> Result<Vec<MergeMethod>, GhError> {
+/// Repository merge-method settings: what is allowed and which method the viewer last used (or
+/// the repository default).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryMergeSettings {
+    pub allowed: Vec<MergeMethod>,
+    pub viewer_default: Option<MergeMethod>,
+}
+
+/// Repository merge-method settings (`gh repo view --json`), mapped to `allowedMergeMethods` and
+/// `viewerDefaultMergeMethod`.
+pub async fn get_repository_merge_settings(
+    repo_path: &Path,
+) -> Result<RepositoryMergeSettings, GhError> {
     let (owner, repo) = owner_repo_for(repo_path).await?;
     let result: AllowedMergeMethodsWire = gh_json(
         repo_path,
@@ -367,11 +382,21 @@ pub async fn get_allowed_merge_methods(repo_path: &Path) -> Result<Vec<MergeMeth
             "view",
             &format!("{owner}/{repo}"),
             "--json",
-            "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed",
+            "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod",
         ],
     )
     .await?;
-    Ok(allowed_merge_methods_from_wire(&result))
+    Ok(merge_settings_from_wire(&result))
+}
+
+fn merge_settings_from_wire(wire: &AllowedMergeMethodsWire) -> RepositoryMergeSettings {
+    RepositoryMergeSettings {
+        allowed: allowed_merge_methods_from_wire(wire),
+        viewer_default: wire
+            .viewer_default_merge_method
+            .as_deref()
+            .and_then(|value| MergeMethod::parse(&value.to_ascii_lowercase())),
+    }
 }
 
 /// Maps the wire booleans to `Vec<MergeMethod>`, always in merge/squash/rebase order.
