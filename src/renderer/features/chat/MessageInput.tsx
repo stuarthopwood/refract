@@ -26,6 +26,7 @@ import { SlashMenu, slashOptionId, slashRowKey } from './SlashMenu'
 import { useSlashMenuCompletion } from './useSlashMenuCompletion'
 import { HashPicker } from './HashPicker'
 import { useHashPicker } from './useHashPicker'
+import { composerComboboxAria } from './composerComboboxAria'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
 import { AttachButton, ReasoningPicker } from './ComposerPickers'
@@ -501,6 +502,16 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       }
     }
     if (hashPicker.handleKeyDown(event)) return
+    // Ctrl+Z in the composer Esc just emptied puts the draft back; anywhere else it stays the browser's own undo. (#71)
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && text === '') {
+      const restored = useDraftStore.getState().restoreEscapeCleared(sessionId)
+      if (restored !== null) {
+        event.preventDefault()
+        announceAttachment('Draft restored.')
+        requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
+        return
+      }
+    }
     // Tab accepts a shown suggestion; modified Tab or IME composition keeps normal focus movement.
     // `ghost.text === text` rejects a suggestion computed against a draft changed outside onChange (#358).
     if (
@@ -547,13 +558,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       if (event.defaultPrevented) return
       event.preventDefault()
       clearGhostState()
-      useDraftStore.getState().setText(sessionId, '')
-      // `setText` bypasses onChange's `pruneDanglingChips`, so drop all chips here with the usual removal announcement.
-      const prunedChips = pruneDanglingChips('', attachments.textChips)
-      if (prunedChips.length !== attachments.textChips.length) {
-        announceChipRemoval(attachments.textChips.filter((chip) => !prunedChips.includes(chip)))
-        useDraftStore.getState().setAttachments(sessionId, (prev) => ({ ...prev, textChips: prunedChips }))
-      }
+      // The text chips go with the text (`setText` bypasses onChange's `pruneDanglingChips`); the store keeps both so Ctrl+Z can undo. (#71)
+      if (useDraftStore.getState().clearForEscape(sessionId)) announceAttachment('Draft cleared. Press Ctrl+Z to restore.')
     }
   }
 
@@ -802,14 +808,15 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           <CommandPillOverlay text={text} token={commandToken} overlayRef={commandPillOverlayRef} markdownSegments={markdownSegments} />
           <ComposerTextarea
             ref={textareaRef}
-            role="combobox"
+            {...composerComboboxAria({
+              slashListOpen: showSlashMenu && slashMatches.length > 0,
+              slashControls: slashMenuId,
+              slashActiveDescendant: showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : undefined,
+              hashExpanded: hashPicker.expanded,
+              hashControls: hashPicker.controls,
+              hashActiveDescendant: hashPicker.activeDescendant
+            })}
             aria-label="Message"
-            aria-autocomplete="list"
-            aria-expanded={(showSlashMenu && slashMatches.length > 0) || hashPicker.expanded}
-            aria-controls={showSlashMenu && slashMatches.length > 0 ? slashMenuId : hashPicker.controls}
-            aria-activedescendant={
-              showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : hashPicker.activeDescendant
-            }
             aria-describedby={describedByIds}
             spellCheck={!commandToken} // FR-092, #1050: off while the draft starts with a recognised command
             value={text}

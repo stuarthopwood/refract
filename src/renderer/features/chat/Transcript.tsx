@@ -25,6 +25,7 @@ import { groupTurnStages } from './groupTurnStages'
 import { isStageGroup } from './groupSubagentStages'
 import { useSessionStageNumbers } from './useSessionStageNumbers'
 import { useStageSettleAnnouncement } from './useStageSettleAnnouncement'
+import { useApprovalAnnouncement } from './useApprovalAnnouncement'
 import { SubagentChainRow } from './SubagentChainRow'
 import { UpNextList } from './UpNextList'
 import { formatElapsed } from './formatElapsed'
@@ -213,6 +214,7 @@ export function Transcript({
   // Unfiltered Stages across the visible turns, so a Stage hidden by "Show tool calls" off still announces its settling.
   const allStages = React.useMemo(() => turnsWithStages.flatMap((entry) => entry.stages), [turnsWithStages])
   const stageAnnouncement = useStageSettleAnnouncement(allStages)
+  const approvalAnnouncement = useApprovalAnnouncement(sessionId, pending)
 
   let isFirstRow = true
 
@@ -438,6 +440,9 @@ export function Transcript({
         </span>
         <span role="status" aria-live="polite" className="sr-only">
           {stageAnnouncement}
+        </span>
+        <span role="status" aria-live="polite" className="sr-only">
+          {approvalAnnouncement}
         </span>
         <ChatNavOverlays sessionId={sessionId} />
         <IconButton

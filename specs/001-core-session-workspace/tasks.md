@@ -6205,3 +6205,13 @@ Renderer only.
 - [x] T837 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
 - [x] T838 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
 - [x] T839 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)
+
+## Phase 147: Convergence (#71 decided remaining items)
+
+Renderer only.
+
+- [x] T840 `state/draft-store.ts`, `draft-store.test.ts`, `MessageInput.tsx`: Esc clears the draft recoverably; the store keeps the cleared text and text chips, the clear announces "Draft cleared. Press Ctrl+Z to restore.", and Ctrl+Z in the emptied composer restores them and announces "Draft restored." (done).
+- [x] T841 `composerComboboxAria.ts`, `composerComboboxAria.test.ts`, `MessageInput.tsx`: the composer carries `role="combobox"` and its `aria-*` wiring only while the slash menu or `#` picker is open; otherwise it is a plain multi-line textbox (done).
+- [x] T842 `ConfirmAlertDialog.test.ts`: `DeleteDialog` already stays open with inert buttons and a "Deleting…" status while a delete is in flight; pin that Esc and open-change requests are ignored while busy (test only; behaviour was already in place).
+- [x] T843 `useApprovalAnnouncement.ts`, `useApprovalAnnouncement.test.ts`, `Transcript.tsx`: announce "Approval needed: <tool>" politely when an approval appears in the Session being viewed; an approval already pending on opening the Session stays silent (done).
+- [x] T844 `check:hit-targets` and `check:theme-contrast`: re-checked the row action button size and light-theme contrast; both pass with no change needed.
