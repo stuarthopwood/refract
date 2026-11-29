@@ -94,20 +94,88 @@ async fn save_of_a_default_marks_it_edited_and_reset_restores_it() {
 }
 
 #[tokio::test]
-async fn save_with_a_reserved_name_is_refused_and_writes_nothing() {
-    let state = make_state("reserved").await;
+async fn save_refusals_carry_the_reason_and_write_nothing() {
+    let long_name = "a".repeat(65);
+    let long_prompt = "p".repeat(4001);
+    let cases = [
+        ("new", "Go.", "is a Refract command"),
+        ("switch", "Go.", "is a Refract command"),
+        ("Standup", "Go.", "lowercase letter"),
+        (long_name.as_str(), "Go.", "at most 64 characters"),
+        ("standup", long_prompt.as_str(), "longer than 4000"),
+        ("standup", "/compact", "can't start with /"),
+        ("standup", "  ", "can't be empty"),
+    ];
 
-    let envelope = call(
-        &state,
-        "preinstalled.commands.save",
-        save_args("new", "Go."),
-    )
-    .await;
+    for (name, prompt, reason) in cases {
+        let state = make_state("refused").await;
 
-    assert_eq!(envelope["ok"], false);
-    assert_eq!(envelope["error"]["code"], "invalid-argument");
+        let envelope = call(
+            &state,
+            "preinstalled.commands.save",
+            save_args(name, prompt),
+        )
+        .await;
+
+        assert_eq!(envelope["ok"], false, "{name}");
+        assert_eq!(envelope["error"]["code"], "invalid-argument", "{name}");
+        let message = envelope["error"]["message"].as_str().unwrap();
+        assert!(message.contains(reason), "{name}: {message}");
+        let list = call(&state, "preinstalled.commands.list", vec![]).await;
+        assert_eq!(names(&list), ["readme"], "{name}");
+    }
+}
+
+#[tokio::test]
+async fn malformed_arguments_are_invalid_arguments() {
+    let state = make_state("malformed").await;
+    let cases: [(&str, Vec<Value>); 6] = [
+        ("preinstalled.commands.save", vec![]),
+        ("preinstalled.commands.save", vec![json!("standup")]),
+        (
+            "preinstalled.commands.setEnabled",
+            vec![json!("readme"), json!("false")],
+        ),
+        ("preinstalled.commands.setEnabled", vec![json!("readme")]),
+        ("preinstalled.commands.reset", vec![]),
+        ("preinstalled.commands.remove", vec![json!(7)]),
+    ];
+
+    for (channel, args) in cases {
+        let envelope = call(&state, channel, args.clone()).await;
+
+        assert_eq!(envelope["ok"], false, "{channel} {args:?}");
+        assert_eq!(
+            envelope["error"]["code"], "invalid-argument",
+            "{channel} {args:?}"
+        );
+    }
     let list = call(&state, "preinstalled.commands.list", vec![]).await;
-    assert_eq!(names(&list), ["readme"]);
+    assert_eq!(envelope_enabled(&list), [true]);
+}
+
+fn envelope_enabled(envelope: &Value) -> Vec<bool> {
+    envelope["value"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["enabled"].as_bool().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn list_reports_why_a_builtin_hides_a_command() {
+    let state = make_state("hidden").await;
+    state
+        .session_manager
+        .get_or_create_agent("s1")
+        .report_commands_for_test(vec![json!({ "name": "readme", "source": "builtin" })])
+        .await;
+
+    let envelope = call(&state, "preinstalled.commands.list", vec![]).await;
+
+    let reason = envelope["value"][0]["hiddenReason"].as_str().unwrap();
+    assert!(reason.contains("built-in"), "{reason}");
 }
 
 #[tokio::test]

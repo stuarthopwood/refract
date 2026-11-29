@@ -103,4 +103,22 @@ describe('pre-installed commands in the slash list', () => {
     const out = filterSupportedCommands(raw, [macro()]);
     expect(out.filter((c) => c.name === 'readme').map((c) => c.source)).toEqual(['preinstalled']);
   });
+
+  it('omits a command named like an alias of a reported builtin', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'usage', description: 'x', source: 'builtin', aliases: ['readme'] }];
+    expect(filterSupportedCommands(raw, [macro()]).some((c) => c.source === 'preinstalled')).toBe(false);
+  });
+
+  it('leaves a same-named file command alone when the pre-installed one is disabled', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'readme', description: 'from a file', source: 'file' }];
+    const out = filterSupportedCommands(raw, [macro({ enabled: false })]);
+    expect(out.filter((c) => c.name === 'readme').map((c) => c.source)).toEqual(['file']);
+  });
+
+  it('lists the pre-installed commands after the native and reported ones', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'other', description: 'from a file', source: 'file' }];
+    const out = filterSupportedCommands(raw, [macro()]);
+    expect(out.map((c) => c.name).slice(-2)).toEqual(['other', 'readme']);
+    expect(out.findIndex((c) => c.name === 'readme')).toBeGreaterThan(out.findIndex((c) => c.source === 'native'));
+  });
 });

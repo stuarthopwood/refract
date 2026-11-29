@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::preinstalled::bundled;
+use crate::session::agent::NATIVE_RESERVED_COMMANDS;
 
 fn no_claims() -> HashSet<&'static str> {
     HashSet::new()
@@ -245,4 +246,74 @@ fn remove_deletes_a_user_command_but_refuses_a_default() {
     assert!(reason.contains("can't be deleted"), "{reason}");
     assert_eq!(manifest.items.len(), 1);
     assert!(remove(&mut manifest, "mine").is_err());
+}
+
+#[test]
+fn a_name_may_be_64_characters_but_not_65() {
+    assert_eq!(validate_name(&"a".repeat(64), &no_claims()), Ok(()));
+    let reason = validate_name(&"a".repeat(65), &no_claims()).unwrap_err();
+    assert!(reason.contains("64"), "{reason}");
+}
+
+#[test]
+fn a_description_may_be_200_characters_but_not_201() {
+    let mut manifest = default_manifest();
+
+    assert_eq!(
+        save_command(&mut manifest, "ok", &"d".repeat(200), "p", &no_claims()),
+        Ok(())
+    );
+    let reason =
+        save_command(&mut manifest, "two", &"d".repeat(201), "p", &no_claims()).unwrap_err();
+    assert!(reason.contains("200"), "{reason}");
+    assert!(manifest.items.iter().all(|i| i.name != "two"));
+}
+
+#[test]
+fn a_manifest_holds_at_most_200_commands() {
+    let mut manifest = default_manifest();
+    for i in manifest.items.len()..MAX_COMMANDS {
+        user_command(&mut manifest, &format!("c{i}"));
+    }
+    assert_eq!(manifest.items.len(), MAX_COMMANDS);
+
+    let reason = save_command(&mut manifest, "one-more", "d", "p", &no_claims()).unwrap_err();
+
+    assert!(reason.contains("200"), "{reason}");
+    assert_eq!(manifest.items.len(), MAX_COMMANDS);
+    assert_eq!(
+        save_command(&mut manifest, "c5", "edited", "p", &no_claims()),
+        Ok(()),
+        "editing an existing command is not adding one"
+    );
+}
+
+#[test]
+fn a_prompt_that_opens_with_a_slash_is_refused_even_after_whitespace() {
+    for prompt in ["/compact", "  /compact", "\n\t/new hello"] {
+        let reason = validate_prompt(prompt).unwrap_err();
+        assert!(reason.contains("start with /"), "{prompt:?}: {reason}");
+    }
+    assert_eq!(validate_prompt("see src/main.rs"), Ok(()));
+}
+
+#[test]
+fn saving_a_slash_prompt_changes_nothing() {
+    let mut manifest = default_manifest();
+    let before = manifest.clone();
+
+    assert!(save_command(&mut manifest, "readme", "d", "/compact", &no_claims()).is_err());
+    assert!(save_command(&mut manifest, "fresh", "d", " /compact", &no_claims()).is_err());
+
+    assert_eq!(manifest, before);
+}
+
+#[test]
+fn a_stored_prompt_that_opens_with_a_slash_is_never_sent() {
+    let mut manifest = default_manifest();
+    manifest.items[0].prompt = Some("  /compact".to_string());
+
+    let list = effective(&manifest, &no_claims());
+
+    assert_eq!(resolve_macro("readme", "", &list), None);
 }

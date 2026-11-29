@@ -49,8 +49,8 @@ pub use chat::{outcome_name, MessageDelivery};
 pub use command_wait::COMMANDS_WAIT;
 pub use commands::{
     builtin_claimed_names, classify_slash_invocation, classify_unsupported_arguments,
-    filter_supported_commands, parse_slash_command, SlashInvocationClassification,
-    SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
+    filter_supported_commands, is_refract_reserved, parse_slash_command,
+    SlashInvocationClassification, SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
 };
 pub use detached_action::{finish_within, LostAction, Waited};
 pub use handoff_queue::{

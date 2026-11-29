@@ -224,3 +224,85 @@ fn the_content_hash_separates_description_from_prompt() {
     assert_ne!(content_hash("ab", "c"), content_hash("a", "bc"));
     assert_eq!(content_hash("a", "b"), content_hash("a", "b"));
 }
+
+#[test]
+fn reconcile_keeps_a_disabled_default_disabled_through_an_upgrade() {
+    let mut old = command("readme", "Old", "Old prompt", Origin::Default);
+    old.enabled = false;
+    let mut manifest = manifest_of(vec![old]);
+    let bundled = [command("readme", "New", "New prompt", Origin::Default)];
+
+    assert!(reconcile(&mut manifest, &bundled));
+
+    let upgraded = &manifest.items[0];
+    assert!(!upgraded.enabled);
+    assert_eq!(upgraded.prompt.as_deref(), Some("New prompt"));
+    assert_eq!(upgraded.description, "New");
+}
+
+#[test]
+fn reconcile_drops_a_default_the_bundle_no_longer_ships_and_keeps_a_user_item() {
+    let mut manifest = manifest_of(vec![
+        command("gone", "Gone", "Gone.", Origin::Default),
+        command("gone", "Mine", "Mine.", Origin::User),
+        command("readme", "Read", "Read it.", Origin::Default),
+    ]);
+    let bundled = [command("readme", "Read", "Read it.", Origin::Default)];
+
+    assert!(reconcile(&mut manifest, &bundled));
+
+    let kept: Vec<(&str, Origin)> = manifest
+        .items
+        .iter()
+        .map(|i| (i.name.as_str(), i.origin))
+        .collect();
+    assert_eq!(kept, [("gone", Origin::User), ("readme", Origin::Default)]);
+}
+
+#[tokio::test]
+async fn a_save_writes_this_builds_version_whatever_the_manifest_said() {
+    let dir = scratch("version");
+    let mut manifest = manifest_of(vec![]);
+    manifest.version = 0;
+
+    save(&dir, &manifest).await.unwrap();
+
+    let written: Value =
+        serde_json::from_slice(&tokio::fs::read(file_in(&dir)).await.unwrap()).unwrap();
+    assert_eq!(written["version"], VERSION);
+}
+
+#[tokio::test]
+async fn a_file_over_one_mebibyte_is_refused_unread_and_left_in_place() {
+    let dir = scratch("oversize");
+    let file = file_in(&dir);
+    tokio::fs::create_dir_all(file.parent().unwrap())
+        .await
+        .unwrap();
+    let body = format!(
+        r#"{{"version":1,"items":[]}}{}"#,
+        " ".repeat(MAX_FILE_BYTES as usize)
+    );
+    tokio::fs::write(&file, &body).await.unwrap();
+
+    assert!(matches!(load(&dir).await, Err(ManifestError::Corrupt(_))));
+    assert!(matches!(
+        save(&dir, &Manifest::default()).await,
+        Err(ManifestError::Corrupt(_))
+    ));
+    assert_eq!(tokio::fs::read(&file).await.unwrap(), body.as_bytes());
+}
+
+#[tokio::test]
+async fn a_file_of_exactly_one_mebibyte_still_loads() {
+    let dir = scratch("at-cap");
+    let file = file_in(&dir);
+    tokio::fs::create_dir_all(file.parent().unwrap())
+        .await
+        .unwrap();
+    let head = r#"{"version":1,"items":[]}"#;
+    let body = format!("{head}{}", " ".repeat(MAX_FILE_BYTES as usize - head.len()));
+    tokio::fs::write(&file, &body).await.unwrap();
+
+    assert_eq!(load(&dir).await.unwrap(), Manifest::default());
+}

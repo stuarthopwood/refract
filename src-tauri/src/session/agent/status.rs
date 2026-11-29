@@ -4,9 +4,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{
-    builtin_claimed_names, filter_supported_commands, AgentState, SessionAgent, SessionStatus,
-};
+use super::{AgentState, SessionAgent, SessionStatus};
 
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {
@@ -70,6 +68,13 @@ impl SessionAgent {
         self.state.lock().await.raw_commands.clone()
     }
 
+    /// Forgets the list the previous life reported, before the new life's frame listener starts.
+    pub(super) async fn clear_reported_commands(&self) {
+        let mut state = self.state.lock().await;
+        state.commands = Vec::new();
+        state.raw_commands = Vec::new();
+    }
+
     /// Filters `raw_commands` again and re-emits it, so a macro edit shows in an open menu. An agent
     /// that has reported nothing has no list to change; `chat.commands` re-filters the saved one.
     pub async fn refresh_commands(&self, data_dir: &Path) {
@@ -77,19 +82,25 @@ impl SessionAgent {
         if raw.is_empty() {
             return;
         }
-        let macros =
-            crate::preinstalled::load_effective(data_dir, &builtin_claimed_names(&raw)).await;
-        let filtered = filter_supported_commands(&raw, &macros);
-        self.state.lock().await.commands = filtered.clone();
+        let filtered = crate::preinstalled::filtered_commands(data_dir, &raw).await;
+        {
+            let mut state = self.state.lock().await;
+            // A report that landed while the manifest was read has filtered itself; keep its list.
+            if state.raw_commands != raw {
+                return;
+            }
+            state.commands = filtered.clone();
+        }
         self.events
             .emit_commands_update(&self.session_id, &Value::Array(filtered));
     }
 
-    /// Sets the list OMP "reported", for tests outside this module that cannot reach `AgentState`.
+    /// Sets the list OMP "reported", filtered as a real report is, for tests outside this module that
+    /// cannot reach `AgentState`.
     #[cfg(test)]
     pub(crate) async fn report_commands_for_test(&self, raw: Vec<Value>) {
         let mut state = self.state.lock().await;
-        state.commands = raw.clone();
+        state.commands = super::filter_supported_commands(&raw, &[]);
         state.raw_commands = raw;
     }
 }

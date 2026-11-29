@@ -66,12 +66,7 @@ async fn reported_commands(state: &AppState) -> Vec<Value> {
     for agent in state.session_manager.live_agents() {
         raw.extend(agent.raw_commands().await);
     }
-    if raw.is_empty() {
-        raw = crate::store::last_commands::load()
-            .await
-            .unwrap_or_default();
-    }
-    raw
+    crate::preinstalled::reported_commands(raw).await
 }
 
 /// Unlike `load_effective`, an unreadable manifest is an error, so Settings can say so.

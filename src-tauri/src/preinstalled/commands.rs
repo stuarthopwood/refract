@@ -4,10 +4,15 @@
 use std::collections::HashSet;
 
 use super::manifest::{Item, Kind, Manifest, Origin};
-use crate::session::agent::NATIVE_RESERVED_COMMANDS;
+use crate::session::agent::is_refract_reserved;
 
 /// Longest prompt, counted in characters rather than bytes.
 pub const MAX_PROMPT_CHARS: usize = 4000;
+/// Longest name and description, in characters.
+pub const MAX_NAME_CHARS: usize = 64;
+pub const MAX_DESCRIPTION_CHARS: usize = 200;
+/// Most commands one manifest holds, so a hand-edited or runaway file cannot flood the menu.
+pub const MAX_COMMANDS: usize = 200;
 
 /// A command as the menu, the send path and Settings see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,19 +35,24 @@ impl EffectiveCommand {
     }
 }
 
-/// Names a command may not take: Refract's own, and `switch`, which `ipc::chat` handles natively.
-fn is_refract_reserved(name: &str) -> bool {
-    NATIVE_RESERVED_COMMANDS.contains(&name) || name == "switch"
+/// A prompt that opens with `/` would be read by the agent as a slash command, not a turn.
+fn starts_with_slash(prompt: &str) -> bool {
+    prompt.trim_start().starts_with('/')
 }
 
-/// Accepts `[a-z][a-z0-9-]*` that no Refract command or reported builtin (`claimed`) uses.
-/// With no list reported yet, `claimed` is empty and `effective` hides a clash later.
+/// Accepts `[a-z][a-z0-9-]*` of at most `MAX_NAME_CHARS` that no Refract command or reported builtin
+/// (`claimed`) uses. With no list reported yet, `claimed` is empty and `effective` hides a clash later.
 pub fn validate_name(name: &str, claimed: &HashSet<&str>) -> Result<(), String> {
     let mut chars = name.chars();
     let well_formed = chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !well_formed {
         return Err("A command name starts with a lowercase letter and uses only lowercase letters, digits and hyphens.".to_string());
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(format!(
+            "A command name is at most {MAX_NAME_CHARS} characters."
+        ));
     }
     if is_refract_reserved(name) {
         return Err(format!(
@@ -57,14 +67,28 @@ pub fn validate_name(name: &str, claimed: &HashSet<&str>) -> Result<(), String> 
     Ok(())
 }
 
-/// Non-empty once trimmed, and within `MAX_PROMPT_CHARS` characters.
+/// Non-empty once trimmed, within `MAX_PROMPT_CHARS` characters, and not opening with `/`.
 pub fn validate_prompt(prompt: &str) -> Result<(), String> {
     if prompt.trim().is_empty() {
         return Err("The prompt can't be empty.".to_string());
     }
+    if starts_with_slash(prompt) {
+        return Err(
+            "The prompt can't start with /, which the agent would read as a command.".to_string(),
+        );
+    }
     if prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err(format!(
             "The prompt is longer than {MAX_PROMPT_CHARS} characters."
+        ));
+    }
+    Ok(())
+}
+
+fn validate_description(description: &str) -> Result<(), String> {
+    if description.chars().count() > MAX_DESCRIPTION_CHARS {
+        return Err(format!(
+            "The description is longer than {MAX_DESCRIPTION_CHARS} characters."
         ));
     }
     Ok(())
@@ -106,11 +130,12 @@ pub fn compose_prompt(prompt: &str, rest: &str) -> String {
     }
 }
 
-/// The text to send for `/name rest`, or `None` when no offered command has that name.
+/// The text to send for `/name rest`, or `None` when no offered command has that name. A stored
+/// prompt opening with `/` (a hand-edited manifest) is never sent, as the agent would run it.
 pub fn resolve_macro(name: &str, rest: &str, effective: &[EffectiveCommand]) -> Option<String> {
     effective
         .iter()
-        .find(|c| c.name == name && c.is_offered())
+        .find(|c| c.name == name && c.is_offered() && !starts_with_slash(&c.prompt))
         .map(|c| compose_prompt(&c.prompt, rest))
 }
 
@@ -133,12 +158,22 @@ pub fn save_command(
 ) -> Result<(), String> {
     validate_prompt(prompt)?;
     let description = description.trim().to_string();
+    validate_description(&description)?;
     if let Ok(item) = command_mut(manifest, name) {
         item.description = description;
         item.prompt = Some(prompt.to_string());
         return Ok(());
     }
     validate_name(name, claimed)?;
+    if manifest
+        .items
+        .iter()
+        .filter(|i| i.kind == Kind::Command)
+        .count()
+        >= MAX_COMMANDS
+    {
+        return Err(format!("There can be at most {MAX_COMMANDS} commands."));
+    }
     manifest.items.push(Item {
         kind: Kind::Command,
         name: name.to_string(),

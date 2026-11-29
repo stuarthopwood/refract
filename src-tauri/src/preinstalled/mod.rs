@@ -1,7 +1,8 @@
 // Pre-installed commands, skills and hooks that ship with Refract (#2046, FR-303 to FR-307).
 
-use std::collections::HashSet;
 use std::path::Path;
+
+use serde_json::Value;
 
 pub mod bundled;
 pub mod commands;
@@ -9,16 +10,43 @@ pub mod manifest;
 
 use commands::EffectiveCommand;
 
-/// The commands in the manifest, reconciled with the bundle first. An unreadable manifest yields
-/// none, so the menu and `chat.send` carry on without macros and the file is left as found.
-pub async fn load_effective(data_dir: &Path, claimed: &HashSet<&str>) -> Vec<EffectiveCommand> {
+use crate::session::agent::{builtin_claimed_names, filter_supported_commands};
+
+/// The commands in the manifest, reconciled with the bundle first, with a name any builtin in `raw`
+/// (the agent's unfiltered list) holds hidden. An unreadable manifest yields none, so the menu and
+/// `chat.send` carry on without macros and the file is left as found.
+pub async fn load_effective(data_dir: &Path, raw: &[Value]) -> Vec<EffectiveCommand> {
     match manifest::reconcile_in(data_dir, &bundled::items()).await {
-        Ok(manifest) => commands::effective(&manifest, claimed),
+        Ok(manifest) => commands::effective(&manifest, &builtin_claimed_names(raw)),
         Err(err) => {
             log::warn!("preinstalled: macros are unavailable: {err}");
             Vec::new()
         }
     }
+}
+
+/// The slash list the menu shows: `raw` filtered with the current pre-installed commands.
+pub async fn filtered_commands(data_dir: &Path, raw: &[Value]) -> Vec<Value> {
+    let macros = load_effective(data_dir, raw).await;
+    filter_supported_commands(raw, &macros)
+}
+
+/// The agent's own list, or the last list OMP reported while it has none (a first send after a
+/// start, before its report): builtins it will report must claim names before then too.
+pub fn live_or_saved(live: Vec<Value>, saved: Option<Vec<Value>>) -> Vec<Value> {
+    if live.is_empty() {
+        saved.unwrap_or_default()
+    } else {
+        live
+    }
+}
+
+/// `live_or_saved` with the saved list read from disk, only when `live` is empty.
+pub async fn reported_commands(live: Vec<Value>) -> Vec<Value> {
+    if !live.is_empty() {
+        return live;
+    }
+    live_or_saved(live, crate::store::last_commands::load().await)
 }
 
 #[cfg(test)]

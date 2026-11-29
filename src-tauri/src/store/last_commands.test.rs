@@ -132,3 +132,20 @@ async fn saving_an_unchanged_list_does_not_rewrite_the_file() {
     save_in(&dir, &[json!({ "name": "usage" })]).await;
     assert!(dir.join(FILE_NAME).exists(), "a changed list is written");
 }
+
+#[tokio::test]
+async fn a_write_to_another_directory_does_not_hide_an_unchanged_list_in_the_first() {
+    let dir_a = scratch("cache-a");
+    let dir_b = scratch("cache-b");
+    save_in(&dir_a, &sample()).await;
+    save_in(&dir_b, &[json!({ "name": "usage" })]).await;
+    tokio::fs::remove_file(dir_a.join(FILE_NAME)).await.unwrap();
+
+    save_in(&dir_a, &sample()).await;
+
+    assert!(
+        !dir_a.join(FILE_NAME).exists(),
+        "the unchanged list for A is still remembered after B was written"
+    );
+    assert!(dir_b.join(FILE_NAME).exists());
+}

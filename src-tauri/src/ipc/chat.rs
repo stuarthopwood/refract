@@ -7,10 +7,9 @@ use crate::omp::images::{
 };
 use crate::preinstalled::commands::resolve_macro;
 use crate::session::agent::{
-    builtin_claimed_names, classify_slash_invocation, classify_unsupported_arguments,
-    filter_supported_commands, is_chat_answer, parse_slash_command, FirstMessage, SessionAgent,
-    SlashInvocationClassification, StartStage, StartThenSendError, SubcommandRefusal,
-    NATIVE_RESERVED_COMMANDS,
+    classify_slash_invocation, classify_unsupported_arguments, is_chat_answer, parse_slash_command,
+    FirstMessage, SessionAgent, SlashInvocationClassification, StartStage, StartThenSendError,
+    SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
 };
 use crate::session::{model, SessionManager};
 
@@ -267,10 +266,8 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
             }
             // After the Refract-native commands, before the reserved refusal: a reserved name is never an
             // offered macro, and a macro's prompt goes to the agent as the user's turn.
-            let raw = agent.raw_commands().await;
-            let macros =
-                crate::preinstalled::load_effective(&state.data_dir, &builtin_claimed_names(&raw))
-                    .await;
+            let raw = crate::preinstalled::reported_commands(agent.raw_commands().await).await;
+            let macros = crate::preinstalled::load_effective(&state.data_dir, &raw).await;
             if let Some(prompt) = resolve_macro(&name, &rest, &macros) {
                 return agent
                     .send(prompt, parsed_images)
@@ -456,13 +453,8 @@ pub fn chat_commands(state: AppState, args: Vec<Value>) -> HandlerFuture {
         // A Session whose agent has not reported yet serves the last list OMP reported, filtered again
         // so a macro that exists now is listed before any start. (#1812)
         if commands.is_empty() {
-            let raw = crate::store::last_commands::load()
-                .await
-                .unwrap_or_default();
-            let macros =
-                crate::preinstalled::load_effective(&state.data_dir, &builtin_claimed_names(&raw))
-                    .await;
-            commands = filter_supported_commands(&raw, &macros);
+            let raw = crate::preinstalled::reported_commands(agent.raw_commands().await).await;
+            commands = crate::preinstalled::filtered_commands(&state.data_dir, &raw).await;
         }
         Ok(Value::Array(commands))
     })

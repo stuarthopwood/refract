@@ -8,7 +8,7 @@ use crate::omp::diff::{diff_transcript, SubagentFinalizeCause};
 use crate::omp::process::OmpProcess;
 use crate::omp::transcript::RequestResolution;
 
-use super::commands::{filter_supported_commands, string_array};
+use super::commands::string_array;
 use super::requests::{classify_dialog, DialogClassification};
 use super::{PendingRequest, SessionAgent, SessionStatus, DEFAULT_REQUEST_TIMEOUT_MS};
 
@@ -60,9 +60,7 @@ impl SessionAgent {
                     .cloned()
                     .unwrap_or_default();
                 let data_dir = self.registry.lock().await.data_dir().to_path_buf();
-                let macros =
-                    crate::preinstalled::load_effective(&data_dir, &Default::default()).await;
-                let filtered = filter_supported_commands(&raw, &macros);
+                let filtered = crate::preinstalled::filtered_commands(&data_dir, &raw).await;
                 {
                     let mut state = self.state.lock().await;
                     state.commands = filtered.clone();
@@ -415,3 +413,7 @@ mod dialog_tests;
 #[cfg(test)]
 #[path = "frame_away.test.rs"]
 mod away_tests;
+
+#[cfg(test)]
+#[path = "frame_commands.test.rs"]
+mod commands_tests;

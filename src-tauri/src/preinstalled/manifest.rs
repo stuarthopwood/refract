@@ -15,6 +15,9 @@ pub const VERSION: u32 = 1;
 
 const FILE_NAME: &str = "manifest.json";
 
+/// A real manifest is a few KB; a larger file is damage or tampering, so it is refused unread.
+const MAX_FILE_BYTES: u64 = 1024 * 1024;
+
 static STORE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +116,18 @@ fn file_in(data_dir: &Path) -> PathBuf {
 
 /// Not `read_json_file`: that renames a bad file aside, and an unreadable manifest must stay as found.
 async fn read_unlocked(data_dir: &Path) -> Result<Manifest, ManifestError> {
-    let bytes = match tokio::fs::read(file_in(data_dir)).await {
+    let file = file_in(data_dir);
+    match tokio::fs::metadata(&file).await {
+        Ok(meta) if meta.len() > MAX_FILE_BYTES => {
+            return Err(ManifestError::Corrupt(format!(
+                "the file is larger than {MAX_FILE_BYTES} bytes"
+            )));
+        }
+        Err(err) if is_enoent(&err) => return Ok(Manifest::default()),
+        Err(err) => return Err(ManifestError::Unreadable(err.to_string())),
+        Ok(_) => {}
+    }
+    let bytes = match tokio::fs::read(&file).await {
         Ok(bytes) => bytes,
         Err(err) if is_enoent(&err) => return Ok(Manifest::default()),
         Err(err) => return Err(ManifestError::Unreadable(err.to_string())),
@@ -129,8 +143,19 @@ async fn read_unlocked(data_dir: &Path) -> Result<Manifest, ManifestError> {
     serde_json::from_value(value).map_err(|err| ManifestError::Corrupt(err.to_string()))
 }
 
+/// What is written: always this build's `VERSION`, whatever an older file said.
+#[derive(Serialize)]
+struct OnDisk<'a> {
+    version: u32,
+    items: &'a [Item],
+}
+
 async fn write_unlocked(data_dir: &Path, manifest: &Manifest) -> Result<(), ManifestError> {
-    write_json_file(&file_in(data_dir), manifest)
+    let out = OnDisk {
+        version: VERSION,
+        items: &manifest.items,
+    };
+    write_json_file(&file_in(data_dir), &out)
         .await
         .map_err(|err| ManifestError::Write(err.to_string()))
 }
@@ -169,10 +194,18 @@ where
 
 /// Brings `manifest` in step with the bundle; returns whether anything changed.
 /// Adds a missing default, and moves an unedited default to the new bundled content. An edited
-/// default keeps the developer's content but records the new bundled hash. A user item is never
-/// touched. Only commands carry content here; skill and hook files are reconciled by their installer.
+/// default keeps the developer's content but records the new bundled hash. A default the bundle no
+/// longer ships is dropped. A user item is never touched. Only commands carry content here; skill
+/// and hook files are reconciled by their installer.
 pub fn reconcile(manifest: &mut Manifest, bundled: &[Item]) -> bool {
-    let mut changed = false;
+    let before = manifest.items.len();
+    manifest.items.retain(|item| {
+        item.origin != Origin::Default
+            || bundled
+                .iter()
+                .any(|b| b.kind == item.kind && b.name == item.name)
+    });
+    let mut changed = manifest.items.len() != before;
     for fresh in bundled {
         let existing = manifest
             .items

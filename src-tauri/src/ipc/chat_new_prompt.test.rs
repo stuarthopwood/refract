@@ -380,7 +380,21 @@ async fn a_disabled_macro_is_an_unknown_command_and_sends_nothing() {
 }
 
 #[tokio::test]
-async fn a_macro_named_like_a_refract_command_never_replaces_it() {
+async fn a_macro_named_like_a_refract_command_is_refused_and_sends_no_prompt() {
+    for name in ["plan", "resume"] {
+        let r = rig(SessionStatus::Idle, json!({})).await;
+        add_macro(&r, name, "Hijacked.", true).await;
+
+        let err = r.send(&format!("/{name}"), None).await.unwrap_err();
+
+        assert_eq!(err.code, "unknown-command", "{name}");
+        assert!(r.commands().await.is_empty(), "{name}: nothing was sent");
+        r.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn bare_new_stays_native_even_with_a_macro_of_that_name() {
     let r = rig(SessionStatus::Idle, json!({})).await;
     add_macro(&r, "new", "Hijacked.", true).await;
 
@@ -389,5 +403,79 @@ async fn a_macro_named_like_a_refract_command_never_replaces_it() {
     let commands = r.commands().await;
     assert!(commands.iter().any(|c| c["type"] == "new_session"));
     assert!(!commands.iter().any(|c| c["type"] == "prompt"));
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn a_macro_carries_attached_images_with_its_prompt() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "standup", "Summarise my day.", true).await;
+    let images = png_image();
+
+    r.send("/standup", Some(images.clone())).await.unwrap();
+
+    let commands = r.commands().await;
+    let prompt = commands.iter().find(|c| c["type"] == "prompt").unwrap();
+    assert_eq!(prompt["message"], "Summarise my day.");
+    assert_eq!(prompt["images"], images);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn an_edited_macro_prompt_is_what_the_next_send_submits() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "standup", "Summarise my day.", true).await;
+    r.send("/standup", None).await.unwrap();
+    crate::preinstalled::manifest::update(&r.state.data_dir, |manifest| {
+        let item = manifest.items.iter_mut().find(|i| i.name == "standup");
+        item.unwrap().prompt = Some("Summarise my week.".to_string());
+        Ok::<_, crate::preinstalled::manifest::ManifestError>(())
+    })
+    .await
+    .unwrap();
+
+    r.send("/standup", None).await.unwrap();
+
+    let commands = r.commands().await;
+    let messages: Vec<&Value> = commands
+        .iter()
+        .filter(|c| c["type"] == "prompt")
+        .map(|c| &c["message"])
+        .collect();
+    assert_eq!(messages, ["Summarise my day.", "Summarise my week."]);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn a_macro_on_a_stopped_session_is_handled_like_any_other_message() {
+    let plain = rig(SessionStatus::Stopped, json!({})).await;
+    let with_macro = rig(SessionStatus::Stopped, json!({})).await;
+    add_macro(&with_macro, "standup", "Summarise my day.", true).await;
+
+    let plain_result = plain.send("hello", None).await.map_err(|e| e.code);
+    let macro_result = with_macro.send("/standup", None).await.map_err(|e| e.code);
+
+    assert_eq!(macro_result, plain_result);
+    plain.finish().await;
+    with_macro.finish().await;
+}
+
+#[tokio::test]
+async fn a_macro_a_reported_builtin_claims_is_refused_on_send() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    add_macro(&r, "standup", "Summarise my day.", true).await;
+    r.state
+        .session_manager
+        .get_or_create_agent(&r.id)
+        .report_commands_for_test(vec![json!({ "name": "standup", "source": "builtin" })])
+        .await;
+
+    let err = r.send("/standup", None).await.unwrap_err();
+
+    assert_eq!(err.code, "unknown-command");
+    assert!(
+        r.commands().await.is_empty(),
+        "the macro prompt was not sent"
+    );
     r.finish().await;
 }
