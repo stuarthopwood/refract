@@ -12,7 +12,10 @@ pub(super) fn parse(object: &Map<String, Value>, key: &str) -> bool {
 }
 
 pub(super) fn write(map: &mut Map<String, Value>, settings: &Settings) {
-    map.insert(CHAT_KEY.to_string(), json!(settings.personal_agent_orb_chat));
+    map.insert(
+        CHAT_KEY.to_string(),
+        json!(settings.personal_agent_orb_chat),
+    );
     map.insert(
         COMPOSER_KEY.to_string(),
         json!(settings.personal_agent_orb_composer),
@@ -80,7 +83,10 @@ mod tests {
     async fn a_saved_false_round_trips_and_touches_only_its_placement() {
         let dir = scratch_dir().await;
         let mut store = SettingsStore::open(&dir).await.unwrap();
-        store.set_personal_agent_orb("composer", false).await.unwrap();
+        store
+            .set_personal_agent_orb("composer", false)
+            .await
+            .unwrap();
 
         let reopened = SettingsStore::open(&dir).await.unwrap();
         assert!(reopened.get().personal_agent_orb_chat);
@@ -99,7 +105,10 @@ mod tests {
     async fn an_unknown_placement_changes_nothing() {
         let dir = scratch_dir().await;
         let mut store = SettingsStore::open(&dir).await.unwrap();
-        let saved = store.set_personal_agent_orb("sidebar", false).await.unwrap();
+        let saved = store
+            .set_personal_agent_orb("sidebar", false)
+            .await
+            .unwrap();
         assert!(saved.personal_agent_orb_chat && saved.personal_agent_orb_row);
     }
 }

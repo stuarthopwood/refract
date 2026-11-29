@@ -15,6 +15,7 @@ import { RightPaneSection } from './RightPaneSection'
 import { SessionsSection } from './SessionsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { ProjectsSection } from './ProjectsSection'
+import { PersonalAgentSection } from './PersonalAgentSection'
 import { SettingsNav } from './SettingsNav'
 import { StatusLineSection } from './StatusLineSection'
 import { IconButton } from '@/components/IconButton'
@@ -60,6 +61,8 @@ export function SettingsScreen() {
             <NotificationsSection />
           ) : settingsSection === 'projects' ? (
             <ProjectsSection />
+          ) : settingsSection === 'personal-agent' ? (
+            <PersonalAgentSection />
           ) : settingsSection === 'panels' ? (
             <RightPaneSection />
           ) : (

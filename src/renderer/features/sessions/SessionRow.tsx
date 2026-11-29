@@ -41,6 +41,8 @@ import {
 } from './SessionRowParts'
 import { isRowContextMenuDisabled } from './rowContextMenu'
 import { fromLabelText, type FromLabel } from './sessionTree'
+import { AgentOrb } from '@/features/personal-agent/AgentOrb'
+import { useAgentOrb } from '@/features/personal-agent/useAgentOrb'
 import type { SessionRowSurface } from './sessionRowSurface'
 import {
   TreeFromLine,
@@ -117,6 +119,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
 
   const runningAgents = session.status === 'stopped' ? 0 : (session.activity?.runningSubagents ?? 0)
   const activityText = useSessionRowActivity(session)
+  const rowOrb = useAgentOrb(session, 'row')
   if (props.layout === 'table') {
     return <SessionRowTable session={session} projectName={props.projectName} surface={props.surface} row={row} />
   }
@@ -255,7 +258,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     {deleting || session.startProgress ? (
                       <Spinner className="size-4 shrink-0" />
                     ) : (
-                      <StateIcon status={displayStatus(session)} />
+                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={displayStatus(session)} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
                     {session.hiddenAt && <HiddenMarker compact />}

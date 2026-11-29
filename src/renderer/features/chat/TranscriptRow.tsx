@@ -19,6 +19,7 @@ import { NoticeRow } from './NoticeRow'
 import { COMMAND_OUTPUT_NOTICE_PREFIX } from '../../../shared/commandOutputNotice'
 import { TurnErrorRow } from './TurnErrorRow'
 import { SkillPromptRow } from './SkillPromptRow'
+import { AssistantMessageOrb } from './AssistantMessageOrb'
 
 export type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 
@@ -105,6 +106,7 @@ function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, 
         <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId}>
           <Message>
             <MessageContent className="w-full">
+              <AssistantMessageOrb itemId={item.id} sessionId={sessionId} />
               <Markdown id={item.id} text={item.text} streaming={item.streaming} variant="chat" className="text-chat-foreground" />
               {item.streaming && (
                 <span aria-hidden className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-foreground/50 align-middle" />
