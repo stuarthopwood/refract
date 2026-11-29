@@ -332,6 +332,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         headBranch={detail.headBranch}
         stack={stack}
         allowedMergeMethods={detail.allowedMergeMethods}
+        viewerDefaultMergeMethod={detail.viewerDefaultMergeMethod}
         open={mergeOpen}
         onOpenChange={setMergeOpen}
         onMerged={() => void load()}

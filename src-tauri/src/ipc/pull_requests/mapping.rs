@@ -195,6 +195,7 @@ pub struct PullRequestDetail {
     pub review_disabled_reason: Option<String>,
     pub merge_disabled_reason: Option<String>,
     pub allowed_merge_methods: Vec<MergeMethod>,
+    pub viewer_default_merge_method: Option<MergeMethod>,
     pub additions: u64,
     pub deletions: u64,
     pub changed_files_count: u64,
