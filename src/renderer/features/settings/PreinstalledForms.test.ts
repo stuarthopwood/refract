@@ -598,4 +598,25 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
     expect(controller.saveCommand).not.toHaveBeenCalled()
     expect(page.focused.get('add')).toHaveBeenCalledOnce()
   })
+
+  describe('toggle announcement', () => {
+    const status = (tree: unknown): string => textOf([...walk(tree)].find((element) => element.props.role === 'status')!.props.children)
+
+    it('stays_silent_when_the_switch_is_refused', async () => {
+      controller.setEnabled.mockResolvedValue(false)
+      const page = open()
+      click(page.view().list('Commands'), 'Disable /readme command')
+      await flush()
+      expect(controller.setEnabled).toHaveBeenCalledExactlyOnceWith(readme, false)
+      expect(status(page.view().tree)).toBe('')
+    })
+
+    it('announces_Disabled_with_the_item_name_once_the_switch_is_saved', async () => {
+      const page = open()
+      click(page.view().list('Commands'), 'Disable /readme command')
+      await flush()
+      expect(controller.setEnabled).toHaveBeenCalledExactlyOnceWith(readme, false)
+      expect(status(page.view().tree)).toBe('Disabled /readme command')
+    })
+  })
 })
