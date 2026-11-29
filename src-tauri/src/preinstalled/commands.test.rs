@@ -8,10 +8,14 @@ fn no_claims() -> HashSet<&'static str> {
     HashSet::new()
 }
 
+/// Only the bundled commands: these tests count and index commands, and the bundled skill is not one.
 fn default_manifest() -> Manifest {
     Manifest {
         version: super::super::manifest::VERSION,
-        items: bundled::items(),
+        items: bundled::items()
+            .into_iter()
+            .filter(|i| i.kind == Kind::Command)
+            .collect(),
     }
 }
 
