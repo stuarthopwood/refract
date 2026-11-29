@@ -35,6 +35,26 @@ pub enum Origin {
     User,
 }
 
+impl Kind {
+    /// The name the wire and the manifest file use for this kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Command => "command",
+            Kind::Skill => "skill",
+            Kind::Hook => "hook",
+        }
+    }
+}
+
+impl Origin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Origin::Default => "default",
+            Origin::User => "user",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub kind: Kind,

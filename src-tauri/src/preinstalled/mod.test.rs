@@ -120,3 +120,67 @@ async fn prepare_reports_an_unreadable_manifest_and_leaves_it_alone() {
     assert!(err.contains("not valid"), "{err}");
     assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }
+
+fn skill_file(dir: &Path) -> std::path::PathBuf {
+    install::file_path(dir, manifest::Kind::Skill, "refract-handoff").unwrap()
+}
+
+#[tokio::test]
+async fn a_second_prepare_keeps_a_disabled_flag_and_an_edited_file() {
+    let dir = scratch("prepare-twice");
+    prepare(&dir).await.unwrap();
+    std::fs::write(skill_file(&dir), "my own handoff skill").unwrap();
+    manifest::update(&dir, |m| {
+        for item in m
+            .items
+            .iter_mut()
+            .filter(|i| i.kind == manifest::Kind::Skill)
+        {
+            item.enabled = false;
+        }
+        Ok::<_, manifest::ManifestError>(())
+    })
+    .await
+    .unwrap();
+    let before = manifest::load(&dir).await.unwrap();
+
+    prepare(&dir).await.unwrap();
+    prepare(&dir).await.unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(skill_file(&dir)).unwrap(),
+        "my own handoff skill"
+    );
+    assert_eq!(manifest::load(&dir).await.unwrap(), before);
+}
+
+#[tokio::test]
+async fn a_failed_install_is_reported_but_the_manifest_still_lists_every_item() {
+    let dir = scratch("prepare-blocked");
+    // A file where the skills folder belongs makes writing the skill fail.
+    let blocker = install::base_dir(&dir).join("skills");
+    std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    std::fs::write(&blocker, b"not a folder").unwrap();
+
+    let err = prepare(&dir).await.unwrap_err();
+
+    assert!(err.contains("refract-handoff"), "{err}");
+    let saved = manifest::load(&dir).await.unwrap();
+    assert!(saved.items.iter().any(|i| i.name == "readme"));
+    assert!(saved.items.iter().any(|i| i.name == "refract-handoff"));
+}
+
+#[tokio::test]
+async fn a_failed_first_run_is_not_remembered() {
+    let dir = scratch("ready-retry");
+    let blocker = install::base_dir(&dir).join("skills");
+    std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    std::fs::write(&blocker, b"not a folder").unwrap();
+    let cell = tokio::sync::OnceCell::const_new();
+
+    assert!(ready_once(&cell, &dir).await.is_err());
+    std::fs::remove_file(&blocker).unwrap();
+
+    assert!(ready_once(&cell, &dir).await.is_ok());
+    assert!(skill_file(&dir).is_file());
+}

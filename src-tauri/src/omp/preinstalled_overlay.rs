@@ -14,6 +14,11 @@ const FILE_NAME: &str = "preinstalled-skills.yml";
 pub const CONFIG_UNREADABLE: &str =
     "Pre-installed skills were not loaded because your omp config could not be read.";
 
+/// The launch warning when the omp agent folder is unknown: the overlay would replace the
+/// developer's own skill lists, so it is not passed.
+pub const AGENT_DIR_UNKNOWN: &str =
+    "Pre-installed skills were not loaded because your omp folder could not be found.";
+
 /// Where the overlay is written under `data_dir`.
 pub fn path(data_dir: &Path) -> PathBuf {
     data_dir.join(FILE_NAME)
@@ -33,15 +38,18 @@ pub fn union(first: Vec<String>, extra: &[String]) -> Vec<String> {
 /// Entries are JSON strings, which are valid YAML double-quoted scalars, so a Windows path or an
 /// odd name never needs hand escaping.
 fn list(key: &str, items: &[String]) -> String {
-    if items.is_empty() {
+    // An entry that cannot be serialised is skipped: an empty scalar would add a bogus path or
+    // ignore nothing.
+    let entries: Vec<String> = items
+        .iter()
+        .filter_map(|item| serde_json::to_string(item).ok())
+        .collect();
+    if entries.is_empty() {
         return format!("  {key}: []\n");
     }
     let mut out = format!("  {key}:\n");
-    for item in items {
-        out.push_str(&format!(
-            "    - {}\n",
-            serde_json::to_string(item).unwrap_or_default()
-        ));
+    for entry in entries {
+        out.push_str(&format!("    - {entry}\n"));
     }
     out
 }

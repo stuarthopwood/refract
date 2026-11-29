@@ -88,7 +88,11 @@ fn a_bundled_skill_is_listed_as_an_enabled_default_carrying_its_content_hash() {
         item.path.as_deref(),
         Some("skills/refract-handoff/SKILL.md")
     );
-    assert_eq!(item.bundled_hash, file_hash(BUNDLED[0].content.as_bytes()));
+    let bundled = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-handoff")
+        .unwrap();
+    assert_eq!(item.bundled_hash, file_hash(bundled.content.as_bytes()));
     assert!(!item.description.is_empty());
 }
 

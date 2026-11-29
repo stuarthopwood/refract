@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::preinstalled::bundled;
 use crate::preinstalled::commands::{self, EffectiveCommand};
 use crate::preinstalled::items::{self, ItemView};
-use crate::preinstalled::manifest::{self, Manifest, ManifestError, Origin};
+use crate::preinstalled::manifest::{self, Manifest, ManifestError};
 use crate::session::agent::builtin_claimed_names;
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError};
@@ -52,10 +52,7 @@ fn wire(command: &EffectiveCommand) -> Value {
         "prompt": command.prompt,
         "enabled": command.enabled,
         "edited": command.edited,
-        "origin": match command.origin {
-            Origin::Default => "default",
-            Origin::User => "user",
-        },
+        "origin": command.origin.as_str(),
         "hiddenReason": command.hidden_reason,
     })
 }
@@ -178,19 +175,13 @@ fn commands_remove(state: AppState, args: Vec<Value>) -> HandlerFuture {
 
 fn wire_item(item: &ItemView) -> Value {
     json!({
-        "kind": match item.kind {
-            manifest::Kind::Hook => "hook",
-            _ => "skill",
-        },
+        "kind": item.kind.as_str(),
         "name": item.name,
         "description": item.description,
         "path": item.path,
         "enabled": item.enabled,
         "edited": item.edited,
-        "origin": match item.origin {
-            Origin::Default => "default",
-            Origin::User => "user",
-        },
+        "origin": item.origin.as_str(),
         "clash": item.clash,
     })
 }
@@ -226,9 +217,6 @@ fn items_set_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
             ));
         };
         let kind = items::parse_kind(kind).map_err(invalid_argument)?;
-        crate::preinstalled::prepare(&state.data_dir)
-            .await
-            .map_err(|why| IpcError::new("preinstalled-unavailable", why))?;
         manifest::update(&state.data_dir, |m| {
             items::set_enabled(m, kind, name, enabled).map_err(Failure::Refused)
         })
