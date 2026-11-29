@@ -21,6 +21,7 @@ use crate::store::session_tree::validate_parent;
 pub const CREATE_SESSION: &str = "refract_create_session";
 pub const START_FAILED: &str = "start_failed";
 pub const SESSION_LIMIT: &str = "session_limit";
+pub const NO_WORKTREE: &str = "no_worktree";
 /// Live (unarchived) Sessions one Project may hold before an agent can make another (#1859).
 pub const MAX_LIVE_SESSIONS: usize = 6;
 const PREVIEW_CHARS: usize = 150;
@@ -137,8 +138,11 @@ fn resolve_parent<'a>(
     };
     let found = sessions
         .iter()
-        .find(|s| s.id == id && !s.is_personal())
+        .find(|s| s.id == id)
         .ok_or_else(|| ToolError::new(NOT_FOUND, format!("no Session has id {id}")))?;
+    if found.is_personal() {
+        return Err(no_worktree());
+    }
     if found.archived_at.is_some() {
         return Err(invalid(format!("Session {id} is archived")));
     }
@@ -152,6 +156,15 @@ fn tree_error(parent: &str, error: crate::store::session_tree::TreeError) -> Too
     ToolError::new(
         tree_gate::error_code(error),
         format!("Session {parent} cannot take another child ({error:?})"),
+    )
+}
+
+/// The Personal Agent has no Worktree, so it can neither make a child nor be one's parent.
+pub(super) fn no_worktree() -> ToolError {
+    ToolError::new(
+        NO_WORKTREE,
+        "The Personal Agent cannot create or nest Sessions: a child Session needs a Worktree, \
+and the Personal Agent has none.",
     )
 }
 
@@ -225,6 +238,9 @@ async fn create_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
         .iter()
         .find(|s| s.id == host.caller_id())
         .ok_or_else(caller_gone)?;
+    if caller.is_personal() {
+        return Err(no_worktree());
+    }
     if let Some(role) = &request.role {
         if !host.known_roles().await?.iter().any(|r| r == role) {
             return Err(invalid(format!("{role} is not a known role")));

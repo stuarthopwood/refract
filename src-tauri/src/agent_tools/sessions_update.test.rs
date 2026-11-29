@@ -1,3 +1,4 @@
+use super::super::sessions_create::NO_WORKTREE;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -438,4 +439,56 @@ async fn dropping_the_call_mid_update_still_writes_the_role_parent_and_name() {
         "the parent change must complete"
     );
     assert_eq!(h.roles_set.lock().unwrap().len(), 1);
+}
+
+fn personal() -> Session {
+    let mut p = row("pa", "repo", None);
+    p.kind = crate::store::session_kind::SessionKind::Personal;
+    p.repository_id = None;
+    p.branch = None;
+    p.base_branch = None;
+    p.worktree_path = None;
+    p
+}
+
+#[tokio::test]
+async fn a_personal_caller_cannot_nest_or_un_nest_a_session_and_is_told_why() {
+    for args in [
+        json!({ "id": "kid", "parent_id": "other" }),
+        json!({ "id": "kid", "parent_id": null }),
+        json!({ "id": "kid", "parent_id": "ghost" }),
+    ] {
+        let mut rows = tree();
+        rows.push(personal());
+        let mut h = host(rows).await;
+        h.caller = "pa".into();
+        let h = Arc::new(h);
+        let err = update_with(&h, &args).await.expect_err("refused");
+        assert_eq!(err.code, NO_WORKTREE, "{args}");
+        assert!(err.message.contains("needs a Worktree"), "{}", err.message);
+        assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+        assert_eq!(parent_of(&h, "kid").await.as_deref(), Some("me"));
+    }
+}
+
+#[tokio::test]
+async fn a_personal_caller_that_does_not_nest_keeps_the_project_scope_rule() {
+    let mut rows = tree();
+    rows.push(personal());
+    let mut h = host(rows).await;
+    h.caller = "pa".into();
+    let h = Arc::new(h);
+    let result = update_with(&h, &json!({ "id": "kid", "name": "x" })).await;
+    assert_eq!(code(result), INVALID_INPUT);
+}
+
+#[tokio::test]
+async fn a_project_caller_nesting_under_the_personal_agent_gets_the_worktree_reason() {
+    let mut rows = tree();
+    rows.push(personal());
+    let h = Arc::new(host(rows).await);
+    let result = update_with(&h, &json!({ "id": "kid", "parent_id": "pa" })).await;
+    assert_eq!(code(result), NO_WORKTREE);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(parent_of(&h, "kid").await.as_deref(), Some("me"));
 }

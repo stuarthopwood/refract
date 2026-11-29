@@ -258,3 +258,31 @@ fn outcome_names_match_the_contract() {
     assert_eq!(outcome_name(MessageDelivery::Queued), "queued");
     assert_eq!(outcome_name(MessageDelivery::Held), "held");
 }
+
+fn across_projects() -> Vec<Value> {
+    vec![
+        json!({"id": "pa", "kind": "personal", "repositoryId": null, "name": "Assistant", "status": "idle", "archivedAt": null}),
+        json!({"id": "p1", "kind": "project", "repositoryId": "r1", "name": "One", "status": "idle", "archivedAt": null}),
+        json!({"id": "p2", "kind": "project", "repositoryId": "r2", "name": "Two", "status": "working", "archivedAt": null}),
+    ]
+}
+
+#[test]
+fn the_personal_agent_reaches_a_running_session_in_any_project() {
+    let rows = across_projects();
+    for target in ["p1", "p2"] {
+        assert_eq!(check_target(&rows, "pa", target).unwrap()["id"], target);
+    }
+    let limiter = SendLimiter::default();
+    let args = json!({"id": "p2", "text": "status?"});
+    let plan = plan_send(&args, &rows, "pa", &limiter, Instant::now()).unwrap();
+    assert_eq!((plan.from, plan.sender), ("pa", "Assistant"));
+}
+
+#[test]
+fn a_project_caller_reaches_the_same_targets_and_never_the_personal_agent() {
+    let rows = across_projects();
+    assert!(check_target(&rows, "p1", "p2").is_ok());
+    assert_eq!(code(check_target(&rows, "p1", "pa")), NOT_FOUND);
+    assert_eq!(code(check_target(&rows, "pa", "pa")), NOT_FOUND);
+}

@@ -48,6 +48,7 @@ mod tests {
         let child = ToolAccess {
             role: super::super::Role::Child,
             depth: 1,
+            kind: crate::store::session_kind::SessionKind::Project,
         };
         assert_eq!(
             render(child),

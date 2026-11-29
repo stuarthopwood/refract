@@ -28,6 +28,7 @@ pub mod tree_gate;
 use serde_json::{json, Value};
 
 use crate::checklist::store::ChecklistStore;
+use crate::store::session_kind::SessionKind;
 use panels::{tool_description, tool_parameters, INVOKE_PANEL_ACTION, LIST_PANELS, OPEN_PANEL};
 
 pub const TOOL_PREFIX: &str = "refract_";
@@ -49,21 +50,32 @@ pub enum Role {
 pub struct ToolAccess {
     pub role: Role,
     pub depth: u8,
+    /// Read from the caller's own registry row, never from a tool argument.
+    pub kind: SessionKind,
 }
 
 impl ToolAccess {
-    /// A Session at `depth` in the Session tree: `Root` at any depth, since a child must be able to
-    /// report to its parent. Rust enforces the tree limits from the registry, never from this.
+    /// A Project Session at `depth` in the Session tree: `Root` at any depth, since a child must
+    /// be able to report to its parent. Rust enforces the tree limits from the registry, never
+    /// from this.
     pub fn for_depth(depth: usize) -> Self {
         Self {
             role: Role::Root,
             depth: u8::try_from(depth).unwrap_or(u8::MAX),
+            kind: SessionKind::Project,
         }
     }
 
-    /// The access for Session `id`, from its depth in the registry rows.
+    /// The access for Session `id`, from its depth and kind in the registry rows.
     pub fn for_session(sessions: &[crate::store::registry::Session], id: &str) -> Self {
-        Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        let kind = sessions
+            .iter()
+            .find(|s| s.id == id)
+            .map_or(SessionKind::Project, |s| s.kind);
+        Self {
+            kind,
+            ..Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        }
     }
 }
 

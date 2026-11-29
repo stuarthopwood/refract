@@ -233,7 +233,7 @@ pub fn list_value(
     Ok(result(&rows, total, truncated))
 }
 
-/// The Personal Agent is not a Project Session, so the Session tools never list or reach it.
+/// The Personal Agent is not a Project Session: no tool lists it or targets it, whoever calls.
 pub(super) fn is_personal(summary: &Value) -> bool {
     serde_json::from_value::<crate::store::session_kind::SessionKind>(summary["kind"].clone())
         .is_ok_and(|k| k == crate::store::session_kind::SessionKind::Personal)
@@ -323,11 +323,7 @@ pub async fn get_status(agent: &SessionAgent, args: &Value) -> Result<Value, Too
     }
     let manager = agent.tool_manager().ok_or_else(manager_gone)?;
     let summaries = manager.summaries().await;
-    let summary = summaries
-        .iter()
-        .find(|s| text(s, "id") == id)
-        .filter(|s| !is_personal(s))
-        .ok_or_else(|| ToolError::new(NOT_FOUND, format!("no Session has id {id}")))?;
+    let summary = find_listed(&summaries, id)?;
     let repositories = repository_names(&manager.registry_snapshot().await);
     let target = manager.get_agent(id);
     let pull_request = crate::session::readout::pull_request_link(
@@ -338,6 +334,15 @@ pub async fn get_status(agent: &SessionAgent, args: &Value) -> Result<Value, Too
     )
     .await;
     Ok(status_value(summary, &repositories, pull_request))
+}
+
+/// The row of Session `id` among the Sessions the tools reach: any Project, never the Personal Agent.
+pub(super) fn find_listed<'a>(summaries: &'a [Value], id: &str) -> Result<&'a Value, ToolError> {
+    summaries
+        .iter()
+        .find(|s| text(s, "id") == id)
+        .filter(|s| !is_personal(s))
+        .ok_or_else(|| ToolError::new(NOT_FOUND, format!("no Session has id {id}")))
 }
 
 #[cfg(test)]
