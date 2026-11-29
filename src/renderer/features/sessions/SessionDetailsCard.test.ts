@@ -73,7 +73,7 @@ describe('SessionDetailsCard branch line references (#1864, FR-255)', () => {
       )
     )
 
-  it('links_a_reference_in_the_branch_as_a_non_focusable_span_because_the_card_closes_on_blur', () => {
+  it('should_link_a_reference_in_the_branch_as_a_non_focusable_span_because_the_card_closes_on_blur', () => {
     const html = render(repository)
     expect(html).toMatch(/<span class="text-accent-text underline[^>]*>.*#12/)
     expect(html).not.toMatch(/<button[^>]*>[^<]*(<[^>]*>)*[^<]*#12/)

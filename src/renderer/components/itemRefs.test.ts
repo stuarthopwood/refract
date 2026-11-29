@@ -32,7 +32,7 @@ describe('resolveItemRef', () => {
     expect(resolveItemRef('#5', undefined)).toBeNull()
   })
 
-  it('resolves only the qualified form with no Project, with a null repository id (nothing to look it up in)', () => {
+  it('should resolve only the qualified form with no Project, with a null repository id (nothing to look it up in)', () => {
     expect(resolveItemRef('other/lib#7', undefined)).toEqual({ repositoryId: null, owner: 'other', repo: 'lib', number: 7, inProject: false })
   })
 
