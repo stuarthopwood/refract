@@ -70,8 +70,15 @@ fn pairs(args: &[String], flag: &str) -> Vec<String> {
         .collect()
 }
 
+fn safe_delete(dir: &std::path::Path) -> String {
+    install::file_path(dir, Kind::Hook, "refract-safe-delete")
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
 #[tokio::test]
-async fn a_ready_launch_passes_the_skills_overlay_and_no_hook_without_a_bundled_hook() {
+async fn a_ready_launch_passes_the_skills_overlay_and_the_safe_delete_hook() {
     let dir = data_dir_with("items-ready", Vec::new()).await;
     let agent_config = scratch_dir("items-ready-agent").join("config.yml");
 
@@ -83,7 +90,7 @@ async fn a_ready_launch_passes_the_skills_overlay_and_no_hook_without_a_bundled_
             .to_string_lossy()
             .into_owned()]
     );
-    assert!(pairs(&args, "--hook").is_empty());
+    assert_eq!(pairs(&args, "--hook"), vec![safe_delete(&dir)]);
     assert!(warnings.is_empty(), "{warnings:?}");
 }
 
@@ -126,10 +133,15 @@ async fn an_enabled_hook_file_becomes_a_hook_pair_and_a_disabled_one_does_not() 
     let agent_config = scratch_dir("items-hooks-agent").join("config.yml");
     let (args, warnings) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
 
-    let expected = install::file_path(&dir, Kind::Hook, "on-start").unwrap();
     assert_eq!(
         pairs(&args, "--hook"),
-        vec![expected.to_string_lossy().into_owned()]
+        vec![
+            install::file_path(&dir, Kind::Hook, "on-start")
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            safe_delete(&dir)
+        ]
     );
     assert!(warnings.is_empty(), "{warnings:?}");
 }
@@ -145,7 +157,7 @@ async fn a_hook_whose_file_is_missing_or_name_is_unsafe_is_skipped_with_a_warnin
     let agent_config = scratch_dir("items-hook-bad-agent").join("config.yml");
     let (args, warnings) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
 
-    assert!(pairs(&args, "--hook").is_empty());
+    assert_eq!(pairs(&args, "--hook"), vec![safe_delete(&dir)]);
     assert_eq!(warnings.len(), 2, "{warnings:?}");
 }
 
@@ -158,7 +170,7 @@ async fn a_launch_without_an_omp_folder_skips_the_overlay_and_keeps_the_hooks() 
 
     assert!(pairs(&args, "--config").is_empty());
     assert!(!preinstalled_overlay::path(&dir).exists());
-    assert_eq!(pairs(&args, "--hook").len(), 1);
+    assert_eq!(pairs(&args, "--hook").len(), 2);
     assert_eq!(
         warnings,
         vec![preinstalled_overlay::AGENT_DIR_UNKNOWN.to_string()]
@@ -191,7 +203,7 @@ async fn an_unreadable_omp_config_skips_the_overlay_but_keeps_the_hooks() {
     let (args, warnings) = preinstalled_args(&dir, Some(&config), Ok(())).await;
 
     assert!(pairs(&args, "--config").is_empty());
-    assert_eq!(pairs(&args, "--hook").len(), 1);
+    assert_eq!(pairs(&args, "--hook").len(), 2);
     assert_eq!(
         warnings,
         vec![preinstalled_overlay::CONFIG_UNREADABLE.to_string()]
@@ -234,6 +246,8 @@ async fn two_enabled_hooks_load_in_name_order_after_the_skills_overlay() {
             "--hook".to_string(),
             hook("alpha"),
             "--hook".to_string(),
+            hook("refract-safe-delete"),
+            "--hook".to_string(),
             hook("zeta"),
         ]
     );
@@ -247,7 +261,7 @@ async fn a_failed_install_still_loads_the_items_whose_file_exists() {
 
     let (args, warnings) = preinstalled_args(&dir, None, Err("probe.js: denied".to_string())).await;
 
-    assert_eq!(pairs(&args, "--hook").len(), 1);
+    assert_eq!(pairs(&args, "--hook").len(), 2);
     assert!(warnings[0].contains("probe.js: denied"), "{warnings:?}");
 }
 
@@ -274,14 +288,35 @@ async fn a_toggle_in_the_manifest_changes_the_overlay_and_the_hook_pair() {
 
     let (on, _) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
     assert!(!skills_overlay_text(&dir).contains("refract-handoff"));
-    assert_eq!(pairs(&on, "--hook").len(), 1);
+    assert_eq!(pairs(&on, "--hook").len(), 2);
 
     set(Kind::Skill, "refract-handoff", false).await;
     set(Kind::Hook, "on-start", false).await;
     let (off, _) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
 
     assert!(skills_overlay_text(&dir).contains("\"refract-handoff\""));
+    assert_eq!(pairs(&off, "--hook"), vec![safe_delete(&dir)]);
+}
+
+#[tokio::test]
+async fn disabling_the_safe_delete_hook_drops_its_hook_pair_and_keeps_its_file() {
+    let dir = data_dir_with("items-safe-delete-off", Vec::new()).await;
+    let agent_config = scratch_dir("items-safe-delete-off-agent").join("config.yml");
+    let (on, _) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
+    assert_eq!(pairs(&on, "--hook"), vec![safe_delete(&dir)]);
+
+    manifest::update(&dir, |m| {
+        crate::preinstalled::items::set_enabled(m, Kind::Hook, "refract-safe-delete", false)
+            .unwrap();
+        Ok::<_, manifest::ManifestError>(())
+    })
+    .await
+    .unwrap();
+    let (off, warnings) = preinstalled_args(&dir, Some(&agent_config), Ok(())).await;
+
     assert!(pairs(&off, "--hook").is_empty());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(std::path::Path::new(&safe_delete(&dir)).is_file());
 }
 
 fn launch_options(plan_mode: bool, extra: Option<&std::path::Path>) -> OmpProcessOptions {
@@ -338,6 +373,7 @@ async fn a_plain_launch_is_the_base_flags_the_guard_arguments_and_the_skills_ove
             .to_string_lossy()
             .into_owned(),
     );
+    expected.extend(strings(&["--hook", &safe_delete(&dir)]));
     assert_eq!(args, expected);
     assert!(warnings.is_empty(), "{warnings:?}");
 }
@@ -385,6 +421,8 @@ async fn a_plan_launch_orders_the_configs_and_only_the_last_one_writes_the_skill
             &skills,
             "--hook",
             &hook,
+            "--hook",
+            &safe_delete(&dir),
         ])
     );
     assert!(warnings.is_empty(), "{warnings:?}");

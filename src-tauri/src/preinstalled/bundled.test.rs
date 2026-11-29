@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::preinstalled::commands::{validate_name, validate_prompt};
+use crate::preinstalled::describe::{frontmatter_value, leading_block_comment};
 use std::collections::HashSet;
 
 #[test]
@@ -97,9 +98,61 @@ fn a_bundled_skill_is_listed_as_an_enabled_default_carrying_its_content_hash() {
 }
 
 #[test]
-fn frontmatter_value_ignores_a_key_outside_the_leading_block() {
-    let text = "---\nname: a\n---\ndescription: later\n";
-    assert_eq!(frontmatter_value(text, "name"), Some("a"));
-    assert_eq!(frontmatter_value(text, "description"), None);
-    assert_eq!(frontmatter_value("name: a\n", "name"), None);
+fn every_bundled_hook_has_a_header_comment_to_describe_it() {
+    let hooks: Vec<_> = BUNDLED.iter().filter(|b| b.kind == Kind::Hook).collect();
+    assert!(!hooks.is_empty());
+    for hook in hooks {
+        assert!(
+            leading_block_comment(hook.content).is_some(),
+            "{} has no leading block comment",
+            hook.name
+        );
+    }
+}
+
+#[test]
+fn the_safe_delete_hook_is_an_enabled_default_described_by_its_header() {
+    let hook = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-safe-delete")
+        .expect("refract-safe-delete is bundled");
+    let item = hook.to_item();
+
+    assert_eq!(hook.kind, Kind::Hook);
+    assert!(item.enabled);
+    assert_eq!(item.origin, Origin::Default);
+    assert_eq!(item.path.as_deref(), Some("hooks/refract-safe-delete.js"));
+    assert_eq!(
+        Some(item.description.clone()),
+        leading_block_comment(hook.content)
+    );
+    assert!(
+        item.description.starts_with("Blocks a bash delete"),
+        "{}",
+        item.description
+    );
+}
+
+#[tokio::test]
+async fn the_safe_delete_hook_is_enabled_in_a_fresh_manifest() {
+    let dir = crate::test_scratch::path(format!("bundled-hook-{}", uuid::Uuid::new_v4()));
+
+    let saved = crate::preinstalled::manifest::reconcile_in(&dir, &items())
+        .await
+        .unwrap();
+
+    let row = saved
+        .items
+        .iter()
+        .find(|i| i.kind == Kind::Hook && i.name == "refract-safe-delete")
+        .expect("the hook is in the manifest");
+    assert!(row.enabled);
+    let bundled = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-safe-delete")
+        .expect("refract-safe-delete is bundled");
+    assert_eq!(
+        Some(row.description.clone()),
+        leading_block_comment(bundled.content)
+    );
 }

@@ -370,3 +370,178 @@ async fn items_set_enabled_refuses_a_command_an_unknown_name_and_missing_argumen
         assert_eq!(envelope["ok"], false, "{envelope}");
     }
 }
+
+#[tokio::test]
+async fn items_reset_restores_an_edited_skill_and_clears_edited() {
+    let state = make_state("items-reset").await;
+    let listed = call(&state, "preinstalled.items.list", vec![]).await;
+    let path = std::path::PathBuf::from(row(&listed, "refract-handoff")["path"].as_str().unwrap());
+    let bundle = std::fs::read(&path).unwrap();
+    std::fs::write(&path, b"my own handoff skill\n").unwrap();
+    let edited = call(&state, "preinstalled.items.list", vec![]).await;
+    assert_eq!(row(&edited, "refract-handoff")["edited"], true);
+
+    let reset = call(
+        &state,
+        "preinstalled.items.reset",
+        vec![json!("skill"), json!("refract-handoff")],
+    )
+    .await;
+
+    assert_eq!(reset["ok"], true, "{reset}");
+    assert_eq!(row(&reset, "refract-handoff")["edited"], false);
+    assert_eq!(std::fs::read(&path).unwrap(), bundle);
+}
+
+#[tokio::test]
+async fn items_reset_refuses_a_command_an_unknown_name_and_missing_arguments() {
+    let state = make_state("items-reset-refuse").await;
+
+    for args in [
+        vec![json!("command"), json!("readme")],
+        vec![json!("skill"), json!("absent")],
+        vec![json!("hook"), json!("../escape")],
+        vec![json!("skill")],
+    ] {
+        let envelope = call(&state, "preinstalled.items.reset", args).await;
+        assert_eq!(envelope["ok"], false, "{envelope}");
+    }
+}
+
+#[tokio::test]
+async fn items_list_adds_the_developers_own_skills_and_hooks_without_an_enabled_flag() {
+    let state = make_state("items-user").await;
+    let agent = crate::test_scratch::path("refract-ipc-agent");
+    let skill = agent.join("skills").join("mine").join("SKILL.md");
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    std::fs::write(&skill, "---\nname: mine\ndescription: My own\n---\n").unwrap();
+    std::fs::create_dir_all(agent.join("hooks")).unwrap();
+    std::fs::write(agent.join("hooks").join("mine.js"), "// My hook.\n").unwrap();
+
+    let value = items_wire_in(&state, Some(&agent)).await.expect("listed");
+    let envelope = json!({ "value": value });
+
+    let mine = row(&envelope, "mine");
+    assert_eq!(mine["origin"], "user");
+    assert_eq!(mine["kind"], "skill");
+    assert_eq!(mine["description"], "My own");
+    assert_eq!(mine["path"], skill.to_string_lossy().as_ref());
+    assert_eq!(mine["edited"], false);
+    assert!(mine["clash"].is_null());
+    assert!(mine.get("enabled").is_none());
+    assert_eq!(row(&envelope, "refract-handoff")["origin"], "default");
+    let kinds: Vec<_> = envelope["value"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["kind"].as_str().unwrap(), r["origin"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("skill", "default"),
+            ("hook", "default"),
+            ("skill", "user"),
+            ("hook", "user")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_item_path_is_found_by_kind_origin_and_name_and_unknowns_are_not_found() {
+    let state = make_state("items-open").await;
+    let agent = crate::test_scratch::path("refract-ipc-open-agent");
+    let hook = agent.join("hooks").join("mine.js");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "// My hook.\n").unwrap();
+    let find = |kind, origin, name: &'static str| {
+        let (state, agent) = (state.clone(), agent.clone());
+        async move { item_path_in(&state, Some(&agent), kind, origin, name).await }
+    };
+
+    let own = find(Kind::Hook, Origin::User, "mine").await;
+    let default = find(Kind::Skill, Origin::Default, "refract-handoff").await;
+    let wrong_origin = find(Kind::Hook, Origin::Default, "mine").await;
+    let unknown = find(Kind::Skill, Origin::User, "mine").await;
+
+    assert_eq!(own.unwrap(), hook.to_string_lossy().as_ref());
+    assert!(default.unwrap().ends_with("SKILL.md"));
+    assert_eq!(wrong_origin.unwrap_err().code, "not-found");
+    assert_eq!(unknown.unwrap_err().code, "not-found");
+}
+
+#[tokio::test]
+async fn a_user_skill_and_a_default_skill_sharing_a_name_open_their_own_files() {
+    let state = make_state("items-open-clash").await;
+    let agent = crate::test_scratch::path("refract-ipc-clash-agent");
+    let own = agent
+        .join("skills")
+        .join("refract-handoff")
+        .join("SKILL.md");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "---\nname: refract-handoff\n---\n").unwrap();
+
+    let user = item_path_in(
+        &state,
+        Some(&agent),
+        Kind::Skill,
+        Origin::User,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+    let default = item_path_in(
+        &state,
+        Some(&agent),
+        Kind::Skill,
+        Origin::Default,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(user, own.to_string_lossy().as_ref());
+    assert_ne!(default, user);
+    assert!(default.starts_with(state.data_dir.to_string_lossy().as_ref()));
+}
+
+#[tokio::test]
+async fn resolving_an_item_path_installs_nothing_and_writes_no_manifest() {
+    let state = make_state("items-open-pure").await;
+
+    item_path_in(
+        &state,
+        None,
+        Kind::Skill,
+        Origin::Default,
+        "refract-handoff",
+    )
+    .await
+    .unwrap();
+
+    assert!(!state.data_dir.join("preinstalled").exists());
+}
+
+#[test]
+fn a_hook_is_revealed_and_never_opened_while_a_skill_opens() {
+    assert_eq!(open_action(Kind::Hook), OpenAction::Reveal);
+    assert_eq!(open_action(Kind::Skill), OpenAction::Open);
+}
+
+#[tokio::test]
+async fn items_open_refuses_a_bad_kind_a_bad_origin_and_missing_arguments_before_opening_anything()
+{
+    let state = make_state("items-open-refuse").await;
+
+    for args in [
+        vec![json!("command"), json!("default"), json!("readme")],
+        vec![json!("skill"), json!("system"), json!("refract-handoff")],
+        vec![json!("skill"), json!("refract-handoff")],
+        vec![json!("skill")],
+        vec![],
+    ] {
+        let envelope = call(&state, "preinstalled.items.open", args).await;
+        assert_eq!(envelope["ok"], false, "{envelope}");
+        assert_eq!(envelope["error"]["code"], "invalid-argument", "{envelope}");
+    }
+}

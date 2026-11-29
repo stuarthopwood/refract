@@ -448,6 +448,29 @@ async fn an_edited_macro_prompt_is_what_the_next_send_submits() {
 }
 
 #[tokio::test]
+async fn a_command_saved_through_the_ipc_handler_is_submitted_by_the_next_send() {
+    let r = rig(SessionStatus::Idle, json!({})).await;
+    let mut dispatcher = crate::ipc::Dispatcher::new();
+    crate::ipc::preinstalled::register(&mut dispatcher);
+    let saved = dispatcher
+        .dispatch(
+            "preinstalled.commands.save",
+            r.state.clone(),
+            vec![json!({ "name": "standup", "description": "A macro", "prompt": "Summarise my day." })],
+        )
+        .await;
+    assert_eq!(saved["ok"], true, "{saved}");
+
+    r.send("/standup now", None).await.unwrap();
+
+    let commands = r.commands().await;
+    let prompts: Vec<&Value> = commands.iter().filter(|c| c["type"] == "prompt").collect();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["message"], "Summarise my day.\n\nnow");
+    r.finish().await;
+}
+
+#[tokio::test]
 async fn a_macro_on_a_stopped_session_is_handled_like_any_other_message() {
     let plain = rig(SessionStatus::Stopped, json!({})).await;
     let with_macro = rig(SessionStatus::Stopped, json!({})).await;

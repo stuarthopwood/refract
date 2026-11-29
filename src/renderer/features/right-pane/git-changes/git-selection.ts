@@ -48,6 +48,12 @@ export function extend(
   return { selection: range(anchored, group, next, ordered), target: next }
 }
 
+/** Whether `current` is a different, non-empty pick than `acted`: a Stage that outlived its own refresh must not clear what the user chose since. */
+export function isReplacedSelection(current: GitSelection, group: GitChangesGroupKind, acted: readonly string[]): boolean {
+  if (current.group === null || current.paths.length === 0) return false
+  return current.group !== group || current.paths.length !== acted.length || current.paths.some((path) => !acted.includes(path))
+}
+
 /** Drops paths a refresh removed from the group, and the whole selection when nothing is left. */
 export function reconcile(selection: GitSelection, present: Record<GitChangesGroupKind, readonly { path: string }[]> | null): GitSelection {
   if (selection.group === null) return selection
