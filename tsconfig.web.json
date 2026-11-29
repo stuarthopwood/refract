@@ -4,6 +4,7 @@
     "src/shared/checklist.test.ts",
     "src/shared/ipc-checklist.test.ts",
     "src/shared/themeNotices.test.ts",
+    "src/shared/preinstalled/refractSafeDelete.test.ts",
     "src/renderer/features/chat-nav/highlightRow.test.ts",
     "src/renderer/styles/focus-ring-width.test.ts",
     "src/renderer/styles/card-edge-forced-colors.test.ts",

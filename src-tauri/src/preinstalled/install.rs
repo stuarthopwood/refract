@@ -131,6 +131,45 @@ pub async fn ensure_installed(root: &Path, bundled: &[BundledItem]) -> InstallRe
     report
 }
 
+/// Why a reset did not happen.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ResetError {
+    /// The item is not a bundled skill or hook, so there is no bundle to restore.
+    NotBundled(String),
+    Io(String),
+    Manifest(ManifestError),
+}
+
+impl From<ManifestError> for ResetError {
+    fn from(err: ManifestError) -> Self {
+        Self::Manifest(err)
+    }
+}
+
+/// Rewrites a bundled skill or hook file with the bundle and moves its manifest hash to match, so
+/// the row stops reading as Edited. The enabled flag is the developer's and stays.
+pub async fn reset(
+    root: &Path,
+    bundled: &[BundledItem],
+    kind: Kind,
+    name: &str,
+) -> Result<(), ResetError> {
+    let item = bundled
+        .iter()
+        .find(|b| b.kind == kind && b.name == name)
+        .ok_or_else(|| ResetError::NotBundled(format!("{name} is not a pre-installed item.")))?;
+    let path = file_path(root, kind, name)
+        .ok_or_else(|| ResetError::NotBundled(format!("{name} is not a file name.")))?;
+    write_atomic_if_changed(&path, item.content.as_bytes())
+        .await
+        .map_err(|err| ResetError::Io(format!("{name} could not be restored: {err}")))?;
+    manifest::update(root, |m| {
+        record_hash(&mut m.items, item);
+        Ok::<_, ResetError>(())
+    })
+    .await
+}
+
 /// Moves the manifest entry to the bundle's hash, adding it when the manifest has none.
 fn record_hash(items: &mut Vec<Item>, bundled: &BundledItem) {
     let fresh = bundled.to_item();

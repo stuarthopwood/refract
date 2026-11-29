@@ -42,13 +42,23 @@ describe('preinstalledBridge', () => {
     expect(request).toHaveBeenCalledWith('preinstalled.commands.remove', 'ship')
   })
 
-  it('items_list_and_set_enabled_send_their_channels', async () => {
+  it('items_list_set_enabled_and_reset_send_their_channels', async () => {
     const { request, bridge } = bridgeWith()
 
     await bridge.items.list()
     await bridge.items.setEnabled('skill', 'refract-handoff', false)
+    await bridge.items.reset('hook', 'refract-safe-delete')
 
     expect(request).toHaveBeenCalledWith('preinstalled.items.list')
     expect(request).toHaveBeenCalledWith('preinstalled.items.setEnabled', 'skill', 'refract-handoff', false)
+    expect(request).toHaveBeenCalledWith('preinstalled.items.reset', 'hook', 'refract-safe-delete')
+  })
+
+  it('items_open_sends_kind_origin_and_name', async () => {
+    const { request, bridge } = bridgeWith()
+
+    await bridge.items.open('skill', 'user', 'refract-handoff')
+
+    expect(request).toHaveBeenCalledWith('preinstalled.items.open', 'skill', 'user', 'refract-handoff')
   })
 })

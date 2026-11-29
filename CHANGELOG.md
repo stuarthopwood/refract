@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.57.0 (2026-11-29)
+
+### Features
+
+- feat(preinstalled): bundled prompt macros and /readme (#2046) (https://github.com/stuarthopwood/refract/pull/2426)
+- feat(preinstalled): bundled refract-handoff skill, config overlay and items IPC (#2047) (https://github.com/stuarthopwood/refract/pull/2428)
+- feat(preinstalled): refract-safe-delete hook (#2048) (https://github.com/stuarthopwood/refract/pull/2430)
+- feat(settings): Commands, skills and hooks section (#2049) (https://github.com/stuarthopwood/refract/pull/2431)
+
+### Other
+
+- docs(plan): mark epic 2050 done (https://github.com/stuarthopwood/refract/pull/2433)
+
 ## v0.56.0 (2026-11-29)
 
 ### Features
