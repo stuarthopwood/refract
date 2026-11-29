@@ -1,5 +1,5 @@
 use super::*;
-use crate::git::test_support::init_repo;
+use crate::git::test_support::{init_repo, run_git};
 use crate::mcp_policy::model::ServerPolicy;
 use crate::store::session_kind::SessionKind;
 
@@ -122,4 +122,50 @@ async fn a_failure_is_an_outcome_and_never_a_panic() {
     )
     .await;
     assert!(matches!(outcome, Outcome::Failed(_)));
+}
+
+#[tokio::test]
+async fn a_failed_exclude_starts_without_a_file_and_raises_an_error_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = apply_for_launch(
+        &session(SessionKind::Project),
+        dir.path(),
+        dir.path(),
+        Some(dir.path()),
+        &disable("a"),
+    )
+    .await;
+    let (text, level) = launch_notice(&outcome).expect("a failure raises a notice");
+    assert_eq!(level, "error");
+    assert!(text.starts_with("MCP policy not applied: "));
+    assert!(!dir.path().join(".omp").join("mcp.json").exists());
+}
+
+#[tokio::test]
+async fn a_repository_owned_file_is_untouched_and_the_notice_names_the_reason() {
+    let repo = init_repo().await;
+    let data = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(repo.join(".omp")).unwrap();
+    std::fs::write(repo.join(".omp").join("mcp.json"), "{\"repo\":1}").unwrap();
+    run_git(&repo, &["add", "-f", ".omp/mcp.json"]).await;
+    let s = session(SessionKind::Project);
+    // A start and a resume run the same hook, so both are checked.
+    for _ in 0..2 {
+        let outcome = apply_for_launch(&s, &repo, data.path(), None, &disable("a")).await;
+        assert_eq!(
+            launch_notice(&outcome),
+            Some((
+                "MCP policy not applied: This repository owns .omp/mcp.json.".to_string(),
+                "info"
+            ))
+        );
+        let text = std::fs::read_to_string(repo.join(".omp").join("mcp.json")).unwrap();
+        assert_eq!(text, "{\"repo\":1}");
+    }
+}
+
+#[test]
+fn an_applied_or_unchanged_outcome_raises_no_notice() {
+    assert_eq!(launch_notice(&Outcome::Applied), None);
+    assert_eq!(launch_notice(&Outcome::Unchanged), None);
 }

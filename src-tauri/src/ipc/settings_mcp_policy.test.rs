@@ -5,7 +5,6 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use super::*;
 use crate::events::EventSink;
-use crate::mcp_policy::ServerPolicy;
 use crate::session::SessionManager;
 use crate::store::registry::{RegistryStore, Repository};
 use crate::store::settings::SettingsStore;
@@ -45,13 +44,6 @@ async fn add_project(state: &AppState, id: &str) {
         .add_repository(repository)
         .await
         .unwrap();
-}
-
-fn off(enabled: bool, instructions: bool) -> ServerPolicy {
-    ServerPolicy {
-        enabled: Some(enabled),
-        instructions: Some(instructions),
-    }
 }
 
 #[tokio::test]
