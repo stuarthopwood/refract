@@ -21,6 +21,20 @@ pub(crate) fn path(name: impl AsRef<Path>) -> PathBuf {
     joined
 }
 
+/// A directory junction at `link` pointing at `target`; needs no elevation, unlike a symlink.
+#[cfg(windows)]
+pub(crate) fn make_junction(link: &Path, target: &Path) {
+    let made = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("run mklink");
+    assert!(made.status.success(), "{made:?}");
+}
+
 /// Env that keeps every test-spawned git off the developer's global and system config (#1733).
 /// `/dev/null` is read as an empty file by Git for Windows too, so no scratch file is needed.
 pub(crate) const GIT_ISOLATION_ENV: [(&str, &str); 2] = [

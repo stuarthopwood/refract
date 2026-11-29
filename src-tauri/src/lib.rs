@@ -9,6 +9,7 @@ pub mod ipc;
 pub mod mcp_policy;
 pub mod omp;
 pub mod process;
+pub mod scratch;
 pub mod session;
 pub mod shell;
 pub mod store;
@@ -360,6 +361,18 @@ pub fn run() {
                 )
                 .await;
                 ipc::repositories_clone::shutdown_all().await;
+                // Bounded so a wedged lock or a slow disk cannot hold the quit open: the removal
+                // runs on the blocking pool, so the timeout can fire while it is still working.
+                if tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    scratch::remove_process_dirs(),
+                )
+                .await
+                .is_err()
+                {
+                    log::warn!("scratch: removing the process folders timed out on quit");
+                    scratch::close_after_timeout();
+                }
                 // Runs after agents stop, so install-on-quit never interrupts one.
                 updates::run_install_on_quit_hook(&update_state, &updates_dir).await;
                 // Covers quits that skip `CloseRequested`; the window may already be gone.
@@ -379,6 +392,8 @@ async fn post_show_setup(state: AppState) {
     // The logger plugin is up only now; `RegistryStore::open` runs before it.
     state.registry.lock().await.warn_duplicate_personal();
     ipc::usage::start_at_launch(&state);
+    // After the first frame, so a slow disk never delays it.
+    scratch::sweep_stale().await;
 }
 
 /// Shows the window, then spawns `deferred` without awaiting it, so it can never delay the first frame.

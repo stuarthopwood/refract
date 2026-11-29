@@ -11,6 +11,8 @@ use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
+use crate::scratch::ScratchDir;
+
 /// Stops spawned installers and PowerShell children from flashing a console window.
 pub(super) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -147,28 +149,9 @@ pub(super) async fn fetch_from_allowed_host(
 
 /// A unique scratch directory, so concurrent installs never collide. Cleaned up on drop.
 pub(super) async fn scratch_dir() -> Result<ScratchDir, String> {
-    let dir = env::temp_dir().join(format!("refract-dep-{}", uuid::Uuid::new_v4()));
-    tokio::fs::create_dir_all(&dir)
+    ScratchDir::create("dep")
         .await
-        .map_err(|err| format!("failed to create a scratch directory: {err}"))?;
-    Ok(ScratchDir(dir))
-}
-
-/// Removes its directory on drop. Sync because `Drop` cannot await; errors are ignored.
-pub(super) struct ScratchDir(PathBuf);
-
-impl std::ops::Deref for ScratchDir {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+        .map_err(|err| format!("failed to create a scratch directory: {err}"))
 }
 
 /// Keeps only the bare file name, so an asset name cannot escape the scratch directory.

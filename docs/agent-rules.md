@@ -93,6 +93,7 @@ On 2026-10-15 the user decided (#934 grill, ADR 0003): "All UI elements should b
 - Point `CARGO_TARGET_DIR` at the shared build cache for every `cargo`/`tauri` command; never let `src-tauri/target` appear in a worktree. Wait for a build in flight rather than starting a second one. Never delete under the shared cache except `cargo clean -p <crate>` for a confirmed stale-path error (`pnpm worktrees:reap --apply` runs `cargo clean -p refract-tauri` itself when needed), or `pnpm cache:sweep` (age-based, refuses while a build holds the lock; run it when `pnpm ci:local` warns the cache is over 10 GB).
 - Never `pnpm dev` for a live check. Build with `pnpm exec tauri build --debug --no-bundle`, copy the exe to `%TEMP%\scratch\<task>\`, and run it with your own `--remote-debugging-port` and a scratch `REFRACT_DATA_DIR` under `%TEMP%\scratch\<task>\`, never `%APPDATA%\refract-tauri`. Delete the task folder when you finish (keep cited evidence in `%TEMP%\scratch\<task>\evidence\`). `pnpm verify:tauri` does this with a recorded-frame fake `omp` for no model cost.
 - Details: `docs/rust-build.md`.
+- Production Rust makes every scratch file or folder with `scratch::ScratchDir` (or `scratch::process_dir`), never with `temp_dir()`. Only `src-tauri/src/scratch.rs` and the allowlist in `scripts/check-scratch-folder.mjs` may call `temp_dir()`; `pnpm check:scratch-folder` fails otherwise.
 
 ## Grill first, then the full Spec Kit plan
 
