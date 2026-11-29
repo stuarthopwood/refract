@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { highlightRows, selectRowHighlight, useChecklistHighlightStore } from './checklist-highlight'
+import { clearHighlightUnlessFocusWithin, highlightRows, selectRowHighlight, useChecklistHighlightStore } from './checklist-highlight'
 
 // i2 waits on i1; i4 waits on i2 and i3 (a chain into a diamond join).
 const items = [
@@ -42,5 +42,23 @@ describe('useChecklistHighlightStore', () => {
     expect(cleared.rows).toEqual({})
     useChecklistHighlightStore.getState().clear()
     expect(useChecklistHighlightStore.getState()).toBe(cleared)
+  })
+})
+
+describe('clearHighlightUnlessFocusWithin', () => {
+  const focused = {} as Node
+  const insideRow = { contains: (node: Node | null) => node === focused }
+  const elsewhere = { contains: () => false }
+
+  it('clears_the_marks_when_the_pointer_leaves_and_focus_is_elsewhere', () => {
+    useChecklistHighlightStore.getState().show(items, 'i2')
+    clearHighlightUnlessFocusWithin(elsewhere, focused)
+    expect(useChecklistHighlightStore.getState().rows).toEqual({})
+  })
+
+  it('keeps_the_marks_when_focus_is_still_inside_the_row', () => {
+    useChecklistHighlightStore.getState().show(items, 'i2')
+    clearHighlightUnlessFocusWithin(insideRow, focused)
+    expect(selectRowHighlight(useChecklistHighlightStore.getState(), 'i1')).toEqual({ relation: 'blocks', of: 'i2' })
   })
 })

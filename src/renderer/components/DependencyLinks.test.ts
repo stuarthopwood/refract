@@ -25,8 +25,8 @@ describe('DependencyLinks', () => {
   it('makes_each_id_a_button_that_names_its_item', () => {
     const html = render(['i2', 'i3'])
     expect(html.match(/<button/g)).toHaveLength(2)
-    expect(html).toContain('aria-label="Go to item i2"')
-    expect(html).toContain('aria-label="Go to item i3"')
+    expect(html).toContain('aria-label="Go to #i2"')
+    expect(html).toContain('aria-label="Go to #i3"')
   })
 
   it('opens_the_item_that_was_clicked', () => {

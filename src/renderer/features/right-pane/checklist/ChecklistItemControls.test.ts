@@ -140,14 +140,15 @@ describe('ChecklistItemControls', () => {
       ['complete', 'complete']
     ] as const)('offsets_the_controls_row_by_the_button_padding_in_%s', (_label, status) => {
       const classes = controlsRow(makeItem({ id: 'a', status }))
-      expect(classes).toContain('-ml-2')
+      expect(classes).toContain('-ml-[9px]')
+      expect(classes).not.toMatch(/-ml-2(\s|$)/)
       expect(classes).toContain('flex-wrap')
       expect(classes).not.toContain('flex-col')
     })
 
     it('puts_do_this_item_on_its_own_line_while_the_agent_works_so_the_spinner_lands_on_the_column', () => {
       const working = controlsRow(makeItem({ id: 'a', status: 'in_progress' }))
-      expect(working).toContain('-ml-2')
+      expect(working).toContain('-ml-[9px]')
       expect(working).toContain('flex-col')
       expect(working).toContain('items-start')
       expect(working).not.toContain('flex-wrap')

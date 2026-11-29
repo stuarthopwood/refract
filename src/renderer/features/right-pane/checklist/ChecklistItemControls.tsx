@@ -84,8 +84,8 @@ export function ChecklistItemControlsView({
 
   return (
     <div data-slot="checklist-item-controls" ref={rootRef} className="flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
-      {/* `-ml-2` cancels the `sm` button's `px-2`, so the chevron lands on the status icon column while hit areas and focus rings stay inside the row padding. */}
-      <div className={cn('-ml-2 flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
+      {/* The negative margin cancels the `sm` button's `px-2` plus its 1px transparent border, so the chevron and spinner land exactly on the status icon column while hit areas and focus rings stay inside the row padding. */}
+      <div className={cn('-ml-[9px] flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
         <Button
           ref={disclosureRef}
           type="button"

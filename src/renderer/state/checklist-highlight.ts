@@ -36,3 +36,8 @@ export const useChecklistHighlightStore = create<HighlightState>((set) => ({
 
 /** The label for one row, or undefined when it is not related to the hovered row. */
 export const selectRowHighlight = (state: Pick<HighlightState, 'rows'>, itemId: string): RowHighlight | undefined => state.rows[itemId]
+
+/** The pointer left a row: its neighbours stay marked while keyboard focus is still inside it, so a hover never cancels a focus highlight. */
+export function clearHighlightUnlessFocusWithin(row: Pick<Node, 'contains'>, active: Node | null): void {
+  if (!row.contains(active)) useChecklistHighlightStore.getState().clear()
+}

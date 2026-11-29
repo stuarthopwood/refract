@@ -32,8 +32,9 @@ export function DependsOnDisclosure({ sessionId, item }: DependsOnDisclosureProp
   const [open, setOpen] = useState(false)
   const contentId = useId()
   const count = item.dependsOn?.length ?? 0
+  const label = count === 0 ? 'Depends on' : `Depends on (${count})`
   return (
-    <InlineDisclosure open={open} onOpenChange={setOpen} contentId={contentId} label={count === 0 ? 'Depends on' : `Depends on (${count})`}>
+    <InlineDisclosure open={open} onOpenChange={setOpen} contentId={contentId} label={label} ariaLabel={`${label} for ${item.text}`}>
       {open && <DependsOnPicker sessionId={sessionId} item={item} />}
     </InlineDisclosure>
   )

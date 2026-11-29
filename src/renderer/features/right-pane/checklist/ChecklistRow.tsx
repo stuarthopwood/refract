@@ -4,7 +4,7 @@ import { DependencyLinks } from '@/components/DependencyLinks'
 import { InlineStatus } from '@/components/InlineStatus'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
-import { selectRowHighlight, useChecklistHighlightStore } from '@/state/checklist-highlight'
+import { clearHighlightUnlessFocusWithin, selectRowHighlight, useChecklistHighlightStore } from '@/state/checklist-highlight'
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
@@ -53,15 +53,15 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       data-checklist-item={item.id}
       data-dependency-highlight={highlight?.relation}
       aria-current={item.status === 'next' ? 'step' : undefined}
-      // Hover or focus anywhere in the row marks its neighbours; leaving the row, not a child of it, clears them.
+      // Hover or focus anywhere in the row marks its neighbours; leaving the row clears them unless focus is still inside it.
       onMouseEnter={() => showHighlight(sessionId, item.id)}
-      onMouseLeave={() => useChecklistHighlightStore.getState().clear()}
+      onMouseLeave={(event) => clearHighlightUnlessFocusWithin(event.currentTarget, event.currentTarget.ownerDocument.activeElement)}
       onFocus={() => showHighlight(sessionId, item.id)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
-      // The ring is inset and the label absolute, so marking a row never moves its neighbours.
-      className={cn('relative flex items-start gap-2 border-b border-divider px-2 py-2 text-sm last:border-b-0', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
+      // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset.
+      className={cn('relative flex items-start gap-2 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
     >
       {highlight !== undefined && (
         <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-foreground">

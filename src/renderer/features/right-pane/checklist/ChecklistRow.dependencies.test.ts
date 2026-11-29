@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
 import { makeItem } from './checklist-fixtures'
-import { canDoItem, doItemHint } from './item-controls'
+import { canDoItem, doItemHint, doItemLabel } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { useChecklistHighlightStore } from '@/state/checklist-highlight'
 
@@ -27,7 +27,7 @@ describe('ChecklistRow dependencies', () => {
   })
 
   it('renders_each_waited_on_id_as_a_link_button', () => {
-    expect(render(join)).toContain('aria-label="Go to item i3"')
+    expect(render(join)).toContain('aria-label="Go to #i3"')
   })
 
   it('shows_nothing_extra_on_an_item_that_waits_on_nothing', () => {
@@ -46,24 +46,40 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
   const i3 = makeItem({ id: 'i3', status: 'next' })
   const items = [free, chain, i3, join]
   const text = (html: string) => html.replace(/<[^>]+>/g, '')
+  // Server rendering reads a store's initial state, so a hover is set on both the live state and that snapshot; the pristine rows are put back after each test.
+  const pristineRows = useChecklistHighlightStore.getInitialState().rows
+  const setRows = (rows: typeof pristineRows) => {
+    useChecklistHighlightStore.setState({ rows })
+    Object.assign(useChecklistHighlightStore.getInitialState(), { rows })
+  }
   const hover = (itemId: string) => {
     useChecklistHighlightStore.getState().show(items, itemId)
-    Object.assign(useChecklistHighlightStore.getInitialState(), { rows: useChecklistHighlightStore.getState().rows })
+    setRows(useChecklistHighlightStore.getState().rows)
   }
 
-  beforeEach(() => {
-    useChecklistHighlightStore.getState().clear()
-    Object.assign(useChecklistHighlightStore.getInitialState(), { rows: {} })
-  })
+  beforeEach(() => setRows(pristineRows))
+  afterEach(() => setRows(pristineRows))
 
   it('every_waiting_item_has_a_line_a_blocked_button_and_a_disclosure_counting_its_dependencies', () => {
     for (const item of items) {
       const html = render(item)
       const waiting = item.waitingOn ?? []
+      const count = (item.dependsOn ?? []).length
       expect(html.includes('data-waiting-line'), item.id).toBe(waiting.length > 0)
       expect(canDoItem(item), item.id).toBe(waiting.length === 0)
-      expect(text(html), item.id).toContain((item.dependsOn ?? []).length === 0 ? 'Depends on' : `Depends on (${item.dependsOn?.length})`)
+      expect(html, item.id).toContain(count === 0 ? '>Depends on</span>' : `>Depends on (${count})</span>`)
     }
+  })
+
+  it('a_waiting_row_renders_its_do_button_aria_disabled_with_the_hint_attached', () => {
+    for (const item of [chain, join]) {
+      const html = render(item)
+      const doButton = html.match(new RegExp(`<button[^>]*aria-label="${doItemLabel(item)}: ${item.text}"[^>]*>`))?.[0]
+      expect(doButton, item.id).toContain('aria-disabled="true"')
+      expect(doButton, item.id).toContain('aria-describedby=')
+    }
+    const unblocked = render(makeItem({ id: 'i1', status: 'next' }))
+    expect(unblocked.match(/<button[^>]*aria-label="Do this item[^>]*>/)?.[0]).toContain('aria-disabled="false"')
   })
 
   it('hovering_the_join_marks_the_rows_it_waits_on_and_the_line_names_the_same_rows', () => {
@@ -90,5 +106,9 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
     const html = render(chain)
     expect(html).toContain('ring-2 ring-inset')
     expect(html).toMatch(/<span data-dependency-label[^>]*absolute/)
+  })
+
+  it('reserves_the_labels_height_above_every_row_so_the_label_never_covers_text', () => {
+    for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpt-4\b/)
   })
  })

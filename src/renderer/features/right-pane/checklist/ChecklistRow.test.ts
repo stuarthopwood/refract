@@ -173,7 +173,7 @@ describe('ChecklistRow controls', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
     // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
     expect(out.match(/aria-controls=/g)).toHaveLength(2)
-    expect(out.match(/Depends on/g)).toHaveLength(2)
+    expect(out.match(/<span class="truncate">Depends on/g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })

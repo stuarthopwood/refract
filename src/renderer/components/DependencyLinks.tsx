@@ -18,7 +18,7 @@ export function DependencyLinks({ lead, ids, onOpen, className, ...props }: Depe
       {lead}{' '}
       {ids.map((id, index) => (
         <span key={id}>
-          <Button type="button" variant="link" size="xs" className="px-1 text-xs" aria-label={`Go to item ${id}`} onClick={() => onOpen(id)}>
+          <Button type="button" variant="link" size="xs" className="px-1 text-xs" aria-label={`Go to #${id}`} onClick={() => onOpen(id)}>
             #{id}
           </Button>
           {index < ids.length - 1 ? ', ' : null}
