@@ -61,10 +61,13 @@ fn map_run_result_truncates_a_non_ascii_stderr_tail_by_character_not_byte() {
 
 #[tokio::test]
 async fn ensure_scratch_dir_recreates_after_external_removal() {
-    let first = ensure_scratch_dir().await.unwrap();
+    // Its own root: removing the shared folder would pull the cwd from a parallel test's `omp`.
+    let root = crate::test_scratch::path("omp-config-recreate");
+    let mut dirs = crate::scratch::ProcessDirs::new();
+    let first = ensure_scratch_dir_in(&root, &mut dirs).await.unwrap();
     assert!(tokio::fs::try_exists(&first).await.unwrap());
     tokio::fs::remove_dir(&first).await.unwrap();
-    let second = ensure_scratch_dir().await.unwrap();
+    let second = ensure_scratch_dir_in(&root, &mut dirs).await.unwrap();
     assert!(tokio::fs::try_exists(&second).await.unwrap());
 }
 

@@ -57,18 +57,31 @@ impl std::fmt::Display for OmpConfigError {
 
 impl std::error::Error for OmpConfigError {}
 
-/// The process-wide working directory for every `omp` call. Exported so a test can assert a removed
-/// directory is recreated on the next call.
+const SCRATCH_LABEL: &str = "omp-config";
+
+/// The process-wide working directory for every `omp` call.
 pub async fn ensure_scratch_dir() -> Result<PathBuf, OmpConfigError> {
-    crate::scratch::process_dir("omp-config")
-        .await
-        .map_err(|err| {
-            log::warn!("omp config: could not prepare the scratch working directory: {err}");
-            OmpConfigError::new(
-                OmpConfigErrorCode::OmpFailed,
-                "Could not prepare a working directory for omp.",
-            )
-        })
+    scratch_dir_result(crate::scratch::process_dir(SCRATCH_LABEL).await)
+}
+
+/// Same as `ensure_scratch_dir` over a caller's own folders, so a test that removes the directory
+/// never touches the one parallel tests spawn `omp` in.
+#[cfg(test)]
+pub(crate) async fn ensure_scratch_dir_in(
+    root: &std::path::Path,
+    dirs: &mut crate::scratch::ProcessDirs,
+) -> Result<PathBuf, OmpConfigError> {
+    scratch_dir_result(crate::scratch::process_dir_in(root, dirs, SCRATCH_LABEL).await)
+}
+
+fn scratch_dir_result(made: io::Result<PathBuf>) -> Result<PathBuf, OmpConfigError> {
+    made.map_err(|err| {
+        log::warn!("omp config: could not prepare the scratch working directory: {err}");
+        OmpConfigError::new(
+            OmpConfigErrorCode::OmpFailed,
+            "Could not prepare a working directory for omp.",
+        )
+    })
 }
 
 /// One `omp` invocation. `strip_env_vars` removes variable names from the inherited environment.
