@@ -4,6 +4,7 @@ import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAge
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
+import { DEFAULT_CHECKLIST_VIEW, type ChecklistView } from '../../shared/checklistView'
 import { DEFAULT_RIGHT_PANE } from '../../shared/rightPane'
 import { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX } from './pull-requests-layout-store'
 import { notify } from './notify'
@@ -19,6 +20,7 @@ interface SettingsState {
   setActivityText(value: ActivityText): Promise<void>
   setStatusStyle(value: StatusStyle): Promise<void>
   setChatRowDensity(value: ChatRowDensity): Promise<void>
+  setChecklistView(value: ChecklistView): Promise<void>
   setTranscriptDisplay(field: TranscriptDisplayFlag, visible: boolean): Promise<void>
   setToolTargets(value: ToolTargets): Promise<void>
   setShowSampleData(enabled: boolean): Promise<void>
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sessionCleanup: DEFAULT_SESSION_CLEANUP,
   rightPane: DEFAULT_RIGHT_PANE,
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
+  checklistView: DEFAULT_CHECKLIST_VIEW,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
   wordPredictionEnabled: true
 }
@@ -132,6 +135,14 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setChatRowDensity: async (value) => {
     const result = await window.refract.settings.setChatRowDensity(value)
+    if (result.ok) {
+      set({ settings: result.value })
+    } else {
+      notify(result.error)
+    }
+  },
+  setChecklistView: async (value) => {
+    const result = await window.refract.settings.setChecklistView(value)
     if (result.ok) {
       set({ settings: result.value })
     } else {

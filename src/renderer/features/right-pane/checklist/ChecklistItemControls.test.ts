@@ -130,6 +130,38 @@ describe('ChecklistItemControls', () => {
     expect(markup).toContain(`<p id="${describedBy}" class="sr-only"`)
   })
 
+  // No layout engine here, so these pin the classes; the live check proves the pixels (#2149).
+  describe('alignment with the status icon column', () => {
+    const controlsRow = (item: ChecklistItem, overrides: Partial<Props> = {}): string => /<div class="([^"]*)"><button/.exec(html(item, overrides))?.[1] ?? ''
+
+    it.each([
+      ['next', 'next'],
+      ['upcoming', 'upcoming'],
+      ['complete', 'complete']
+    ] as const)('offsets_the_controls_row_by_the_button_padding_in_%s', (_label, status) => {
+      const classes = controlsRow(makeItem({ id: 'a', status }))
+      expect(classes).toContain('-ml-2')
+      expect(classes).toContain('flex-wrap')
+      expect(classes).not.toContain('flex-col')
+    })
+
+    it('puts_do_this_item_on_its_own_line_while_the_agent_works_so_the_spinner_lands_on_the_column', () => {
+      const working = controlsRow(makeItem({ id: 'a', status: 'in_progress' }))
+      expect(working).toContain('-ml-2')
+      expect(working).toContain('flex-col')
+      expect(working).toContain('items-start')
+      expect(working).not.toContain('flex-wrap')
+    })
+
+    it('puts_do_this_item_on_its_own_line_while_a_send_is_in_flight', () => {
+      expect(controlsRow(makeItem({ id: 'a' }), { inFlight: true })).toContain('flex-col')
+    })
+
+    it('keeps_a_human_item_on_one_wrapping_row', () => {
+      expect(controlsRow(makeItem({ id: 'a', owner: 'human', status: 'in_progress' }))).toContain('flex-wrap')
+    })
+  })
+
   it('escape_returns_focus_to_disclosure', () => {
     const order: string[] = []
     dismissForm(() => order.push('close'), { focus: () => order.push('focus') })

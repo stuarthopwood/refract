@@ -59,7 +59,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
         </CheckboxItem>
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span id={textId} className={PLAIN_TEXT}>
+        <span id={textId} className={cn(PLAIN_TEXT, complete && 'text-muted-foreground')}>
           {item.text}
         </span>
         {(showWord || completedBy !== undefined) && (

@@ -1,4 +1,5 @@
 import { ChevronDownIcon, ChevronRightIcon, PencilLineIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
@@ -77,11 +78,14 @@ export function ChecklistItemControlsView({
   const hintShown = showsDoItemHint(hint, open, focused)
   const working = item.status === 'in_progress'
   const doBlocked = !canDoItem(item) || !agentRunning || inFlight
+  // A spinner leads the Do button while the agent works; on its own line it sits on the status icon column like the chevron.
+  const doOnOwnLine = doItem && (working || inFlight)
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon
 
   return (
     <div data-slot="checklist-item-controls" ref={rootRef} className="flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
-      <div className="flex flex-wrap items-center gap-1">
+      {/* `-ml-2` cancels the `sm` button's `px-2`, so the chevron lands on the status icon column while hit areas and focus rings stay inside the row padding. */}
+      <div className={cn('-ml-2 flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
         <Button
           ref={disclosureRef}
           type="button"

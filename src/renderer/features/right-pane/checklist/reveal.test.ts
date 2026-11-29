@@ -5,20 +5,21 @@ import { findRevealRow, judgeReveal, runReveal, scrollTopToShow, type RevealRow,
 vi.mock('@/features/chat-nav/highlightRow', () => ({ flashRowHighlight: vi.fn() }))
 
 const request = { sessionId: 's1', checklistId: 'c1', itemId: 'i3' }
-const view: RevealView = { sessionId: 's1', checklistId: 'c1', loaded: true }
+const view: RevealView = { sessionId: 's1', checklistId: 'c1', loaded: true, targetHidden: false }
 
 function setup(row: RevealRow | null, scrollTop = 0) {
   const scroller = { scrollTop, clientHeight: 100 }
   const calls: string[] = []
   const find = vi.fn((itemId: string) => (itemId === 'i3' ? row : null))
   const clear = vi.fn(() => calls.push('clear'))
+  const showAll = vi.fn()
   const makeRow = (top: number): RevealRow => ({
     top,
     height: 20,
     focusTick: () => calls.push('focus'),
     flash: () => calls.push('flash')
   })
-  return { scroller, calls, find, clear, makeRow }
+  return { scroller, calls, find, clear, showAll, makeRow }
 }
 
 beforeEach(() => vi.mocked(flashRowHighlight).mockClear())
@@ -27,14 +28,14 @@ describe('runReveal', () => {
   it('reveal_scrolls_flashes_and_clears', () => {
     const t = setup(null)
     const row = t.makeRow(300)
-    runReveal({ request, view, scroller: t.scroller, findRow: () => row, clear: t.clear })
+    runReveal({ request, view, scroller: t.scroller, findRow: () => row, clear: t.clear, showAll: t.showAll })
     expect(t.scroller.scrollTop).toBe(220)
     expect(t.calls).toEqual(['focus', 'flash', 'clear'])
   })
 
   it('reveal_for_other_session_ignored', () => {
     const t = setup(null)
-    runReveal({ request, view: { ...view, sessionId: 's2' }, scroller: t.scroller, findRow: t.find, clear: t.clear })
+    runReveal({ request, view: { ...view, sessionId: 's2' }, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
     expect(t.find).not.toHaveBeenCalled()
     expect(t.clear).not.toHaveBeenCalled()
     expect(t.scroller.scrollTop).toBe(0)
@@ -42,7 +43,7 @@ describe('runReveal', () => {
 
   it('reveal_unknown_item_cleared_without_effect', () => {
     const t = setup(null)
-    runReveal({ request: { ...request, itemId: 'gone' }, view, scroller: t.scroller, findRow: t.find, clear: t.clear })
+    runReveal({ request: { ...request, itemId: 'gone' }, view, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
     expect(t.scroller.scrollTop).toBe(0)
     expect(t.calls).toEqual(['clear'])
   })
@@ -50,17 +51,31 @@ describe('runReveal', () => {
   it('reveal_unknown_checklist_cleared_without_effect', () => {
     const t = setup(null)
     const row = t.makeRow(300)
-    runReveal({ request: { ...request, checklistId: 'other' }, view, scroller: t.scroller, findRow: () => row, clear: t.clear })
+    runReveal({ request: { ...request, checklistId: 'other' }, view, scroller: t.scroller, findRow: () => row, clear: t.clear, showAll: t.showAll })
     expect(t.scroller.scrollTop).toBe(0)
     expect(t.calls).toEqual(['clear'])
   })
 
   it('reveal_waits_for_the_first_load', () => {
     const t = setup(null)
-    runReveal({ request, view: { sessionId: 's1', checklistId: null, loaded: false }, scroller: t.scroller, findRow: t.find, clear: t.clear })
+    runReveal({ request, view: { ...view, checklistId: null, loaded: false }, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
     expect(t.clear).not.toHaveBeenCalled()
-    runReveal({ request, view: { sessionId: 's1', checklistId: null, loaded: true }, scroller: t.scroller, findRow: t.find, clear: t.clear })
+    runReveal({ request, view: { ...view, checklistId: null }, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
     expect(t.calls).toEqual(['clear'])
+  })
+
+  it('a_hidden_target_asks_for_all_and_keeps_the_request', () => {
+    const t = setup(null)
+    runReveal({ request, view: { ...view, targetHidden: true }, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
+    expect(t.showAll).toHaveBeenCalledOnce()
+    expect(t.find).not.toHaveBeenCalled()
+    expect(t.clear).not.toHaveBeenCalled()
+  })
+
+  it('a_visible_target_never_switches_the_view', () => {
+    const t = setup(null)
+    runReveal({ request, view, scroller: t.scroller, findRow: () => t.makeRow(0), clear: t.clear, showAll: t.showAll })
+    expect(t.showAll).not.toHaveBeenCalled()
   })
 })
 
@@ -71,6 +86,9 @@ describe('judgeReveal', () => {
     expect(judgeReveal(request, { ...view, checklistId: 'c2' })).toBe('drop')
     expect(judgeReveal(request, { ...view, checklistId: null, loaded: false })).toBe('wait')
     expect(judgeReveal(request, { ...view, checklistId: null })).toBe('drop')
+    expect(judgeReveal(request, { ...view, targetHidden: true })).toBe('show-all')
+    expect(judgeReveal(request, { ...view, sessionId: 's2', targetHidden: true })).toBe('wait')
+    expect(judgeReveal(request, { ...view, checklistId: 'c2', targetHidden: true })).toBe('drop')
   })
 })
 
