@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde_json::Value;
 
 use crate::omp::process::{ApprovalMode, OmpProcess, OmpProcessOptions};
+use crate::scratch::ScratchDir;
 
 /// An OMP login provider and whether it is authenticated.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -51,17 +50,8 @@ fn parse_login_providers_response(res: &Value) -> Option<Vec<OmpLoginProvider>> 
 
 /// Spawns a throwaway `OmpProcess` to fetch the providers. Resolves to `None` on any failure.
 pub async fn read_omp_login_providers() -> Option<Vec<OmpLoginProvider>> {
-    let scratch_dir = std::env::temp_dir().join(format!(
-        "refract-omp-login-providers-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    if tokio::fs::create_dir_all(&scratch_dir).await.is_err() {
-        return None;
-    }
+    let scratch = ScratchDir::create("login-providers").await.ok()?;
+    let scratch_dir = scratch.to_path_buf();
 
     let opts = OmpProcessOptions {
         cwd: scratch_dir.clone(),
@@ -85,7 +75,7 @@ pub async fn read_omp_login_providers() -> Option<Vec<OmpLoginProvider>> {
         Err(_) => None,
     };
 
-    let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
+    drop(scratch);
     result
 }
 

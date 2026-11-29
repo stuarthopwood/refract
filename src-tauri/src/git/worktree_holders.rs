@@ -234,6 +234,9 @@ async fn probe_folder_in_use(worktree_path: &Path) -> Result<(), GitError> {
     Ok(())
 }
 
+/// Also used by the scratch sweep, to leave a live process's folder alone.
+pub(crate) use imp::is_pid_alive;
+
 #[cfg(target_os = "windows")]
 mod imp {
     use std::path::{Path, PathBuf};
@@ -366,7 +369,7 @@ mod imp {
     }
 
     /// True only if `pid` is a real, still-running process. Diagnostic-only, never a decision.
-    pub(super) fn is_pid_alive(pid: u32) -> bool {
+    pub(crate) fn is_pid_alive(pid: u32) -> bool {
         use windows::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
         use windows::Win32::System::Threading::{
             GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -496,7 +499,7 @@ mod imp {
         Vec::new()
     }
 
-    pub(super) fn is_pid_alive(_pid: u32) -> bool {
+    pub(crate) fn is_pid_alive(_pid: u32) -> bool {
         false
     }
 }

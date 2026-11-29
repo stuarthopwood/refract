@@ -4,13 +4,14 @@
 
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex as StdMutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::git::git::git_raw;
 use crate::omp::process::{ApprovalMode, OmpProcess, OmpProcessOptions};
+use crate::scratch::ScratchDir;
 use crate::updates::dependency_install::{self, Dependency, DependencyInstallProgress};
 use crate::updates::gh_client::{self, GithubCliStatus};
 use crate::updates::gh_stack_install;
@@ -286,21 +287,17 @@ fn classify_omp_version(stdout: &str) -> Check {
 /// Spins up a scratch, non-Session `OmpProcess` to confirm the default model is available.
 /// Never panics: every probe failure resolves to a `Check`.
 async fn check_omp_signed_in() -> Check {
-    let scratch_dir = std::env::temp_dir().join(format!(
-        "refract-readiness-probe-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    if tokio::fs::create_dir_all(&scratch_dir).await.is_err() {
-        return Check {
-            ok: false,
-            hint: Some(SIGNED_IN_HINT.to_string()),
-            ..Default::default()
-        };
-    }
+    let scratch = match ScratchDir::create("readiness-probe").await {
+        Ok(scratch) => scratch,
+        Err(_) => {
+            return Check {
+                ok: false,
+                hint: Some(SIGNED_IN_HINT.to_string()),
+                ..Default::default()
+            };
+        }
+    };
+    let scratch_dir = scratch.to_path_buf();
 
     let opts = OmpProcessOptions {
         cwd: scratch_dir.clone(),
@@ -336,7 +333,7 @@ async fn check_omp_signed_in() -> Check {
         },
     };
 
-    let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
+    drop(scratch);
     result
 }
 

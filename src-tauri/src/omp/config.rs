@@ -24,7 +24,6 @@ use spawn::spawn_omp;
 
 const TIMEOUT_MS: u64 = 15_000;
 const MAX_STDOUT_BYTES: usize = 1_048_576; // 1 MiB, matching `config.ts`'s own `maxBuffer`.
-const SCRATCH_DIR_PREFIX: &str = "refract-omp-config-";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OmpConfigErrorCode {
@@ -58,32 +57,17 @@ impl std::fmt::Display for OmpConfigError {
 
 impl std::error::Error for OmpConfigError {}
 
-static SCRATCH_DIR: AsyncMutex<Option<PathBuf>> = AsyncMutex::const_new(None);
-
-/// Exported so a test can assert a removed scratch directory is recreated on the next call.
+/// The process-wide working directory for every `omp` call. Exported so a test can assert a removed
+/// directory is recreated on the next call.
 pub async fn ensure_scratch_dir() -> Result<PathBuf, OmpConfigError> {
-    let mut guard = SCRATCH_DIR.lock().await;
-    if let Some(dir) = guard.as_ref() {
-        if tokio::fs::try_exists(dir).await.unwrap_or(false) {
-            return Ok(dir.clone());
-        }
-    }
-    let base = std::env::temp_dir();
-    for _ in 0..8 {
-        let candidate = base.join(format!("{SCRATCH_DIR_PREFIX}{}", uuid::Uuid::new_v4()));
-        match tokio::fs::create_dir(&candidate).await {
-            Ok(()) => {
-                *guard = Some(candidate.clone());
-                return Ok(candidate);
-            }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(_) => break,
-        }
-    }
-    Err(OmpConfigError::new(
-        OmpConfigErrorCode::OmpFailed,
-        "Could not prepare a working directory for omp.",
-    ))
+    crate::scratch::process_dir("omp-config")
+        .await
+        .map_err(|_| {
+            OmpConfigError::new(
+                OmpConfigErrorCode::OmpFailed,
+                "Could not prepare a working directory for omp.",
+            )
+        })
 }
 
 /// One `omp` invocation. `strip_env_vars` removes variable names from the inherited environment.

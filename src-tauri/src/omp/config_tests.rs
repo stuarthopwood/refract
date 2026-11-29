@@ -286,7 +286,7 @@ async fn a_stalled_pre_spawn_step_times_out_releases_the_lock_and_the_next_call_
     // Real time with a short call deadline: a paused clock auto-advances while this call queues
     // behind another test holding the process-wide invocation lock, and fires the outer bound
     // first. The call deadline starts only once the lock is held, so queueing never spends it.
-    let stalled_step = SCRATCH_DIR.lock().await;
+    let stalled_step = crate::scratch::hold_process_dirs().await;
     let version = vec!["--version".to_string()];
     let err = tokio::time::timeout(
         Duration::from_secs(60),
