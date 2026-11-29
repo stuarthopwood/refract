@@ -17,6 +17,9 @@ export function waitingOn(item: DependencyNode, items: readonly DependencyNode[]
   })
 }
 
+/** Whether the item still has an incomplete dependency, as Rust derived it for this snapshot. */
+export const isWaiting = (item: { waitingOn?: readonly string[] }): boolean => (item.waitingOn?.length ?? 0) > 0
+
 /** The ids of the items that list `itemId` as a dependency, in list order. */
 export const blockedBy = (items: readonly DependencyNode[], itemId: string): string[] =>
   items.filter((entry) => dependenciesOf(entry).includes(itemId)).map((entry) => entry.id)

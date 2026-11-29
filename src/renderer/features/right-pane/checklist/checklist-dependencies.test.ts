@@ -15,9 +15,9 @@ const items = [
 
 describe('checklist dependencies', () => {
   it('waits_only_on_incomplete_dependencies', () => {
-    expect(waitingOn(items[1], items)).toEqual(['i1'])
-    expect(waitingOn(items[3], items)).toEqual([])
-    expect(waitingOn(items[5], items)).toEqual(['i4', 'i5'])
+    expect(waitingOn(node('i2', 'upcoming', ['i1']), items)).toEqual(['i1'])
+    expect(waitingOn(node('i4', 'upcoming', ['i3']), items)).toEqual([])
+    expect(waitingOn(node('i6', 'upcoming', ['i4', 'i5']), items)).toEqual(['i4', 'i5'])
   })
 
   it('a_complete_item_waits_on_nothing', () => {

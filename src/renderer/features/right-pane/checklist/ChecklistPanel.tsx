@@ -6,6 +6,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
+import { DependencyGraph } from '@/components/DependencyGraph'
 import type { Checklist } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistRow } from './ChecklistRow'
@@ -18,7 +19,8 @@ import { useChecklistAnnouncer } from './useChecklistAnnouncer'
 
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
   { value: 'todo', label: 'To do' },
-  { value: 'all', label: 'All' }
+  { value: 'all', label: 'All' },
+  { value: 'graph', label: 'Graph' }
 ]
 
 interface ChecklistListProps {
@@ -34,6 +36,10 @@ interface ChecklistListProps {
 /** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
   const items = visibleItems(checklist.items, view)
+  // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
+  if (view === 'graph') {
+    return <DependencyGraph items={items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+  }
   if (items.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.

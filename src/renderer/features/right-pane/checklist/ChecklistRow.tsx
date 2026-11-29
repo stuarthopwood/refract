@@ -8,6 +8,7 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
+import { isWaiting, waitingLabel } from './checklist-dependencies'
 import { needsValueToTick } from './checklist-tick'
 
 interface ChecklistRowProps {
@@ -76,6 +77,11 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {item.value}
           </p>
         )}
+        {isWaiting(item) && (
+          <p data-waiting-line className="text-xs text-muted-foreground">
+            {waitingLabel(item.waitingOn ?? [])}
+          </p>
+        )}
         {needsValue && (
           <p id={reasonId} className="text-xs text-muted-foreground">
             This item needs a value before it can be ticked.
@@ -102,5 +108,7 @@ export const ChecklistRow = memo(
     a.onTick === b.onTick &&
     a.sessionId === b.sessionId &&
     a.checklistId === b.checklistId &&
-    a.agentRunning === b.agentRunning
+    a.agentRunning === b.agentRunning &&
+    // Rust derives `waitingOn` per snapshot, so it can change while this item's own revision does not.
+    (a.item.waitingOn ?? []).join() === (b.item.waitingOn ?? []).join()
 )
