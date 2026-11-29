@@ -211,7 +211,7 @@ fn sample_pr_view_detail(files: Vec<GhRestFileLite>) -> GhPrViewDetail {
         is_cross_repository: false,
         head_repository_owner: None,
         review_decision: None,
-        latest_reviews: Vec::new(),
+        reviews: Vec::new(),
     }
 }
 
