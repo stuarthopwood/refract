@@ -16,8 +16,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: 'main',
-  headRef: 'feat'
+  headRef: 'feat',
+  checks: null,
+  reviewState: null
 }
 
 const lookup = vi.fn()

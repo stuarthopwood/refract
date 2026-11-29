@@ -28,8 +28,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: null,
-  headRef: null
+  headRef: null,
+  checks: null,
+  reviewState: null
 }
 const lookup = vi.fn()
 // `repository: null` is "no Project" (an `undefined` option would fall back to the default).
@@ -93,5 +96,29 @@ describe('ItemCardBody', () => {
   it('shows the Issue or Pull request type word in the card header', () => {
     expect(body(CARD)).toContain('Issue')
     expect(body({ ...CARD, kind: 'pull-request' })).toContain('Pull request')
+  })
+
+  it('renders labels as text and omits the list for an unlabelled item', () => {
+    const html = body({ ...CARD, labels: ['bug', 'help wanted', '<b>x</b>'] })
+    expect(html).toContain('aria-label="Labels"')
+    expect(html).toContain('>bug<')
+    expect(html).toContain('>help wanted<')
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
+    expect(body(CARD)).not.toContain('Labels')
+  })
+
+  it('renders checks and review state as words for a pull request', () => {
+    const pull = { ...CARD, kind: 'pull-request' as const }
+    expect(body({ ...pull, checks: 'failing', reviewState: 'changes-requested' })).toMatch(/Checks failed.*Changes requested/)
+    expect(body({ ...pull, checks: 'passing', reviewState: 'approved' })).toMatch(/Checks passed.*Approved/)
+    expect(body({ ...pull, checks: 'pending', reviewState: 'review-required' })).toMatch(/Checks running.*Review required/)
+  })
+
+  it('shows only the status GitHub reports, and none for an issue', () => {
+    const pull = { ...CARD, kind: 'pull-request' as const }
+    expect(body({ ...pull, reviewState: 'approved' })).not.toContain('Checks')
+    expect(body({ ...pull, checks: 'passing' })).not.toContain('Approved')
+    expect(body(pull)).not.toMatch(/Checks|Approved|Review required|Changes requested/)
+    expect(body({ ...CARD, checks: 'passing', reviewState: 'approved' })).not.toMatch(/Checks|Approved/)
   })
 })
