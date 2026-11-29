@@ -11,6 +11,7 @@ import {
   FolderIcon,
   LayersIcon,
   MessageSquareIcon,
+  PackageIcon,
   PaletteIcon,
   PanelBottomIcon,
   PanelRightIcon,
@@ -36,7 +37,8 @@ export const SETTINGS_SECTIONS: SettingsSectionDescriptor[] = [
   { id: 'sessions', label: 'Sessions', icon: LayersIcon },
   { id: 'notifications', label: 'Notifications', icon: BellIcon },
   { id: 'projects', label: 'Projects', icon: FolderIcon },
-  { id: 'panels', label: 'Panels', icon: PanelRightIcon }
+  { id: 'panels', label: 'Panels', icon: PanelRightIcon },
+  { id: 'preinstalled', label: 'Commands, skills and hooks', icon: PackageIcon }
 ]
 
 interface SettingsNavProps {

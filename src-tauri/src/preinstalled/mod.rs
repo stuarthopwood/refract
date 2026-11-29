@@ -10,6 +10,7 @@ pub mod describe;
 pub mod install;
 pub mod items;
 pub mod manifest;
+pub mod user_items;
 
 use commands::EffectiveCommand;
 
@@ -87,3 +88,7 @@ async fn ready_once(cell: &tokio::sync::OnceCell<()>, root: &Path) -> Result<(),
 #[cfg(test)]
 #[path = "mod.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "upgrade.test.rs"]
+mod upgrade_tests;
