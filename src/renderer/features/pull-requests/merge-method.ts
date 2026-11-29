@@ -8,3 +8,12 @@ export function initialMergeMethod(allowed: MergeMethod[], viewerDefault: MergeM
   if (viewerDefault !== null && allowed.includes(viewerDefault)) return viewerDefault
   return allowed[0] ?? 'merge'
 }
+
+/**
+ * The method the dialog opens on: the one chosen in the merge card's menu when the repository allows
+ * it, otherwise `initialMergeMethod`, so the card and the dialog never disagree.
+ */
+export function openingMergeMethod(allowed: MergeMethod[], viewerDefault: MergeMethod | null, chosen: MergeMethod | null | undefined): MergeMethod {
+  if (chosen && allowed.includes(chosen)) return chosen
+  return initialMergeMethod(allowed, viewerDefault)
+}

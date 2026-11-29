@@ -13,6 +13,7 @@ function SplitButton({
   menu,
   menuLabel,
   onClick,
+  buttonRef,
   disabled,
   size = "sm",
   variant = "default",
@@ -23,6 +24,8 @@ function SplitButton({
   /** Accessible name of the chevron, for example "More approve options". */
   menuLabel: string
   onClick: () => void
+  /** Ref to the primary button, so a dialog it opens can return focus there. */
+  buttonRef?: React.Ref<HTMLButtonElement>
   disabled?: boolean
   size?: "sm" | "default"
   variant?: "default" | "outline" | "secondary"
@@ -31,14 +34,14 @@ function SplitButton({
   const [open, setOpen] = React.useState(false)
   if (!menu) {
     return (
-      <Button size={size} variant={variant} disabled={disabled} onClick={onClick} className={className}>
+      <Button ref={buttonRef} size={size} variant={variant} disabled={disabled} onClick={onClick} className={className}>
         {children}
       </Button>
     )
   }
   return (
     <div data-slot="split-button" className={cn("inline-flex items-stretch", className)}>
-      <Button size={size} variant={variant} disabled={disabled} onClick={onClick} className="rounded-r-none">
+      <Button ref={buttonRef} size={size} variant={variant} disabled={disabled} onClick={onClick} className="rounded-r-none">
         {children}
       </Button>
       <DropdownMenu open={open} onOpenChange={setOpen}>

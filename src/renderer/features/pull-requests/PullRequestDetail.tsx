@@ -1,6 +1,6 @@
-// The pull request detail view: header, description, Overview/Changes tabs, check-status chip (polled while pending),
-// action row and comment composer. Action results show inline; disabled actions show their reason, and a
-// not-mergeable pull request shows that reason instead of Merge.
+// The pull request detail view: header, the merge card and description, Overview/Changes tabs, check-status chip
+// (polled while pending), action row and comment composer. Action results show inline; an open pull request's
+// merge state, reason and Merge/Update branch actions live in the merge card (#1880).
 import { useEffect, useId, useRef, useState } from 'react'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -16,11 +16,13 @@ import { usePinnedPanelsStore } from '@/state'
 import { createSessionFromItem, findExistingSession } from '@/features/sessions/startSessionFromItem'
 import { requestSessionFromItem } from '@/features/sessions/startSessionRequest'
 import { cn } from '@/lib/utils'
-import type { PullRequestDetail as PullRequestDetailData } from '../../../shared/github'
+import type { MergeMethod, PullRequestDetail as PullRequestDetailData } from '../../../shared/github'
 import { CHECK_STATE_DISPLAY } from './PullRequestRow'
 import { Timeline } from './Timeline'
 import { CommentBox } from './CommentBox'
-import { ChecksSection } from './ChecksSection'
+import { MergeCard } from './MergeCard'
+import type { MergeEntryId } from './merge-card-actions'
+import { mergeCardStatus } from './merge-card-status'
 import { resolvePullRequestImage } from './prImages'
 import { ChangesTab } from './ChangesTab'
 import { ReviewDialog } from './ReviewDialog'
@@ -61,6 +63,8 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
   const [error, setError] = useState<string | null>(null)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [mergeOpen, setMergeOpen] = useState(false)
+  // The method picked in the card's Merge menu; null opens the dialog on the repository default.
+  const [mergeMethod, setMergeMethod] = useState<MergeMethod | null>(null)
   const reasonId = useId()
   const [forkWarningOpen, setForkWarningOpen] = useState(false)
   const [newSessionBusy, setNewSessionBusy] = useState(false)
@@ -166,22 +170,24 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
   const title = `pull request #${detail.number}`
   const check = CHECK_STATE_DISPLAY[detail.checkState]
   const CheckIcon = check.icon
-  // `mergeableState === 'unknown'` (GitHub still computing) gets its own "still checking" text and only
-  // disables Merge when nothing else explains why.
-  const mergeStillChecking = detail.mergeDisabledReason === null && detail.mergeableState === 'unknown'
+  // A disabled button is not focusable, so the card header carries the reason as visible text.
   const mergeBlocked = detail.mergeDisabledReason !== null || detail.mergeableState !== 'mergeable'
-  // A disabled button is not focusable, so a blocked Merge always needs visible text.
-  const mergeDisabledReason =
-    detail.mergeDisabledReason ??
-    (mergeStillChecking ? 'GitHub is still checking whether this pull request can merge.' : mergeBlocked ? 'This pull request cannot be merged right now.' : null)
-  // Merged and closed pull requests hide their actions; the StatePill says why (#1393). Draft keeps them.
+  // Merged and closed pull requests hide their actions and show no card; the StatePill says why (#1393). Draft keeps them.
+  const cardStatus = mergeCardStatus(detail)
   const actionsHidden = detail.state === 'merged' || detail.state === 'closed'
-  // A state-only disable already shows its reason via the StatePill; these lines show only while the
-  // pull request is open (or draft) but a button is disabled (#1131).
+  // A state-only disable already shows its reason via the StatePill; this line shows only while the
+  // pull request is open (or draft) but Review is disabled (#1131).
   const showReviewReasonLine = detail.reviewDisabledReason !== null && !actionsHidden
-  const showMergeReasonLine = mergeDisabledReason !== null && mergeDisabledReason !== detail.reviewDisabledReason && !actionsHidden
-  // A deduped Merge reason is explained by the Review line.
-  const mergeReasonLinkId = showMergeReasonLine ? `${reasonId}-merge` : mergeBlocked && showReviewReasonLine ? `${reasonId}-review` : undefined
+  // The card expands to the review threads and the checks, so the Overview keeps no second copy of them.
+  const overviewTimeline = cardStatus ? detail.timeline.filter((entry) => entry.kind !== 'review-thread') : detail.timeline
+  const reviewThreads = detail.timeline.filter((entry) => entry.kind === 'review-thread')
+  const renderTimeline = (entries: PullRequestDetailData['timeline']) => (
+    <Timeline repositoryId={repositoryId} number={number} entries={entries} viewerLogin={detail.viewerLogin} replyDrafts={replyDrafts} onReplyDraftChange={(threadId, value) => setReplyDrafts((prev) => ({ ...prev, [threadId]: value }))} onChanged={() => void load()} />
+  )
+  function handleCardMerge(entry: MergeEntryId): void {
+    setMergeMethod(entry === 'stack' ? null : entry)
+    setMergeOpen(true)
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -233,18 +239,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
                 >
                   Review
                 </Button>
-                <Button
-                  ref={mergeButtonRef}
-                  size="sm"
-                  variant="default"
-                  className="aria-disabled:opacity-50"
-                  onClick={() => !mergeBlocked && setMergeOpen(true)}
-                  aria-disabled={mergeBlocked || undefined}
-                  aria-describedby={mergeReasonLinkId}
-                  title={mergeDisabledReason ?? undefined}
-                >
-                  Merge
-                </Button>
+                {/* Merge is in the merge card, with the reason it may be blocked. */}
               </>
             )}
           </div>
@@ -257,11 +252,6 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         {showReviewReasonLine && (
           <p id={`${reasonId}-review`} data-review-reason className="mt-1 text-xs text-muted-foreground">
             Review: {detail.reviewDisabledReason}
-          </p>
-        )}
-        {showMergeReasonLine && (
-          <p id={`${reasonId}-merge`} data-merge-reason className="mt-1 text-xs text-muted-foreground">
-            Merge: {mergeDisabledReason}
           </p>
         )}
         {newSessionError && (
@@ -301,11 +291,24 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         {/* #1200: `relative` keeps the comment box's `sr-only` alert (absolute) inside this scroller. */}
         <TabsContent value="overview" className="relative min-h-0 flex-1 overflow-auto">
           <div className="p-4">
+            {cardStatus && (
+              <MergeCard
+                repositoryId={repositoryId}
+                number={number}
+                detail={detail}
+                status={cardStatus}
+                stacked={stackFeatureOn && stack !== null}
+                mergeDisabled={mergeBlocked}
+                mergeButtonRef={mergeButtonRef}
+                comments={renderTimeline(reviewThreads)}
+                onMerge={handleCardMerge}
+                onChanged={() => void load()}
+              />
+            )}
             <ReviewConsensus timeline={detail.timeline} authorLogin={detail.author.login} />
             <PullRequestDescription number={detail.number} description={detail.description} repositoryId={repositoryId} />
           </div>
-          <Timeline repositoryId={repositoryId} number={number} entries={detail.timeline} viewerLogin={detail.viewerLogin} replyDrafts={replyDrafts} onReplyDraftChange={(threadId, value) => setReplyDrafts((prev) => ({ ...prev, [threadId]: value }))} onChanged={() => void load()} />
-          <ChecksSection checks={detail.checks} checkState={detail.checkState} />
+          {renderTimeline(overviewTimeline)}
           <CommentBox
             repositoryId={repositoryId}
             number={number}
@@ -348,6 +351,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
         stack={stack}
         allowedMergeMethods={detail.allowedMergeMethods}
         viewerDefaultMergeMethod={detail.viewerDefaultMergeMethod}
+        initialMethod={mergeMethod}
         open={mergeOpen}
         onOpenChange={setMergeOpen}
         onMerged={() => void load()}

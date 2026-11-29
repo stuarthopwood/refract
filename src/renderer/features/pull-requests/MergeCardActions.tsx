@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { SplitButton } from '@/components/ui/split-button'
 import { Spinner } from '@/components/ui/spinner'
@@ -16,6 +17,8 @@ export interface MergeCardActionsProps {
   updateBusy: boolean
   onUpdateBranch(method: UpdateMethod): void
   onMerge(entry: MergeEntryId): void
+  /** Points at the Merge button so the Merge dialog returns focus to it. */
+  mergeButtonRef?: Ref<HTMLButtonElement>
 }
 
 /** The card's two split buttons: Update branch (merge by default, rebase in the menu) and Merge. */
@@ -27,7 +30,8 @@ export function MergeCardActions({
   mergeDisabled,
   updateBusy,
   onUpdateBranch,
-  onMerge
+  onMerge,
+  mergeButtonRef
 }: MergeCardActionsProps) {
   const { primary, entries } = mergeActionModel({ allowedMergeMethods, viewerDefaultMergeMethod, stacked })
   return (
@@ -49,6 +53,7 @@ export function MergeCardActions({
         </SplitButton>
       )}
       <SplitButton
+        buttonRef={mergeButtonRef}
         menuLabel="More merge options"
         disabled={mergeDisabled || primary === null}
         onClick={() => primary && onMerge(primary.id)}
