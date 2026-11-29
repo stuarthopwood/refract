@@ -44,11 +44,32 @@ pub async fn discard_files(
     for path in paths {
         validate_pathspec(worktree_path, path)?;
     }
+    refuse_unmerged(worktree_path, paths).await?;
     match group {
         DiscardGroup::Changes => restore(worktree_path, &["--worktree"], paths).await,
         DiscardGroup::Staged => discard_staged(worktree_path, paths).await,
         DiscardGroup::Untracked => delete_untracked(worktree_path, paths).await,
     }
+}
+
+/// `restore --source=HEAD` would silently resolve a conflict by throwing both sides away.
+async fn refuse_unmerged(worktree_path: &Path, paths: &[String]) -> Result<(), GitError> {
+    let mut args: Vec<&str> = GIT_PREFIX.to_vec();
+    args.extend(["ls-files", "--unmerged", "-z", "--"]);
+    args.extend(paths.iter().map(String::as_str));
+    let result = git_raw(worktree_path, &args, None).await;
+    if result.code != 0 {
+        return Err(GitError::new(
+            GitErrorCode::GitFailed,
+            format!("git ls-files failed: {}", result.stderr.trim()),
+        ));
+    }
+    if !result.stdout.is_empty() {
+        return Err(refuse(
+            "refused: a conflicted file cannot be discarded".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 async fn restore(worktree_path: &Path, flags: &[&str], paths: &[String]) -> Result<(), GitError> {
