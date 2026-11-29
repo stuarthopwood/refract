@@ -116,6 +116,10 @@ _Avoid_: Auto-cleanup, garbage collection, reaping
 The one `<system temp folder>/refract-scratch/` folder that holds every scratch file or folder the shipped app creates, owned by `src-tauri/src/scratch.rs`. Each folder is named `<pid>-<label>-<uuid>`, is removed when its owner finishes, and is swept at start if an old run left it behind (issue #1972). It is in the system temp folder so the OS and disk cleaners can reclaim it, and it is never the data folder.
 _Avoid_: temp folder (that is the parent), cache, data folder
 
+**Pre-installed item**:
+A command, skill or hook that ships with Refract and that the developer can edit and disable, kept in Refract's data folder under `preinstalled/` and never in omp's agent dir (issue #2050, [ADR 0018](docs/adr/0018-pre-installed-items.md)). A **command** is a prompt macro (a name, a description and a canned prompt) sent as the user turn; a **skill** is a `SKILL.md` folder; a **hook** is a JS module that binds omp events. Names resolve native, then OMP builtin, then pre-installed, then the developer's own. Each is marked **Default** (shipped by Refract) or **Added by you**, an edit is never overwritten by an upgrade, and disabling never deletes it.
+_Avoid_: bundled command, built-in (OMP's builtins are a different layer), plugin, extension (OMP's term for a hook that draws UI)
+
 **Group header**:
 The collapsible header above one Project's Sessions in the session list, shared by the Archived group.
 _Avoid_: repository header, section header

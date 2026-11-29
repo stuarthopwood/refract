@@ -8,7 +8,7 @@ use crate::omp::diff::{diff_transcript, SubagentFinalizeCause};
 use crate::omp::process::OmpProcess;
 use crate::omp::transcript::RequestResolution;
 
-use super::commands::{filter_supported_commands, string_array};
+use super::commands::string_array;
 use super::requests::{classify_dialog, DialogClassification};
 use super::{PendingRequest, SessionAgent, SessionStatus, DEFAULT_REQUEST_TIMEOUT_MS};
 
@@ -59,21 +59,23 @@ impl SessionAgent {
                     .and_then(Value::as_array)
                     .cloned()
                     .unwrap_or_default();
-                let filtered = filter_supported_commands(&raw);
+                let data_dir = self.registry.lock().await.data_dir().to_path_buf();
+                let filtered = crate::preinstalled::filtered_commands(&data_dir, &raw).await;
                 {
                     let mut state = self.state.lock().await;
                     state.commands = filtered.clone();
+                    state.raw_commands = raw.clone();
                 }
                 // After the store write, so a waiter that wakes reads this life's own list.
                 self.commands_reported.notify_waiters();
                 let commands_value = Value::Array(filtered);
                 self.events
                     .emit_commands_update(&self.session_id, &commands_value);
-                // Kept for Sessions that have not started. An empty report would erase a usable list;
-                // the native entries `filtered` always carries do not make it usable. (#1812)
+                // Kept for Sessions that have not started, as reported: it is filtered again on load, so a
+                // later macro edit applies. An empty report would erase a usable list. (#1812)
                 // After the emit, so the fsync never delays the UI event.
-                if let (false, Value::Array(list)) = (raw.is_empty(), &commands_value) {
-                    crate::store::last_commands::save(list).await;
+                if !raw.is_empty() {
+                    crate::store::last_commands::save(&raw).await;
                 }
             }
             "extension_ui_request" => self.handle_extension_ui_request(&frame).await,
@@ -411,3 +413,7 @@ mod dialog_tests;
 #[cfg(test)]
 #[path = "frame_away.test.rs"]
 mod away_tests;
+
+#[cfg(test)]
+#[path = "frame_commands.test.rs"]
+mod commands_tests;

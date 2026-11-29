@@ -155,6 +155,18 @@ implementation.
 | `pullRequests.updateBranch(repositoryId, number, { method, expectedHeadSha })` | `void` | `method` is `'merge'` or `'rebase'`. Runs `gh pr update-branch <n> --repo <owner/repo>` (plus `--rebase` for `'rebase'`). Refuses `invalid-argument` for a bad `method` or an empty `expectedHeadSha`, and `stale` when the FR-021 staleness check or the head-SHA comparison fails; `gh pr update-branch` has no head-SHA flag, so the handler compares the head itself. A `gh` failure maps through the same `GhError` path as `pullRequests.merge`. Success forgets the staleness cache entry and emits the `github changed` event for the pull request. |
 | `pullRequests.detail` additions | `behindBase: boolean`, `reviewDecision: 'approved' \| 'changes-requested' \| 'review-required' \| null`, `reviewerVerdicts: { reviewer: PullRequestActor; verdict: 'approved' \| 'changes-requested' \| 'commented' \| 'pending' }[]` | `behindBase` is `mergeStateStatus` BEHIND; `reviewDecision` is GitHub's value (`REVIEW_REQUIRED`, `APPROVED`, `CHANGES_REQUESTED`; empty or absent is `null`); `reviewerVerdicts` joins `latestReviews` (a dismissed review is dropped) with the pending `reviewRequests`, and a re-requested reviewer reads `'pending'`. `mergeableState` stays `'unknown'` while GitHub is still computing. `pullRequests.merge` is unchanged and carries stack merge (FR-263). |
 
+### Pre-installed commands (issue #2046, FR-303 to FR-307)
+
+Every method returns the whole list as it now stands, `PreinstalledCommand[]` = `{ name, description, prompt, enabled, edited, origin: 'default' \| 'user', hiddenReason: string \| null }`; `hiddenReason` is set when a builtin command holds the name, so the command is listed in Settings but never offered or sent. A refused edit is `invalid-argument` whose message is the reason; an unreadable or newer-version manifest is `preinstalled-unavailable` and nothing is written. Every mutation re-filters the slash list of each open agent and re-emits `commands:update`.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `preinstalled.commands.list()` | `PreinstalledCommand[]` | Reconciles the manifest with the bundled commands first. |
+| `preinstalled.commands.save({ name, description, prompt })` | `PreinstalledCommand[]` | Adds a user command or edits one by name. Refuses a name that is invalid, held by a builtin, or already used, and an empty prompt. |
+| `preinstalled.commands.setEnabled(name, enabled)` | `PreinstalledCommand[]` | A disabled command is not offered and `/name` is refused as an unknown command. |
+| `preinstalled.commands.reset(name)` | `PreinstalledCommand[]` | Restores the bundled text of a default command; refused for a user command. |
+| `preinstalled.commands.remove(name)` | `PreinstalledCommand[]` | Removes a user command; refused for a default command (disable it instead). |
+
 ### Window (spec 001 T100, FR-057)
 
 | Method | Returns | Notes |

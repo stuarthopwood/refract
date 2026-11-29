@@ -10,6 +10,7 @@ import { IPC_EVENTS, IPC_REQUESTS } from '../shared/ipc'
 import { chatPauseBridge } from './chatPause'
 import { usageBridge } from './usage'
 import { checklistBridge } from './checklist'
+import { preinstalledBridge } from './preinstalled'
 import { terminalBridge } from './terminal'
 import { IPC_CONVERSATION_EVENTS } from '../shared/ipc-conversation-changed'
 import type { ConversationChangedPayload } from '../shared/ipc-conversation-changed'
@@ -519,6 +520,7 @@ const refract: RefractApi = {
 
   usage: usageBridge(request, on),
   checklist: checklistBridge(request, on),
+  preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
 
   updates: {

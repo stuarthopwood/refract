@@ -1,0 +1,177 @@
+// `preinstalled.commands.*` (#2046, FR-304 to FR-307): list and edit the pre-installed commands.
+// Every call returns the whole list, and a mutation re-filters the slash list of the open agents.
+
+use std::collections::HashSet;
+
+use serde_json::{json, Value};
+
+use crate::preinstalled::bundled;
+use crate::preinstalled::commands::{self, EffectiveCommand};
+use crate::preinstalled::manifest::{self, Manifest, ManifestError, Origin};
+use crate::session::agent::builtin_claimed_names;
+
+use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError};
+
+pub fn register(d: &mut Dispatcher) {
+    d.register("preinstalled.commands.list", commands_list);
+    d.register("preinstalled.commands.save", commands_save);
+    d.register("preinstalled.commands.setEnabled", commands_set_enabled);
+    d.register("preinstalled.commands.reset", commands_reset);
+    d.register("preinstalled.commands.remove", commands_remove);
+}
+
+/// Why a call failed: the edit was refused, or the manifest could not be read or written.
+enum Failure {
+    Refused(String),
+    Manifest(ManifestError),
+}
+
+impl From<ManifestError> for Failure {
+    fn from(err: ManifestError) -> Self {
+        Self::Manifest(err)
+    }
+}
+
+impl From<Failure> for IpcError {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Refused(message) => invalid_argument(message),
+            Failure::Manifest(err) => IpcError::new("preinstalled-unavailable", err.to_string()),
+        }
+    }
+}
+
+fn wire(command: &EffectiveCommand) -> Value {
+    json!({
+        "name": command.name,
+        "description": command.description,
+        "prompt": command.prompt,
+        "enabled": command.enabled,
+        "edited": command.edited,
+        "origin": match command.origin {
+            Origin::Default => "default",
+            Origin::User => "user",
+        },
+        "hiddenReason": command.hidden_reason,
+    })
+}
+
+fn wire_list(list: &[EffectiveCommand]) -> Value {
+    Value::Array(list.iter().map(wire).collect())
+}
+
+/// What the agents have reported, or the saved list before any has: the builtin names a command may not take.
+async fn reported_commands(state: &AppState) -> Vec<Value> {
+    let mut raw = Vec::new();
+    for agent in state.session_manager.live_agents() {
+        raw.extend(agent.raw_commands().await);
+    }
+    crate::preinstalled::reported_commands(raw).await
+}
+
+/// Unlike `load_effective`, an unreadable manifest is an error, so Settings can say so.
+async fn list(state: &AppState) -> HandlerResult {
+    let raw = reported_commands(state).await;
+    let manifest = manifest::reconcile_in(&state.data_dir, &bundled::items())
+        .await
+        .map_err(Failure::from)?;
+    Ok(wire_list(&commands::effective(
+        &manifest,
+        &builtin_claimed_names(&raw),
+    )))
+}
+
+async fn refresh_open_agents(state: &AppState) {
+    for agent in state.session_manager.live_agents() {
+        agent.refresh_commands(&state.data_dir).await;
+    }
+}
+
+/// Reconciles, applies `edit` and saves, all under the manifest lock. A refused edit writes nothing.
+async fn mutate(
+    state: &AppState,
+    edit: impl FnOnce(&mut Manifest, &HashSet<&str>) -> Result<(), String>,
+) -> HandlerResult {
+    let raw = reported_commands(state).await;
+    let claimed = builtin_claimed_names(&raw);
+    let bundle = bundled::items();
+    let saved = manifest::update(&state.data_dir, |m| {
+        manifest::reconcile(m, &bundle);
+        edit(m, &claimed).map_err(Failure::Refused)?;
+        Ok::<_, Failure>(m.clone())
+    })
+    .await?;
+    refresh_open_agents(state).await;
+    Ok(wire_list(&commands::effective(&saved, &claimed)))
+}
+
+fn commands_list(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move { list(&state).await })
+}
+
+fn string_field<'a>(input: &'a Value, key: &str) -> Result<&'a str, IpcError> {
+    input.get(key).and_then(Value::as_str).ok_or_else(|| {
+        invalid_argument(format!("preinstalled.commands.save expects a string {key}"))
+    })
+}
+
+fn commands_save(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let input = args.first().ok_or_else(|| {
+            invalid_argument("preinstalled.commands.save expects { name, description, prompt }")
+        })?;
+        let name = string_field(input, "name")?;
+        let description = string_field(input, "description")?;
+        let prompt = string_field(input, "prompt")?;
+        mutate(&state, |manifest, claimed| {
+            commands::save_command(manifest, name, description, prompt, claimed)
+        })
+        .await
+    })
+}
+
+fn commands_set_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let (Some(name), Some(enabled)) = (
+            args.first().and_then(Value::as_str),
+            args.get(1).and_then(Value::as_bool),
+        ) else {
+            return Err(invalid_argument(
+                "preinstalled.commands.setEnabled expects (name, enabled)",
+            ));
+        };
+        mutate(&state, |manifest, _| {
+            commands::set_enabled(manifest, name, enabled)
+        })
+        .await
+    })
+}
+
+fn commands_reset(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let Some(name) = args.first().and_then(Value::as_str) else {
+            return Err(invalid_argument(
+                "preinstalled.commands.reset expects a name",
+            ));
+        };
+        mutate(&state, |manifest, _| {
+            commands::reset(manifest, name, &bundled::items())
+        })
+        .await
+    })
+}
+
+fn commands_remove(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let Some(name) = args.first().and_then(Value::as_str) else {
+            return Err(invalid_argument(
+                "preinstalled.commands.remove expects a name",
+            ));
+        };
+        mutate(&state, |manifest, _| commands::remove(manifest, name)).await
+    })
+}
+
+#[cfg(test)]
+#[path = "preinstalled.test.rs"]
+mod tests;

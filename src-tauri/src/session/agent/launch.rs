@@ -300,9 +300,7 @@ impl SessionAgent {
         }
         // Clears the previous life's slash-command list before the frame listener starts,
         // so it cannot wipe this life's own list.
-        {
-            self.state.lock().await.commands = Vec::new();
-        }
+        self.clear_reported_commands().await;
         // Subscribed before `wait_ready`, so no frame, including ready-wait frames, is missed.
         self.spawn_frame_listener(proc.clone(), proc.subscribe());
         // A cancel from here on must stop the spawned process, not just abandon the wait.

@@ -1,6 +1,7 @@
 // #1812: Refract-native commands run without starting the agent; anything else must start it.
 import { describe, it, expect } from 'vitest';
 import type { SlashCommandDescriptor } from './frames';
+import type { PreinstalledCommand } from './ipc-preinstalled';
 import { classifySlashInvocation, filterSupportedCommands, isLocalNativeCommand, parseSlashCommand } from './slash-commands';
 
 function local(text: string): boolean {
@@ -62,5 +63,62 @@ describe('non-builtin slash command sources', () => {
     const commands: SlashCommandDescriptor[] = [{ name: 'mystery', description: 'x', source: 'mystery' }];
     const parsed = parseSlashCommand('/mystery anything');
     expect(parsed && classifySlashInvocation(parsed, commands)).toBe('unsupported-arguments');
+  });
+});
+
+// #2046: pre-installed commands join the slash list; the same four cases as the Rust `filter_supported_commands` tests.
+describe('pre-installed commands in the slash list', () => {
+  const macro = (over: Partial<PreinstalledCommand> = {}): PreinstalledCommand => ({
+    name: 'readme',
+    description: 'Read the latest handoff and continue',
+    prompt: 'Read the handoff.',
+    enabled: true,
+    edited: false,
+    origin: 'default',
+    hiddenReason: null,
+    ...over
+  });
+
+  it('appends an offered command with the preinstalled source', () => {
+    expect(filterSupportedCommands([], [macro()])).toContainEqual({
+      name: 'readme',
+      description: 'Read the latest handoff and continue',
+      source: 'preinstalled'
+    });
+  });
+
+  it('omits a disabled command and one a builtin hides', () => {
+    const out = filterSupportedCommands([], [macro({ enabled: false }), macro({ name: 'other', hiddenReason: 'a builtin holds it' })]);
+    expect(out.some((c) => c.source === 'preinstalled')).toBe(false);
+  });
+
+  it('omits a command named like a reserved or reported builtin command', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'usage', description: 'x', source: 'builtin' }];
+    const macros = ['new', 'model', 'models', 'role', 'switch', 'usage'].map((name) => macro({ name }));
+    expect(filterSupportedCommands(raw, macros).some((c) => c.source === 'preinstalled')).toBe(false);
+  });
+
+  it('drops a file command of the same name in favour of the pre-installed one', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'readme', description: 'from a file', source: 'file' }];
+    const out = filterSupportedCommands(raw, [macro()]);
+    expect(out.filter((c) => c.name === 'readme').map((c) => c.source)).toEqual(['preinstalled']);
+  });
+
+  it('omits a command named like an alias of a reported builtin', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'usage', description: 'x', source: 'builtin', aliases: ['readme'] }];
+    expect(filterSupportedCommands(raw, [macro()]).some((c) => c.source === 'preinstalled')).toBe(false);
+  });
+
+  it('leaves a same-named file command alone when the pre-installed one is disabled', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'readme', description: 'from a file', source: 'file' }];
+    const out = filterSupportedCommands(raw, [macro({ enabled: false })]);
+    expect(out.filter((c) => c.name === 'readme').map((c) => c.source)).toEqual(['file']);
+  });
+
+  it('lists the pre-installed commands after the native and reported ones', () => {
+    const raw: SlashCommandDescriptor[] = [{ name: 'other', description: 'from a file', source: 'file' }];
+    const out = filterSupportedCommands(raw, [macro()]);
+    expect(out.map((c) => c.name).slice(-2)).toEqual(['other', 'readme']);
+    expect(out.findIndex((c) => c.name === 'readme')).toBeGreaterThan(out.findIndex((c) => c.source === 'native'));
   });
 });

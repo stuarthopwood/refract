@@ -120,6 +120,7 @@ export type IpcErrorCode =
   | 'terminal-not-found' | 'terminal-limit' | 'terminal-spawn-failed' | 'terminal-rate-limited' // spec 144 terminal.*; messages never carry terminal content
   | 'terminal-not-running' | 'terminal-not-ended' | 'terminal-refused'
   | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
+  | 'preinstalled-unavailable' // #2046 the preinstalled manifest could not be read or written
   | 'cleanup-running'; // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
 
 export interface IpcError {

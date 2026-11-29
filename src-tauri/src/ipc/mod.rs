@@ -48,6 +48,7 @@ pub mod list_cache;
 pub mod model;
 pub mod model_roles;
 pub mod personal_agent;
+pub mod preinstalled;
 pub mod project_session;
 pub mod pull_requests;
 pub mod readiness;
@@ -232,6 +233,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     token_guard::register(dispatcher);
     agent_tools::register(dispatcher);
     advisor_roster::register(dispatcher);
+    preinstalled::register(dispatcher);
     checklist::register(dispatcher);
     copilot_plan::register(dispatcher);
     usage::register(dispatcher);

@@ -56,11 +56,13 @@ const ipcSource = readFile(ipcTsPath);
 // `ipc.ts` is at its line cap, so the Usage channels live in `ipc-usage.ts`.
 const ipcUsageSource = readFile(path.join(repoRoot, 'src/shared/ipc-usage.ts'));
 const ipcChecklistSource = readFile(path.join(repoRoot, 'src/shared/ipc-checklist.ts'));
+const ipcPreinstalledSource = readFile(path.join(repoRoot, 'src/shared/ipc-preinstalled.ts'));
 const ipcConversationSource = readFile(path.join(repoRoot, 'src/shared/ipc-conversation-changed.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
   ...extractConstObject(ipcChecklistSource, 'IPC_CHECKLIST_REQUESTS'),
+  ...extractConstObject(ipcPreinstalledSource, 'IPC_PREINSTALLED_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),
@@ -355,6 +357,11 @@ const REQUEST_LANES = {
   TOKEN_GUARD_HANDOFF: 'TG',
   ADVISOR_ROSTER_DETECT: 'TG', // #1409, ipc/advisor_roster.rs
   ADVISOR_ROSTER_OPEN: 'TG',
+  PREINSTALLED_COMMANDS_LIST: 'TG', // #2046, ipc/preinstalled.rs
+  PREINSTALLED_COMMANDS_SAVE: 'TG',
+  PREINSTALLED_COMMANDS_SET_ENABLED: 'TG',
+  PREINSTALLED_COMMANDS_RESET: 'TG',
+  PREINSTALLED_COMMANDS_REMOVE: 'TG',
   COPILOT_PLAN_USAGE: 'R9', // #1238, ipc/copilot_plan.rs
   ACCOUNTS_GITHUB_LIST: 'R9', // #792, accounts.rs
   ACCOUNTS_GITHUB_ADD_START: 'R9',

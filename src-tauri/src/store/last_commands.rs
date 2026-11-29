@@ -1,6 +1,7 @@
 // The last slash-command list OMP reported, in `<data_dir>/last-commands.json` (#1812).
 // A Session whose agent has not started serves it, so `/` lists commands before any start.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -14,8 +15,9 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 500;
 
 // Serialises the read-modify-write of one file: two agents can report at once. Holds the last list
-// written (and where), so an agent re-reporting an unchanged list costs no fsync.
-static STORE: tokio::sync::Mutex<Option<(PathBuf, Vec<Value>)>> =
+// written per file, so an agent re-reporting an unchanged list costs no fsync. Keyed by path so a
+// write to another directory (parallel unit tests use scratch dirs) cannot evict the entry.
+static STORE: tokio::sync::Mutex<Option<HashMap<PathBuf, Vec<Value>>>> =
     tokio::sync::Mutex::const_new(None);
 
 fn file_in(dir: &Path) -> PathBuf {
@@ -49,13 +51,16 @@ pub async fn save_in(dir: &Path, commands: &[Value]) {
     if commands.is_empty() {
         return;
     }
-    let mut last_saved = STORE.lock().await;
+    let mut guard = STORE.lock().await;
+    let last_saved = guard.get_or_insert_with(HashMap::new);
     let file = file_in(dir);
-    if matches!(&*last_saved, Some((path, list)) if *path == file && list == commands) {
+    if last_saved.get(&file).is_some_and(|list| list == commands) {
         return;
     }
     match write_json_file(&file, &commands).await {
-        Ok(()) => *last_saved = Some((file, commands.to_vec())),
+        Ok(()) => {
+            last_saved.insert(file, commands.to_vec());
+        }
         Err(err) => log::warn!("last_commands: could not persist the command list: {err}"),
     }
 }
