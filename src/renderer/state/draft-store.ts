@@ -27,6 +27,8 @@ interface DraftState {
   clearForEscape(sessionId: string): boolean
   /** Ctrl+Z in the emptied composer: puts the Esc-cleared text and chips back. Returns the restored text, or null when there is nothing to restore or the composer is no longer empty. */
   restoreEscapeCleared(sessionId: string): string | null
+  /** Drops the Esc stash without restoring it, for a Session switch: Ctrl+Z there must not bring back a draft the developer left behind. */
+  discardEscapeCleared(sessionId: string): void
   /** Resets text and attachments to empty in one atomic update (send success). */
   clear(sessionId: string): void
   /** Announces an attachment event via the shared live region; monotonic `seq` forces a fresh DOM node. */
@@ -56,9 +58,17 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     const current = get().bySession[sessionId] ?? EMPTY_DRAFT
     const stash = current.escCleared
     if (!stash || current.text !== '') return null
-    const attachments = { ...current.attachments, textChips: stash.textChips }
+    // Chips added after Esc are kept: the stashed ones go first, the new ones follow, and none is dropped.
+    const stashedIds = new Set(stash.textChips.map((chip) => chip.id))
+    const added = current.attachments.textChips.filter((chip) => !stashedIds.has(chip.id))
+    const attachments = { ...current.attachments, textChips: [...stash.textChips, ...added] }
     set({ bySession: { ...get().bySession, [sessionId]: { ...current, text: stash.text, attachments, escCleared: null } } })
     return stash.text
+  },
+  discardEscapeCleared: (sessionId) => {
+    const current = get().bySession[sessionId]
+    if (!current?.escCleared) return
+    set({ bySession: { ...get().bySession, [sessionId]: { ...current, escCleared: null } } })
   },
   setAttachments: (sessionId, updater) => {
     const current = get().bySession[sessionId] ?? EMPTY_DRAFT

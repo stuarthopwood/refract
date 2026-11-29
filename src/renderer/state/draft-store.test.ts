@@ -65,3 +65,60 @@ describe('Esc clear and restore (#71)', () => {
     expect(store().restoreEscapeCleared('s1')).toBe('one')
   })
 })
+
+describe('Esc stash against later edits (#71)', () => {
+  const chip2: PendingTextChip = { kind: 'text-chip', id: 'c2', text: 'second paste', label: '[Pasted text #2]' }
+
+  it('restores a chips-only draft, and keeps the empty text', () => {
+    store().setAttachments('s1', (prev) => ({ ...prev, textChips: [chip] }))
+    expect(store().clearForEscape('s1')).toBe(true)
+    expect(store().restoreEscapeCleared('s1')).toBe('')
+    expect(draft().attachments.textChips).toEqual([chip])
+  })
+
+  it('keeps the stash when the composer is emptied again by setText(\'\') after Esc', () => {
+    store().setText('s1', 'draft')
+    store().clearForEscape('s1')
+    store().setText('s1', '')
+    expect(store().restoreEscapeCleared('s1')).toBe('draft')
+  })
+
+  it('keeps a chip added after Esc alongside the restored ones', () => {
+    // Mutation: overwrite the chips with the stash, which drops the chip pasted after Esc.
+    store().setText('s1', 'hello')
+    store().setAttachments('s1', (prev) => ({ ...prev, textChips: [chip] }))
+    store().clearForEscape('s1')
+    store().setAttachments('s1', (prev) => ({ ...prev, textChips: [chip2] }))
+    expect(store().restoreEscapeCleared('s1')).toBe('hello')
+    expect(draft().attachments.textChips).toEqual([chip, chip2])
+  })
+
+  it('does not duplicate a chip that is in both the stash and the live draft', () => {
+    store().setAttachments('s1', (prev) => ({ ...prev, textChips: [chip] }))
+    store().clearForEscape('s1')
+    store().setAttachments('s1', (prev) => ({ ...prev, textChips: [chip] }))
+    store().restoreEscapeCleared('s1')
+    expect(draft().attachments.textChips).toEqual([chip])
+  })
+
+  it('keeps images and files added after Esc when it restores', () => {
+    const file = { kind: 'file', id: 'f1', name: 'a.txt', byteLength: 1, sentAs: 'inline', isDirectory: false } as const
+    store().setText('s1', 'hello')
+    store().clearForEscape('s1')
+    store().setAttachments('s1', (prev) => ({ ...prev, files: [file] }))
+    store().restoreEscapeCleared('s1')
+    expect(draft().attachments.files).toEqual([file])
+  })
+
+  it('drops the stash on discard, so a Session switch cannot revive it', () => {
+    store().setText('s1', 'draft')
+    store().clearForEscape('s1')
+    store().discardEscapeCleared('s1')
+    expect(store().restoreEscapeCleared('s1')).toBeNull()
+  })
+
+  it('ignores a discard for a Session with no stash', () => {
+    store().discardEscapeCleared('nope')
+    expect(store().bySession.nope).toBeUndefined()
+  })
+})
