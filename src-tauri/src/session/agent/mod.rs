@@ -271,6 +271,14 @@ impl SessionAgent {
         state.status = status;
     }
 
+    /// Sets the list OMP "reported", for tests outside this module that cannot reach `AgentState`.
+    #[cfg(test)]
+    pub(crate) async fn report_commands_for_test(&self, raw: Vec<Value>) {
+        let mut state = self.state.lock().await;
+        state.commands = raw.clone();
+        state.raw_commands = raw;
+    }
+
     /// Needs the registry row to record and clear the termination marker.
     pub(super) fn registry(&self) -> &SharedRegistry {
         &self.registry

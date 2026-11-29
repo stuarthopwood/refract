@@ -365,6 +365,12 @@ async fn a_macro_sends_its_prompt_then_the_typed_text_as_the_users_turn() {
 async fn a_disabled_macro_is_an_unknown_command_and_sends_nothing() {
     let r = rig(SessionStatus::Idle, json!({})).await;
     add_macro(&r, "standup", "Summarise my day.", false).await;
+    // A reported list, so the refusal comes from the classifier rather than the 10-second wait.
+    r.state
+        .session_manager
+        .get_or_create_agent(&r.id)
+        .report_commands_for_test(vec![json!({ "name": "other", "source": "file" })])
+        .await;
 
     let err = r.send("/standup", None).await.unwrap_err();
 

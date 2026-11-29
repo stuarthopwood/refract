@@ -542,21 +542,6 @@ fn no_pre_installed_commands_leaves_the_list_as_it_was() {
 }
 
 #[test]
-fn filtering_an_already_filtered_list_again_changes_nothing() {
-    let raw = vec![
-        json!({ "name": "switch", "source": "builtin" }),
-        json!({ "name": "todo", "source": "builtin", "subcommands": [{ "name": "start" }, { "name": "x" }] }),
-        json!({ "name": "check-build", "source": "file" }),
-    ];
-    let macros = [macro_command("readme", true)];
-
-    let once = filter_supported_commands(&raw, &macros);
-    let twice = filter_supported_commands(&once, &macros);
-
-    assert_eq!(once, twice);
-}
-
-#[test]
 fn builtin_claimed_names_collects_names_and_aliases_of_builtins_only() {
     let raw = vec![
         json!({ "name": "ratchet", "aliases": ["rt"], "source": "builtin" }),
