@@ -15,8 +15,12 @@ describe('pauseBannerEntry', () => {
     expect(entry?.actions?.map((a) => [a.label, a.variant])).toEqual([['Cancel pause', 'ghost']])
   })
 
-  it('gives the button a visible hover fill, since the ghost default is the frame colour', () => {
-    expect(pauseBannerEntry('pausing', () => {})?.actions?.[0]?.className).toContain('hover:bg-accent')
+  it('overrides both the light and the dark ghost hover fill with one that differs from the paused frame', () => {
+    const className = pauseBannerEntry('pausing', () => {})?.actions?.[0]?.className ?? ''
+    // `--accent` equals `--muted` (the frame) in every theme, and the ghost's `dark:hover:` fill outranks a plain `hover:` one.
+    expect(className).toContain('hover:bg-background')
+    expect(className).toContain('dark:hover:bg-background')
+    expect(className).not.toMatch(/bg-(accent|muted)/)
   })
 
   it('runs the cancel callback from the Cancel pause button', () => {

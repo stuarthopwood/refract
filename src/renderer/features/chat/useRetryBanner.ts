@@ -6,7 +6,7 @@
 // and the end of the retry are announced once through the chat-area announcer.
 import { useEffect, useMemo, useRef } from 'react'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'
-import { focusSessionPane } from '@/lib/focus'
+import { focusSessionPane, isFocusStranded } from '@/lib/focus'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import type { ComposerBanner } from './composerBanners'
 import { stopAndRestore } from './restoreQueue'
@@ -57,6 +57,13 @@ export function retryBannerEntry(retry: RetryState | null | undefined, focusInsi
   }
 }
 
+/** "Retry finished" hands focus to the composer only when the banner held it and it is now stranded; focus the user moved elsewhere stays put. */
+export function releaseRetryFocus(focusInside: { current: boolean }, sessionId: string): void {
+  if (!focusInside.current) return
+  focusInside.current = false
+  if (isFocusStranded(document.activeElement, null)) focusSessionPane(sessionId)
+}
+
 export function useRetryBanner(sessionId: string): ComposerBanner | null {
   const retry = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.retry)
   const announce = useChatAreaAnnouncer((s) => s.announce)
@@ -64,21 +71,11 @@ export function useRetryBanner(sessionId: string): ComposerBanner | null {
   const focusInside = useRef(false)
   const stop = useMemo(() => guardReentry(() => stopAndRestore(sessionId, () => focusSessionPane(sessionId))), [sessionId])
 
-  useEffect(
-    () => () => {
-      focusInside.current = false
-    },
-    []
-  )
-
   useEffect(() => {
     if (retry && !wasRetrying.current) announce(`Retrying, attempt ${retry.attempt} of ${retry.maxAttempts}`)
     if (wasRetrying.current && !retry) {
       announce('Retry finished')
-      if (focusInside.current) {
-        focusInside.current = false
-        focusSessionPane(sessionId)
-      }
+      releaseRetryFocus(focusInside, sessionId)
     }
     wasRetrying.current = !!retry
   }, [retry, announce, sessionId])

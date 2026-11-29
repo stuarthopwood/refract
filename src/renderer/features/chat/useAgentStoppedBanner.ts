@@ -32,7 +32,6 @@ export function agentStoppedEntry(state: StoppedBannerState, onStart: () => void
         label: "Don't show again",
         ariaLabel: `Don't show again, ${sessionName}`,
         variant: 'text',
-        className: 'text-muted-foreground underline underline-offset-2 hover:decoration-2',
         onClick: onDontShowAgain
       }
     ]

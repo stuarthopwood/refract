@@ -15,8 +15,9 @@ export function pauseBannerEntry(pause: string | undefined, cancel: () => void):
     // Region, not alert: PausedBody's polite announcer already speaks the change once.
     role: 'region',
     label: 'Pausing',
-    // The ghost hover fill is `bg-muted`, the paused frame's own colour, so it would not show; `bg-accent` does.
-    actions: [{ label: 'Cancel pause', variant: 'ghost', className: 'hover:bg-accent', onClick: cancel }]
+    // The ghost hover fill is `bg-muted` (`--ghost-hover-bg` in dark themes), the paused frame's own colour, and `--accent` equals `--muted`,
+    // so the fill is `bg-background` on both the light and the `dark:` hover.
+    actions: [{ label: 'Cancel pause', variant: 'ghost', className: 'hover:bg-background dark:hover:bg-background', onClick: cancel }]
   }
 }
 

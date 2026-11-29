@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectBanners, demotedBanners, isSlotOpen, orderBanners, paneBannerProps, splitBanners, type ComposerBanner } from './composerBanners'
+import { collectBanners, demotedBanners, focusHandoffTarget, isSlotOpen, moreToggleName, orderBanners, paneBannerProps, scrollDeltaToReveal, splitBanners, type ComposerBanner } from './composerBanners'
 
 const banner = (id: string, severity: ComposerBanner['severity']): ComposerBanner => ({ id, severity, title: id })
 const ids = (entries: ComposerBanner[]) => entries.map((entry) => entry.id)
@@ -69,6 +69,42 @@ describe('isSlotOpen', () => {
     expect(isSlotOpen(true, 2)).toBe(true)
     expect(isSlotOpen(false, 2)).toBe(false)
     expect(isSlotOpen(true, 0)).toBe(false)
+  })
+})
+
+describe('moreToggleName', () => {
+  it('uses the singular for one notice and the plural otherwise', () => {
+    expect(moreToggleName(1)).toBe('+1 more notice')
+    expect(moreToggleName(2)).toBe('+2 more notices')
+  })
+})
+
+describe('focusHandoffTarget', () => {
+  it('prefers the toggle, then the first banner button, then the Session pane', () => {
+    expect(focusHandoffTarget({ toggle: true, bannerButton: true })).toBe('toggle')
+    expect(focusHandoffTarget({ toggle: true, bannerButton: false })).toBe('toggle')
+    expect(focusHandoffTarget({ toggle: false, bannerButton: true })).toBe('banner-button')
+    expect(focusHandoffTarget({ toggle: false, bannerButton: false })).toBe('pane')
+  })
+})
+
+describe('scrollDeltaToReveal', () => {
+  const container = { top: 100, bottom: 200 }
+
+  it('is zero for an element already inside the container', () => {
+    expect(scrollDeltaToReveal(container, { top: 120, bottom: 180 })).toBe(0)
+  })
+
+  it('scrolls up by the amount an element sticks out above', () => {
+    expect(scrollDeltaToReveal(container, { top: 80, bottom: 130 })).toBe(-20)
+  })
+
+  it('scrolls down by the amount an element sticks out below', () => {
+    expect(scrollDeltaToReveal(container, { top: 150, bottom: 230 })).toBe(30)
+  })
+
+  it('keeps the top of an element taller than the container in view', () => {
+    expect(scrollDeltaToReveal(container, { top: 120, bottom: 400 })).toBe(20)
   })
 })
 

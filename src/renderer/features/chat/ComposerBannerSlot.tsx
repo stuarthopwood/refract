@@ -9,7 +9,7 @@ import { PaneBanner } from '@/components/PaneBanner'
 import { Button } from '@/components/ui/button'
 import { focusSessionPane, isFocusStranded } from '@/lib/focus'
 import { cn } from '@/lib/utils'
-import { demotedBanners, isSlotOpen, paneBannerProps, splitBanners, type ComposerBanner } from './composerBanners'
+import { demotedBanners, focusHandoffTarget, isSlotOpen, moreToggleName, paneBannerProps, scrollDeltaToReveal, splitBanners, type ComposerBanner } from './composerBanners'
 
 export function ComposerBannerSlot({ sessionId, entries }: { sessionId: string; entries: readonly ComposerBanner[] }) {
   const [expanded, setExpanded] = useState(false)
@@ -33,7 +33,11 @@ export function ComposerBannerSlot({ sessionId, entries }: { sessionId: string; 
 
     if (focusRevealed.current && open) {
       focusRevealed.current = false
-      listRef.current?.children[1]?.querySelector('button')?.focus({ preventScroll: true })
+      const list = listRef.current
+      const revealed = list?.children[1]
+      revealed?.querySelector('button')?.focus({ preventScroll: true })
+      // The list is height-capped and scrolls on its own, so the revealed banner is brought into view there, not by a page-level scroll.
+      if (list && revealed) list.scrollTop += scrollDeltaToReveal(list.getBoundingClientRect(), revealed.getBoundingClientRect())
       return
     }
     // The leaving block is inert, which drops focus without an unmount to hear about.
@@ -44,9 +48,11 @@ export function ComposerBannerSlot({ sessionId, entries }: { sessionId: string; 
     if (!focusLost.current) return
     focusLost.current = false
     if (!isFocusStranded(document.activeElement, rootRef.current)) return
-    const target = more > 0 ? toggleRef.current : listRef.current?.querySelector('button')
-    if (target) target.focus({ preventScroll: true })
-    else focusSessionPane(sessionId)
+    const bannerButton = listRef.current?.querySelector('button') ?? null
+    const toggle = more > 0 ? toggleRef.current : null
+    const target = focusHandoffTarget({ toggle: !!toggle, bannerButton: !!bannerButton })
+    if (target === 'pane') focusSessionPane(sessionId)
+    else (target === 'toggle' ? toggle : bannerButton)?.focus({ preventScroll: true })
   })
 
   const handleFocusLost = () => {
@@ -88,7 +94,7 @@ export function ComposerBannerSlot({ sessionId, entries }: { sessionId: string; 
               variant="text"
               size="xs"
               className="min-h-8 text-muted-foreground"
-              aria-label={`+${more} more notices`}
+              aria-label={moreToggleName(more)}
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => {

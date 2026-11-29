@@ -1,19 +1,22 @@
 import type { FocusEvent } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const focus = vi.hoisted(() => ({ focusSessionPane: vi.fn(), isFocusStranded: vi.fn() }))
 
 // The hook's store, focus and restore imports touch `window` at load; the builders under test need none of them.
 vi.mock('@/state', () => ({ EMPTY_READOUT_ENTRY: {}, useReadoutStore: () => undefined }))
-vi.mock('@/lib/focus', () => ({ focusSessionPane: () => {} }))
+vi.mock('@/lib/focus', () => ({ focusSessionPane: focus.focusSessionPane, isFocusStranded: focus.isFocusStranded }))
 vi.mock('./chatAreaAnnouncer', () => ({ useChatAreaAnnouncer: () => undefined }))
 vi.mock('./restoreQueue', () => ({ stopAndRestore: () => Promise.resolve() }))
 
-import { guardReentry, retryBannerEntry } from './useRetryBanner'
+import { guardReentry, releaseRetryFocus, retryBannerEntry } from './useRetryBanner'
 
 // The suite runs without a DOM, so a stand-in `Node` class lets the handler's `instanceof Node` check run.
 class FakeNode {
   constructor(readonly isConnected: boolean) {}
 }
 vi.stubGlobal('Node', FakeNode)
+afterAll(() => vi.unstubAllGlobals())
 const blurFrom = (isConnected: boolean) => ({ target: new FakeNode(isConnected) }) as unknown as FocusEvent<HTMLElement>
 
 describe('retryBannerEntry', () => {
@@ -86,5 +89,35 @@ describe('guardReentry', () => {
     await expect(guarded()).rejects.toThrow('boom')
     await guarded()
     expect(run).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('releaseRetryFocus', () => {
+  beforeEach(() => {
+    focus.focusSessionPane.mockClear()
+    focus.isFocusStranded.mockReset()
+    vi.stubGlobal('document', { activeElement: null })
+  })
+
+  it('moves focus to the Session pane when the banner held it and it is now stranded', () => {
+    focus.isFocusStranded.mockReturnValue(true)
+    const focusInside = { current: true }
+    releaseRetryFocus(focusInside, 's1')
+    expect(focus.focusSessionPane).toHaveBeenCalledWith('s1')
+    expect(focusInside.current).toBe(false)
+  })
+
+  it('leaves focus where the user put it when it is not stranded', () => {
+    focus.isFocusStranded.mockReturnValue(false)
+    const focusInside = { current: true }
+    releaseRetryFocus(focusInside, 's1')
+    expect(focus.focusSessionPane).not.toHaveBeenCalled()
+    expect(focusInside.current).toBe(false)
+  })
+
+  it('does nothing when focus was never on the banner', () => {
+    focus.isFocusStranded.mockReturnValue(true)
+    releaseRetryFocus({ current: false }, 's1')
+    expect(focus.focusSessionPane).not.toHaveBeenCalled()
   })
 })

@@ -26,7 +26,7 @@ describe('ComposerBannerSlot', () => {
     expect(html).toContain('Title err')
     expect(html).not.toContain('Title info')
     expect(html).toContain('+1 more')
-    expect(html).toContain('aria-label="+1 more notices"')
+    expect(html).toContain('aria-label="+1 more notice"')
     expect(html).toContain('aria-expanded="false"')
   })
 

@@ -63,8 +63,9 @@ describe('theme contrast pairs', () => {
 
   it('pairs_hold_the_error_tone_icon_and_the_paused_hover_fill', () => {
     expect(PAIRS.find((p) => p.fg === 'destructive' && p.bg === 'severity-error-bg')).toMatchObject({ min: 3, on: 'background' });
-    expect(PAIRS.find((p) => p.fg === 'foreground' && p.bg === 'accent')).toMatchObject({ min: 4.5 });
-    expect(PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === 'accent')).toMatchObject({ min: 4.5 });
+    // The paused Cancel pause button hovers to `bg-background`, since `--accent` equals `--muted`, the paused frame.
+    expect(PAIRS.find((p) => p.fg === 'foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
+    expect(PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
   });
 });
 

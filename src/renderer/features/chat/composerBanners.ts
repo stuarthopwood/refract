@@ -66,6 +66,26 @@ export function isSlotOpen(expanded: boolean, more: number): boolean {
   return expanded && more > 0
 }
 
+/** The toggle's accessible name; the visible text stays "+N more", and `aria-expanded` carries the open state. */
+export function moreToggleName(more: number): string {
+  return `+${more} more ${more === 1 ? 'notice' : 'notices'}`
+}
+
+export type FocusHandoffTarget = 'toggle' | 'banner-button' | 'pane'
+
+/** Where focus goes when the control that held it left: the toggle, else the first banner button, else the Session pane. */
+export function focusHandoffTarget(has: { toggle: boolean; bannerButton: boolean }): FocusHandoffTarget {
+  if (has.toggle) return 'toggle'
+  return has.bannerButton ? 'banner-button' : 'pane'
+}
+
+/** How far to scroll `container` so `el` shows, keeping the top of `el` visible when it is taller than the container (both as viewport rects). */
+export function scrollDeltaToReveal(container: { top: number; bottom: number }, el: { top: number; bottom: number }): number {
+  if (el.top < container.top) return el.top - container.top
+  if (el.bottom > container.bottom) return Math.min(el.bottom - container.bottom, el.top - container.top)
+  return 0
+}
+
 /** The `PaneBanner` props for one entry, including the handlers the retry banner uses to track focus. */
 export function paneBannerProps(entry: ComposerBanner) {
   return {

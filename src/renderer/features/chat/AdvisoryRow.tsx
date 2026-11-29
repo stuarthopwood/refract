@@ -8,6 +8,7 @@ import { FocusHandoffOnUnmount } from '@/components/FocusHandoffOnUnmount'
 import { SourceTag } from '@/components/SourceTag'
 import { CopyButton } from '@/components/ui/copy-button'
 import { extractAdvisoryLocations, type AdvisoryLocation } from '@/lib/advisory-locations'
+import { focusSessionPane, isFocusStranded } from '@/lib/focus'
 import { notify, useSessionsStore } from '@/state'
 import type { TranscriptItem } from '../../../shared/model'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
@@ -261,7 +262,8 @@ export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }:
   const firstRevealedRef = React.useRef<HTMLElement>(null)
   const showAllButtonRef = React.useRef<HTMLButtonElement>(null)
   const wasShowAllRef = React.useRef(false)
-  const focusLostToOverflowRef = React.useRef(false)
+  const focusLostRef = React.useRef(false)
+  const containerRef = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     if (showAll && !wasShowAllRef.current) {
       firstRevealedRef.current?.focus({ preventScroll: true })
@@ -269,16 +271,19 @@ export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }:
     wasShowAllRef.current = showAll
   }, [showAll])
   React.useLayoutEffect(() => {
-    if (focusLostToOverflowRef.current) {
-      focusLostToOverflowRef.current = false
-      showAllButtonRef.current?.focus({ preventScroll: true })
-    }
+    if (!focusLostRef.current) return
+    focusLostRef.current = false
+    if (!isFocusStranded(document.activeElement, containerRef.current)) return
+    // The "Show N more" button only exists while the run is truncated; otherwise the first remaining row, then the pane.
+    const target = showAllButtonRef.current ?? containerRef.current?.querySelector('button')
+    if (target) target.focus({ preventScroll: true })
+    else if (sessionId) focusSessionPane(sessionId)
   })
   const handleFocusLost = React.useCallback(() => {
-    focusLostToOverflowRef.current = true
+    focusLostRef.current = true
   }, [])
   return (
-    <div className="space-y-1">
+    <div ref={containerRef} className="space-y-1">
       {overflow && !showAll && (
         <Button
           ref={showAllButtonRef}
