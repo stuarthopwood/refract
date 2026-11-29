@@ -319,6 +319,10 @@ export const PAIRS = [
   { fg: 'session-row-selected-fg', bg: 'session-row-selected-bg', min: 4.5 },
   // #2061 (FR-238): the Personal Agent orb tints its mark with these tokens; the Session row paints it on the hover and selected fills (the chat, composer and status line sit on `--background`, covered above).
   ...['state-idle', 'state-working', 'state-needs-you', 'destructive'].flatMap((fg) => ['session-row-hover-bg', 'session-row-selected-bg'].map((bg) => ({ fg, bg, min: 3 }))),
+  // #2169 (FR-291): the composer-stack banner's detail text (`muted-foreground`) on each severity tint over the pane; the title (`foreground`) and the severity icon are gated by the severity loop in check-theme-contrast.mjs.
+  ...['warning', 'error', 'info'].map((severity) => ({ fg: 'muted-foreground', bg: `severity-${severity}-bg`, on: 'background', min: 4.5 })),
+  { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
+  // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.
   ...DARK_HC_PAIRS,
 ]
 

@@ -53,6 +53,13 @@ describe('theme contrast pairs', () => {
     expect(min('input', 'background')).toBe(4.5);
     expect(min('ring', 'muted')).toBe(4.5);
   });
+
+  it('pairs_hold_the_composer_banner_detail_text_to_4_5_on_each_tint_over_the_pane', () => {
+    for (const severity of ['warning', 'error', 'info']) {
+      const pair = PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === `severity-${severity}-bg`);
+      expect(pair, severity).toMatchObject({ min: 4.5, on: 'background' });
+    }
+  });
 });
 
 describe('dark high contrast pair table', () => {

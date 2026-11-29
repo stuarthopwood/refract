@@ -1,26 +1,33 @@
-// The stack mounted directly above the composer in `ChatPane.tsx`: the pinned todo panel, the Queued panel, the current-work
-// banner, then the Agent stopped bar, last so it sits directly above the composer. Background agents live in the Subagents card
-// and panel, not here. One mount point so `ChatPane.tsx` (a baseline-capped file) does not grow.
-import { AgentStoppedBar } from './AgentStoppedBar'
+// The stack mounted directly above the composer in `ChatPane.tsx`: the pinned todo panel, the Queued panel, the advisor roster
+// and current-work banners, then the one banner slot (#2169: Hand off failed, Retry, Agent stopped, Pausing, Long conversation;
+// the most severe shows, the rest sit behind "+N more"), last so it sits directly above the composer. Background agents live in
+// the Subagents card and panel, not here. One mount point so `ChatPane.tsx` (a baseline-capped file) does not grow.
 import { AdvisorRosterNotice } from './AdvisorRosterNotice'
+import { ComposerBannerSlot } from './ComposerBannerSlot'
 import { CurrentWorkBanner } from './CurrentWorkBanner'
-import { LongConversationBanner } from './LongConversation'
+import { useLongConversationBanners } from './LongConversation'
 import { PinnedTodoPanel } from './PinnedTodoPanel'
 import { QueuedPanel } from './QueuedPanel'
-import { RetryLine } from './RetryLine'
+import { useAgentStoppedBanner } from './useAgentStoppedBanner'
+import { usePauseBanner } from './usePauseBanner'
 import type { QueuedMessages } from './useQueuedMessages'
+import { useRetryBanner } from './useRetryBanner'
 
 /** `stoppedBarAllowed` is false while a stop banner shows or a start is running. */
 export function ComposerAboveStack({ sessionId, stoppedBarAllowed, queued }: { sessionId: string; stoppedBarAllowed: boolean; queued: QueuedMessages }) {
+  // Every hook runs on every render (its effects and announcers must); the slot orders by severity, ties by this order.
+  const longConversation = useLongConversationBanners(sessionId)
+  const retry = useRetryBanner(sessionId)
+  const stopped = useAgentStoppedBanner(sessionId, stoppedBarAllowed)
+  const pause = usePauseBanner(sessionId)
+  const entries = [retry, stopped, pause, ...longConversation].filter((entry) => entry !== null)
   return (
     <>
       <PinnedTodoPanel sessionId={sessionId} />
       <QueuedPanel queued={queued} />
-      <LongConversationBanner sessionId={sessionId} />
       <AdvisorRosterNotice sessionId={sessionId} />
       <CurrentWorkBanner sessionId={sessionId} />
-      <RetryLine sessionId={sessionId} />
-      <AgentStoppedBar sessionId={sessionId} allowed={stoppedBarAllowed} />
+      <ComposerBannerSlot entries={entries} />
     </>
   )
 }

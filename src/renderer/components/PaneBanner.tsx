@@ -20,6 +20,8 @@ interface PaneBannerProps extends Omit<React.ComponentProps<'div'>, 'title'> {
   /** Id on the title node, for a wrapper's `aria-labelledby`. */
   titleId?: string
   detail?: React.ReactNode
+  /** Id on the detail node, for an action's `aria-describedby`. */
+  detailId?: string
   /** Roles for the title and detail nodes, for a banner whose wrapper is `role="none"` so its buttons stay out of the alert. */
   titleRole?: React.AriaRole
   detailRole?: React.AriaRole
@@ -34,6 +36,7 @@ function PaneBanner({
   titleId,
   detail,
   detailMono = true,
+  detailId,
   framed = false,
   role = PANE_BANNER_TONES[severity].role,
   titleRole,
@@ -47,7 +50,7 @@ function PaneBanner({
     <div
       data-slot="pane-banner"
       role={role}
-      className={cn('grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-left text-sm', framed && cn('rounded-md border px-3 py-2', tone.framed), className)}
+      className={cn('grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-left text-sm', framed && cn('rounded-md border px-4 py-2', tone.framed), className)}
       {...props}
     >
       <span className="flex h-5 items-center">
@@ -56,6 +59,7 @@ function PaneBanner({
       <div id={titleId} role={titleRole} className="font-medium text-foreground">{title}</div>
       {detail != null && detail !== '' && (
         <div
+          id={detailId}
           data-slot="pane-banner-detail"
           role={detailRole}
           className={cn(
