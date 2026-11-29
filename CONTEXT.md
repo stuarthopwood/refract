@@ -112,6 +112,10 @@ _Avoid_: Remove, discard
 Automatic housekeeping in Settings > Sessions: **Archives** a **Session** whose pull request merged once inactive for a chosen number of days and, if a delete period is chosen, later **Deletes** the Sessions it archived. Never touches a Session archived by hand (issue #476).
 _Avoid_: Auto-cleanup, garbage collection, reaping
 
+**Scratch root**:
+The one `<system temp folder>/refract-scratch/` folder that holds every scratch file or folder the shipped app creates, owned by `src-tauri/src/scratch.rs`. Each folder is named `<pid>-<label>-<uuid>`, is removed when its owner finishes, and is swept at start if an old run left it behind (issue #1972). It is in the system temp folder so the OS and disk cleaners can reclaim it, and it is never the data folder.
+_Avoid_: temp folder (that is the parent), cache, data folder
+
 **Group header**:
 The collapsible header above one Project's Sessions in the session list, shared by the Archived group.
 _Avoid_: repository header, section header
