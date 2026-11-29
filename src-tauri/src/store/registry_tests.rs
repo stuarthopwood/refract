@@ -14,6 +14,7 @@ fn make_repository(id: &str, path: &str) -> Repository {
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
     }
 }
 
@@ -445,4 +446,67 @@ async fn archiving_a_parent_keeps_every_link() {
     };
     let child = store.update_session("c", archive_child).await.unwrap();
     assert_eq!(child.parent_session_id.as_deref(), Some("p"));
+}
+
+fn disabled_policy() -> crate::mcp_policy::McpPolicy {
+    let mut policy = crate::mcp_policy::McpPolicy::default();
+    policy.servers.insert(
+        "a".to_string(),
+        crate::mcp_policy::ServerPolicy {
+            enabled: Some(false),
+            instructions: None,
+        },
+    );
+    policy
+}
+
+#[tokio::test]
+async fn an_older_record_reads_as_no_override_and_writes_no_key() {
+    let dir = fresh_dir();
+    let mut store = RegistryStore::open(&dir).await.unwrap();
+    store
+        .add_repository(make_repository("repo-1", "C:/repos/pinion"))
+        .await
+        .unwrap();
+    let raw = tokio::fs::read_to_string(dir.join("registry.json"))
+        .await
+        .unwrap();
+    assert!(!raw.contains("mcpPolicy"));
+    let reopened = RegistryStore::open(&dir).await.unwrap();
+    assert!(reopened
+        .get_repository("repo-1")
+        .unwrap()
+        .mcp_policy
+        .is_none());
+}
+
+#[tokio::test]
+async fn a_set_override_round_trips_and_removing_it_returns_to_the_global_default() {
+    let dir = fresh_dir();
+    let mut store = RegistryStore::open(&dir).await.unwrap();
+    store
+        .add_repository(make_repository("repo-1", "C:/repos/pinion"))
+        .await
+        .unwrap();
+
+    store
+        .update_repository_mcp_policy("repo-1", Some(disabled_policy()))
+        .await
+        .unwrap();
+    let reopened = RegistryStore::open(&dir).await.unwrap();
+    assert_eq!(
+        reopened.get_repository("repo-1").unwrap().mcp_policy,
+        Some(disabled_policy())
+    );
+
+    store
+        .update_repository_mcp_policy("repo-1", None)
+        .await
+        .unwrap();
+    let reopened = RegistryStore::open(&dir).await.unwrap();
+    assert!(reopened
+        .get_repository("repo-1")
+        .unwrap()
+        .mcp_policy
+        .is_none());
 }

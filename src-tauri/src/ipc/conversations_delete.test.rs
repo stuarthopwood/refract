@@ -83,6 +83,7 @@ async fn rig(status: Option<SessionStatus>, session_dir_is_root: bool) -> Rig {
             default_branch: "main".to_string(),
             added_at: "2026-11-11T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .unwrap();

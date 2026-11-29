@@ -26,6 +26,8 @@ import type {
   ModelRoleId,
   PendingRequest,
   PersonalAgentOrbPlacement,
+  McpPolicyView,
+  McpPolicySwitch,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -399,6 +401,10 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
   SETTINGS_SET_PERSONAL_AGENT_ORB: 'settings.setPersonalAgentOrb',
+  SETTINGS_GET_MCP_POLICY: 'settings.getMcpPolicy',
+  SETTINGS_SET_MCP_POLICY: 'settings.setMcpPolicy',
+  SETTINGS_SET_MCP_PROJECT_POLICY: 'settings.setMcpProjectPolicy',
+  SETTINGS_CLEAR_MCP_PROJECT_POLICY: 'settings.clearMcpProjectPolicy',
   SETTINGS_SET_SESSION_NOTIFICATION_SOUNDS: 'settings.setSessionNotificationSounds',
   SETTINGS_SET_ALARM_SOUNDS: 'settings.setAlarmSounds',
   SETTINGS_UPSERT_ALARM: 'settings.upsertAlarm',
@@ -678,6 +684,11 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
     setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
+    // Issue #2155: with a `repositoryId` the rows carry that Project's effective switches. Never carries env values, headers or commands.
+    getMcpPolicy(repositoryId?: string): Promise<Result<McpPolicyView>>;
+    setMcpPolicy(server: string, switchName: McpPolicySwitch, value: boolean): Promise<Result<Settings>>; // Global default; pushes settings:changed.
+    setMcpProjectPolicy(repositoryId: string, server: string, switchName: McpPolicySwitch, value: boolean): Promise<Result<Repository>>; // Keeps the global value of the other switch.
+    clearMcpProjectPolicy(repositoryId: string): Promise<Result<Repository>>;
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.

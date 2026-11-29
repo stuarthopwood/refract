@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAgentOrbPlacement, ReadoutKind, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -69,6 +69,11 @@ export const DEFAULT_SETTINGS: Settings = {
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
   wordPredictionEnabled: true
+}
+
+/** #2155: a settings row from before the MCP policy has no field; that reads as no policy (every server on and on). */
+export function mcpPolicyOf(settings: Settings): McpPolicy {
+  return settings.mcpPolicy ?? {}
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({

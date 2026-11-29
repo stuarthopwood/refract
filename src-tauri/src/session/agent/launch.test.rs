@@ -21,6 +21,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             default_branch: "main".to_string(),
             added_at: "2026-10-14T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .unwrap();
