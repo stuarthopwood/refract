@@ -65,39 +65,10 @@ fn the_session_in_the_registry_decides_the_depth_it_is_launched_with() {
 }
 
 #[test]
-fn the_callers_own_registry_row_decides_the_kind_it_is_launched_with() {
-    use crate::store::registry::Session;
-    let row = |id: &str, kind: &str| -> Session {
-        serde_json::from_value(json!({
-            "id": id, "kind": kind, "repositoryId": null, "name": id, "branch": null,
-            "baseBranch": null, "worktreePath": null, "sessionDir": null,
-            "currentConversation": null, "lastMessageCount": null, "createdAt": "t",
-            "lastActivityAt": "t", "archivedAt": null, "parentSessionId": null
-        }))
-        .unwrap()
-    };
-    let rows = [row("pa", "personal"), row("p", "project")];
-    assert_eq!(
-        ToolAccess::for_session(&rows, "pa").kind,
-        SessionKind::Personal
-    );
-    assert_eq!(
-        ToolAccess::for_session(&rows, "p").kind,
-        SessionKind::Project
-    );
-    assert_eq!(
-        ToolAccess::for_session(&rows, "gone").kind,
-        SessionKind::Project
-    );
-    assert_eq!(ToolAccess::for_depth(1).kind, SessionKind::Project);
-}
-
-#[test]
 fn child_sessions_get_no_tools() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
-        kind: SessionKind::Project,
     };
     assert!(tools_for(access).is_empty());
     assert!(host_tool_defs(access).is_empty());
@@ -108,7 +79,6 @@ fn child_role_gets_no_checklist_tool() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
-        kind: SessionKind::Project,
     };
     assert!(!tools_for(access).contains(&"refract_checklist"));
     assert!(host_tool_defs(access)
@@ -128,7 +98,6 @@ fn child_sessions_are_never_offered_the_session_tools() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
-        kind: SessionKind::Project,
     };
     let offered = tools_for(access);
     for tool in sessions::SESSION_TOOLS {

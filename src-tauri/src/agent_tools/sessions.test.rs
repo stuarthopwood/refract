@@ -9,8 +9,9 @@ fn repos() -> Vec<(String, String)> {
 
 fn s(id: &str, repo: &str, status: &str, at: &str) -> Value {
     json!({
-        "id": id, "name": format!("name-{id}"), "repositoryId": repo, "branch": format!("b-{id}"),
-        "status": status, "archivedAt": null, "lastActivityAt": at
+        "id": id, "kind": "project", "name": format!("name-{id}"), "repositoryId": repo,
+        "branch": format!("b-{id}"), "status": status, "archivedAt": null,
+        "lastActivityAt": at
     })
 }
 
@@ -286,4 +287,20 @@ fn status_reaches_a_session_in_any_project_but_never_the_personal_agent() {
     for id in ["pa", "ghost"] {
         assert_eq!(find_listed(&all, id).unwrap_err().code, NOT_FOUND, "{id}");
     }
+}
+
+#[test]
+fn a_row_with_a_missing_or_unknown_kind_counts_as_personal() {
+    let mut missing = s("m", "r1", "idle", "2026-04-01");
+    missing.as_object_mut().unwrap().remove("kind");
+    let mut unknown = s("u", "r1", "idle", "2026-04-01");
+    unknown["kind"] = "mystery".into();
+    for row in [&missing, &unknown] {
+        assert!(is_personal(row), "{row}");
+    }
+    assert!(!is_personal(&s("p", "r1", "idle", "2026-04-01")));
+    let all = [missing, s("p", "r1", "idle", "2026-04-01")];
+    assert_eq!(find_listed(&all, "m").unwrap_err().code, NOT_FOUND);
+    let out = list_value(&all, &repos(), "p", None, false).unwrap();
+    assert_eq!(out["total"], 1);
 }

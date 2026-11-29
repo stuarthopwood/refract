@@ -234,9 +234,10 @@ pub fn list_value(
 }
 
 /// The Personal Agent is not a Project Session: no tool lists it or targets it, whoever calls.
+/// Fails closed: a row whose `kind` is missing or unreadable is treated as Personal, so it is
+/// hidden rather than exposed.
 pub(super) fn is_personal(summary: &Value) -> bool {
-    serde_json::from_value::<crate::store::session_kind::SessionKind>(summary["kind"].clone())
-        .is_ok_and(|k| k == crate::store::session_kind::SessionKind::Personal)
+    summary["kind"].as_str() != Some("project")
 }
 
 fn result(rows: &[Value], total: usize, truncated: bool) -> Value {
@@ -348,3 +349,7 @@ pub(super) fn find_listed<'a>(summaries: &'a [Value], id: &str) -> Result<&'a Va
 #[cfg(test)]
 #[path = "sessions.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sessions_status.test.rs"]
+mod status_tests;

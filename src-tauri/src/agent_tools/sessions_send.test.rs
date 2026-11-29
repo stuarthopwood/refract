@@ -2,7 +2,7 @@ use super::*;
 use crate::agent_tools::sessions_limit::MAX_SENDS;
 
 fn row(id: &str, status: &str) -> Value {
-    json!({ "id": id, "status": status, "archivedAt": null })
+    json!({ "id": id, "kind": "project", "status": status, "archivedAt": null })
 }
 
 fn code<T: std::fmt::Debug>(r: Result<T, ToolError>) -> String {
@@ -55,7 +55,9 @@ fn stopped_target_is_refused_with_its_status() {
 
 #[test]
 fn a_stopped_target_that_kept_its_pause_is_refused_as_stopped() {
-    let paused = [json!({"id": "t", "status": "stopped", "pause": "paused", "archivedAt": null})];
+    let paused = [
+        json!({"id": "t", "kind": "project", "status": "stopped", "pause": "paused", "archivedAt": null}),
+    ];
     let err = check_target(&paused, "me", "t").unwrap_err();
     assert_eq!(err.code, SESSION_NOT_RUNNING);
     assert!(err.message.contains("stopped"));
@@ -64,7 +66,7 @@ fn a_stopped_target_that_kept_its_pause_is_refused_as_stopped() {
 
 #[test]
 fn archived_targets_are_refused_as_archived() {
-    let archived = [json!({"id": "t", "status": "idle", "archivedAt": "x"})];
+    let archived = [json!({"id": "t", "kind": "project", "status": "idle", "archivedAt": "x"})];
     let err = check_target(&archived, "me", "t").unwrap_err();
     assert_eq!(err.code, SESSION_NOT_RUNNING);
     assert!(err.message.contains("archived"));
@@ -77,7 +79,7 @@ fn a_status_the_tools_read_as_stopped_is_refused() {
         assert_eq!(err.code, SESSION_NOT_RUNNING);
         assert!(err.message.contains("stopped"));
     }
-    let no_status = [json!({"id": "t", "archivedAt": null})];
+    let no_status = [json!({"id": "t", "kind": "project", "archivedAt": null})];
     assert_eq!(
         code(check_target(&no_status, "me", "t")),
         SESSION_NOT_RUNNING
@@ -89,7 +91,9 @@ fn running_targets_pass_including_a_live_paused_one() {
     for status in ["idle", "working", "needs-you"] {
         assert!(check_target(&[row("t", status)], "me", "t").is_ok());
     }
-    let paused = [json!({"id": "t", "status": "idle", "pause": "paused", "archivedAt": null})];
+    let paused = [
+        json!({"id": "t", "kind": "project", "status": "idle", "pause": "paused", "archivedAt": null}),
+    ];
     assert!(check_target(&paused, "me", "t").is_ok());
 }
 
@@ -104,8 +108,8 @@ fn checks_run_in_the_contract_order() {
 
 fn rows() -> Vec<Value> {
     vec![
-        json!({"id": "me", "name": "Alpha", "status": "working", "archivedAt": null}),
-        json!({"id": "t", "name": "Beta", "status": "idle", "archivedAt": null}),
+        json!({"id": "me", "kind": "project", "name": "Alpha", "status": "working", "archivedAt": null}),
+        json!({"id": "t", "kind": "project", "name": "Beta", "status": "idle", "archivedAt": null}),
         row("dead", "stopped"),
     ]
 }
@@ -179,7 +183,7 @@ fn the_sender_name_falls_back_to_the_id() {
     let args = json!({"id": "t", "text": "hi"});
     let named = rows();
     assert_eq!(plan_with(&args, &named, &limiter).unwrap().sender, "Alpha");
-    let unnamed = [json!({"id": "t", "status": "idle", "archivedAt": null})];
+    let unnamed = [json!({"id": "t", "kind": "project", "status": "idle", "archivedAt": null})];
     assert_eq!(plan_with(&args, &unnamed, &limiter).unwrap().sender, "me");
 }
 
@@ -223,8 +227,8 @@ fn dropping_an_unsettled_plan_releases_its_slot() {
 fn a_childs_reports_to_its_parent_count_toward_the_per_pair_limit() {
     let limiter = SendLimiter::default();
     let rows = [
-        json!({"id": "kid", "name": "Kid", "status": "working", "archivedAt": null, "parentSessionId": "mum"}),
-        json!({"id": "mum", "name": "Mum", "status": "idle", "archivedAt": null}),
+        json!({"id": "kid", "kind": "project", "name": "Kid", "status": "working", "archivedAt": null, "parentSessionId": "mum"}),
+        json!({"id": "mum", "kind": "project", "name": "Mum", "status": "idle", "archivedAt": null}),
     ];
     let args = json!({"id": "mum", "text": "done"});
     let now = Instant::now();
