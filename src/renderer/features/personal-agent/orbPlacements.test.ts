@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssistantMessageOrb } from '../chat/AssistantMessageOrb'
 import { ComposerOrb } from '../chat/ComposerOrb'
 import { AgentOrb } from './AgentOrb'
-import { orbPlacementEnabled, useAgentOrb } from './useAgentOrb'
+import { orbPlacementEnabled, useAgentOrb, usePersonalAgentSession } from './useAgentOrb'
 
 const mocks = vi.hoisted(() => ({
   sessions: [] as { id: string; kind: string; status: string }[],
@@ -29,7 +29,7 @@ function setup(session: { id: string; kind: string; status: string }, settings: 
   mocks.items = items
 }
 
-function RowProbe({ session }: { session: { id: string; kind: string; status: 'working' } }) {
+function RowProbe({ session }: { session: { id: string; kind: string; status: 'working' | 'idle' } }) {
   const orb = useAgentOrb(session as never, 'row')
   return orb ? createElement(AgentOrb, { state: orb }) : null
 }
@@ -87,5 +87,34 @@ describe('orb placements (#2061)', () => {
   it('keeps_the_row_switch_independent_of_the_chat_and_composer_switches', () => {
     setup(PERSONAL, { personalAgentOrbChat: false, personalAgentOrbComposer: false })
     expect(renderToStaticMarkup(createElement(RowProbe, { session: { ...PERSONAL, status: 'working' as const } }))).toContain('data-agent-orb')
+  })
+
+  it('shows_the_error_state_when_an_idle_personal_agent_ends_on_a_turn_error', () => {
+    setup({ ...PERSONAL, status: 'idle' }, {}, [{ id: 'e', kind: 'turn-error' }])
+    expect(renderToStaticMarkup(createElement(RowProbe, { session: { ...PERSONAL, status: 'idle' as const } }))).toContain('data-agent-orb="error"')
+  })
+
+  it('finds_the_personal_agent_session_only_for_a_known_personal_id', () => {
+    setup(PERSONAL)
+    expect(usePersonalAgentSession('s1')).toEqual(PERSONAL)
+    expect(usePersonalAgentSession(null)).toBeUndefined()
+    expect(usePersonalAgentSession('missing')).toBeUndefined()
+    setup(PROJECT)
+    expect(usePersonalAgentSession('s1')).toBeUndefined()
+  })
+
+  it('shows_no_chat_orb_without_a_session_id', () => {
+    setup(PERSONAL, {}, [{ id: 'a1', kind: 'assistant-text' }])
+    expect(renderToStaticMarkup(createElement(AssistantMessageOrb, { itemId: 'a1', sessionId: null }))).toBe('')
+  })
+
+  it('keeps_the_chat_orb_on_the_newest_reply_when_a_non_assistant_item_follows_it', () => {
+    setup(PERSONAL, {}, [
+      { id: 'a1', kind: 'assistant-text' },
+      { id: 'a2', kind: 'assistant-text' },
+      { id: 'u1', kind: 'user-text' }
+    ])
+    expect(renderToStaticMarkup(createElement(AssistantMessageOrb, { itemId: 'a2', sessionId: 's1' }))).toContain('data-agent-orb')
+    expect(renderToStaticMarkup(createElement(AssistantMessageOrb, { itemId: 'a1', sessionId: 's1' }))).toBe('')
   })
 })

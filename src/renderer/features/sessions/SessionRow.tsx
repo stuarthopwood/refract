@@ -135,7 +135,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     session.hiddenAt ? 'Hidden' : null,
     isSplitOpen && isFocusedPane ? 'focused pane' : null,
     props.tree ? treeNamePart(props.tree) : null,
-    deleting ? 'deleting' : null
+    deleting ? 'deleting' : null,
+    rowOrb === 'error' ? 'error' : null
   ]
     .filter((part): part is string => Boolean(part))
     .join(', ')

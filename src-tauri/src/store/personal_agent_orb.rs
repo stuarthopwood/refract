@@ -23,20 +23,37 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &Settings) {
     map.insert(ROW_KEY.to_string(), json!(settings.personal_agent_orb_row));
 }
 
+/// Where the orb shows. Parsed once at the IPC boundary so the store never sees a free string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    Chat,
+    Composer,
+    Row,
+}
+
+impl Placement {
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "chat" => Some(Self::Chat),
+            "composer" => Some(Self::Composer),
+            "row" => Some(Self::Row),
+            _ => None,
+        }
+    }
+}
+
 impl SettingsStore {
-    /// `settings.setPersonalAgentOrb(placement, enabled)`; an unknown placement is a no-op, the
-    /// IPC handler validates it first.
+    /// `settings.setPersonalAgentOrb(placement, enabled)`.
     pub async fn set_personal_agent_orb(
         &mut self,
-        placement: &str,
+        placement: Placement,
         enabled: bool,
     ) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         match placement {
-            "chat" => next.personal_agent_orb_chat = enabled,
-            "composer" => next.personal_agent_orb_composer = enabled,
-            "row" => next.personal_agent_orb_row = enabled,
-            _ => return Ok(next),
+            Placement::Chat => next.personal_agent_orb_chat = enabled,
+            Placement::Composer => next.personal_agent_orb_composer = enabled,
+            Placement::Row => next.personal_agent_orb_row = enabled,
         }
         self.persist_whole(next).await
     }
@@ -84,7 +101,7 @@ mod tests {
         let dir = scratch_dir().await;
         let mut store = SettingsStore::open(&dir).await.unwrap();
         store
-            .set_personal_agent_orb("composer", false)
+            .set_personal_agent_orb(Placement::Composer, false)
             .await
             .unwrap();
 
@@ -101,14 +118,12 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn an_unknown_placement_changes_nothing() {
-        let dir = scratch_dir().await;
-        let mut store = SettingsStore::open(&dir).await.unwrap();
-        let saved = store
-            .set_personal_agent_orb("sidebar", false)
-            .await
-            .unwrap();
-        assert!(saved.personal_agent_orb_chat && saved.personal_agent_orb_row);
+    #[test]
+    fn from_wire_accepts_only_the_three_known_placements() {
+        assert_eq!(Placement::from_wire("chat"), Some(Placement::Chat));
+        assert_eq!(Placement::from_wire("composer"), Some(Placement::Composer));
+        assert_eq!(Placement::from_wire("row"), Some(Placement::Row));
+        assert_eq!(Placement::from_wire("sidebar"), None);
+        assert_eq!(Placement::from_wire("Chat"), None);
     }
 }

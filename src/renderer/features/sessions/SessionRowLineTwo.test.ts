@@ -1,4 +1,4 @@
-// #2152: the My Agent row has no branch to show, so its line 2 is empty and the row drops to one line.
+// #2152: the My Agent row has no branch to show, so its line 2 is empty and the row drops to one line; Project rows keep theirs.
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '../../../shared/ipc'
 import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
@@ -62,5 +62,33 @@ describe('lineTwoKind', () => {
 
   it('keeps the two-line height when a from line is drawn', () => {
     expect(rowKeepsTwoLines('none', true)).toBe(true)
+  })
+
+  it('keeps line two for a branchless Project Session, so only the Personal Agent row collapses (#2152)', () => {
+    expect(kind({ kind: 'project' })).toBe('branch')
+    expect(rowKeepsTwoLines('branch', false)).toBe(true)
+    expect(kind({ kind: 'project', branch: 'feat/x' })).toBe('branch')
+  })
+
+  it('does not flag a stopped row as terminated when its stop reason is worktree-missing or start-failed', () => {
+    for (const stopReason of ['worktree-missing', 'start-failed']) {
+      const stopped = { status: 'stopped', terminatedUnexpectedly: true, stopReason } as Partial<SessionSummary>
+      expect(kind(stopped)).toBe('none')
+    }
+  })
+
+  it('flags terminated only for a stopped row that died unexpectedly', () => {
+    expect(kind({ status: 'idle', terminatedUnexpectedly: true } as Partial<SessionSummary>)).toBe('none')
+    expect(kind({ status: 'stopped', terminatedUnexpectedly: false } as Partial<SessionSummary>)).toBe('none')
+  })
+
+  it('ignores activity text on an idle row', () => {
+    expect(kind({ status: 'idle' }, { activity: 'Reading files' })).toBe('none')
+  })
+
+  it('ranks deleting above start progress and activity', () => {
+    const starting = { startProgress: { kind: 'queued' }, status: 'working' } as Partial<SessionSummary>
+    expect(kind(starting, { deleting: true, activity: 'Reading files' })).toBe('deleting')
+    expect(kind(starting, { activity: 'Reading files' })).toBe('start-progress')
   })
 })

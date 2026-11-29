@@ -170,7 +170,7 @@ mod finished_turn_times;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
 #[path = "personal_agent_orb.rs"]
-mod personal_agent_orb;
+pub mod personal_agent_orb;
 #[path = "reduce_motion.rs"]
 mod reduce_motion;
 #[path = "scrollbar_map.rs"]

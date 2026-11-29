@@ -3,8 +3,8 @@ import type { SessionSummary } from '../../../shared/ipc'
 export type LineTwoKind = 'deleting' | 'start-progress' | 'terminated' | 'archived' | 'activity' | 'branch' | 'none'
 
 /**
- * The row's line 2 is one slot; the first match wins (#567). A branchless row that is not a tree parent has
- * nothing to show (the My Agent row, #2152), so it takes `none` and the row drops to one line.
+ * The row's line 2 is one slot; the first match wins (#567). Only a Personal Agent row with no branch that is not a
+ * tree parent has nothing to show (#2152), so it takes `none` and drops to one line; a branchless Project row keeps its slot.
  */
 export function lineTwoKind(
   session: SessionSummary,
@@ -22,7 +22,7 @@ export function lineTwoKind(
   if (terminated) return 'terminated'
   if (session.archivedAt) return 'archived'
   if (activityText && (session.status === 'working' || session.status === 'needs-you')) return 'activity'
-  return session.branch || treeParent ? 'branch' : 'none'
+  return session.branch || treeParent || session.kind !== 'personal' ? 'branch' : 'none'
 }
 
 /** A "from <parent>" line is a second line too, so it keeps the two-line height. */
