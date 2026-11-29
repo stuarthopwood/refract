@@ -34,7 +34,7 @@ import type {
   RepositoryRemote,
   ProjectSession,
   Session,
-  SessionListCollapse, SessionReadout, CleanupSummary,
+  SessionListCollapse, SessionReadout,
   SessionStartProgress,
   SessionStatus,
   Settings,
@@ -44,7 +44,7 @@ import type {
   ToolTargets,
   TranscriptItem,
 } from './model';
-import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model';
+import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { WorkingMode, WorkingModeApi } from './workingMode';
 import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-roster';
 import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';

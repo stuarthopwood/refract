@@ -1,6 +1,6 @@
 // #476 (FR-275): what a `sessions:cleanup-summary` event does in the renderer. Kept out of
 // `init-stores.ts` so the rule "one quiet notice, none for a run with nothing to report" is tested directly.
-import type { CleanupSummary } from '../../shared/model'
+import type { CleanupSummary } from '../../shared/session-cleanup'
 import { summaryNotice } from '../features/session-cleanup/session-cleanup-model'
 import { notifyQuiet } from './notify'
 import { useSessionCleanupStore } from './session-cleanup-store'

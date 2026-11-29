@@ -7,7 +7,7 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { RetryButton } from '@/components/RetryButton'
 import { SortableTable } from '@/components/SortableTable'
 import { CheckboxItem } from '@/components/ui/checkbox'
-import type { CleanupPlan } from '../../../shared/model'
+import type { CleanupPlan } from '../../../shared/session-cleanup'
 import { SessionCleanupDialogView, type SessionCleanupDialogViewProps } from './SessionCleanupDialog'
 import type { CleanupDialogState } from './session-cleanup-dialog-state'
 

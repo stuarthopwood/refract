@@ -2,7 +2,8 @@
 // skip reasons as text, the dialog's counts and the notice a run posts. No React, so it is tested directly.
 import { formatByteSize } from '@/lib/formatBytes'
 import type { IpcError } from '../../../shared/ipc'
-import type { CleanupPlan, CleanupSkipReason, CleanupSummary, SessionCleanupSettings } from '../../../shared/model'
+import type { SessionCleanupSettings } from '../../../shared/model'
+import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../shared/session-cleanup'
 
 /** Mirrors the Rust allow-lists (FR-269); main rejects any other value as `invalid-argument`. */
 export const ARCHIVE_PERIOD_DAYS: readonly (number | null)[] = [null, 1, 3, 7, 14, 30]

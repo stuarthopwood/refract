@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CleanupSummary } from '../../shared/model'
+import type { CleanupSummary } from '../../shared/session-cleanup'
 import { handleSessionCleanupSummary } from './session-cleanup-events'
 import { useSessionCleanupStore } from './session-cleanup-store'
 

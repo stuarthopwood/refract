@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CleanupPlan, CleanupSummary } from '../../../shared/model'
+import type { CleanupPlan, CleanupSummary } from '../../../shared/session-cleanup'
 import { CLOSED, cleanupDialogReducer, type CleanupDialogState } from './session-cleanup-dialog-state'
 
 const plan: CleanupPlan = { generatedAt: 'now', archive: [], delete: [], skipped: [], deleteCapped: 0 }

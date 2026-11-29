@@ -1,5 +1,5 @@
 import type { Result } from './ipc';
-import type { CleanupPlan, CleanupSummary } from './model';
+import type { CleanupPlan, CleanupSummary } from './session-cleanup';
 
 /** Session cleanup requests (#476, FR-274/FR-275; `contracts/ipc.md`). Each fails with `cleanup-running` while a run is in flight. */
 export interface SessionCleanupApi {

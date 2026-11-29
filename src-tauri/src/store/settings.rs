@@ -10,7 +10,6 @@ pub use super::chat_width::ChatWidth;
 pub use super::holiday_touches::HolidayTouches;
 
 pub use super::approval_mode::ApprovalMode;
-
 // `ThemeId` lives in `theme_id.rs` (#806); re-exported so callers keep their import path.
 pub use super::theme_id::ThemeId;
 
@@ -112,8 +111,7 @@ pub struct Settings {
     pub pull_requests_list_width_px: i64,
     /// Right pane open/width/panels/active tab (`right_pane.rs`, #538).
     pub right_pane: RightPaneState,
-    /// Word-prediction ghost-text switch; default `false` because the prediction daemon cost
-    /// 463 MB with two Sessions (#772).
+    /// Word-prediction ghost-text switch; default `false`: the daemon cost 463 MB (#772).
     pub word_prediction_enabled: bool,
     /// Default Clone from GitHub folder; `None` when unset (`default_clone_folder.rs`, #867).
     pub default_clone_folder: Option<String>,

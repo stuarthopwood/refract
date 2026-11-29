@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../shared/model'
+import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../shared/session-cleanup'
 import {
   ARCHIVE_PERIOD_DAYS,
   DELETE_PERIOD_DAYS,

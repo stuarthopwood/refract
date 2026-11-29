@@ -20,7 +20,7 @@ import {
   summaryNotice,
   type PlanRow
 } from './session-cleanup-model'
-import type { CleanupPlan, CleanupSkippedRow } from '../../../shared/model'
+import type { CleanupPlan, CleanupSkippedRow } from '../../../shared/session-cleanup'
 
 const NO_SORT = { key: '', dir: 'asc' as const }
 const noSortChange = (): void => undefined
