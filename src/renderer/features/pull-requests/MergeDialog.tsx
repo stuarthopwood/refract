@@ -60,6 +60,12 @@ export function MergeDialog({
   const [method, setMethod] = useState<MergeMethod>(() =>
     initialMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod)
   )
+  // Re-derive on each open so a method left over from before a reload is replaced; the deps exclude
+  // the props so a pick made while the dialog is open is never overridden.
+  useEffect(() => {
+    if (open) setMethod(initialMergeMethod(allowedMergeMethods, viewerDefaultMergeMethod))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const settingOn = useSettingsStore((s) => s.settings.stackedPullRequests !== false)

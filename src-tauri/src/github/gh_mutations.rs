@@ -351,7 +351,7 @@ impl MergeMethod {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AllowedMergeMethodsWire {
+struct RepositoryMergeSettingsWire {
     merge_commit_allowed: bool,
     squash_merge_allowed: bool,
     rebase_merge_allowed: bool,
@@ -375,7 +375,7 @@ pub async fn get_repository_merge_settings(
     repo_path: &Path,
 ) -> Result<RepositoryMergeSettings, GhError> {
     let (owner, repo) = owner_repo_for(repo_path).await?;
-    let result: AllowedMergeMethodsWire = gh_json(
+    let result: RepositoryMergeSettingsWire = gh_json(
         repo_path,
         &[
             "repo",
@@ -389,9 +389,9 @@ pub async fn get_repository_merge_settings(
     Ok(merge_settings_from_wire(&result))
 }
 
-fn merge_settings_from_wire(wire: &AllowedMergeMethodsWire) -> RepositoryMergeSettings {
+fn merge_settings_from_wire(wire: &RepositoryMergeSettingsWire) -> RepositoryMergeSettings {
     RepositoryMergeSettings {
-        allowed: allowed_merge_methods_from_wire(wire),
+        allowed: repository_merge_settings_from_wire(wire),
         viewer_default: wire
             .viewer_default_merge_method
             .as_deref()
@@ -400,7 +400,7 @@ fn merge_settings_from_wire(wire: &AllowedMergeMethodsWire) -> RepositoryMergeSe
 }
 
 /// Maps the wire booleans to `Vec<MergeMethod>`, always in merge/squash/rebase order.
-fn allowed_merge_methods_from_wire(wire: &AllowedMergeMethodsWire) -> Vec<MergeMethod> {
+fn repository_merge_settings_from_wire(wire: &RepositoryMergeSettingsWire) -> Vec<MergeMethod> {
     let mut methods = Vec::new();
     if wire.merge_commit_allowed {
         methods.push(MergeMethod::Merge);
