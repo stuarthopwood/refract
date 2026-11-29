@@ -10,6 +10,7 @@ pub mod describe;
 pub mod install;
 pub mod items;
 pub mod manifest;
+pub mod user_items;
 
 use commands::EffectiveCommand;
 

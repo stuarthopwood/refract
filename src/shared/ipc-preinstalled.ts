@@ -1,4 +1,4 @@
-// Pre-installed channels (#2046 commands, #2047 skills and hooks). `ipc.ts` is at its line cap.
+// Pre-installed channels (#2046 commands, #2047 skills and hooks, #2049 the developer's own). `ipc.ts` is at its line cap.
 
 import type { Result } from './ipc'
 
@@ -9,7 +9,8 @@ export const IPC_PREINSTALLED_REQUESTS = {
   PREINSTALLED_COMMANDS_RESET: 'preinstalled.commands.reset',
   PREINSTALLED_COMMANDS_REMOVE: 'preinstalled.commands.remove',
   PREINSTALLED_ITEMS_LIST: 'preinstalled.items.list',
-  PREINSTALLED_ITEMS_SET_ENABLED: 'preinstalled.items.setEnabled'
+  PREINSTALLED_ITEMS_SET_ENABLED: 'preinstalled.items.setEnabled',
+  PREINSTALLED_ITEMS_RESET: 'preinstalled.items.reset'
 } as const
 
 /** A command the developer can edit; a macro sends `prompt` as the user's turn. */
@@ -33,14 +34,18 @@ export interface PreinstalledCommandInput {
 
 export type PreinstalledItemKind = 'skill' | 'hook'
 
-/** A skill or hook that ships with Refract; `path` is the file the developer opens to edit it. */
+/**
+ * A skill or hook row. `origin: 'default'` ships with Refract; `origin: 'user'` is one of the developer's
+ * own in their omp folders, listed read-only. `path` is the file the developer opens to edit it.
+ */
 export interface PreinstalledItem {
   kind: PreinstalledItemKind
   name: string
   description: string
   path: string
-  enabled: boolean
-  /** True when the file differs from the bundle. */
+  /** Set for a default item only: Refract does not switch the developer's own. */
+  enabled?: boolean
+  /** True when a default file differs from the bundle; always false for the developer's own. */
   edited: boolean
   origin: 'default' | 'user'
   /** Why another skill of the same name makes omp show one of the two prefixed, or null. */
@@ -61,6 +66,8 @@ export interface PreinstalledApi {
     list(): Promise<Result<PreinstalledItem[]>>
     /** Changes only the manifest flag; the next Session start carries it. */
     setEnabled(kind: PreinstalledItemKind, name: string, enabled: boolean): Promise<Result<PreinstalledItem[]>>
+    /** Restores a default skill or hook file to the bundle and clears Edited; refused for any other item. */
+    reset(kind: PreinstalledItemKind, name: string): Promise<Result<PreinstalledItem[]>>
   }
 }
 

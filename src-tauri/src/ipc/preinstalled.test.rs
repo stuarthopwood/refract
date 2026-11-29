@@ -370,3 +370,74 @@ async fn items_set_enabled_refuses_a_command_an_unknown_name_and_missing_argumen
         assert_eq!(envelope["ok"], false, "{envelope}");
     }
 }
+
+#[tokio::test]
+async fn items_reset_restores_an_edited_skill_and_clears_edited() {
+    let state = make_state("items-reset").await;
+    let listed = call(&state, "preinstalled.items.list", vec![]).await;
+    let path = std::path::PathBuf::from(row(&listed, "refract-handoff")["path"].as_str().unwrap());
+    let bundle = std::fs::read(&path).unwrap();
+    std::fs::write(&path, b"my own handoff skill\n").unwrap();
+    let edited = call(&state, "preinstalled.items.list", vec![]).await;
+    assert_eq!(row(&edited, "refract-handoff")["edited"], true);
+
+    let reset = call(
+        &state,
+        "preinstalled.items.reset",
+        vec![json!("skill"), json!("refract-handoff")],
+    )
+    .await;
+
+    assert_eq!(reset["ok"], true, "{reset}");
+    assert_eq!(row(&reset, "refract-handoff")["edited"], false);
+    assert_eq!(std::fs::read(&path).unwrap(), bundle);
+}
+
+#[tokio::test]
+async fn items_reset_refuses_a_command_an_unknown_name_and_missing_arguments() {
+    let state = make_state("items-reset-refuse").await;
+
+    for args in [
+        vec![json!("command"), json!("readme")],
+        vec![json!("skill"), json!("absent")],
+        vec![json!("hook"), json!("../escape")],
+        vec![json!("skill")],
+    ] {
+        let envelope = call(&state, "preinstalled.items.reset", args).await;
+        assert_eq!(envelope["ok"], false, "{envelope}");
+    }
+}
+
+#[tokio::test]
+async fn items_list_adds_the_developers_own_skills_and_hooks_without_an_enabled_flag() {
+    let state = make_state("items-user").await;
+    let agent = crate::test_scratch::path("refract-ipc-agent");
+    let skill = agent.join("skills").join("mine").join("SKILL.md");
+    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    std::fs::write(&skill, "---\nname: mine\ndescription: My own\n---\n").unwrap();
+    std::fs::create_dir_all(agent.join("hooks")).unwrap();
+    std::fs::write(agent.join("hooks").join("mine.js"), "// My hook.\n").unwrap();
+
+    let value = items_wire_in(&state, Some(&agent)).await.expect("listed");
+    let envelope = json!({ "value": value });
+
+    let mine = row(&envelope, "mine");
+    assert_eq!(mine["origin"], "user");
+    assert_eq!(mine["kind"], "skill");
+    assert_eq!(mine["description"], "My own");
+    assert_eq!(mine["path"], skill.to_string_lossy().as_ref());
+    assert_eq!(mine["edited"], false);
+    assert!(mine["clash"].is_null());
+    assert!(mine.get("enabled").is_none());
+    assert_eq!(row(&envelope, "refract-handoff")["origin"], "default");
+    let kinds: Vec<_> = envelope["value"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["kind"].as_str().unwrap(), r["origin"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [("skill", "default"), ("skill", "user"), ("hook", "user")]
+    );
+}

@@ -1,6 +1,7 @@
 // `preinstalled.commands.*` (#2046, FR-304 to FR-307) list and edit the pre-installed commands;
-// `preinstalled.items.*` (#2047, FR-309, FR-311) list and switch the skills and hooks. Every call
-// returns the whole list, and a command mutation re-filters the slash list of the open agents.
+// `preinstalled.items.*` (#2047, #2049, FR-309, FR-311, FR-314 to FR-316) list, switch and reset the
+// skills and hooks. Every call returns the whole list, and a command mutation re-filters the slash
+// list of the open agents.
 
 use std::collections::HashSet;
 
@@ -8,8 +9,10 @@ use serde_json::{json, Value};
 
 use crate::preinstalled::bundled;
 use crate::preinstalled::commands::{self, EffectiveCommand};
+use crate::preinstalled::install::{self, ResetError};
 use crate::preinstalled::items::{self, ItemView};
 use crate::preinstalled::manifest::{self, Manifest, ManifestError};
+use crate::preinstalled::user_items::{self, UserItem};
 use crate::session::agent::builtin_claimed_names;
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError};
@@ -22,6 +25,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("preinstalled.commands.remove", commands_remove);
     d.register("preinstalled.items.list", items_list);
     d.register("preinstalled.items.setEnabled", items_set_enabled);
+    d.register("preinstalled.items.reset", items_reset);
 }
 
 /// Why a call failed: the edit was refused, or the manifest could not be read or written.
@@ -186,8 +190,32 @@ fn wire_item(item: &ItemView) -> Value {
     })
 }
 
-/// Makes sure the files and manifest exist, then reports every skill and hook with its on-disk state.
-async fn items_wire(state: &AppState) -> HandlerResult {
+/// The developer's own item: it has no `enabled` (Refract does not switch it) and nothing to reset.
+fn wire_user_item(item: &UserItem) -> Value {
+    json!({
+        "kind": item.kind.as_str(),
+        "name": item.name,
+        "description": item.description,
+        "path": item.path,
+        "edited": false,
+        "origin": "user",
+        "clash": null,
+    })
+}
+
+/// Where the developer's own skills and hooks are read. A test build lists none, so no test reads
+/// the real agent dir; the tests that want rows call `items_wire_in` with a scratch one.
+fn user_agent_dir() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        None
+    } else {
+        crate::omp::advisor_roster::agent_dir()
+    }
+}
+
+/// Makes sure the files and manifest exist, then reports every pre-installed skill and hook with its
+/// on-disk state, followed by the developer's own from `agent_dir`.
+async fn items_wire_in(state: &AppState, agent_dir: Option<&std::path::Path>) -> HandlerResult {
     crate::preinstalled::prepare(&state.data_dir)
         .await
         .map_err(|why| IpcError::new("preinstalled-unavailable", why))?;
@@ -196,7 +224,20 @@ async fn items_wire(state: &AppState) -> HandlerResult {
         .map_err(Failure::from)?;
     let raw = reported_commands(state).await;
     let rows = items::list(&state.data_dir, &saved, &raw).await;
-    Ok(Value::Array(rows.iter().map(wire_item).collect()))
+    let own = match agent_dir {
+        Some(dir) => user_items::list(dir).await,
+        None => Vec::new(),
+    };
+    Ok(Value::Array(
+        rows.iter()
+            .map(wire_item)
+            .chain(own.iter().map(wire_user_item))
+            .collect(),
+    ))
+}
+
+async fn items_wire(state: &AppState) -> HandlerResult {
+    items_wire_in(state, user_agent_dir().as_deref()).await
 }
 
 fn items_list(state: AppState, _args: Vec<Value>) -> HandlerFuture {
@@ -221,6 +262,35 @@ fn items_set_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
             items::set_enabled(m, kind, name, enabled).map_err(Failure::Refused)
         })
         .await?;
+        items_wire(&state).await
+    })
+}
+
+/// Restores a pre-installed skill or hook file to the bundle and clears its Edited state. The
+/// developer's own items are not in the bundle, so they are refused.
+fn items_reset(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let (Some(kind), Some(name)) = (
+            args.first().and_then(Value::as_str),
+            args.get(1).and_then(Value::as_str),
+        ) else {
+            return Err(invalid_argument(
+                "preinstalled.items.reset expects (kind, name)",
+            ));
+        };
+        let kind = items::parse_kind(kind).map_err(invalid_argument)?;
+        crate::preinstalled::prepare(&state.data_dir)
+            .await
+            .map_err(|why| IpcError::new("preinstalled-unavailable", why))?;
+        install::reset(&state.data_dir, bundled::BUNDLED, kind, name)
+            .await
+            .map_err(|err| match err {
+                ResetError::NotBundled(message) => invalid_argument(message),
+                ResetError::Io(message) => IpcError::new("preinstalled-unavailable", message),
+                ResetError::Manifest(err) => {
+                    IpcError::new("preinstalled-unavailable", err.to_string())
+                }
+            })?;
         items_wire(&state).await
     })
 }

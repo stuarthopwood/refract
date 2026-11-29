@@ -244,3 +244,64 @@ async fn an_unreadable_manifest_installs_nothing() {
     assert!(!skill_file(&root).exists());
     assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }
+
+#[tokio::test]
+async fn reset_restores_an_edited_file_and_clears_edited_but_keeps_the_flag() {
+    let root = scratch("reset");
+    ensure_installed(&root, &[SKILL_V1, HOOK]).await;
+    std::fs::write(skill_file(&root), "my own skill\n").unwrap();
+    manifest::update(&root, |m| {
+        m.items
+            .iter_mut()
+            .find(|i| i.name == "probe-skill")
+            .unwrap()
+            .enabled = false;
+        Ok::<_, ManifestError>(())
+    })
+    .await
+    .unwrap();
+
+    reset(&root, &[SKILL_V1, HOOK], Kind::Skill, "probe-skill")
+        .await
+        .unwrap();
+
+    let on_disk = std::fs::read(skill_file(&root)).unwrap();
+    assert_eq!(on_disk, SKILL_V1.content.as_bytes());
+    let recorded = saved_hash(&root, Kind::Skill, "probe-skill").await;
+    assert_eq!(
+        file_hash(&on_disk),
+        recorded,
+        "the row no longer reads as Edited"
+    );
+    let saved = manifest::load(&root).await.unwrap();
+    assert!(
+        !saved
+            .items
+            .iter()
+            .find(|i| i.name == "probe-skill")
+            .unwrap()
+            .enabled
+    );
+}
+
+#[tokio::test]
+async fn reset_rewrites_a_deleted_hook_and_refuses_what_is_not_bundled() {
+    let root = scratch("reset-refuse");
+    ensure_installed(&root, &[HOOK]).await;
+    let hook_path = file_path(&root, Kind::Hook, "probe-hook").unwrap();
+    std::fs::remove_file(&hook_path).unwrap();
+
+    reset(&root, &[HOOK], Kind::Hook, "probe-hook")
+        .await
+        .unwrap();
+    let refused = [
+        reset(&root, &[HOOK], Kind::Hook, "other").await,
+        reset(&root, &[HOOK], Kind::Command, "probe-hook").await,
+        reset(&root, &[HOOK], Kind::Skill, "../escape").await,
+    ];
+
+    assert_eq!(std::fs::read_to_string(&hook_path).unwrap(), HOOK.content);
+    assert!(refused
+        .iter()
+        .all(|r| matches!(r, Err(ResetError::NotBundled(_)))));
+}

@@ -18,7 +18,8 @@ export function preinstalledBridge(
     items: {
       list: () => itemsRequest(IPC_PREINSTALLED_REQUESTS.PREINSTALLED_ITEMS_LIST),
       setEnabled: (kind, name, enabled) =>
-        itemsRequest(IPC_PREINSTALLED_REQUESTS.PREINSTALLED_ITEMS_SET_ENABLED, kind, name, enabled)
+        itemsRequest(IPC_PREINSTALLED_REQUESTS.PREINSTALLED_ITEMS_SET_ENABLED, kind, name, enabled),
+      reset: (kind, name) => itemsRequest(IPC_PREINSTALLED_REQUESTS.PREINSTALLED_ITEMS_RESET, kind, name)
     }
   }
 }
