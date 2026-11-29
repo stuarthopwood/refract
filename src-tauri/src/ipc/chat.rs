@@ -235,6 +235,7 @@ fn saved_image_lines(
             continue;
         };
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            log::warn!("chat.send: a saved pasted image has a non-UTF-8 file name; sending it as base64 only");
             continue;
         };
         lines.push(pasted_image_line(name, &path.to_string_lossy()));

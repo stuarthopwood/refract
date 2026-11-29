@@ -75,6 +75,7 @@ fn session_row(id: &str) -> Session {
 
 /// A Session with a live stub omp in `status`; `cfg` is the stub's config.
 async fn rig(status: SessionStatus, cfg: Value) -> Rig {
+    std::sync::LazyLock::force(&HERMETIC_BLOBS_DIR);
     let id = format!("session-new-prompt-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("chat-new-prompt-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
@@ -407,8 +408,18 @@ async fn bare_new_stays_native_even_with_a_macro_of_that_name() {
     r.finish().await;
 }
 
+/// Every image send in this file saves a blob; the folder is fixed per run so the env is set once and never
+/// flipped under a parallel test, and it is content-addressed so reruns reuse it.
+static HERMETIC_BLOBS_DIR: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(|| {
+    let dir = std::env::temp_dir().join("refract-test-blobs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("REFRACT_OMP_BLOBS_DIR", &dir);
+    dir
+});
+
 #[tokio::test]
 async fn a_macro_carries_attached_images_with_its_prompt() {
+    let blobs = HERMETIC_BLOBS_DIR.clone();
     let r = rig(SessionStatus::Idle, json!({})).await;
     add_macro(&r, "standup", "Summarise my day.", true).await;
     let images = png_image();
@@ -420,6 +431,7 @@ async fn a_macro_carries_attached_images_with_its_prompt() {
     // The saved copy's path rides in the text (#431); the macro prompt itself comes first, untouched.
     let message = prompt["message"].as_str().unwrap();
     assert!(message.starts_with("Summarise my day.\n\n[[refract-attachments]]\nAttached image"));
+    assert!(message.contains(&*blobs.to_string_lossy()), "{message}");
     assert_eq!(prompt["images"], images);
     r.finish().await;
 }

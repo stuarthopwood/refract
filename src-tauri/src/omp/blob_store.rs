@@ -25,7 +25,16 @@ pub fn is_blob_hash(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// `REFRACT_OMP_BLOBS_DIR` relocates the store (scratch runs and tests); it must be absolute, as with
+/// `REFRACT_OMP_SESSIONS_DIR`, so a relative value can never aim a write at the working directory.
 fn blobs_dir() -> Option<PathBuf> {
+    if let Some(raw) = std::env::var_os("REFRACT_OMP_BLOBS_DIR") {
+        let path = PathBuf::from(raw);
+        if path.is_absolute() {
+            return Some(path);
+        }
+        log::warn!("REFRACT_OMP_BLOBS_DIR must be an absolute path, ignoring {path:?}");
+    }
     Some(dirs::home_dir()?.join(".omp").join("agent").join("blobs"))
 }
 
