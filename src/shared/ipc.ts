@@ -51,6 +51,7 @@ import type { AttachmentsApi } from './ipc-attachments'; import type { Clipboard
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
 import type { SessionCleanupApi } from './ipc-session-cleanup';
+import type { SessionSyncApi } from './ipc-session-sync';
 import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity';
@@ -325,6 +326,8 @@ export const IPC_REQUESTS = {
   SESSIONS_DIFF_STAT: 'sessions.diffStat',
   SESSIONS_REVEAL_WORKTREE: 'sessions.revealWorktree',
   SESSIONS_REVEAL_FILE: 'sessions.revealFile',
+  SESSIONS_SYNC_STATUS: 'sessions.syncStatus',
+  SESSIONS_PULL_DEFAULT: 'sessions.pullDefault',
   ATTACHMENTS_READ_IMAGE_FILE: 'attachments.readImageFile',
   ATTACHMENTS_READ_FILE: 'attachments.readFile',
   ATTACHMENTS_PICK_FILES: 'attachments.pickFiles',
@@ -381,6 +384,7 @@ export const IPC_REQUESTS = {
   GIT_CHANGES_UNSTAGE: 'gitChanges.unstage',
   GIT_CHANGES_STAGE_ALL: 'gitChanges.stageAll',
   GIT_CHANGES_UNSTAGE_ALL: 'gitChanges.unstageAll',
+  GIT_CHANGES_DISCARD: 'gitChanges.discard',
   GIT_CHANGES_COMMIT: 'gitChanges.commit',
   GIT_CHANGES_DIFF: 'gitChanges.diff',
   GIT_CHANGES_ENSURE_WATCHING: 'gitChanges.ensureWatching',
@@ -577,7 +581,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     userName(id: string): Promise<Result<string>>;
   };
 
-  sessions: SessionCleanupApi & {
+  sessions: SessionCleanupApi & SessionSyncApi & {
     list(): Promise<Result<SessionSummary[]>>;
     create(input: { repositoryId: string; baseBranch: string }): Promise<Result<Session>>;
     /** The singleton Personal Agent: created on first call, the same Session afterwards. */
