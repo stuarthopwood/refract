@@ -312,7 +312,9 @@ async fn write_log_header(log_path: &Path, header: &str) -> std::io::Result<()> 
     )
     .open(log_path)
     .await?;
-    file.write_all(header.as_bytes()).await
+    file.write_all(header.as_bytes()).await?;
+    // A dropped tokio file can still have its write queued; flush so the header is on disk on return.
+    file.flush().await
 }
 
 async fn append_log(log_path: &Path, line: &str) {
@@ -325,6 +327,7 @@ async fn append_log(log_path: &Path, line: &str) {
         .await;
     if let Ok(mut file) = opened {
         let _ = file.write_all(line.as_bytes()).await;
+        let _ = file.flush().await;
     }
 }
 

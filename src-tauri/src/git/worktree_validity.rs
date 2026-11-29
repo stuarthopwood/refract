@@ -8,7 +8,13 @@ use std::time::Duration;
 use super::git::git;
 
 /// Timeout for the single shared `git worktree list --porcelain` call; a stalled git must not block callers.
-const REGISTRY_CHECK_TIMEOUT: Duration = Duration::from_secs(3);
+// Tests get a far longer budget: under a full parallel `cargo test` on Windows a git start stalls
+// for seconds, and a timeout here reads as "Git did not answer in time" (#2368, same cure as #476).
+const REGISTRY_CHECK_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(600)
+} else {
+    Duration::from_secs(3)
+};
 
 /// Worktree check result; `Unknown` (git timed out) must never be read as `Invalid`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
