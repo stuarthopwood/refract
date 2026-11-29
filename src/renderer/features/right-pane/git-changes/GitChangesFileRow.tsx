@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, Code2Icon, EllipsisVerticalIcon, EyeIcon, MinusIcon, PlusIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { CheckIcon, Code2Icon, EllipsisVerticalIcon, EyeIcon, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -12,17 +12,30 @@ import { enterActivation } from './diff-row-open'
 import type { RowActivation } from '../file-explorer/row-open'
 import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../shared/model'
 import { IconButton } from '@/components/IconButton'
+import type { DiscardRequest } from './useDiscardConfirm'
+
+/** What a pointer or key gesture on a row means for the selection (#1839 FR-321). */
+export type SelectIntent = 'click' | 'toggle' | 'range' | 'extend-down' | 'extend-up'
 
 export function GitChangesFileRow({
   entry,
   group,
   sessionId,
-  onOpenDiff
+  selected,
+  showFolder,
+  onSelect,
+  onOpenDiff,
+  onDiscard
 }: {
   entry: GitChangesFileEntry
   group: GitChangesGroupKind
   sessionId: string
+  selected: boolean
+  /** False under a folder header, which already names the folder. */
+  showFolder: boolean
+  onSelect: (intent: SelectIntent) => void
   onOpenDiff: (activation?: RowActivation) => void
+  onDiscard: (request: DiscardRequest, returnFocus: () => void) => void
 }) {
   const mark = STATUS_MARKS[entry.mark]
   const isConflict = group === 'conflicts'
@@ -94,31 +107,64 @@ export function GitChangesFileRow({
     await handleStage()
   }
 
+  // Conflicts has no multi-row action, so it has no selection either.
+  function handleClick(event: MouseEvent<HTMLButtonElement>): void {
+    if (!isConflict && (event.ctrlKey || event.metaKey)) onSelect('toggle')
+    else if (!isConflict && event.shiftKey) onSelect('range')
+    else {
+      onSelect('click')
+      onOpenDiff()
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
+    if (!isConflict && event.key === ' ') {
+      event.preventDefault()
+      onSelect('toggle')
+      return
+    }
+    if (!isConflict && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      onSelect(event.key === 'ArrowDown' ? 'extend-down' : 'extend-up')
+      return
+    }
+    // Chromium sends Ctrl+Enter to a native button as a keypress with "\n", which never clicks, so Enter is handled here.
+    const activation = enterActivation(event)
+    if (!activation) return
+    event.preventDefault()
+    onOpenDiff(activation)
+  }
+
   return (
-    <div className="group/row flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-row-hover-bg" aria-busy={actionPending}>
+    <div
+      className={`group/row flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-row-hover-bg ${selected ? 'bg-accent text-accent-foreground forced-colors:border forced-colors:border-[Highlight]' : ''}`}
+      aria-busy={actionPending}
+    >
       <button
         type="button"
+        role="option"
+        aria-selected={isConflict ? undefined : selected}
         data-git-row-path={entry.path}
-        onClick={() => onOpenDiff()}
-        // Chromium sends Ctrl+Enter to a native button as a keypress with "\n", which never clicks, so Enter is handled here.
-        onKeyDown={(event) => {
-          const activation = enterActivation(event)
-          if (!activation) return
-          event.preventDefault()
-          onOpenDiff(activation)
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        // Space would otherwise click on key-up, opening the diff the toggle just avoided.
+        onKeyUp={(event) => {
+          if (event.key === ' ') event.preventDefault()
         }}
         className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
       >
         {/* The kebab menu closes on select, so the row's status icon is the only place to show pending. */}
         {actionPending ? (
           <Spinner className="size-4 shrink-0 text-muted-foreground" />
+        ) : selected ? (
+          <CheckIcon aria-hidden className="size-4 shrink-0" />
         ) : (
           <mark.Icon aria-hidden className={`size-4 shrink-0 ${mark.className}`} />
         )}
         <span className="sr-only">{`${mark.label} — Open diff for ${entry.path}`}</span>
         <span aria-hidden className="min-w-0 flex-1 truncate" title={entry.path}>
           {fileName}
-          {entry.folder && <span className="ml-1 text-xs text-muted-foreground">{entry.folder}</span>}
+          {showFolder && entry.folder && <span className="ml-1 text-xs text-muted-foreground">{entry.folder}</span>}
         </span>
       </button>
       <DiffStatCounts added={entry.additions} removed={entry.deletions} compact accessibleLabel />
@@ -159,6 +205,19 @@ export function GitChangesFileRow({
           ) : (
             <DropdownMenuItem icon={MinusIcon} onSelect={() => void handleUnstage()}>
               {`Unstage ${fileName}`}
+            </DropdownMenuItem>
+          )}
+          {!isConflict && (
+            <DropdownMenuItem
+              icon={Trash2Icon}
+              onSelect={() =>
+                onDiscard({ group, paths: [entry.path] }, () => {
+                  if (kebabTriggerRef.current?.isConnected) kebabTriggerRef.current.focus()
+                  else focusNearestGroupTrigger(sessionId, group)
+                })
+              }
+            >
+              {`Discard changes to ${fileName}`}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem icon={EyeIcon} onSelect={() => onOpenDiff()}>

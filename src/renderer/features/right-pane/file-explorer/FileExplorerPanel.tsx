@@ -12,6 +12,9 @@ import { useFileExplorerStore } from '@/state'
 import { usePathActionHandlers } from '../../documents/usePathActionHandlers'
 import type { ExpandableNode } from '../../../state/file-explorer-store'
 import { buildFolderRollup } from './git-decoration'
+import { explorerGitItems, explorerGitTargets, type ExplorerGitKey } from './git-menu'
+import { useDiscardConfirm } from '../git-changes/useDiscardConfirm'
+import { runPathAction } from '../git-changes/git-path-actions'
 import { createFocusLanding } from './row-focus-landing'
 import { flattenVisible, type FlatRow } from './tree-rows'
 import { keyboardActivation, openFileFromRow, pointerActivation, type RowActivation } from './row-open'
@@ -149,6 +152,17 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
   const rows = useMemo(() => flattenVisible(root, showIgnored), [root, showIgnored])
   const gitStatusMap = useFileExplorerStore((s) => (sessionId ? s.bySession[sessionId]?.gitStatus : undefined))
   const folderRollup = useMemo(() => buildFolderRollup(gitStatusMap ?? {}), [gitStatusMap])
+  const { requestDiscard, dialog: discardDialog } = useDiscardConfirm(sessionId ?? '')
+  function onGitAction(node: ExpandableNode, key: ExplorerGitKey, returnFocus: () => void): void {
+    if (!sessionId) return
+    const targets = explorerGitTargets(node, gitStatusMap)
+    if (key === 'discard') {
+      if (targets.discard) requestDiscard(targets.discard, returnFocus)
+      return
+    }
+    // Explorer rows have no panel group to hand focus to, so the row keeps it.
+    void runPathAction(sessionId, key, key === 'stage' ? targets.stage : targets.unstage, 'changes').then(returnFocus)
+  }
   rowsRef.current = rows
 
   const nodeAbsIndices = useMemo(() => {
@@ -451,6 +465,8 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
                         onOpenInVSCode={onOpenInVSCode}
                         onReveal={onReveal}
                         onCopyPath={onCopyPath}
+                        gitItems={explorerGitItems(row.node, gitStatusMap)}
+                        onGitAction={onGitAction}
                       />
                     )
                   }
@@ -460,6 +476,7 @@ export function FileExplorerPanel({ sessionId }: FileExplorerPanelProps) {
           </div>
         </>
       )}
+      {discardDialog}
     </div>
   )
 }

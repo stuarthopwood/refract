@@ -19,17 +19,27 @@ interface GitChangesStoreState {
   commitDraftsBySession: Record<string, { subject: string; body: string }>
   /** Held here, not in the panel, so a tab switch (unmount) keeps which groups the user collapsed (#2075 FR-028). */
   groupOpenBySession: Record<string, Record<GitChangesGroupKind, boolean>>
+  /** Folder headers inside a group; a key absent from the map is open (see `folderKey`). */
+  folderOpenBySession: Record<string, Record<string, boolean>>
   load(sessionId: string): Promise<void>
   /** `awaitRefresh: false` returns once git answers; the follow-up reload still runs. */
   stage(sessionId: string, paths: string[], options?: { awaitRefresh?: boolean }): Promise<Result<void>>
   unstage(sessionId: string, paths: string[], options?: { awaitRefresh?: boolean }): Promise<Result<void>>
   stageAll(sessionId: string, group: 'changes' | 'untracked'): Promise<Result<void>>
   unstageAll(sessionId: string): Promise<Result<void>>
+  /** Restores or deletes only these file paths in one group; never a folder, never `conflicts` (#1839). Not recoverable. */
+  discard(
+    sessionId: string,
+    group: 'changes' | 'staged' | 'untracked',
+    paths: string[],
+    options?: { awaitRefresh?: boolean }
+  ): Promise<Result<void>>
   commit(sessionId: string, message: string): Promise<Result<void>>
   handleStatusTransition(sessionId: string, status: SessionStatus): void
   dismissActionError(sessionId: string): void
   setCommitDraft(sessionId: string, draft: { subject: string; body: string }): void
   setGroupOpen(sessionId: string, group: GitChangesGroupKind, open: boolean): void
+  setFolderOpen(sessionId: string, key: string, open: boolean): void
   /** Drops the commit drafts and group state of every Session not in `keepIds`. */
   pruneSessionUi(keepIds: Set<string>): void
   forgetSession(sessionId: string): void
@@ -161,6 +171,7 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
   bySession: {},
   commitDraftsBySession: {},
   groupOpenBySession: {},
+  folderOpenBySession: {},
 
   async load(sessionId) {
     const queued = loadQueued.get(sessionId)
@@ -214,6 +225,11 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
     return runAction(sessionId, set, get, () => window.refract.gitChanges.unstageAll(sessionId))
   },
 
+  async discard(sessionId, group, paths, options) {
+    if (paths.length === 0) return { ok: true, value: undefined }
+    return runAction(sessionId, set, get, () => window.refract.gitChanges.discard(sessionId, group, paths), options)
+  },
+
   async commit(sessionId, message) {
     return runAction(sessionId, set, get, () => window.refract.gitChanges.commit(sessionId, message), { awaitRefresh: false })
   },
@@ -246,12 +262,29 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
     })
   },
 
+  setFolderOpen(sessionId, key, open) {
+    set((state) => {
+      const current = state.folderOpenBySession[sessionId] ?? {}
+      if ((current[key] ?? true) === open) return state
+      return { folderOpenBySession: { ...state.folderOpenBySession, [sessionId]: { ...current, [key]: open } } }
+    })
+  },
+
   pruneSessionUi(keepIds) {
     set((state) => {
       const drafts = Object.entries(state.commitDraftsBySession).filter(([id]) => keepIds.has(id))
       const groups = Object.entries(state.groupOpenBySession).filter(([id]) => keepIds.has(id))
-      if (drafts.length === Object.keys(state.commitDraftsBySession).length && groups.length === Object.keys(state.groupOpenBySession).length) return state
-      return { commitDraftsBySession: Object.fromEntries(drafts), groupOpenBySession: Object.fromEntries(groups) }
+      const folders = Object.entries(state.folderOpenBySession).filter(([id]) => keepIds.has(id))
+      const unchanged =
+        drafts.length === Object.keys(state.commitDraftsBySession).length &&
+        groups.length === Object.keys(state.groupOpenBySession).length &&
+        folders.length === Object.keys(state.folderOpenBySession).length
+      if (unchanged) return state
+      return {
+        commitDraftsBySession: Object.fromEntries(drafts),
+        groupOpenBySession: Object.fromEntries(groups),
+        folderOpenBySession: Object.fromEntries(folders)
+      }
     })
   },
 
