@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { CheckIcon } from 'lucide-react'
 import type { ChatAnswer } from '../../../shared/ipc'
-import type { AskQuestion, PendingRequest } from '../../../shared/model'
+import type { AskQuestion, PendingRequest, Repository } from '../../../shared/model'
 import { Button } from '@/components/ui/button'
 import { CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AskFormFooter } from '@/components/AskFormFooter'
@@ -12,9 +12,11 @@ import { choiceDigitIndex, focusChoiceRow, focusedOptionIndex, isNoteShortcut, i
 import { type AskChoiceNotes, OptionNoteHint } from '@/components/OptionNote'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { RefText } from '@/components/RefText'
+import { useSessionRepository } from '@/components/useSessionRepository'
 import { markAskFocusPendingWithFallback } from '@/state/ask-focus-intent'
 import { type AskDraftQuestion, EMPTY_ASK_QUESTION_DRAFT, useAskPicksStore } from '@/state/ask-picks-store'
-import { Markdown } from './Markdown'
+import { LinkContext, Markdown } from './Markdown'
 import { splitQuestionHeading } from './RequestCard'
 import { sendAnswer } from './askAnswerError'
 import { pickedNotes } from './askNotes'
@@ -86,6 +88,7 @@ export function AskCard({ sessionId, request }: AskCardProps) {
   const [tabEpoch, setTabEpoch] = React.useState(0)
   const [editingNote, setEditingNote] = React.useState<{ questionId: string; label: string } | null>(null)
 
+  const { repository } = useSessionRepository(sessionId)
   const draft = useAskPicksStore((state) => state.bySession[sessionId]?.[request.requestId])
   const setActiveQuestion = useAskPicksStore((state) => state.setActiveQuestion)
   const selectSingleOption = useAskPicksStore((state) => state.selectSingleOption)
@@ -292,6 +295,7 @@ export function AskCard({ sessionId, request }: AskCardProps) {
       busy={busy}
       showIncompleteNote={incompleteNoteId === activeQuestion.id && activeIncomplete}
       groupIdPrefix={groupAriaId}
+      refs={{ repository, sessionId }}
       onSelectSingle={(label) => selectSingleOption(sessionId, request.requestId, activeQuestion.id, label)}
       onPickSingle={handlePickSingle}
       onSelectOther={() => selectOther(sessionId, request.requestId, activeQuestion.id)}
@@ -305,72 +309,93 @@ export function AskCard({ sessionId, request }: AskCardProps) {
   )
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div ref={cardRootRef} onKeyDown={handleKeyDown}>
-      <AskFormShell>
-        {questions.length > 1 ? (
-          <Tabs value={activeId} onValueChange={handleTabChange} activationMode="automatic">
-            <CardHeader>
-              <TabsList key={tabEpoch} aria-label="Questions" className="h-auto w-full flex-wrap">
-                {questions.map((question, index) => {
-                  const answered = isQuestionComplete(question, byQuestionId[question.id] ?? EMPTY_ASK_QUESTION_DRAFT)
-                  const label = question.header ?? `Question ${index + 1}`
-                  return (
-                    <Tooltip key={question.id}>
-                      <TooltipTrigger asChild>
-                        <TabsTrigger
-                          value={question.id}
-                          aria-describedby={undefined}
-                          className="max-w-40 gap-1"
-                        >
-                          <span className="min-w-0 truncate">{label}</span>
-                          {answered && (
-                            <>
-                              <CheckIcon aria-hidden className="size-4 shrink-0" />
-                              <span className="sr-only">, answered</span>
-                            </>
-                          )}
-                        </TabsTrigger>
-                      </TooltipTrigger>
-                      <TooltipContent>{label}</TooltipContent>
-                    </Tooltip>
-                  )
-                })}
-              </TabsList>
-            </CardHeader>
-            {/* Gate round 2 (architect/a11y M-c): Radix always gives `TabsContent` its own
-             * `tabIndex=0`, an invisible Tab stop with no `focus-visible` style of its own right
-             * before the question's own focusable region below -- this panel always contains
-             * focusable controls, so `-1` removes the redundant, unstyled stop (Radix's own APG
-             * pattern permits this) rather than giving it a visible ring for nothing to land on. */}
-            <TabsContent value={activeId} tabIndex={-1}>
-              {questionBody}
-            </TabsContent>
-          </Tabs>
-        ) : (
-          questionBody
-        )}
-        <AskFormFooter
-          error={error}
-          deadlineText={request.deadlineAt !== undefined ? formatDeadlineText(request.deadlineAt, questions) : undefined}
-          cancellable={!busy}
-          submittable={!busy}
-          sending={busyAction === 'submit'}
-          cancelling={busyAction === 'cancel'}
-          submitLabel={allComplete ? 'Submit' : 'Next'}
-          actions={
-            recommendedNames.length > 0 && (
-              <Button size="sm" variant="outline" aria-label={`Use recommended: ${recommendedNames.join('; ')}`} aria-disabled={busy} className="aria-disabled:opacity-50" onClick={acceptRecommended}>
-                Use Recommended
-                <span aria-hidden>↵</span>
-              </Button>
-            )
-          }
-          onCancel={() => void cancel()}
-          onSubmit={handlePrimary}
-        />
-      </AskFormShell>
-    </div>
+    // Bind the question and description Markdown to this Session so their references link and pin here (#1864).
+    <LinkContext.Provider value={sessionId}>
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <div ref={cardRootRef} onKeyDown={handleKeyDown}>
+        <AskFormShell>
+          {questions.length > 1 ? (
+            <Tabs value={activeId} onValueChange={handleTabChange} activationMode="automatic">
+              <CardHeader>
+                <TabsList key={tabEpoch} aria-label="Questions" className="h-auto w-full flex-wrap">
+                  {questions.map((question, index) => (
+                    <QuestionTab
+                      key={question.id}
+                      id={question.id}
+                      label={question.header ?? `Question ${index + 1}`}
+                      answered={isQuestionComplete(question, byQuestionId[question.id] ?? EMPTY_ASK_QUESTION_DRAFT)}
+                      repository={repository}
+                      sessionId={sessionId}
+                    />
+                  ))}
+                </TabsList>
+              </CardHeader>
+              {/* Gate round 2 (architect/a11y M-c): Radix always gives `TabsContent` its own
+               * `tabIndex=0`, an invisible Tab stop with no `focus-visible` style of its own right
+               * before the question's own focusable region below -- this panel always contains
+               * focusable controls, so `-1` removes the redundant, unstyled stop (Radix's own APG
+               * pattern permits this) rather than giving it a visible ring for nothing to land on. */}
+              <TabsContent value={activeId} tabIndex={-1}>
+                {questionBody}
+              </TabsContent>
+            </Tabs>
+          ) : (
+            questionBody
+          )}
+          <AskFormFooter
+            error={error}
+            deadlineText={request.deadlineAt !== undefined ? formatDeadlineText(request.deadlineAt, questions) : undefined}
+            cancellable={!busy}
+            submittable={!busy}
+            sending={busyAction === 'submit'}
+            cancelling={busyAction === 'cancel'}
+            submitLabel={allComplete ? 'Submit' : 'Next'}
+            actions={
+              recommendedNames.length > 0 && (
+                <Button size="sm" variant="outline" aria-label={`Use recommended: ${recommendedNames.join('; ')}`} aria-disabled={busy} className="aria-disabled:opacity-50" onClick={acceptRecommended}>
+                  Use Recommended
+                  <span aria-hidden>↵</span>
+                </Button>
+              )
+            }
+            onCancel={() => void cancel()}
+            onSubmit={handlePrimary}
+          />
+        </AskFormShell>
+      </div>
+    </LinkContext.Provider>
+  )
+}
+
+interface QuestionTabProps {
+  id: string
+  label: string
+  answered: boolean
+  repository: Repository | undefined
+  sessionId: string
+}
+
+function QuestionTab({ id, label, answered, repository, sessionId }: QuestionTabProps) {
+  const [tooltipOpen, setTooltipOpen] = React.useState(false)
+  // The reference carries its own hover card; the tab's full-label tooltip would stack on it.
+  const [overRef, setOverRef] = React.useState(false)
+  return (
+    <Tooltip open={tooltipOpen && !overRef} onOpenChange={setTooltipOpen}>
+      <TooltipTrigger asChild>
+        <TabsTrigger value={id} aria-describedby={undefined} className="max-w-40 gap-1">
+          <span className="min-w-0 truncate" onPointerEnter={() => setOverRef(true)} onPointerLeave={() => setOverRef(false)}>
+            <RefText text={label} repository={repository} sessionId={sessionId} nested />
+          </span>
+          {answered && (
+            <>
+              <CheckIcon aria-hidden className="size-4 shrink-0" />
+              <span className="sr-only">, answered</span>
+            </>
+          )}
+        </TabsTrigger>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -389,10 +414,12 @@ interface AskQuestionBodyProps {
   onAcceptRecommended: () => void
   onEnterInOther: () => void
   notes: AskChoiceNotes | undefined
+  /** Where the option labels' references resolve and pin (#1864). */
+  refs: { repository: Repository | undefined; sessionId: string }
 }
 
 const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(function AskQuestionBody(
-  { question, draft, busy, showIncompleteNote, groupIdPrefix, onSelectSingle, onPickSingle, onSelectOther, onToggleMulti, onCustomInput, onToggleOtherTicked, onEnterInOther, onAcceptRecommended, notes },
+  { question, draft, busy, showIncompleteNote, groupIdPrefix, onSelectSingle, onPickSingle, onSelectOther, onToggleMulti, onCustomInput, onToggleOtherTicked, onEnterInOther, onAcceptRecommended, notes, refs },
   ref
 ) {
   const { heading, body } = splitQuestionHeading(question.question)
@@ -454,6 +481,7 @@ const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(f
           onPick={onPickSingle}
           onAcceptRecommended={opensOnRecommended(question) ? onAcceptRecommended : undefined}
           notes={notes}
+          refs={refs}
         />
         {notes && <OptionNoteHint />}
         {showIncompleteNote && (

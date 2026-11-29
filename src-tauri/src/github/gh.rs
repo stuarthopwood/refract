@@ -23,6 +23,8 @@ pub enum GhErrorCode {
     GhNotFound,
     GhFailed,
     Timeout,
+    /// The pull request moved on GitHub after the caller read it (an atomic update refused it).
+    Stale,
 }
 
 impl GhErrorCode {
@@ -36,6 +38,7 @@ impl GhErrorCode {
             Self::GhNotFound => "gh-not-found",
             Self::GhFailed => "gh-failed",
             Self::Timeout => "timeout",
+            Self::Stale => "stale",
         }
     }
 }

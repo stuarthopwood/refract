@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.55.0 (2026-11-29)
+
+### Features
+
+- feat(chat): item references with hover cards and the merge card (#1864, #1880) (https://github.com/stuarthopwood/refract/pull/2413)
+
+### Other
+
+- docs/plan 2026 11 29 html (https://github.com/stuarthopwood/refract/pull/2412)
+- docs/plan 2026 11 29 1273 (https://github.com/stuarthopwood/refract/pull/2414)
+
+## v0.54.0 (2026-11-29)
+
+### Features
+
+- feat(pull-requests): preselect the repository's default merge method (https://github.com/stuarthopwood/refract/pull/2403)
+- feat(settings): group settings as cards (https://github.com/stuarthopwood/refract/pull/2405)
+- feat(settings): per-Project MCP server policy (https://github.com/stuarthopwood/refract/pull/2406)
+
+### Other
+
+- docs(plan): mark #498 done (https://github.com/stuarthopwood/refract/pull/2404)
+- chore(indent): fix odd indentation and remove the allow-list (https://github.com/stuarthopwood/refract/pull/2408)
+- docs(plan): mark epic 2228 done (https://github.com/stuarthopwood/refract/pull/2409)
+- docs(plan): mark epic 1918 done (https://github.com/stuarthopwood/refract/pull/2410)
+
 ## v0.53.0 (2026-11-29)
 
 ### Features

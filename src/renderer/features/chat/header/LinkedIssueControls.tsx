@@ -4,17 +4,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { usePinnedPanelsStore } from '@/state'
 import { IssueIcon } from './IssueIcon'
 import { usePinFromMenu } from './usePinFromMenu'
-import type { LinkedIssue } from '../../../../shared/model'
+import type { LinkedIssue, Repository } from '../../../../shared/model'
 
 interface LinkedIssueControlsProps {
   sessionId: string
   repositoryId: string
+  repository: Repository | undefined
   /** Ordered: the first entry is the badge; `HeaderPrControls` puts the Session's origin issue first. */
   issues: LinkedIssue[]
 }
 
 /** The header's linked-issue badge: it opens the issue, or a menu of them when there are several. */
-export function LinkedIssueControls({ sessionId, repositoryId, issues }: LinkedIssueControlsProps) {
+export function LinkedIssueControls({ sessionId, repositoryId, repository, issues }: LinkedIssueControlsProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const { markPinned, onCloseAutoFocus } = usePinFromMenu()
   const first = issues[0]
@@ -26,6 +27,7 @@ export function LinkedIssueControls({ sessionId, repositoryId, issues }: LinkedI
     ref: triggerRef,
     icon: <IssueIcon state={first.state} />,
     text: `#${first.number}`,
+    refScope: { repository, sessionId },
     status: first.state,
     extra,
     itemTitle: first.title || undefined

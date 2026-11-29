@@ -8,6 +8,7 @@ import { CircleAlertIcon, CircleHelpIcon, GitCommitHorizontalIcon, InfoIcon, Oct
 import type { ComponentType } from 'react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { RelativeTime } from '@/components/relative-time'
 import { Markdown } from '@/features/chat/Markdown'
 import { cn } from '@/lib/utils'
@@ -107,8 +108,8 @@ function Card({ children }: { children: ReactNode }) {
   return <div className="rounded-md border border-divider">{children}</div>
 }
 
-function PrMarkdown({ id, text, className }: { id: string; text: string; className?: string }) {
-  return <Markdown id={id} text={text} {...PREVIEW_PROPS} className={className} />
+function PrMarkdown({ id, text, className, repositoryId }: { id: string; text: string; className?: string; repositoryId: string }) {
+  return <Markdown id={id} text={text} {...PREVIEW_PROPS} repositoryId={repositoryId} className={className} />
 }
 
 function SeverityBadge({ severity }: { severity: AutomatedFinding['severity'] }) {
@@ -121,12 +122,12 @@ function SeverityBadge({ severity }: { severity: AutomatedFinding['severity'] })
   )
 }
 
-export function CommitRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'commit' }> }) {
-  const headline = entry.message.split('\n', 1)[0]
+export function CommitRow({ repositoryId, entry }: { repositoryId: string; entry: Extract<TimelineEntry, { kind: 'commit' }> }) {
+  const headline = entry.message.split('\n', 1)[0] ?? ''
   return (
     <div className="flex items-center gap-2 py-1 text-sm">
       <GitCommitHorizontalIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">{headline}</span>
+      <span className="min-w-0 flex-1 truncate"><RepositoryRefText text={headline} repositoryId={repositoryId} /></span>
       <span className="shrink-0 font-code text-xs text-muted-foreground">{entry.sha.slice(0, 7)}</span>
       <RelativeTime value={entry.committedAt} className="shrink-0 text-xs text-muted-foreground" />
     </div>
@@ -134,9 +135,11 @@ export function CommitRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'co
 }
 
 export function CommentCard({
+  repositoryId,
   entry,
   viewerLogin
 }: {
+  repositoryId: string
   entry: Extract<TimelineEntry, { kind: 'comment' }>
   viewerLogin: string | null
 }) {
@@ -144,16 +147,18 @@ export function CommentCard({
     <Card>
       <CardHeader actor={entry.author} viewerLogin={viewerLogin} time={entry.createdAt} edited={entry.edited} />
       <div className="px-4 py-2">
-        <PrMarkdown id={entry.id} text={entry.body} />
+        <PrMarkdown id={entry.id} text={entry.body} repositoryId={repositoryId} />
       </div>
     </Card>
   )
 }
 
 export function ReviewCard({
+  repositoryId,
   entry,
   viewerLogin
 }: {
+  repositoryId: string
   entry: Extract<TimelineEntry, { kind: 'review' }>
   viewerLogin: string | null
 }) {
@@ -169,13 +174,13 @@ export function ReviewCard({
       />
       {(review.body || review.findings.length > 0) && (
               <div className="px-4 py-2">
-          {review.body && <PrMarkdown id={review.id} text={review.body} />}
+          {review.body && <PrMarkdown id={review.id} text={review.body} repositoryId={repositoryId} />}
           {review.findings.length > 0 && (
             <ul className="mt-2 space-y-2">
               {review.findings.map((finding, i) => (
                 <li key={i} className="flex items-start gap-2 text-xs">
                   <SeverityBadge severity={finding.severity} />
-                  <PrMarkdown id={`${review.id}-finding-${i}`} text={finding.body} className="text-xs" />
+                  <PrMarkdown id={`${review.id}-finding-${i}`} text={finding.body} className="text-xs" repositoryId={repositoryId} />
                 </li>
               ))}
             </ul>
@@ -226,7 +231,7 @@ export function ThreadCard({
               timeFocusable={index === 0}
             />
             <div className="px-4 py-2">
-              <PrMarkdown id={comment.id} text={comment.body} />
+              <PrMarkdown id={comment.id} text={comment.body} repositoryId={repositoryId} />
             </div>
           </div>
         ))}

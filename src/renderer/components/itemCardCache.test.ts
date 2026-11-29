@@ -1,6 +1,6 @@
 // Issue #1950 / #610: render may read the cache but never starts a lookup; failures never stick.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ItemCard } from '../../../shared/ipc-item-refs'
+import type { ItemCard } from '../../shared/ipc-item-refs'
 import { clearCardCache, lookupCard, peekCard } from './itemCardCache'
 import type { ItemRefTarget } from './itemRefs'
 
@@ -16,8 +16,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: 'main',
-  headRef: 'feat'
+  headRef: 'feat',
+  checks: null,
+  reviewState: null
 }
 
 const lookup = vi.fn()
@@ -40,6 +43,15 @@ describe('peekCard', () => {
     await lookupCard(TARGET)
     expect(peekCard(TARGET)).toEqual(CARD)
     expect(lookup).toHaveBeenCalledTimes(1)
+  })
+
+  it('keys the cache per repository and number, so another one is a separate lookup', async () => {
+    lookup.mockResolvedValue({ ok: true, value: CARD })
+    await lookupCard(TARGET)
+    expect(peekCard({ ...TARGET, number: 8 })).toBeUndefined()
+    expect(peekCard({ ...TARGET, repositoryId: 'repo-2' })).toBeUndefined()
+    await lookupCard({ ...TARGET, number: 8 })
+    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('is undefined for a failed lookup, which is not cached', async () => {
@@ -105,6 +117,13 @@ describe('lookupCard', () => {
     lookup.mockRejectedValue(new Error('ipc down'))
     await expect(lookupCard(TARGET)).resolves.toBeNull()
     expect(peekCard(TARGET)).toBeUndefined()
+  })
+
+  it('should resolve null without an IPC call for a reference with no Project', async () => {
+    const noProject: ItemRefTarget = { repositoryId: null, owner: 'other', repo: 'lib', number: 7, inProject: false }
+    await expect(lookupCard(noProject)).resolves.toBeNull()
+    expect(peekCard(noProject)).toBeUndefined()
+    expect(lookup).not.toHaveBeenCalled()
   })
 
   it('lets a slow failure not delete the entry that replaced it', async () => {

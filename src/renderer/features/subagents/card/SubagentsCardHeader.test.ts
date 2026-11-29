@@ -7,13 +7,20 @@ import type { SubagentRowStatus } from '../subagentStatus'
 import { stageSegmentLabels, stagesDoneText, SubagentsCardHeader, type StageLabelSource } from './SubagentsCardHeader'
 
 // CollapsedLine imports the renderer state barrel, which needs a browser `window`.
-vi.mock('@/state', () => ({ useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }) }))
+const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } }
+vi.mock('@/state', () => ({
+  useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }),
+  useSessionsStore: (select: (state: { sessions: object[] }) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
+  useRepositoriesStore: (select: (state: { repositories: object[] }) => unknown) => select({ repositories: [REPOSITORY] }),
+  usePinnedPanelsStore: { getState: () => ({}) }
+}))
 
 interface Over {
   status?: SubagentRowStatus
   headerStats?: string
   stages?: readonly StageLabelSource[]
   goal?: string
+  sessionId?: string | null
   durationMs?: number
   open?: boolean
 }
@@ -137,5 +144,19 @@ describe('stageSegmentLabels', () => {
     expect(html.match(/data-segment=/g)).toHaveLength(3)
     expect(html.match(/<li>/g)).toHaveLength(3)
     expect(html).toContain('1/3 stages done')
+  })
+})
+
+// The link is a button holding the type icon, then the text: a match must not run past one button's end.
+const LINKED_12 = /<button[^>]*>(?:(?!<\/button>).)*#12<\/button>/
+
+describe('the Goal strip references (#1864, FR-253)', () => {
+  it("links a reference in the goal, against the Session's Project", () => {
+    // Mutation: render the goal as a string, or drop `sessionId` so a bare #123 cannot resolve.
+    expect(render({ goal: 'Ship #12 today', sessionId: 's1' })).toMatch(LINKED_12)
+  })
+
+  it('keeps a bare #123 plain without a Session', () => {
+    expect(render({ goal: 'Ship #12 today', sessionId: null })).not.toMatch(LINKED_12)
   })
 })
