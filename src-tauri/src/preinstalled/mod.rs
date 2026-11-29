@@ -6,6 +6,8 @@ use serde_json::Value;
 
 pub mod bundled;
 pub mod commands;
+pub mod install;
+pub mod items;
 pub mod manifest;
 
 use commands::EffectiveCommand;
@@ -47,6 +49,37 @@ pub async fn reported_commands(live: Vec<Value>) -> Vec<Value> {
         return live;
     }
     live_or_saved(live, crate::store::last_commands::load().await)
+}
+
+static READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+
+/// Installs the bundled files under `root`, then reconciles the manifest with the bundle. Install
+/// runs first: it needs the hashes the previous bundle left to tell an edit from an old copy.
+pub async fn prepare(root: &Path) -> Result<(), String> {
+    let report = install::ensure_installed(root, bundled::BUNDLED).await;
+    if let Some(first) = report.failed.first() {
+        return Err(format!(
+            "{first} ({} of {} could not be installed)",
+            report.failed.len(),
+            bundled::BUNDLED.len()
+        ));
+    }
+    manifest::reconcile_in(root, &bundled::items())
+        .await
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+/// `prepare` against the data folder, once per process, so the files exist before the first launch
+/// reads them. A failure is not remembered: the next launch tries again.
+pub async fn ensure_ready() -> Result<(), String> {
+    READY
+        .get_or_try_init(|| async {
+            let root = crate::data_dir();
+            prepare(&root).await
+        })
+        .await
+        .map(|_| ())
 }
 
 #[cfg(test)]

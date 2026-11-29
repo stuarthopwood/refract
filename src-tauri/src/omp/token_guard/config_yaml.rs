@@ -103,6 +103,140 @@ pub async fn remove_key_from_file(path: &Path, parent: &str, leaf: &str) -> io::
     }
 }
 
+/// `value` with a trailing ` # comment` removed; a `#` inside quotes stays.
+fn without_comment(value: &str) -> &str {
+    let mut quote: Option<char> = None;
+    let mut prev_space = true;
+    for (i, c) in value.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == '#' && prev_space => return value[..i].trim_end(),
+            None => {}
+        }
+        prev_space = c.is_whitespace();
+    }
+    value.trim_end()
+}
+
+/// One list entry: a double-quoted (JSON escapes), single-quoted or plain scalar. A mapping, a
+/// nested list or an empty entry is refused, since the caller would copy it into another file.
+fn scalar(raw: &str) -> Result<String, String> {
+    let raw = without_comment(raw.trim());
+    if raw.is_empty() {
+        return Err("an empty list entry".to_string());
+    }
+    if raw.starts_with('"') {
+        return serde_json::from_str::<String>(raw).map_err(|_| format!("unreadable entry {raw}"));
+    }
+    if let Some(inner) = raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')) {
+        return Ok(inner.replace("''", "'"));
+    }
+    let nested = raw.starts_with(['[', '{', '&', '*', '!', '|', '>']) || raw.contains(": ");
+    if nested {
+        return Err(format!("unsupported entry {raw}"));
+    }
+    Ok(raw.to_string())
+}
+
+/// The entries of a one-line `[a, "b"]` list; commas inside quotes do not split.
+fn flow_list(inner: &str) -> Result<Vec<String>, String> {
+    let mut items = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut start = 0;
+    for (i, c) in inner.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == ',' => {
+                items.push(scalar(&inner[start..i])?);
+                start = i + 1;
+            }
+            None => {}
+        }
+    }
+    let last = inner[start..].trim();
+    if !last.is_empty() || !items.is_empty() {
+        items.push(scalar(last)?);
+    }
+    Ok(items)
+}
+
+/// Where `parent.leaf` is written: a top-level dotted entry, or `leaf:` inside the top-level
+/// `parent:` block. Returns the line index and the indent of that line.
+fn find_key(lines: &[&str], parent: &str, leaf: &str) -> Option<(usize, usize)> {
+    let dotted = format!("{parent}.{leaf}");
+    for (i, line) in lines.iter().enumerate() {
+        if !is_content(line) || indent_of(line) != 0 {
+            continue;
+        }
+        if is_entry(line, &dotted) {
+            return Some((i, 0));
+        }
+        if !is_block_header(line, parent) {
+            continue;
+        }
+        let block_end = lines[i + 1..]
+            .iter()
+            .position(|l| is_content(l) && indent_of(l) == 0)
+            .map_or(lines.len(), |n| i + 1 + n);
+        let child_indent = lines[i + 1..block_end]
+            .iter()
+            .find(|l| is_content(l))
+            .map(|l| indent_of(l))?;
+        return (i + 1..block_end)
+            .find(|&j| {
+                is_content(lines[j])
+                    && indent_of(lines[j]) == child_indent
+                    && is_entry(lines[j], leaf)
+            })
+            .map(|j| (j, child_indent));
+    }
+    None
+}
+
+/// The string list at `parent.leaf`; an absent key or `null` is an empty list. A shape this
+/// line-based reader does not understand (a multi-line flow list, a nested entry) is an `Err`, so
+/// the caller can refuse to copy a value it might get wrong.
+pub fn string_list(text: &str, parent: &str, leaf: &str) -> Result<Vec<String>, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((at, indent)) = find_key(&lines, parent, leaf) else {
+        return Ok(Vec::new());
+    };
+    let value = lines[at].split_once(':').map_or("", |(_, v)| v);
+    let value = without_comment(value.trim());
+    if value.is_empty() {
+        let mut items = Vec::new();
+        for line in &lines[at + 1..] {
+            if !is_content(line) {
+                continue;
+            }
+            let entry = line.trim_start().strip_prefix("- ");
+            let in_block =
+                indent_of(line) > indent || (indent_of(line) == indent && entry.is_some());
+            if !in_block {
+                break;
+            }
+            let Some(entry) = entry else {
+                return Err(format!(
+                    "{parent}.{leaf} holds something other than a list of text"
+                ));
+            };
+            items.push(scalar(entry)?);
+        }
+        return Ok(items);
+    }
+    if value == "null" || value == "~" {
+        return Ok(Vec::new());
+    }
+    match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+        Some(inner) => flow_list(inner),
+        None => Err(format!("{parent}.{leaf} is not a list of text")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,5 +306,69 @@ mod tests {
         remove_key_from_file(&dir.join("absent.yml"), "tools", "xdev")
             .await
             .unwrap();
+    }
+
+    #[test]
+    fn reads_a_block_list_under_its_parent_and_ignores_siblings() {
+        let text = "skills:\n  enabled: true\n  customDirectories:\n    - C:\\tools\\skills\n    - \"quoted dir\"  # note\n    - 'it''s'\n  ignoredSkills: [a, \"b, c\"]\nother: 1\n";
+        assert_eq!(
+            string_list(text, "skills", "customDirectories").unwrap(),
+            vec!["C:\\tools\\skills", "quoted dir", "it's"]
+        );
+        assert_eq!(
+            string_list(text, "skills", "ignoredSkills").unwrap(),
+            vec!["a", "b, c"]
+        );
+    }
+
+    #[test]
+    fn reads_a_dotted_key_and_a_list_level_with_its_parent_key() {
+        let text = "skills.customDirectories:\n- /a\n- /b\nnext: 1\n";
+        assert_eq!(
+            string_list(text, "skills", "customDirectories").unwrap(),
+            vec!["/a", "/b"]
+        );
+    }
+
+    #[test]
+    fn an_absent_key_or_null_or_empty_list_is_empty() {
+        assert!(string_list("", "skills", "ignoredSkills")
+            .unwrap()
+            .is_empty());
+        assert!(string_list("tools:\n  x: 1\n", "skills", "ignoredSkills")
+            .unwrap()
+            .is_empty());
+        let text = "skills:\n  ignoredSkills: []\n  customDirectories: null\n";
+        assert!(string_list(text, "skills", "ignoredSkills")
+            .unwrap()
+            .is_empty());
+        assert!(string_list(text, "skills", "customDirectories")
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn a_shape_it_cannot_read_is_an_error_not_a_guess() {
+        for text in [
+            "skills:\n  ignoredSkills: just-text\n",
+            "skills:\n  ignoredSkills:\n    - name: x\n",
+            "skills:\n  ignoredSkills:\n    - [a]\n",
+            "skills:\n  ignoredSkills:\n    key: v\n",
+            "skills:\n  ignoredSkills: [a,\n    b]\n",
+        ] {
+            assert!(
+                string_list(text, "skills", "ignoredSkills").is_err(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn crlf_line_endings_read_the_same() {
+        let text = "skills:\r\n  ignoredSkills:\r\n    - a\r\n    - b\r\n";
+        assert_eq!(
+            string_list(text, "skills", "ignoredSkills").unwrap(),
+            vec!["a", "b"]
+        );
     }
 }

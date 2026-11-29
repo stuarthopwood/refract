@@ -306,3 +306,54 @@ async fn a_mutation_re_filters_the_list_of_an_open_agent() {
     let offered = agent.available_commands().await;
     assert!(!offered.iter().any(|c| c["name"] == "standup"));
 }
+
+#[tokio::test]
+async fn items_list_installs_and_offers_the_bundled_handoff_skill() {
+    let state = make_state("items-list").await;
+
+    let envelope = call(&state, "preinstalled.items.list", vec![]).await;
+
+    assert_eq!(envelope["ok"], true);
+    let skill = envelope["value"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "refract-handoff")
+        .expect("the bundled skill is listed");
+    assert_eq!(skill["kind"], "skill");
+    assert_eq!(skill["enabled"], true);
+    assert_eq!(skill["edited"], false);
+    assert!(std::path::Path::new(skill["path"].as_str().unwrap()).is_file());
+}
+
+#[tokio::test]
+async fn items_set_enabled_flips_the_flag_and_leaves_the_file_alone() {
+    let state = make_state("items-toggle").await;
+    let listed = call(&state, "preinstalled.items.list", vec![]).await;
+    let path = listed["value"][0]["path"].as_str().unwrap().to_string();
+    let before = std::fs::read(&path).unwrap();
+
+    let off = call(
+        &state,
+        "preinstalled.items.setEnabled",
+        vec![json!("skill"), json!("refract-handoff"), json!(false)],
+    )
+    .await;
+
+    assert_eq!(off["value"][0]["enabled"], false);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[tokio::test]
+async fn items_set_enabled_refuses_a_command_an_unknown_name_and_missing_arguments() {
+    let state = make_state("items-refuse").await;
+
+    for args in [
+        vec![json!("command"), json!("readme"), json!(false)],
+        vec![json!("skill"), json!("absent"), json!(false)],
+        vec![json!("skill")],
+    ] {
+        let envelope = call(&state, "preinstalled.items.setEnabled", args).await;
+        assert_eq!(envelope["ok"], false, "{envelope}");
+    }
+}

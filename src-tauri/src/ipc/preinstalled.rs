@@ -1,5 +1,6 @@
-// `preinstalled.commands.*` (#2046, FR-304 to FR-307): list and edit the pre-installed commands.
-// Every call returns the whole list, and a mutation re-filters the slash list of the open agents.
+// `preinstalled.commands.*` (#2046, FR-304 to FR-307) list and edit the pre-installed commands;
+// `preinstalled.items.*` (#2047, FR-309, FR-311) list and switch the skills and hooks. Every call
+// returns the whole list, and a command mutation re-filters the slash list of the open agents.
 
 use std::collections::HashSet;
 
@@ -7,6 +8,7 @@ use serde_json::{json, Value};
 
 use crate::preinstalled::bundled;
 use crate::preinstalled::commands::{self, EffectiveCommand};
+use crate::preinstalled::items::{self, ItemView};
 use crate::preinstalled::manifest::{self, Manifest, ManifestError, Origin};
 use crate::session::agent::builtin_claimed_names;
 
@@ -18,6 +20,8 @@ pub fn register(d: &mut Dispatcher) {
     d.register("preinstalled.commands.setEnabled", commands_set_enabled);
     d.register("preinstalled.commands.reset", commands_reset);
     d.register("preinstalled.commands.remove", commands_remove);
+    d.register("preinstalled.items.list", items_list);
+    d.register("preinstalled.items.setEnabled", items_set_enabled);
 }
 
 /// Why a call failed: the edit was refused, or the manifest could not be read or written.
@@ -169,6 +173,67 @@ fn commands_remove(state: AppState, args: Vec<Value>) -> HandlerFuture {
             ));
         };
         mutate(&state, |manifest, _| commands::remove(manifest, name)).await
+    })
+}
+
+fn wire_item(item: &ItemView) -> Value {
+    json!({
+        "kind": match item.kind {
+            manifest::Kind::Hook => "hook",
+            _ => "skill",
+        },
+        "name": item.name,
+        "description": item.description,
+        "path": item.path,
+        "enabled": item.enabled,
+        "edited": item.edited,
+        "origin": match item.origin {
+            Origin::Default => "default",
+            Origin::User => "user",
+        },
+        "clash": item.clash,
+    })
+}
+
+/// Makes sure the files and manifest exist, then reports every skill and hook with its on-disk state.
+async fn items_wire(state: &AppState) -> HandlerResult {
+    crate::preinstalled::prepare(&state.data_dir)
+        .await
+        .map_err(|why| IpcError::new("preinstalled-unavailable", why))?;
+    let saved = manifest::load(&state.data_dir)
+        .await
+        .map_err(Failure::from)?;
+    let raw = reported_commands(state).await;
+    let rows = items::list(&state.data_dir, &saved, &raw).await;
+    Ok(Value::Array(rows.iter().map(wire_item).collect()))
+}
+
+fn items_list(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move { items_wire(&state).await })
+}
+
+/// Changes only the manifest flag: the file and its hash stay, and the next launch's overlay or
+/// `--hook` list carries the change.
+fn items_set_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let (Some(kind), Some(name), Some(enabled)) = (
+            args.first().and_then(Value::as_str),
+            args.get(1).and_then(Value::as_str),
+            args.get(2).and_then(Value::as_bool),
+        ) else {
+            return Err(invalid_argument(
+                "preinstalled.items.setEnabled expects (kind, name, enabled)",
+            ));
+        };
+        let kind = items::parse_kind(kind).map_err(invalid_argument)?;
+        crate::preinstalled::prepare(&state.data_dir)
+            .await
+            .map_err(|why| IpcError::new("preinstalled-unavailable", why))?;
+        manifest::update(&state.data_dir, |m| {
+            items::set_enabled(m, kind, name, enabled).map_err(Failure::Refused)
+        })
+        .await?;
+        items_wire(&state).await
     })
 }
 

@@ -17,7 +17,7 @@ async fn a_fresh_data_dir_offers_the_bundled_readme_and_saves_the_manifest() {
     assert_eq!(list[0].name, "readme");
     assert!(list[0].is_offered());
     let saved = manifest::load(&dir).await.unwrap();
-    assert_eq!(saved.items.len(), 1);
+    assert_eq!(saved.items.len(), bundled::items().len());
 }
 
 #[tokio::test]
@@ -89,4 +89,34 @@ fn the_live_list_wins_and_the_saved_list_fills_in_only_when_there_is_none() {
     assert_eq!(live_or_saved(live.clone(), Some(saved.clone())), live);
     assert_eq!(live_or_saved(Vec::new(), Some(saved.clone())), saved);
     assert!(live_or_saved(Vec::new(), None).is_empty());
+}
+
+#[tokio::test]
+async fn prepare_installs_the_bundled_skill_and_lists_it_in_the_manifest() {
+    let dir = scratch("prepare");
+
+    prepare(&dir).await.unwrap();
+
+    let file = install::file_path(&dir, manifest::Kind::Skill, "refract-handoff").unwrap();
+    assert!(std::fs::read_to_string(file)
+        .unwrap()
+        .contains("name: refract-handoff"));
+    let saved = manifest::load(&dir).await.unwrap();
+    assert!(saved
+        .items
+        .iter()
+        .any(|i| i.kind == manifest::Kind::Skill && i.name == "refract-handoff" && i.enabled));
+}
+
+#[tokio::test]
+async fn prepare_reports_an_unreadable_manifest_and_leaves_it_alone() {
+    let dir = scratch("prepare-corrupt");
+    let file = dir.join("preinstalled").join("manifest.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"{ not json").unwrap();
+
+    let err = prepare(&dir).await.unwrap_err();
+
+    assert!(err.contains("not valid"), "{err}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }

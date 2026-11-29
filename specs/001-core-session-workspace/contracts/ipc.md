@@ -166,6 +166,8 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 | `preinstalled.commands.setEnabled(name, enabled)` | `PreinstalledCommand[]` | A disabled command is not offered and `/name` is refused as an unknown command. |
 | `preinstalled.commands.reset(name)` | `PreinstalledCommand[]` | Restores the bundled text of a default command; refused for a user command. |
 | `preinstalled.commands.remove(name)` | `PreinstalledCommand[]` | Removes a user command; refused for a default command (disable it instead). |
+| `preinstalled.items.list()` | `PreinstalledItem[]` | Installs the bundled skills and hooks if missing, then lists each with `{ kind, name, description, path, enabled, edited, origin, clash }`. `clash` is text when a same-name skill from the developer's own omp folders is also loaded, else `null`. |
+| `preinstalled.items.setEnabled(kind, name, enabled)` | `PreinstalledItem[]` | `kind` is `'skill'` or `'hook'`. Changes only the manifest flag; the file and its hash are untouched and the next Session start carries the change. Refuses a command, an unknown name and a missing argument. |
 
 ### Window (spec 001 T100, FR-057)
 

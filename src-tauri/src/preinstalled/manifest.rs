@@ -110,6 +110,11 @@ pub fn content_hash(description: &str, prompt: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// SHA-256 of a skill or hook file's bytes, in lowercase hex.
+pub fn file_hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
 fn file_in(data_dir: &Path) -> PathBuf {
     data_dir.join("preinstalled").join(FILE_NAME)
 }
