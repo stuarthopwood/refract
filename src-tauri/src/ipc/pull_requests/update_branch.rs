@@ -147,9 +147,7 @@ mod tests {
     #[test]
     fn a_moved_head_is_refused_as_stale_and_the_same_head_passes() {
         assert!(check_head_unmoved("abc", "abc").is_ok());
-        let err = check_head_unmoved("def", "abc")
-            .err()
-            .expect("moved head refused");
+        let err = check_head_unmoved("def", "abc").expect_err("moved head refused");
         assert_eq!(err.code, "stale");
         assert_eq!(err.message, STALE_ERROR_DIALOG_MOVED);
     }
