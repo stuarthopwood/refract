@@ -41,14 +41,25 @@ export function fromItem(item: PreinstalledItem): PreinstalledRowItem {
     name: item.name,
     description: item.description,
     origin: item.origin,
-    enabled: item.enabled,
+    enabled: item.origin === 'default' ? item.enabled : undefined,
     edited: item.edited,
     clash: item.clash,
     path: item.path
   }
 }
 
-export const rowKey = (item: Pick<PreinstalledRowItem, 'kind' | 'name'>): string => `${item.kind}:${item.name}`
+/** A skill and a developer's skill can share a name, so the origin is part of every row's identity. */
+export const rowKey = (item: Pick<PreinstalledRowItem, 'kind' | 'origin' | 'name'>): string => `${item.kind}:${item.origin}:${item.name}`
+
+/** A DOM id for a row; every character that is not a letter or digit is spelled out, so `a b` and `a-b` never collide. */
+export const rowDomId = (item: Pick<PreinstalledRowItem, 'kind' | 'origin' | 'name'>): string =>
+  `preinstalled-${item.kind}-${item.origin}-${item.name.replace(/[^a-z0-9]/gi, (char) => `_${char.codePointAt(0)!.toString(16)}_`)}`
+
+/** How the item reads in a label, a dialog or an announcement: a command is typed after a slash. */
+export const itemTitle = (item: Pick<PreinstalledRowItem, 'kind' | 'name'>): string => (item.kind === 'command' ? `/${item.name}` : item.name)
+
+/** The item with its kind, as a screen reader should hear it: "/readme command". */
+export const spokenName = (item: Pick<PreinstalledRowItem, 'kind' | 'name'>): string => `${itemTitle(item)} ${item.kind}`
 
 export interface RowState {
   originText: 'Default' | 'Added by you'
@@ -61,10 +72,10 @@ export interface RowState {
   path: string | null
   /** The switch button's visible text; null when the row has no switch. */
   toggleText: 'Disable' | 'Enable' | null
-  toggleLabel: string | null
-  editLabel: string
-  resetLabel: string | null
-  deleteLabel: string | null
+  /** Appended, hidden, to each button's visible text so every button's name says which item it acts on. */
+  spokenName: string
+  canReset: boolean
+  canDelete: boolean
 }
 
 /** Whether any Session has a live agent: only then does a skill or hook change wait for a launch. */
@@ -73,11 +84,9 @@ export function hasLiveSession(sessions: ReadonlyArray<{ status: string }>): boo
 }
 
 export function rowState(item: PreinstalledRowItem, liveSession: boolean): RowState {
-  const named = `${item.name} ${item.kind}`
   const hasSwitch = item.enabled !== undefined
   const isDefault = item.origin === 'default'
   const fileKind = item.kind !== 'command'
-  const toggleText = !hasSwitch ? null : item.enabled ? 'Disable' : 'Enable'
   return {
     originText: isDefault ? 'Default' : 'Added by you',
     enabledText: !hasSwitch ? null : item.enabled ? 'Enabled' : 'Disabled',
@@ -85,10 +94,9 @@ export function rowState(item: PreinstalledRowItem, liveSession: boolean): RowSt
     clashText: item.clash,
     applyText: fileKind && isDefault && liveSession ? APPLIES_NEXT_SESSION_TEXT : null,
     path: item.path ?? null,
-    toggleText,
-    toggleLabel: toggleText === null ? null : `${toggleText} ${named}`,
-    editLabel: `Edit ${named}`,
-    resetLabel: isDefault && item.edited ? `Reset ${named} to default` : null,
-    deleteLabel: item.kind === 'command' && !isDefault ? `Delete ${named}` : null
+    toggleText: !hasSwitch ? null : item.enabled ? 'Disable' : 'Enable',
+    spokenName: spokenName(item),
+    canReset: isDefault && item.edited,
+    canDelete: item.kind === 'command' && !isDefault
   }
 }

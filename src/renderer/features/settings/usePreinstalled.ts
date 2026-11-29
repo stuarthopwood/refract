@@ -14,10 +14,13 @@ export type PreinstalledLoad =
 
 export interface PreinstalledController {
   load: PreinstalledLoad
+  /** True while a Retry is in flight, so the button can stay mounted and keep focus. */
+  retrying: boolean
   retry(): void
   /** Resolves the backend's refusal text for the form to show, or null once saved. */
   saveCommand(input: PreinstalledCommandInput): Promise<string | null>
-  setEnabled(item: PreinstalledRowItem, enabled: boolean): Promise<void>
+  /** Resolves true when the switch was changed; a refusal leaves the list as it was. */
+  setEnabled(item: PreinstalledRowItem, enabled: boolean): Promise<boolean>
   /** Resolves true when the item was restored (or, for a developer's command, removed). */
   reset(item: PreinstalledRowItem): Promise<boolean>
   remove(item: PreinstalledRowItem): Promise<boolean>
@@ -29,6 +32,7 @@ type Lists = { commands: PreinstalledRowItem[]; items: PreinstalledRowItem[] }
 export function usePreinstalled(): PreinstalledController {
   const [lists, setLists] = useState<Lists | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
 
   const refresh = useCallback(async (): Promise<void> => {
     const [commands, items] = await Promise.all([window.refract.preinstalled.commands.list(), window.refract.preinstalled.items.list()])
@@ -67,10 +71,9 @@ export function usePreinstalled(): PreinstalledController {
     return null
   }
 
-  const setEnabled = async (item: PreinstalledRowItem, enabled: boolean): Promise<void> => {
+  const setEnabled = async (item: PreinstalledRowItem, enabled: boolean): Promise<boolean> => {
     const { commands, items } = window.refract.preinstalled
-    if (item.kind === 'command') takeCommands(await commands.setEnabled(item.name, enabled))
-    else takeItems(await items.setEnabled(item.kind, item.name, enabled))
+    return item.kind === 'command' ? takeCommands(await commands.setEnabled(item.name, enabled)) : takeItems(await items.setEnabled(item.kind, item.name, enabled))
   }
 
   const reset = async (item: PreinstalledRowItem): Promise<boolean> => {
@@ -82,15 +85,16 @@ export function usePreinstalled(): PreinstalledController {
 
   const openFile = async (item: PreinstalledRowItem): Promise<void> => {
     if (item.kind === 'command') return
-    const result = await window.refract.preinstalled.items.open(item.kind, item.name)
+    const result = await window.refract.preinstalled.items.open(item.kind, item.origin, item.name)
     if (!result.ok) notify(result.error)
   }
 
+  // The failure stays on screen until a reply replaces it, so the Retry button is never unmounted under the user's focus.
   const retry = useCallback((): void => {
-    setFailure(null)
-    void refresh()
+    setRetrying(true)
+    void refresh().finally(() => setRetrying(false))
   }, [refresh])
 
   const load: PreinstalledLoad = failure !== null ? { status: 'error', message: failure } : lists === null ? { status: 'loading' } : { status: 'ready', ...lists }
-  return { load, retry, saveCommand, setEnabled, reset, remove, openFile }
+  return { load, retrying, retry, saveCommand, setEnabled, reset, remove, openFile }
 }

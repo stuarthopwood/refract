@@ -64,7 +64,7 @@ import { PreinstalledCommandForm } from './PreinstalledCommandForm'
 import { PreinstalledList } from './PreinstalledList'
 import { PreinstalledRow } from './PreinstalledRow'
 import { PreinstalledSection } from './PreinstalledSection'
-import { APPLIES_NEXT_SESSION_TEXT } from './preinstalledRows'
+import { rowKey } from './preinstalledRows'
 import type { PreinstalledRowItem } from './preinstalledRows'
 import type { PreinstalledController } from './usePreinstalled'
 
@@ -89,6 +89,7 @@ const call = (element: El, prop: string, ...args: unknown[]): unknown => (elemen
 // The walk sees props as a bag; each caller names the component whose props it is reading.
 const propsOf = <T>(element: El): T => element.props as unknown as T
 const texts = (tree: unknown): string[] => [...walk(tree)].flatMap((element) => (typeof element.props.children === 'string' ? [element.props.children] : []))
+const textOf = (node: unknown): string => (Array.isArray(node) ? node.map(textOf).join('') : typeof node === 'string' ? node : isValidElement<Props>(node) ? textOf(node.props.children) : '')
 
 /** One mounted component: its hook slots persist between renders, and `commit` runs the effects a render queued. */
 class Host<P> {
@@ -157,8 +158,9 @@ describe('PreinstalledCommandForm (#2049, FR-315, FR-316)', () => {
       const field = find(show(), component).find((element) => element.props.id === `f-${id}`)
       call(field!, 'onChange', { target: { value } })
     }
-    const press = (key: string, target: 'input' | 'textarea', modifiers: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } = {}) => {
-      const event = { key, ctrlKey: false, metaKey: false, shiftKey: false, ...modifiers, target: target === 'input' ? new FakeInput() : new FakeTextarea(), preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    const press = (key: string, target: 'input' | 'textarea', modifiers: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; isComposing?: boolean } = {}) => {
+      const { isComposing = false, ...keys } = modifiers
+      const event = { key, ctrlKey: false, metaKey: false, shiftKey: false, ...keys, nativeEvent: { isComposing }, target: target === 'input' ? new FakeInput() : new FakeTextarea(), preventDefault: vi.fn(), stopPropagation: vi.fn() }
       call(show(), 'onKeyDown', event)
       return event
     }
@@ -197,10 +199,9 @@ describe('PreinstalledCommandForm (#2049, FR-315, FR-316)', () => {
     expect(tabOrder(mount(addProps()).show())).toEqual(['name', 'description', 'prompt', 'Add command', 'Cancel'])
   })
 
-  it('labels_the_description_optional_only_when_adding', () => {
+  it('labels_the_description_optional_in_both_modes', () => {
     expect(texts(mount(addProps()).show())).toContain('Description (optional)')
-    expect(texts(mount(editProps()).show())).toContain('Description')
-    expect(texts(mount(editProps()).show())).not.toContain('Description (optional)')
+    expect(texts(mount(editProps()).show())).toContain('Description (optional)')
   })
 
   it('counts_the_prompt_as_it_is_typed_and_flags_the_one_character_over_the_limit', () => {
@@ -304,12 +305,34 @@ describe('PreinstalledCommandForm (#2049, FR-315, FR-316)', () => {
     expect(mac.onSave).toHaveBeenCalledOnce()
   })
 
-  it('ignores_keys_from_a_button_so_enter_on_Cancel_does_not_save', () => {
+  it('ignores_Enter_from_a_button_so_Enter_on_Cancel_does_not_save_but_cancels_on_Escape_from_it', () => {
     const props = editProps()
     const { show } = mount(props)
-    call(show(), 'onKeyDown', { key: 'Enter', ctrlKey: false, metaKey: false, shiftKey: false, target: {}, preventDefault: vi.fn(), stopPropagation: vi.fn() })
+    const fromButton = (key: string) => call(show(), 'onKeyDown', { key, ctrlKey: false, metaKey: false, shiftKey: false, target: {}, nativeEvent: { isComposing: false }, preventDefault: vi.fn(), stopPropagation: vi.fn() })
+    fromButton('Enter')
     expect(props.onSave).not.toHaveBeenCalled()
     expect(props.onCancel).not.toHaveBeenCalled()
+    fromButton('Escape')
+    expect(props.onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('leaves_Enter_and_Escape_to_an_input_method_composition', () => {
+    const props = editProps()
+    const { press } = mount(props)
+    press('Enter', 'input', { isComposing: true })
+    press('Escape', 'input', { isComposing: true })
+    expect(props.onSave).not.toHaveBeenCalled()
+    expect(props.onCancel).not.toHaveBeenCalled()
+  })
+
+  it('names_the_empty_field_under_a_blocked_Save_and_clears_it_on_the_next_edit', () => {
+    const props = addProps()
+    const { show, type, submit } = mount(props)
+    submit()
+    expect(texts(show())).toContain('Enter a name and a prompt first.')
+    type(Input, 'name', 'standup')
+    expect(texts(show())).not.toContain('Enter a name and a prompt first.')
+    expect(props.onSave).not.toHaveBeenCalled()
   })
 
   it('cancels_from_the_Cancel_button', () => {
@@ -344,8 +367,8 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
         for (const list of lists) {
           for (const row of propsOf<ListProps>(list).items) {
             const spy = vi.fn()
-            focused.set(`${row.kind}:${row.name}`, spy)
-            propsOf<ListProps>(list).editButtons.current.set(`${row.kind}:${row.name}`, { focus: spy } as unknown as HTMLButtonElement)
+            focused.set(rowKey(row), spy)
+            propsOf<ListProps>(list).editButtons.current.set(rowKey(row), { focus: spy } as unknown as HTMLButtonElement)
           }
         }
         const add = find(tree, Button).find((button) => button.props.children === 'Add command')!
@@ -368,9 +391,11 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
 
   /** The row buttons of a list, produced by the real list and row. */
   const rowButtons = (list: El): El[] => find(PreinstalledList(propsOf<ListProps>(list)), PreinstalledRow).flatMap((row) => find(PreinstalledRow(propsOf<RowProps>(row)), Button))
-  const labels = (list: El): unknown[] => rowButtons(list).map((button) => button.props['aria-label'])
+  // A button's name is its visible text plus the hidden suffix that names the item, e.g. "Edit /readme command".
+  const nameOf = (button: El): string => textOf(button.props.children)
+  const labels = (list: El): string[] => rowButtons(list).map(nameOf)
   const click = (list: El, label: string): void => {
-    const button = rowButtons(list).find((candidate) => candidate.props['aria-label'] === label)
+    const button = rowButtons(list).find((candidate) => nameOf(candidate) === label)
     expect(button, `a button named "${label}"`).toBeDefined()
     call(button!, 'onClick')
   }
@@ -379,22 +404,23 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
     mocks.sessions = []
     controller = {
       load: vi.fn(),
+      retrying: vi.fn(),
       retry: vi.fn(),
       saveCommand: vi.fn().mockResolvedValue(null),
-      setEnabled: vi.fn().mockResolvedValue(undefined),
+      setEnabled: vi.fn().mockResolvedValue(true),
       reset: vi.fn().mockResolvedValue(true),
       remove: vi.fn().mockResolvedValue(true),
       openFile: vi.fn().mockResolvedValue(undefined)
     }
-    Object.assign(controller, { load: { status: 'ready', commands: [readme, review, standup], items: [handoff, guard, mine] } })
+    Object.assign(controller, { load: { status: 'ready', commands: [readme, review, standup], items: [handoff, guard, mine] }, retrying: false })
     mocks.controller = controller
   })
 
   it('opens_the_inline_form_for_a_command_with_its_description_and_prompt_and_calls_nothing', () => {
     const page = open()
-    click(page.view().list('Commands'), 'Edit readme command')
+    click(page.view().list('Commands'), 'Edit /readme command')
     const next = page.view()
-    expect(next.list('Commands').props.editingKey).toBe('command:readme')
+    expect(next.list('Commands').props.editingKey).toBe('command:default:readme')
     expect(next.form!.props).toMatchObject({ mode: 'edit', initial: { name: 'readme', description: 'Summarise the repo', prompt: 'Read README.md and summarise it' } })
     expect(controller.openFile).not.toHaveBeenCalled()
   })
@@ -412,42 +438,53 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
     expect(next.list(title).props.editingKey).toBeNull()
   })
 
+  it('opens_the_row_that_was_clicked_when_a_developers_skill_shares_a_name_with_a_bundled_one', () => {
+    const bundled = item({ kind: 'skill', name: 'handoff', prompt: undefined, path: 'C:/agent/skills/handoff/SKILL.md' })
+    const own = item({ kind: 'skill', name: 'handoff', origin: 'user', enabled: undefined, edited: false, prompt: undefined, path: 'C:/own/skills/handoff/SKILL.md' })
+    Object.assign(controller, { load: { status: 'ready', commands: [], items: [bundled, own] } })
+    const skills = open().view().list('Skills')
+    expect(labels(skills).filter((label) => label === 'Edit handoff skill')).toHaveLength(2)
+    const edits = rowButtons(skills).filter((button) => nameOf(button) === 'Edit handoff skill')
+    call(edits[1]!, 'onClick')
+    expect(controller.openFile).toHaveBeenCalledExactlyOnceWith(own)
+  })
+
   it('returns_focus_to_the_Edit_button_when_a_saved_form_closes', async () => {
     const page = open()
-    click(page.view().list('Commands'), 'Edit readme command')
+    click(page.view().list('Commands'), 'Edit /readme command')
     const input = { name: 'readme', description: 'Summarise the repo', prompt: 'New prompt' }
     await expect(call(page.view().form!, 'onSave', input)).resolves.toBeNull()
     expect(controller.saveCommand).toHaveBeenCalledExactlyOnceWith(input)
     const next = page.view()
     expect(next.form).toBeNull()
-    expect(page.focused.get('command:readme')).toHaveBeenCalledOnce()
+    expect(page.focused.get('command:default:readme')).toHaveBeenCalledOnce()
     expect(page.focused.get('add')).not.toHaveBeenCalled()
   })
 
   it('returns_focus_to_the_Edit_button_when_Escape_cancels_and_saves_nothing', () => {
     const page = open()
-    click(page.view().list('Commands'), 'Edit standup command')
+    click(page.view().list('Commands'), 'Edit /standup command')
     call(page.view().form!, 'onCancel')
     const next = page.view()
     expect(next.form).toBeNull()
-    expect(page.focused.get('command:standup')).toHaveBeenCalledOnce()
+    expect(page.focused.get('command:user:standup')).toHaveBeenCalledOnce()
     expect(controller.saveCommand).not.toHaveBeenCalled()
   })
 
   it('keeps_the_form_open_and_moves_no_focus_when_the_backend_refuses_the_save', async () => {
     controller.saveCommand.mockResolvedValue('The prompt is longer than 4000 characters.')
     const page = open()
-    click(page.view().list('Commands'), 'Edit readme command')
+    click(page.view().list('Commands'), 'Edit /readme command')
     await expect(call(page.view().form!, 'onSave', { name: 'readme', description: '', prompt: 'x' })).resolves.toBe('The prompt is longer than 4000 characters.')
     expect(page.view().form).not.toBeNull()
-    expect(page.focused.get('command:readme')).not.toHaveBeenCalled()
+    expect(page.focused.get('command:default:readme')).not.toHaveBeenCalled()
   })
 
   it('asks_first_naming_the_item_and_resets_a_default_only_after_confirming', async () => {
     const page = open()
-    click(page.view().list('Skills'), 'Reset refract-handoff skill to default')
+    click(page.view().list('Skills'), 'Reset to default refract-handoff skill')
     const asking = page.view()
-    expect(asking.dialog.props).toMatchObject({ open: true, title: 'Reset refract-handoff skill to default?', confirmLabel: 'Reset to default', tone: 'default' })
+    expect(asking.dialog.props).toMatchObject({ open: true, title: 'Reset refract-handoff skill to default?', confirmLabel: 'Reset to default', busyLabel: 'Resetting…', tone: 'default' })
     expect(controller.reset).not.toHaveBeenCalled()
 
     call(asking.dialog, 'onConfirm')
@@ -456,18 +493,18 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
     const done = page.view()
     expect(done.dialog.props.open).toBe(false)
     call(done.dialog, 'onCloseAutoFocus')
-    expect(page.focused.get('skill:refract-handoff')).toHaveBeenCalledOnce()
+    expect(page.focused.get('skill:default:refract-handoff')).toHaveBeenCalledOnce()
   })
 
-  it('names_an_edited_default_command_in_the_reset_question', () => {
+  it('names_an_edited_default_command_with_its_slash_in_the_reset_question', () => {
     const page = open()
-    click(page.view().list('Commands'), 'Reset readme command to default')
-    expect(page.view().dialog.props.title).toBe('Reset readme command to default?')
+    click(page.view().list('Commands'), 'Reset to default /readme command')
+    expect(page.view().dialog.props.title).toBe('Reset /readme command to default?')
   })
 
   it('does_not_reset_when_the_question_is_cancelled', () => {
     const page = open()
-    click(page.view().list('Hooks'), 'Reset refract-safe-delete hook to default')
+    click(page.view().list('Hooks'), 'Reset to default refract-safe-delete hook')
     call(page.view().dialog, 'onCancel')
     expect(page.view().dialog.props.open).toBe(false)
     expect(controller.reset).not.toHaveBeenCalled()
@@ -476,40 +513,50 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
   it('keeps_the_question_open_when_the_reset_is_refused', async () => {
     controller.reset.mockResolvedValue(false)
     const page = open()
-    click(page.view().list('Hooks'), 'Reset refract-safe-delete hook to default')
+    click(page.view().list('Hooks'), 'Reset to default refract-safe-delete hook')
     call(page.view().dialog, 'onConfirm')
     await flush()
     expect(controller.reset).toHaveBeenCalledOnce()
     expect(page.view().dialog.props.open).toBe(true)
   })
 
+  it('keeps_the_last_question_text_while_the_dialog_closes', async () => {
+    const page = open()
+    click(page.view().list('Hooks'), 'Reset to default refract-safe-delete hook')
+    call(page.view().dialog, 'onConfirm')
+    await flush()
+    const closing = page.view().dialog.props
+    expect(closing.open).toBe(false)
+    expect(closing.title).toBe('Reset refract-safe-delete hook to default?')
+  })
+
   it('shows_the_next_start_text_in_a_skill_or_hook_reset_question_only_while_a_Session_runs', () => {
+    const nextStart = 'applies the next time a Session starts'
     const ask = () => {
       const page = open()
-      click(page.view().list('Skills'), 'Reset refract-handoff skill to default')
+      click(page.view().list('Skills'), 'Reset to default refract-handoff skill')
       return String(page.view().dialog.props.description)
     }
-    expect(ask()).not.toContain(APPLIES_NEXT_SESSION_TEXT)
+    expect(ask()).not.toContain(nextStart)
     mocks.sessions = [{ status: 'idle' }]
-    expect(ask()).toContain(APPLIES_NEXT_SESSION_TEXT)
+    expect(ask()).toContain(nextStart)
     const page = open()
-    click(page.view().list('Commands'), 'Reset readme command to default')
-    expect(String(page.view().dialog.props.description)).not.toContain(APPLIES_NEXT_SESSION_TEXT)
+    click(page.view().list('Commands'), 'Reset to default /readme command')
+    expect(String(page.view().dialog.props.description)).not.toContain(nextStart)
   })
 
   it('offers_Delete_only_on_the_developers_own_command', () => {
     const { list } = open().view()
-    expect(labels(list('Commands'))).toContain('Delete standup command')
-    expect(labels(list('Commands')).filter((label) => String(label).startsWith('Delete'))).toEqual(['Delete standup command'])
+    expect(labels(list('Commands')).filter((label) => String(label).startsWith('Delete'))).toEqual(['Delete /standup command'])
     expect(labels(list('Skills')).filter((label) => String(label).startsWith('Delete'))).toEqual([])
     expect(labels(list('Hooks')).filter((label) => String(label).startsWith('Delete'))).toEqual([])
   })
 
   it('asks_before_deleting_and_removes_the_command_only_after_confirming', async () => {
     const page = open()
-    click(page.view().list('Commands'), 'Delete standup command')
+    click(page.view().list('Commands'), 'Delete /standup command')
     const asking = page.view()
-    expect(asking.dialog.props).toMatchObject({ open: true, title: 'Delete the standup command?', confirmLabel: 'Delete', tone: 'destructive' })
+    expect(asking.dialog.props).toMatchObject({ open: true, title: 'Delete /standup command?', confirmLabel: 'Delete', busyLabel: 'Deleting…', tone: 'destructive' })
     expect(controller.remove).not.toHaveBeenCalled()
     call(asking.dialog, 'onConfirm')
     await flush()
@@ -520,14 +567,14 @@ describe('PreinstalledSection edit flows (#2049, FR-315, FR-316)', () => {
   it('sends_focus_to_Add_command_when_the_deleted_row_has_no_Edit_button_left', async () => {
     const page = open()
     const first = page.view()
-    click(first.list('Commands'), 'Delete standup command')
+    click(first.list('Commands'), 'Delete /standup command')
     call(page.view().dialog, 'onConfirm')
     await flush()
     // A deleted row unmounts, which removes its Edit button from the list's registry.
-    propsOf<ListProps>(first.list('Commands')).editButtons.current.delete('command:standup')
+    propsOf<ListProps>(first.list('Commands')).editButtons.current.delete('command:user:standup')
     call(page.view().dialog, 'onCloseAutoFocus')
     expect(page.focused.get('add')).toHaveBeenCalledOnce()
-    expect(page.focused.get('command:standup')).not.toHaveBeenCalled()
+    expect(page.focused.get('command:user:standup')).not.toHaveBeenCalled()
   })
 
   it('opens_an_add_form_with_no_name_and_saves_through_save_once_then_returns_focus_to_Add_command', async () => {
