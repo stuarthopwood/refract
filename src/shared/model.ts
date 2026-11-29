@@ -45,6 +45,8 @@ export interface SessionBase {
   createdAt: string;
   lastActivityAt: string;
   archivedAt: string | null; hiddenAt?: string | null;
+  /** Set only when #476's cleanup archived this Session; a hand-archived Session never carries it and is never auto-deleted. */
+  archivedBy?: 'cleanup';
   currentTurnSubagents?: string[];
   stoppedOnRequestConversation?: string | null;
   stoppedOnRequestAtSize?: number | null;
@@ -136,6 +138,7 @@ export interface Settings {
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
   personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
+  sessionCleanup?: SessionCleanupSettings;
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
 }
@@ -541,6 +544,10 @@ export interface RetentionRun { enabled: boolean; days: number; deleted: number;
 export interface OrphanLogFolder { folder: string; sizeBytes: number; }
 export interface SessionLogsSweepPreview { folders: OrphanLogFolder[]; totalBytes: number; }
 export interface SessionLogsSweepRun { deleted: number; failed: number; bytesFreed: number; }
+
+/** Session cleanup (#476, FR-269): `null` means Never. Main owns the allowed values and `deleteListed` (FR-274). */
+export interface SessionCleanupSettings { archiveAfterDays: number | null; deleteAfterDays: number | null; deleteListed: boolean; }
+export const DEFAULT_SESSION_CLEANUP: Readonly<SessionCleanupSettings> = Object.freeze({ archiveAfterDays: 7, deleteAfterDays: null, deleteListed: false });
 
 /** Refract never stores a GitHub access token. */
 export interface ProfileCache {

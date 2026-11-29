@@ -51,6 +51,7 @@ fn new_personal_session(now: String) -> Session {
         created_at: now.clone(),
         last_activity_at: now,
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,

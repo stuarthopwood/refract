@@ -22,6 +22,7 @@ fn session_in(id: &str, dir: Option<&Path>) -> Session {
         created_at: "2026-01-01T00:00:00.000Z".to_string(),
         last_activity_at: "2026-01-01T00:00:00.000Z".to_string(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -172,4 +173,46 @@ fn a_session_alone_on_its_folder_does_not_share() {
     let no_dir = session_in("nodir", None);
 
     assert!(!shares_session_dir(&[me.clone(), other, no_dir], &me));
+}
+
+// Archive and delete both end in `on_worktree_released` (the lifecycle tests count those calls), so
+// one test on the hook covers the cache drop for each.
+#[tokio::test]
+async fn the_release_hook_drops_only_that_sessions_cached_merged_pr_answer() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use crate::git::test_support::{init_repo, run_git};
+    use crate::github::{gh_fake, pr_merged::merged_pr_for_branch};
+
+    let repo = init_repo().await;
+    run_git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/widgets.git",
+        ],
+    )
+    .await;
+    let calls = Rc::new(Cell::new(0));
+    let seen = calls.clone();
+    let _fake = gh_fake::install(move |_| {
+        seen.set(seen.get() + 1);
+        gh_fake::success(r#"{"data":{"repository":{"pullRequests":{"nodes":[]}}}}"#.to_string())
+    });
+    let created = "2026-01-10T00:00:00.000Z";
+    let released = uuid::Uuid::new_v4().to_string();
+    let kept = uuid::Uuid::new_v4().to_string();
+    merged_pr_for_branch(&released, &repo, "feat/x", created).await;
+    merged_pr_for_branch(&kept, &repo, "feat/x", created).await;
+    assert_eq!(calls.get(), 2);
+
+    on_worktree_released(&released);
+
+    merged_pr_for_branch(&kept, &repo, "feat/x", created).await;
+    assert_eq!(calls.get(), 2, "another Session's answer stays cached");
+    merged_pr_for_branch(&released, &repo, "feat/x", created).await;
+    assert_eq!(calls.get(), 3, "the released Session is asked again");
 }

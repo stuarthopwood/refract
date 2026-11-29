@@ -1,6 +1,6 @@
 // Background half of `sessions.delete`: the handler runs the refusal checks, then hands the removal here.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
@@ -16,6 +16,10 @@ use super::sessions_delete_support::{
 };
 
 static IN_FLIGHT: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Why the last removal of each Session failed, for a caller that waits on it (Session cleanup).
+/// One entry per Session at most: a new claim clears it and `take_failure` removes it.
+static FAILURES: LazyLock<Mutex<HashMap<String, IpcError>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// A poisoned lock only means another thread panicked mid-insert; the set itself is still valid.
 fn in_flight() -> MutexGuard<'static, HashSet<String>> {
@@ -55,7 +59,17 @@ pub fn claim(id: &str) -> Result<Claim, IpcError> {
     if !in_flight().insert(id.to_string()) {
         return Err(already_deleting());
     }
+    failures().remove(id);
     Ok(Claim { id: id.to_string() })
+}
+
+fn failures() -> MutexGuard<'static, HashMap<String, IpcError>> {
+    FAILURES.lock().unwrap_or_else(|err| err.into_inner())
+}
+
+/// The failure the last removal of `id` ended with, once, if it ended in one.
+pub fn take_failure(id: &str) -> Option<IpcError> {
+    failures().remove(id)
 }
 
 /// The code every refusal for a Session whose removal is running carries, so callers match it
@@ -105,6 +119,9 @@ pub fn start(
                 "Deleting this Session stopped unexpectedly.",
             ))
         });
+        if let Err(err) = &outcome {
+            failures().insert(id.clone(), IpcError::new(err.code, err.message.clone()));
+        }
         drop(claim);
         match outcome {
             Ok(()) => state.session_manager.emit_session_deleted(&id),
@@ -187,3 +204,7 @@ async fn remove(
     worktree_guard.finish(WorktreeOperationOutcome::Forgotten);
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "delete_in_flight.test.rs"]
+mod tests;

@@ -486,6 +486,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             created_at: now.clone(),
             last_activity_at: now,
             archived_at: None,
+            archived_by: None,
             hidden_at: None,
             paused_held: None,
             current_turn_subagents: None,

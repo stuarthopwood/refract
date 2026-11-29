@@ -158,6 +158,7 @@ async fn insert_session(
         created_at: now.clone(),
         last_activity_at: now,
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -232,7 +233,7 @@ pub fn sessions_archive(state: AppState, args: Vec<Value>) -> HandlerFuture {
         if include_children {
             archive_core::archive_subtree_core(&state, &id).await?;
         } else {
-            archive_core::archive_core(&state, &id).await?;
+            archive_core::archive_core(&state, &id, None).await?;
         }
         Ok(Value::Null)
     })

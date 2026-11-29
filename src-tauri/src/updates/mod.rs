@@ -119,6 +119,11 @@ pub fn begin_quit() -> bool {
     !QUIT_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
+/// True once the app is quitting, so background schedulers stop starting new work.
+pub fn is_quitting() -> bool {
+    QUIT_IN_PROGRESS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Pre-flight for `updates.installNow`: fails over IPC before quitting, so the app stays open.
 pub async fn verify_downloaded_installer(
     store: &SharedUpdateState,

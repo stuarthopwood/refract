@@ -10,6 +10,7 @@ pub mod last_commands;
 pub mod list_cache;
 pub mod profile_cache;
 pub mod registry;
+pub mod registry_error;
 pub mod session_kind;
 pub mod session_tree;
 pub mod settings;

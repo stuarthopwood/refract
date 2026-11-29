@@ -401,7 +401,7 @@ impl EndHost for AppEndHost {
         }
     }
     async fn archive(&self, id: &str) -> Result<(), ToolError> {
-        crate::ipc::sessions_lifecycle::archive_core::archive_core(&self.state, id)
+        crate::ipc::sessions_lifecycle::archive_core::archive_core(&self.state, id, None)
             .await
             .map_err(ipc_error)
     }
