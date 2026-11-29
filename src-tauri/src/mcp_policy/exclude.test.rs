@@ -100,6 +100,7 @@ async fn a_symlinked_exclude_file_is_refused_and_its_target_untouched() {
     let linked = std::os::windows::fs::symlink_file(&target, &file);
     // Windows needs a privilege for links; without it there is nothing to refuse.
     if linked.is_err() {
+        eprintln!("skipped: symlink creation not permitted");
         return;
     }
     assert!(ensure(&repo).await.is_err());

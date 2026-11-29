@@ -1,7 +1,7 @@
 // Settings > MCP servers (#2155, FR-242, FR-250): per server an Enabled switch and, for a server
 // omp reads from its own files, an Instructions switch, for the global default or for one Project.
 // Tool counts only: the spec forbids a token estimate (SC-054). Each switch writes only its own field.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
@@ -99,28 +99,30 @@ interface McpPolicyGroupProps {
   controller: McpPolicyController
 }
 
-/** The Project-level reason the policy cannot be edited, when the reply carries one (an optional field the main process may add). */
-function projectUnavailableReason(view: McpPolicyView): string | null {
-  if (!('unavailableReason' in view)) return null
-  return typeof view.unavailableReason === 'string' && view.unavailableReason !== '' ? view.unavailableReason : null
-}
-
 export function McpPolicyGroup({ repositories, repositoryId, onPick, controller }: McpPolicyGroupProps) {
   const { load, retrying, retry, setSwitch, reset } = controller
   const [announced, setAnnounced] = useState<{ repositoryId: string | null; text: string } | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const wasRetrying = useRef(false)
   const names = new Map(repositories.map((repository) => [repository.id, repository.name]))
   const overridden = load.status === 'ready' && hasProjectOverride(load.view, repositoryId)
   const scopeName = repositoryId === null ? GLOBAL_SCOPE_LABEL : (names.get(repositoryId) ?? 'this Project')
   // The live region always holds the current scope, so choosing another scope is announced as a text change; a reset result replaces it until the next switch.
   const liveText = announced?.repositoryId === repositoryId ? announced.text : `Showing the policy for ${scopeName}`
-  const projectReason = load.status === 'ready' ? projectUnavailableReason(load.view) : null
+  const projectReason = load.status === 'ready' && load.view.unavailableReason ? load.view.unavailableReason : null
+
+  // A successful Retry unmounts the Retry button, which would drop focus to <body>; the group heading takes it instead.
+  useEffect(() => {
+    if (wasRetrying.current && !retrying && load.status === 'ready') headingRef.current?.focus()
+    wasRetrying.current = retrying
+  }, [retrying, load.status])
 
   const resetToGlobal = async (): Promise<void> => {
     if (await reset()) setAnnounced({ repositoryId, text: `Reset ${scopeName} to the global default` })
   }
 
   return (
-    <SettingsGroup title="Servers" description={APPLIES_LINE}>
+    <SettingsGroup title="Servers" description={APPLIES_LINE} headingRef={headingRef}>
       <SettingRow id="mcp-policy-scope" label="Policy for" description="The global default, or one Project's own choices." labelAsText>
         <div role="group" aria-labelledby="mcp-policy-scope-label" aria-describedby="mcp-policy-scope-description" className="flex min-w-0 items-center gap-2">
           <OptionSelect
@@ -138,7 +140,7 @@ export function McpPolicyGroup({ repositories, repositoryId, onPick, controller 
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label={`Reset ${scopeName} to the global default`}
+                aria-label={`Use the global default for ${scopeName}`}
                 aria-disabled={!overridden}
                 aria-describedby={overridden ? undefined : RESET_HINT_ID}
                 className="aria-disabled:opacity-50"

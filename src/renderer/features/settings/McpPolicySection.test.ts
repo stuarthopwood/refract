@@ -141,11 +141,15 @@ describe('Settings > MCP servers (#2155, FR-250, SC-054)', () => {
   })
 
   it('shows_a_project_level_reason_above_the_list_when_the_reply_carries_one', () => {
-    const withReason = Object.assign(view([server()]), { unavailableReason: 'This Project has no .omp folder yet' })
+    const withReason: McpPolicyView = { ...view([server()]), unavailableReason: 'This Project has no .omp folder yet' }
     const html = render({ status: 'ready', view: withReason }, 'repo-1')
     expect(html.indexOf('This Project has no .omp folder yet')).toBeGreaterThan(-1)
     expect(html.indexOf('This Project has no .omp folder yet')).toBeLessThan(html.indexOf('github enabled'))
     expect(render({ status: 'ready', view: view([server()]) }, 'repo-1')).not.toContain('.omp folder')
+  })
+
+  it('makes_the_group_heading_focusable_so_a_successful_retry_can_move_focus_to_it', () => {
+    expect(render({ status: 'error', message: 'boom' })).toMatch(/<h3 tabindex="-1"[^>]*>Servers<\/h3>/)
   })
 
   it('names_the_scope_picker_the_same_as_its_visible_label_and_describes_the_group', () => {
@@ -194,11 +198,11 @@ describe('Settings > MCP servers (#2155, FR-250, SC-054)', () => {
   it('labels_the_inactive_reset_with_the_project_and_says_why_it_is_inactive', () => {
     const html = render({ status: 'ready', view: view([server()]) }, 'repo-1')
     const tag = buttonTag(html, 'Use the global default')
-    expect(tag).toContain('aria-label="Reset Alpha to the global default"')
+    expect(tag).toContain('aria-label="Use the global default for Alpha"')
     expect(tag).toContain('aria-disabled="true"')
     expect(tag).toContain('aria-describedby="mcp-policy-reset-hint"')
     expect(html).toContain('<span id="mcp-policy-reset-hint" class="sr-only">Alpha has no choices of its own, so it already follows the global default</span>')
-    mocks.buttons.find((b) => b['aria-label'] === 'Reset Alpha to the global default')!.onClick!({} as never)
+    mocks.buttons.find((b) => b['aria-label'] === 'Use the global default for Alpha')!.onClick!({} as never)
     expect(reset).not.toHaveBeenCalled()
   })
 
@@ -209,7 +213,7 @@ describe('Settings > MCP servers (#2155, FR-250, SC-054)', () => {
     expect(tag).toContain('aria-disabled="false"')
     expect(tag).not.toContain('aria-describedby')
     expect(html).not.toContain('mcp-policy-reset-hint')
-    mocks.buttons.find((b) => b['aria-label'] === 'Reset Alpha to the global default')!.onClick!({} as never)
+    mocks.buttons.find((b) => b['aria-label'] === 'Use the global default for Alpha')!.onClick!({} as never)
     expect(reset).toHaveBeenCalledOnce()
   })
 

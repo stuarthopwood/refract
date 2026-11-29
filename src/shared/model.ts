@@ -115,7 +115,13 @@ export interface McpServerRow {
   unavailableReason: string | null;
 }
 export interface McpProjectPolicy { repositoryId: string; policy: McpPolicy }
-export interface McpPolicyView { global: McpPolicy; projects: McpProjectPolicy[]; servers: McpServerRow[] }
+export interface McpPolicyView {
+  global: McpPolicy;
+  projects: McpProjectPolicy[];
+  servers: McpServerRow[];
+  /** Set when the asked Project's repository owns its `.omp/mcp.json`, so no switch here has an effect (FR-247). */
+  unavailableReason?: string | null;
+}
 
 export interface Settings {
   version: 1;
