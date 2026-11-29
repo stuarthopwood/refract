@@ -85,7 +85,7 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
 
   return (
     <section aria-label="Merge status" data-slot="merge-card" className="mb-4 overflow-hidden rounded-lg border">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-subtle p-4">
         <div className="flex min-w-0 items-center gap-2">
           <Icon aria-hidden className={cn('size-5 shrink-0', status.colorClass)} />
           <div className="min-w-0">
@@ -113,13 +113,13 @@ export function MergeCard({ repositoryId, number, detail, status, stacked, merge
       {/* Mounted from the first render: a live region added together with its text is often not announced. */}
       <div role="status">
         {outcome?.tone === 'notice' && (
-          <InlineStatus density="compact" className="bg-muted/50 px-4">
+          <InlineStatus density="compact" className="bg-surface-subtle px-4">
             {outcome.message}
           </InlineStatus>
         )}
       </div>
       {outcome?.tone === 'error' && (
-        <InlineStatus tone="error" density="compact" className="bg-muted/50 px-4">
+        <InlineStatus tone="error" density="compact" className="bg-surface-subtle px-4">
           {outcome.message}
         </InlineStatus>
       )}

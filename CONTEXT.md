@@ -331,12 +331,16 @@ The Copilot premium-request unit a model call costs: the model's multiplier (for
 _Avoid_: premium request (GitHub's billing term), token
 
 **Item reference**:
-A mention of a pull request or issue by number in chat prose: `#123` means that number in the **GitHub repository** of the chat's **Session**'s **Project**; `owner/repo#123` means that number in the named repository. Shown as a link with an **Item card**; a pull request opens in the **Pull requests view**, anything else on GitHub (issue #1155).
+A mention of a pull request or issue by number in any text Refract shows (chat prose, tool and subagent rows, the Ask card, the chat header badges, the Pull requests and Issues views, the **Session** details and rows, the Git changes branch line, and sent messages), except inside code or an editable field: `#123` means that number in the **GitHub repository** of the surface's **Project**; `owner/repo#123` means that number in the named repository. Shown as a link with an **Item card**; a pull request opens in the **Pull requests view**, anything else on GitHub (issues #1155 and #1864). Inside a button or link (a whole-row action) it is a non-focusable span that still shows the **Item card**.
 _Avoid_: Hashtag, issue link, PR link
 
 **Item card**:
-The hover card an **Item reference** shows on hover or focus: repository and created date, title and number, state and author, and for a pull request its base and head branches (issue #1155).
+The hover card an **Item reference** shows on hover or focus on every surface that shows one: repository and created date, title and number, state and author, labels, and for a pull request its base and head branches, checks and review state (issues #1155 and #1864).
 _Avoid_: Tooltip, preview, popup
+
+**Merge card**:
+The card at the top of an open pull request's detail view in the **Pull requests view**, above the description (issue #1880), modeled on GitHub's: a status header (icon, headline, reason), an **Update branch** split button shown only when the branch is behind its base, a **Merge** split button whose default is the repository's default merge method and whose menu lists only the allowed methods (a stacked pull request merges through `gh stack merge`), and the **Checks**, **Comments** and **Approvals** columns that expand to their lists. A merged or closed pull request shows none.
+_Avoid_: Merge box, merge panel
 
 **Filter tab**:
 One of the tabs across the top of a **Pull requests view**'s or **Issues view**'s list (pull requests: All, Authored by me, Assigned to me, Involves me, Review requested; issues: Open, Assigned to me, Authored by me, Mentions me), narrowing which items show; exactly one active, defaulting to the first. The Pull requests first tab is **All** (renamed from Open, Stuart 2026-10-16, #499), because the State control in its Filters section (Open, Closed incl. merged, All; default Open) now narrows whichever tab is active. Pull requests Filter tabs are ghost tabs in one row that scrolls sideways, the active one on a subtle background (#499). Pull requests' Overview/Changes pair uses a locally-styled underline variant of the shared Tabs primitive, pending #394's app-wide tab convention.
