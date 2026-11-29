@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Fails when production Rust creates scratch outside the `scratch` module: any `temp_dir` use (call or
 // function value) in `src-tauri/src` that is not in the table below, or a row whose count no longer matches.
 // Test code is skipped: whole test files, and everything from the first `#[cfg(test)]` that opens a `mod`.
