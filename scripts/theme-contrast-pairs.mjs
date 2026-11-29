@@ -315,6 +315,8 @@ export const PAIRS = [
   { fg: 'session-row-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-meta-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-selected-fg', bg: 'session-row-selected-bg', min: 4.5 },
+  // #2061 (FR-238): the Personal Agent orb tints its mark with these tokens; the Session row paints it on the hover and selected fills (the chat, composer and status line sit on `--background`, covered above).
+  ...['state-idle', 'state-working', 'state-needs-you', 'destructive'].flatMap((fg) => ['session-row-hover-bg', 'session-row-selected-bg'].map((bg) => ({ fg, bg, min: 3 }))),
   ...DARK_HC_PAIRS,
 ]
 

@@ -25,6 +25,7 @@ import type {
   ModelCatalogEntry,
   ModelRoleId,
   PendingRequest,
+  PersonalAgentOrbPlacement,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -391,6 +392,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_TYPOGRAPHY: 'settings.setTypography',
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
+  SETTINGS_SET_PERSONAL_AGENT_ORB: 'settings.setPersonalAgentOrb',
   SETTINGS_SET_SESSION_NOTIFICATION_SOUNDS: 'settings.setSessionNotificationSounds',
   SETTINGS_SET_ALARM_SOUNDS: 'settings.setAlarmSounds',
   SETTINGS_UPSERT_ALARM: 'settings.upsertAlarm',
@@ -668,6 +670,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setCodeLigatures(enabled: boolean): Promise<Result<Settings>>; setShowScrollbarMap(enabled: boolean): Promise<Result<Settings>>; // Issue #1246; #754 (spec 041) scrollbar map switch
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
+    setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.

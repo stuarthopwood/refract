@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, ReadoutKind, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -34,6 +34,7 @@ interface SettingsState {
   setReduceMotion(enabled: boolean): Promise<void>
   setShowScrollbarMap(enabled: boolean): Promise<void>
   setStackedPullRequests(enabled: boolean): Promise<void>
+  setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
   /** #2161: resolves `true` on success; Rust clamps `days`. */
   setConversationRetention(value: ConversationRetention): Promise<boolean>
   setShowFinishedTurnTimes(enabled: boolean): Promise<void>
@@ -59,6 +60,9 @@ export const DEFAULT_SETTINGS: Settings = {
   transcriptDisplay: DEFAULT_TRANSCRIPT_DISPLAY,
   showSampleData: false,
   detectImagePathsOnPaste: true,
+  personalAgentOrbChat: true,
+  personalAgentOrbComposer: true,
+  personalAgentOrbRow: true,
   sessionListCollapse: DEFAULT_SESSION_LIST_COLLAPSE,
   conversationRetention: DEFAULT_CONVERSATION_RETENTION,
   rightPane: DEFAULT_RIGHT_PANE,
@@ -220,6 +224,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setStackedPullRequests: async (enabled) => {
     const result = await window.refract.settings.setStackedPullRequests(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentOrb: async (placement, enabled) => {
+    const result = await window.refract.settings.setPersonalAgentOrb(placement, enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },

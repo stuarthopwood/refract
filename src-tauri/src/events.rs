@@ -93,6 +93,8 @@ pub struct EventSink {
     subagents_probe: SubagentsProbe,
     #[cfg(test)]
     agents_probe: SubagentsProbe,
+    #[cfg(test)]
+    settings_probe: SubagentsProbe,
 }
 
 impl EventSink {
@@ -111,6 +113,8 @@ impl EventSink {
             subagents_probe: Default::default(),
             #[cfg(test)]
             agents_probe: Default::default(),
+            #[cfg(test)]
+            settings_probe: Default::default(),
         }
     }
 
@@ -147,6 +151,15 @@ impl EventSink {
         probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
     ) {
         *self.agents_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `settings:changed` emit with the whole settings row.
+    #[cfg(test)]
+    pub(crate) fn set_settings_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.settings_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
     }
 
     pub(crate) fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
@@ -265,6 +278,10 @@ impl EventSink {
 
     /// `settings:changed`: the whole serialised `Settings` row.
     pub fn emit_settings_changed(&self, settings: &serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.settings_probe.lock().unwrap().as_ref() {
+            probe(settings);
+        }
         self.send(SETTINGS_CHANGED, settings.clone());
     }
 
