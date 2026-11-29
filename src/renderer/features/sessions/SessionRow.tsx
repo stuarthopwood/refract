@@ -38,6 +38,7 @@ import {
   onContextMenuOpenChange,
   onDropdownOpenChange
 } from './SessionRowParts'
+import { isRowContextMenuDisabled } from './rowContextMenu'
 import { fromLabelText, type FromLabel } from './sessionTree'
 import type { SessionRowSurface } from './sessionRowSurface'
 import {
@@ -205,7 +206,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     <>
       {showSelected && <ActiveIndicatorBar />}
       <ContextMenu onOpenChange={(open) => onContextMenuOpenChange(row, open)}>
-        <ContextMenuTrigger asChild disabled={deleting}>
+        <ContextMenuTrigger asChild disabled={isRowContextMenuDisabled({ deleting, renaming })}>
           <div
             className={cn(
               'relative flex w-full min-h-11 items-start gap-1 pr-2 py-1',

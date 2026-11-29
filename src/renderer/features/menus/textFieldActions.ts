@@ -4,6 +4,14 @@ import type { TextEditAction } from '@/features/palette/menuItems'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 
+/** Accessible name of the themed text-field menu (`AppContextMenu`). */
+export const TEXT_FIELD_MENU_LABEL = 'Text editing'
+
+/** True when a blur moved focus into the text-field menu: a field that commits on blur (the rename inputs) must stay open so the menu's Cut/Paste act on it and focus returns to it. */
+export function blurredIntoTextFieldMenu(event: { relatedTarget: Pick<Element, 'closest'> | null }): boolean {
+  return event.relatedTarget?.closest(`[role="menu"][aria-label="${TEXT_FIELD_MENU_LABEL}"]`) != null
+}
+
 /** A text-field menu pick: a text-edit action, a spelling replacement of `word` at `start`..`end`, or adding `addWord` to the dictionary. */
 export type TextFieldMenuAction = TextEditAction | { replace: string; word: string; start: number; end: number } | { addWord: string }
 
@@ -15,6 +23,10 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 const MAX_PASTE_CHARS = 1_000_000
+
+function isPassword(field: TextField): boolean {
+  return field.type === 'password'
+}
 
 function isLiveFocused(field: TextField): boolean {
   return field.isConnected && document.activeElement === field
@@ -54,10 +66,11 @@ export async function runTextFieldAction(field: TextField, action: TextEditActio
       field.select()
       return
     case 'copy':
-      if (copyText !== '') await writeClipboard(copyText)
+      if (copyText !== '' && !isPassword(field)) await writeClipboard(copyText)
       return
     case 'cut':
-      // Delete only after a confirmed write, and only if the text and selection did not move meanwhile.
+      // A password never reaches the clipboard. Delete only after a confirmed write, and only if the text and selection did not move meanwhile.
+      if (isPassword(field)) return
       if (!(await writeClipboard(selected))) return
       if (!isLiveFocused(field) || field.value !== value || field.selectionStart !== start || field.selectionEnd !== end) return
       document.execCommand('delete')

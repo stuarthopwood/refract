@@ -6205,3 +6205,32 @@ Renderer only.
 - [x] T837 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
 - [x] T838 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
 - [x] T839 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)
+
+## Phase 147: Convergence (#71 decided remaining items)
+
+Renderer only.
+
+- [x] T840 `state/draft-store.ts`, `draft-store.test.ts`, `MessageInput.tsx`: Esc clears the draft recoverably; the store keeps the cleared text and text chips, the clear announces "Draft cleared. Press Ctrl+Z to restore.", and Ctrl+Z in the emptied composer restores them and announces "Draft restored." (done).
+- [x] T841 `composerComboboxAria.ts`, `composerComboboxAria.test.ts`, `MessageInput.tsx`: the composer carries `role="combobox"` and its `aria-*` wiring only while the slash menu or `#` picker is open; otherwise it is a plain multi-line textbox (done).
+- [x] T842 `ConfirmAlertDialog.test.ts`: `DeleteDialog` already stays open with inert buttons and a "Deleting…" status while a delete is in flight; pin that Esc and open-change requests are ignored while busy (test only; behaviour was already in place).
+- [x] T843 `useApprovalAnnouncement.ts`, `useApprovalAnnouncement.test.ts`, `Transcript.tsx`: announce "Approval needed: <tool>" politely when an approval appears in the Session being viewed; an approval already pending on opening the Session stays silent (done).
+- [x] T844 `check:hit-targets` and `check:theme-contrast`: re-checked the row action button size and light-theme contrast; both pass with no change needed.
+
+## Phase 148: Convergence (#71 review findings)
+
+Renderer only.
+
+- [x] T845 `SessionRow.tsx`, `SessionRowTable.tsx`, `SessionRowParts.tsx`, `RepositoryGroup.tsx`: the row menu trigger is disabled while renaming so the rename field gets the text-field menu, and the rename inputs use the shared `Input` (done).
+- [x] T846 `Readiness.tsx`: when a re-check ends all-pass and the Re-check button unmounts, focus moves to the Readiness heading; the decision is pure and tested (done).
+- [x] T847 `chatAreaAnnouncer.ts`, `sessionStatusAnnouncement.ts`, `useApprovalAnnouncement.ts`: same-tick announcements queue instead of replacing, the status baseline survives pane switches, announced names are capped and stripped of control characters (done).
+- [x] T848 `draft-store.ts`: chips added after Esc are kept and the stash is dropped on a Session switch (done).
+- [x] T849 `notify.ts`: info and failed-progress toasts hide their text from assistive tech, the assertive region clears itself after 6 s, tests on fake timers (done).
+- [x] T850 `composerComboboxAria.ts`, `MessageInput.tsx`, `ChatPane.tsx`: the combobox role stays stable with `aria-expanded` false when closed and `aria-multiline`; the focusout frame is cancelled on unmount (done).
+- [x] T851 `composerKeys.ts`, `TransientCue.tsx`, `use-transient-flag.ts`, `MessageInput.tsx`: Esc shows a transient visible "Draft cleared. Undo (Ctrl+Z)" cue, the composer hint says "Esc clears the draft", and the restore chord is extracted and tested (done).
+- [x] T852 `TextFieldContextMenu.tsx`, `AppContextMenu.tsx`, `fieldSpelling.ts`, `menuItems.tsx`: a "Checking spelling..." row reserves the spelling group; closing the menu on a non-field target returns focus to the previously focused element; the lookup and its stale-response guard are tested (done).
+- [x] T853 `textFieldActions.ts`, `fieldSpelling.ts`, `input.tsx`: cut and copy refuse `type=password`; secret-like fields are excluded from spell check; `Input` defaults spell check off for passwords (done).
+- [x] T854 `fieldSpelling.test.ts`, `textFieldActions.test.ts`, `input.test.ts`, `useApprovalAnnouncement.test.ts`: test gaps closed (done).
+- [x] T855 `composerEscapeClear.ts`, `MessageInput.tsx`: the Esc stash is discarded for the previous Session when `sessionId` changes and on unmount, so Ctrl+Z after switching away and back restores nothing; tested through the cleanup path (done).
+- [x] T856 `composerEscapeClear.ts`, `MessageInput.tsx`: the Esc-clear and Ctrl+Z-restore glue is a function with injected announcer, cue and store ports; tests cover both announcements, `preventDefault` only on a real restore, and no-op cases (done).
+- [x] T857 `DraftClearedCue.tsx`, `MessageInput.tsx`: the "Draft cleared. Undo (Ctrl+Z)" cue is absolutely positioned in the composer's top padding so it never pushes the composer down, and shows only while the text is empty (done).
+- [x] T858 `spellingMenuItems.tsx`, `TextFieldContextMenu.tsx`, `menuItems.tsx`: a correctly spelt word replaces the pending row with a disabled "No spelling suggestions" row so the items below do not shift; static-markup tests for the pending and none rows (done).

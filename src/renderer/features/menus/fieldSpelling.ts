@@ -18,7 +18,7 @@ const MAX_SPELL_CHARS = 64
  */
 export function spellTargetOf(field: TextField): SpellTarget | null {
   if (field.readOnly || field.disabled || !field.spellcheck) return null
-  if (field.type === 'password') return null
+  if (holdsSecret(field)) return null
   let start = field.selectionStart
   let end = field.selectionEnd
   if (start === null || end === null) return null
@@ -31,4 +31,40 @@ export function spellTargetOf(field: TextField): SpellTarget | null {
   if (word.length < MIN_SPELL_CHARS || word.length > MAX_SPELL_CHARS || /[^\p{L}\p{M}'’]/u.test(word)) return null
   const wordStart = value.indexOf(word, start)
   return { word, start: wordStart, end: wordStart + word.length }
+}
+
+// A field that opts out of autofill and is named like a credential holds a secret even when its type is `text` (a revealed password, an API key).
+const SECRET_NAME = /pass(word|phrase)?|secret|token|api[-_]?key|(^|[^a-z])(pin|otp)([^a-z]|$)/i
+
+/** True for a field whose content must not leave the page, so no word of it goes to the spell checker. */
+function holdsSecret(field: TextField): boolean {
+  if (field.type === 'password' || field.dataset?.secret !== undefined) return true
+  return field.autocomplete === 'off' && SECRET_NAME.test(`${field.name ?? ''} ${field.id ?? ''}`)
+}
+
+export interface SpellingResult extends SpellTarget {
+  misspelt: boolean
+  suggestions: string[]
+}
+
+export type SpellSuggest = (word: string) => Promise<{ ok: true; value: { misspelt: boolean; suggestions: string[] } } | { ok: false }>
+
+/**
+ * Asks the spell checker about the field's word. Returns null when the field has no word to check, else a cancel function; a cancelled
+ * lookup never reports, so a late answer cannot land on a menu opened for another field. `onResult` gets null when the check fails.
+ */
+export function lookupSpelling(field: TextField, suggest: SpellSuggest, onResult: (result: SpellingResult | null) => void): (() => void) | null {
+  const target = spellTargetOf(field)
+  if (!target) return null
+  let current = true
+  suggest(target.word)
+    .then((result) => {
+      if (current) onResult(result.ok ? { ...target, ...result.value } : null)
+    })
+    .catch(() => {
+      if (current) onResult(null)
+    })
+  return () => {
+    current = false
+  }
 }

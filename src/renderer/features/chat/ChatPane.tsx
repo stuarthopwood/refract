@@ -45,6 +45,7 @@ import { SessionStartNotice } from './SessionStartNotice'
 import { pickStartingMessageIndex, STARTING_MESSAGES, STARTING_MESSAGE_EMOJI } from './startingMessages'
 import { Transcript } from './Transcript'
 import { useEffectiveStartProgress } from './useEffectiveStartProgress'
+import { trackPaneFocus } from './paneFocusTracker'
 import { useTauriFileDrop } from './useTauriFileDrop'
 
 type StopReason = SessionStatusEvent['stopReason']
@@ -144,19 +145,12 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   useEnterOnSwitch(sessionId, 'fade', chatPaneRef)
   const chatHadFocusRef = useRef(false)
   useEffect(() => {
-    const updateFocusFlag = () => {
-      chatHadFocusRef.current = !!chatPaneRef.current?.contains(document.activeElement)
-    }
-    // `focusin` never fires when focus falls to <body>; a frame after `focusout` the active element is settled
-    // (it stays put when only the window blurs), so the flag cannot stay true once focus is gone.
-    const updateAfterFocusOut = () => requestAnimationFrame(updateFocusFlag)
-    updateFocusFlag()
-    document.addEventListener('focusin', updateFocusFlag)
-    document.addEventListener('focusout', updateAfterFocusOut)
-    return () => {
-      document.removeEventListener('focusin', updateFocusFlag)
-      document.removeEventListener('focusout', updateAfterFocusOut)
-    }
+    const tracker = trackPaneFocus(
+      () => chatPaneRef.current,
+      { document, requestFrame: (callback) => requestAnimationFrame(callback), cancelFrame: (id) => cancelAnimationFrame(id) },
+      (focused) => { chatHadFocusRef.current = focused }
+    )
+    return tracker.dispose
   }, [])
   const prevSessionIdRef = useRef<string | null>(null)
   const autoFocusRef = useRef(false)

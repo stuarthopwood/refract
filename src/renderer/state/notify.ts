@@ -55,6 +55,11 @@ export function dismissSlashCommandRefusalToast(sessionId: string): void {
 }
 
 let alertRegion: HTMLElement | null = null
+let fillTimer: ReturnType<typeof setTimeout> | undefined
+let clearTimer: ReturnType<typeof setTimeout> | undefined
+
+/** How long an assertive announcement stays in the region, so a reader tabbing past it later does not hear a stale error. */
+export const ASSERTIVE_CLEAR_MS = 6000
 
 function announceAssertive(text: string): void {
   if (typeof document === 'undefined') return
@@ -67,9 +72,15 @@ function announceAssertive(text: string): void {
     document.body.appendChild(alertRegion)
   }
   const region = alertRegion
+  // Emptying first makes a repeated message a real DOM change; a pending fill/clear from the previous one must not land on this one.
+  clearTimeout(fillTimer)
+  clearTimeout(clearTimer)
   region.textContent = ''
-  setTimeout(() => {
+  fillTimer = setTimeout(() => {
     region.textContent = text
+    clearTimer = setTimeout(() => {
+      region.textContent = ''
+    }, ASSERTIVE_CLEAR_MS)
   }, 0)
 }
 
@@ -97,7 +108,7 @@ export function notifyPersistentError(text: string, options: PersistentErrorOpti
 
 /** An informational toast that times out normally but is also announced assertively, for news a user must not miss. */
 export function notifyInfo(text: string): void {
-  toast.info(text, { id: `info:${text}`, closeButton: true })
+  toast.info(hiddenFromAssistiveTech(text), { id: `info:${text}`, closeButton: true })
   announceAssertive(text)
 }
 
