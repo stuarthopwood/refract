@@ -29,6 +29,8 @@ export interface SubagentsCardHeaderProps {
   stages: readonly StageLabelSource[]
   /** The view-model's `overallGoal`; the strip is absent without one. */
   goal?: string
+  /** The Session the card belongs to, for the goal's references (#1864). */
+  sessionId?: string | null
   /** Wall-clock so far while running, the total once settled; absent until a Stage has a start. */
   durationMs?: number
   open: boolean
@@ -72,11 +74,13 @@ export function stagesDoneText(announceDone: boolean): string | undefined {
 export function SubagentsHeaderBelow({
   stages,
   goal,
+  sessionId,
   goalClassName,
   announceDone = true
 }: {
   stages: readonly StageLabelSource[]
   goal?: string
+  sessionId?: string | null
   goalClassName?: string
   announceDone?: boolean
 }) {
@@ -98,7 +102,7 @@ export function SubagentsHeaderBelow({
           doneText={stagesDoneText(announceDone)}
         />
       )}
-      <GoalStrip goal={goal} className={goalClassName} />
+      <GoalStrip goal={goal} sessionId={sessionId} className={goalClassName} />
     </>
   )
 }
@@ -108,6 +112,7 @@ export function SubagentsCardHeader({
   headerStats,
   stages,
   goal,
+  sessionId,
   durationMs,
   open,
   onOpenChange,
@@ -131,7 +136,7 @@ export function SubagentsCardHeader({
       contentClassName={contentClassName}
       triggerAriaLabel={formatHeaderTriggerLabel(headerStats, status, durationMs)}
       action={action}
-      belowHeader={<SubagentsHeaderBelow stages={stages} goal={goal} goalClassName={open ? undefined : 'rounded-b-lg'} />}
+      belowHeader={<SubagentsHeaderBelow stages={stages} goal={goal} sessionId={sessionId} goalClassName={open ? undefined : 'rounded-b-lg'} />}
     >
       {children}
     </CollapsedLine>
