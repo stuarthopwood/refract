@@ -40,7 +40,7 @@ function PullRequestStatus({ card }: { card: ItemCard }) {
   const review = card.reviewState ? REVIEW_DISPLAY[card.reviewState] : null
   if (!checks && !review) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {checks && (
         <span className={cn('inline-flex items-center gap-1', checks.colorClass)}>
           <checks.icon aria-hidden className="size-4" />
