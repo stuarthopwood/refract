@@ -19,3 +19,37 @@ describe('locked text controls', () => {
     for (const style of DIMMED) expect(html).toContain(style)
   })
 })
+
+describe('spell check', () => {
+  test.each([
+    ['Input', (props: object) => createElement(Input, props)],
+    ['Textarea', (props: object) => createElement(Textarea, props)]
+  ])('Given a %s with no opt-out, Then spell check is on', (_name, make) => {
+    expect(renderToStaticMarkup(make({}))).toContain('spellCheck="true"')
+  })
+
+  test.each([
+    ['Input', (props: object) => createElement(Input, props)],
+    ['Textarea', (props: object) => createElement(Textarea, props)],
+    ['NumberField', (props: object) => createElement(NumberField, props)]
+  ])('Given a %s with spellCheck false, Then spell check is off', (_name, make) => {
+    expect(renderToStaticMarkup(make({ spellCheck: false }))).toContain('spellCheck="false"')
+  })
+
+  test('Given a NumberField, Then it never spell checks', () => {
+    expect(renderToStaticMarkup(createElement(NumberField))).toContain('spellCheck="false"')
+  })
+
+  test('Given a NumberField with spellCheck forced on, Then the caller wins', () => {
+    expect(renderToStaticMarkup(createElement(NumberField, { spellCheck: true }))).toContain('spellCheck="true"')
+  })
+
+  test('Given a password Input, Then spell check defaults off, and a caller can still force it', () => {
+    expect(renderToStaticMarkup(createElement(Input, { type: 'password' }))).toContain('spellCheck="false"')
+    expect(renderToStaticMarkup(createElement(Input, { type: 'password', spellCheck: true }))).toContain('spellCheck="true"')
+  })
+
+  test('Given a text Input, Then spell check defaults on', () => {
+    expect(renderToStaticMarkup(createElement(Input, { type: 'text' }))).toContain('spellCheck="true"')
+  })
+})

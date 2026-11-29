@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { ArrowLeftRightIcon } from 'lucide-react'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -44,6 +44,7 @@ import { DeleteDetailsHost } from '@/features/sessions/DeleteDetailsHost'
 import { usePaletteShortcut } from '@/features/palette/usePaletteShortcut'
 import { useChordDispatcher } from '@/features/palette/useChordDispatcher'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
+import { useSessionStatusAnnouncer } from '@/features/sessions/sessionStatusAnnouncement'
 import { AgentOpenedAnnouncer } from '@/features/right-pane/AgentOpenedAnnouncer'
 import { startAgentToolsBridge } from '@/features/right-pane/agent-tools-bridge'
 
@@ -94,15 +95,20 @@ export function App() {
     return () => window.removeEventListener('pointerdown', onPointerDownCapture, { capture: true })
   }, [])
 
+  const visibleIds = useMemo(
+    () => visibleSessionIds({ paneSessionIds, splitFits: canShowSplit, frontSessionId: frontSessionId ?? null }),
+    [canShowSplit, frontSessionId, paneSessionIds]
+  )
+  useSessionStatusAnnouncer(chatHidden ? [] : visibleIds, chatHidden)
+
   useEffect(() => {
-    const visible = visibleSessionIds({ paneSessionIds, splitFits: canShowSplit, frontSessionId: frontSessionId ?? null })
-    window.refract.sessions.setVisible(visible).then(
+    window.refract.sessions.setVisible(visibleIds).then(
       (result) => {
         if (!result.ok) console.error('sessions.setVisible failed', result.error)
       },
       (err: unknown) => console.error('sessions.setVisible threw', err)
     )
-  }, [canShowSplit, frontSessionId, paneSessionIds])
+  }, [visibleIds])
 
   useLayoutEffect(() => {
     const handle = rightPaneRef.current

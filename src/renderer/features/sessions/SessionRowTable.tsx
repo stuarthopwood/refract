@@ -17,6 +17,7 @@ import type { SessionSummary } from '../../../shared/ipc'
 import { HiddenMarker } from './HiddenMarker'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTime } from './sessionDisplay'
 import { ContextActionItems, DropdownActionItems, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
+import { isRowContextMenuDisabled } from './rowContextMenu'
 import type { SessionRowSurface } from './sessionRowSurface'
 import type { useSessionRowActions } from './useSessionRowActions'
 
@@ -44,7 +45,7 @@ export function SessionRowTable({
     >
       {row.isVisible && <ActiveIndicatorBar />}
       <ContextMenu onOpenChange={(open) => onContextMenuOpenChange(row, open)}>
-        <ContextMenuTrigger asChild disabled={deleting}>
+        <ContextMenuTrigger asChild disabled={isRowContextMenuDisabled({ deleting, renaming: row.renaming })}>
           <div className="flex min-w-0 items-center gap-2 pr-2">
             {row.renaming ? (
               <SessionRenameInput row={row} />

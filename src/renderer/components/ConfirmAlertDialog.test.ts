@@ -2,7 +2,7 @@
 // by plain elements and the dialog's element tree is walked directly (the dialog holds no hooks).
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog'
+import { AlertDialogAction, AlertDialogCancel, AlertDialogContent } from '@/components/ui/alert-dialog'
 import { ConfirmAlertDialog } from './ConfirmAlertDialog'
 
 vi.mock('@/components/ui/alert-dialog', () => {
@@ -88,5 +88,25 @@ describe('ConfirmAlertDialog secondary action', () => {
     expect(onConfirm).not.toHaveBeenCalled()
     expect(secondary.props['aria-disabled']).toBe(true)
     expect(confirm.props['aria-disabled']).toBe(true)
+  })
+
+  it('ignores Escape and an open-change request while busy, and honours both when idle', () => {
+    // Mutation: drop the busy guard from either handler (#71: Esc must not dismiss DeleteDialog mid-delete).
+    const escapeWhile = (busy: boolean) => {
+      const [content] = find(dialog({ busy }), AlertDialogContent) as [ReactElement<Record<string, unknown>>]
+      const state = { prevented: false }
+      ;(content.props.onEscapeKeyDown as (event: { preventDefault(): void }) => void)({ preventDefault: () => (state.prevented = true) })
+      return state.prevented
+    }
+    const closeWhile = (busy: boolean) => {
+      const onCancel = vi.fn()
+      const root = dialog({ busy, onCancel }) as ReactElement<{ onOpenChange(next: boolean): void }>
+      root.props.onOpenChange(false)
+      return onCancel.mock.calls.length
+    }
+    expect(escapeWhile(true)).toBe(true)
+    expect(escapeWhile(false)).toBe(false)
+    expect(closeWhile(true)).toBe(0)
+    expect(closeWhile(false)).toBe(1)
   })
 })

@@ -1,7 +1,9 @@
 import { Fragment, useId, type ReactNode } from 'react'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
+import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import type { SessionRowAction } from './sessionActions'
 import type { useSessionRowActions } from './useSessionRowActions'
 
@@ -40,15 +42,17 @@ export function onContextMenuOpenChange(row: RowState, open: boolean): void {
 /** The row's rename field, identical on every screen that renders the shared Session row. */
 export function SessionRenameInput({ row }: { row: RowState }) {
   return (
-    <input
+    <Input
       ref={row.renameInputRef}
       autoFocus
       value={row.draftName}
       onChange={(event) => row.setDraftName(event.target.value)}
-      onBlur={() => void row.commitRename()}
+      onBlur={(event) => {
+        if (!blurredIntoTextFieldMenu(event)) void row.commitRename()
+      }}
       onKeyDown={row.handleNameKeyDown}
       aria-label="Session name"
-      className="w-full min-w-0 flex-1 rounded border border-ring bg-transparent px-2 py-1 text-sm outline-none"
+      className="flex-1 border-ring px-2 py-1 text-sm"
     />
   )
 }

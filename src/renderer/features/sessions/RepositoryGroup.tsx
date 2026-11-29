@@ -6,8 +6,10 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { RemoveRepositoryDialog } from '@/features/sessions/RemoveRepositoryDialog'
+import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import { focusRepositoryGroupOrReadiness, focusSessionsNav } from '@/lib/focus'
 import { NewSessionDialog } from '@/features/sessions/NewSessionDialog'
 import { notify, useRepositoriesStore, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
@@ -190,7 +192,7 @@ export function RepositoryGroup({
         <GroupHeaderRow ref={headerRowRef} plain={renaming}>
           {renaming ? (
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <input
+              <Input
                 ref={renameInputRef}
                 autoFocus
                 value={draftName}
@@ -198,12 +200,14 @@ export function RepositoryGroup({
                   setDraftName(event.target.value)
                   setRenameError(null)
                 }}
-                onBlur={() => void commitRename()}
+                onBlur={(event) => {
+                  if (!blurredIntoTextFieldMenu(event)) void commitRename()
+                }}
                 onKeyDown={handleNameKeyDown}
                 aria-label="Project name"
                 aria-invalid={renameError ? true : undefined}
                 aria-describedby={renameError ? renameErrorId : undefined}
-                className="min-w-0 flex-1 rounded border border-border bg-transparent px-1 py-1 text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="flex-1 px-1 text-sm"
               />
               {renameError && (
                 <p id={renameErrorId} role="alert" className="px-1 text-xs text-destructive">

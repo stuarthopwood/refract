@@ -45,6 +45,7 @@ import { SessionStartNotice } from './SessionStartNotice'
 import { pickStartingMessageIndex, STARTING_MESSAGES, STARTING_MESSAGE_EMOJI } from './startingMessages'
 import { Transcript } from './Transcript'
 import { useEffectiveStartProgress } from './useEffectiveStartProgress'
+import { trackPaneFocus } from './paneFocusTracker'
 import { useTauriFileDrop } from './useTauriFileDrop'
 
 type StopReason = SessionStatusEvent['stopReason']
@@ -144,12 +145,12 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   useEnterOnSwitch(sessionId, 'fade', chatPaneRef)
   const chatHadFocusRef = useRef(false)
   useEffect(() => {
-    const updateFocusFlag = () => {
-      chatHadFocusRef.current = !!chatPaneRef.current?.contains(document.activeElement)
-    }
-    updateFocusFlag()
-    document.addEventListener('focusin', updateFocusFlag)
-    return () => document.removeEventListener('focusin', updateFocusFlag)
+    const tracker = trackPaneFocus(
+      () => chatPaneRef.current,
+      { document, requestFrame: (callback) => requestAnimationFrame(callback), cancelFrame: (id) => cancelAnimationFrame(id) },
+      (focused) => { chatHadFocusRef.current = focused }
+    )
+    return tracker.dispose
   }, [])
   const prevSessionIdRef = useRef<string | null>(null)
   const autoFocusRef = useRef(false)

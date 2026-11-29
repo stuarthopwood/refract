@@ -7,6 +7,7 @@ import type { Check } from '../../../shared/ipc'
 import type { ReadinessStepKey } from '../../../shared/updates'
 import { useHealthStore, useRepositoriesStore } from '@/state'
 import { Stepper, STEP_STATUS_WORD, type StepStatus } from '@/components/Stepper'
+import { isFocusLost, shouldFocusReadinessRoot } from './readinessFocus'
 import { CHECK_ORDER } from './CheckRow'
 
 export const STEP_TITLES: Record<ReadinessStepKey, string> = {
@@ -48,10 +49,11 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
   const detailId = useId()
   const hasRepositories = useRepositoriesStore((state) => state.repositories.length > 0)
 
-  const runChecks = useCallback(async () => {
+  // `pinned` keeps that step's detail (and its Re-check button) mounted while the results clear, so a keyboard re-check does not strand focus on <body>.
+  const runChecks = useCallback(async (pinned: ReadinessStepKey | null = null) => {
     const id = ++runId.current
     setResults({})
-    setPicked(null)
+    setPicked(pinned)
     setDismissed(false)
     for (const key of CHECK_ORDER) {
       setRunningKey(key)
@@ -86,6 +88,15 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
     return () => clearTimeout(timer)
   }, [allPass, onReadyChange])
 
+  const rootRef = useRef<HTMLHeadingElement>(null)
+  const wasRechecking = useRef(false)
+  // The Re-check button unmounts when a re-check ends all-pass; without this focus falls to <body>.
+  useEffect(() => {
+    const focusLost = isFocusLost(document.activeElement, document.body)
+    if (shouldFocusReadinessRoot({ wasRechecking: wasRechecking.current, rechecking, allPass, focusLost })) rootRef.current?.focus()
+    wasRechecking.current = rechecking
+  }, [rechecking, allPass])
+
   const statusOf = (key: ReadinessStepKey): StepStatus => {
     const check = results[key]
     if (check) return check.ok ? 'passed' : 'failed'
@@ -111,7 +122,7 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
 
   const recheck = () => {
     setRechecking(true)
-    void runChecks()
+    void runChecks(selectedKey)
   }
 
   return (
@@ -129,7 +140,7 @@ export function Readiness({ onReadyChange }: ReadinessProps) {
           </div>
           {/* `w-0 min-w-full`: contributes nothing to the shared width, then fills it. */}
           <div className="w-0 min-w-full">
-            <h1 tabIndex={-1} data-readiness-root className="sr-only outline-none">
+            <h1 ref={rootRef} tabIndex={-1} data-readiness-root className="sr-only outline-none">
               {failedKey ? 'Refract can’t start yet' : allPass ? (hasRepositories ? 'Refract is ready' : 'Add a project to begin') : 'Getting Refract ready'}
             </h1>
             {/* Polite live region, always mounted: only the failure or the all-passed result is announced, once. */}

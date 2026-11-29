@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import { toast, type ExternalToast } from 'sonner'
 import type { IpcError } from '../../shared/ipc'
 
@@ -54,6 +55,11 @@ export function dismissSlashCommandRefusalToast(sessionId: string): void {
 }
 
 let alertRegion: HTMLElement | null = null
+let fillTimer: ReturnType<typeof setTimeout> | undefined
+let clearTimer: ReturnType<typeof setTimeout> | undefined
+
+/** How long an assertive announcement stays in the region, so a reader tabbing past it later does not hear a stale error. */
+export const ASSERTIVE_CLEAR_MS = 6000
 
 function announceAssertive(text: string): void {
   if (typeof document === 'undefined') return
@@ -66,26 +72,43 @@ function announceAssertive(text: string): void {
     document.body.appendChild(alertRegion)
   }
   const region = alertRegion
+  // Emptying first makes a repeated message a real DOM change; a pending fill/clear from the previous one must not land on this one.
+  clearTimeout(fillTimer)
+  clearTimeout(clearTimer)
   region.textContent = ''
-  setTimeout(() => {
+  fillTimer = setTimeout(() => {
     region.textContent = text
+    clearTimer = setTimeout(() => {
+      region.textContent = ''
+    }, ASSERTIVE_CLEAR_MS)
   }, 0)
 }
 
 export type PersistentErrorOptions = Omit<ExternalToast, 'duration' | 'closeButton' | 'description'> & { description?: string }
 
+// The assertive region below is the one announcer, so sonner's polite region must not read the same words again.
+const hiddenFromAssistiveTech = (text: string) => createElement('span', { 'aria-hidden': true }, text)
+
 /**
  * The one persistent error toast (no auto-dismiss, close button), announced assertively. The id comes
- * from the text, so a repeat replaces the open toast in place and is announced again.
+ * from the text, so a repeat replaces the open toast in place and is announced again. The visible text is
+ * `aria-hidden`; the close button and severity label stay readable.
  */
 export function notifyPersistentError(text: string, options: PersistentErrorOptions = {}): void {
-  toast.error(text, { duration: Infinity, closeButton: true, ...options, id: options.id ?? `persistent-error:${text}` })
-  announceAssertive(options.description ? `${text}. ${options.description}` : text)
+  const { description, ...rest } = options
+  toast.error(hiddenFromAssistiveTech(text), {
+    duration: Infinity,
+    closeButton: true,
+    ...rest,
+    ...(description ? { description: hiddenFromAssistiveTech(description) } : {}),
+    id: options.id ?? `persistent-error:${text}`
+  })
+  announceAssertive(description ? `${text}. ${description}` : text)
 }
 
 /** An informational toast that times out normally but is also announced assertively, for news a user must not miss. */
 export function notifyInfo(text: string): void {
-  toast.info(text, { id: `info:${text}`, closeButton: true })
+  toast.info(hiddenFromAssistiveTech(text), { id: `info:${text}`, closeButton: true })
   announceAssertive(text)
 }
 

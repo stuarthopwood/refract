@@ -26,6 +26,11 @@ import { SlashMenu, slashOptionId, slashRowKey } from './SlashMenu'
 import { useSlashMenuCompletion } from './useSlashMenuCompletion'
 import { HashPicker } from './HashPicker'
 import { useHashPicker } from './useHashPicker'
+import { composerComboboxAria } from './composerComboboxAria'
+import { clearDraftWithEscape, restoreDraftWithChord, useDiscardEscapeStashOnLeave } from './composerEscapeClear'
+import type { EscapeClearPorts } from './composerEscapeClear'
+import { DraftClearedCue } from './DraftClearedCue'
+import { useTransientFlag } from '@/lib/use-transient-flag'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
 import { AttachButton, ReasoningPicker } from './ComposerPickers'
@@ -94,6 +99,9 @@ function isGhostTextEligible(text: string, cursor: number): boolean {
   return true
 }
 
+// Long enough to read and reach for Ctrl+Z, short enough not to linger over an empty composer.
+const DRAFT_CLEARED_CUE_MS = 6000
+
 interface MessageInputProps {
   sessionId: string
   stopReason?: StopReason
@@ -144,6 +152,15 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   const attachmentsSummaryId = `${sessionId}-attachments-summary`
   // An inert overlay can't act as a `placeholder` for assistive tech, so its text is exposed via `aria-describedby` (#533).
   const composerHintId = `${sessionId}-composer-hint`
+  const [draftClearedCue, showDraftClearedCue, hideDraftClearedCue] = useTransientFlag(DRAFT_CLEARED_CUE_MS)
+  useDiscardEscapeStashOnLeave(sessionId)
+  const escapeClearPorts: EscapeClearPorts = {
+    clearForEscape: () => useDraftStore.getState().clearForEscape(sessionId),
+    restoreEscapeCleared: () => useDraftStore.getState().restoreEscapeCleared(sessionId),
+    announce: announceAttachment,
+    showCue: showDraftClearedCue,
+    hideCue: hideDraftClearedCue
+  }
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const indent = useComposerIndent(textareaRef, announceAttachment)
@@ -501,6 +518,12 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       }
     }
     if (hashPicker.handleKeyDown(event)) return
+    // Ctrl+Z in the composer Esc just emptied puts the draft back; anywhere else it stays the browser's own undo. (#71)
+    const restored = restoreDraftWithChord(event, text, escapeClearPorts)
+    if (restored !== null) {
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
+      return
+    }
     // Tab accepts a shown suggestion; modified Tab or IME composition keeps normal focus movement.
     // `ghost.text === text` rejects a suggestion computed against a draft changed outside onChange (#358).
     if (
@@ -547,13 +570,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       if (event.defaultPrevented) return
       event.preventDefault()
       clearGhostState()
-      useDraftStore.getState().setText(sessionId, '')
-      // `setText` bypasses onChange's `pruneDanglingChips`, so drop all chips here with the usual removal announcement.
-      const prunedChips = pruneDanglingChips('', attachments.textChips)
-      if (prunedChips.length !== attachments.textChips.length) {
-        announceChipRemoval(attachments.textChips.filter((chip) => !prunedChips.includes(chip)))
-        useDraftStore.getState().setAttachments(sessionId, (prev) => ({ ...prev, textChips: prunedChips }))
-      }
+      // The text chips go with the text (`setText` bypasses onChange's `pruneDanglingChips`); the store keeps both so Ctrl+Z can undo. (#71)
+      clearDraftWithEscape(escapeClearPorts)
     }
   }
 
@@ -746,7 +764,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   const composerClearanceRef = useComposerClearanceCallbackRef() // #980 gate round 2: hoisted out of JSX for clarity
 
   return (
-    <div ref={composerClearanceRef} className="flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
+    <div ref={composerClearanceRef} className="relative flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
       {disabled && (
         <span id={stopReasonId} className="sr-only">
           {placeholder}
@@ -767,7 +785,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           : ''}
       </span>
       <span id={composerHintId} className="sr-only">
-        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Markdown is supported. Type slash for commands.' : 'Markdown is supported. Type slash for commands.') : ''}
+        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Esc clears the draft. Markdown is supported. Type slash for commands.' : 'Esc clears the draft. Markdown is supported. Type slash for commands.') : ''}
       </span>
       <ComposerStatusLine sessionId={sessionId} textareaRef={textareaRef} />
       <AttachmentStrip
@@ -782,6 +800,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       <p role="status" aria-live="polite" className={sending ? 'text-xs text-muted-foreground' : 'sr-only'}>
         {sending ? 'Sending…' : ''}
       </p>
+      <DraftClearedCue active={draftClearedCue} text={text} />
       <ComposerBox>
         <ComposerCodePreview text={text} enabled={!disabled} />
         <ComposerField disabled={disabled}>
@@ -802,14 +821,15 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           <CommandPillOverlay text={text} token={commandToken} overlayRef={commandPillOverlayRef} markdownSegments={markdownSegments} />
           <ComposerTextarea
             ref={textareaRef}
-            role="combobox"
+            {...composerComboboxAria({
+              slashListOpen: showSlashMenu && slashMatches.length > 0,
+              slashControls: slashMenuId,
+              slashActiveDescendant: showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : undefined,
+              hashExpanded: hashPicker.expanded,
+              hashControls: hashPicker.controls,
+              hashActiveDescendant: hashPicker.activeDescendant
+            })}
             aria-label="Message"
-            aria-autocomplete="list"
-            aria-expanded={(showSlashMenu && slashMatches.length > 0) || hashPicker.expanded}
-            aria-controls={showSlashMenu && slashMatches.length > 0 ? slashMenuId : hashPicker.controls}
-            aria-activedescendant={
-              showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : hashPicker.activeDescendant
-            }
             aria-describedby={describedByIds}
             spellCheck={!commandToken} // FR-092, #1050: off while the draft starts with a recognised command
             value={text}
@@ -864,7 +884,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           {ghost && ghost.text === text && (
             <div ref={overlayRef} aria-hidden="true" className={cn(COMPOSER_MIRROR_CLASS, 'z-[2]')}>
               <span className="invisible">{text.slice(0, ghost.cursor)}</span>
-              <span className="text-muted-foreground/60">{ghost.suffix}</span>
+              <span className="italic text-muted-foreground">{ghost.suffix}</span>
             </div>
           )}
           {attachments.textChips.length > 0 && (
