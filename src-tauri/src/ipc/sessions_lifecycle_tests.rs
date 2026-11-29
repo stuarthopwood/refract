@@ -46,6 +46,7 @@ pub(super) fn make_repository(id: &str, path: &str) -> Repository {
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
     }
 }
 
@@ -280,7 +281,7 @@ async fn sessions_recreate_worktree_returns_branch_missing_for_a_deleted_branch(
 }
 
 /// `sessions_delete` returns once its checks pass and the removal runs on in the background.
-async fn wait_until_settled(id: &str) {
+pub(super) async fn wait_until_settled(id: &str) {
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while delete_in_flight::is_deleting(id) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;

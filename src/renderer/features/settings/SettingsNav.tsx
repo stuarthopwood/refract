@@ -14,6 +14,7 @@ import {
   PaletteIcon,
   PanelBottomIcon,
   PanelRightIcon,
+  PlugIcon,
   SlidersHorizontalIcon
 } from 'lucide-react'
 import type { SettingsSectionId } from '../../state/view-store'
@@ -30,6 +31,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDescriptor[] = [
   { id: 'status-line', label: 'Status line', icon: PanelBottomIcon },
   { id: 'personal-agent', label: 'Personal Agent', icon: BotIcon },
   { id: 'models', label: 'Models', icon: BrainIcon },
+  { id: 'mcp-servers', label: 'MCP servers', icon: PlugIcon },
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontalIcon },
   { id: 'sessions', label: 'Sessions', icon: LayersIcon },
   { id: 'notifications', label: 'Notifications', icon: BellIcon },

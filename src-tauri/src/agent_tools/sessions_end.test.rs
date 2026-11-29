@@ -233,6 +233,7 @@ pub(in crate::agent_tools) async fn host_in(repo: &str, rows: Vec<Session>) -> F
                 default_branch: "main".into(),
                 added_at: "2026-01-01T00:00:00.000Z".into(),
                 color: None,
+                mcp_policy: None,
             })
             .await
             .unwrap();

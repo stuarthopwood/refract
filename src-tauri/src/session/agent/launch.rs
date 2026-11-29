@@ -200,6 +200,35 @@ impl SessionAgent {
         self.launch(&session, work_dir, pass_cwd_flag, "").await
     }
 
+    /// Writes the Session's effective MCP policy before launch; the outcome never blocks the
+    /// start, and one that left the policy unapplied comes back as a notice to append later.
+    async fn apply_mcp_policy(
+        &self,
+        session: &Session,
+        work_dir: &Path,
+    ) -> Option<(String, &'static str)> {
+        let global = self.settings.lock().await.get().mcp_policy;
+        let (policy, data_dir) = {
+            let registry = self.registry.lock().await;
+            let policy = crate::mcp_policy::launch_hook::stored_policy(
+                &global,
+                &registry.snapshot().repositories,
+                session,
+            );
+            (policy, registry.data_dir().to_path_buf())
+        };
+        let agent_dir = crate::omp::advisor_roster::agent_dir();
+        let outcome = crate::mcp_policy::apply_for_launch(
+            session,
+            work_dir,
+            &data_dir,
+            agent_dir.as_deref(),
+            &policy,
+        )
+        .await;
+        crate::mcp_policy::launch_hook::launch_notice(&outcome)
+    }
+
     pub(super) async fn launch(
         &self,
         session: &Session,
@@ -214,6 +243,8 @@ impl SessionAgent {
         // No turn survives a relaunch, so every entry left over from the last life is settled.
         self.settle_checklist_all().await;
 
+        // Before the launch arguments are built, so omp reads the worktree file on this start.
+        let policy_notice = self.apply_mcp_policy(session, &work_dir).await;
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.pass_cwd_flag = pass_cwd_flag;
@@ -314,7 +345,10 @@ impl SessionAgent {
         }
 
         let state_data = match self.attach_and_verify(&proc, session).await {
-            Ok(data) => data,
+            Ok(data) => {
+                crate::mcp_policy::tool_counts::global().record_from_state(&data);
+                data
+            }
             Err(err) => {
                 proc.stop().await;
                 self.state.lock().await.process = None;
@@ -396,6 +430,9 @@ impl SessionAgent {
         }
         // After the merge above, so the notice is not dropped as unpersisted.
         append_ask_dialog_unavailable_notice(self, ask_dialog_enabled).await;
+        if let Some((text, level)) = policy_notice {
+            self.append_notice(text, level).await;
+        }
         // Sent before `sync_from_state` re-baselines `last_message_count`.
         if let Some(notice) = rebaseline_notice {
             self.append_notice(notice, "info").await;

@@ -129,6 +129,14 @@ async fn remove(
 ) -> Result<(), IpcError> {
     let id = &session.id;
     let binding = super::super::project_session::project_binding(&session)?;
+    // Before the worktree goes, while the file can still be hash-checked and removed; a refused
+    // delete only costs a file the next launch writes again.
+    let data_dir = state.registry.lock().await.data_dir().to_path_buf();
+    if let Some(target) =
+        crate::mcp_policy::Target::for_session(Path::new(binding.worktree_path), &data_dir, id)
+    {
+        crate::mcp_policy::cleanup(&target).await;
+    }
     remove_session_worktree(
         Path::new(&repository.path),
         Path::new(binding.worktree_path),

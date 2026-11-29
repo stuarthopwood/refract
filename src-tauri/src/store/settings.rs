@@ -125,6 +125,8 @@ pub struct Settings {
     pub alarm_sounds: bool,
     /// Opt-in Conversation retention; default off (`conversation_retention.rs`, #2161).
     pub conversation_retention: ConversationRetention,
+    /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
+    pub mcp_policy: crate::mcp_policy::McpPolicy,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -167,6 +169,8 @@ pub use conversation_retention::ConversationRetention;
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
+#[path = "mcp_policy.rs"]
+pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
 #[path = "personal_agent_orb.rs"]
@@ -261,6 +265,7 @@ impl SettingsStore {
         let session_notification_sounds = notification_sounds::parse_session(&object);
         let alarm_sounds = notification_sounds::parse_alarm(&object);
         let conversation_retention = conversation_retention::parse(&object);
+        let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
         let personal_agent_orb_chat =
@@ -298,7 +303,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 38] = [
+        const KNOWN_FIELDS: [&str; 39] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -337,6 +342,7 @@ impl SettingsStore {
             notification_sounds::SESSION_KEY,
             notification_sounds::ALARM_KEY,
             conversation_retention::KEY,
+            mcp_policy::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -383,6 +389,7 @@ impl SettingsStore {
             session_notification_sounds,
             alarm_sounds,
             conversation_retention,
+            mcp_policy,
             extra,
         };
 
@@ -485,6 +492,7 @@ impl SettingsStore {
         default_clone_folder::write(&mut map, &self.data.default_clone_folder);
         alarms::write(&mut map, &self.data.alarms);
         conversation_retention::write(&mut map, self.data.conversation_retention);
+        mcp_policy::write(&mut map, &self.data);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,

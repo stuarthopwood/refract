@@ -11,6 +11,7 @@ import { AppearanceSection } from './AppearanceSection'
 import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
 import { AdvancedSection } from './AdvancedSection'
+import { McpPolicySection } from './McpPolicySection'
 import { RightPaneSection } from './RightPaneSection'
 import { SessionsSection } from './SessionsSection'
 import { NotificationsSection } from './NotificationsSection'
@@ -53,6 +54,8 @@ export function SettingsScreen() {
             <ChatDisplaySection />
           ) : settingsSection === 'models' ? (
             <ModelRolesSection />
+          ) : settingsSection === 'mcp-servers' ? (
+            <McpPolicySection />
           ) : settingsSection === 'advanced' ? (
             <AdvancedSection />
           ) : settingsSection === 'sessions' ? (
