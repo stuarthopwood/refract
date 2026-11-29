@@ -40,6 +40,10 @@ pub fn is_running() -> bool {
     RUNNING.load(Ordering::SeqCst)
 }
 
+/// Tests that start a run or a preview hold this, since `RUNNING` is process-wide.
+#[cfg(test)]
+pub(crate) static TEST_SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// A scheduled run leaves the registry alone while a Session is being removed or resumed, so it
 /// never races those flows for a worktree.
 fn activity_blocks_run() -> bool {

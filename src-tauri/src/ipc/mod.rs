@@ -57,6 +57,7 @@ pub mod repositories_color;
 pub mod session_kickoff;
 pub mod session_logs_sweep;
 pub mod sessions_agent;
+pub mod sessions_cleanup;
 pub mod sessions_lifecycle;
 pub mod sessions_visibility;
 pub mod settings;
@@ -197,6 +198,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     sessions_lifecycle::register(dispatcher);
     personal_agent::register(dispatcher);
     sessions_visibility::register(dispatcher);
+    sessions_cleanup::register(dispatcher);
     agents::register(dispatcher);
     session_logs_sweep::register(dispatcher);
     home::register(dispatcher);
