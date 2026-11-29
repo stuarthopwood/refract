@@ -7,6 +7,9 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { UserAvatar } from '@/components/UserAvatar'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { StatePill } from '@/features/pull-requests/StatePill'
+import { READOUT_CHECK_DISPLAY } from '@/features/pull-requests/check-display'
+import { Badge } from '@/components/ui/badge'
+import { EyeIcon, MessageSquareWarningIcon, UserCheckIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { usePinnedPanelsStore } from '@/state'
@@ -22,6 +25,37 @@ import { openInBrowser } from '@/lib/openInBrowser'
 
 // The underline and the type icon are the non-colour cues (WCAG 1.4.1) when the reference is not a link of its own.
 const NESTED_CLASS = 'text-accent-text underline underline-offset-2 [overflow-wrap:anywhere]'
+
+// Words and icons carry the meaning; the colour only reinforces it.
+const CHECKS_KEY = { passing: 'pass', failing: 'fail', pending: 'pending' } as const
+const REVIEW_DISPLAY = {
+  approved: { icon: UserCheckIcon, label: 'Approved', colorClass: 'text-severity-success' },
+  'changes-requested': { icon: MessageSquareWarningIcon, label: 'Changes requested', colorClass: 'text-severity-error' },
+  'review-required': { icon: EyeIcon, label: 'Review required', colorClass: 'text-severity-warning' }
+} as const
+
+/** Checks and review state of a pull request; each is absent when GitHub reports none. */
+function PullRequestStatus({ card }: { card: ItemCard }) {
+  const checks = card.checks ? READOUT_CHECK_DISPLAY[CHECKS_KEY[card.checks]] : null
+  const review = card.reviewState ? REVIEW_DISPLAY[card.reviewState] : null
+  if (!checks && !review) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      {checks && (
+        <span className={cn('inline-flex items-center gap-1', checks.colorClass)}>
+          <checks.icon aria-hidden className="size-4" />
+          {checks.label}
+        </span>
+      )}
+      {review && (
+        <span className={cn('inline-flex items-center gap-1', review.colorClass)}>
+          <review.icon aria-hidden className="size-4" />
+          {review.label}
+        </span>
+      )}
+    </div>
+  )
+}
 
 export function ItemCardBody({ card }: { card: ItemCard }) {
   return (
@@ -45,6 +79,20 @@ export function ItemCardBody({ card }: { card: ItemCard }) {
         <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {card.baseRef} &larr; {card.headRef}
         </div>
+      )}
+      {card.kind === 'pull-request' && <PullRequestStatus card={card} />}
+      {card.labels.length > 0 && (
+        <ul aria-label="Labels" className="flex flex-wrap gap-1">
+          {card.labels.map((label) => (
+            <li key={label}>
+              <Badge variant="secondary" className="max-w-full">
+                <span className="truncate" title={label}>
+                  {label}
+                </span>
+              </Badge>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

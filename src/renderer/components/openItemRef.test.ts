@@ -16,8 +16,11 @@ const CARD: ItemCard = {
   createdAt: '2026-11-01T00:00:00Z',
   authorLogin: 'me',
   avatarDataUrl: null,
+  labels: [],
   baseRef: null,
-  headRef: null
+  headRef: null,
+  checks: null,
+  reviewState: null
 }
 const OPENER = { tagName: 'BUTTON' } as unknown as HTMLElement
 
