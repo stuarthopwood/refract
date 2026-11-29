@@ -163,6 +163,34 @@ const BLOCKED: Array<[string, string, string]> = [
   // A package manager's -C or --dir takes a value, so it is not the verb.
   ['pnpm -C x exec rimraf .', 'target "."', 'rimraf'],
   ['pnpm --dir x exec rimraf .', 'target "."', 'rimraf'],
+  // A heredoc or here-string fed to a shell is a script; fed to `cat > file` it stays data.
+  ["bash <<'EOF'\nrm -rf *\nEOF", 'target "*"', 'rm'],
+  ['cat <<EOF | sh\nrm -rf .\nEOF', 'target "."', 'rm'],
+  ["bash <<< 'rm -rf .'", 'target "."', 'rm'],
+  ['bash <<<"rm -rf *"', 'target "*"', 'rm'],
+  // MSYS, WSL and Cygwin spell a drive root without a colon.
+  ['rm -rf /c', 'target "/c"', 'rm'],
+  ['rm -rf /c/', 'target "/c/"', 'rm'],
+  ['rm -rf /d/', 'target "/d/"', 'rm'],
+  ['rm -rf /mnt/c', 'target "/mnt/c"', 'rm'],
+  ['rm -rf /mnt/c/', 'target "/mnt/c/"', 'rm'],
+  ['rm -rf /cygdrive/c', 'target "/cygdrive/c"', 'rm'],
+  // find: every -o branch needs a filter, and an escaped bang negates.
+  ['find . -name x -o -delete', 'starts at "."', 'find'],
+  ['find . \\! -name x -delete', 'starts at "."', 'find'],
+  // Package manager flags that take a value are skipped before the verb.
+  ['pnpm --filter x exec rimraf .', 'target "."', 'rimraf'],
+  ['pnpm -F x exec rimraf .', 'target "."', 'rimraf'],
+  ['pnpm -w exec rimraf .', 'target "."', 'rimraf'],
+  ['npm exec -w x rimraf .', 'target "."', 'rimraf'],
+  ['yarn workspace x exec rimraf .', 'target "."', 'rimraf'],
+  ["npx -c 'rimraf .'", 'target "."', 'rimraf'],
+  // cmd: switches without spaces, and a command after an `if exist` condition.
+  ['rd/s/q .', 'target "."', 'rd'],
+  ['cmd /c "if exist x rd /s /q ."', 'target "."', 'rd'],
+  ['cmd /c "if not exist x rd /s /q ."', 'target "."', 'rd'],
+  // A backslash CR LF inside double quotes is a line continuation: the parts join to `..`.
+  ['rm -rf ".\\\r\n."', 'target ".."', 'rm'],
 ]
 
 const ALLOWED = [
@@ -226,6 +254,19 @@ const ALLOWED = [
   'rm -rf "{a,b}"',
   'echo "unclosed',
   'pnpm -C x exec vitest run',
+  // The standard commit idiom: an apostrophe and a deleter word in a heredoc body are data.
+  "git commit -m \"$(cat <<'EOF'\nfeat: hook that blocks rm. It doesn't run.\nEOF\n)\"",
+  "gh pr create --body \"$(cat <<'EOF'\nfeat: hook that blocks rm. It doesn't run.\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't erase cache\nEOF\n)\"",
+  'cat <<EOF > notes.sh\nrm -rf .\nEOF',
+  "bash <<'EOF'\nls\nEOF",
+  'rm -rf /c/Users/x/build',
+  'rm --help',
+  'rm --version',
+  "find . \\( -name '*.pyc' -o -name '*.pyo' \\) -delete",
+  "find . -path ./node_modules -prune -o -name '*.log' -delete",
+  'pnpm --filter x exec vitest run',
+  'rm -rf "ab\\\r\ncd"',
 ]
 
 // Wraps a command in `bash -c '...'` the given number of times.
@@ -233,6 +274,7 @@ const nest = (command: string, levels: number): string =>
   levels === 0 ? command : nest(`bash -c '${command.replace(/'/g, "'\\''")}'`, levels - 1)
 
 const EXAMPLE = '`rm -r <path-to-folder>`'
+const UNPARSEABLE = 'Not run: the command could not be parsed safely; split it into simpler commands.'
 
 describe('refract-safe-delete hook', () => {
   it('binds only tool_call', async () => {
@@ -284,6 +326,39 @@ describe('refract-safe-delete hook', () => {
     const deep = handler(bash(nest('ls', 4)))
     expect(deep?.block).toBe(true)
     expect(deep?.reason).toContain('Not run: `bash` nests shell commands too deeply')
+  })
+
+  it('blocks a deleter hidden under 5000 nested substitutions, and fast', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    const started = performance.now()
+    const result = handler(bash(`${'$('.repeat(5000)}rm -rf .${')'.repeat(5000)}`))
+    expect(result?.reason).toBe(UNPARSEABLE)
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  it('blocks input over 100 KB only when it holds a deleter word', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    const filler = 'a'.repeat(100_001)
+    expect(handler(bash(`echo ${filler}; rm -rf build`))?.reason).toBe(UNPARSEABLE)
+    expect(handler(bash(`echo ${filler}`))).toBeUndefined()
+  })
+
+  it('blocks when the check itself throws and the command holds a deleter word', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    const flaky = (command: string): unknown => {
+      let reads = 0
+      return {
+        toolName: 'bash',
+        input: {
+          get command(): string {
+            if (reads++ === 0) throw new Error('boom')
+            return command
+          },
+        },
+      }
+    }
+    expect(handler(flaky('rm -rf build'))?.reason).toBe(UNPARSEABLE)
+    expect(handler(flaky('ls'))).toBeUndefined()
   })
 
   it('ignores every tool but bash', async () => {
