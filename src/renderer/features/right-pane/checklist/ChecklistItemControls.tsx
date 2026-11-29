@@ -47,6 +47,13 @@ interface ControlsViewProps {
   onClose: () => void
 }
 
+/** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
+function hintClassName(shown: boolean, open: boolean): string {
+  if (!shown) return 'sr-only'
+  if (open) return 'text-xs text-muted-foreground'
+  return 'pointer-events-none absolute left-0 top-full z-10 mt-1 w-max max-w-full rounded-sm border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md'
+}
+
 /** The per-item buttons and the one open form; a pure view so it can be tested without a DOM. */
 export function ChecklistItemControlsView({
   item,
@@ -83,7 +90,7 @@ export function ChecklistItemControlsView({
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon
 
   return (
-    <div data-slot="checklist-item-controls" ref={rootRef} className="flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
+    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
       {/* The negative margin cancels the `sm` button's `px-2` plus its 1px transparent border, so the chevron and spinner land exactly on the status icon column while hit areas and focus rings stay inside the row padding. */}
       <div className={cn('-ml-[9px] flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
         <Button
@@ -127,7 +134,7 @@ export function ChecklistItemControlsView({
         )}
       </div>
       {hint !== null && (
-        <p id={hintId} className={hintShown ? 'text-xs text-muted-foreground' : 'sr-only'}>
+        <p id={hintId} className={hintClassName(hintShown, open)}>
           {hint}
         </p>
       )}

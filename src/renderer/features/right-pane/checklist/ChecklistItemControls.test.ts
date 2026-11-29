@@ -119,8 +119,25 @@ describe('ChecklistItemControls', () => {
     const markup = html(makeItem({ id: 'a' }), { agentRunning: false, focused: true })
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
-    expect(markup).toContain(`<p id="${describedBy}" class="text-xs text-muted-foreground"`)
+    expect(markup).toMatch(new RegExp(`<p id="${describedBy}" class="(?![^"]*sr-only)[^"]*text-xs`))
     expect(textOf(markup)).toContain('The agent is not running')
+  })
+
+  // Focus leaving this item's controls (a click elsewhere) hides the hint between that click's mousedown and mouseup; an in-flow hint would slide a control below it out from under the pointer, so the click lands on nothing (#2226).
+  describe('hint layout', () => {
+    const hintClasses = (markup: string): string => /<p id="[^"]*-do-hint" class="([^"]*)"/.exec(markup)?.[1] ?? ''
+
+    it('a_hint_shown_only_by_focus_floats_over_what_follows_without_taking_the_pointer', () => {
+      const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, focused: true }))
+      expect(classes).toContain('absolute')
+      expect(classes).toContain('pointer-events-none')
+    })
+
+    it('a_hint_shown_by_an_open_form_stays_in_the_flow', () => {
+      const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, open: true }))
+      expect(classes).toContain('text-xs text-muted-foreground')
+      expect(classes).not.toContain('absolute')
+    })
   })
 
   it('a_blocked_do_item_is_described_by_its_reason_even_before_the_hint_is_shown', () => {
