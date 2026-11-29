@@ -88,3 +88,7 @@ async fn ready_once(cell: &tokio::sync::OnceCell<()>, root: &Path) -> Result<(),
 #[cfg(test)]
 #[path = "mod.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "upgrade.test.rs"]
+mod upgrade_tests;
