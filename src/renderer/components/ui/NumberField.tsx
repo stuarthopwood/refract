@@ -58,6 +58,7 @@ function NumberField({
       <Input
         ref={setRefs}
         type="number"
+        spellCheck={false}
         data-slot="number-field"
         className={cn(HIDE_NATIVE_SPINNER, "pr-6", className)}
         onKeyDown={(event) => {

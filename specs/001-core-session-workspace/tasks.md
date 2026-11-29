@@ -6190,9 +6190,18 @@ Rust only, under `src-tauri/src/omp/` and `src-tauri/src/session/agent/`.
 - [x] T830 [US1] #518: tests in `omp/transcript/stream_delta_tests.rs` (text, thinking, tool-call arguments, authoritative `message_end`, delta/full parity, partial-JSON closing, bytes per turn) and `launch_support.test.rs` (request shape, echo check, refusal) (done).
 - [ ] T831 [US1] #518: update `docs/PLAN.md` row #518 to "done, PR pending" and `contracts/omp-usage.md` with the `set_event_filter` step; live-check a streamed answer against the real OMP 18.22.2 (needs a running build; not done in this lane).
 
-## Phase 145: Convergence (#1921 single toast announcement; #71 accessibility remainder)
+## Phase 145: Convergence (2026-11-28, epic #2232 issues #1105 and #1851, text fields)
 
-- [x] T832 `notify.ts`, `notify.test.ts`: `notifyPersistentError` hides the visible toast text from assistive technology so the assertive region is the only announcer (once), per the #1921 decision (missing)
-- [x] T833 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
-- [x] T834 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
-- [x] T835 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)
+Renderer only.
+
+- [x] T832 [US1] #1105: draw the composer's ghost suffix in full `text-muted-foreground` italic instead of `/60` opacity, so it stays distinct by style and meets the existing muted-foreground contrast pairs in every theme (done).
+- [x] T833 [US1] #1851: promote the composer's context menu into `components/TextFieldContextMenu.tsx` (spelling suggestions, add to dictionary, cut, copy, paste, select all) and mount it from `AppContextMenu` for every editable field, with `features/menus/fieldSpelling.ts` picking the word to check (done).
+- [x] T834 [US1] #1851: turn spell check on by default in `ui/input.tsx` and `ui/textarea.tsx`; opt code-like fields (paths, URLs, IDs, numbers, times, search over code) out with `spellCheck={false}` (done). Tests: `ui/input.test.ts` and `features/menus/fieldSpelling.test.ts`.
+- [ ] T835 [US1] #1105, #1851: update `docs/PLAN.md` rows; live-check the ghost suffix in a light and a dark theme and the shared menu on a dialog field (needs a running build; not done in this lane).
+
+## Phase 146: Convergence (#1921 single toast announcement; #71 accessibility remainder)
+
+- [x] T836 `notify.ts`, `notify.test.ts`: `notifyPersistentError` hides the visible toast text from assistive technology so the assertive region is the only announcer (once), per the #1921 decision (missing)
+- [x] T837 `ChatPane.tsx`: clear the focus-in-chat flag on `focusout` so it cannot stay true after focus falls to the body, per #71 (missing)
+- [x] T838 `Readiness.tsx`: keep the selected step's detail and Re-check button mounted while a re-check runs so focus is not dropped, per #71 (missing)
+- [x] T839 `sessionStatusAnnouncement.ts`, `sessionStatusAnnouncement.test.ts`, `App.tsx`: announce a Session outside the visible chat pane that needs the developer, finishes or stops, per #71 (missing)

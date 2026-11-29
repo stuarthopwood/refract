@@ -34,6 +34,7 @@ function ThresholdField({ id, value, label, describedBy, disabled, onCommit }: {
       <Input
         id={id}
         className="w-32"
+        spellCheck={false}
         value={draft}
         aria-label={label}
         aria-invalid={invalid}

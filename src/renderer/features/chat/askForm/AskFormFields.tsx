@@ -300,7 +300,7 @@ export function InputField({ field, value, disabled, idPrefix, error, onChange, 
       </div>
     )
   } else {
-    control = <Input {...text} type={field.kind} autoComplete="off" />
+    control = <Input {...text} type={field.kind} autoComplete="off" spellCheck={false} />
   }
   return (
     <CardContent data-ask-field={idPrefix} tabIndex={-1} className={FIELD_FOCUS_CLASS}>
