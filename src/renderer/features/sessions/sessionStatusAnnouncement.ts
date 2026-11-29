@@ -34,11 +34,10 @@ export function statusSnapshot(sessions: readonly StatusRow[]): StatusMap {
 }
 
 /**
- * Announces status transitions as the Sessions store changes. `previous` is owned by the caller and outlives
- * this subscription, so a transition that lands while a pane switch re-subscribes is compared against the last
- * statuses actually seen instead of being absorbed into a fresh baseline. The current state is checked once on
- * subscribe for the same reason. A Session removed from the store drops out of `previous`, so a later Session
- * reusing its id counts as new and stays silent.
+ * Announces status transitions as the Sessions store changes. `previous` is owned by the caller and outlives this
+ * subscription, so a transition landing while a pane switch re-subscribes is compared against the last statuses
+ * actually seen, not absorbed into a fresh baseline (the current state is checked once on subscribe for the same
+ * reason). A removed Session drops out of `previous`, so a later one reusing its id counts as new and stays silent.
  */
 export function watchSessionStatuses(
   previous: { current: StatusMap },

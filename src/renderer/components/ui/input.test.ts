@@ -39,4 +39,17 @@ describe('spell check', () => {
   test('Given a NumberField, Then it never spell checks', () => {
     expect(renderToStaticMarkup(createElement(NumberField))).toContain('spellCheck="false"')
   })
+
+  test('Given a NumberField with spellCheck forced on, Then the caller wins', () => {
+    expect(renderToStaticMarkup(createElement(NumberField, { spellCheck: true }))).toContain('spellCheck="true"')
+  })
+
+  test('Given a password Input, Then spell check defaults off, and a caller can still force it', () => {
+    expect(renderToStaticMarkup(createElement(Input, { type: 'password' }))).toContain('spellCheck="false"')
+    expect(renderToStaticMarkup(createElement(Input, { type: 'password', spellCheck: true }))).toContain('spellCheck="true"')
+  })
+
+  test('Given a text Input, Then spell check defaults on', () => {
+    expect(renderToStaticMarkup(createElement(Input, { type: 'text' }))).toContain('spellCheck="true"')
+  })
 })
