@@ -2,11 +2,13 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../../shared/ipc'
+import type { Repository } from '../../../shared/model'
 
 const captured = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }))
 
 vi.mock('@/state', () => ({
   useSessionsStore: { getState: () => ({ refresh: () => undefined }) },
+  usePinnedPanelsStore: { getState: () => ({}) },
   useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} })
 }))
 vi.mock('@/components/ui/exclusive-menu', () => ({ useAnyMenuOpen: () => false }))
@@ -17,9 +19,10 @@ vi.mock('@/components/ui/hover-card', () => ({
     return props.children
   },
   HoverCardTrigger: ({ children }: { children: ReactNode }) => children,
-  HoverCardContent: () => null
+  HoverCardContent: ({ children }: { children: ReactNode }) => children
 }))
 
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { SESSION_DETAILS_OPEN_DELAY_MS, SessionDetailsCard } from './SessionDetailsCard'
 
 describe('SessionDetailsCard hover card wiring (issue #1760, FR-192)', () => {
@@ -45,5 +48,38 @@ describe('SessionDetailsCard hover card wiring (issue #1760, FR-192)', () => {
   it('opts in to staying closed after a click until the pointer leaves and returns', () => {
     renderCard()
     expect(captured.props?.suppressAfterClick).toBe(true)
+  })
+})
+
+describe('SessionDetailsCard branch line references (#1864, FR-255)', () => {
+  const repository = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
+  const projectSession = {
+    id: 's1',
+    kind: 'project',
+    name: 'Alpha',
+    status: 'idle',
+    unread: false,
+    branch: 'fix #12 crash',
+    baseBranch: 'main',
+    worktreePath: 'C:/wt/alpha',
+    lastActivityAt: '2026-11-27T10:00:00.000Z'
+  } as unknown as SessionSummary
+  const render = (repo: Repository | undefined) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(SessionDetailsCard, { session: projectSession, repository: repo, worktreeMissing: false, children: createElement('button', null, 'Row') })
+      )
+    )
+
+  it('links_a_reference_in_the_branch_against_the_Sessions_Project', () => {
+    expect(render(repository)).toMatch(/<button[^>]*>.*#12<\/button>/)
+  })
+
+  it('leaves_a_bare_reference_as_text_without_a_Project', () => {
+    const html = render(undefined)
+    expect(html).toContain('fix #12 crash')
+    expect(html).not.toMatch(/<button[^>]*>.*#12<\/button>/)
   })
 })
