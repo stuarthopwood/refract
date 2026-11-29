@@ -99,3 +99,35 @@ async fn an_edited_default_of_each_kind_survives_a_version_bump() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_unedited_default_of_each_kind_takes_the_new_bundle() {
+    let root = crate::test_scratch::path("refract-upgrade-unedited");
+    launch(&root, &[SKILL_V1, HOOK_V1], "Prompt v1").await;
+
+    launch(&root, &[SKILL_V2, HOOK_V2], "Prompt v2").await;
+
+    let saved = manifest::load(&root).await.unwrap();
+    let list = effective(&saved, &HashSet::new());
+    let cmd = list.iter().find(|c| c.name == "bump-cmd").unwrap();
+    assert_eq!(cmd.prompt, "Prompt v2");
+    assert!(!cmd.edited);
+    for (item, name) in [(&SKILL_V2, "bump-skill"), (&HOOK_V2, "bump-hook")] {
+        let on_disk = std::fs::read(file_path(&root, item.kind, name).unwrap()).unwrap();
+        assert_eq!(
+            on_disk,
+            item.content.as_bytes(),
+            "{name} took the new bundle"
+        );
+        let row = saved
+            .items
+            .iter()
+            .find(|i| i.kind == item.kind && i.name == name)
+            .unwrap();
+        assert_eq!(
+            row.bundled_hash,
+            file_hash(&on_disk),
+            "{name} reads as unedited"
+        );
+    }
+}

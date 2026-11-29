@@ -75,11 +75,7 @@ export interface PreinstalledApi {
     setEnabled(kind: PreinstalledItemKind, name: string, enabled: boolean): Promise<Result<PreinstalledItem[]>>
     /** Restores a default skill or hook file to the bundle and clears Edited; refused for any other item. */
     reset(kind: PreinstalledItemKind, name: string): Promise<Result<PreinstalledItem[]>>
-    /**
-     * Opens a skill's file in the developer's editor, or shows a hook in its folder so it is never
-     * run. The path comes from the list, never the caller; `origin` picks between a default and an
-     * own item of the same name.
-     */
+    /** A skill opens in the editor, a hook is shown in its folder so it never runs; `origin` separates same-named items. */
     open(kind: PreinstalledItemKind, origin: PreinstalledItemOrigin, name: string): Promise<Result<void>>
   }
 }

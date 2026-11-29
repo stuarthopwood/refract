@@ -186,3 +186,82 @@ async fn listing_leaves_the_dir_byte_identical() {
 
     assert_eq!(snapshot(&agent), before);
 }
+
+#[tokio::test]
+async fn a_frontmatter_name_overrides_the_folder_name() {
+    let agent = scratch("named");
+    write(
+        &agent,
+        "skills/folder/SKILL.md",
+        "---\nname: shown-name\n---\n",
+    );
+
+    let rows = list(&agent).await;
+
+    assert_eq!(rows[0].name, "shown-name");
+    assert!(find(&agent, Kind::Skill, "shown-name").await.is_some());
+    assert!(find(&agent, Kind::Skill, "folder").await.is_none());
+}
+
+#[tokio::test]
+async fn a_name_longer_than_the_cap_is_clipped() {
+    let agent = scratch("long-name");
+    let long = "n".repeat(MAX_NAME_CHARS + 20);
+    write(
+        &agent,
+        "skills/folder/SKILL.md",
+        &format!("---\nname: {long}\n---\n"),
+    );
+    write(&agent, &format!("hooks/{long}.js"), "// Hook.\n");
+
+    let rows = list(&agent).await;
+
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(row.name.chars().count(), MAX_NAME_CHARS, "{:?}", row.kind);
+    }
+}
+
+/// A file symlink where the platform allows one; `false` when creation is refused, so the test skips.
+fn link_file(target: &Path, link: &Path) -> bool {
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, link);
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    made.is_ok()
+}
+
+#[tokio::test]
+async fn a_hook_that_is_a_link_is_skipped() {
+    let agent = scratch("link-hook");
+    let outside = scratch("link-hook-outside");
+    write(&outside, "real.js", "// Real.\n");
+    write(&agent, "hooks/own.js", "// Own.\n");
+    if !link_file(
+        &outside.join("real.js"),
+        &agent.join("hooks").join("linked.js"),
+    ) {
+        return;
+    }
+
+    let rows = list(&agent).await;
+
+    let names: Vec<_> = rows.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["own"]);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_skill_folder_that_is_a_junction_is_listed_by_its_own_file() {
+    let agent = scratch("junction-skill");
+    let outside = scratch("junction-skill-outside");
+    write(&outside, "SKILL.md", "---\nname: linked\n---\n");
+    std::fs::create_dir_all(agent.join("skills")).unwrap();
+    crate::test_scratch::make_junction(&agent.join("skills").join("linked"), &outside);
+
+    let rows = list(&agent).await;
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "linked");
+    assert!(rows[0].path.ends_with("SKILL.md"));
+}
