@@ -6,7 +6,7 @@ use crate::github::gh::{GhActor, GhCheckRun};
 use crate::github::gh_mutations::{
     GhThreadsAndTimeline, GhTimelineNode, MergeMethod, ReviewVerdict,
 };
-use crate::github::gh_pull_requests::{GhPrViewDetail, GhRestFile};
+use crate::github::gh_pull_requests::{GhLatestReview, GhPrViewDetail, GhRestFile};
 
 use super::checks::PullRequestCheck;
 
@@ -173,6 +173,31 @@ pub enum TimelineEntry {
     },
 }
 
+/// GitHub's `reviewDecision`, normalised.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewDecision {
+    Approved,
+    ChangesRequested,
+    ReviewRequired,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReviewerVerdictKind {
+    Approved,
+    ChangesRequested,
+    Commented,
+    Pending,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewerVerdict {
+    pub reviewer: PullRequestActor,
+    pub verdict: ReviewerVerdictKind,
+}
+
 /// Overview content plus the data the header actions need.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,6 +209,10 @@ pub struct PullRequestDetail {
     pub head_branch: String,
     pub author: PullRequestActor,
     pub reviewers: Vec<PullRequestActor>,
+    /// Every reviewer with a standing verdict or a pending request; `reviewers` stays the requested list.
+    pub reviewer_verdicts: Vec<ReviewerVerdict>,
+    pub review_decision: Option<ReviewDecision>,
+    pub behind_base: bool,
     pub assignees: Vec<PullRequestActor>,
     pub labels: Vec<String>,
     pub description: String,
@@ -320,6 +349,62 @@ pub fn map_mergeable_state(mergeable: &str) -> MergeableState {
         "CONFLICTING" => MergeableState::Conflicting,
         _ => MergeableState::Unknown,
     }
+}
+
+/// `mergeStateStatus` BEHIND: the head is behind its base, so the merge card offers Update branch.
+/// A state GitHub is still computing (`UNKNOWN`) is not behind.
+pub fn map_behind_base(merge_state_status: &str) -> bool {
+    merge_state_status.eq_ignore_ascii_case("BEHIND")
+}
+
+/// Empty or absent means the repository requires no review; an unknown literal degrades to `None`.
+pub fn map_review_decision(decision: Option<&str>) -> Option<ReviewDecision> {
+    match decision.unwrap_or("").to_uppercase().as_str() {
+        "APPROVED" => Some(ReviewDecision::Approved),
+        "CHANGES_REQUESTED" => Some(ReviewDecision::ChangesRequested),
+        "REVIEW_REQUIRED" => Some(ReviewDecision::ReviewRequired),
+        _ => None,
+    }
+}
+
+/// The merge card's Approvals column: each reviewer's standing verdict (a dismissed review is
+/// dropped) followed by every pending request. A re-requested reviewer reads `pending`, not their
+/// earlier verdict.
+pub fn map_reviewer_verdicts(
+    latest_reviews: &[GhLatestReview],
+    review_requests: &[GhActor],
+) -> Vec<ReviewerVerdict> {
+    let re_requested: Vec<&str> = review_requests
+        .iter()
+        .filter_map(|actor| actor.login.as_deref())
+        .collect();
+    let standing = latest_reviews.iter().filter_map(|review| {
+        let verdict = match review
+            .state
+            .as_deref()
+            .unwrap_or("")
+            .to_uppercase()
+            .as_str()
+        {
+            "APPROVED" => ReviewerVerdictKind::Approved,
+            "CHANGES_REQUESTED" => ReviewerVerdictKind::ChangesRequested,
+            "COMMENTED" => ReviewerVerdictKind::Commented,
+            _ => return None,
+        };
+        let login = review.author.as_ref().and_then(|a| a.login.as_deref());
+        if login.is_some_and(|login| re_requested.contains(&login)) {
+            return None;
+        }
+        Some(ReviewerVerdict {
+            reviewer: map_actor(review.author.as_ref()),
+            verdict,
+        })
+    });
+    let pending = review_requests.iter().map(|actor| ReviewerVerdict {
+        reviewer: map_actor(Some(actor)),
+        verdict: ReviewerVerdictKind::Pending,
+    });
+    standing.chain(pending).collect()
 }
 
 pub fn map_review_verdict(state: Option<&str>) -> Option<ReviewVerdict> {

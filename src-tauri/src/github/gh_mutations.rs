@@ -483,6 +483,56 @@ fn classify_merge_failure(stderr: &str, stdout: &str) -> GhError {
     map_gh_failure(stderr, stdout)
 }
 
+/// Brings the head branch up to date with its base. The installed `gh pr update-branch` has no
+/// `--expected-head-sha`, so the caller refuses a moved head first (FR-021).
+pub async fn update_branch(repo_path: &Path, number: u64, rebase: bool) -> Result<(), GhError> {
+    let (owner, repo) = owner_repo_for(repo_path).await?;
+    let owned_args = build_update_branch_argv(number, &format!("{owner}/{repo}"), rebase);
+    let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
+    let result = gh_raw(
+        repo_path,
+        &args,
+        None,
+        Duration::from_millis(super::gh::TIMEOUT_MS),
+    )
+    .await?;
+    if result.code != 0 {
+        return Err(classify_update_branch_failure(
+            &result.stderr,
+            &result.stdout,
+        ));
+    }
+    Ok(())
+}
+
+/// `gh pr update-branch` merges the base in by default; `--rebase` rebases the head instead.
+fn build_update_branch_argv(number: u64, owner_repo: &str, rebase: bool) -> Vec<String> {
+    let mut argv = vec![
+        "pr".to_string(),
+        "update-branch".to_string(),
+        number.to_string(),
+        "--repo".to_string(),
+        owner_repo.to_string(),
+    ];
+    if rebase {
+        argv.push("--rebase".to_string());
+    }
+    argv
+}
+
+/// A conflict while updating is a `NotMergeable` the card can explain; anything else goes through
+/// the shared `map_gh_failure` classification.
+fn classify_update_branch_failure(stderr: &str, stdout: &str) -> GhError {
+    let text = format!("{stderr}\n{stdout}").to_lowercase();
+    if text.contains("conflict") {
+        return GhError::new(
+            GhErrorCode::NotMergeable,
+            non_empty_or(stderr, stdout, "The branch has conflicts with its base."),
+        );
+    }
+    map_gh_failure(stderr, stdout)
+}
+
 #[cfg(test)]
 #[path = "gh_mutations_tests.rs"]
 mod tests;

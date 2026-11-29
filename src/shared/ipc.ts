@@ -270,6 +270,12 @@ export interface MergeInput {
   headBranch?: string;
 }
 
+/** `pullRequests.updateBranch` input; the head the viewer saw is checked before the update runs (FR-021). */
+export interface UpdateBranchInput {
+  method: 'merge' | 'rebase';
+  expectedHeadSha: string;
+}
+
 /** Re-exported so existing imports from `../../shared/ipc` keep working (#891). */
 export type { LeftoverSummary } from './ipc-sessions';
 
@@ -430,6 +436,7 @@ export const IPC_REQUESTS = {
   PULL_REQUESTS_UNRESOLVE_THREAD: 'pullRequests.unresolveThread',
   PULL_REQUESTS_SUBMIT_REVIEW: 'pullRequests.submitReview',
   PULL_REQUESTS_MERGE: 'pullRequests.merge',
+  PULL_REQUESTS_UPDATE_BRANCH: 'pullRequests.updateBranch',
   PULL_REQUESTS_CLOSE: 'pullRequests.close',
   PULL_REQUESTS_FETCH_IMAGE: 'pullRequests.fetchImage',
   PULL_REQUESTS_NEW_SESSION_FROM_PULL_REQUEST: 'pullRequests.newSessionFromPullRequest',
@@ -711,6 +718,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     unresolveThread(repositoryId: string, number: number, threadId: string): Promise<Result<void>>;
     submitReview(repositoryId: string, number: number, input: SubmitReviewInput): Promise<Result<{ id: string }>>;
     merge(repositoryId: string, number: number, input: MergeInput): Promise<Result<void>>;
+    updateBranch(repositoryId: string, number: number, input: UpdateBranchInput): Promise<Result<void>>;
     close(repositoryId: string, number: number): Promise<Result<Record<string, never>>>;
     fetchImage(url: string): Promise<Result<{ dataUrl: string }>>;
     newSessionFromPullRequest(repositoryId: string, number: number): Promise<Result<SessionWithKickoff>>;
