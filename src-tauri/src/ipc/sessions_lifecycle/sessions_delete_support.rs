@@ -6,8 +6,11 @@ use crate::fs::remove_tree::remove_tree;
 use crate::git::worktree_validity::comparable_path;
 use crate::store::registry::Session;
 
-/// Call point for future worktree/branch reclaim (#657/#658); a no-op today.
-pub(super) fn on_worktree_released(_session_id: &str) {
+/// Runs once a Session's worktree is archived or deleted. It drops the cached merged-PR answer so
+/// the map does not keep rows for Sessions that no longer count. Reclaiming `node_modules` and
+/// generated folders (#657 slice 2) is not built here.
+pub(super) fn on_worktree_released(session_id: &str) {
+    crate::github::pr_merged::forget(session_id);
     #[cfg(test)]
     WORKTREE_RELEASED_HOOK_CALLS.with(|calls| calls.set(calls.get() + 1));
 }

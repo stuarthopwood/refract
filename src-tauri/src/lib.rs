@@ -314,6 +314,7 @@ pub fn run() {
 
             shell::notifications::init(app.handle());
             shell::alarms::spawn(app.handle().clone(), managed.app_state.settings.clone());
+            session::cleanup::scheduler::spawn(managed.app_state.clone());
 
             // Non-visual setup runs after the window shows so it never delays the first frame (FR-184 (a)).
             show_then_spawn(|| window.show(), post_show_setup(managed.app_state.clone()))?;

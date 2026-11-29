@@ -17,6 +17,9 @@ pub const SESSION_DELETED: &str = "sessions:deleted";
 pub const CHECKLIST_UPDATE: &str = "checklist:update";
 /// Background `sessions.delete` failed: `{ sessionId, error: { code, message } }`.
 pub const SESSION_DELETE_FAILED: &str = "sessions:delete-failed";
+/// A Session cleanup run (#476) archived, deleted or failed something, or found Sessions ready to
+/// delete: the `CleanupSummary`.
+pub const SESSION_CLEANUP_SUMMARY: &str = "sessions:cleanup-summary";
 pub const TRANSCRIPT_PATCH: &str = "transcript:patch";
 pub const QUEUE_UPDATE: &str = "queue:update";
 pub const REQUEST_PENDING: &str = "request:pending";
@@ -95,6 +98,8 @@ pub struct EventSink {
     agents_probe: SubagentsProbe,
     #[cfg(test)]
     settings_probe: SubagentsProbe,
+    #[cfg(test)]
+    cleanup_probe: SubagentsProbe,
 }
 
 impl EventSink {
@@ -115,6 +120,8 @@ impl EventSink {
             agents_probe: Default::default(),
             #[cfg(test)]
             settings_probe: Default::default(),
+            #[cfg(test)]
+            cleanup_probe: Default::default(),
         }
     }
 
@@ -160,6 +167,15 @@ impl EventSink {
         probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
     ) {
         *self.settings_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `sessions:cleanup-summary` emit, to count and inspect them.
+    #[cfg(test)]
+    pub(crate) fn set_cleanup_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.cleanup_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
     }
 
     pub(crate) fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
@@ -244,6 +260,15 @@ impl EventSink {
                 "error": { "code": code, "message": message },
             }),
         );
+    }
+
+    /// `sessions:cleanup-summary`: the finished run's summary, also kept as `sessionCleanupLast`.
+    pub fn emit_session_cleanup_summary(&self, summary: &serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.cleanup_probe.lock().unwrap().as_ref() {
+            probe(summary);
+        }
+        self.send(SESSION_CLEANUP_SUMMARY, summary.clone());
     }
 
     /// Serialises `ops` from a borrowed payload, avoiding a `serde_json::Value` copy.

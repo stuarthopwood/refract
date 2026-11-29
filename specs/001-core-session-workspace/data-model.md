@@ -38,9 +38,12 @@ interface Session {
   createdAt: string;
   lastActivityAt: string;
   archivedAt: string | null;   // non-null = archived
+  archivedBy?: 'cleanup';      // issue #476: set only when cleanup archived it; absent = archived by hand or not archived
   currentTurnSubagents?: string[]; // issue #489 durable turn marker, 2026-10-07: toolCallId:specIndex keys for the current turn's subagents; absent = none (no migration needed)
 }
 ```
+
+`archivedBy` (issue #476, FR-272): `'cleanup'` only when Session cleanup archived this Session, never set by a hand archive. It is cleared on unarchive, and only a Session carrying it is ever auto-deleted. A row with any other value reads as absent.
 
 Rules:
 
@@ -65,6 +68,8 @@ interface Settings {
 }
 ```
 
+`sessionCleanup` (issue #476) is described in its own section below.
+
 `showAgentStoppedBar` only hides the "Agent stopped" bar; a stopped Session always opens history-only whatever its value (FR-103). A `settings.json` written before issue #1205 has no such field and reads as `true`. A `settings.json` written before issue #526 has no `activityText` and reads as `'plain'`.
 
 Mapping to OMP's `--approval-mode`: `ask` = `always-ask`, `edit-freely` = `write`, `auto` = `yolo`.
@@ -87,6 +92,20 @@ has happened), persists every later toggle debounced by about 300ms (flushed on
 `beforeunload`/`pagehide`), and never re-reads its own setter reply or a later
 `settings:changed` broadcast. `collapsedRepositoryIds` is pruned to existing Repository ids only
 after a successful `repositories.list` load or a successful `repositories.remove`.
+
+### `sessionCleanup` and `sessionCleanupLast` (issue #476, FR-267 to FR-277)
+
+```ts
+interface SessionCleanupSettings {
+  archiveAfterDays: 1 | 3 | 7 | 14 | 30 | null;   // null = Never; default 7
+  deleteAfterDays: 7 | 14 | 30 | 60 | 90 | null;  // null = Never; default null
+  deleteListed: boolean;                            // default false
+}
+```
+
+`Settings.sessionCleanup` is set whole through `settings.setSessionCleanup`, which rejects any value outside those lists with `invalid-argument` and clears `deleteListed` whenever `deleteAfterDays` changes. `deleteListed` is written only by main: `sessions.cleanupPreview` sets it to `true` when a delete period is set, and a scheduled run deletes only while it is `true` (FR-273); the renderer cannot set it. A missing key reads as the defaults, an explicit `null` as Never, and an out-of-range value as the default.
+
+`sessionCleanupLast` is the `CleanupSummary` JSON of the latest run that archived, deleted or failed something. It has no `Settings` field: it rides in the settings file's unknown keys, so every save keeps it. A run that did nothing never replaces it, and `sessions.cleanupLast` returns `null` before the first one.
 
 ### `processes.json`
 

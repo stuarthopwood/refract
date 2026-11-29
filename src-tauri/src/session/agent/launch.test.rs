@@ -41,6 +41,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             created_at: "2026-10-14T00:00:00.000Z".to_string(),
             last_activity_at: "2026-10-14T00:00:00.000Z".to_string(),
             archived_at: None,
+            archived_by: None,
             hidden_at: None,
             paused_held: None,
             current_turn_subagents: None,
