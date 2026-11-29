@@ -334,16 +334,16 @@ async fn should_skip_a_dirty_session_and_one_with_unpushed_commits() {
     .await;
     let _gh = install_gh(vec![]);
 
-    let plan = preview(&fx).await.expect("preview");
-    assert!(ids(&plan, "delete").is_empty());
-    let rows = skipped(&plan);
-    let row = |id: &str, reason: &str| (id.to_string(), "delete".to_string(), reason.to_string());
-    assert!(rows.contains(&row(&dirty.id, "uncommitted")));
-    assert!(rows.contains(&row(&ahead.id, "unpushed")));
-
+    // The run plans again and reports the plan's reason for each id it refuses, so one plan
+    // covers both the skip reasons and that nothing was deleted; a separate preview doubled the
+    // git work (#476).
     let summary = run(&fx, &[], &[&dirty.id, &ahead.id]).await.expect("run");
 
     assert_eq!(summary["deleted"], json!(0));
+    let rows = skipped(&summary);
+    let row = |id: &str, reason: &str| (id.to_string(), "delete".to_string(), reason.to_string());
+    assert!(rows.contains(&row(&dirty.id, "uncommitted")));
+    assert!(rows.contains(&row(&ahead.id, "unpushed")));
     for kept in [&dirty, &ahead] {
         assert!(stored(&fx, &kept.id).await.is_some());
         assert!(on_disk(&kept.worktree).await);

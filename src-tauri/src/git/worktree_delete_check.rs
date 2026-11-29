@@ -104,24 +104,8 @@ pub async fn delete_check_for_session(
     worktree_path: &Path,
     branch: &str,
 ) -> Result<DeleteCheck, GitError> {
-    delete_check_for_session_within(
-        crate::fs::worktree_access::READER_TIMEOUT,
-        repo,
-        worktree_path,
-        branch,
-    )
-    .await
-}
-
-// The bound is a parameter so tests under load can pass one a stalled git start cannot exceed (#1980).
-async fn delete_check_for_session_within(
-    bound: Duration,
-    repo: &Path,
-    worktree_path: &Path,
-    branch: &str,
-) -> Result<DeleteCheck, GitError> {
     tokio::time::timeout(
-        bound,
+        CHECK_BOUND,
         delete_check_for_session_unbounded(repo, worktree_path, branch),
     )
     .await
@@ -132,6 +116,15 @@ async fn delete_check_for_session_within(
         ))
     })
 }
+
+// One check is about a dozen git starts. Tests get a far longer budget: under a full parallel
+// `cargo test` on Windows a start stalls for seconds, so the production bound turned a "dirty"
+// assertion into a "failed" skip (#476, same cure as #1445 and #1980).
+const CHECK_BOUND: Duration = if cfg!(test) {
+    Duration::from_secs(600)
+} else {
+    crate::fs::worktree_access::READER_TIMEOUT
+};
 
 async fn delete_check_for_session_unbounded(
     repo: &Path,
@@ -191,9 +184,6 @@ mod tests {
     use super::*;
     use crate::git::test_support::init_repo;
     use crate::git::worktrees::add_worktree_with_generated_name;
-
-    /// Far above `READER_TIMEOUT`: these tests check the git outcome, and a git start can stall under the full suite.
-    const TEST_BOUND: Duration = Duration::from_secs(600);
 
     #[tokio::test]
     async fn delete_check_reports_uncommitted_files_and_no_upstream() {
@@ -263,7 +253,7 @@ mod tests {
         let worktree_path = added.worktree_path.clone();
         let branch = added.branch.clone();
         tokio::fs::remove_dir_all(&worktree_path).await.unwrap();
-        let check = delete_check_for_session_within(TEST_BOUND, &repo, &worktree_path, &branch)
+        let check = delete_check_for_session(&repo, &worktree_path, &branch)
             .await
             .unwrap();
         assert_eq!(check.uncommitted_files, 0);
