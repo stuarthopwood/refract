@@ -61,6 +61,7 @@ pub mod sessions_agent;
 pub mod sessions_cleanup;
 pub mod sessions_lifecycle;
 pub mod sessions_visibility;
+pub mod sessions_sync;
 pub mod settings;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
@@ -202,6 +203,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     personal_agent::register(dispatcher);
     sessions_visibility::register(dispatcher);
     sessions_cleanup::register(dispatcher);
+    sessions_sync::register(dispatcher);
     agents::register(dispatcher);
     session_logs_sweep::register(dispatcher);
     home::register(dispatcher);

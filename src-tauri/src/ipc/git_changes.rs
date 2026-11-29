@@ -1,13 +1,14 @@
-// IPC handlers for `gitChanges.*`: list, stage/unstage, stageAll/unstageAll, commit, diff, and watcher lifecycle.
-// Mutating handlers call `session::readout::schedule_readout_update` so the readout's `changes` chip stays current.
+// IPC handlers for `gitChanges.*`: list, stage/unstage, stageAll/unstageAll, discard, commit, diff, and watcher lifecycle.
+// Mutating handlers call `finish_mutation`: the readout's `changes` chip updates and the panel and Explorer refetch.
 
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
-use crate::fs::git_changes_watch_state as watch_state;
-use crate::fs::worktree_access::read_guard_bounded;
+use crate::fs::git_changes_watch_state::{self as watch_state, notify_refresh};
+use crate::fs::worktree_access::{read_guard_bounded, write_guard_bounded};
 use crate::git::changes_diff::diff_text;
+use crate::git::changes_discard::{discard_files, DiscardGroup};
 use crate::git::changes_status::{
     commit as git_commit, read_changes_status, stage_files, unstage_files,
 };
@@ -30,6 +31,7 @@ const MAX_COMMIT_MESSAGE_LENGTH: usize = 100_000;
 const MAX_GROUP_LENGTH: usize = 32;
 
 pub fn register(d: &mut Dispatcher) {
+    d.register("gitChanges.discard", git_changes_discard);
     d.register("gitChanges.list", git_changes_list);
     d.register("gitChanges.stage", git_changes_stage);
     d.register("gitChanges.unstage", git_changes_unstage);
@@ -97,6 +99,12 @@ async fn session_context(
     ))
 }
 
+/// Stage, unstage and discard change only `.git` and the index, so no watcher notices them (#1842).
+async fn finish_mutation(state: &AppState, session_id: &str) {
+    schedule_readout_update(&state.session_manager.get_or_create_agent(session_id)).await;
+    notify_refresh(&state.app_handle, session_id);
+}
+
 pub fn git_changes_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let session_id = require_str(
@@ -139,7 +147,7 @@ pub fn git_changes_stage(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 .await
                 .map_err(map_git_error)?;
         }
-        schedule_readout_update(&state.session_manager.get_or_create_agent(&session_id)).await;
+        finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
 }
@@ -167,7 +175,7 @@ pub fn git_changes_unstage(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 .await
                 .map_err(map_git_error)?;
         }
-        schedule_readout_update(&state.session_manager.get_or_create_agent(&session_id)).await;
+        finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
 }
@@ -224,7 +232,7 @@ pub fn git_changes_stage_all(state: AppState, args: Vec<Value>) -> HandlerFuture
                 .await
                 .map_err(map_git_error)?;
         }
-        schedule_readout_update(&state.session_manager.get_or_create_agent(&session_id)).await;
+        finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
 }
@@ -260,7 +268,47 @@ pub fn git_changes_unstage_all(state: AppState, args: Vec<Value>) -> HandlerFutu
                 .await
                 .map_err(map_git_error)?;
         }
-        schedule_readout_update(&state.session_manager.get_or_create_agent(&session_id)).await;
+        finish_mutation(&state, &session_id).await;
+        Ok(Value::Null)
+    })
+}
+
+/// Restores or deletes the named files of one group (#1839); unrecoverable, so the renderer confirms first.
+pub fn git_changes_discard(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        const TYPE_MSG: &str =
+            "gitChanges.discard expects a string sessionId, a string group and a string[] paths";
+        let session_id = require_str(
+            &args,
+            0,
+            MAX_SESSION_ID_LENGTH,
+            TYPE_MSG,
+            "gitChanges.discard rejected an oversized sessionId",
+        )?;
+        let group = require_str(
+            &args,
+            1,
+            MAX_GROUP_LENGTH,
+            TYPE_MSG,
+            "gitChanges.discard rejected an oversized group",
+        )?;
+        let group = DiscardGroup::parse(&group).ok_or_else(|| {
+            invalid_argument(
+                "gitChanges.discard group must be \"changes\", \"staged\" or \"untracked\"",
+            )
+        })?;
+        let paths = require_paths(&args, 2, TYPE_MSG)?;
+        let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
+        {
+            // Write guard: a delete must not interleave with readers of the files being removed.
+            let _guard = write_guard_bounded(&session_id)
+                .await
+                .map_err(map_git_error)?;
+            discard_files(&worktree_path, group, &paths)
+                .await
+                .map_err(map_git_error)?;
+        }
+        finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
 }
