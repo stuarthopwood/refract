@@ -1,5 +1,6 @@
 // The pre-installed items that ship with Refract (#2046, #2047). Reconciled into the manifest on use.
 
+use super::describe::describe;
 use super::manifest::{content_hash, file_hash, Item, Kind, Origin};
 
 const README_DESCRIPTION: &str = "Read the latest handoff and continue";
@@ -14,11 +15,18 @@ pub struct BundledItem {
 }
 
 /// Every bundled skill and hook; the installer copies each to `<data_dir>/preinstalled/`.
-pub const BUNDLED: &[BundledItem] = &[BundledItem {
-    kind: Kind::Skill,
-    name: "refract-handoff",
-    content: include_str!("../../resources/preinstalled/skills/refract-handoff/SKILL.md"),
-}];
+pub const BUNDLED: &[BundledItem] = &[
+    BundledItem {
+        kind: Kind::Skill,
+        name: "refract-handoff",
+        content: include_str!("../../resources/preinstalled/skills/refract-handoff/SKILL.md"),
+    },
+    BundledItem {
+        kind: Kind::Hook,
+        name: "refract-safe-delete",
+        content: include_str!("../../resources/preinstalled/hooks/refract-safe-delete.js"),
+    },
+];
 
 impl BundledItem {
     /// The manifest entry for this file, in step with the bundled content.
@@ -31,29 +39,10 @@ impl BundledItem {
             bundled_hash: file_hash(self.content.as_bytes()),
             enabled: true,
             origin: Origin::Default,
-            description: frontmatter_value(self.content, "description")
-                .unwrap_or_default()
-                .to_string(),
+            description: describe(self.kind, self.content),
             prompt: None,
         }
     }
-}
-
-/// The value of a one-line `key: value` entry in a leading `---` frontmatter block.
-pub fn frontmatter_value<'a>(content: &'a str, key: &str) -> Option<&'a str> {
-    let mut lines = content.lines();
-    if lines.next()?.trim_end() != "---" {
-        return None;
-    }
-    for line in lines {
-        if line.trim_end() == "---" {
-            return None;
-        }
-        if let Some(rest) = line.strip_prefix(key).and_then(|r| r.strip_prefix(':')) {
-            return Some(rest.trim().trim_matches(['"', '\'']));
-        }
-    }
-    None
 }
 
 fn default_command(name: &str, description: &str, prompt: &str) -> Item {

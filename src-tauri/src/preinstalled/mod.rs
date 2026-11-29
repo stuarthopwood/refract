@@ -6,6 +6,7 @@ use serde_json::Value;
 
 pub mod bundled;
 pub mod commands;
+pub mod describe;
 pub mod install;
 pub mod items;
 pub mod manifest;
