@@ -109,15 +109,25 @@ impl SettingsStore {
     }
 
     /// The only write `sessions.cleanupPreview` makes; the renderer cannot set it (FR-274).
-    pub async fn set_delete_listed(&mut self, listed: bool) -> std::io::Result<Settings> {
+    /// `period` is the delete period the listed plan used: it is re-checked here under the
+    /// settings lock, so a period changed while the plan was built cannot be marked as listed.
+    /// Returns the new settings, or `None` when nothing needed writing.
+    pub async fn mark_delete_listed(
+        &mut self,
+        period: Option<u32>,
+    ) -> std::io::Result<Option<Settings>> {
+        let current = self.data.session_cleanup;
+        if period.is_none() || current.delete_after_days != period || current.delete_listed {
+            return Ok(None);
+        }
         let next = Settings {
             session_cleanup: SessionCleanup {
-                delete_listed: listed,
-                ..self.data.session_cleanup
+                delete_listed: true,
+                ..current
             },
             ..self.data.clone()
         };
-        self.persist_whole(next).await
+        self.persist_whole(next).await.map(Some)
     }
 
     /// The last run that did something, as the JSON the renderer reads.

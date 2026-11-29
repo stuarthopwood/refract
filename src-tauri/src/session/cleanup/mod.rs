@@ -7,10 +7,6 @@ pub mod plan;
 pub mod run;
 pub mod scheduler;
 
-pub use eligibility::SkipReason;
-pub use plan::{
-    build_plan, CleanupArchiveRow, CleanupDeleteRow, CleanupPlan, CleanupSkippedRow, SkipAction,
-    DELETE_CAP,
-};
-pub use run::{run_cleanup, CleanupFailedRow, CleanupIds, CleanupSummary, Trigger};
-pub use scheduler::{is_running, try_begin, RunGuard};
+pub use plan::build_plan;
+pub use run::{run_cleanup, CleanupIds, Trigger};
+pub use scheduler::{is_running, try_begin};

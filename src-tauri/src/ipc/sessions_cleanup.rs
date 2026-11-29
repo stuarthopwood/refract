@@ -61,6 +61,8 @@ fn parse_run_args(args: &[Value]) -> Result<CleanupIds, IpcError> {
 }
 
 /// A dry run. Its one write is `deleteListed`, which is what lets a scheduled run delete (FR-274).
+/// It is set only when the plan lists something to delete, and only for the delete period the plan
+/// used. A failed write leaves the plan valid: the scheduler then just waits for the next preview.
 pub fn sessions_cleanup_preview(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         if is_running() {
@@ -68,19 +70,26 @@ pub fn sessions_cleanup_preview(state: AppState, _args: Vec<Value>) -> HandlerFu
         }
         let settings = state.settings.lock().await.get().session_cleanup;
         let plan = build_plan(&state, settings, now_ms()).await;
-        if settings.delete_after_days.is_some() && !settings.delete_listed {
-            let value = state
-                .settings
-                .lock()
-                .await
-                .set_delete_listed(true)
-                .await
-                .map_err(|err| IpcError::new("git-failed", err.to_string()))?;
-            let value_json = serialise(&value)?;
-            state.session_manager.emit_settings_changed(&value_json);
+        if !plan.delete.is_empty() {
+            record_listing(&state, settings.delete_after_days).await;
         }
         serialise(&plan)
     })
+}
+
+async fn record_listing(state: &AppState, period: Option<u32>) {
+    let written = state.settings.lock().await.mark_delete_listed(period).await;
+    match written {
+        Ok(Some(settings)) => {
+            if let Ok(value) = serialise(&settings) {
+                state.session_manager.emit_settings_changed(&value);
+            }
+        }
+        Ok(None) => {}
+        Err(err) => log::warn!(
+            "session cleanup: settings-write-failed, could not record the listing: {err}"
+        ),
+    }
 }
 
 /// The confirmed **Clean up now**: main re-checks every id, so the preview is only a request.
