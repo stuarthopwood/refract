@@ -70,6 +70,8 @@ import type { ImageContent, SideChatRecord } from '../shared/frames'
 import type {
   Alarm,
   CatalogKind,
+  CleanupPlan,
+  CleanupSummary,
   ConversationInfo,
   ConversationTree,
   RetentionPreview,
@@ -187,6 +189,9 @@ const refract: RefractApi = {
       request<LeftoverSummary>(IPC_REQUESTS.SESSIONS_DELETE_LEFTOVER_SUMMARY, id),
     delete: (id, options) => request<void>(IPC_REQUESTS.SESSIONS_DELETE, id, options),
     deleting: () => request<string[]>(IPC_REQUESTS.SESSIONS_DELETING),
+    cleanupPreview: () => request<CleanupPlan>(IPC_REQUESTS.SESSIONS_CLEANUP_PREVIEW),
+    cleanupRun: (input) => request<CleanupSummary>(IPC_REQUESTS.SESSIONS_CLEANUP_RUN, input),
+    cleanupLast: () => request<CleanupSummary | null>(IPC_REQUESTS.SESSIONS_CLEANUP_LAST),
     recreateWorktree: (id) => request<void>(IPC_REQUESTS.SESSIONS_RECREATE_WORKTREE, id),
     recover: (id) => request<SessionSnapshot>(IPC_REQUESTS.SESSIONS_RECOVER, id),
     resume: (id) => request<SessionSnapshot>(IPC_REQUESTS.SESSIONS_RESUME, id),
@@ -340,6 +345,7 @@ const refract: RefractApi = {
     setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
     setTypography: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TYPOGRAPHY, value),
     setConversationRetention: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CONVERSATION_RETENTION, value),
+    setSessionCleanup: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_CLEANUP, value),
     upsertAlarm: (alarm) => request<Settings>(IPC_REQUESTS.SETTINGS_UPSERT_ALARM, alarm),
     deleteAlarm: (id) => request<Settings>(IPC_REQUESTS.SETTINGS_DELETE_ALARM, id),
     setShowFinishedTurnTimes: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_FINISHED_TURN_TIMES, enabled),
@@ -522,6 +528,7 @@ const refract: RefractApi = {
   onSessionDeleted: (handler) => on<{ sessionId: string }>(IPC_EVENTS.SESSION_DELETED, handler),
   onSessionDeleteFailed: (handler) =>
     on<{ sessionId: string; error: { code: IpcErrorCode; message: string } }>(IPC_EVENTS.SESSION_DELETE_FAILED, handler),
+  onSessionCleanupSummary: (handler) => on<CleanupSummary>(IPC_EVENTS.SESSION_CLEANUP_SUMMARY, handler),
   onTranscriptPatch: (handler) => on<{ sessionId: string; ops: TranscriptOp[] }>(IPC_EVENTS.TRANSCRIPT_PATCH, handler),
   onQueueUpdate: (handler) =>
     on<{ sessionId: string; followUp: string[]; steering: string[] }>(IPC_EVENTS.QUEUE_UPDATE, handler),

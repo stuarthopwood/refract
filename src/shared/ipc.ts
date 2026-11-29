@@ -32,7 +32,7 @@ import type {
   RepositoryRemote,
   ProjectSession,
   Session,
-  SessionListCollapse, SessionReadout,
+  SessionListCollapse, SessionReadout, CleanupSummary,
   SessionStartProgress,
   SessionStatus,
   Settings,
@@ -48,6 +48,7 @@ import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-rost
 import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
+import type { SessionCleanupApi } from './ipc-session-cleanup';
 import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity';
@@ -116,7 +117,8 @@ export type IpcErrorCode =
   | 'new-prompt-send-failed' // #1827 `/new <prompt>`: the new Conversation exists but the first message was not sent
   | 'terminal-not-found' | 'terminal-limit' | 'terminal-spawn-failed' | 'terminal-rate-limited' // spec 144 terminal.*; messages never carry terminal content
   | 'terminal-not-running' | 'terminal-not-ended' | 'terminal-refused'
-  | 'not-markdown' | 'file-too-large' | 'write-failed'; // #878 fileExplorer.writeFile
+  | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
+  | 'cleanup-running'; // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -301,6 +303,9 @@ export const IPC_REQUESTS = {
   SESSIONS_DELETE_LEFTOVER_SUMMARY: 'sessions.deleteLeftoverSummary',
   SESSIONS_DELETE: 'sessions.delete',
   SESSIONS_DELETING: 'sessions.deleting',
+  SESSIONS_CLEANUP_PREVIEW: 'sessions.cleanupPreview',
+  SESSIONS_CLEANUP_RUN: 'sessions.cleanupRun',
+  SESSIONS_CLEANUP_LAST: 'sessions.cleanupLast',
   SESSIONS_RECREATE_WORKTREE: 'sessions.recreateWorktree',
   SESSIONS_RECOVER: 'sessions.recover',
   SESSIONS_RESUME: 'sessions.resume',
@@ -389,6 +394,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_REDUCE_MOTION: 'settings.setReduceMotion',
   SETTINGS_SET_SHOW_SCROLLBAR_MAP: 'settings.setShowScrollbarMap',
   SETTINGS_SET_CONVERSATION_RETENTION: 'settings.setConversationRetention',
+  SETTINGS_SET_SESSION_CLEANUP: 'settings.setSessionCleanup',
   SETTINGS_SET_TYPOGRAPHY: 'settings.setTypography',
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
@@ -499,6 +505,7 @@ export const IPC_EVENTS = {
   SESSION_LIST_CHANGED: 'session:list-changed',
   SESSION_DELETED: 'sessions:deleted',
   SESSION_DELETE_FAILED: 'sessions:delete-failed',
+  SESSION_CLEANUP_SUMMARY: 'sessions:cleanup-summary',
   TRANSCRIPT_PATCH: 'transcript:patch',
   QUEUE_UPDATE: 'queue:update',
   REQUEST_PENDING: 'request:pending',
@@ -556,7 +563,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     userName(id: string): Promise<Result<string>>;
   };
 
-  sessions: {
+  sessions: SessionCleanupApi & {
     list(): Promise<Result<SessionSummary[]>>;
     create(input: { repositoryId: string; baseBranch: string }): Promise<Result<Session>>;
     /** The singleton Personal Agent: created on first call, the same Session afterwards. */
@@ -673,6 +680,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
+    setSessionCleanup(value: { archiveAfterDays: number | null; deleteAfterDays: number | null }): Promise<Result<Settings>>; // Issue #476: whole-row write; `invalid-argument` for a period outside the allowed choices; clears `deleteListed` when the delete period changes.
     upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.
     deleteAlarm(id: string): Promise<Result<Settings>>;
     setShowFinishedTurnTimes(enabled: boolean): Promise<Result<Settings>>; // Issue #1250 (FR-119): the settled turn total switch; applies live.
@@ -765,6 +773,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   onSessionDeleteFailed(
     handler: (payload: { sessionId: string; error: { code: IpcErrorCode; message: string } }) => void
   ): Unsubscribe;
+  onSessionCleanupSummary(handler: (summary: CleanupSummary) => void): Unsubscribe; // #476 (FR-274): one quiet notice per run that did or found something
   onTranscriptPatch(handler: (payload: { sessionId: string; ops: TranscriptOp[] }) => void): Unsubscribe;
   onQueueUpdate(handler: (payload: { sessionId: string; followUp: string[]; steering: string[] }) => void): Unsubscribe;
   onRequestPending(handler: (payload: { sessionId: string; request: PendingRequest }) => void): Unsubscribe;

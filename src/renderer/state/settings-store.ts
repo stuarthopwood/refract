@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -37,6 +37,8 @@ interface SettingsState {
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
   /** #2161: resolves `true` on success; Rust clamps `days`. */
   setConversationRetention(value: ConversationRetention): Promise<boolean>
+  /** #476: whole-row write; resolves `true` on success. Main rejects a period outside the allowed choices. */
+  setSessionCleanup(value: Pick<SessionCleanupSettings, 'archiveAfterDays' | 'deleteAfterDays'>): Promise<boolean>
   setShowFinishedTurnTimes(enabled: boolean): Promise<void>
   setSessionNotificationSounds(enabled: boolean): Promise<void>
   setAlarmSounds(enabled: boolean): Promise<void>
@@ -65,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   personalAgentOrbRow: true,
   sessionListCollapse: DEFAULT_SESSION_LIST_COLLAPSE,
   conversationRetention: DEFAULT_CONVERSATION_RETENTION,
+  sessionCleanup: DEFAULT_SESSION_CLEANUP,
   rightPane: DEFAULT_RIGHT_PANE,
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
@@ -234,6 +237,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setConversationRetention: async (value) => {
     const result = await window.refract.settings.setConversationRetention(value)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setSessionCleanup: async (value) => {
+    const result = await window.refract.settings.setSessionCleanup(value)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok
