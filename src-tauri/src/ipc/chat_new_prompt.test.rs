@@ -417,7 +417,9 @@ async fn a_macro_carries_attached_images_with_its_prompt() {
 
     let commands = r.commands().await;
     let prompt = commands.iter().find(|c| c["type"] == "prompt").unwrap();
-    assert_eq!(prompt["message"], "Summarise my day.");
+    // The saved copy's path rides in the text (#431); the macro prompt itself comes first, untouched.
+    let message = prompt["message"].as_str().unwrap();
+    assert!(message.starts_with("Summarise my day.\n\n[[refract-attachments]]\nAttached image"));
     assert_eq!(prompt["images"], images);
     r.finish().await;
 }

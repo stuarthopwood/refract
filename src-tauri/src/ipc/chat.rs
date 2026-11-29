@@ -2,8 +2,13 @@
 
 use serde_json::{json, Value};
 
+use crate::omp::blob_store::save_blob;
 use crate::omp::images::{
-    validate_image_attachment_decoded, validate_image_attachment_shape, ImageValidationError,
+    base64_decode, validate_image_attachment_decoded, validate_image_attachment_shape,
+    ImageValidationError,
+};
+use crate::omp::transcript::file_attachment_markers::{
+    append_pasted_image_lines, pasted_image_line,
 };
 use crate::preinstalled::commands::resolve_macro;
 use crate::session::agent::{
@@ -213,6 +218,43 @@ async fn parse_images_argument(images: Option<&Value>) -> Result<Option<Vec<Valu
     Ok(Some(parsed))
 }
 
+/// One `Attached image` line per validated image that `save` stored; an image whose save fails is left
+/// out (it still reaches OMP as base64) and logged, so a full disk never blocks a send. (#431)
+fn saved_image_lines(
+    images: &[Value],
+    save: impl Fn(&[u8]) -> Option<std::path::PathBuf>,
+) -> Vec<String> {
+    let mut lines = Vec::with_capacity(images.len());
+    for image in images {
+        let bytes = image
+            .get("data")
+            .and_then(Value::as_str)
+            .and_then(base64_decode);
+        let Some(path) = bytes.as_deref().and_then(&save) else {
+            log::warn!("chat.send: a pasted image could not be saved to the blob store; sending it as base64 only");
+            continue;
+        };
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        lines.push(pasted_image_line(name, &path.to_string_lossy()));
+    }
+    lines
+}
+
+/// `text` with the saved images' paths appended to its attachments section. The write happens here, at
+/// send and after validation, never from a paste, so a discarded draft leaves no file behind. (#431)
+async fn text_with_saved_image_paths(text: &str, images: Option<&[Value]>) -> String {
+    let Some(images) = images.filter(|attached| !attached.is_empty()) else {
+        return text.to_string();
+    };
+    let owned = images.to_vec();
+    let lines = tokio::task::spawn_blocking(move || saved_image_lines(&owned, save_blob))
+        .await
+        .unwrap_or_default();
+    append_pasted_image_lines(text, &lines)
+}
+
 pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let Some((session_id, text)) = parse_session_id_and_text(&args) else {
@@ -269,6 +311,7 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
             let raw = crate::preinstalled::reported_commands(agent.raw_commands().await).await;
             let macros = crate::preinstalled::load_effective(&state.data_dir, &raw).await;
             if let Some(prompt) = resolve_macro(&name, &rest, &macros) {
+                let prompt = text_with_saved_image_paths(&prompt, parsed_images.as_deref()).await;
                 return agent
                     .send(prompt, parsed_images)
                     .await
@@ -324,8 +367,9 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
             }
         }
 
+        let text = text_with_saved_image_paths(text, parsed_images.as_deref()).await;
         let result = agent
-            .send(text.to_string(), parsed_images)
+            .send(text, parsed_images)
             .await
             .map_err(map_chat_error)?;
         Ok(result)
