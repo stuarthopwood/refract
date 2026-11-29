@@ -25,27 +25,16 @@ const WRAPPERS = new Map([
 const PATH_FLAGS = new Set(['-path', '-literalpath'])
 const VALUE_FLAGS = new Set(['-include', '-exclude', '-filter', '-stream', '-erroraction', '-errorvariable', '-credential', '-outvariable'])
 const FIND_FILTERS = new Set(['-name', '-iname', '-path', '-ipath', '-regex', '-iregex'])
-const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir'])
-const FIND_NEGATIONS = new Set(['!', '-not', '\\!'])
-const DRIVE_PREFIX = /^[A-Za-z]:/
 // `\\?\C:\` and `\\.\C:\` name the same drive; bash may have eaten one leading backslash.
 const NT_PREFIX = /^[\\/]{1,2}[?.][\\/](?=[A-Za-z]:)/
-const HOME_LIKE = /^~[\w.+-]*$/
-const DOT_SEGMENT = /^\.{1,2}$/
 const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|(\\?)([^\s;&|<>()'"\\]+))/y
-const CLUSTER = /^-[A-Za-z]{2,}$/
 const DELETER_WORD = /(?<![\w.-])(?:rm|rmdir|rd|del|erase|remove-item|ri|rimraf)(?![\w-])|-delete/i
-const EXAMPLE = 'rm -r <path-to-folder>'
 const UNPARSEABLE = 'Not run: the command could not be parsed safely; split it into simpler commands.'
 const MAX_SHELL_DEPTH = 3
 const MAX_NEST = 50
 // Total characters scanned across every nested command; keeps the hook to a few milliseconds.
 const MAX_WORK = 1_000_000
 const MAX_COMMAND = 100_000
-const CMD_SLASH = /^(rmdir|rd|del|erase)((?:\/[A-Za-z])+)$/i
-// `/c`, `/mnt/c` and `/cygdrive/c` are how MSYS, WSL and Cygwin spell a drive root.
-const MSYS_DRIVE = /^\/(?:(?:mnt|cygdrive)\/)?[A-Za-z]$/
-const INFO_FLAGS = new Set(['--help', '--version'])
 // In bash a backslash only escapes these; before anything else it is a Windows path separator and stays literal.
 const ESCAPABLE = '"\'\\$`;&|()<>#'
 const DQ_ESCAPABLE = '"\\$`'
@@ -139,17 +128,8 @@ function quotedEnd(text, from, escape) {
 function tokenize(command, dialect, windowsQuotes) {
   const posix = dialect === 'posix'
   const escape = posix ? '\\' : dialect === 'pwsh' ? '`' : ''
-  const statements = []
-  const subs = []
-  const pending = []
-  let tokens = []
-  let token = null
-  let quote = ''
-  let unterminated = false
-  const pipes = []
-  const feeds = []
-  let pipe = 0
-  let doc = null
+  const statements = [], subs = [], pending = [], pipes = [], feeds = []
+  let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null
 
   const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: false })
   const add = (char, quoted) => {
@@ -200,7 +180,6 @@ function tokenize(command, dialect, windowsQuotes) {
       }
     }
   }
-  // Skips each pending heredoc body up to its terminator line; returns the index of the newline that ends it.
   const skipHeredocs = (newlineAt) => {
     const skipped = heredocBodies(command, newlineAt, pending)
     if (skipped.unterminated) unterminated = true
@@ -292,7 +271,6 @@ function baseName(text) {
   return text.replace(/^.*[\\/]/, '').toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
-// Drops unquoted redirects (`2>&1`, `&>file`, `> file`), so a leading one does not hide the command.
 function withoutRedirects(tokens) {
   const kept = []
   for (let i = 0; i < tokens.length; i++) {
@@ -303,9 +281,7 @@ function withoutRedirects(tokens) {
 }
 
 // A combined short cluster such as `-Eu` takes the value of its last flag.
-function takesValue(text, values) {
-  return values.has(text) || (CLUSTER.test(text) && values.has(`-${text.slice(-1)}`))
-}
+const takesValue = (text, values) => values.has(text) || (/^-[A-Za-z]{2,}$/.test(text) && values.has(`-${text.slice(-1)}`))
 
 function skipFlags(tokens, from, values) {
   let i = from
@@ -323,7 +299,6 @@ function skipPackageFlags(tokens, from) {
   return i
 }
 
-// The strings xargs substitutes its input for: `{}` unless `-I`/`-i`/`--replace` names another.
 function replacements(flags) {
   const found = ['{}']
   flags.forEach((t, k) => {
@@ -334,18 +309,11 @@ function replacements(flags) {
   return found
 }
 
-const STRING_FLAGS = new Map([
-  ['env', /^(?:-S|--split-string=?)(.*)$/],
-  ['npx', /^(?:-c|--call=?)(.*)$/],
-])
-
-// The command string of `env -S` or `npx -c`.
-function flagString(flags, pattern) {
-  for (let k = 0; k < flags.length; k++) {
-    const m = pattern.exec(flags[k].text)
-    if (m) return m[1] || flags[k + 1]?.text
-  }
-  return undefined
+// The `env -S` and `npx -c` flags carry a command string.
+const STRING_FLAGS = { env: /^(?:-S|--split-string=?)(.*)$/, npx: /^(?:-c|--call=?)(.*)$/ }
+const flagString = (flags, pattern) => {
+  const k = flags.findIndex((t) => pattern.test(t.text))
+  return k < 0 ? undefined : pattern.exec(flags[k].text)[1] || flags[k + 1]?.text
 }
 
 // cmd's `if [not] exist|defined|errorlevel <x>` runs the command after it; returns the index of that command, or -1.
@@ -370,7 +338,7 @@ function commandIndex(tokens) {
       // `command -v rm` only looks the name up; it never runs it.
       if (name === 'command' && flags.some((t) => /^-[a-z]*v/i.test(t.text))) return { at: tokens.length, xargs }
       if (name === 'xargs') xargs = replacements(flags)
-      if (STRING_FLAGS.has(name)) split ??= flagString(flags, STRING_FLAGS.get(name))
+      if (STRING_FLAGS[name]) split ??= flagString(flags, STRING_FLAGS[name])
       i = flagsEnd + wraps.operands
     } else if (PACKAGE_MANAGERS.has(name)) {
       let verb = skipPackageFlags(tokens, i + 1)
@@ -382,15 +350,10 @@ function commandIndex(tokens) {
   return { at: i, xargs, split }
 }
 
-function isFlag(text, cmd, ended) {
-  if (ended) return false
-  if (text.length > 1 && text.startsWith('-')) return true
-  return CMD_DELETERS.has(cmd) && /^\/[A-Za-z](?::.*)?$/.test(text)
-}
-
 function collectTargets(args, cmd) {
   const targets = []
   const powershell = POWERSHELL_DELETERS.has(cmd)
+  const cmdShell = CMD_DELETERS.has(cmd)
   let ended = false
   for (let i = 0; i < args.length; i++) {
     const text = args[i].text
@@ -402,64 +365,52 @@ function collectTargets(args, cmd) {
       if (i + 1 < args.length) targets.push(args[i + 1])
       i++
     } else if (powershell && !ended && VALUE_FLAGS.has(lower)) i++
-    else if (!isFlag(text, cmd, ended)) targets.push(args[i])
+    else if (ended || !((text.length > 1 && text.startsWith('-')) || (cmdShell && /^\/[A-Za-z](?::.*)?$/.test(text)))) targets.push(args[i])
   }
   // A comma list is several paths; each part keeps only the flags its own text justifies, and an empty part (`a, b`) is no path.
   const part = (t, text) => ({ text, dynamic: t.dynamic && text.includes('$'), wild: t.wild && /[*?[]/.test(text) })
   const listed = powershell ? targets.flatMap((t) => (t.text.includes(',') ? t.text.split(',').filter(Boolean).map((text) => part(t, text)) : [t])) : targets
   // cmd expands %VAR% (for example %CD%) to a path this hook cannot see.
-  return CMD_DELETERS.has(cmd) ? listed.map((t) => (/%[^%]+%/.test(t.text) ? { ...t, dynamic: true } : t)) : listed
+  return cmdShell ? listed.map((t) => (/%[^%]+%/.test(t.text) ? { ...t, dynamic: true } : t)) : listed
 }
 
 // Manual trim: a regex over a long run of slashes can backtrack.
 function pointsAtFolderOrRoot(text) {
   const bare = text.replace(NT_PREFIX, '')
-  const path = DRIVE_PREFIX.test(bare) ? bare.slice(2) : bare
+  const path = /^[A-Za-z]:/.test(bare) ? bare.slice(2) : bare
   let end = path.length
   while (end > 0 && (path[end - 1] === '/' || path[end - 1] === '\\')) end--
   if (end === 0) return true
   const last = path.slice(Math.max(path.lastIndexOf('/', end - 1), path.lastIndexOf('\\', end - 1)) + 1, end)
   const trimmed = path.slice(0, end)
-  return DOT_SEGMENT.test(last) || HOME_LIKE.test(trimmed) || (path === bare && MSYS_DRIVE.test(trimmed))
+  // `/c`, `/mnt/c` and `/cygdrive/c` are how MSYS, WSL and Cygwin spell a drive root.
+  return /^\.{1,2}$/.test(last) || /^~[\w.+-]*$/.test(trimmed) || (path === bare && /^\/(?:(?:mnt|cygdrive)\/)?[A-Za-z]$/.test(trimmed))
 }
 
-function unsafeKind(target) {
-  if (target.dynamic) return 'dynamic'
-  if (target.wild) return 'glob'
-  if (target.text === '') return 'empty'
-  return pointsAtFolderOrRoot(target.text) ? 'unsafe' : null
-}
+const unsafeKind = (t) => (t.dynamic ? 'dynamic' : t.wild ? 'glob' : t.text === '' ? 'empty' : pointsAtFolderOrRoot(t.text) ? 'unsafe' : null)
 
 function blockReason(cmd, kind, target) {
   const head = `Not run: \`${cmd}\``
-  const next = `for example \`${EXAMPLE}\``
+  const next = 'for example `rm -r <path-to-folder>`'
   const named = target ? `target "${target.text}"` : ''
-  switch (kind) {
-    case 'none':
-      return `${head} has no target. Name the exact file or folder to delete, ${next}.`
-    case 'empty':
-      return `${head} target is an empty path. Name the exact file or folder to delete, ${next}.`
-    case 'glob':
-      return `${head} ${named} is a glob that can match more than intended. List each path explicitly, ${next}.`
-    case 'dynamic':
-      return `${head} ${named} (built from a variable or substitution). Resolve the value first (for example, echo it), then delete that literal path, ${next}.`
-    case 'xargs':
-      return `${head} under xargs: targets come from input. Resolve the paths first, then delete each literal path, ${next}.`
-    case 'depth':
-      return `${head} nests shell commands too deeply to check. Run the delete directly with the exact path, ${next}.`
-    case 'find':
-      return `${head} starts at ${target ? `"${target.text}"` : 'the working folder'} and deletes without a -name, -iname, -path or -regex filter before the delete. Start at the exact folder to clean, for example \`find <path-to-folder> -delete\`.`
-    default:
-      return `${head} ${named} points at the working folder, a parent, your home folder, or a drive root. Name the exact file or folder to delete, ${next}.`
+  const reasons = {
+    none: `${head} has no target. Name the exact file or folder to delete, ${next}.`,
+    empty: `${head} target is an empty path. Name the exact file or folder to delete, ${next}.`,
+    glob: `${head} ${named} is a glob that can match more than intended. List each path explicitly, ${next}.`,
+    dynamic: `${head} ${named} (built from a variable or substitution). Resolve the value first (for example, echo it), then delete that literal path, ${next}.`,
+    xargs: `${head} under xargs: targets come from input. Resolve the paths first, then delete each literal path, ${next}.`,
+    depth: `${head} nests shell commands too deeply to check. Run the delete directly with the exact path, ${next}.`,
+    find: `${head} starts at ${target ? `"${target.text}"` : 'the working folder'} and deletes without a -name, -iname, -path or -regex filter before the delete. Start at the exact folder to clean, for example \`find <path-to-folder> -delete\`.`,
+    unsafe: `${head} ${named} points at the working folder, a parent, your home folder, or a drive root. Name the exact file or folder to delete, ${next}.`,
   }
+  return reasons[kind]
 }
 
 // `xargs.direct` is true when the deleter is xargs' own command, so its input becomes extra targets.
 function checkDeleter(cmd, args, xargs) {
   const targets = collectTargets(args, cmd)
   if (xargs && ((xargs.direct && targets.length === 0) || targets.some((t) => xargs.repl.some((r) => t.text.includes(r))))) return blockReason(cmd, 'xargs')
-  if (targets.length === 0 && args.some((a) => INFO_FLAGS.has(a.text))) return null
-  if (targets.length === 0) return blockReason(cmd, 'none')
+  if (targets.length === 0) return args.some((a) => a.text === '--help' || a.text === '--version') ? null : blockReason(cmd, 'none')
   for (const target of targets) {
     const kind = unsafeKind(target)
     if (kind) return blockReason(cmd, kind, target)
@@ -467,7 +418,7 @@ function checkDeleter(cmd, args, xargs) {
   return null
 }
 
-const isFindDelete = (args, k) => args[k].text === '-delete' || (FIND_EXEC.has(args[k].text) && k + 1 < args.length && DELETERS.has(baseName(args[k + 1].text)))
+const isFindDelete = (args, k) => args[k].text === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(args[k].text) && k + 1 < args.length && DELETERS.has(baseName(args[k + 1].text)))
 const isOr = (text) => text === '-o' || text === '-or'
 
 // Whether the expression before the delete leaves only some files: every `-o` branch needs a plain filter, and a negated one does not count.
@@ -475,7 +426,7 @@ function narrows(args, to) {
   let k = 0
   const term = () => {
     const text = args[k++].text.toLowerCase()
-    if (FIND_NEGATIONS.has(text)) {
+    if (['!', '-not', '\\!'].includes(text)) {
       if (k < to) term()
       return false
     }
@@ -515,18 +466,9 @@ function checkFind(args) {
   return unsafe ? blockReason('find', 'find', unsafe) : null
 }
 
-function shellDialect(cmd) {
-  return cmd === 'cmd' ? 'cmd' : POSIX_SHELLS.has(cmd) ? 'posix' : 'pwsh'
-}
-
-function commandFlagAt(cmd, args) {
-  const isCommandFlag = POSIX_SHELLS.has(cmd)
-    ? (t) => /^-[a-z]*c[a-z]*$/i.test(t)
-    : cmd === 'cmd'
-      ? (t) => t === '/c' || t === '/k'
-      : (t) => t === '-c' || t === '-command'
-  return args.findIndex((a) => isCommandFlag(a.text.toLowerCase()))
-}
+const shellDialect = (cmd) => (cmd === 'cmd' ? 'cmd' : POSIX_SHELLS.has(cmd) ? 'posix' : 'pwsh')
+const COMMAND_FLAGS = { posix: /^-[a-z]*c[a-z]*$/, cmd: /^\/[ck]$/, pwsh: /^-(?:c|command)$/ }
+const commandFlagAt = (cmd, args) => args.findIndex((a) => COMMAND_FLAGS[shellDialect(cmd)].test(a.text.toLowerCase()))
 
 // Nested text inherits xargs only as input-derived targets: its own deleters are not xargs' command.
 function checkNested(cmd, text, scope, dialect) {
@@ -550,7 +492,7 @@ function checkStatement(rawTokens, scope) {
   const splitReason = split === undefined ? null : checkNested('env', split, here, 'posix')
   if (splitReason || at >= tokens.length) return splitReason
   // cmd allows `rd/s/q x`: the switches follow the name with no space.
-  const joined = CMD_SLASH.exec(tokens[at].text)
+  const joined = /^(rmdir|rd|del|erase)((?:\/[A-Za-z])+)$/i.exec(tokens[at].text)
   const cmd = joined ? joined[1].toLowerCase() : baseName(tokens[at].text)
   const switches = joined ? joined[2].match(/\/[A-Za-z]/g).map((text) => ({ ...tokens[at], text })) : []
   const args = [...switches, ...tokens.slice(at + 1)]
@@ -561,7 +503,6 @@ function checkStatement(rawTokens, scope) {
   return null
 }
 
-// The shell a statement runs when it reads its script from stdin (no -c string), or null.
 function stdinShell(rawTokens) {
   const tokens = withoutRedirects(rawTokens)
   const { at } = commandIndex(tokens)
@@ -572,17 +513,16 @@ function stdinShell(rawTokens) {
 // A heredoc or here-string whose pipeline ends in a shell is a script: scan it as one. Fed to `cat > file` it stays data.
 function checkFed(statements, pipes, feeds, scope) {
   const shells = new Map()
+  const hereStrings = []
   statements.forEach((tokens, k) => {
     const shell = stdinShell(tokens)
     if (shell) shells.set(pipes[k], shell)
-  })
-  const hereStrings = statements.flatMap((tokens, k) =>
-    tokens.flatMap((t, j) => {
+    tokens.forEach((t, j) => {
       // `<<<"x"` keeps the quoted text in the operator's own token.
       const text = t.redir && t.text.startsWith('<<<') && (t.text.length > 3 ? t.text.slice(3) : tokens[j + 1]?.text)
-      return text ? [{ text, pipe: pipes[k] }] : []
-    }),
-  )
+      if (text) hereStrings.push({ text, pipe: pipes[k] })
+    })
+  })
   for (const feed of [...feeds, ...hereStrings]) {
     const shell = shells.get(feed.pipe)
     const reason = shell && checkNested(shell, feed.text, scope, shellDialect(shell))
@@ -591,12 +531,12 @@ function checkFed(statements, pipes, feeds, scope) {
   return null
 }
 
-// Past a work or nesting limit the hook cannot vouch for the command, so it blocks when the whole command mentions a deleter.
-const overLimit = (work) => (DELETER_WORD.test(work.raw) ? UNPARSEABLE : null)
+// Past a work or nesting limit, or on text that never closes, the hook cannot vouch for the command, so it blocks when that mentions a deleter.
+const guard = (text) => (DELETER_WORD.test(text) ? UNPARSEABLE : null)
 
 function findUnsafeDelete(command, scope) {
   const readings = scope.dialect === 'posix' && command.includes('\\"') ? [false, true] : [false]
-  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return overLimit(scope.work)
+  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return guard(scope.work.raw)
   let allBroken = true
   const scanned = new Set()
   for (const windowsQuotes of readings) {
@@ -616,11 +556,11 @@ function findUnsafeDelete(command, scope) {
     }
   }
   // Fail closed: text that never closes may hide a delete from the tokenizer.
-  return allBroken && DELETER_WORD.test(command) ? UNPARSEABLE : null
+  return allBroken ? guard(command) : null
 }
 
 function checkCommand(command) {
-  if (command.length > MAX_COMMAND) return DELETER_WORD.test(command) ? UNPARSEABLE : null
+  if (command.length > MAX_COMMAND) return guard(command)
   return findUnsafeDelete(command, { depth: 0, nest: 0, dialect: 'posix', xargs: null, work: { left: MAX_WORK, raw: command } })
 }
 
