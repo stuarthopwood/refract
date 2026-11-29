@@ -38,6 +38,7 @@
     "check:hit-targets": "node scripts/check-hit-targets.mjs",
     "check:advisor-roster": "node scripts/check-advisor-roster.mjs",
     "check:context-prefixes": "node scripts/check-context-prefixes.mjs",
+    "check:scratch-folder": "node scripts/check-scratch-folder.mjs",
     "worktrees:reap": "node scripts/worktrees-reap.mjs",
     "plan:html": "node scripts/plan-html.mjs",
     "check:omp-schema": "node scripts/check-omp-schema-drift.mjs",
