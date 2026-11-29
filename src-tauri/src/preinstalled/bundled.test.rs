@@ -147,5 +147,12 @@ async fn the_safe_delete_hook_is_enabled_in_a_fresh_manifest() {
         .find(|i| i.kind == Kind::Hook && i.name == "refract-safe-delete")
         .expect("the hook is in the manifest");
     assert!(row.enabled);
-    assert!(!row.description.is_empty());
+    let bundled = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-safe-delete")
+        .expect("refract-safe-delete is bundled");
+    assert_eq!(
+        Some(row.description.clone()),
+        leading_block_comment(bundled.content)
+    );
 }
