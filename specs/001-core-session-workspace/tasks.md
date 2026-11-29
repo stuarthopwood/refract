@@ -6234,3 +6234,12 @@ Renderer only.
 - [x] T856 `composerEscapeClear.ts`, `MessageInput.tsx`: the Esc-clear and Ctrl+Z-restore glue is a function with injected announcer, cue and store ports; tests cover both announcements, `preventDefault` only on a real restore, and no-op cases (done).
 - [x] T857 `DraftClearedCue.tsx`, `MessageInput.tsx`: the "Draft cleared. Undo (Ctrl+Z)" cue is absolutely positioned in the composer's top padding so it never pushes the composer down, and shows only while the text is empty (done).
 - [x] T858 `spellingMenuItems.tsx`, `TextFieldContextMenu.tsx`, `menuItems.tsx`: a correctly spelt word replaces the pending row with a disabled "No spelling suggestions" row so the items below do not shift; static-markup tests for the pending and none rows (done).
+
+## Phase 152: Convergence (2026-11-29, issue #498 AC5, Merge dialog default method, FR-239)
+
+Rust under `src-tauri/src/github/` and `src-tauri/src/ipc/pull_requests/`, renderer under `src/renderer/features/pull-requests/`.
+
+- [x] T878 [US1] #498: read `viewerDefaultMergeMethod` in `get_repository_merge_settings` (`github/gh_mutations.rs`, formerly `get_allowed_merge_methods`) in the same `gh repo view --json` call, map `MERGE`, `SQUASH` and `REBASE` to `MergeMethod` (anything else to `None`), and carry it as `viewer_default_merge_method` through `PullRequestDetail` (`ipc/pull_requests/mapping.rs`, `mod.rs`), per FR-239. Tests in `gh_mutations_tests.rs` (done).
+- [x] T879 [US1] #498: add `viewerDefaultMergeMethod: MergeMethod | null` to `src/shared/github.ts`, a pure `initialMergeMethod` in `features/pull-requests/merge-method.ts`, and use it for `MergeDialog.tsx`'s initial state through a new prop from `PullRequestDetail.tsx`, per FR-239. Tests in `merge-method.test.ts` for the preselect, the not-allowed fallback and the missing default (done).
+- [x] T880 [US1] #498: run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, the scoped github `cargo test`, `pnpm typecheck`, vitest on `features/pull-requests`, `pnpm check:file-size`, `pnpm check:comment-density` and `pnpm check:parity` (done, all green).
+- [ ] T881 [US1] #498: live-check the dialog against a repository whose default is squash (needs a running build; not done in this lane).
