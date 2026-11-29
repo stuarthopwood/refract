@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::mcp_policy::model::ServerPolicy;
+use crate::mcp_policy::render::{ALLOWLIST_REASON, PROJECT_CONFIG_OFF_REASON};
 
 fn user(names: &[&str]) -> UserServers {
     UserServers {
@@ -63,13 +64,17 @@ fn the_tool_count_is_unknown_before_any_session() {
 }
 
 #[test]
-fn an_allowlist_or_project_config_off_names_its_reason_on_native_rows_only() {
-    let mut blocked = user(&["a"]);
+fn an_allowlist_blocks_only_the_servers_it_names() {
+    let mut blocked = user(&["a", "b"]);
     blocked.allowlist.insert("a".into());
     let rows = build(&McpPolicy::default(), &blocked, &counts(&["mcp__only__t"]));
     assert_eq!(rows[0].unavailable_reason, Some(ALLOWLIST_REASON));
-    assert_eq!(rows[1].unavailable_reason, None);
+    assert_eq!(rows[1].unavailable_reason, None, "b is not named");
+    assert_eq!(rows[2].unavailable_reason, None, "seen only in a tool list");
+}
 
+#[test]
+fn project_config_off_names_its_reason_on_every_native_row() {
     let mut off = user(&["a"]);
     off.project_config_enabled = false;
     let rows = build(&McpPolicy::default(), &off, &ToolCounts::default());

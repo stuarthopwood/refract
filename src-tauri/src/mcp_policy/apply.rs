@@ -4,13 +4,8 @@
 use super::exclude;
 use super::model::McpPolicy;
 use super::ownership::{self, Ownership, Target, REPOSITORY_OWNS, SESSION_OWNS};
-use super::render::render;
+use super::render::{blocker, render, wanted};
 use super::user_servers::UserServers;
-
-pub const ALLOWLIST_REASON: &str =
-    "Your omp MCP settings use enabledServers, which a Project file cannot override";
-pub const PROJECT_CONFIG_OFF_REASON: &str =
-    "omp's mcp.enableProjectConfig is off, so omp ignores .omp/mcp.json";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -18,7 +13,7 @@ pub enum Outcome {
     Applied,
     /// Nothing to write and nothing of Refract's to remove.
     Unchanged,
-    /// The policy cannot take effect; nothing was written.
+    /// The policy cannot take effect; nothing was written, and Refract's own stale file is gone.
     Unavailable(&'static str),
     /// Something failed; nothing was written. The text holds no copied value.
     Failed(String),
@@ -26,17 +21,17 @@ pub enum Outcome {
 
 pub async fn apply(target: &Target, policy: &McpPolicy, user: &UserServers) -> Outcome {
     let rendered = render(policy, user);
-    if rendered.is_some() {
-        if !user.allowlist.is_empty() {
-            return Outcome::Unavailable(ALLOWLIST_REASON);
-        }
-        if !user.project_config_enabled {
-            return Outcome::Unavailable(PROJECT_CONFIG_OFF_REASON);
-        }
-    }
+    // Set only when the policy asks for entries and omp would honour none of them.
+    let blocked = if rendered.is_none() {
+        wanted(policy, user)
+            .keys()
+            .find_map(|name| blocker(user, name))
+    } else {
+        None
+    };
     // The usual launch, with no policy and no file, never needs git.
     if rendered.is_none() && ownership::disk_ownership(target).await == Ownership::Absent {
-        return Outcome::Unchanged;
+        return blocked.map_or(Outcome::Unchanged, Outcome::Unavailable);
     }
     let owner = match ownership::check(target).await {
         Ok(owner) => owner,
@@ -46,14 +41,15 @@ pub async fn apply(target: &Target, policy: &McpPolicy, user: &UserServers) -> O
         (Ownership::Repository, Some(_)) => Outcome::Unavailable(REPOSITORY_OWNS),
         (Ownership::Session, Some(_)) => Outcome::Unavailable(SESSION_OWNS),
         (Ownership::Repository | Ownership::Session | Ownership::Absent, None) => {
-            Outcome::Unchanged
+            blocked.map_or(Outcome::Unchanged, Outcome::Unavailable)
         }
         (Ownership::Ours, None) => {
+            // A stale file would keep applying what omp is now told to ignore.
             if tokio::fs::remove_file(target.policy_file()).await.is_err() {
                 return Outcome::Failed("Could not remove Refract's .omp/mcp.json".into());
             }
             ownership::forget_record(target).await;
-            Outcome::Applied
+            blocked.map_or(Outcome::Applied, Outcome::Unavailable)
         }
         (Ownership::Absent | Ownership::Ours, Some(value)) => write(target, &value).await,
     }

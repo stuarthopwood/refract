@@ -208,3 +208,76 @@ async fn the_reply_lists_rows_with_the_projects_effective_switches_and_leaks_no_
     );
     assert_eq!(value["global"], json!({}));
 }
+
+#[tokio::test]
+async fn a_project_whose_repository_tracks_its_own_file_carries_the_reason() {
+    let (state, _) = make_state().await;
+    let repo = crate::git::test_support::init_repo().await;
+    state
+        .registry
+        .lock()
+        .await
+        .add_repository(Repository {
+            id: "p1".to_string(),
+            path: repo.to_string_lossy().into_owned(),
+            name: "p1".to_string(),
+            default_branch: "main".to_string(),
+            added_at: "2026-01-01T00:00:00.000Z".to_string(),
+            color: None,
+            mcp_policy: None,
+        })
+        .await
+        .unwrap();
+    let counts = tool_counts::ToolCounts::default();
+    let before = build_reply(&state, Some("p1"), None, &counts)
+        .await
+        .unwrap();
+    assert_eq!(before.unavailable_reason, None);
+
+    std::fs::create_dir_all(repo.join(".omp")).unwrap();
+    std::fs::write(repo.join(".omp").join("mcp.json"), "{}").unwrap();
+    crate::git::test_support::run_git(&repo, &["add", "-f", ".omp/mcp.json"]).await;
+    let after = build_reply(&state, Some("p1"), None, &counts)
+        .await
+        .unwrap();
+    assert_eq!(
+        to_json(&after)["unavailableReason"],
+        json!(crate::mcp_policy::ownership::REPOSITORY_OWNS)
+    );
+    // The global default has no checkout to look at.
+    let global = build_reply(&state, None, None, &counts).await.unwrap();
+    assert_eq!(global.unavailable_reason, None);
+}
+
+#[tokio::test]
+async fn a_long_server_name_and_a_201st_server_are_refused() {
+    let (state, _) = make_state().await;
+    let long = "x".repeat(MAX_SERVER_NAME + 1);
+    let err = settings_mcp_policy_set(
+        state.clone(),
+        vec![json!(long), json!("enabled"), json!(false)],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "invalid-argument");
+
+    for n in 0..MAX_SERVERS {
+        settings_mcp_policy_set(
+            state.clone(),
+            vec![json!(format!("s{n}")), json!("enabled"), json!(false)],
+        )
+        .await
+        .unwrap();
+    }
+    let err = settings_mcp_policy_set(
+        state.clone(),
+        vec![json!("one-too-many"), json!("enabled"), json!(false)],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "invalid-argument");
+    assert_eq!(
+        state.settings.lock().await.get().mcp_policy.servers.len(),
+        MAX_SERVERS
+    );
+}

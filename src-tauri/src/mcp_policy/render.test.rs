@@ -79,7 +79,6 @@ fn an_all_default_policy_renders_no_file() {
 #[test]
 fn the_list_keys_are_never_written() {
     let mut user = user();
-    user.disabled.insert("b".into());
     user.allowlist.insert("a".into());
     let out = render(
         &policy(&[("a", Some(false), None), ("b", None, Some(false))]),
@@ -89,4 +88,30 @@ fn the_list_keys_are_never_written() {
     let text = out.to_string();
     assert!(!text.contains("disabledServers") && !text.contains("enabledServers"));
     assert_eq!(out.as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn an_allowlist_drops_only_the_servers_it_names() {
+    let mut user = user();
+    user.allowlist.insert("a".into());
+    let out = render(
+        &policy(&[("a", Some(false), None), ("b", Some(false), None)]),
+        &user,
+    )
+    .unwrap();
+    assert!(out["mcpServers"].get("a").is_none());
+    assert_eq!(out["mcpServers"]["b"]["enabled"], json!(false));
+    user.allowlist.insert("b".into());
+    assert!(render(
+        &policy(&[("a", Some(false), None), ("b", Some(false), None)]),
+        &user
+    )
+    .is_none());
+}
+
+#[test]
+fn project_config_off_drops_every_server() {
+    let mut user = user();
+    user.project_config_enabled = false;
+    assert!(render(&policy(&[("a", Some(false), None)]), &user).is_none());
 }

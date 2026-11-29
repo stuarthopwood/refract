@@ -4,6 +4,7 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
@@ -14,6 +15,7 @@ pub const REPOSITORY_OWNS: &str = "This repository owns .omp/mcp.json";
 pub const SESSION_OWNS: &str = "This Session already has its own .omp/mcp.json";
 
 const RECORD_FILE: &str = "mcp-policy.hash";
+const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A policy file is a few kilobytes; a larger one is not Refract's.
 const MAX_BYTES: u64 = 1024 * 1024;
 
@@ -103,19 +105,26 @@ pub async fn disk_ownership(target: &Target) -> Ownership {
     }
 }
 
-/// `Err` when git cannot answer, so the caller writes nothing.
-pub async fn check(target: &Target) -> Result<Ownership, String> {
-    let tracked = git_raw(
-        &target.worktree,
-        &["ls-files", "--error-unmatch", "--", super::POLICY_FILE],
-        None,
+/// Whether `git ls-files` lists the worktree file. `Err` when git cannot answer (a timeout
+/// included), so the caller writes nothing.
+pub async fn repository_owns(worktree: &Path) -> Result<bool, String> {
+    // No `--error-unmatch`: its "not tracked" exit 1 is the same code a timeout reports.
+    let listed = git_raw(
+        worktree,
+        &["ls-files", "--", super::POLICY_FILE],
+        Some(GIT_TIMEOUT),
     )
     .await;
-    match tracked.code {
-        0 => return Ok(Ownership::Repository),
-        // Exit 1 is "no such tracked path"; any other code is git itself failing.
-        1 => {}
-        _ => return Err("git could not say whether the repository owns .omp/mcp.json".into()),
+    if listed.code != 0 {
+        return Err("git could not say whether the repository owns .omp/mcp.json".into());
+    }
+    Ok(!listed.stdout.trim().is_empty())
+}
+
+/// `Err` when git cannot answer, so the caller writes nothing.
+pub async fn check(target: &Target) -> Result<Ownership, String> {
+    if repository_owns(&target.worktree).await? {
+        return Ok(Ownership::Repository);
     }
     Ok(disk_ownership(target).await)
 }

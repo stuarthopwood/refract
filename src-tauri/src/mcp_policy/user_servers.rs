@@ -13,28 +13,33 @@ const FILE_NAMES: [&str; 2] = ["mcp.json", ".mcp.json"];
 /// A server list is a few kilobytes; a larger file is not one.
 const MAX_BYTES: u64 = 1024 * 1024;
 
-#[derive(Default, Clone)]
+#[derive(Clone)]
 pub struct UserServers {
     /// Raw entry per server name, copied verbatim into the worktree file when needed.
     pub servers: BTreeMap<String, Value>,
-    /// The user's `disabledServers`. Read for display; Refract never writes it.
-    pub disabled: BTreeSet<String>,
     /// The user's `enabledServers` allowlist, which omp applies before the worktree file.
     pub allowlist: BTreeSet<String>,
     /// omp's `mcp.enableProjectConfig`; off makes omp ignore the worktree file.
     pub project_config_enabled: bool,
-    /// Why a file was skipped. Holds no file content.
-    pub notices: Vec<String>,
+}
+
+impl Default for UserServers {
+    /// No files read: no servers, and omp's own default of project config on.
+    fn default() -> Self {
+        Self {
+            servers: BTreeMap::new(),
+            allowlist: BTreeSet::new(),
+            project_config_enabled: true,
+        }
+    }
 }
 
 impl fmt::Debug for UserServers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UserServers")
             .field("servers", &self.servers.keys().collect::<Vec<_>>())
-            .field("disabled", &self.disabled)
             .field("allowlist", &self.allowlist)
             .field("project_config_enabled", &self.project_config_enabled)
-            .field("notices", &self.notices)
             .finish()
     }
 }
@@ -42,22 +47,12 @@ impl fmt::Debug for UserServers {
 /// Reads both server files and the project-config switch from `agent_dir`. A missing, oversized,
 /// non-regular or malformed file is skipped; it never fails the read.
 pub async fn read(agent_dir: &Path) -> UserServers {
-    let mut out = UserServers {
-        project_config_enabled: true,
-        ..UserServers::default()
-    };
+    let mut out = UserServers::default();
     for name in FILE_NAMES {
-        match read_capped(&agent_dir.join(name)).await {
-            Ok(None) => {}
-            Ok(Some(bytes)) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(Value::Object(file)) => merge(&mut out, &file),
-                _ => out
-                    .notices
-                    .push(format!("Skipped {name}: not a JSON object")),
-            },
-            Err(()) => out
-                .notices
-                .push(format!("Skipped {name}: could not be read")),
+        if let Ok(Some(bytes)) = read_capped(&agent_dir.join(name)).await {
+            if let Ok(Value::Object(file)) = serde_json::from_slice::<Value>(&bytes) {
+                merge(&mut out, &file);
+            }
         }
     }
     if let Ok(Some(bytes)) = read_capped(&agent_dir.join("config.yml")).await {
@@ -72,7 +67,7 @@ fn merge(out: &mut UserServers, file: &serde_json::Map<String, Value>) {
             out.servers.insert(name.clone(), entry.clone());
         }
     }
-    out.disabled.extend(names(file.get("disabledServers")));
+    // `disabledServers` is not read: Refract never writes it and no row depends on it.
     out.allowlist.extend(names(file.get("enabledServers")));
 }
 

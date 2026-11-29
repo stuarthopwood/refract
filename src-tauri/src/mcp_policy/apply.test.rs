@@ -1,6 +1,7 @@
 use super::*;
 use crate::git::test_support::{init_repo, run_git};
 use crate::mcp_policy::model::ServerPolicy;
+use crate::mcp_policy::render::{ALLOWLIST_REASON, PROJECT_CONFIG_OFF_REASON};
 use serde_json::json;
 
 const SECRET: &str = "s3cr3t-token-value";
@@ -101,13 +102,26 @@ async fn a_policy_that_changes_nothing_writes_no_file() {
 }
 
 #[tokio::test]
-async fn an_enabled_servers_allowlist_makes_the_policy_unavailable() {
+async fn an_allowlist_naming_every_wanted_server_makes_the_policy_unavailable() {
     let fx = fx().await;
     let mut user = user();
-    user.allowlist.insert("a".into());
+    user.allowlist.insert("b".into());
     let outcome = apply(&fx.target, &policy(&[("b", Some(false), None)]), &user).await;
     assert_eq!(outcome, Outcome::Unavailable(ALLOWLIST_REASON));
     assert!(file_text(&fx.target).await.is_none());
+}
+
+#[tokio::test]
+async fn an_allowlist_blocks_only_the_servers_it_names() {
+    let fx = fx().await;
+    let mut user = user();
+    user.allowlist.insert("a".into());
+    let both = policy(&[("a", Some(false), None), ("b", Some(false), None)]);
+    assert_eq!(apply(&fx.target, &both, &user).await, Outcome::Applied);
+    let written: serde_json::Value =
+        serde_json::from_str(&file_text(&fx.target).await.unwrap()).unwrap();
+    assert!(written["mcpServers"].get("a").is_none());
+    assert_eq!(written["mcpServers"]["b"]["enabled"], json!(false));
 }
 
 #[tokio::test]
@@ -118,6 +132,108 @@ async fn project_config_off_makes_the_policy_unavailable() {
     let outcome = apply(&fx.target, &policy(&[("b", Some(false), None)]), &user).await;
     assert_eq!(outcome, Outcome::Unavailable(PROJECT_CONFIG_OFF_REASON));
     assert!(file_text(&fx.target).await.is_none());
+}
+
+#[tokio::test]
+async fn an_unavailable_policy_removes_our_stale_file_for_both_reasons() {
+    for project_config_off in [false, true] {
+        let fx = fx().await;
+        let wanted = policy(&[("b", Some(false), None)]);
+        assert_eq!(apply(&fx.target, &wanted, &user()).await, Outcome::Applied);
+
+        let mut blocked = user();
+        let reason = if project_config_off {
+            blocked.project_config_enabled = false;
+            PROJECT_CONFIG_OFF_REASON
+        } else {
+            blocked.allowlist.insert("b".into());
+            ALLOWLIST_REASON
+        };
+        assert_eq!(
+            apply(&fx.target, &wanted, &blocked).await,
+            Outcome::Unavailable(reason)
+        );
+        assert!(file_text(&fx.target).await.is_none(), "stale file removed");
+        assert!(!fx.target.record_dir.join("mcp-policy.hash").exists());
+    }
+}
+
+#[tokio::test]
+async fn an_unavailable_policy_never_removes_a_repository_or_hand_written_file() {
+    let fx = fx().await;
+    let mut blocked = user();
+    blocked.allowlist.insert("b".into());
+    let wanted = policy(&[("b", Some(false), None)]);
+    tokio::fs::create_dir_all(fx.target.worktree.join(".omp"))
+        .await
+        .unwrap();
+    tokio::fs::write(fx.target.policy_file(), "{\"own\":1}")
+        .await
+        .unwrap();
+    assert_eq!(
+        apply(&fx.target, &wanted, &blocked).await,
+        Outcome::Unavailable(ALLOWLIST_REASON)
+    );
+    assert_eq!(file_text(&fx.target).await.unwrap(), "{\"own\":1}");
+
+    // A tracked file whose bytes match a recorded hash is still the repository's.
+    run_git(&fx.target.worktree, &["add", "-f", ".omp/mcp.json"]).await;
+    ownership::record_written(&fx.target).await.unwrap();
+    assert_eq!(
+        apply(&fx.target, &wanted, &blocked).await,
+        Outcome::Unavailable(ALLOWLIST_REASON)
+    );
+    assert_eq!(file_text(&fx.target).await.unwrap(), "{\"own\":1}");
+}
+
+#[tokio::test]
+async fn a_failed_file_write_is_reported_without_values_and_leaves_no_record() {
+    let fx = fx().await;
+    // A regular file where `.omp` goes makes the write fail after the exclude succeeded.
+    tokio::fs::write(fx.target.worktree.join(".omp"), "x")
+        .await
+        .unwrap();
+    let value = json!({ "mcpServers": { "a": { "env": { "TOKEN": SECRET } } } });
+    let outcome = write(&fx.target, &value).await;
+    assert_eq!(
+        outcome,
+        Outcome::Failed("Could not write .omp/mcp.json".into())
+    );
+    assert!(!format!("{outcome:?}").contains(SECRET));
+    assert!(!fx.target.record_dir.join("mcp-policy.hash").exists());
+}
+
+#[tokio::test]
+async fn a_failed_record_write_takes_the_file_back_out() {
+    let fx = fx().await;
+    // A regular file where the record folder goes makes only the record write fail.
+    tokio::fs::write(&fx.target.record_dir, "x").await.unwrap();
+    let value = json!({ "mcpServers": { "b": { "enabled": false, "command": "x" } } });
+    let outcome = write(&fx.target, &value).await;
+    assert_eq!(
+        outcome,
+        Outcome::Failed("Could not record the hash of .omp/mcp.json".into())
+    );
+    assert!(
+        file_text(&fx.target).await.is_none(),
+        "the file was removed"
+    );
+}
+
+#[tokio::test]
+async fn a_corrupt_hash_record_reads_as_the_sessions_own_file() {
+    let fx = fx().await;
+    apply(&fx.target, &policy(&[("b", Some(false), None)]), &user()).await;
+    tokio::fs::write(
+        fx.target.record_dir.join("mcp-policy.hash"),
+        [0xff, 0xfe, 0x00],
+    )
+    .await
+    .unwrap();
+    let before = file_text(&fx.target).await.unwrap();
+    let outcome = apply(&fx.target, &policy(&[("a", Some(false), None)]), &user()).await;
+    assert_eq!(outcome, Outcome::Unavailable(ownership::SESSION_OWNS));
+    assert_eq!(file_text(&fx.target).await.unwrap(), before);
 }
 
 #[tokio::test]

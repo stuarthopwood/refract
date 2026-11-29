@@ -44,6 +44,19 @@ fn disable(name: &str) -> McpPolicy {
     }
 }
 
+fn disable_instructions(name: &str) -> McpPolicy {
+    McpPolicy {
+        servers: [(
+            name.to_string(),
+            ServerPolicy {
+                enabled: None,
+                instructions: Some(false),
+            },
+        )]
+        .into(),
+    }
+}
+
 #[tokio::test]
 async fn a_start_and_a_resume_both_write_from_the_users_files_with_the_later_winning() {
     let repo = init_repo().await;
@@ -111,7 +124,8 @@ async fn the_default_policy_writes_nothing_and_reads_no_user_file() {
 }
 
 #[tokio::test]
-async fn a_failure_is_an_outcome_and_never_a_panic() {
+async fn a_failure_is_an_error_notice_and_writes_no_file() {
+    // Not a repository, so git cannot say who owns the file and nothing is written.
     let dir = tempfile::tempdir().unwrap();
     let outcome = apply_for_launch(
         &session(SessionKind::Project),
@@ -122,23 +136,82 @@ async fn a_failure_is_an_outcome_and_never_a_panic() {
     )
     .await;
     assert!(matches!(outcome, Outcome::Failed(_)));
+    assert_eq!(
+        launch_notice(&outcome),
+        Some((
+            "MCP policy not applied: git could not say whether the repository owns .omp/mcp.json."
+                .to_string(),
+            "error"
+        ))
+    );
+    assert!(!dir.path().join(".omp").join("mcp.json").exists());
 }
 
-#[tokio::test]
-async fn a_failed_exclude_starts_without_a_file_and_raises_an_error_notice() {
-    let dir = tempfile::tempdir().unwrap();
-    let outcome = apply_for_launch(
-        &session(SessionKind::Project),
-        dir.path(),
-        dir.path(),
-        Some(dir.path()),
-        &disable("a"),
-    )
-    .await;
-    let (text, level) = launch_notice(&outcome).expect("a failure raises a notice");
-    assert_eq!(level, "error");
-    assert!(text.starts_with("MCP policy not applied: "));
-    assert!(!dir.path().join(".omp").join("mcp.json").exists());
+fn bound_session(repository_id: &str) -> Session {
+    let mut s = session(SessionKind::Project);
+    s.repository_id = Some(repository_id.into());
+    s.branch = Some("feat".into());
+    s.base_branch = Some("main".into());
+    s.worktree_path = Some("w".into());
+    s
+}
+
+fn repository(id: &str, policy: Option<McpPolicy>) -> Repository {
+    Repository {
+        id: id.into(),
+        path: "p".into(),
+        name: id.into(),
+        default_branch: "main".into(),
+        added_at: String::new(),
+        color: None,
+        mcp_policy: policy,
+    }
+}
+
+#[test]
+fn a_matching_project_override_replaces_the_global_entry_for_its_servers_only() {
+    let global = McpPolicy {
+        servers: [
+            (
+                "a".to_string(),
+                ServerPolicy {
+                    enabled: Some(false),
+                    instructions: None,
+                },
+            ),
+            (
+                "b".to_string(),
+                ServerPolicy {
+                    enabled: Some(false),
+                    instructions: None,
+                },
+            ),
+        ]
+        .into(),
+    };
+    let repos = [repository("r", Some(disable_instructions("a")))];
+    let got = stored_policy(&global, &repos, &bound_session("r"));
+    assert_eq!(got.for_server("a").enabled, None);
+    assert_eq!(got.for_server("a").instructions, Some(false));
+    assert_eq!(got.for_server("b").enabled, Some(false));
+}
+
+#[test]
+fn without_an_override_an_unknown_repository_or_a_personal_session_the_global_applies() {
+    let global = disable("a");
+    let repos = [repository("r", None)];
+    assert_eq!(stored_policy(&global, &repos, &bound_session("r")), global);
+    assert_eq!(
+        stored_policy(&global, &repos, &bound_session("other")),
+        global
+    );
+    // An override on another Project does not leak in.
+    let others = [repository("other", Some(disable_instructions("a")))];
+    assert_eq!(stored_policy(&global, &others, &bound_session("r")), global);
+    assert_eq!(
+        stored_policy(&global, &others, &session(SessionKind::Personal)),
+        global
+    );
 }
 
 #[tokio::test]

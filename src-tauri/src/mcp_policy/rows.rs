@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use super::apply::{ALLOWLIST_REASON, PROJECT_CONFIG_OFF_REASON};
 use super::model::McpPolicy;
+use super::render::blocker;
 use super::tool_counts::ToolCounts;
 use super::user_servers::UserServers;
 
@@ -34,13 +34,6 @@ pub fn build(policy: &McpPolicy, user: &UserServers, counts: &ToolCounts) -> Vec
         .chain(counts.servers())
         .chain(policy.servers.keys().cloned())
         .collect();
-    let blocker = if !user.allowlist.is_empty() {
-        Some(ALLOWLIST_REASON)
-    } else if !user.project_config_enabled {
-        Some(PROJECT_CONFIG_OFF_REASON)
-    } else {
-        None
-    };
     names
         .into_iter()
         .map(|name| {
@@ -50,7 +43,7 @@ pub fn build(policy: &McpPolicy, user: &UserServers, counts: &ToolCounts) -> Vec
                 tool_count: counts.count(&name),
                 enabled: server.is_enabled(),
                 instructions: server.sends_instructions(),
-                unavailable_reason: blocker.filter(|_| from_native_files),
+                unavailable_reason: blocker(user, &name).filter(|_| from_native_files),
                 from_native_files,
                 name,
             }
