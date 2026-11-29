@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.55.0 (2026-11-29)
+
+### Features
+
+- feat(chat): item references with hover cards and the merge card (#1864, #1880) (https://github.com/stuarthopwood/refract/pull/2413)
+
+### Other
+
+- docs/plan 2026 11 29 html (https://github.com/stuarthopwood/refract/pull/2412)
+- docs/plan 2026 11 29 1273 (https://github.com/stuarthopwood/refract/pull/2414)
+
 ## v0.54.0 (2026-11-29)
 
 ### Features
