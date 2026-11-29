@@ -82,6 +82,7 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
                 value={path}
                 onChange={(event) => setPath(event.target.value)}
                 placeholder="C:\Repos\my-project"
+                spellCheck={false}
                 aria-describedby="repository-path-hint"
                 className="flex-1"
               />

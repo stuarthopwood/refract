@@ -4,6 +4,9 @@ import type { TextEditAction } from '@/features/palette/menuItems'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 
+/** A text-field menu pick: a text-edit action, a spelling replacement of `word` at `start`..`end`, or adding `addWord` to the dictionary. */
+export type TextFieldMenuAction = TextEditAction | { replace: string; word: string; start: number; end: number } | { addWord: string }
+
 // IPC for both directions: the webview's Clipboard API can raise a permission prompt or resolve without reaching the OS clipboard.
 async function writeClipboard(text: string): Promise<boolean> {
   const result = await window.refract.clipboard.writeText(text)
@@ -74,4 +77,16 @@ export async function runTextFieldAction(field: TextField, action: TextEditActio
       document.execCommand('insertText', false, text)
     }
   }
+}
+
+/** Runs any text-field menu pick; a spelling replacement is dropped when the field no longer holds that word. */
+export async function runTextFieldMenuAction(field: TextField, action: TextFieldMenuAction, copyText: string): Promise<void> {
+  if (typeof action === 'string') return runTextFieldAction(field, action, copyText)
+  if ('addWord' in action) {
+    await window.refract.spellcheck.add(action.addWord, navigator.language).catch(() => undefined)
+    return
+  }
+  if (!isLiveFocused(field) || field.value.slice(action.start, action.end) !== action.word) return
+  field.setSelectionRange(action.start, action.end)
+  document.execCommand('insertText', false, action.replace)
 }

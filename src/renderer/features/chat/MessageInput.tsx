@@ -864,7 +864,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           {ghost && ghost.text === text && (
             <div ref={overlayRef} aria-hidden="true" className={cn(COMPOSER_MIRROR_CLASS, 'z-[2]')}>
               <span className="invisible">{text.slice(0, ghost.cursor)}</span>
-              <span className="text-muted-foreground/60">{ghost.suffix}</span>
+              <span className="italic text-muted-foreground">{ghost.suffix}</span>
             </div>
           )}
           {attachments.textChips.length > 0 && (

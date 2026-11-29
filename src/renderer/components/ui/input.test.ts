@@ -19,3 +19,24 @@ describe('locked text controls', () => {
     for (const style of DIMMED) expect(html).toContain(style)
   })
 })
+
+describe('spell check', () => {
+  test.each([
+    ['Input', (props: object) => createElement(Input, props)],
+    ['Textarea', (props: object) => createElement(Textarea, props)]
+  ])('Given a %s with no opt-out, Then spell check is on', (_name, make) => {
+    expect(renderToStaticMarkup(make({}))).toContain('spellCheck="true"')
+  })
+
+  test.each([
+    ['Input', (props: object) => createElement(Input, props)],
+    ['Textarea', (props: object) => createElement(Textarea, props)],
+    ['NumberField', (props: object) => createElement(NumberField, props)]
+  ])('Given a %s with spellCheck false, Then spell check is off', (_name, make) => {
+    expect(renderToStaticMarkup(make({ spellCheck: false }))).toContain('spellCheck="false"')
+  })
+
+  test('Given a NumberField, Then it never spell checks', () => {
+    expect(renderToStaticMarkup(createElement(NumberField))).toContain('spellCheck="false"')
+  })
+})

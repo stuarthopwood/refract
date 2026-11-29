@@ -6189,3 +6189,12 @@ Rust only, under `src-tauri/src/omp/` and `src-tauri/src/session/agent/`.
 - [x] T829 [US1] #518: add `enable_message_deltas` in `session/agent/launch_support.rs`, sent right after `set_ask_dialog` in `launch.rs`, and make `scripts/verify-tauri-fake-omp.mjs` answer `set_event_filter` so tapes never stall on it (done).
 - [x] T830 [US1] #518: tests in `omp/transcript/stream_delta_tests.rs` (text, thinking, tool-call arguments, authoritative `message_end`, delta/full parity, partial-JSON closing, bytes per turn) and `launch_support.test.rs` (request shape, echo check, refusal) (done).
 - [ ] T831 [US1] #518: update `docs/PLAN.md` row #518 to "done, PR pending" and `contracts/omp-usage.md` with the `set_event_filter` step; live-check a streamed answer against the real OMP 18.22.2 (needs a running build; not done in this lane).
+
+## Phase 145: Convergence (2026-11-28, epic #2232 issues #1105 and #1851, text fields)
+
+Renderer only.
+
+- [x] T832 [US1] #1105: draw the composer's ghost suffix in full `text-muted-foreground` italic instead of `/60` opacity, so it stays distinct by style and meets the existing muted-foreground contrast pairs in every theme (done).
+- [x] T833 [US1] #1851: promote the composer's context menu into `components/TextFieldContextMenu.tsx` (spelling suggestions, add to dictionary, cut, copy, paste, select all) and mount it from `AppContextMenu` for every editable field, with `features/menus/fieldSpelling.ts` picking the word to check (done).
+- [x] T834 [US1] #1851: turn spell check on by default in `ui/input.tsx` and `ui/textarea.tsx`; opt code-like fields (paths, URLs, IDs, numbers, times, search over code) out with `spellCheck={false}` (done). Tests: `ui/input.test.ts` and `features/menus/fieldSpelling.test.ts`.
+- [ ] T835 [US1] #1105, #1851: update `docs/PLAN.md` rows; live-check the ghost suffix in a light and a dark theme and the shared menu on a dialog field (needs a running build; not done in this lane).

@@ -179,7 +179,7 @@ export function NewSessionDialog({ repository, trigger, open: controlledOpen, on
             <label htmlFor="session-item" className="text-sm">
               {presetKind === 'issue' ? 'Issue number or link' : presetKind === 'pull-request' ? 'Pull request number or link' : 'Issue or pull request link (optional)'}
             </label>
-            <Input id="session-item" value={itemText} onChange={(event) => setItemText(event.target.value)} aria-describedby="session-item-error" aria-invalid={parsedItem?.ok === false} placeholder="https://github.com/owner/repo/issues/123" />
+            <Input id="session-item" value={itemText} onChange={(event) => setItemText(event.target.value)} aria-describedby="session-item-error" aria-invalid={parsedItem?.ok === false} placeholder="https://github.com/owner/repo/issues/123" spellCheck={false} />
             <p id="session-item-error" role="alert" className={cn('text-sm text-destructive', !(parsedItem && !parsedItem.ok) && 'sr-only')}>
               {parsedItem && !parsedItem.ok ? parsedItem.message : ''}
             </p>
