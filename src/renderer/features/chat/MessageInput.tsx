@@ -27,6 +27,9 @@ import { useSlashMenuCompletion } from './useSlashMenuCompletion'
 import { HashPicker } from './HashPicker'
 import { useHashPicker } from './useHashPicker'
 import { composerComboboxAria } from './composerComboboxAria'
+import { isRestoreChord } from './composerKeys'
+import { TransientCue } from '@/components/TransientCue'
+import { useTransientFlag } from '@/lib/use-transient-flag'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
 import { AttachButton, ReasoningPicker } from './ComposerPickers'
@@ -95,6 +98,9 @@ function isGhostTextEligible(text: string, cursor: number): boolean {
   return true
 }
 
+// Long enough to read and reach for Ctrl+Z, short enough not to linger over an empty composer.
+const DRAFT_CLEARED_CUE_MS = 6000
+
 interface MessageInputProps {
   sessionId: string
   stopReason?: StopReason
@@ -145,6 +151,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   const attachmentsSummaryId = `${sessionId}-attachments-summary`
   // An inert overlay can't act as a `placeholder` for assistive tech, so its text is exposed via `aria-describedby` (#533).
   const composerHintId = `${sessionId}-composer-hint`
+  const [draftClearedCue, showDraftClearedCue, hideDraftClearedCue] = useTransientFlag(DRAFT_CLEARED_CUE_MS)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const indent = useComposerIndent(textareaRef, announceAttachment)
@@ -503,10 +510,11 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     }
     if (hashPicker.handleKeyDown(event)) return
     // Ctrl+Z in the composer Esc just emptied puts the draft back; anywhere else it stays the browser's own undo. (#71)
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z' && text === '') {
+    if (isRestoreChord(event, text)) {
       const restored = useDraftStore.getState().restoreEscapeCleared(sessionId)
       if (restored !== null) {
         event.preventDefault()
+        hideDraftClearedCue()
         announceAttachment('Draft restored.')
         requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
         return
@@ -559,7 +567,10 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       event.preventDefault()
       clearGhostState()
       // The text chips go with the text (`setText` bypasses onChange's `pruneDanglingChips`); the store keeps both so Ctrl+Z can undo. (#71)
-      if (useDraftStore.getState().clearForEscape(sessionId)) announceAttachment('Draft cleared. Press Ctrl+Z to restore.')
+      if (useDraftStore.getState().clearForEscape(sessionId)) {
+        announceAttachment('Draft cleared. Press Ctrl+Z to restore.')
+        showDraftClearedCue()
+      }
     }
   }
 
@@ -773,7 +784,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           : ''}
       </span>
       <span id={composerHintId} className="sr-only">
-        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Markdown is supported. Type slash for commands.' : 'Markdown is supported. Type slash for commands.') : ''}
+        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Esc clears the draft. Markdown is supported. Type slash for commands.' : 'Esc clears the draft. Markdown is supported. Type slash for commands.') : ''}
       </span>
       <ComposerStatusLine sessionId={sessionId} textareaRef={textareaRef} />
       <AttachmentStrip
@@ -788,6 +799,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       <p role="status" aria-live="polite" className={sending ? 'text-xs text-muted-foreground' : 'sr-only'}>
         {sending ? 'Sending…' : ''}
       </p>
+      <TransientCue show={draftClearedCue && text === ''}>Draft cleared. Undo (Ctrl+Z)</TransientCue>
       <ComposerBox>
         <ComposerCodePreview text={text} enabled={!disabled} />
         <ComposerField disabled={disabled}>
