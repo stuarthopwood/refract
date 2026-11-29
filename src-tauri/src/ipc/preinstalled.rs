@@ -15,7 +15,9 @@ use crate::preinstalled::manifest::{self, Manifest, ManifestError};
 use crate::preinstalled::user_items::{self, UserItem};
 use crate::session::agent::builtin_claimed_names;
 
-use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError};
+use super::{
+    invalid_argument, not_found, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError,
+};
 
 pub fn register(d: &mut Dispatcher) {
     d.register("preinstalled.commands.list", commands_list);
@@ -26,6 +28,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("preinstalled.items.list", items_list);
     d.register("preinstalled.items.setEnabled", items_set_enabled);
     d.register("preinstalled.items.reset", items_reset);
+    d.register("preinstalled.items.open", items_open);
 }
 
 /// Why a call failed: the edit was refused, or the manifest could not be read or written.
@@ -292,6 +295,45 @@ fn items_reset(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 }
             })?;
         items_wire(&state).await
+    })
+}
+
+/// The file of the listed skill or hook `kind`/`name`, default or the developer's own. The path
+/// always comes from the list, never from the caller.
+async fn item_path_in(
+    state: &AppState,
+    agent_dir: Option<&std::path::Path>,
+    kind: &str,
+    name: &str,
+) -> Result<String, IpcError> {
+    let rows = items_wire_in(state, agent_dir).await?;
+    rows.as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["kind"] == kind && row["name"] == name)
+        .and_then(|row| row["path"].as_str())
+        .map(str::to_string)
+        .ok_or_else(|| not_found(format!("{name} is not a listed {kind}.")))
+}
+
+/// Opens a listed skill or hook file in the developer's default editor.
+fn items_open(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let (Some(kind), Some(name)) = (
+            args.first().and_then(Value::as_str),
+            args.get(1).and_then(Value::as_str),
+        ) else {
+            return Err(invalid_argument(
+                "preinstalled.items.open expects (kind, name)",
+            ));
+        };
+        let kind = items::parse_kind(kind).map_err(invalid_argument)?;
+        let path = item_path_in(&state, user_agent_dir().as_deref(), kind.as_str(), name).await?;
+        tokio::task::spawn_blocking(move || tauri_plugin_opener::open_path(path, None::<&str>))
+            .await
+            .map_err(|err| IpcError::new("open-failed", err.to_string()))?
+            .map_err(|err| IpcError::new("open-failed", err.to_string()))?;
+        Ok(Value::Null)
     })
 }
 

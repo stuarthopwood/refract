@@ -441,3 +441,35 @@ async fn items_list_adds_the_developers_own_skills_and_hooks_without_an_enabled_
         [("skill", "default"), ("skill", "user"), ("hook", "user")]
     );
 }
+
+#[tokio::test]
+async fn an_item_path_comes_from_the_list_for_default_and_own_items_and_unknowns_are_not_found() {
+    let state = make_state("items-open").await;
+    let agent = crate::test_scratch::path("refract-ipc-open-agent");
+    let hook = agent.join("hooks").join("mine.js");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "// My hook.\n").unwrap();
+
+    let own = item_path_in(&state, Some(&agent), "hook", "mine").await;
+    let default = item_path_in(&state, Some(&agent), "skill", "refract-handoff").await;
+    let unknown = item_path_in(&state, Some(&agent), "skill", "mine").await;
+
+    assert_eq!(own.unwrap(), hook.to_string_lossy().as_ref());
+    assert!(default.unwrap().ends_with("SKILL.md"));
+    assert_eq!(unknown.unwrap_err().code, "not-found");
+}
+
+#[tokio::test]
+async fn items_open_refuses_a_bad_kind_and_missing_arguments_before_opening_anything() {
+    let state = make_state("items-open-refuse").await;
+
+    for args in [
+        vec![json!("command"), json!("readme")],
+        vec![json!("skill")],
+        vec![],
+    ] {
+        let envelope = call(&state, "preinstalled.items.open", args).await;
+        assert_eq!(envelope["ok"], false, "{envelope}");
+        assert_eq!(envelope["error"]["code"], "invalid-argument", "{envelope}");
+    }
+}
