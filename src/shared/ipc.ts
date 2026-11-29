@@ -118,7 +118,8 @@ export type IpcErrorCode =
   | 'new-prompt-send-failed' // #1827 `/new <prompt>`: the new Conversation exists but the first message was not sent
   | 'terminal-not-found' | 'terminal-limit' | 'terminal-spawn-failed' | 'terminal-rate-limited' // spec 144 terminal.*; messages never carry terminal content
   | 'terminal-not-running' | 'terminal-not-ended' | 'terminal-refused'
-  | 'not-markdown' | 'file-too-large' | 'write-failed'; // #878 fileExplorer.writeFile
+  | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
+  | 'preinstalled-unavailable'; // #2046 the preinstalled manifest could not be read or written
 
 export interface IpcError {
   code: IpcErrorCode;

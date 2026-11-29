@@ -1,5 +1,6 @@
 
 import type { SlashCommandDescriptor } from './frames';
+import type { PreinstalledCommand } from './ipc-preinstalled';
 
 // Free-form args stay refused until a fresh probe verifies them (`/add-dir <path>` would widen file-system access).
 /** Allowlist of OMP slash commands verified by probe; the bare name is always allowed, an empty list means bare only. */
@@ -40,6 +41,9 @@ export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   pause: true,
   'plan-review': true,
   btw: true,
+  model: true,
+  models: true,
+  role: true,
 };
 
 /** Listed here, not just handled in `chat.send`, so the menu shows both. */
@@ -64,26 +68,37 @@ function pruneSubcommands(command: SlashCommandDescriptor): SlashCommandDescript
   return { ...command, subcommands: command.subcommands.filter((sub) => allowed.includes(sub.name)) };
 }
 
-/** Keeps verified builtin commands; non-builtin (`file`, `skill`, `extension`, `custom`) commands pass through unpruned (#760, #2088). */
-export function filterSupportedCommands(commands: readonly SlashCommandDescriptor[]): SlashCommandDescriptor[] {
-  const builtinClaimed = new Set<string>(Object.keys(NATIVE_RESERVED_COMMANDS));
+/**
+ * Keeps verified builtin commands; non-builtin (`file`, `skill`, `extension`, `custom`) commands pass through unpruned (#760, #2088).
+ * Offered pre-installed commands (`macros`) are appended with `source: 'preinstalled'` unless a builtin holds the name; a
+ * non-builtin command of the same name is dropped in their favour (#2046). Mirrors `filter_supported_commands` in Rust.
+ */
+export function filterSupportedCommands(
+  commands: readonly SlashCommandDescriptor[],
+  macros: readonly PreinstalledCommand[] = []
+): SlashCommandDescriptor[] {
+  // `switch` is seeded so a macro cannot take the name of the command `/model` is rewritten to.
+  const builtinClaimed = new Set<string>([...Object.keys(NATIVE_RESERVED_COMMANDS), 'switch']);
   for (const command of commands) {
     if (!isBuiltinSource(command.source)) continue;
     builtinClaimed.add(command.name);
     for (const alias of command.aliases ?? []) builtinClaimed.add(alias);
   }
+  const offered = macros.filter((macro) => macro.enabled && macro.hiddenReason === null && !builtinClaimed.has(macro.name));
+  const offeredNames = new Set(offered.map((macro) => macro.name));
   return [
     ...NATIVE_BUILT_COMMANDS,
     ...commands.flatMap((command) => {
       if (!isBuiltinSource(command.source)) {
         const shadowsABuiltin =
           builtinClaimed.has(command.name) || (command.aliases ?? []).some((alias) => builtinClaimed.has(alias));
-        return shadowsABuiltin ? [] : [command];
+        return shadowsABuiltin || offeredNames.has(command.name) ? [] : [command];
       }
       return Object.prototype.hasOwnProperty.call(SUPPORTED_OMP_COMMANDS, command.name)
         ? [pruneSubcommands(command)]
         : [];
     }),
+    ...offered.map((macro): SlashCommandDescriptor => ({ name: macro.name, description: macro.description, source: 'preinstalled' })),
   ];
 }
 

@@ -1,8 +1,12 @@
 // Public status accessors, split out of `mod.rs` to stay under the 600-line cap.
 
+use std::path::Path;
+
 use serde_json::{json, Value};
 
-use super::{AgentState, SessionAgent, SessionStatus};
+use super::{
+    builtin_claimed_names, filter_supported_commands, AgentState, SessionAgent, SessionStatus,
+};
 
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {
@@ -64,5 +68,28 @@ impl SessionAgent {
     /// The list OMP last reported, before Refract's filtering.
     pub async fn raw_commands(&self) -> Vec<Value> {
         self.state.lock().await.raw_commands.clone()
+    }
+
+    /// Filters `raw_commands` again and re-emits it, so a macro edit shows in an open menu. An agent
+    /// that has reported nothing has no list to change; `chat.commands` re-filters the saved one.
+    pub async fn refresh_commands(&self, data_dir: &Path) {
+        let raw = self.raw_commands().await;
+        if raw.is_empty() {
+            return;
+        }
+        let macros =
+            crate::preinstalled::load_effective(data_dir, &builtin_claimed_names(&raw)).await;
+        let filtered = filter_supported_commands(&raw, &macros);
+        self.state.lock().await.commands = filtered.clone();
+        self.events
+            .emit_commands_update(&self.session_id, &Value::Array(filtered));
+    }
+
+    /// Sets the list OMP "reported", for tests outside this module that cannot reach `AgentState`.
+    #[cfg(test)]
+    pub(crate) async fn report_commands_for_test(&self, raw: Vec<Value>) {
+        let mut state = self.state.lock().await;
+        state.commands = raw.clone();
+        state.raw_commands = raw;
     }
 }
