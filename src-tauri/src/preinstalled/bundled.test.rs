@@ -40,3 +40,66 @@ fn every_bundled_command_passes_the_rules_a_user_command_must_meet() {
         );
     }
 }
+
+#[test]
+fn every_bundled_skill_has_frontmatter_naming_its_folder_and_a_description() {
+    let skills: Vec<_> = BUNDLED.iter().filter(|b| b.kind == Kind::Skill).collect();
+    assert!(!skills.is_empty());
+    for skill in skills {
+        assert_eq!(
+            frontmatter_value(skill.content, "name"),
+            Some(skill.name),
+            "{}",
+            skill.name
+        );
+        let description = frontmatter_value(skill.content, "description").unwrap_or_default();
+        assert!(!description.is_empty(), "{}", skill.name);
+    }
+}
+
+#[test]
+fn the_handoff_skill_names_the_four_headings() {
+    let handoff = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-handoff")
+        .expect("refract-handoff is bundled");
+
+    for heading in [
+        "### Goal",
+        "### Current state",
+        "### Next step",
+        "### Gotchas",
+    ] {
+        assert!(handoff.content.contains(heading), "{heading}");
+    }
+    assert!(handoff.content.contains("HANDOFF.md"));
+}
+
+#[test]
+fn a_bundled_skill_is_listed_as_an_enabled_default_carrying_its_content_hash() {
+    let item = items()
+        .into_iter()
+        .find(|i| i.kind == Kind::Skill && i.name == "refract-handoff")
+        .expect("the skill is in the bundle list");
+
+    assert!(item.enabled);
+    assert_eq!(item.origin, Origin::Default);
+    assert_eq!(
+        item.path.as_deref(),
+        Some("skills/refract-handoff/SKILL.md")
+    );
+    let bundled = BUNDLED
+        .iter()
+        .find(|b| b.name == "refract-handoff")
+        .unwrap();
+    assert_eq!(item.bundled_hash, file_hash(bundled.content.as_bytes()));
+    assert!(!item.description.is_empty());
+}
+
+#[test]
+fn frontmatter_value_ignores_a_key_outside_the_leading_block() {
+    let text = "---\nname: a\n---\ndescription: later\n";
+    assert_eq!(frontmatter_value(text, "name"), Some("a"));
+    assert_eq!(frontmatter_value(text, "description"), None);
+    assert_eq!(frontmatter_value("name: a\n", "name"), None);
+}

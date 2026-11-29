@@ -1,4 +1,4 @@
-// Pre-installed command channels (#2046, FR-304 to FR-307). `ipc.ts` is at its line cap.
+// Pre-installed channels (#2046 commands, #2047 skills and hooks). `ipc.ts` is at its line cap.
 
 import type { Result } from './ipc'
 
@@ -7,7 +7,9 @@ export const IPC_PREINSTALLED_REQUESTS = {
   PREINSTALLED_COMMANDS_SAVE: 'preinstalled.commands.save',
   PREINSTALLED_COMMANDS_SET_ENABLED: 'preinstalled.commands.setEnabled',
   PREINSTALLED_COMMANDS_RESET: 'preinstalled.commands.reset',
-  PREINSTALLED_COMMANDS_REMOVE: 'preinstalled.commands.remove'
+  PREINSTALLED_COMMANDS_REMOVE: 'preinstalled.commands.remove',
+  PREINSTALLED_ITEMS_LIST: 'preinstalled.items.list',
+  PREINSTALLED_ITEMS_SET_ENABLED: 'preinstalled.items.setEnabled'
 } as const
 
 /** A command the developer can edit; a macro sends `prompt` as the user's turn. */
@@ -29,6 +31,22 @@ export interface PreinstalledCommandInput {
   prompt: string
 }
 
+export type PreinstalledItemKind = 'skill' | 'hook'
+
+/** A skill or hook that ships with Refract; `path` is the file the developer opens to edit it. */
+export interface PreinstalledItem {
+  kind: PreinstalledItemKind
+  name: string
+  description: string
+  path: string
+  enabled: boolean
+  /** True when the file differs from the bundle. */
+  edited: boolean
+  origin: 'default' | 'user'
+  /** Why another skill of the same name makes omp show one of the two prefixed, or null. */
+  clash: string | null
+}
+
 /** Every call returns the whole list as it now stands; a refused edit is `invalid-argument` with the reason. */
 export interface PreinstalledApi {
   commands: {
@@ -38,6 +56,11 @@ export interface PreinstalledApi {
     /** Restores the bundled text of a default command. */
     reset(name: string): Promise<Result<PreinstalledCommand[]>>
     remove(name: string): Promise<Result<PreinstalledCommand[]>>
+  }
+  items: {
+    list(): Promise<Result<PreinstalledItem[]>>
+    /** Changes only the manifest flag; the next Session start carries it. */
+    setEnabled(kind: PreinstalledItemKind, name: string, enabled: boolean): Promise<Result<PreinstalledItem[]>>
   }
 }
 

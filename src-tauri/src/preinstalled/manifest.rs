@@ -35,6 +35,26 @@ pub enum Origin {
     User,
 }
 
+impl Kind {
+    /// The name the wire and the manifest file use for this kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Command => "command",
+            Kind::Skill => "skill",
+            Kind::Hook => "hook",
+        }
+    }
+}
+
+impl Origin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Origin::Default => "default",
+            Origin::User => "user",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub kind: Kind,
@@ -108,6 +128,11 @@ pub fn content_hash(description: &str, prompt: &str) -> String {
     hasher.update([0u8]);
     hasher.update(prompt.as_bytes());
     format!("{:x}", hasher.finalize())
+}
+
+/// SHA-256 of a skill or hook file's bytes, in lowercase hex.
+pub fn file_hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
 }
 
 fn file_in(data_dir: &Path) -> PathBuf {
