@@ -283,7 +283,7 @@ fn classify_merge_failure_redacts_a_github_token_found_in_stderr() {
 }
 
 #[test]
-fn allowed_merge_methods_wire_deserializes_a_non_trivial_combination() {
+fn repository_merge_settings_wire_deserializes_a_non_trivial_combination() {
     // Shaped like `gh repo view --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`.
     let json = r#"{
         "mergeCommitAllowed": false,
