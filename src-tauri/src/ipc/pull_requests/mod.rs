@@ -348,6 +348,12 @@ pub(super) async fn build_detail(
         viewer_fut
     );
     let (view, threads_and_timeline, merge_settings, owner_repo) = result?;
+    // Needs the base and head the view returned, so it cannot join the batch above. A failure is
+    // not fatal: `map_behind_base` falls back to `mergeStateStatus`.
+    let behind_by =
+        gh_pull_requests::view_behind_by(repo_path, &view.base_ref_name, &view.head_ref_oid)
+            .await
+            .ok();
 
     let state = map_pull_request_state(&view.state, view.is_draft);
     let mergeable_state = map_mergeable_state(&view.mergeable);
@@ -370,9 +376,9 @@ pub(super) async fn build_detail(
             .map(|a| map_actor(Some(a)))
             .collect(),
         assignees: view.assignees.iter().map(|a| map_actor(Some(a))).collect(),
-        reviewer_verdicts: map_reviewer_verdicts(&view.latest_reviews, &view.review_requests),
+        reviewer_verdicts: map_reviewer_verdicts(&view.reviews, &view.review_requests),
         review_decision: map_review_decision(view.review_decision.as_deref()),
-        behind_base: map_behind_base(&view.merge_state_status),
+        behind_base: map_behind_base(behind_by, &view.merge_state_status),
         labels: view.labels.iter().map(|label| label.name.clone()).collect(),
         description: view.body.clone(),
         timeline,

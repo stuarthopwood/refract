@@ -6,7 +6,7 @@ use crate::github::gh::{GhActor, GhCheckRun};
 use crate::github::gh_mutations::{
     GhThreadsAndTimeline, GhTimelineNode, MergeMethod, ReviewVerdict,
 };
-use crate::github::gh_pull_requests::{GhLatestReview, GhPrViewDetail, GhRestFile};
+use crate::github::gh_pull_requests::{GhPrViewDetail, GhRestFile, GhReview};
 
 use super::checks::PullRequestCheck;
 
@@ -351,10 +351,15 @@ pub fn map_mergeable_state(mergeable: &str) -> MergeableState {
     }
 }
 
-/// `mergeStateStatus` BEHIND: the head is behind its base, so the merge card offers Update branch.
-/// A state GitHub is still computing (`UNKNOWN`) is not behind.
-pub fn map_behind_base(merge_state_status: &str) -> bool {
-    merge_state_status.eq_ignore_ascii_case("BEHIND")
+/// The head is behind its base when the base comparison says so (`behind_by > 0`), which also holds
+/// for a pull request GitHub reports as BLOCKED or DIRTY; the merge card then offers Update branch.
+/// When the comparison could not be fetched, `mergeStateStatus` BEHIND is the fallback; a state
+/// GitHub is still computing (`UNKNOWN`) is not behind.
+pub fn map_behind_base(behind_by: Option<u64>, merge_state_status: &str) -> bool {
+    match behind_by {
+        Some(count) => count > 0,
+        None => merge_state_status.eq_ignore_ascii_case("BEHIND"),
+    }
 }
 
 /// Empty or absent means the repository requires no review; an unknown literal degrades to `None`.
@@ -367,44 +372,59 @@ pub fn map_review_decision(decision: Option<&str>) -> Option<ReviewDecision> {
     }
 }
 
-/// The merge card's Approvals column: each reviewer's standing verdict (a dismissed review is
-/// dropped) followed by every pending request. A re-requested reviewer reads `pending`, not their
-/// earlier verdict.
+/// The merge card's Approvals column: each reviewer's standing verdict followed by every pending
+/// request. A re-requested reviewer reads `pending`, not their earlier verdict. Reviews are folded
+/// in submission order: an approval or change request stands until the same reviewer's next
+/// approval, change request or dismissal, so a later COMMENTED review never overrides it.
 pub fn map_reviewer_verdicts(
-    latest_reviews: &[GhLatestReview],
+    reviews: &[GhReview],
     review_requests: &[GhActor],
 ) -> Vec<ReviewerVerdict> {
     let re_requested: Vec<&str> = review_requests
         .iter()
         .filter_map(|actor| actor.login.as_deref())
         .collect();
-    let standing = latest_reviews.iter().filter_map(|review| {
-        let verdict = match review
-            .state
-            .as_deref()
-            .unwrap_or("")
-            .to_uppercase()
-            .as_str()
-        {
-            "APPROVED" => ReviewerVerdictKind::Approved,
-            "CHANGES_REQUESTED" => ReviewerVerdictKind::ChangesRequested,
-            "COMMENTED" => ReviewerVerdictKind::Commented,
-            _ => return None,
-        };
+    let mut ordered: Vec<&GhReview> = reviews.iter().collect();
+    // ISO-8601 timestamps sort lexicographically; the sort is stable, so ties keep `gh` order.
+    ordered.sort_by(|a, b| a.submitted_at.cmp(&b.submitted_at));
+
+    // (login, actor, standing verdict); a reviewer keeps the slot of their first standing review.
+    let mut standing: Vec<(Option<&str>, &GhReview, Option<ReviewerVerdictKind>)> = Vec::new();
+    for review in ordered {
         let login = review.author.as_ref().and_then(|a| a.login.as_deref());
+        let state = review.state.as_deref().unwrap_or("").to_uppercase();
+        let slot = match standing.iter().position(|(l, _, _)| *l == login) {
+            Some(index) => index,
+            None => {
+                standing.push((login, review, None));
+                standing.len() - 1
+            }
+        };
+        let current = standing[slot].2;
+        let next = match state.as_str() {
+            "APPROVED" => Some(ReviewerVerdictKind::Approved),
+            "CHANGES_REQUESTED" => Some(ReviewerVerdictKind::ChangesRequested),
+            "DISMISSED" => None,
+            "COMMENTED" => current.or(Some(ReviewerVerdictKind::Commented)),
+            // PENDING or a state GitHub adds later: no verdict change.
+            _ => current,
+        };
+        standing[slot].2 = next;
+    }
+    let standing_rows = standing.into_iter().filter_map(|(login, review, verdict)| {
         if login.is_some_and(|login| re_requested.contains(&login)) {
             return None;
         }
         Some(ReviewerVerdict {
             reviewer: map_actor(review.author.as_ref()),
-            verdict,
+            verdict: verdict?,
         })
     });
     let pending = review_requests.iter().map(|actor| ReviewerVerdict {
         reviewer: map_actor(Some(actor)),
         verdict: ReviewerVerdictKind::Pending,
     });
-    standing.chain(pending).collect()
+    standing_rows.chain(pending).collect()
 }
 
 pub fn map_review_verdict(state: Option<&str>) -> Option<ReviewVerdict> {
