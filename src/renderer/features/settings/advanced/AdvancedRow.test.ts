@@ -3,6 +3,7 @@ import { createElement, Fragment } from 'react'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TOKEN_GUARD_KEYS } from '../../../../shared/tokenGuard'
 import type { TokenGuardKeyInfo } from '../../../../shared/tokenGuard'
 import type { KeySave } from '@/state/token-guard-store'
 import { markupText } from '../markupText'
@@ -79,5 +80,18 @@ describe('AdvancedRow save state (#2002)', () => {
     const html = render(row(COUNT, 3, { state: 'saving', pendingValue: 5 }), row(TOGGLE, true))
     expect(isDisabled(openingTag(html, 'advanced-grep.contextBefore'))).toBe(true)
     expect(isDisabled(openingTag(html, 'advanced-snapcompact.toolResults'))).toBe(false)
+  })
+})
+
+// #1701 (FR-347): omp runs no idle compaction for an RPC Session, so no idle key may claim it does.
+describe('AdvancedRow idle compaction keys (#1701)', () => {
+  const IDLE_KEYS = ['compaction.idleEnabled', 'compaction.idleThresholdTokens', 'compaction.idleTimeoutSeconds']
+
+  it.each(IDLE_KEYS)('says %s has no effect in a Session and never claims Refract paused omp', (key) => {
+    const info = TOKEN_GUARD_KEYS.find((candidate) => candidate.key === key)
+    if (info === undefined) throw new Error(`missing ${key}`)
+    const text = markupText(render(row(info, info.kind === 'toggle' ? true : 1)))
+    expect(text).toContain('No effect in a Refract Session')
+    expect(text).not.toMatch(/paused|while the Session waits for you/i)
   })
 })

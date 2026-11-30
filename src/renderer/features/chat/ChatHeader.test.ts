@@ -13,6 +13,8 @@ vi.mock('@/state', () => ({
 import { LinkedIssueControls } from './header/LinkedIssueControls'
 import { PullRequestControls } from './header/PullRequestControls'
 import { TouchedRefControls } from './header/TouchedRefControls'
+import { RemoteAccessSlot } from './RemoteAccessButton'
+import { showRemoteAccess } from './remoteAccess'
 
 const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
 const inProvider = (element: ReactElement) => renderToStaticMarkup(createElement(TooltipProvider, null, element))
@@ -70,5 +72,29 @@ describe('ChatHeader item reference badges', () => {
     )
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('#42')
+  })
+})
+
+// #1639 (FR-341): the Remote access button exists only while omp reports a collab host; today it never does.
+describe('ChatHeader Remote access gate', () => {
+  it('Given a closed or unreported gate, Then showRemoteAccess is false', () => {
+    expect(showRemoteAccess({ collabHostAvailable: false })).toBe(false)
+    expect(showRemoteAccess({})).toBe(false)
+  })
+
+  it('Given an open gate, Then showRemoteAccess is true', () => {
+    expect(showRemoteAccess({ collabHostAvailable: true })).toBe(true)
+  })
+
+  it('Given a closed gate, Then no Remote access button renders at all, not a disabled one', () => {
+    const html = inProvider(createElement(RemoteAccessSlot, { state: { collabHostAvailable: false } }))
+    expect(html).toBe('')
+  })
+
+  it('Given an open gate, Then one enabled button named Remote access renders', () => {
+    const html = inProvider(createElement(RemoteAccessSlot, { state: { collabHostAvailable: true } }))
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="Remote access"')
+    expect(html).not.toMatch(/\sdisabled(=|\s|>)/)
   })
 })

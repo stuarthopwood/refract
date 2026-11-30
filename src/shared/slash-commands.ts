@@ -45,6 +45,10 @@ export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   models: true,
   role: true,
   goal: true,
+  // Remote access (#1639): TUI-only in omp, so over RPC they would reach the model as plain text.
+  collab: true,
+  join: true,
+  leave: true,
 };
 
 /** Listed here, not just handled in `chat.send`, so the menu shows both. */
