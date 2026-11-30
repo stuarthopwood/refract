@@ -50,7 +50,7 @@ describe('IssueRow references', () => {
   it('renders the title reference as a non-focusable span with the type icon', () => {
     const html = renderToStaticMarkup(createElement(IssueRow, props()))
     expect(html).toContain('Duplicate of ')
-    expect(html).toMatch(/<span class="[^"]*underline[^"]*"[^>]*>[^]*#12<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*underline[^"]*"[^>]*>[^]*<span class="sr-only">#<\/span>12<\/span>/)
   })
 
   it('nests no second interactive element inside the row button', () => {

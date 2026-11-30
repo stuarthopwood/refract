@@ -18,7 +18,7 @@ const render = (branch: string, repository: Repository | null = REPOSITORY) =>
 
 describe('GitChangesHeader references', () => {
   it('links_a_reference_in_the_branch_name_against_the_Project', () => {
-    expect(render('fix #12 crash')).toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(render('fix #12 crash')).toMatch(/<button[^>]*>.*<span class="sr-only">#<\/span>12<\/span><\/button>/)
   })
 
   it('keeps_a_plain_branch_name_as_text_with_its_title', () => {

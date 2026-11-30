@@ -114,7 +114,7 @@ describe('AskCard item references (#1864, FR-253)', () => {
 
   it('Given an option label with #123, Then the label shows a non-focusable reference inside the row button', () => {
     const row = rowOf(render(SINGLE), 0)
-    expect(row).toContain('#12')
+    expect(row).toContain('<span class="sr-only">#</span>12')
     expect(row).toContain('data-item-type="unknown"')
     // A second interactive element inside the row would be a second tab stop (FR-258).
     expect(row).not.toMatch(/<button|<a[ >]|tabindex/i)
@@ -129,8 +129,8 @@ describe('AskCard item references (#1864, FR-253)', () => {
   it('Given a #123 in the question text, Then the question links it, resolved against the Session Project', () => {
     const html = render(question({ multi: false, question: 'Should we close #34?', options: [{ label: 'Yes' }] }))
     const body = html.match(/aria-label="Question"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? html
-    expect(body).toContain('#34')
-    expect(html).toMatch(/data-item-type="unknown"[^>]*>[^<]*(<[^>]*>)*[^<]*#34/)
+    expect(body).toContain('<span class="sr-only">#</span>34')
+    expect(html).toMatch(/data-item-type="unknown"[^>]*>[^<]*(<[^>]*>)*[^<]*<span class="sr-only">#<\/span>34/)
   })
 
   it('Given several questions, Then a tab header with a reference stays one button', () => {
@@ -143,7 +143,7 @@ describe('AskCard item references (#1864, FR-253)', () => {
       ]
     } as AskRequest
     const tab = markup(createElement(AskCard, { sessionId: 's1', request })).match(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/)?.[1]
-    expect(tab).toContain('#7')
+    expect(tab).toContain('<span class="sr-only">#</span>7')
     expect(tab).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 })

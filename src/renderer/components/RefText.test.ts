@@ -16,7 +16,7 @@ describe('RefText', () => {
   it('links #123 against the Project', () => {
     const html = render({ text: 'Fix #12 now' })
     expect(html).toContain('<button')
-    expect(html).toContain('#12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
     expect(html.startsWith('Fix ')).toBe(true)
     expect(html.endsWith(' now')).toBe(true)
   })
@@ -46,6 +46,6 @@ describe('RefText', () => {
   it('renders a non-interactive span when nested in a row', () => {
     const html = render({ text: 'Fix #12', nested: true })
     expect(html).not.toMatch(/<button|<a[ >]|tabindex/i)
-    expect(html).toContain('#12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
   })
 })

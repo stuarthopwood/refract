@@ -34,7 +34,7 @@ const render = (item: ToolItem) =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ToolGroupRow, { group: { kind: 'tool-group', id: 'g1', tool: item.tool, items: [item] } })))
 
 const renderBody = (item: ToolItem, label: string) =>
-  renderToStaticMarkup(createElement(ToolCallBody, { item, label, dialogOpen: false, onDialogOpenChange: () => {} }))
+  renderToStaticMarkup(createElement(ToolCallBody, { item, label }))
 
 const FULL = 'Reading config: to find the port the server binds'
 

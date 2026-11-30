@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { OUTSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { formatRelativeTime } from '@/features/sessions/sessionDisplay'
 
 const FULL_FORMAT = new Intl.DateTimeFormat('en-GB', {
@@ -48,7 +49,7 @@ export function RelativeTime({
         <time
           dateTime={value}
           tabIndex={0}
-          className={cn('rounded-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring', className)}
+          className={cn('rounded-sm', OUTSET_FOCUS_OUTLINE_CLASS, className)}
         >
           {formatRelativeTime(value)}
         </time>

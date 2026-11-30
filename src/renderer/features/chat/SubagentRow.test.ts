@@ -125,8 +125,8 @@ describe('SubagentCardBody (#1928, FR-148)', () => {
     const a = agent({ role: 'Fix #12', whatItDid: 'Done' })
     const link = renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, sessionId: 's1' }))
     const inButton = renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, sessionId: 's1', interactive: false }))
-    expect(link).toMatch(/<button[^>]*>(?:(?!<\/button>).)*#12<\/button>/)
-    expect(inButton).toContain('#12')
+    expect(link).toMatch(/<button[^>]*>(?:(?!<\/button>).)*<span class="sr-only">#<\/span>12<\/span><\/button>/)
+    expect(inButton).toContain('<span class="sr-only">#</span>12')
     expect(inButton).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 

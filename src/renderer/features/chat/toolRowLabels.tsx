@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { TranscriptItem } from '../../../shared/model'
 import { formatDuration } from './toolStatus'
+import { toolResultCountText } from './toolResultCount'
 import { diffStat } from '@/lib/diff'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -41,12 +42,13 @@ export function diffStatAriaText(stat: { added: number; removed: number } | unde
   if (!stat) return undefined
   return `${stat.added} ${stat.added === 1 ? 'line' : 'lines'} added, ${stat.removed} ${stat.removed === 1 ? 'line' : 'lines'} removed`
 }
-// The text left of the status icon (an edit's "+N -M"); the duration has its own fixed column (#2189).
+// The text left of the status icon (an edit's "+N -M", a finished search's or read's count); the duration has its own fixed column (#2189).
 export function callLead(item: ToolItem): React.ReactNode | undefined {
   const stat = editStatForItem(item)
-  return stat ? (
+  const text = stat ? `+${stat.added} -${stat.removed}` : toolResultCountText(item)
+  return text ? (
     <span aria-hidden="true" className="tabular-nums">
-      +{stat.added} -{stat.removed}
+      {text}
     </span>
   ) : undefined
 }

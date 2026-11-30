@@ -41,9 +41,8 @@ describe('tool row references (#1864, FR-253, FR-256)', () => {
     it('links a reference, as a non-focusable span because the row trigger is a button', () => {
       // Mutation: render the label as a string, or without `nested` (a button inside the trigger button).
       const html = render(toolLabelNode('Fix #12 in the parser', 's1'))
-      expect(html).toContain('#12')
+      expect(html).toContain('<span class="sr-only">#</span>12')
       expect(html).not.toMatch(/<button|<a[ >]|tabindex/i)
-      expect(html).toMatch(/<span[^>]*>#12<\/span>|#12<\/span>/)
     })
 
     it('keeps a label with no reference a plain string', () => {

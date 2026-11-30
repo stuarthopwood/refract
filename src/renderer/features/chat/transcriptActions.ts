@@ -4,6 +4,7 @@ import {
   ChevronsUpDownIcon,
   CopyIcon,
   DownloadIcon,
+  Maximize2Icon,
   TextSelectIcon,
   WrapTextIcon
 } from 'lucide-react'
@@ -25,6 +26,7 @@ const TRANSCRIPT_ACTIONS: readonly PaletteAction[] = [
   menuAction('transcript.collapse', 'Collapse', ChevronsDownUpIcon),
   menuAction('transcript.copy-command', 'Copy command', CopyIcon),
   menuAction('transcript.copy-output', 'Copy output', CopyIcon),
+  menuAction('transcript.view-full-call', 'View full call', Maximize2Icon),
   menuAction('transcript.mermaid-copy-source', 'Copy source', CopyIcon),
   menuAction('transcript.mermaid-copy-image', 'Copy as image', CopyIcon),
   menuAction('transcript.mermaid-save-image', 'Save image…', DownloadIcon)

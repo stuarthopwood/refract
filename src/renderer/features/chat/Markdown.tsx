@@ -16,6 +16,8 @@ import { linkClassName, mutedLinkClassName } from './linkStyles'
 import { LinkActions } from './LinkActions'
 import { ItemRefLink } from '@/components/ItemRefLink'
 import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
+import { InferenceMark } from './InferenceMark'
+import { INFERENCE_TAG, rehypeInferenceTags } from './inferenceTags'
 import { useSessionRepository } from '@/components/useSessionRepository'
 import {
   MarkdownBlockquote,
@@ -218,7 +220,12 @@ export function FileLinkButton({ path, display, muted = false, streaming = false
   )
 }
 
-const components: Components & Record<typeof ITEM_REF_TAG, (props: { children?: React.ReactNode }) => React.ReactNode> = {
+/** Reads the streaming flag so a live message gets an inert mark. */
+function InferenceTag() {
+  return <InferenceMark inert={React.useContext(StreamingContext)} />
+}
+
+const components: Components & Record<typeof ITEM_REF_TAG | typeof INFERENCE_TAG, (props: { children?: React.ReactNode }) => React.ReactNode> = {
   // `markdownUrlTransform` has already reduced `href` to an absolute http(s) URL, a footnote
   // fragment or `''` (blocked: relative/`file:`/`javascript:` hrefs must never reach `openExternal`).
   a: ({ node: _node, href, children, className, ...props }) => {
@@ -276,6 +283,7 @@ const components: Components & Record<typeof ITEM_REF_TAG, (props: { children?: 
     const { repository } = useSessionRepository(sessionId, viewRepositoryId)
     return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },
+  [INFERENCE_TAG]: InferenceTag,
   p: Paragraph,
   ul: UnorderedList,
   ol: OrderedList,
@@ -401,7 +409,7 @@ function MarkdownImpl({ text, id, streaming = false, inert = false, className, g
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             remarkRehypeOptions={remarkRehypeOptions}
-            rehypePlugins={[rehypeSanitize, rehypeItemRefs]}
+            rehypePlugins={[rehypeSanitize, rehypeItemRefs, rehypeInferenceTags]}
             components={components}
             urlTransform={markdownUrlTransform}
           >

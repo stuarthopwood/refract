@@ -38,7 +38,7 @@ describe('CommitRow', () => {
   it('links a reference in the headline', () => {
     const html = wrap(createElement(CommitRow, { repositoryId: 'repo-1', entry: commit('Fix crash (#12)\n\nBody mentions #99') }))
     expect(html).toContain('<button')
-    expect(html).toContain('#12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
   })
 
   it('links only the headline, not the body lines', () => {
@@ -59,7 +59,7 @@ describe('Markdown bodies in the timeline', () => {
       edited: false
     }
     const html = wrap(createElement(CommentCard, { repositoryId: 'repo-1', entry, viewerLogin: null }))
-    expect(count(html, '#12')).toBe(1)
+    expect(count(html, '<span class="sr-only">#</span>12')).toBe(1)
     expect(count(html, '<button')).toBe(1)
   })
 
@@ -77,7 +77,7 @@ describe('Markdown bodies in the timeline', () => {
       }
     }
     const html = wrap(createElement(ReviewCard, { repositoryId: 'repo-1', entry, viewerLogin: null }))
-    expect(count(html, '#12')).toBe(1)
+    expect(count(html, '<span class="sr-only">#</span>12')).toBe(1)
     expect(count(html, '<button')).toBe(1)
   })
 })
