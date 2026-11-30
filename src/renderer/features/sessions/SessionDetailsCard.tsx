@@ -12,6 +12,7 @@ import { formatModelLabel, formatThinkingLevelLabel, MODEL_NOT_KNOWN } from '@/l
 import { friendlyProviderLabel } from '@/lib/providerLabels'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
 import { isProjectSession, type Repository } from '../../../shared/model'
+import { IDLE_STOPPED_TEXT } from '../../../shared/idleStop'
 import { DiffStatLine, StateIcon, displayLabel, displayStatus, formatAbsoluteTime, formatRelativeTime } from './sessionDisplay'
 import { useWorktreeActions } from './useWorktreeActions'
 
@@ -57,8 +58,11 @@ export function SessionDetailsCard({
   // closes on blur before a virtual cursor could Tab into it, and `openDelay` means it is not yet
   // mounted when the trigger receives focus.
   const projectSession = isProjectSession(session) ? session : null
+  // Rust records no minutes, and the limit may have changed since the stop, so this never names one.
+  const sleepingText = displayStatus(session) === 'sleeping' ? IDLE_STOPPED_TEXT : null
   const descriptionText = [
     activityDescription,
+    sleepingText,
     projectSession && `${projectSession.branch} from ${projectSession.baseBranch}`,
     `Last active ${formatAbsoluteTime(session.lastActivityAt)}`,
     projectSession && `${projectSession.worktreePath}${worktreeMissing ? ' (missing)' : ''}`
@@ -104,6 +108,7 @@ export function SessionDetailsCard({
                 <span className="text-xs text-muted-foreground">{formatRelativeTime(session.lastActivityAt)}</span>
               </div>
               {activityText && <p className="break-words pl-6 text-xs text-muted-foreground">{activityText}</p>}
+              {sleepingText && <p className="break-words pl-6 text-xs text-muted-foreground">{sleepingText}</p>}
             </div>
             {projectSession && (
               <>

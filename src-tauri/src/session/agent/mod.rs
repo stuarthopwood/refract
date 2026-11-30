@@ -126,6 +126,7 @@ struct AgentState {
     checklist_line_due: bool,
     checklist_cards: checklist_cards::State,
     pause: pause::State,
+    idle_stop: status::idle_stop::State,
 }
 
 /// One per opened Session.
@@ -225,6 +226,7 @@ impl SessionAgent {
                 checklist_line_due: true,
                 checklist_cards: Default::default(),
                 pause: Default::default(),
+                idle_stop: Default::default(),
             }),
             status_tx,
             start_lock: AsyncMutex::new(()),
@@ -302,8 +304,7 @@ impl SessionAgent {
         crate::session::subagents::notify_agents_aggregate(self);
     }
 
-    /// Writes the status under a lock the caller already holds, so a state change that must be atomic
-    /// with another field can share one section. The caller emits afterwards, with the lock released.
+    /// Writes the status under a lock the caller holds, atomically with other fields; the caller emits after.
     fn write_status(
         &self,
         state: &mut AgentState,
@@ -316,6 +317,7 @@ impl SessionAgent {
             && status == SessionStatus::Idle
             && !self.is_visible();
         state.status = status;
+        state.idle_stop.touch();
         state.stop_reason = stop_reason;
         state.stop_detail = stop_detail;
         if became_unread {
@@ -502,8 +504,7 @@ impl SessionAgent {
     }
 
     /// Session id for building a lane's own event payload.
-    #[allow(dead_code)]
-    pub(super) fn session_id(&self) -> &str {
+    pub(in crate::session) fn session_id(&self) -> &str {
         &self.session_id
     }
 

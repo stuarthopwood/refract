@@ -356,7 +356,7 @@ const refract: RefractApi = {
     clearMcpProjectPolicy: (repositoryId) => request<Repository>(IPC_REQUESTS.SETTINGS_CLEAR_MCP_PROJECT_POLICY, repositoryId),
     setTypography: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TYPOGRAPHY, value),
     setConversationRetention: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CONVERSATION_RETENTION, value),
-    setSessionCleanup: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_CLEANUP, value),
+    setSessionCleanup: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_CLEANUP, value), setIdleStopMinutes: (minutes) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_IDLE_STOP_MINUTES, minutes),
     upsertAlarm: (alarm) => request<Settings>(IPC_REQUESTS.SETTINGS_UPSERT_ALARM, alarm),
     deleteAlarm: (id) => request<Settings>(IPC_REQUESTS.SETTINGS_DELETE_ALARM, id),
     setShowFinishedTurnTimes: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_FINISHED_TURN_TIMES, enabled),

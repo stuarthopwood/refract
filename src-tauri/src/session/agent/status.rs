@@ -9,6 +9,9 @@ use super::{AgentState, SessionAgent, SessionStatus};
 // Declared here, its only consumer, because `mod.rs` sits at the 600-line cap.
 #[path = "collab_gate.rs"]
 mod collab_gate;
+// Declared here for the same reason; `AgentState` reaches it as `status::idle_stop`.
+#[path = "idle_stop.rs"]
+pub(super) mod idle_stop;
 
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {
@@ -72,6 +75,7 @@ impl SessionAgent {
             obj.insert("pause".to_string(), pause.into());
         }
         state.working_mode.insert_wire(obj);
+        state.idle_stop.insert_wire(obj, state.stop_reason);
         obj.insert(
             "collabHostAvailable".to_string(),
             Value::Bool(Self::collab_gate_open(state)),

@@ -147,7 +147,7 @@ export interface Readiness {
 /** `sessions.list()` row. */
 export interface SessionSummaryFields {
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   terminatedUnexpectedly?: boolean;
   startProgress?: SessionStartProgress;
   unread: boolean;
@@ -178,8 +178,9 @@ export type { FileTreeNode, FilePreview, GitStatusMap, GitChangesSnapshot } from
 export interface SessionRuntimeView {
   sessionId: string;
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   stopDetail?: string;
+  stoppedAt?: string;
   terminatedUnexpectedly?: boolean;
   pendingToolNames?: string[];
   launchedMode: ApprovalMode;
@@ -241,8 +242,9 @@ export type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning,
 export interface SessionStatusEvent {
   sessionId: string;
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   stopDetail?: string;
+  stoppedAt?: string;
   terminatedUnexpectedly?: boolean;
   startProgress: SessionStartProgress | undefined;
   unread: boolean;
@@ -408,6 +410,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_SCROLLBAR_MAP: 'settings.setShowScrollbarMap',
   SETTINGS_SET_CONVERSATION_RETENTION: 'settings.setConversationRetention',
   SETTINGS_SET_SESSION_CLEANUP: 'settings.setSessionCleanup',
+  SETTINGS_SET_IDLE_STOP_MINUTES: 'settings.setIdleStopMinutes',
   SETTINGS_SET_TYPOGRAPHY: 'settings.setTypography',
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
@@ -705,6 +708,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     setSessionCleanup(value: { archiveAfterDays: number | null; deleteAfterDays: number | null }): Promise<Result<Settings>>; // Issue #476: whole-row write; `invalid-argument` for a period outside the allowed choices; clears `deleteListed` when the delete period changes.
+    setIdleStopMinutes(minutes: number | null): Promise<Result<Settings>>; // Issue #846: `null` is Never; `invalid-argument` outside 5..10080; pushes settings:changed.
     upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.
     deleteAlarm(id: string): Promise<Result<Settings>>;
     setShowFinishedTurnTimes(enabled: boolean): Promise<Result<Settings>>; // Issue #1250 (FR-119): the settled turn total switch; applies live.

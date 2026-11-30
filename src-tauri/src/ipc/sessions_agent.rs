@@ -32,7 +32,7 @@ pub fn register(d: &mut Dispatcher) {
 fn can_auto_start(stop_reason: Option<&str>, terminated_unexpectedly: bool) -> bool {
     let normally_allowed = matches!(
         stop_reason,
-        None | Some("not-started") | Some("worktree-missing")
+        None | Some("not-started") | Some("worktree-missing") | Some("idle-timeout")
     );
     if !normally_allowed {
         return false;

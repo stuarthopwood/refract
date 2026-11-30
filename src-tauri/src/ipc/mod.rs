@@ -73,6 +73,7 @@ pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
 pub mod settings_finished_turn_times;
+pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
 pub mod settings_notification_sounds;
 pub mod settings_personal_agent_orb;
@@ -186,6 +187,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_conversation_retention::register(dispatcher);
     settings_notification_sounds::register(dispatcher);
     settings_session_cleanup::register(dispatcher);
+    settings_idle_stop::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);

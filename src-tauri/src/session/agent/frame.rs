@@ -390,8 +390,15 @@ impl SessionAgent {
                     epoch_at_exit,
                 );
             }
-            self.set_status(SessionStatus::Stopped, Some("not-started"), None)
-                .await;
+            // An idle stop writes its own reason; a late exit event must not rewrite it.
+            let idle_stop_owns_status = {
+                let state = self.state.lock().await;
+                state.idle_stop.owns_status(state.stop_reason)
+            };
+            if !idle_stop_owns_status {
+                self.set_status(SessionStatus::Stopped, Some("not-started"), None)
+                    .await;
+            }
             return (
                 is_current,
                 stop_requested,

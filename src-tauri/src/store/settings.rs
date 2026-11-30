@@ -127,6 +127,8 @@ pub struct Settings {
     pub conversation_retention: ConversationRetention,
     /// Session cleanup periods (`session_cleanup.rs`, #476); the last-run summary rides in `extra`.
     pub session_cleanup: SessionCleanup,
+    /// Minutes an idle Session may sit before its agent is stopped; `None` is Never (`idle_stop.rs`, #846).
+    pub idle_stop_minutes: Option<u32>,
     /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
     pub mcp_policy: crate::mcp_policy::McpPolicy,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
@@ -177,6 +179,8 @@ pub use session_cleanup::SessionCleanup;
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
+#[path = "idle_stop.rs"]
+pub mod idle_stop;
 #[path = "mcp_policy.rs"]
 pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
@@ -275,6 +279,7 @@ impl SettingsStore {
         let alarm_sounds = notification_sounds::parse_alarm(&object);
         let conversation_retention = conversation_retention::parse(&object);
         let session_cleanup = session_cleanup::parse(&object);
+        let idle_stop_minutes = idle_stop::parse(&object);
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
@@ -313,7 +318,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 41] = [
+        const KNOWN_FIELDS: [&str; 42] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -354,6 +359,7 @@ impl SettingsStore {
             notification_sounds::ALARM_KEY,
             conversation_retention::KEY,
             session_cleanup::KEY,
+            idle_stop::KEY,
             mcp_policy::KEY,
         ];
         let extra: Map<String, Value> = object
@@ -403,6 +409,7 @@ impl SettingsStore {
             alarm_sounds,
             conversation_retention,
             session_cleanup,
+            idle_stop_minutes,
             mcp_policy,
             extra,
         };
@@ -508,6 +515,7 @@ impl SettingsStore {
         alarms::write(&mut map, &self.data.alarms);
         conversation_retention::write(&mut map, self.data.conversation_retention);
         session_cleanup::write(&mut map, self.data.session_cleanup);
+        idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
         notification_sounds::write(
             &mut map,

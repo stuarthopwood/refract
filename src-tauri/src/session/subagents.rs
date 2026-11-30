@@ -121,6 +121,15 @@ pub(super) struct State {
     turn: u32,
 }
 
+impl State {
+    /// Whether any subagent of this Session is still running, so it is not idle.
+    pub(super) fn has_running(&self) -> bool {
+        self.summaries
+            .iter()
+            .any(|entry| entry.status == SummaryStatus::Running)
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

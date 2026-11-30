@@ -8,6 +8,7 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
+import { IdleStopGroup } from './IdleStopGroup'
 import { SessionCleanupGroup } from './SessionCleanupGroup'
 
 export function SessionsSection() {
@@ -23,7 +24,7 @@ export function SessionsSection() {
   }, [])
 
   return (
-    <SettingsPage title="Sessions" intro="Opening a stopped Session shows its saved history without starting the agent.">
+    <SettingsPage title="Sessions" intro="Opening a stopped Session shows its saved history without starting the agent. A Session stopped for being idle starts again when you open it or send a message.">
       <SettingsGroup title="Agent stopped bar">
         <SettingSwitchRow
           id="show-agent-stopped-bar-toggle"
@@ -56,6 +57,7 @@ export function SessionsSection() {
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
       </SettingsGroup>
+      <IdleStopGroup />
       <SessionCleanupGroup />
       <ConversationCleanupGroup />
     </SettingsPage>

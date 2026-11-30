@@ -1,5 +1,5 @@
 
-import { BellRingIcon, CircleCheckIcon, CircleStopIcon, MessageSquareTextIcon, PauseIcon } from 'lucide-react'
+import { BellRingIcon, CircleCheckIcon, CircleStopIcon, MessageSquareTextIcon, MoonIcon, PauseIcon } from 'lucide-react'
 import { isProjectSession, type Repository } from '../../../shared/model'
 import { AgentSpinner } from '@/components/brand/AgentSpinner'
 import { compactNumber } from '@/lib/compactNumber'
@@ -12,17 +12,18 @@ import { deriveActivity } from '../../../shared/activity'
 import type { SessionStatus } from '../../../shared/model'
 import type { StatusStyle } from '../../../shared/statusStyle'
 
-/** Issue #731: a display-only status, never stored -- `idle` plus an unseen reply (`unread`) reads as **Unread response** instead of Idle. */
-export type SessionDisplayStatus = SessionStatus | 'unread-response' | 'paused'
+/** Issue #731: a display-only status, never stored -- `idle` plus an unseen reply (`unread`) reads as **Unread response** instead of Idle. `sleeping` (#846) is a `stopped` Session whose agent the idle reaper stopped. */
+export type SessionDisplayStatus = SessionStatus | 'unread-response' | 'paused' | 'sleeping'
 
-/** `#735` (collapsed group header), `#748` (Show hidden badge) and `#846` (sleeping) will all read this, not the raw fields. */
-export function displayStatus(s: Pick<SessionSummary, 'status' | 'unread' | 'pause'>): SessionDisplayStatus {
+/** `#735` (collapsed group header) and `#748` (Show hidden badge) will also read this, not the raw fields. */
+export function displayStatus(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): SessionDisplayStatus {
   if (s.pause === 'paused') return 'paused'
+  if (s.status === 'stopped' && s.stopReason === 'idle-timeout') return 'sleeping'
   return s.status === 'idle' && s.unread ? 'unread-response' : s.status
 }
 
 /** The word for a Session's displayed status: "Pausing…" while a pause waits on a running turn. */
-export function displayLabel(s: Pick<SessionSummary, 'status' | 'unread' | 'pause'>): string {
+export function displayLabel(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): string {
   return s.pause === 'pausing' && s.status !== 'needs-you' ? 'Pausing…' : STATUS_LABEL[displayStatus(s)]
 }
 
@@ -47,7 +48,8 @@ export const STATUS_LABEL: Record<SessionDisplayStatus, string> = {
   'needs-you': 'Needs you',
   stopped: 'Stopped',
   'unread-response': 'Unread response',
-  paused: 'Paused'
+  paused: 'Paused',
+  sleeping: 'Sleeping'
 }
 
 /** Issue #559 decision 12 (reused by `manageSessionsHelpers.ts`'s `filterAndSortSessions`, spec 008 so neither file has its own copy of this substring check): does `session`'s name OR branch contain `query`, case-insensitively? */
@@ -178,9 +180,9 @@ export function hiddenSummary(sessions: SessionSummary[]): { hidden: number; att
 }
 
 /** Issue #1854: a Session that has started and is not idle -- working, waiting on the user or its subagents, or paused (stopped Sessions are not running). */
-export function isActiveSession(s: Pick<SessionSummary, 'status' | 'unread' | 'pause'>): boolean {
+export function isActiveSession(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): boolean {
   const status = displayStatus(s)
-  return status !== 'idle' && status !== 'unread-response' && status !== 'stopped'
+  return status !== 'idle' && status !== 'unread-response' && status !== 'stopped' && status !== 'sleeping'
 }
 
 /** One active Session's status line as its row shows it. The row's own held and playful text needs live hooks; this is the plain derive, and a pause reads as its label. */
@@ -248,6 +250,9 @@ export function StateIcon({ status, style, tone }: { status: SessionDisplayStatu
       return <MessageSquareTextIcon aria-hidden className={cn(className, 'text-state-unread-response')} />
     case 'paused':
       return <PauseIcon aria-hidden className={cn(className, 'text-state-paused')} />
+    case 'sleeping':
+      // Muted, not a state colour: a sleeping Session is neither an error nor attention.
+      return <MoonIcon aria-hidden className={cn(className, 'text-muted-foreground')} />
   }
 }
 

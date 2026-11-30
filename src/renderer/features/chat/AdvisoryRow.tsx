@@ -11,6 +11,7 @@ import { extractAdvisoryLocations, type AdvisoryLocation } from '@/lib/advisory-
 import { focusSessionPane, isFocusStranded } from '@/lib/focus'
 import { notify, useSessionsStore } from '@/state'
 import type { TranscriptItem } from '../../../shared/model'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { Markdown } from './Markdown'
 import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
@@ -125,7 +126,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
   // stopped Session can still send once ("not-started": `open(sessionId, true)` runs first,
   // same as a typed composer send); any OTHER stopped reason (crashed, worktree missing,
   // start failed) cannot, and a "working"/"needs-you" turn queues the message server-side.
-  const notStarted = sessionStatus === 'stopped' && session?.stopReason === 'not-started'
+  const notStarted = sessionStatus === 'stopped' && isWakeableStop(session?.stopReason)
   const sessionUnavailable = sessionStatus === 'stopped' && !notStarted
   const [asking, setAsking] = React.useState(false)
   const askDisabled = !sessionId || sessionUnavailable || asking
