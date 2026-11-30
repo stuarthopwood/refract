@@ -58,7 +58,10 @@ fn a_parsed_string_is_walked_for_further_slips() {
 fn boolean_strings_become_booleans() {
     let schema = json!({ "type": "object", "properties": { "a": { "type": "boolean" } } });
     assert_eq!(fixed(&schema, json!({ "a": "true" })), json!({ "a": true }));
-    assert_eq!(fixed(&schema, json!({ "a": "false" })), json!({ "a": false }));
+    assert_eq!(
+        fixed(&schema, json!({ "a": "false" })),
+        json!({ "a": false })
+    );
     untouched(&schema, json!({ "a": "True" }));
     untouched(&schema, json!({ "a": "yes" }));
 }
@@ -222,8 +225,15 @@ fn the_notice_part_is_added_to_a_success_frame_only() {
     let ok = json!({ "result": { "content": [{ "type": "text", "text": "{}" }] } });
     let with = with_repair_notice(ok.clone(), Some("refract-repaired: a: b"));
     assert_eq!(with["result"]["content"].as_array().unwrap().len(), 2);
-    assert_eq!(with["result"]["content"][1]["text"], "refract-repaired: a: b");
+    assert_eq!(
+        with["result"]["content"][1]["text"],
+        "refract-repaired: a: b"
+    );
     assert_eq!(with_repair_notice(ok.clone(), None), ok);
-    let err = json!({ "isError": true, "result": { "content": [{ "type": "text", "text": "e" }] } });
-    assert_eq!(with_repair_notice(err.clone(), Some("refract-repaired: a: b")), err);
+    let err =
+        json!({ "isError": true, "result": { "content": [{ "type": "text", "text": "e" }] } });
+    assert_eq!(
+        with_repair_notice(err.clone(), Some("refract-repaired: a: b")),
+        err
+    );
 }

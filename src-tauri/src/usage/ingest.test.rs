@@ -446,7 +446,13 @@ fn only_a_successful_refract_result_with_the_repair_notice_is_flagged_repaired()
     );
     append(
         &fx.file,
-        &refract_result("r1", "fixed", "refract_open_panel", false, &["opened", &notice]),
+        &refract_result(
+            "r1",
+            "fixed",
+            "refract_open_panel",
+            false,
+            &["opened", &notice],
+        ),
     );
     append(
         &fx.file,
@@ -454,7 +460,13 @@ fn only_a_successful_refract_result_with_the_repair_notice_is_flagged_repaired()
     );
     append(
         &fx.file,
-        &refract_result("r3", "denied", "refract_open_panel", true, &["denied", &notice]),
+        &refract_result(
+            "r3",
+            "denied",
+            "refract_open_panel",
+            true,
+            &["denied", &notice],
+        ),
     );
     append(
         &fx.file,

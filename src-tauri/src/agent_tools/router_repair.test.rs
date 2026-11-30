@@ -59,7 +59,9 @@ fn a_mutating_action_plans_with_the_repaired_input_for_the_approval_card() {
     });
     let (planned, _) = plan_with_repair(INVOKE_PANEL_ACTION, &args).unwrap();
     assert!(planned.mutates());
-    assert!(matches!(planned, Plan::Invoke { ref input, .. } if input == &json!({ "path": "a.rs" })));
+    assert!(
+        matches!(planned, Plan::Invoke { ref input, .. } if input == &json!({ "path": "a.rs" }))
+    );
 }
 
 #[test]
@@ -90,7 +92,10 @@ fn more_than_eight_fixes_return_the_original_error() {
         "options": [{ "label": "a", "recommended": "true" }]
     })).collect::<Vec<_>>() });
     let original = plan(ask_schema::ASK, &ask).unwrap_err();
-    assert_eq!(plan_with_repair(ask_schema::ASK, &ask).unwrap_err(), original);
+    assert_eq!(
+        plan_with_repair(ask_schema::ASK, &ask).unwrap_err(),
+        original
+    );
 }
 
 #[test]
@@ -102,7 +107,8 @@ fn ask_boolean_strings_are_repaired_but_a_missing_question_is_not() {
     let (planned, fixes) = plan_with_repair(ask_schema::ASK, &ok).unwrap();
     assert!(matches!(planned, Plan::Ask { .. }));
     assert_eq!(fixes.len(), 2);
-    let missing = json!({ "questions": [{ "id": "a", "header": "Q?", "options": [{ "label": "x" }] }] });
+    let missing =
+        json!({ "questions": [{ "id": "a", "header": "Q?", "options": [{ "label": "x" }] }] });
     let err = plan_with_repair(ask_schema::ASK, &missing).unwrap_err();
     assert_eq!(err.code, INVALID_INPUT);
 }
@@ -114,14 +120,19 @@ fn session_tools_are_repaired_against_their_own_schema() {
         &json!({ "include_archived": "true" }),
     )
     .unwrap();
-    assert!(matches!(planned, Plan::Native { ref args, .. } if args == &json!({ "include_archived": true })));
+    assert!(
+        matches!(planned, Plan::Native { ref args, .. } if args == &json!({ "include_archived": true }))
+    );
     assert_eq!(fixes.len(), 1);
 }
 
 #[test]
 fn other_error_codes_and_foreign_tools_are_never_repaired() {
-    let err = plan_with_repair(INVOKE_PANEL_ACTION, &json!({ "panelId": "nope", "action": "x" }))
-        .unwrap_err();
+    let err = plan_with_repair(
+        INVOKE_PANEL_ACTION,
+        &json!({ "panelId": "nope", "action": "x" }),
+    )
+    .unwrap_err();
     assert_eq!(err.code, UNKNOWN_PANEL);
     let err = plan_with_repair(
         INVOKE_PANEL_ACTION,

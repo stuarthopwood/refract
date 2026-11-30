@@ -97,8 +97,7 @@ pub fn summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<Su
     })?;
     let [calls, input, cache_read, cache_write, tokens, usd, credits] = v;
     let (tool_calls, tool_resolved, tool_errors, _) = tool_totals(conn, f, ctx, false)?;
-    let (_, refract_resolved, refract_errors, refract_repaired) =
-        tool_totals(conn, f, ctx, true)?;
+    let (_, refract_resolved, refract_errors, refract_repaired) = tool_totals(conn, f, ctx, true)?;
     let context = input + cache_read + cache_write;
     let active_days = active_days(conn, f, ctx)?;
     // Only the date range is dropped; Project, model, reasoning, agent type and Session stay.

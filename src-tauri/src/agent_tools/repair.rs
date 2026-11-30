@@ -91,14 +91,26 @@ fn visit(schema: &Value, value: &mut Value, path: &str, depth: usize, walk: &mut
             for (key, child) in map.iter_mut() {
                 // Unknown keys are the model's invention; they stay and fail validation.
                 if let Some(child_schema) = properties.get(key) {
-                    visit(child_schema, child, &format!("{path}.{key}"), depth + 1, walk);
+                    visit(
+                        child_schema,
+                        child,
+                        &format!("{path}.{key}"),
+                        depth + 1,
+                        walk,
+                    );
                 }
             }
         }
         Value::Array(items) => {
             if let Some(item_schema) = schema.get("items") {
                 for (index, child) in items.iter_mut().enumerate() {
-                    visit(item_schema, child, &format!("{path}[{index}]"), depth + 1, walk);
+                    visit(
+                        item_schema,
+                        child,
+                        &format!("{path}[{index}]"),
+                        depth + 1,
+                        walk,
+                    );
                 }
             }
         }

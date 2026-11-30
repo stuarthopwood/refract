@@ -42,7 +42,15 @@ fn error_success_running() -> Connection {
         };
         assert!(record_tool_call(&conn, "file", &row).unwrap());
     }
-    record_tool_result(&conn, "file", "failed", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(
+        &conn,
+        "file",
+        "failed",
+        Some(ErrorCategory::Other),
+        4,
+        false,
+    )
+    .unwrap();
     record_tool_result(&conn, "file", "ok", None, 4, false).unwrap();
     conn
 }
@@ -133,9 +141,33 @@ fn mixed_refract_and_builtin() -> Connection {
         assert!(record_tool_call(&conn, "file", &tool_row(id, tool, model)).unwrap());
     }
     record_tool_result(&conn, "file", "fixed", None, 4, true).unwrap();
-    record_tool_result(&conn, "file", "failed", Some(ErrorCategory::Other), 4, false).unwrap();
-    record_tool_result(&conn, "file", "builtin", Some(ErrorCategory::Other), 4, false).unwrap();
-    record_tool_result(&conn, "file", "lookalike", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(
+        &conn,
+        "file",
+        "failed",
+        Some(ErrorCategory::Other),
+        4,
+        false,
+    )
+    .unwrap();
+    record_tool_result(
+        &conn,
+        "file",
+        "builtin",
+        Some(ErrorCategory::Other),
+        4,
+        false,
+    )
+    .unwrap();
+    record_tool_result(
+        &conn,
+        "file",
+        "lookalike",
+        Some(ErrorCategory::Other),
+        4,
+        false,
+    )
+    .unwrap();
     record_tool_result(&conn, "file", "other-model", None, 4, true).unwrap();
     conn
 }
