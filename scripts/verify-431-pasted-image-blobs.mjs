@@ -1,9 +1,8 @@
 // Live CDP check (#431, spec 009 T112): a pasted image is saved to the blob store at send and its path reaches the agent.
-// Proves, on a fresh debug build with REFRACT_OMP_BLOBS_DIR in scratch (nothing lands in the real home):
+// Fresh debug build, REFRACT_OMP_BLOBS_DIR in scratch (nothing lands in the real home). Proves:
 //   1. the prompt the fake omp receives carries an `Attached image` line whose path is the blob file;
 //   2. that file exists under its content-hash name and holds the pasted bytes;
-//   3. the sent bubble shows the text and the thumbnail but no path line;
-//   4. a Session delete keeps the blob (FR-045, amended by T113).
+//   3. the sent bubble shows the text and thumbnail but no path line; 4. a Session delete keeps the blob (FR-045, T113).
 // Tape: scripts/fixtures/omp-frames/pasted-image-431.jsonl. Scratch root: $env:LIVE431_DIR.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, createWriteStream } from 'node:fs';
 import { createHash } from 'node:crypto';
