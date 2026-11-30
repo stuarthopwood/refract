@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.62.0 (2026-11-30)
+
+### Features
+
+- feat(transport): collab capability gate and idle canary, Part A (#1639, #1701) (https://github.com/stuarthopwood/refract/pull/2452)
+
 ## v0.61.0 (2026-11-30)
 
 ### Features
