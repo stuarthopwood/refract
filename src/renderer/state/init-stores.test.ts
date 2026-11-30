@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as NotifyModule from './notify'
 
 // Store modules touch `window`/`document` at import time (`state/index.ts`, `session-list-store.ts`), so they must exist before the imports below run.
 vi.hoisted(() => {
@@ -16,10 +17,14 @@ vi.hoisted(() => {
 // sonner injects a stylesheet through `document` at import time; initStores never renders a toast on this path.
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn(), success: vi.fn() }) }))
 
+// The real notice appends to `document.body`, which this file's `document` stub does not have.
+vi.mock('./notify', async (importOriginal) => ({ ...(await importOriginal<typeof NotifyModule>()), notifyPersistentError: vi.fn() }))
+
 import { useFileExplorerStore } from './file-explorer-store'
 import { openGateAfterFirstFrame, resetFirstFrameGateForTests } from './first-frame'
 import { useGitChangesStore } from './git-changes-store'
 import { initStores } from './init-stores'
+import { notifyPersistentError } from './notify'
 
 // The non-visual loads FR-184 defers: GitHub accounts (gates the PR count), update state, holiday overrides.
 const DEFERRED_CALLS = ['accounts.github.list', 'updates.getState', 'debug.getOverrides']
@@ -104,5 +109,14 @@ describe('initStores git changes refresh (#464, #1135)', () => {
     handlers['onGitChangesRefresh']?.({ sessionId: 's1' })
     expect(load).toHaveBeenCalledExactlyOnceWith('s1')
     expect(refreshGitStatus).toHaveBeenCalledExactlyOnceWith('s1')
+  })
+})
+
+describe('initStores prewalk failure notice (#1865)', () => {
+  it('shows_OMPs_own_reply_through_the_persistent_notice', async () => {
+    initStores()
+    await vi.advanceTimersByTimeAsync(0)
+    handlers['goal.onPrewalkFailed']?.({ sessionId: 's1', message: 'Model "nope" not found' })
+    expect(notifyPersistentError).toHaveBeenCalledExactlyOnceWith('Model "nope" not found')
   })
 })

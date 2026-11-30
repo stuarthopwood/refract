@@ -20,7 +20,7 @@ import { useRepositoriesStore } from './repositories-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { initHolidayOverrides } from './holiday-store'
 import { afterFirstFrame } from './first-frame'
-import { notifyAlarm } from './notify'
+import { notifyAlarm, notifyPersistentError } from './notify'
 import { handleSessionCleanupSummary } from './session-cleanup-events'
 import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
@@ -168,6 +168,10 @@ export function initStores(): void {
   })
   window.refract.goal.onUpdate(({ sessionId, goal }) => {
     useGoalStore.getState().apply(sessionId, goal)
+  })
+  // OMP answers an unknown prewalk model with `success: true`, so the pill state alone would never say why it did not arm (FR-009).
+  window.refract.goal.onPrewalkFailed(({ message }) => {
+    notifyPersistentError(message)
   })
   window.refract.onSessionHealth((health) => {
     useSessionHealthStore.getState().apply(health)
