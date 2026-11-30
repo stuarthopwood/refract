@@ -7,3 +7,7 @@ export const INSET_FOCUS_OUTLINE_CLASS =
 // `outline-hidden` gives forced colors an outline in place of the box-shadow ring high contrast drops.
 export const RESTING_FOCUS_CLASS =
   'outline-none focus-visible:outline-hidden focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring'
+
+// Outset ring (2px gap) for inline text-like controls (links, relative times, the inference mark).
+export const OUTSET_FOCUS_OUTLINE_CLASS =
+  'focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring'
