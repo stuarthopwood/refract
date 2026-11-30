@@ -2,6 +2,7 @@ import {
   BookOpen,
   Braces,
   Bug,
+  Compass,
   Database,
   FilePlus,
   FileText,
@@ -41,6 +42,7 @@ const FIND_FILES = entry(FolderSearch, 'Finding files', 'Found files', 'Find fil
 // map for tool and thought labels, shared by the tool rows, the thought run row, the live
 // announcement, the icon tooltip and `ToolIcon`. There is no second map.
 export const TOOL_VERBS: Readonly<Record<string, ToolVerbEntry>> = Object.freeze({
+  explored: entry(Compass, 'Exploring', 'Explored', 'Explore'),
   read: entry(FileText, 'Reading', 'Read', 'Read'),
   edit: entry(Pencil, 'Editing', 'Edited', 'Edit'),
   write: entry(FilePlus, 'Writing', 'Wrote', 'Write'),

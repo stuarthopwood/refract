@@ -48,7 +48,7 @@ export function ToolRowKebab({ item, expandable, open, onOpenChange, onViewFullC
       lazy
       items={toolRowItems(item, expandable, open, onOpenChange, onViewFullCall)}
       label={command === '' ? 'More actions' : `More actions for ${command.slice(0, 60)}`}
-      className="opacity-0 transition-opacity motion-reduce:transition-none focus-visible:opacity-100 group-focus-within/tool-row:opacity-100 group-hover/tool-row:opacity-100 data-[state=open]:opacity-100"
+      className={`${item.status === 'error' ? 'opacity-40' : 'opacity-0'} transition-opacity motion-reduce:transition-none focus-visible:opacity-100 group-focus-within/tool-row:opacity-100 group-hover/tool-row:opacity-100 data-[state=open]:opacity-100`}
     />
   )
 }

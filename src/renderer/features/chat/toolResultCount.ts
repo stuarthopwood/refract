@@ -28,9 +28,13 @@ function grepCount(details: Record<string, unknown>): string | undefined {
   return matches === 0 ? 'No matches' : `${plural(matches, 'match', 'matches')} in ${plural(files, 'file', 'files')}`
 }
 
+// Counted from the text, not `lineNumbers`: a ranged read's text ends in "\n", which adds a phantom last line number.
 function readCount(details: Record<string, unknown>): string | undefined {
-  const lineNumbers = record(details.displayContent)?.lineNumbers
-  return Array.isArray(lineNumbers) && lineNumbers.length > 0 && lineNumbers.every((n) => typeof n === 'number') ? plural(lineNumbers.length, 'line', 'lines') : undefined
+  const text = record(details.displayContent)?.text
+  if (typeof text !== 'string' || text === '') return undefined
+  const lines = text.split('\n')
+  if (lines[lines.length - 1] === '') lines.pop()
+  return lines.length > 0 ? plural(lines.length, 'line', 'lines') : undefined
 }
 
 /** FR-362: the muted count a finished `glob`, `grep` or `read` shows, read only from result shapes captured from OMP; `find`, `write` and any other shape give nothing. */

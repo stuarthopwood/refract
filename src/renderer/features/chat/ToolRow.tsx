@@ -230,7 +230,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const verbPhase: RowStatus = solo ? status : isRunning ? 'running' : 'done'
   const first = group.items[0]!
   const explored = group.explored === true
-  const display = resolveToolDisplay(explored ? 'find' : first.tool, explored ? undefined : first.target)
+  const display = resolveToolDisplay(explored ? 'explored' : first.tool, explored ? undefined : first.target)
   const rawId = useShowToolNames() && !explored ? display.rawId : undefined
   const toolTargets = useToolTargets()
   const targetDisplay = toolTargetDisplay(toolTargets, display.rawId, solo ? rowTarget(last) : undefined, rawId !== undefined)
@@ -267,8 +267,8 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
         soloDurationText
       ])
     : joinAriaParts([
-        toolAriaHead(verbPhase, display.entryTool, undefined, toolLabel, rawId, exploredText),
-        `${group.items.length} calls`,
+        toolAriaHead(verbPhase, display.entryTool, undefined, toolLabel, rawId, explored ? undefined : exploredText),
+        explored ? exploredText : `${group.items.length} calls`,
         failedCount > 0 ? `${failedCount} failed` : undefined,
         interruptedCount > 0 ? `${interruptedCount} interrupted` : undefined,
         cancelledCount > 0 ? `${cancelledCount} stopped` : undefined,

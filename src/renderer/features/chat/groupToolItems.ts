@@ -60,7 +60,7 @@ export function groupToolItems(items: TranscriptItem[]): GroupedTranscriptItem[]
 
   const flushRun = () => {
     if (run.length === 0) return
-    const explored = new Set(run.map(exploreTool)).size > 1 && run.every((item) => exploreTool(item) !== undefined)
+    const explored = new Set(run.map(exploreTool)).size > 1
     result.push({ kind: 'tool-group', id: run[0]!.id, tool: run[0]!.tool, items: run, ...(explored ? { explored: true as const } : {}) })
     run = []
   }

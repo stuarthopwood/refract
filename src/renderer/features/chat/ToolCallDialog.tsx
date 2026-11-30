@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { TranscriptItem } from '../../../shared/model'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { inferOutputBlock } from './Markdown'
+import { inferOutputBlock, LinkContext } from './Markdown'
 import { formatDuration, StatusIcon, toolStatusLabel } from './toolStatus'
 import { CappedCodeBlock, SectionBlock, type Section } from './ToolSectionBlock'
 import { defaultSectionView } from './toolViewRules'
@@ -95,6 +95,7 @@ export interface ToolCallDialogProps {
 /** The full-call dialog, opened from the tool row's overflow or context menu (View full call). */
 export function ToolCallDialog({ item, open, onOpenChange, returnFocusRef }: ToolCallDialogProps) {
   const fullName = `${item.tool} ${item.target}`
+  const sessionId = React.useContext(LinkContext)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -102,9 +103,15 @@ export function ToolCallDialog({ item, open, onOpenChange, returnFocusRef }: Too
         className="flex max-h-[85vh] flex-col sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           const row = returnFocusRef?.current
-          if (row?.isConnected) {
+          // FR-360: a row a streaming transcript replaced is gone, so focus the pane, never <body>.
+          const target = row?.isConnected
+            ? row
+            : sessionId
+              ? document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"]`)
+              : null
+          if (target) {
             event.preventDefault()
-            row.focus()
+            target.focus()
           }
         }}
       >
