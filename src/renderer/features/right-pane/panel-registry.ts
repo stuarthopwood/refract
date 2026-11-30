@@ -112,12 +112,6 @@ export function splitPanelCount(count: PanelCount): PanelCountParts | null {
   return { number: `+${count.additions} -${count.deletions}`, word: '' }
 }
 
-/** The one figure a tab shows once the strip is too tight for the full count (#1270). */
-export function compactPanelCount(count: PanelCount): string | null {
-  const label = railCountLabel(count)
-  return label ? String(label.value) : null
-}
-
 export function formatPanelCount(count: PanelCount): string {
   const parts = splitPanelCount(count)
   if (!parts) return ''

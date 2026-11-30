@@ -11,7 +11,7 @@ interface RevealActiveTabArgs {
   scrollerRefs: readonly RefObject<HTMLElement | null>[]
 }
 
-/** Keeps the active tab in view inside whichever strip scroller holds it, on activation and when the strip is resized. */
+/** Keeps the active tab in view inside whichever strip scroller holds it, on activation and when the strip or the tab itself is resized. */
 export function useRevealActiveTab({ activeKey, itemCount, tabRefs, scrollerRefs }: RevealActiveTabArgs): void {
   const reveal = useCallback(() => {
     if (!activeKey || !useRightPaneStore.getState().open) return
@@ -28,6 +28,9 @@ export function useRevealActiveTab({ activeKey, itemCount, tabRefs, scrollerRefs
   useEffect(() => {
     const observer = new ResizeObserver(reveal)
     for (const ref of scrollerRefs) if (ref.current) observer.observe(ref.current)
+    // A count badge or an unsaved dot widening the active tab in place resizes neither scroller.
+    const activeSpan = activeKey ? tabRefs.current[activeKey]?.parentElement : null
+    if (activeSpan) observer.observe(activeSpan)
     return () => observer.disconnect()
-  }, [reveal, scrollerRefs, itemCount])
+  }, [reveal, activeKey, tabRefs, scrollerRefs, itemCount])
 }

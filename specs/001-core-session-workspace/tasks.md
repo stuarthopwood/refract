@@ -6785,9 +6785,9 @@ Assessment: the left pane is a `collapsible` `ResizablePanel` in `App.tsx` with 
 
 Assessment: `PanelTabBar.tsx` ties icon-only to a `24rem` container query written in about 8 class strings; its two scrollers have no scroll cue; `FilterTabs.tsx` already has the fade and wheel mapping inline; `right-pane-store.ts`'s `activateTab` does not bump `sideChatFocusRequestId`, so the composer focus on arrow-key activation comes from the shell's content-focus path (to be confirmed in T1213); `snapshotDocumentTabs` writes every Session.
 
-- [ ] T1210 [US7] #2106 (RENDERER): shared `useHorizontalScrollCues` hook in `components/` (fade attributes, wheel mapping) and one shared fade class; `FilterTabs` uses it. Per FR-411
-- [ ] T1211 [US7] #2106 (RENDERER): `tab-strip-compact.ts` with the named threshold and its pure function, a hook that sets `data-compact` on the tablist, and `PanelTabBar` classes reading it instead of `24rem`; the compact Git badge shows `+a -d`. Per FR-410
-- [ ] T1212 [US7] #2106 (RENDERER): the strip's scrollers use the shared hook and fade class; `useRevealActiveTab` re-runs when the active tab's width changes. Per FR-411
+- [x] T1210 [US7] #2106 (RENDERER): shared `useHorizontalScrollCues` hook in `components/` (fade attributes, wheel mapping) and one shared fade class; `FilterTabs` uses it. Per FR-411
+- [x] T1211 [US7] #2106 (RENDERER): `tab-strip-compact.ts` with the named threshold and its pure function, a hook that sets `data-compact` on the tablist, and `PanelTabBar` classes reading it instead of `24rem`; the compact Git badge shows `+a -d`. Per FR-410
+- [x] T1212 [US7] #2106 (RENDERER): the strip's scrollers use the shared hook and fade class; `useRevealActiveTab` re-runs when the active tab's width changes. Per FR-411
 - [ ] T1213 [US7] #2106 (RENDERER): keyboard activation of the Side chat tab keeps focus on the tab. Per FR-413
 - [ ] T1214 [US7] #2106 (RENDERER): the shared `aria-disabled` dim class in `components/ui/` replaces the three copies. Per FR-412
 - [ ] T1215 [US7] #2106 (RENDERER): stale cues in the All tabs menu and the lone diff header, full path for a lone tab. Per FR-414

@@ -91,7 +91,7 @@ describe('PanelTabStrip', () => {
   it('floors the document scroller at 96 px, the narrowest document tab (72 px) plus its close button, so the active tab fits whole', () => {
     const html = render(['outline', 'file-explorer'], [file('a.ts')])
     expect(html).toMatch(/class="relative flex min-w-24 flex-1 [^"]*overflow-x-auto/)
-    expect(html).toMatch(/<button[^>]*class="[^"]*min-w-18 max-w-48 shrink @min-\[24rem\]:min-w-28 @min-\[24rem\]:shrink-0[^"]*"/)
+    expect(html).toMatch(/<button[^>]*class="[^"]*min-w-28 max-w-48 shrink-0 in-data-compact:min-w-18 in-data-compact:shrink[^"]*"/)
     expect(html).toMatch(/<div role="presentation" class="flex items-center max-w-full shrink-0"><button[^>]*aria-label="File, a\.ts"/)
   })
 
@@ -102,13 +102,13 @@ describe('PanelTabStrip', () => {
 
   it('lets panel tabs shrink to their label floor on wide strips and go icon-only (never shrinking) on narrow ones', () => {
     const html = render(['outline', 'file-explorer'], [file('a.ts')])
-    expect(html).toMatch(/<div role="presentation" class="flex items-center min-w-21 shrink @max-\[24rem\]:min-w-0 @max-\[24rem\]:shrink-0"><button[^>]*class="[^"]*min-w-15 shrink @max-\[24rem\]:min-w-0 @max-\[24rem\]:shrink-0[^"]*"/)
+    expect(html).toMatch(/<div role="presentation" class="flex items-center min-w-21 shrink in-data-compact:min-w-0 in-data-compact:shrink-0"><button[^>]*class="[^"]*min-w-15 shrink in-data-compact:min-w-0 in-data-compact:shrink-0[^"]*"/)
   })
 
   it('keeps a panel tab named when icon-only: the label is screen-reader-only, not removed', () => {
     const html = render(['outline', 'file-explorer'], [file('a.ts')])
-    expect(html).toContain('truncate @max-[24rem]:sr-only">Outline</span>')
-    expect(html).toContain('truncate @max-[24rem]:sr-only">File explorer</span>')
+    expect(html).toContain('truncate in-data-compact:sr-only">Outline</span>')
+    expect(html).toContain('truncate in-data-compact:sr-only">File explorer</span>')
   })
 
   it('omits the separator when there are no document tabs', () => {
@@ -128,9 +128,9 @@ describe('PanelTabStrip', () => {
     expect(html).not.toContain('opacity-70')
   })
 
-  it('sizes document tabs min-w-18 max-w-48, restoring min-w-28 shrink-0 on wide strips, and leads with a type icon', () => {
+  it('sizes document tabs min-w-28 max-w-48 shrink-0, shrinking to min-w-18 when the strip is compact, and leads with a type icon', () => {
     const html = render(['outline'], [file('a.ts')])
-    expect(html).toMatch(/class="[^"]*min-w-18 max-w-48 shrink @min-\[24rem\]:min-w-28 @min-\[24rem\]:shrink-0[^"]*"/)
+    expect(html).toMatch(/class="[^"]*min-w-28 max-w-48 shrink-0 in-data-compact:min-w-18 in-data-compact:shrink[^"]*"/)
     expect(html).toContain('lucide-file')
   })
 
