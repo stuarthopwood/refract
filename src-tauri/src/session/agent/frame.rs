@@ -53,6 +53,15 @@ impl SessionAgent {
                 let steering = string_array(frame.get("steering"));
                 self.set_queue(follow_up, steering).await;
             }
+            // The process records `ready` before it broadcasts it, so the gate already reads this
+            // frame. The status event may have gone out first, and a closed gate is already what it
+            // carried, so only an open gate is re-sent.
+            "ready" => {
+                let gate_open = Self::collab_gate_open(&*self.state.lock().await);
+                if gate_open {
+                    self.emit_status().await;
+                }
+            }
             "available_commands_update" => {
                 let raw = frame
                     .get("commands")

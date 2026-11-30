@@ -2,6 +2,8 @@
 // Both read already-parsed RPC frames and return names only, never frame bodies, so a join link
 // or any other secret in a frame cannot reach the printed verdict.
 
+// Deliberately broader than the Rust gate (`collab_gate.rs`): this is a tripwire for an omp bump, so
+// it also opens on `join`/`leave` commands and unprompted `collab*` frames, which the app ignores.
 const COLLAB_COMMANDS = new Set(["collab", "join", "leave"]);
 const hasCollab = (v) => typeof v === "string" && /collab/i.test(v);
 
@@ -37,4 +39,14 @@ export function classifyGate(frames) {
 /** FR-348: how many idle-maintenance compactions did omp start? */
 export function countIdleStarts(frames) {
   return frames.filter((f) => f?.type === "auto_compaction_start" && f.reason === "idle").length;
+}
+
+// The probe spawns a real omp, so it must never inherit a developer's credentials.
+const CREDENTIAL_NAME = /API_KEY|OAUTH|TOKEN|SECRET|CREDENTIAL|PASSWORD|_PAT\b|AUTH|_KEY\b|^(AWS|AZURE|GOOGLE)_/i;
+
+/** A copy of `env` without credential-shaped variables. */
+export function sanitizedEnv(env = process.env) {
+  const out = { ...env };
+  for (const name of Object.keys(out)) if (CREDENTIAL_NAME.test(name)) delete out[name];
+  return out;
 }

@@ -63,6 +63,23 @@ fn a_capability_switched_off_is_not_a_surface() {
 }
 
 #[test]
+fn a_collab_command_from_a_file_skill_or_extension_keeps_the_gate_closed() {
+    for source in ["file", "skill", "extension", "custom"] {
+        let list = vec![json!({ "name": "collab", "source": source })];
+        assert!(
+            !collab_host_available(Some(&ready("19.4.0")), &list),
+            "{source}"
+        );
+    }
+    // A builtin one in the same list still opens it.
+    let mixed = vec![
+        json!({ "name": "collab", "source": "file" }),
+        json!({ "name": "collab", "source": "builtin" }),
+    ];
+    assert!(collab_host_available(None, &mixed));
+}
+
+#[test]
 fn closed_for_a_fixture_whose_shape_differs() {
     for capabilities in [
         json!("collab"),
@@ -147,4 +164,86 @@ async fn a_command_report_that_opens_the_gate_re_sends_the_status_event() {
 
     // One for the gate opening, one for it closing again.
     assert_eq!(*emitted.lock().unwrap(), 2);
+}
+
+/// A real child that prints a `ready` frame carrying `capabilities`, then idles, so the frame
+/// reaches the gate through the process reader, as it does in production.
+async fn adopt_process_reporting(
+    fx: &crate::session::agent::pause_subagents::fixture::Fixture,
+    capabilities: Value,
+) {
+    use crate::omp::process::OmpProcess;
+    use std::sync::Arc;
+
+    let frame = json!({ "type": "ready", "capabilities": capabilities }).to_string();
+    let mut command = tokio::process::Command::new("node");
+    command
+        .arg("-e")
+        .arg("console.log(process.argv[1]); setInterval(() => {}, 1000);")
+        .arg(frame);
+    let process = Arc::new(OmpProcess::from_command(command).unwrap());
+    fx.agent.state.lock().await.process = Some(process.clone());
+    for _ in 0..200 {
+        if process.with_ready_frame(|ready| ready.is_some()) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the stub process never reported ready");
+}
+
+#[tokio::test]
+async fn a_ready_frame_with_a_collab_capability_opens_the_gate_and_re_sends_status() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    use std::sync::{Arc, Mutex};
+
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    let emitted = Arc::new(Mutex::new(0));
+    let seen = emitted.clone();
+    fx.agent
+        .events
+        .set_status_probe(move || *seen.lock().unwrap() += 1);
+
+    adopt_process_reporting(&fx, json!(["hostTools", "collabHost"])).await;
+    fx.agent.handle_frame(ready("19.4.0")).await;
+
+    assert_eq!(
+        fx.agent.runtime_view().await["collabHostAvailable"],
+        json!(true)
+    );
+    assert_eq!(*emitted.lock().unwrap(), 1);
+    let process = fx.agent.state.lock().await.process.take().unwrap();
+    process.stop().await;
+}
+
+#[tokio::test]
+async fn a_ready_frame_without_a_collab_capability_leaves_the_gate_closed_and_silent() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    use std::sync::{Arc, Mutex};
+
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    let emitted = Arc::new(Mutex::new(0));
+    let seen = emitted.clone();
+    fx.agent
+        .events
+        .set_status_probe(move || *seen.lock().unwrap() += 1);
+
+    adopt_process_reporting(&fx, json!({ "hostTools": true })).await;
+    fx.agent.handle_frame(ready("19.3.0")).await;
+
+    assert_eq!(
+        fx.agent.runtime_view().await["collabHostAvailable"],
+        json!(false)
+    );
+    assert_eq!(*emitted.lock().unwrap(), 0);
+    let process = fx.agent.state.lock().await.process.take().unwrap();
+    process.stop().await;
 }

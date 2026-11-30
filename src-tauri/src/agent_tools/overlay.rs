@@ -66,8 +66,13 @@ mod tests {
                 depth: 1,
             },
         ] {
-            // Quoted: an unquoted `off` is a boolean in YAML 1.1 readers.
-            assert!(render(access).contains("collab:\n  autoStart: \"off\"\n"));
+            // Parsed, not matched as text: an unquoted `off` is a boolean in YAML 1.1 readers, and
+            // the setting must reach omp as the string `"off"`.
+            let overlay: serde_norway::Value = serde_norway::from_str(&render(access)).unwrap();
+            assert_eq!(
+                overlay["collab"]["autoStart"],
+                serde_norway::Value::String("off".to_string())
+            );
         }
     }
 }

@@ -330,9 +330,9 @@ impl OmpProcess {
         rx
     }
 
-    /// The agent's `ready` frame once seen, for reading what the agent reports about itself.
-    pub fn ready_frame(&self) -> Option<Value> {
-        self.inner.ready_frame.lock().unwrap().clone()
+    /// Reads what the agent reported in its `ready` frame without cloning it; `None` until seen.
+    pub fn with_ready_frame<R>(&self, read: impl FnOnce(Option<&Value>) -> R) -> R {
+        read(self.inner.ready_frame.lock().unwrap().as_ref())
     }
 
     /// Sends `cmd` with a fresh `id` (overwriting any caller value) and resolves on the matching

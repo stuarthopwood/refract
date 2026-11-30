@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyGate, countIdleStarts } from './collab-gate.mjs';
+import { classifyGate, countIdleStarts, sanitizedEnv } from './collab-gate.mjs';
 
 // Shapes recorded from omp 18.22.2 (`ready`, `get_available_commands`, and the answer to an unknown
 // `collab_status` command), with the command list trimmed to names that matter here.
@@ -80,5 +80,27 @@ describe('countIdleStarts', () => {
 
   it('tolerates malformed frames', () => {
     expect(countIdleStarts([null, undefined, {}])).toBe(0);
+  });
+});
+
+describe('sanitizedEnv', () => {
+  it('removes credential-shaped and cloud-provider variables and keeps the rest', () => {
+    const env = {
+      PATH: '/bin',
+      HOME: '/home/x',
+      OPENAI_API_KEY: 'a',
+      GITHUB_TOKEN: 'b',
+      AWS_ACCESS_KEY_ID: 'c',
+      AWS_PROFILE: 'd',
+      AZURE_CLIENT_ID: 'e',
+      GOOGLE_APPLICATION_CREDENTIALS: 'f',
+    };
+    expect(sanitizedEnv(env)).toEqual({ PATH: '/bin', HOME: '/home/x' });
+  });
+
+  it('does not mutate the environment it reads', () => {
+    const env = { AWS_REGION: 'eu-west-2' };
+    sanitizedEnv(env);
+    expect(env).toEqual({ AWS_REGION: 'eu-west-2' });
   });
 });

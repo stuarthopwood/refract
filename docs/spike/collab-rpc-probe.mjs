@@ -26,7 +26,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { classifyGate, countIdleStarts } from "./collab-gate.mjs";
+import { classifyGate, countIdleStarts, sanitizedEnv } from "./collab-gate.mjs";
 
 const OMP = process.env.PINION_OMP || "omp";
 const MODE = process.env.PINION_RPC_MODE || "rpc-ui";
@@ -57,13 +57,6 @@ function redact(text) {
   return out;
 }
 const show = (v) => redact(typeof v === "string" ? v : JSON.stringify(v));
-
-function sanitizedEnv() {
-  const pat = /API_KEY|OAUTH|TOKEN|SECRET|CREDENTIAL|PASSWORD|_PAT\b|AUTH|_KEY\b/i;
-  const out = { ...process.env };
-  for (const k of Object.keys(out)) if (pat.test(k)) delete out[k];
-  return out;
-}
 
 // Keyless unreachable fake model: lets the process reach `ready` with no credentials.
 function seedProfile(extraConfig) {

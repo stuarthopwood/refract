@@ -30,12 +30,12 @@ impl SessionAgent {
             obj.insert("stopDetail".to_string(), Value::String(detail.clone()));
         }
         // Termination and progress fields are omitted entirely while absent, same rule as above.
-        Self::insert_termination_and_progress_fields(obj, state);
+        Self::insert_runtime_wire_fields(obj, state);
         payload
     }
 
     /// Shared by the status event and `runtime_view`. `summary_fields` skips termination, which needs a file re-read per row.
-    pub(super) fn insert_termination_and_progress_fields(
+    pub(super) fn insert_runtime_wire_fields(
         obj: &mut serde_json::Map<String, Value>,
         state: &AgentState,
     ) {
@@ -57,11 +57,12 @@ impl SessionAgent {
     /// Whether the agent reports a collab host surface. Read from what the live process and its
     /// command list report, so a stopped Session is closed.
     pub(super) fn collab_gate_open(state: &AgentState) -> bool {
-        let ready = state
-            .process
-            .as_ref()
-            .and_then(|process| process.ready_frame());
-        collab_gate::collab_host_available(ready.as_ref(), &state.raw_commands)
+        let commands = &state.raw_commands;
+        match &state.process {
+            Some(process) => process
+                .with_ready_frame(|ready| collab_gate::collab_host_available(ready, commands)),
+            None => collab_gate::collab_host_available(None, commands),
+        }
     }
 
     /// The per-Session wire keys that a status event, the Session list row and the runtime view all
