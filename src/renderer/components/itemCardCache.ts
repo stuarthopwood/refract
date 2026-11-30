@@ -10,6 +10,10 @@ const CACHE_MAX = 200
 const REFRESH_AFTER_MS = 10 * 1000
 /** The backend's batch limit; references beyond it keep their lookup on hover. */
 const PREFETCH_MAX = 20
+/** Batches in flight at once: a transcript opening with many references must not spawn a `gh` pile-up. */
+const PREFETCH_CONCURRENCY = 2
+/** Messages remembered as prefetched; a message scrolled away and back is not fetched again. */
+const PREFETCHED_MAX = 500
 
 interface CacheEntry {
   /** When the card was fetched; a successful refresh restarts it. */
@@ -23,23 +27,29 @@ interface CacheEntry {
 // Insertion order is recency order: a hit is deleted and re-inserted, so the first key is the oldest.
 const cache = new Map<string, CacheEntry>()
 
-// Links read the cache while rendering, so a card arriving later (prefetch, refresh) must re-render them.
-const listeners = new Set<() => void>()
-let version = 0
+// Links read the cache while rendering, so a card arriving later (prefetch, refresh) must re-render them;
+// listeners are per key, so a batch re-renders only the links whose card changed.
+const listeners = new Map<string, Set<() => void>>()
 
-function changed(): void {
-  version += 1
-  for (const listener of listeners) listener()
+function changed(key: string): void {
+  const subscribed = listeners.get(key)
+  if (subscribed) for (const listener of [...subscribed]) listener()
 }
 
-/** For `useSyncExternalStore`: the snapshot changes whenever a card is added or replaced. */
-export function subscribeCards(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+/** For `useSyncExternalStore`: `listener` runs when the card under `key` is added or replaced. */
+export function subscribeCard(key: string, listener: () => void): () => void {
+  let subscribed = listeners.get(key)
+  if (!subscribed) listeners.set(key, (subscribed = new Set()))
+  subscribed.add(listener)
+  return () => {
+    subscribed.delete(listener)
+    if (subscribed.size === 0 && listeners.get(key) === subscribed) listeners.delete(key)
+  }
 }
 
-export function cardsVersion(): number {
-  return version
+/** The cache key of a reference, or null when it has no Project to look it up in. */
+export function cardKeyOf(target: ItemRefTarget): string | null {
+  return target.repositoryId === null ? null : cacheKey(target.repositoryId, target)
 }
 
 function cacheKey(repositoryId: string, target: ItemRefTarget): string {
@@ -51,15 +61,21 @@ function isFresh(entry: CacheEntry): boolean {
 }
 
 /** The card a lookup already resolved, or undefined; never starts a lookup. */
-export function peekCard(target: ItemRefTarget): ItemCard | undefined {
-  if (target.repositoryId === null) return undefined
-  const hit = cache.get(cacheKey(target.repositoryId, target))
+export function peekCardByKey(key: string): ItemCard | undefined {
+  const hit = cache.get(key)
   return hit && isFresh(hit) ? hit.value : undefined
+}
+
+export function peekCard(target: ItemRefTarget): ItemCard | undefined {
+  const key = cardKeyOf(target)
+  return key === null ? undefined : peekCardByKey(key)
 }
 
 /** Stores a pending lookup; a null result is dropped so a failure (offline, no access) never sticks. */
 function track(key: string, card: Promise<ItemCard | null>): void {
   const entry: CacheEntry = { at: Date.now(), card }
+  // Delete first so a re-tracked key moves to the newest slot instead of keeping its old one.
+  cache.delete(key)
   cache.set(key, entry)
   if (cache.size > CACHE_MAX) {
     const oldest = cache.keys().next().value
@@ -69,7 +85,7 @@ function track(key: string, card: Promise<ItemCard | null>): void {
     if (cache.get(key) !== entry) return
     if (value) {
       entry.value = value
-      changed()
+      changed(key)
     } else cache.delete(key)
   })
 }
@@ -117,11 +133,49 @@ export function refreshCard(target: ItemRefTarget): Promise<ItemCard | null> {
       entry.value = fresh
       entry.card = Promise.resolve(fresh)
       entry.at = Date.now()
-      changed()
+      cache.delete(key)
+      cache.set(key, entry)
+      changed(key)
       return fresh
     })
   entry.refreshing = refreshing
   return refreshing
+}
+
+const prefetchWaiting: Array<() => void> = []
+let prefetchActive = 0
+
+/** Runs `job` once fewer than `PREFETCH_CONCURRENCY` jobs are in flight; `job` must not reject. */
+function enqueuePrefetch<T>(job: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const start = (): void => {
+      prefetchActive += 1
+      void job().then((value) => {
+        prefetchActive -= 1
+        prefetchWaiting.shift()?.()
+        resolve(value)
+      })
+    }
+    if (prefetchActive < PREFETCH_CONCURRENCY) start()
+    else prefetchWaiting.push(start)
+  })
+}
+
+// Insertion order is recency order, like `cache`.
+const prefetched = new Set<string>()
+
+export function hasPrefetched(key: string): boolean {
+  return prefetched.has(key)
+}
+
+/** Records that the references of the message under `key` (`repositoryId|messageId`) were prefetched. */
+export function markPrefetched(key: string): void {
+  prefetched.delete(key)
+  prefetched.add(key)
+  if (prefetched.size > PREFETCHED_MAX) {
+    const oldest = prefetched.values().next().value
+    if (oldest !== undefined) prefetched.delete(oldest)
+  }
 }
 
 /**
@@ -141,10 +195,12 @@ export function prefetchCards(targets: ItemRefTarget[]): void {
   }
   if (wanted.size === 0) return
   const refs = [...wanted.values()].map(({ owner, repo, number }) => ({ owner, repo, number }))
-  const batch = window.refract.itemRefs
-    .lookupMany(repositoryId, refs)
-    .then((result) => (result.ok ? result.value : []))
-    .catch(() => [])
+  const batch = enqueuePrefetch(() =>
+    window.refract.itemRefs
+      .lookupMany(repositoryId, refs)
+      .then((result) => (result.ok ? result.value : []))
+      .catch(() => [])
+  )
   let index = 0
   for (const key of wanted.keys()) {
     const position = index++
@@ -156,4 +212,5 @@ export function prefetchCards(targets: ItemRefTarget[]): void {
 /** Test seam: drops every entry. */
 export function clearCardCache(): void {
   cache.clear()
+  prefetched.clear()
 }

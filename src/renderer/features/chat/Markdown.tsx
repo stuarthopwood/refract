@@ -395,9 +395,16 @@ interface MarkdownProps {
   repositoryId?: string
 }
 
-function ItemRefPrefetch({ containerRef, repositoryId }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string }) {
+// Unmounts its store subscription once the message is prefetched, so a finished message keeps no listener on the Project store.
+function ItemRefPrefetch({ containerRef, repositoryId, messageId }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string; messageId: string }) {
+  const [done, setDone] = React.useState(false)
+  const onDone = React.useCallback(() => setDone(true), [])
+  return done ? null : <ItemRefPrefetchRun containerRef={containerRef} repositoryId={repositoryId} messageId={messageId} onDone={onDone} />
+}
+
+function ItemRefPrefetchRun({ containerRef, repositoryId, messageId, onDone }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string; messageId: string; onDone: () => void }) {
   const { repository } = useSessionRepository(React.useContext(LinkContext), repositoryId)
-  useItemRefPrefetch(containerRef, true, repository)
+  useItemRefPrefetch(containerRef, true, repository, messageId, onDone)
   return null
 }
 
@@ -425,7 +432,7 @@ function MarkdownImpl({ text, id, streaming = false, inert = false, className, g
           >
             {text}
           </ReactMarkdown>
-          {prefetches ? <ItemRefPrefetch containerRef={containerRef} repositoryId={repositoryId} /> : null}
+          {prefetches ? <ItemRefPrefetch containerRef={containerRef} repositoryId={repositoryId} messageId={id} /> : null}
         </div>
       </MarkdownOptionsContext.Provider>
     </StreamingContext.Provider>

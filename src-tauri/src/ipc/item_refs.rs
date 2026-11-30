@@ -80,7 +80,7 @@ fn item_refs_lookup_many(state: super::AppState, args: Vec<Value>) -> HandlerFut
             .map(|entry| parse_many_ref(entry).ok_or_else(|| invalid_argument(USAGE)))
             .collect::<Result<Vec<_>, _>>()?;
         let (repo_path, _) = repo_path_for(&state, repository_id).await?;
-        // One `gh` call per repository, in first-seen order; an invalid name leaves that entry null.
+        // One `gh` call per repository, in first-seen order; an unresolvable name or origin leaves that entry null.
         let mut groups: Vec<(RepoSlug, Vec<(usize, u64)>)> = Vec::new();
         for (index, (names, number)) in wanted.iter().enumerate() {
             let slug = match names {
@@ -89,10 +89,13 @@ fn item_refs_lookup_many(state: super::AppState, args: Vec<Value>) -> HandlerFut
                     Err(_) => continue,
                 },
                 // `owner_repo_for` caches per clone, so a bare `#123` list resolves `origin` once.
-                None => {
-                    let (owner, repo) = owner_repo_for(&repo_path).await.map_err(map_gh_error)?;
-                    RepoSlug::parse(&owner, &repo).map_err(map_gh_error)?
-                }
+                None => match owner_repo_for(&repo_path).await {
+                    Ok((owner, repo)) => match RepoSlug::parse(&owner, &repo) {
+                        Ok(slug) => slug,
+                        Err(_) => continue,
+                    },
+                    Err(_) => continue,
+                },
             };
             match groups.iter_mut().find(|(known, _)| *known == slug) {
                 Some((_, members)) => members.push((index, *number)),

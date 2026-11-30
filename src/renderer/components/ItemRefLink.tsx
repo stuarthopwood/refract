@@ -17,7 +17,7 @@ import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
 import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { Repository } from '../../shared/model'
 import { linkClassName } from '@/features/chat/linkStyles'
-import { cardsVersion, lookupCard, peekCard, refreshCard, subscribeCards } from './itemCardCache'
+import { cardKeyOf, lookupCard, peekCard, peekCardByKey, refreshCard, subscribeCard } from './itemCardCache'
 import { ownerRepoOf, resolveItemRef } from './itemRefs'
 import { ItemTypeIcon, itemDisplayState, itemTypeVisual } from './ItemTypeIcon'
 import { isMiddleButton, openItemRef, wantsBrowser } from './openItemRef'
@@ -112,8 +112,11 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   const target = React.useMemo(() => resolveItemRef(text, repository), [text, repository])
   const [card, setCard] = React.useState<ItemCard | null | 'loading'>('loading')
   const [open, setOpen] = React.useState(false)
-  // A card arriving later (lookup, prefetch, refresh) fills the cache; this re-renders so the icon reads it.
-  React.useSyncExternalStore(subscribeCards, cardsVersion, cardsVersion)
+  // A card arriving later (lookup, prefetch, refresh) fills the cache; only the link of that key re-renders to read it.
+  const cardKey = target ? cardKeyOf(target) : null
+  const subscribe = React.useCallback((listener: () => void) => (cardKey === null ? () => {} : subscribeCard(cardKey, listener)), [cardKey])
+  const getCard = React.useCallback(() => (cardKey === null ? undefined : peekCardByKey(cardKey)), [cardKey])
+  const cachedCard = React.useSyncExternalStore(subscribe, getCard, getCard)
   // Polite "opened in the right pane" text; the serial makes a repeated identical message announce again.
   const [announcement, announce] = React.useReducer((prev: { text: string; serial: number }, text: string) => ({ text, serial: prev.serial + 1 }), { text: '', serial: 0 })
   const contentId = React.useId()
@@ -129,13 +132,13 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
       if (pinned) announce(`${pinned === 'pull-request' ? 'Pull request' : 'Issue'} #${target.number} opened in the right pane`)
     })
   }
-  const typeWord = itemTypeVisual(peekCard(target)).label
+  const typeWord = itemTypeVisual(cachedCard).label
   // The type icon already reads as `#`, so a bare `#123` shows `123`; the hash stays in the accessible name
   // and the copied text (a qualified `owner/repo#123` keeps its separator, so it is shown whole).
   const dropsHash = text.startsWith('#')
   const hashed = (
     <>
-      <ItemTypeIcon card={peekCard(target)} className="mr-1" />
+      <ItemTypeIcon card={cachedCard} className="mr-1" />
       {typeWord && <span className="sr-only">{typeWord} </span>}
       {dropsHash && <span className="sr-only">#</span>}
       {dropsHash ? text.slice(1) : text}
