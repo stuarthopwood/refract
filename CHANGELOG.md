@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.59.0 (2026-11-30)
+
+### Features
+
+- feat(chat): save pasted images to the blob store and give the agent the path (#431) (https://github.com/stuarthopwood/refract/pull/2442)
+- feat(settings,chat): theme picker columns and Ask card accent answers (#2311, #2303) (https://github.com/stuarthopwood/refract/pull/2441)
+
 ## v0.58.0 (2026-11-30)
 
 ### Features
