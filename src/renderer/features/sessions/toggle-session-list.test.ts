@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
+import { SESSION_LIST_RESIZE_HANDLE_SELECTOR } from '@/lib/right-pane-selectors'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 
 const mocks = vi.hoisted(() => ({ focusFrontComposer: vi.fn(() => true), focusRightPane: vi.fn(() => true) }))
@@ -58,7 +59,7 @@ function stubFocus(active: object): void {
       expect(id).toBe(SESSION_LIST_DOM_ID)
       return { contains: (node: object) => node === inList }
     },
-    querySelector: (selector: string) => (selector === '[aria-label="Resize session list"]' ? resizeHandle : null)
+    querySelector: (selector: string) => (selector === SESSION_LIST_RESIZE_HANDLE_SELECTOR ? resizeHandle : null)
   })
 }
 

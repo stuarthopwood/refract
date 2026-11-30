@@ -3,14 +3,12 @@ import { createRef } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
 import { focusFrontComposer, focusRightPane } from '@/features/right-pane/toggle-chat-pane'
+import { SESSION_LIST_RESIZE_HANDLE_SELECTOR } from '@/lib/right-pane-selectors'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 
 // The Session list `ResizablePanel`'s imperative handle (App.tsx attaches it); null while the panel group is
 // unmounted, for example on the Settings screen. A module singleton so the chord needs no prop chain through App.tsx.
 export const sessionListRef = createRef<PanelImperativeHandle>()
-
-// The divider stays visible and focusable at the window edge while the list is collapsed.
-const LIST_RESIZE_HANDLE_SELECTOR = '[aria-label="Resize session list"]'
 
 export type SessionListFocusTarget = 'none' | 'composer'
 
@@ -28,7 +26,7 @@ export function canToggleSessionList(): boolean {
 // a target that is always visible instead of dropping to <body>.
 export function focusOutsideSessionList(): void {
   if (focusFrontComposer() || focusRightPane()) return
-  document.querySelector<HTMLElement>(LIST_RESIZE_HANDLE_SELECTOR)?.focus()
+  document.querySelector<HTMLElement>(SESSION_LIST_RESIZE_HANDLE_SELECTOR)?.focus()
 }
 
 // Skipped after a re-expand within the frame: focus then still belongs in the list.

@@ -8,6 +8,7 @@ import {
   canToggleChat,
   chatToggleFocus,
   effectiveChatCollapsed,
+  focusRightPane,
   hideChatPane,
   showChatPane,
   syncChatCollapsedFromDrag,
@@ -193,5 +194,27 @@ describe('syncChatCollapsedFromDrag', () => {
   it('stays silent when the state already matches', () => {
     syncChatCollapsedFromDrag(false)
     expect(useAgentAnnouncementStore.getState().serial).toBe(0)
+  })
+})
+
+describe('focusRightPane', () => {
+  function stubTarget(movesFocus: boolean): void {
+    const doc = { activeElement: elsewhere as object, body: {}, getElementById: () => null, querySelector: () => target }
+    const target = {
+      focus: () => {
+        if (movesFocus) doc.activeElement = target
+      }
+    }
+    vi.stubGlobal('document', doc)
+  }
+
+  it('reports true when focus() lands on the target', () => {
+    stubTarget(true)
+    expect(focusRightPane()).toBe(true)
+  })
+
+  it('reports false when focus() leaves activeElement unchanged, as for an element in an inert area', () => {
+    stubTarget(false)
+    expect(focusRightPane()).toBe(false)
   })
 })
