@@ -4,6 +4,7 @@ The ordered work queue for Refract. It exists so one question gets a reliable an
 
 - Last updated: 2026-11-30 (epic #2226 v1 scope done: #2149, #2150, #2167 and #2176 merged via PR #2438 (`b3c9261b7`; #2350 closed earlier); epic stays open for its v2 children). Earlier, 2026-11-29 (epic #1135 v1 scope done: #1169, #1839, #1840 and #1842 merged via PR #2436 (`bb91737ba`); epic stays open for its v2 children). Earlier, 2026-11-29 (epic #2050 v1 scope done: #2046, #2047, #2048 and #2049 merged via PRs #2426, #2428, #2430 and #2431; epic closed). Earlier, 2026-11-29 (epic #1271 v1 scope done: #476 merged via PR #2420; epic #1137 v1 scope done: #1972 merged via PR #2418). Earlier, 2026-11-29 (epic #2223 v1 scope done: #2169 merged via PR #2416; epic closed). Earlier, 2026-11-29 (epic #1273 v1 scope done: #1864 and #1880 merged via PR #2413; epic closed). Earlier, 2026-11-29 (epic #2228 v1 scope done: #1874 and #2155 merged via PRs #2405 and #2406; epic closed). Earlier, 2026-11-29 (epic #2060 v1 scope done: #2018, #2061 and #2152 merged via PRs #2398 and #2399, spec PR #2397; epic closed). Earlier, 2026-11-27 (the Queue now holds only v1 work, later releases moved to "After v1", the v1 epic table recounted from GitHub, #3 first). Earlier, 2026-11-27 (epic #2229 v1 scope done: #1852, #1882, #1850, #137, #566, #2171, #552, #2172, #2272, #2273, #1848, #2274, #1885 and #2173 merged via PRs #2282, #2283, #2285 to #2287 and #2289 to #2292; umbrellas #549, #579 and #935 closed). Earlier, 2026-11-26 (#2218 and #2219 placed in the Queue after #1190). Earlier, 2026-10-28 (UI polish and every `design` issue raised to p1, 90 issues; earlier the same day: P2 triage with Stuart: 14 closed, 9 raised to p1, 57 lowered to p3, 7 narrowed, epics #1271 to #1273 created; listed under "Queue > Priority order"). Earlier, 2026-10-22 (working rule 13 director model and token budget; token-cost and worker-limit decisions recorded; earlier the same day: priority review with Stuart: p1 order set in "Queue > Priority order", 10 issues closed, 32 relabelled). Earlier, 2026-10-21 (#1113 round-2/round-3 gate follow-ups: #1115 `diff_stat.rs` symlink-following filed as its own issue; #1116 collects the remaining Low/Medium leftovers). Earlier: Rust promotion: epic #797 and lanes #784 to #796; earlier: the 2026-10-08/09/10 merge run, issues #443 to #650, plus long-open strays #71, #102, #388, #593, #603. **Phase R below runs first and changes how main-process rows are handled; its statuses were refreshed from merged PRs on 2026-10-14.** 2026-10-20: #1069 (Model roles overhaul) filed and placed after #714. 2026-10-20 (later): #1101 and #1102 filed, #730 and #1060 amended, from Stuart's Git changes panel screenshot feedback (away mode). 2026-10-21: #1069 built and live-verified on branch `feat/1069-roles-overhaul` (not yet built with #714, which has not landed); row updated, awaiting a build slot. 2026-10-21: #1119 to #1122 filed from a grill-with-docs session (Explorer tone, PR input height, PR checks RAG colour, one selected-item style); #756 amended (preview header consolidated into one ghost row with Source/Wrap, retitled); comments posted on #568 (superseded by #1121) and #700 (todo green, folded into #1118). 2026-10-21 (later): #1124 to #1126 filed from a grill-with-docs session (Menus: context/dropdown parity and muted icons, Tabs: accent underline no divider, Right-pane icon rail accent), placed after #1121; #1127 filed (Model roles reasoning radios follow-ups from PR #1114's final gate), placed after #1069. 2026-10-21 (later): #1069 merged (PR #1114, `55c77e93`); #700 slice (b) merged (PR #1118, `c8c30404`); #1151 filed (gate follow-ups from PR #1118's round-2 gate), placed after #700/#701.
 - Also 2026-11-29: #593 (finish the odd-indent allow-listed files) done via PR #2408 (`ab1e2e27`); epic #1918 v1 scope done and closed, its remaining children are in v3 and v5.
+- Also 2026-11-30: every v1 issue is closed or moved; the GitHub milestone `v1` has 0 open issues. #1433 (updater bug) is closed: Stuart's in-app update to v0.62.0 logged installer exit=0, relaunched, no lastError. #1639 and #1701 moved from v1 to v2 with Decided comments (Part A shipped in v0.62.0, PR #2452; Part B blocked until omp reports GATE OPEN / IDLE ON via `node docs/spike/collab-rpc-probe.mjs`). Latest release: v0.62.0.
 - Also 2026-11-29: #498 (Merge dialog preselects the repository's default merge method) done via PR #2403 (`370512d4`); epic #1273 v1 scope done and closed with #1864 and #1880 (PR #2413, `cd53db506`).
 - Also 2026-11-29: epic #2223 v1 scope done and closed with #2169 (PR #2416, `9a33d2469`).
 - Also 2026-11-29: #1972 (app scratch under one `refract-scratch` folder) done via PR #2418 (`99748a228`), closing epic #1137's v1 scope; #476 (Session cleanup) done via PR #2420 (`38b8b2651`), closing epic #1271's v1 scope.
@@ -24,6 +25,8 @@ Stuart can say:
 | **Create new issues** (any request to file or amend issues) | File them, then apply working rule 8: place each one in the Queue, update the issue index, and commit and push the plan. Report where each landed. |
 
 Status values: `done`, `next` (start here), `todo`, `blocked` (needs a decision or a dependency), `in-flight` (someone is already on it, do not duplicate), `verify` (built, needs a live check and issue cleanup).
+
+v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The active queue is now the v2 epic order under "After v1" > "v2".
 
 ## Working rules (from Stuart, 2026-10-06)
 
@@ -68,11 +71,11 @@ Status values: `done`, `next` (start here), `todo`, `blocked` (needs a decision 
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29) | 9 | 0 |
 | #2226 | Checklist: dependencies, polish and agent tooling (v1 scope done 2026-11-30) | 7 | 0 |
-| #2231 | OMP transport and process integration | 13 | 4 |
-| #2232 | Accessibility: WCAG gate leftovers, contrast and screen readers | 10 | 4 |
+| #2231 | OMP transport and process integration (v1 scope done 2026-11-30) | 13 | 0 |
+| #2232 | Accessibility: WCAG gate leftovers, contrast and screen readers (v1 scope done 2026-11-30) | 10 | 0 |
 | #2060 | Personal Agent companion (v1 scope done 2026-11-29) | 0 | 0 |
 | #1273 | Pull requests polish (v1 scope done 2026-11-29) | 6 | 0 |
-| #1810 | Tests, CI, release, and installer/updater | 9 | 1 |
+| #1810 | Tests, CI, release, and installer/updater (v1 scope done 2026-11-30) | 9 | 0 |
 | #2228 | Settings, command palette and OMP configuration (v1 scope done 2026-11-29) | 20 | 0 |
 | #2229 | Themes, design system and visual polish (v1 scope done 2026-11-27) | 21 | 1 |
 | #2224 | Ask card, approvals and working modes (Plan, Away) | 5 | 1 |
@@ -479,8 +482,30 @@ Open work that is not on the GitHub milestone `v1`, grouped by release (mileston
 
 ### v2
 
+v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (the v1 table's order), release after each epic, and skip blocked children. Each epic lists its open v2 children.
+
+1. #2222: 545, 571, 468, 958, 1961, 2043, 2044, 2072
+2. #1272: 846, 2062, 1098 (blocked)
+3. #2227: 2106
+4. #1901: 1947, 2341
+5. #2225: 453
+6. #2050: 760
+7. #1135: 1060, 1061
+8. #2231: 1954, 1639 Part B (blocked), 1701 Part B (blocked)
+9. #1810: 1808
+10. #2228: 475, 2020, 691, 1994
+11. #2229: 2055, 2275 to 2280, 1380, 2110
+12. #2224: 932, 2160, 2142
+13. #2230: 1977, 2036, 2037, 521, 1965
+14. #1271: 657
+15. #1137: 650
+16. #2223: 434, 435, 1335
+
+Epic #1136 has only #2333, which is blocked on omp.
 | Order | Issue | Work | Why here |
 |---|---|---|---|
+| p1 later | #1639 | **Feat, OMP transport (p1, `feat`, child of #2231):** Part B: re-enable `/collab`, `/join` and `/leave` and the Remote access button once omp exposes a collab host surface (T1080 to T1083) | Part B blocked on omp (GATE OPEN from `node docs/spike/collab-rpc-probe.mjs`); Part A shipped in v0.62.0 (PR #2452); moved from v1 2026-11-30 |
+| p1 later | #1701 | **Feat, OMP transport (p1, `feat`, child of #2231):** Part B: pause omp's own idle compaction when omp pauses automatic maintenance | Part B blocked on omp (IDLE ON or a new omp RPC); Part A shipped in v0.62.0 (PR #2452); moved from v1 2026-11-30 |
 | p2 later | #1965 | **Bug, Settings (`bug`, `settings`, `triaged`):** hide or relabel the 4 token guard rows with no effect in Refract Sessions (`plan.defaultOnStartup`, `compaction.idleEnabled`, `compaction.idleThresholdTokens`, `compaction.idleTimeoutSeconds`) | Filed 2026-11-12 from #1935 (OQ-1); needs #1935 merged for the verdict record (research.md section 11); `todo`, files: `src/shared/tokenGuard.ts`, Settings > Advanced |
 | p2 later | #1947 | **Perf (p2, child of #1901):** PR/Issue reference hover cards: idle prefetch and refresh on open | Needs #1864; `todo` |
 | p2 later | #1954 | **UI Polish (p2, `design`):** low-memory alert hides the Triage button when no Session is idle (no noop) | `todo`; keeps the alert, drops the dead action |
@@ -1418,9 +1443,11 @@ Promoted 2026-11-06 (Stuart): **#3** (raised from p3 to `p0`), built-in terminal
 
 Also filed 2026-11-04 (Stuart, chat bug): **#1669** (`p1`, `bug`, `chat`), collapse repeated snapcompact and compaction headroom warnings into one chat row, and stop Refract from re-firing automatic maintenance after OMP pauses it. Done (PR #1698, merged 2026-11-05; decided 2026-11-05: `×N` count on one row, fixed 10k regrowth margin, one pause flag); omp's own idle compaction is not controllable from Refract, so only `/shake` honours the pause.
 
-Also filed 2026-11-05 (follow-up to #1669): **#1701** (`p1`, `feat`), pause omp's own idle compaction when omp pauses automatic maintenance. Blocked on omp exposing an RPC or setting for it; until then only `/shake` honours the pause. **Part A done 2026-11-30; Part B blocked on omp** (needs IDLE ON or a new omp RPC).
+Also filed 2026-11-05 (follow-up to #1669): **#1701** (`p1`, `feat`), pause omp's own idle compaction when omp pauses automatic maintenance. Blocked on omp exposing an RPC or setting for it; until then only `/shake` honours the pause. **Part A done 2026-11-30; Part B blocked on omp** (needs IDLE ON or a new omp RPC). Moved to milestone v2 on 2026-11-30 (Away Mode).
 
 Status 2026-11-30 (spec 001 phases 184 and 185, branch `spec/2231-transport`): **#1639 Part A is done 2026-11-30 and Part B is blocked on omp**: Refract refuses `/collab`, `/join` and `/leave` locally, forces `collab.autoStart` off, and shows the **Remote access** button only while the live omp reports a collab host surface (`collabHostAvailable`); omp 18.22.2 reports none (self-test: GATE CLOSED), so Part B (T1080 to T1083) waits for GATE OPEN. **#1701 Part A is done 2026-11-30 and Part B is blocked on omp**: the existing `/shake` hold and the "no effect in a Session" idle labels are pinned by tests, and the same self-test prints IDLE OFF on omp 18.22.2; Part B waits on IDLE ON or a new omp RPC. Live checks T1084 and T1089 stay open: their Part A steps pass 2026-11-30 (omp 18.22.2, evidence Live2231) and their Part B steps wait for GATE OPEN / IDLE ON.
+
+Moved to milestone v2 on 2026-11-30 (Away Mode): #1639 and #1701 (Part B of each stays blocked on omp).
 
 Also filed 2026-11-05 (PR #1698 gate, 5/5 PASS Medium findings): **#1702** (`p1`, `bug`), harden warning collapse and the shake pause: in-place row change instead of cloning, `saturating_add` on forged counts, one baseline method, stats-failure and stale-baseline handling, and long-warning truncation in `NoticeRow`. Files: `src-tauri/src/omp/transcript/warning_collapse.rs`, `src-tauri/src/session/shake.rs`, `src-tauri/src/session/token_guard.rs`, `src/renderer/features/chat/NoticeRow.tsx`.
 Done (draft PR, `cargo`/`ci:local`/live check pending): #1702 `paused` flag in `ShakeState` (no baseline; cleared by `reset_baseline` and `record_post_shake`), applied only if no Conversation reset landed meanwhile; warning collapse mutates in place with `saturating_add`; `NoticeRow` shows `×N` in its own span.
