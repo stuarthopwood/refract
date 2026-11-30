@@ -8,6 +8,8 @@ use std::path::Path;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
+use crate::agent_tools::repair::REPAIR_NOTICE_PREFIX;
+
 use super::credits::credits_for;
 use super::error_category::classify;
 use super::fingerprint::Window;
@@ -198,6 +200,12 @@ fn text_parts(message: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|p| p.get("text").and_then(Value::as_str))
 }
 
+/// A `refract_*` result with the repair notice part (FR-022). The part is counted as a flag only.
+fn carries_repair_notice(message: &Value) -> bool {
+    text_of(message.get("toolName")).is_some_and(|name| name.starts_with("refract_"))
+        && text_parts(message).any(|t| t.starts_with(REPAIR_NOTICE_PREFIX))
+}
+
 fn usage_row(
     entry_id: &str,
     ts: i64,
@@ -336,7 +344,8 @@ impl Pass<'_> {
                     let chars: usize = text_parts(message).map(|t| t.chars().count()).sum();
                     // Only the category is kept; the result text is dropped here.
                     let error = is_error.then(|| classify(text_parts(message)));
-                    record_tool_result(self.conn, self.key, call_id, error, chars as i64)?;
+                    let repaired = !is_error && carries_repair_notice(message);
+                    record_tool_result(self.conn, self.key, call_id, error, chars as i64, repaired)?;
                 }
             }
             Some("user") => self.user_message(id, ts, message)?,

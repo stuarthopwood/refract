@@ -42,8 +42,8 @@ fn error_success_running() -> Connection {
         };
         assert!(record_tool_call(&conn, "file", &row).unwrap());
     }
-    record_tool_result(&conn, "file", "failed", Some(ErrorCategory::Other), 4).unwrap();
-    record_tool_result(&conn, "file", "ok", None, 4).unwrap();
+    record_tool_result(&conn, "file", "failed", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(&conn, "file", "ok", None, 4, false).unwrap();
     conn
 }
 
@@ -102,4 +102,88 @@ fn a_window_with_only_running_calls_has_a_zero_rate_not_a_division_error() {
 
     assert_eq!((s.tool_calls, s.tool_resolved), (1, 0));
     assert_eq!(s.tool_error_rate, 0.0);
+}
+
+fn tool_row<'a>(id: &'a str, tool: &'a str, model: &'a str) -> ToolCallRow<'a> {
+    ToolCallRow {
+        tool_call_id: id,
+        entry_id: "e",
+        ts: NOW - 60_000,
+        tool,
+        cost_usd: 0.0,
+        project_id: "proj",
+        model,
+        reasoning: "",
+        agent_type: "main",
+    }
+}
+
+/// Refract calls: one repaired, one failed, one running, plus a failing built-in tool and a
+/// look-alike name that only contains `refract` (`_` must not act as a LIKE wildcard).
+fn mixed_refract_and_builtin() -> Connection {
+    let conn = scratch_db();
+    for (id, tool, model) in [
+        ("fixed", "refract_open_panel", "m1"),
+        ("failed", "refract_open_panel", "m1"),
+        ("running", "refract_list_panels", "m1"),
+        ("builtin", "bash", "m1"),
+        ("lookalike", "refractXopen", "m1"),
+        ("other-model", "refract_open_panel", "m2"),
+    ] {
+        assert!(record_tool_call(&conn, "file", &tool_row(id, tool, model)).unwrap());
+    }
+    record_tool_result(&conn, "file", "fixed", None, 4, true).unwrap();
+    record_tool_result(&conn, "file", "failed", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(&conn, "file", "builtin", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(&conn, "file", "lookalike", Some(ErrorCategory::Other), 4, false).unwrap();
+    record_tool_result(&conn, "file", "other-model", None, 4, true).unwrap();
+    conn
+}
+
+fn refract_figures(s: &Summary) -> (i64, i64, i64) {
+    (s.refract_resolved, s.refract_errors, s.refract_repaired)
+}
+
+#[test]
+fn refract_totals_count_only_refract_tools_on_the_rollup_path() {
+    let conn = mixed_refract_and_builtin();
+    let f = Filters {
+        range: "7d".into(),
+        ..Filters::default()
+    };
+    assert!(!f.needs_tool_calls());
+
+    let s = summary(&conn, &f, &ctx()).unwrap();
+
+    // Resolved: fixed, failed, other-model; errors: failed; repaired: fixed, other-model.
+    assert_eq!(refract_figures(&s), (3, 1, 2));
+    assert_eq!(s.tool_calls, 6);
+}
+
+#[test]
+fn refract_totals_honour_every_filter_on_the_per_call_path() {
+    let conn = mixed_refract_and_builtin();
+    let f = Filters {
+        range: "7d".into(),
+        model: Some("m1".into()),
+        ..Filters::default()
+    };
+    assert!(f.needs_tool_calls());
+
+    let s = summary(&conn, &f, &ctx()).unwrap();
+
+    assert_eq!(refract_figures(&s), (2, 1, 1));
+}
+
+#[test]
+fn a_window_with_no_refract_calls_has_zero_refract_totals() {
+    let conn = error_success_running();
+    let f = Filters {
+        range: "7d".into(),
+        ..Filters::default()
+    };
+
+    let s = summary(&conn, &f, &ctx()).unwrap();
+
+    assert_eq!(refract_figures(&s), (0, 0, 0));
 }

@@ -402,6 +402,78 @@ fn resolved_counts_only_calls_whose_result_arrived_and_survives_a_reread_and_a_r
     assert_eq!(ids, vec!["repo-moved".to_string()]);
 }
 
+fn refract_result(id: &str, call: &str, tool: &str, is_error: bool, parts: &[&str]) -> String {
+    let content: Vec<_> = parts
+        .iter()
+        .map(|t| json!({"type":"text","text":t}))
+        .collect();
+    line(
+        json!({"type":"message","id":id,"timestamp":"2026-10-01T10:00:04.000Z","message":{
+        "role":"toolResult","toolCallId":call,"toolName":tool,"isError":is_error,
+        "content":content}}),
+    )
+}
+
+fn repaired_of(fx: &Fixture, call: &str) -> i64 {
+    fx.conn
+        .query_row(
+            "SELECT repaired FROM tool_calls WHERE tool_call_id = ?1",
+            [call],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn only_a_successful_refract_result_with_the_repair_notice_is_flagged_repaired() {
+    let mut fx = Fixture::new("repaired");
+    let notice = format!("{REPAIR_NOTICE_PREFIX} number was a string");
+    let call = |id: &str, name: &str| json!({"type":"toolCall","id":id,"name":name,"arguments":{}});
+    append(&fx.file, &header());
+    append(
+        &fx.file,
+        &assistant(
+            "a1",
+            1_790_000_000_000,
+            0.5,
+            vec![
+                call("fixed", "refract_open_panel"),
+                call("plain", "refract_open_panel"),
+                call("denied", "refract_open_panel"),
+                call("other", "bash"),
+            ],
+        ),
+    );
+    append(
+        &fx.file,
+        &refract_result("r1", "fixed", "refract_open_panel", false, &["opened", &notice]),
+    );
+    append(
+        &fx.file,
+        &refract_result("r2", "plain", "refract_open_panel", false, &["opened"]),
+    );
+    append(
+        &fx.file,
+        &refract_result("r3", "denied", "refract_open_panel", true, &["denied", &notice]),
+    );
+    append(
+        &fx.file,
+        &refract_result("r4", "other", "bash", false, &["ok", &notice]),
+    );
+
+    fx.ingest();
+
+    assert_eq!(repaired_of(&fx, "fixed"), 1);
+    assert_eq!(repaired_of(&fx, "plain"), 0);
+    assert_eq!(repaired_of(&fx, "denied"), 0);
+    assert_eq!(repaired_of(&fx, "other"), 0);
+    let rollup: i64 = fx
+        .conn
+        .query_row("SELECT sum(repaired) FROM tool_rollup", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rollup, 1);
+}
+
 #[test]
 fn non_copilot_provider_has_no_credits() {
     let mut fx = Fixture::new("credits");
