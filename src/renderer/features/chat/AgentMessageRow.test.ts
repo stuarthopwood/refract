@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TranscriptItem } from '../../../shared/model'
 import { AgentMessageRow, AgentSteerRow } from './AgentMessageRow'
 
@@ -55,7 +56,7 @@ describe('agent message bodies use the chat line height (#360)', () => {
 
   it('gives an expanded agent steer body the shared chat leading', () => {
     const item = { kind: 'tool', id: 't1', status: 'done', target: 'sub', write: { content: 'Steer body.' } } as unknown as ToolItem
-    const html = renderOpen(React.createElement(AgentSteerRow, { item }), 1)
+    const html = renderOpen(React.createElement(TooltipProvider, null, React.createElement(AgentSteerRow, { item })), 1)
     expect(tagsAround(html, 'Steer body\\.').some((tag) => tag.includes('leading-chat'))).toBe(true)
   })
 })

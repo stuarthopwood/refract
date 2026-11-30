@@ -213,22 +213,44 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
   )
 
   if (!expandable) {
-    return (
+    // A row with a body that cannot expand, or an action, keeps the chevron and action columns, so its summary width does not jump when it later can and its meta lines up with expandable siblings.
+    const reserveColumns = children !== undefined || action !== undefined
+    const line = (
       <div
         ref={ref as React.Ref<HTMLDivElement>}
         id={id}
         tabIndex={-1}
+        role={triggerAriaLabel !== undefined ? 'group' : undefined}
+        aria-label={triggerAriaLabel}
+        aria-describedby={describedBy}
         {...focusHandlers}
-        className={cn('-mx-2 flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring', className)}
+        className={cn(
+          'relative flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
+          !detailMounted && cn('-mx-2', className)
+        )}
       >
         {row}
-        {/* A row with a body that cannot expand keeps the chevron and action columns, so its summary width does not jump when it later can. */}
-        {children !== undefined && (
+        {tooltipDescribes && (
+          <span id={tooltipDescId} className="sr-only">
+            {iconTooltip}
+          </span>
+        )}
+        {reserveColumns && (
           <>
             <span aria-hidden="true" className="h-5 w-4 shrink-0" />
             <span aria-hidden="true" className="h-5 w-6 shrink-0" />
           </>
         )}
+        {action !== undefined && <span className="absolute right-2 top-0 flex translate-y-0.5">{action}</span>}
+      </div>
+    )
+    if (!detailMounted) return line
+    return (
+      <div className={cn('-mx-2', className)}>
+        {line}
+        <p id={detailId} dir="auto" className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}>
+          {detail}
+        </p>
       </div>
     )
   }
