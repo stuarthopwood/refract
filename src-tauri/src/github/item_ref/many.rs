@@ -172,3 +172,7 @@ pub async fn lookup_many(
         })
         .collect())
 }
+
+#[cfg(test)]
+#[path = "many_tests.rs"]
+mod tests;

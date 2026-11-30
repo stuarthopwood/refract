@@ -169,3 +169,7 @@ fn item_refs_search(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
         Ok(serde_json::to_value(rows).expect("item summaries are always JSON-serialisable"))
     })
 }
+
+#[cfg(test)]
+#[path = "item_refs.test.rs"]
+mod tests;

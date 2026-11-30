@@ -292,7 +292,10 @@ async fn graphql_response<T: serde::de::DeserializeOwned>(
 }
 
 fn joined_errors<T>(response: &GraphqlResponse<T>) -> Option<String> {
-    let errors = response.errors.as_ref().filter(|errors| !errors.is_empty())?;
+    let errors = response
+        .errors
+        .as_ref()
+        .filter(|errors| !errors.is_empty())?;
     Some(
         errors
             .iter()
