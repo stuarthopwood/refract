@@ -173,8 +173,8 @@ async function main() {
     await shot('02-four-children-listed.png');
     const firstTurn = readFileSync(debugLog, 'utf8').split('\n').find((l) => l.includes('RECV') && l.includes('"type":"prompt"') && l.includes('Do task 1'));
     check(
-      !!firstTurn && firstTurn.includes(`[Parent Session: \\"${root.name}\\" (id ${root.id}).`) && firstTurn.includes('refract_send_session_message'),
-      `Child one's first prompt frame names the parent "${root.name}" (id ${root.id}) and says to report back with refract_send_session_message.`,
+      !!firstTurn && firstTurn.includes(`<parent-session id=\\"${root.id}\\" report-with=\\"refract_send_session_message\\">`),
+      `Child one's first prompt frame is a parent-session envelope naming the parent id ${root.id} and the report-back tool (#2062).`,
       `first turn line: ${firstTurn}`
     );
 

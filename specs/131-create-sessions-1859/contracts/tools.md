@@ -27,7 +27,7 @@ Errors, in check order: `invalid_input` (nothing to change, unknown role, empty 
 
 ## First turn of a child
 
-`[Parent Session: "NAME" (id ID). When you finish, report back with refract_send_session_message to that id.]\n\nPROMPT`. Absent for a root Session. Not decorated by working mode.
+`<parent-session id="ID" report-with="refract_send_session_message">\nPROMPT\n</parent-session>` (spec 001 FR-392, issue #2062). Absent for a root Session. Not decorated by working mode.
 
 ## Contract 129 additions
 

@@ -393,6 +393,8 @@ export interface FileAttachmentRef {
 export type MessageSource =
   | { kind: 'session'; sessionId: string; name: string }
   | { kind: 'handoff' }
+  /** A child Session's first turn, from its parent (#2062); the name comes from the Session list. */
+  | { kind: 'parent'; sessionId: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
 
 /** Where a notice came from when Refract did not write it (#2114): an OMP extension's `notify` request. Absent for Refract's own notices. */

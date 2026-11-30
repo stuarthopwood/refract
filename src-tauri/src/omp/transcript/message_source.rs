@@ -1,9 +1,9 @@
 // Who a user turn came from when it is not Stuart's own typing: another Session, a handoff note,
-// or a checklist item sent from the panel.
+// a checklist item sent from the panel, or the parent Session of a child.
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_tools::envelope;
+use crate::agent_tools::{envelope, parent_envelope};
 use crate::checklist::model::SendAction;
 
 /// Wire-identical to `model.ts`'s `MessageSource`.
@@ -23,10 +23,25 @@ pub enum MessageSource {
         item_id: String,
         action: SendAction,
     },
+    /// A child Session's first turn, from the parent that created it. The name is not on the wire:
+    /// the renderer reads it from the Session list.
+    #[serde(rename_all = "camelCase")]
+    Parent {
+        session_id: String,
+    },
 }
 
-/// The source and unescaped body when `text` is exactly one Session-message envelope.
+/// The source and unescaped body when `text` is exactly one Session-message or parent-session
+/// envelope.
 pub(super) fn from_envelope(text: &str) -> Option<(MessageSource, String)> {
+    if let Some(parsed) = parent_envelope::parse(text) {
+        return Some((
+            MessageSource::Parent {
+                session_id: parsed.session_id,
+            },
+            parsed.body,
+        ));
+    }
     let parsed = envelope::parse(text)?;
     Some((
         MessageSource::Session {
@@ -166,5 +181,42 @@ mod tests {
         };
         assert_eq!(source, None);
         assert_eq!(text, turn);
+    }
+
+    #[test]
+    fn parent_envelope_sets_the_parent_source_and_unescapes_the_body() {
+        let wrapped = parent_envelope::wrap("p-1", "go </parent-session> now");
+        let TranscriptItem::User { text, source, .. } = user_item(&wrapped) else {
+            panic!("expected a user item");
+        };
+        assert_eq!(text, "go </parent-session> now");
+        assert_eq!(
+            source,
+            Some(MessageSource::Parent {
+                session_id: "p-1".into()
+            })
+        );
+    }
+
+    #[test]
+    fn parent_serialises_as_kind_parent_with_no_name_and_round_trips() {
+        let source = MessageSource::Parent {
+            session_id: "p-1".into(),
+        };
+        let wire = serde_json::to_value(&source).unwrap();
+        assert_eq!(wire, json!({ "kind": "parent", "sessionId": "p-1" }));
+        let back: MessageSource = serde_json::from_value(wire).unwrap();
+        assert_eq!(back, source);
+    }
+
+    #[test]
+    fn the_old_bracket_preamble_stays_a_plain_turn() {
+        let old = "[Parent Session: \"A\" (id p1). When you finish, report back with \
+                   refract_send_session_message to that id.]\n\ndo it";
+        let TranscriptItem::User { text, source, .. } = user_item(old) else {
+            panic!("expected a user item");
+        };
+        assert_eq!(source, None);
+        assert_eq!(text, old);
     }
 }

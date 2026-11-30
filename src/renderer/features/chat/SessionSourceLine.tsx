@@ -1,25 +1,33 @@
-import { MessageSquareIcon } from 'lucide-react'
+import { GitForkIcon, MessageSquareIcon } from 'lucide-react'
 import { SourceTag } from '@/components/SourceTag'
 import { focusSessionPane, focusSessionsNav } from '@/lib/focus'
 import { useSessionsStore, useSplitStore } from '@/state'
 import type { MessageSource } from '../../../shared/model'
 
 interface SessionSourceLineProps {
-  source: Extract<MessageSource, { kind: 'session' }>
+  source: Extract<MessageSource, { kind: 'session' | 'parent' }>
   /** Names the line so the bubble can take its accessible name from it. */
   id: string
 }
 
-/** "From Session <name>" above a user turn another Session sent (#1858, ADR 0008). */
+/**
+ * "From Session <name>" above a user turn another Session sent (#1858, ADR 0008), or "From parent
+ * Session <name>" above a child Session's first turn (#2062, spec 001 FR-395). A parent turn carries
+ * only the id, so its name is read from the Session list: it shows the parent's current name, and
+ * "(deleted)" once the parent is gone.
+ */
 export function SessionSourceLine({ source, id }: SessionSourceLineProps) {
   // Looked up here, not in the row, so ordinary user turns never subscribe to the sessions list.
-  const senderExists = useSessionsStore((state) => state.sessions.some((s) => s.id === source.sessionId))
+  const listed = useSessionsStore((state) => state.sessions.find((s) => s.id === source.sessionId))
+  const senderExists = listed !== undefined
+  const name = source.kind === 'session' ? source.name : (listed?.name ?? '')
+  const label = source.kind === 'parent' ? 'From parent Session' : 'From Session'
   // `replaceFocused` swaps the visible pane (the sidebar row's own path); `open(id, true)` is the
   // user-initiated switch. The click leaves focus on a button that is about to unmount, so it is
   // moved to the new pane once that has rendered, or to the Sessions nav if that pane is not there.
   const action = senderExists
     ? {
-        label: source.name,
+        label: name,
         // No aria-label: the visible name is the link's name, and the bubble group's name reads this line.
         onActivate: () => {
           useSplitStore.getState().replaceFocused(source.sessionId)
@@ -32,7 +40,11 @@ export function SessionSourceLine({ source, id }: SessionSourceLineProps) {
     : undefined
   return (
     <div id={id} className="mb-1 flex justify-end text-xs">
-      <SourceTag icon={MessageSquareIcon} label={senderExists ? 'From Session' : `From Session ${source.name} (deleted)`} action={action} />
+      <SourceTag
+        icon={source.kind === 'parent' ? GitForkIcon : MessageSquareIcon}
+        label={senderExists ? label : source.kind === 'parent' ? `${label} (deleted)` : `${label} ${name} (deleted)`}
+        action={action}
+      />
     </div>
   )
 }

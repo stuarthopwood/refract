@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::approval;
 use super::panels;
+use super::parent_envelope;
 use super::router::{approval_outcome, ToolError, CANCELLED, INVALID_INPUT};
 use super::sessions::{live_status, manager_gone, NOT_FOUND};
 use super::sessions_send::MAX_TEXT_BYTES;
@@ -206,20 +207,11 @@ async fn sessions_of(host: &impl Host) -> Vec<Session> {
     host.registry().lock().await.snapshot().sessions
 }
 
-/// A name inside the quoted parent line: no quotes to break out of it, and flattened like a card
-/// line (no line breaks or invisible format characters).
-fn plain(name: &str) -> String {
-    approval::flatten(&name.replace(['"', '\''], ""))
-}
-
-/// The text the child's first turn carries; a root Session gets the bare prompt.
-pub fn first_turn(parent: Option<(&str, &str)>, prompt: &str) -> String {
-    match parent {
-        Some((name, id)) => format!(
-            "[Parent Session: \"{}\" (id {id}). When you finish, report back with \
-refract_send_session_message to that id.]\n\n{prompt}",
-            plain(name)
-        ),
+/// The text the child's first turn carries: the parent envelope (spec 001 FR-392), which the
+/// transcript shows as a chip; a root Session gets the bare prompt.
+pub fn first_turn(parent_id: Option<&str>, prompt: &str) -> String {
+    match parent_id {
+        Some(id) => parent_envelope::wrap(id, prompt),
         None => prompt.to_string(),
     }
 }
@@ -335,10 +327,7 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
     drop(gate);
 
     let (name, warning) = apply_name(host.registry(), &created, request.name.as_deref()).await;
-    let turn = first_turn(
-        parent.as_ref().map(|(n, i)| (n.as_str(), i.as_str())),
-        &request.prompt,
-    );
+    let turn = first_turn(parent_id.as_deref(), &request.prompt);
     host.start(&created.id, request.role.as_deref(), turn)
         .await
         .map_err(|e| {

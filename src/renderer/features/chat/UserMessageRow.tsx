@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { MessageSquareIcon } from 'lucide-react'
+import { GitForkIcon, MessageSquareIcon } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
 import type { TranscriptItem } from '../../../shared/model'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -66,8 +66,10 @@ function UserMessageTime({ at, hide }: { at: number; hide: boolean | undefined }
 export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideTime }: UserMessageRowProps) {
   const source = item.source
   const sender = source?.kind === 'session' ? source : undefined
-  // A Session-sent turn is authored by that Session, not the user: no user avatar or name.
-  const author = sender ? sender.name : (userName ?? 'You')
+  const fromParent = source?.kind === 'parent'
+  // A Session-sent turn is authored by that Session, not the user: no user avatar or name. A child's
+  // first turn is authored by its parent, whose name is on the chip above, not repeated here.
+  const author = sender ? sender.name : fromParent ? 'Parent Session' : (userName ?? 'You')
   const sourceLineId = React.useId()
   const bodyText = userTurnText(item)
   // Only a turn the user typed (no source) can carry Refract's own lines; the copy text below stays the original.
@@ -88,7 +90,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
   return (
     <>
       <UserMessageTime at={item.at} hide={hideTime} />
-      {source?.kind === 'session' && <SessionSourceLine source={source} id={sourceLineId} />}
+      {(source?.kind === 'session' || source?.kind === 'parent') && <SessionSourceLine source={source} id={sourceLineId} />}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
       <MessageMenu id={item.id} text={bodyText} align="end">
@@ -96,6 +98,8 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
         <MessageAvatar aria-hidden>
           {sender ? (
             <UserAvatar name={sender.name} fallback={<MessageSquareIcon aria-hidden className="size-4" />} />
+          ) : fromParent ? (
+            <UserAvatar name={author} fallback={<GitForkIcon aria-hidden className="size-4" />} />
           ) : (
             <UserAvatar name={author} src={userAvatarUrl} />
           )}
