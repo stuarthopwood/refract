@@ -201,6 +201,16 @@ describe('createOriginTracker', () => {
     expect(focusTarget).toHaveBeenCalledExactlyOnceWith('s1', 'row-ghost')
   })
 
+  // A swap keeps the count, so a length comparison would miss it; only the replaced array tells the sweep to run.
+  it('sweeps the ghost origin when a Session\'s tabs are replaced by a same-length swap', () => {
+    open('a')
+    tracker.remember('s1', 'ghost', 'row-ghost')
+    open('b')
+    flush()
+    expect(focusTarget).toHaveBeenCalledExactlyOnceWith('s1', 'row-ghost')
+    expect(tracker.origins.size).toBe(0)
+  })
+
   it('forgets an origin without returning focus when its whole Session is dropped', () => {
     open('a')
     tracker.remember('s1', 'a', 'row-a')

@@ -205,6 +205,17 @@ describe('the 50-Session cap', () => {
     expect(restored.slice(-2)).toEqual(['tieB', 'tieA'])
   })
 
+  it('keeps the earlier-saved of two Sessions with the same known date when only one fits, whatever their ids', () => {
+    const newer = names(CAP - 1).map((id, index) => known(id, day(index + 1)))
+    const tied = [known('tieZ', day(0)), known('tieA', day(0))]
+    setKnown([...newer, ...tied])
+    const incoming = [...tied, ...newer].map((session) => session.id)
+    const expectedIds = [...newer.map((session) => session.id).reverse(), 'tieZ']
+    expect(Object.keys(validateDocumentTabs(Object.fromEntries(incoming.map((id) => [id, row()]))))).toEqual(expectedIds)
+    incoming.forEach(openTab)
+    expect(savedIds()).toEqual(expectedIds)
+  })
+
   it('does not count a Session whose tabs were all closed toward the 50', () => {
     const sessions = names(CAP + 1)
     setKnown(sessions.map((id, index) => known(id, day(index))))
