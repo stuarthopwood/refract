@@ -220,6 +220,11 @@ export function FileLinkButton({ path, display, muted = false, streaming = false
   )
 }
 
+/** Reads the streaming flag so a live message gets an inert mark. */
+function InferenceTag() {
+  return <InferenceMark inert={React.useContext(StreamingContext)} />
+}
+
 const components: Components & Record<typeof ITEM_REF_TAG | typeof INFERENCE_TAG, (props: { children?: React.ReactNode }) => React.ReactNode> = {
   // `markdownUrlTransform` has already reduced `href` to an absolute http(s) URL, a footnote
   // fragment or `''` (blocked: relative/`file:`/`javascript:` hrefs must never reach `openExternal`).
@@ -278,7 +283,7 @@ const components: Components & Record<typeof ITEM_REF_TAG | typeof INFERENCE_TAG
     const { repository } = useSessionRepository(sessionId, viewRepositoryId)
     return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },
-  [INFERENCE_TAG]: () => <InferenceMark inert={React.useContext(StreamingContext)} />,
+  [INFERENCE_TAG]: InferenceTag,
   p: Paragraph,
   ul: UnorderedList,
   ol: OrderedList,

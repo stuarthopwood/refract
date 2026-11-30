@@ -67,7 +67,7 @@ describe('SessionRow branch reference', () => {
     const linked = render(props('fix #12'))
     const unlinked = render(props('fix 12'))
 
-    expect(linked).toMatch(/<span class="text-accent-text underline[^"]*"[^>]*>.*#<\/span>12<\/span>/)
+    expect(linked).toMatch(/<span class="text-accent-text underline[^"]*"[^>]*>.*<span class="sr-only">#<\/span>12<\/span>/)
     expect(count(linked, /<button/g)).toBe(count(unlinked, /<button/g))
     expect(count(linked, /tabindex/gi)).toBe(count(unlinked, /tabindex/gi))
   })

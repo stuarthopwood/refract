@@ -25,7 +25,7 @@ describe('IssueTitle', () => {
   it('links a reference in the title as a focusable button', () => {
     const html = render('Follow-up to #12')
     expect(html).toContain('<button')
-    expect(html).toContain('#</span>12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
   })
 
   it('keeps the issue number as plain text after the title', () => {
@@ -46,7 +46,7 @@ describe('IssueBody', () => {
   it('should resolve a reference through the repository with an empty sessions store', () => {
     const html = renderBody('Blocked by #12')
     expect(html).toContain('<button')
-    expect(html).toContain('#</span>12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
   })
 
   it('should leave a body with no reference unlinked', () => {

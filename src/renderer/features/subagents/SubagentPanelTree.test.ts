@@ -89,8 +89,8 @@ describe('AgentsGroupSection', () => {
     // Mutation: drop `nested` (a button inside the row button), or render the name as a plain string.
     const plain = render([subagentSummary({ nameOrTask: 'Fix the bug', id: 'a', status: 'running' })], { name: 'Fix the bug' })
     const html = render([subagentSummary({ nameOrTask: 'Fix #12', id: 'a', status: 'running' })], { name: 'Port #7' })
-    expect(html).toContain('#</span>7')
-    expect(html).toContain('#</span>12')
+    expect(html).toContain('<span class="sr-only">#</span>7')
+    expect(html).toContain('<span class="sr-only">#</span>12')
     expect(html).not.toMatch(/<a[ >]|tabindex/i)
     expect(html.match(/<button/g)).toHaveLength(plain.match(/<button/g)!.length)
   })

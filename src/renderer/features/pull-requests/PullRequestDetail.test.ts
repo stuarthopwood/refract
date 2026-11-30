@@ -87,7 +87,7 @@ describe('PullRequestTitleText', () => {
   it('should link a reference in the title as a focusable button and keep the own number plain', () => {
     const html = renderTitle('Follow-up to #12')
     expect(html.match(/<button/g)).toHaveLength(1)
-    expect(html).toContain('#</span>12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
     expect(html).toMatch(/<span class="font-normal text-muted-foreground">#7<\/span>/)
   })
 
@@ -100,7 +100,7 @@ describe('PullRequestDescription', () => {
   it('should resolve a reference through the repository with an empty sessions store', () => {
     const html = renderDescription('Fixes #12')
     expect(html).toContain('<button')
-    expect(html).toContain('#</span>12')
+    expect(html).toContain('<span class="sr-only">#</span>12')
   })
 
   it('should leave a description with no reference unlinked', () => {

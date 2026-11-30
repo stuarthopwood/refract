@@ -139,7 +139,7 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   // The type icon already reads as `#`, so a bare `#123` shows `123`; the hash stays in the accessible name
   // and the copied text (a qualified `owner/repo#123` keeps its separator, so it is shown whole).
   const dropsHash = text.startsWith('#')
-  const label = (
+  const hashed = (
     <>
       <ItemTypeIcon card={peekCard(target)} className="mr-1" />
       {typeWord && <span className="sr-only">{typeWord} </span>}
@@ -147,6 +147,7 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
       {dropsHash ? text.slice(1) : text}
     </>
   )
+  const label = dropsHash ? <span className="whitespace-nowrap">{hashed}</span> : hashed
 
   const trigger = nested ? (
     // No tab stop and no second interactive element: the enclosing row's button takes the click (FR-258).
