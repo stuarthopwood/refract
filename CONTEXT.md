@@ -331,6 +331,10 @@ _Avoid_: Issues page, issue log, issue tracker
 **Usage view**:
 The left-nav entry and dashboard it opens (#1331), showing every OMP model call, tool call, token and **AI credit** recorded on this machine, by **Project**, model, reasoning level and agent type, read from Refract's own local `usage.db` (ADR 0006), never committed to any repository.
 
+**Repaired call**:
+A `refract_*` **Host tool** call whose arguments Refract corrected before running it (#2053): a JSON string parsed to the object or array the schema declares, a boolean or canonical number string coerced, or an enum value matched by case, spacing or `-` versus `_`. The call runs once with the corrected arguments and its successful result carries a `refract-repaired:` notice so the agent learns the right shape; nothing is retried and no error is recorded. The **Usage view** counts these as Repaired on the Tool error rate card and the by-tool table.
+_Avoid_: Retried call, fixed call
+
 **Project label**:
 The name the **Usage view** shows for the **Project** a usage row belongs to. Rows carry a stable id, not the name: the **Project**'s repository id when the session's working directory is, or sits inside, its checkout (longest match wins), `@personal` for the **Personal Agent**, `@other` for scratch and temp folders, otherwise `@folder:<working directory's last segment>`. The name comes from a retained id-to-name lookup refreshed on every ingest pass, so a renamed **Project** shows its new name on the same rows and a removed one keeps its rows under its last name. A display label only; does not create a **Project**.
 

@@ -65,15 +65,13 @@ async fn preinstalled_args(
             log::warn!("preinstalled: omp agent folder unknown, skills overlay skipped");
             warnings.push(preinstalled_overlay::AGENT_DIR_UNKNOWN.to_string());
         }
-        Some(config) => {
-            match preinstalled_overlay::write(data_dir, Some(config), &disabled).await {
-                Ok(file) => {
-                    args.push("--config".to_string());
-                    args.push(file.to_string_lossy().into_owned());
-                }
-                Err(warning) => warnings.push(warning),
+        Some(config) => match preinstalled_overlay::write(data_dir, config, &disabled).await {
+            Ok(file) => {
+                args.push("--config".to_string());
+                args.push(file.to_string_lossy().into_owned());
             }
-        }
+            Err(warning) => warnings.push(warning),
+        },
     }
     let mut hooks: Vec<&Item> = manifest
         .items

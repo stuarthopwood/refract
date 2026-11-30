@@ -142,10 +142,10 @@ impl Rollup {
             ),
             Self::Tools => (
                 "tool_rollup",
-        "hour, project_id, tool, agent_type, calls, errors, resolved, result_chars, cost_usd",
-        "tool_calls",
-        "project_id, tool, agent_type, 1 AS calls, coalesce(is_error, 0) AS errors, \
-         (is_error IS NOT NULL) AS resolved, result_chars, cost_usd",
+                "hour, project_id, tool, agent_type, calls, errors, resolved, repaired, result_chars, cost_usd",
+                "tool_calls",
+                "project_id, tool, agent_type, 1 AS calls, coalesce(is_error, 0) AS errors, \
+                 (is_error IS NOT NULL) AS resolved, repaired, result_chars, cost_usd",
             ),
         }
     }

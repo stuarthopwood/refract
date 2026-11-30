@@ -61,6 +61,21 @@ Grill outcomes are Stuart's (2026-11-04, grill-with-docs, recorded on #1655, non
 - **Display (Decided (Skippy, delegated by Stuart 2026-11-27)):** a "Tool errors by category" table sits under the by-tool table, honouring every filter, each row with its count and share of failed calls; it is absent when the window has no failed call. The Tool error rate card caption names the denominator.
 - **Migration (Decided (Skippy, delegated by Stuart 2026-11-27)):** `user_version` 5 to 6 adds `error_category` and `resolved` in place and rebuilds `resolved` from `tool_calls`; nothing is re-read from OMP files.
 
+### Session 2026-11-29 (#2053, phase 2)
+
+Decided (Skippy, delegated by Stuart, away mode 2026-11-29); the full grill is on #2053 (comment 7263750257).
+
+- **Evidence (decided):** on a real `usage.db`, Refract's own `refract_*` calls are 718 (717 with a result, 10 errors, 1.4%) against 371,616 built-in calls (20,748 errors, 5.6%). Refract's tools are about 0.05% of recorded errors, so this phase is judged by a Refract-only figure, not by the headline rate.
+- **Scope (decided):** every `refract_*` host tool, through the one `plan()` in `agent_tools/router.rs`. omp built-ins are out of scope. The router only sees calls that passed omp's own schema validation; a top-level wrong type or missing required field is rejected by omp first and is addressed by description hints, not repair.
+- **Strategy (decided):** repair before execution, never retry after. On `invalid_input` only, one pass applies a closed list of safe rules, the call is re-validated, and it runs if it now passes. A repaired call that still fails returns the original error. No loop, no second model round trip, nothing runs twice, and the approval card shows the repaired arguments.
+- **Safe rules (decided):** (a) a JSON string where the schema says object or array is parsed (64 KiB cap, the result must be the declared type); (b) `"true"`/`"false"` where boolean, and a canonical decimal string (no leading zeros, sign padding or exponent) where integer or number; (c) a string that differs from exactly one enum member only by case, surrounding whitespace, or `-` versus `_`. Never repaired: free text, unknown keys, missing required fields, ambiguous enums, anything fuzzy. At most 8 fixes per call; more returns the original error.
+- **Unknown tool name (decided; probe result 2026-11-30, C-30):** never auto-run a fuzzy match (a different tool is a different intent). The probe read omp's installed source: omp resolves a call only against its registered tools (plus its own `xd://` device names) and answers an unknown name itself with `Tool <name> not found`, so a misspelt `refract_*` name never reaches the host and the router's `unknown_tool` stays unreachable. The issue's Phase 2.1 (a "did you mean" suggestion) therefore closes as not applicable and C-36 is dropped.
+- **Hints (decided):** an unrepairable `invalid_input` message lists the allowed values or keys (bounded to 400 characters), and the `refract_ask` description says every question needs its own `question` text and `header` is only a title.
+- **Recording (decided):** a repaired call's successful result carries one extra content part starting `refract-repaired:` that tells the model what was fixed. It rides on success results only, because omp collapses an error result to its text (probe C-30). Ingest, the single writer, flags a `refract_*` result carrying it; nothing of the arguments or the notice is stored (FR-015). Repair is not an error category: the call succeeded. A repair whose call is later denied or fails is an ordinary error and carries no flag and no notice.
+- **Logging (decided):** every repair is logged (tool, field path, rule, before and after; scalars truncated to 60 characters, a JSON-string parse logs its byte count only).
+- **Migration (decided):** `user_version` 7 adds `tool_calls.repaired` and `tool_rollup.repaired` in place, defaulting to 0 (history was never recorded and is not guessed). Whichever of this and another schema change lands second takes the next number.
+- **Display (decided):** the Tool error rate card gains a second caption line for Refract's own tools (rate, `errors of resolved`, repaired count), and the by-tool table gains a Repaired column (a dash for 0). Both honour every filter.
+
 ## Functional requirements
 
 - FR-001: `MainView` gains `'usage'`; a left-nav Usage entry (ChartColumnIcon) sits in the GitHub nav group after Issues, `aria-current` when active.
@@ -83,6 +98,12 @@ Grill outcomes are Stuart's (2026-11-04, grill-with-docs, recorded on #1655, non
 - FR-018: Slice 2 uses shared components only (ADR 0003); a chart primitive is added to `components/ui/`.
 - FR-020: Failed tool calls carry a category (`data-model.md`), `usage.errorCategories(filters)` returns the failed-call counts per category, and `tool error rate` is errors over calls with a result (`usage.summary.toolResolved`, `usage.breakdown` tool rows' `resolved`). The Usage view shows the category table under the by-tool table. Only the category is stored (FR-015).
 - FR-019: Ingest stores a fingerprint of the up-to-256 bytes ending at the saved offset (`file_offsets.tail_len`, `tail_hash`). A resumed file whose head or that window no longer matches restarts from byte 0 (FR-003, FR-005 keep it duplicate-free). An empty window (a database from before the column) is unknown: no reset, and the next pass records it.
+- FR-021: Before a `refract_*` call is run, an `invalid_input` result from planning triggers one repair pass over the call's arguments (`agent_tools/repair.rs`): rules (a) to (c) of the Safe rules decision, applied against the tool's declared schema (and, for a panel action, its `inputSchema`), at most 8 fixes, never touching free text or unknown keys. The repaired call is validated again; if it passes it runs, otherwise the original error is returned unchanged. A call that plans cleanly is never touched.
+- FR-022: A repaired call's successful result carries one extra text content part, `refract-repaired: <path>: <rule>` per fix (max 8 lines), so the model learns the correct shape. An error result carries none: omp collapses an error result to its text, so a separate part would never reach the model. The prefix is a shared constant used by the router and by ingest.
+- FR-023: Every repair is logged through `log` with tool, path, rule and truncated before and after (60 characters; a JSON-string parse logs its byte count). Free text never appears in a log line because no rule touches it.
+- FR-024: An unrepairable `invalid_input` error names the allowed enum values or keys in the failing schema, bounded to 400 characters; the `refract_ask` description states that each question needs its own `question` and that `header` is a title only.
+- FR-025: Ingest sets `tool_calls.repaired = 1` (and adds to `tool_rollup.repaired`) when a `refract_*` result has a part starting with the repair prefix. Only the flag is stored (FR-015). The flag is never set on a result of another tool.
+- FR-026: `usage.summary` returns `refractResolved`, `refractErrors` and `refractRepaired` (calls whose tool name starts `refract_`, over the same filters); `usage.breakdown` tool rows return `repaired`. The Tool error rate card names Refract's own rate and repair count, and the by-tool table has a Repaired column.
 
 ## Success criteria
 
@@ -91,10 +112,15 @@ Grill outcomes are Stuart's (2026-11-04, grill-with-docs, recorded on #1655, non
 - SC-003: Every filter combination returns in under 300 ms once backfill is done.
 - SC-004: With jokes off no caption or frustration text is rendered.
 - SC-005: A session file rewritten so its first 256 bytes and its length-or-more are intact but the bytes before the old offset differ is re-read in full on the next pass: every row of the new content is present exactly once, and rows only the old content had are kept.
+- SC-006: A `refract_invoke_panel_action` or `refract_open_panel` call whose nested `input` has a stringified object, a numeric or boolean string, or a case-different enum value runs once, succeeds, returns the `refract-repaired:` part, and shows as repaired in the by-tool table and the Refract-only figure after the next ingest pass.
+- SC-007: An ambiguous or unrepairable call (an enum with two near matches, a missing required field, an unknown key, more than 8 fixes) returns the original categorised `invalid_input` error, runs nothing, is counted as an error and carries no repaired flag.
+- SC-008: A `usage.db` at version 6 migrates in place to 7 keeping every row, with `repaired` 0 throughout.
 
 ## Edge cases
 
 Truncated last line (offset stays before it); file rewritten shorter; file rewritten with the same head but different content before the old offset (#1656); unknown provider or model (kept, no credits); `usage` missing on an assistant entry (skipped); signed-out Copilot (budget unavailable with reason); `omp` missing (other providers absent, no error banner); `usage.db` locked or corrupt (rebuild); `usage.db` at version 2 (migrated in place); sessions folder missing (empty state with the path).
+
+Repair edge cases: a JSON string that parses to the wrong type; a numeric string with leading zeros or an exponent (left alone); a panel id or action name that is only case-different (not repaired: it fails as `unknown_panel` or `unknown_action`, not `invalid_input`, and choosing the target is the model's job); a mutating panel call repaired (the approval card shows the repaired input); a call repaired and then denied (an ordinary error, no flag); a result from another tool carrying the repair prefix (ignored unless the tool name starts `refract_`).
 
 ## Deferred
 

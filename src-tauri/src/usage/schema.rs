@@ -8,7 +8,7 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior};
 
 use super::project_label::LEGACY_PREFIX;
 
-pub const USER_VERSION: i64 = 6;
+pub const USER_VERSION: i64 = 7;
 /// The `prefs` key that holds the Usage view's saved filters.
 pub const PREF_FILTERS: &str = "filters";
 /// Older files are rebuilt; versions 2 to 5 are migrated in place.
@@ -74,6 +74,13 @@ UPDATE tool_rollup SET resolved = r.n FROM (
 CREATE INDEX IF NOT EXISTS tool_calls_errors_ts ON tool_calls (ts) WHERE is_error = 1;
 ";
 
+/// Repairs of Refract's own tool calls are flagged from now on; earlier ones were never recorded,
+/// so nothing is rebuilt and the new columns start at 0.
+const MIGRATE_6_TO_7: &str = "
+ALTER TABLE tool_calls ADD COLUMN repaired INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tool_rollup ADD COLUMN repaired INTEGER NOT NULL DEFAULT 0;
+";
+
 /// Unknown key parts are `''` rather than NULL so the primary keys stay unique.
 const DDL: &str = "
 CREATE TABLE IF NOT EXISTS file_offsets (
@@ -128,6 +135,7 @@ CREATE TABLE IF NOT EXISTS tool_calls (
   tool TEXT NOT NULL,
   is_error INTEGER,
   error_category TEXT,
+  repaired INTEGER NOT NULL DEFAULT 0,
   result_chars INTEGER NOT NULL DEFAULT 0,
   cost_usd REAL NOT NULL DEFAULT 0,
   project_id TEXT NOT NULL DEFAULT '',
@@ -175,6 +183,7 @@ CREATE TABLE IF NOT EXISTS tool_rollup (
   calls INTEGER NOT NULL DEFAULT 0,
   errors INTEGER NOT NULL DEFAULT 0,
   resolved INTEGER NOT NULL DEFAULT 0,
+  repaired INTEGER NOT NULL DEFAULT 0,
   result_chars INTEGER NOT NULL DEFAULT 0,
   cost_usd REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, project_id, tool, agent_type)
@@ -256,10 +265,13 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     }
     // Older rows may be gone from a rewritten session file, so an older file is altered, not rebuilt.
     let ddl = match version {
-        2 => format!("{MIGRATE_2_TO_3}{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}"),
-        3 => format!("{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}"),
-        4 => format!("{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}"),
-        5 => MIGRATE_5_TO_6.to_string(),
+        2 => format!(
+            "{MIGRATE_2_TO_3}{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"
+        ),
+        3 => format!("{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
+        4 => format!("{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
+        5 => format!("{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
+        6 => MIGRATE_6_TO_7.to_string(),
         _ => DDL.to_string(),
     };
     tx.execute_batch(&format!("{ddl}PRAGMA user_version = {USER_VERSION};"))?;

@@ -22,10 +22,10 @@ export interface UsageStatus { running: boolean; sessionsSeen: number; sessionsD
 | --- | --- | --- |
 | `usage.start` | none | `UsageStatus`; ingest already runs from app launch (#1655), so this queues an incremental scan, which also retries a failed launch start; idempotent |
 | `usage.status` | none | `UsageStatus` |
-| `usage.summary` | `filters` | spend USD, credits, calls, total tokens, cache hit rate, avg context per call, tool calls, tool calls with a result (`toolResolved`), tool error rate (errors over `toolResolved`; a call still running is in neither), active days, sessions (distinct session files), month-to-date USD and month active days (month fields ignore the date range) |
+| `usage.summary` | `filters` | spend USD, credits, calls, total tokens, cache hit rate, avg context per call, tool calls, tool calls with a result (`toolResolved`), tool error rate (errors over `toolResolved`; a call still running is in neither), Refract's own tools (`refractResolved`, `refractErrors`, `refractRepaired`: tools whose name starts `refract_`, same filters), active days, sessions (distinct session files), month-to-date USD and month active days (month fields ignore the date range) |
 | `usage.timeseries` | `filters, bucket: 'day'\|'hour', tzOffsetMinutes` | `{ bucketStart, byModel: {model, usd, credits}[] }[]` |
 | `usage.tokenMix` | `filters` | `{ type: 'input'\|'cacheWrite'\|'cacheRead'\|'output', tokens, usd, costShare }[]` |
-| `usage.breakdown` | `filters, by: 'project'\|'model'\|'tool'` | rows: `id` (Project rows only: the stable Project id the `project` filter takes) and label (a Project's current name; reasoning too for model), calls, tokens, usd, credits; tools add errors, resolved (calls with a result, the error-rate denominator), result chars, cost share (0 to 1, a fraction of the window's tool spend; absent when no tool call was priced) |
+| `usage.breakdown` | `filters, by: 'project'\|'model'\|'tool'` | rows: `id` (Project rows only: the stable Project id the `project` filter takes) and label (a Project's current name; reasoning too for model), calls, tokens, usd, credits; tools add errors, resolved (calls with a result, the error-rate denominator), repaired (calls a `refract_*` result flagged as auto-repaired; 0 for any other tool), result chars, cost share (0 to 1, a fraction of the window's tool spend; absent when no tool call was priced) |
 | `usage.errorCategories` | `filters` | rows `{category, count}` for failed tool calls in the window, most frequent first; `category` is `policy`, `edit_rejected`, `invalid_input`, `not_found`, `timeout`, `aborted`, `other` or `unknown` (an error recorded before categories existed). Reads `tool_calls` (the rollups carry no category), so the model, reasoning, Session and agent filters all apply. |
 | `usage.topSessions` | `filters` | ten rows: sessionId, label, project, usd, credits, calls, `conversationKnown` |
 | `usage.calls` | `filters, sort: {key, dir}, page: {index, size<=100}` | `{ rows, total }`; `key` from an allowlist |
@@ -35,6 +35,8 @@ export interface UsageStatus { running: boolean; sessionsSeen: number; sessionsD
 | `usage.setPrefs` | `{ jokes?, filters?, sessionScope?, sessionRange? }` | the new prefs; `sessionScope` / `sessionRange` outside the allowlist is `invalid-argument` |
 
 Event `usage.progress` (`UsageStatus`) is emitted at most once a second while an ingest runs, and once when it ends.
+
+The repaired flag comes from a `refract-repaired:` content part on a successful `refract_*` result (the router adds it, ingest reads it; spec FR-022, FR-025). An error result never carries the part and is never flagged, since omp collapses an error result to its text. A misspelt `refract_*` tool name is answered by omp (`Tool <name> not found`) and never reaches the host, so no unknown-name repair exists.
 
 Errors: `invalid-argument` (bad sort key, page size, range), `usage-db-unavailable` (open or rebuild failed; the view shows the reason). A filter value that matches nothing returns empty rows, not an error.
 
