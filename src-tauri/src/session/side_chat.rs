@@ -34,6 +34,15 @@ impl State {
     }
 }
 
+/// Seam for sibling tests: `topic_epoch` stays private, so only this file writes it.
+#[cfg(test)]
+impl State {
+    pub(super) fn mark_running_for_test(&mut self, topic_id: &str) {
+        self.topic_epoch
+            .insert(topic_id.to_string(), self.conversation_epoch);
+    }
+}
+
 /// Flattens one topic thread into ordered records. Every record carries the root's `topicId`.
 /// Non-root ids are synthetic (`${parent}.${index}`) and must never be sent back to OMP.
 fn flatten_btw_history(thread: &Value) -> Vec<Value> {

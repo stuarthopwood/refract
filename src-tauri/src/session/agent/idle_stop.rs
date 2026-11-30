@@ -171,3 +171,7 @@ impl SessionAgent {
         marked
     }
 }
+
+#[cfg(test)]
+#[path = "idle_stop.test.rs"]
+mod tests;

@@ -42,3 +42,7 @@ pub fn parse(text: &str) -> Option<ParentEnvelope> {
         body: unescape_body(body),
     })
 }
+
+#[cfg(test)]
+#[path = "parent_envelope.test.rs"]
+mod tests;

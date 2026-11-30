@@ -47,6 +47,25 @@ fn a_stopped_session_that_once_ran_is_not_a_no_op() {
     ));
 }
 
+/// An idle-stopped Session has no Conversation open either, so `/new` has nothing to reset (#846).
+#[test]
+fn an_idle_stopped_session_makes_new_a_no_op() {
+    assert!(new_conversation_is_noop(
+        SessionStatus::Stopped,
+        false,
+        Some("idle-timeout")
+    ));
+}
+
+#[test]
+fn an_idle_stopped_session_with_a_live_process_is_not_a_no_op() {
+    assert!(!new_conversation_is_noop(
+        SessionStatus::Stopped,
+        true,
+        Some("idle-timeout")
+    ));
+}
+
 /// Answers a switch to `file` with one stored user message.
 const SWITCH_STUB: &str = r#"
 const file = process.argv[2];
