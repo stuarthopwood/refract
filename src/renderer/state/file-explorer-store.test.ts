@@ -27,6 +27,12 @@ function deferredReads() {
   return { pending }
 }
 
+function statusReads() {
+  const getStatus = vi.fn(async () => ({ ok: true, value: { status: { 'a.ts': 'modified' } } }))
+  vi.stubGlobal('window', { refract: { fileExplorer: { getStatus } } })
+  return { getStatus }
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   toastError.mockReset()
@@ -140,5 +146,30 @@ describe('a file that leaves the tree', () => {
     openFileTab('s1', 'a.ts')
     useFileExplorerStore.getState().applyPatch('s1', { ...patchWithout('b.ts'), truncated: 3 })
     expect(useDocumentTabsStore.getState().bySession.s1?.tabs[0]?.dead).toBe(false)
+  })
+})
+
+// A fresh Session id: an earlier test's un-fired debounce timer leaves its Session's fetch entry "already scheduled".
+describe('refreshGitStatus', () => {
+  const seedSession = () =>
+    useFileExplorerStore.setState({
+      bySession: { sr: { root: null, status: 'ready', error: null, showIgnored: false, selectedPath: null, gitStatus: {} } as never }
+    })
+
+  it('re_reads_the_marks_of_a_loaded_explorer_after_the_debounce', async () => {
+    const { getStatus } = statusReads()
+    seedSession()
+    useFileExplorerStore.getState().refreshGitStatus('sr')
+    expect(getStatus).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(getStatus).toHaveBeenCalledExactlyOnceWith('sr')
+    expect(useFileExplorerStore.getState().bySession.sr?.gitStatus).toEqual({ 'a.ts': 'modified' })
+  })
+
+  it('ignores_a_Session_whose_explorer_was_never_opened', async () => {
+    const { getStatus } = statusReads()
+    useFileExplorerStore.getState().refreshGitStatus('s9')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(getStatus).not.toHaveBeenCalled()
   })
 })

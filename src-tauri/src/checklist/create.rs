@@ -2,6 +2,7 @@
 // Pure: the result is a whole new file value the store swaps in, so a refused or
 // failed call leaves the stored checklist as it was.
 
+use super::dependencies::refresh_waiting;
 use super::ids::take_checklist_id;
 use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, RecentRequest, MAX_ARCHIVED, MAX_ITEMS,
@@ -145,6 +146,7 @@ pub fn create(
         .iter()
         .map(|new| add_item(&mut list, None, new, 1, Actor::Agent))
         .collect::<Result<Vec<_>, _>>()?;
+    refresh_waiting(&mut list);
     record_request(&mut list, request_id, 1, ids.clone());
 
     if let Some(active) = next.active.take() {

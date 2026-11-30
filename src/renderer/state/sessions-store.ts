@@ -11,6 +11,7 @@ import { useTerminalStore } from './terminal-store'
 import { useGitChangesStore } from './git-changes-store'
 import { useSideChatStore } from './side-chat-store'
 import { useSessionListStore } from './session-list-store'
+import { useSyncStore } from './sync-store'
 
 interface SessionsState {
   sessions: SessionSummary[]
@@ -124,6 +125,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       useTerminalStore.getState().pruneSessions(listedIds)
       useSessionListStore.getState().pruneParents(liveParentIds(result.value))
       useSessionListStore.getState().pruneConversationLists(listedIds)
+      useSyncStore.getState().pruneSessions(listedIds)
       const liveIds = new Set(result.value.filter((session) => !session.archivedAt).map((session) => session.id))
       useGitChangesStore.getState().pruneSessionUi(liveIds)
       useSideChatStore.getState().pruneDrafts(liveIds)

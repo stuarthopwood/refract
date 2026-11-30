@@ -61,6 +61,7 @@ import type {
 import type { AttachmentFileRead, AttachmentImageFile } from '../shared/ipc-attachments'
 import type { ListCacheSnapshot } from '../shared/ipc-list-cache'
 import type { SpellSuggestion } from '../shared/ipc-spellcheck'
+import type { PullDefaultResult, SessionSyncStatus } from '../shared/ipc-session-sync'
 import type { StopResult } from '../shared/stop-result'
 import type { Model, RoleChangeSummary, ThinkingLevel } from '../shared/ipc-model'
 import type { WorkingMode } from '../shared/workingMode'
@@ -203,7 +204,9 @@ const refract: RefractApi = {
     setVisible: (sessionIds) => request<void>(IPC_REQUESTS.SESSIONS_SET_VISIBLE, sessionIds),
     diffStat: (id) => request<DiffStat | null>(IPC_REQUESTS.SESSIONS_DIFF_STAT, id),
     revealWorktree: (id) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_WORKTREE, id),
-    revealFile: (sessionId, path) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_FILE, sessionId, path)
+    revealFile: (sessionId, path) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_FILE, sessionId, path),
+    syncStatus: (sessionId) => request<SessionSyncStatus>(IPC_REQUESTS.SESSIONS_SYNC_STATUS, sessionId),
+    pullDefault: (sessionId) => request<PullDefaultResult>(IPC_REQUESTS.SESSIONS_PULL_DEFAULT, sessionId)
   },
 
   agents: {
@@ -314,6 +317,7 @@ const refract: RefractApi = {
     unstage: (sessionId, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_UNSTAGE, sessionId, paths),
     stageAll: (sessionId, group) => request<void>(IPC_REQUESTS.GIT_CHANGES_STAGE_ALL, sessionId, group),
     unstageAll: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_UNSTAGE_ALL, sessionId),
+    discard: (sessionId, group, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_DISCARD, sessionId, group, paths),
     diff: (sessionId, path, staged, untracked) => request<{ patch: string; reason: string | null }>(IPC_REQUESTS.GIT_CHANGES_DIFF, sessionId, path, staged, untracked),
     commit: (sessionId, message) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message),
     stopWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_STOP_WATCHING, sessionId),
@@ -368,6 +372,7 @@ const refract: RefractApi = {
     setActivityText: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ACTIVITY_TEXT, value),
     setStatusStyle: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STATUS_STYLE, value),
     setChatRowDensity: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHAT_ROW_DENSITY, value),
+    setChecklistView: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHECKLIST_VIEW, value),
     setDefaultCloneFolder: (path) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DEFAULT_CLONE_FOLDER, path)
   },
 

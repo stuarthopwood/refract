@@ -51,9 +51,10 @@ import type { AttachmentsApi } from './ipc-attachments'; import type { Clipboard
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
 import type { SessionCleanupApi } from './ipc-session-cleanup';
+import type { SessionSyncApi } from './ipc-session-sync';
 import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
-import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity';
+import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
 
 /** The four top-level items of the in-app menu bar. */
@@ -325,6 +326,8 @@ export const IPC_REQUESTS = {
   SESSIONS_DIFF_STAT: 'sessions.diffStat',
   SESSIONS_REVEAL_WORKTREE: 'sessions.revealWorktree',
   SESSIONS_REVEAL_FILE: 'sessions.revealFile',
+  SESSIONS_SYNC_STATUS: 'sessions.syncStatus',
+  SESSIONS_PULL_DEFAULT: 'sessions.pullDefault',
   ATTACHMENTS_READ_IMAGE_FILE: 'attachments.readImageFile',
   ATTACHMENTS_READ_FILE: 'attachments.readFile',
   ATTACHMENTS_PICK_FILES: 'attachments.pickFiles',
@@ -381,6 +384,7 @@ export const IPC_REQUESTS = {
   GIT_CHANGES_UNSTAGE: 'gitChanges.unstage',
   GIT_CHANGES_STAGE_ALL: 'gitChanges.stageAll',
   GIT_CHANGES_UNSTAGE_ALL: 'gitChanges.unstageAll',
+  GIT_CHANGES_DISCARD: 'gitChanges.discard',
   GIT_CHANGES_COMMIT: 'gitChanges.commit',
   GIT_CHANGES_DIFF: 'gitChanges.diff',
   GIT_CHANGES_ENSURE_WATCHING: 'gitChanges.ensureWatching',
@@ -425,6 +429,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_ACTIVITY_TEXT: 'settings.setActivityText',
   SETTINGS_SET_STATUS_STYLE: 'settings.setStatusStyle',
   SETTINGS_SET_CHAT_ROW_DENSITY: 'settings.setChatRowDensity',
+  SETTINGS_SET_CHECKLIST_VIEW: 'settings.setChecklistView',
   SETTINGS_SET_DEFAULT_CLONE_FOLDER: 'settings.setDefaultCloneFolder',
   DEBUG_GET_OVERRIDES: 'debug.getOverrides',
   MODEL_ROLES_LIST: 'modelRoles.list',
@@ -577,7 +582,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     userName(id: string): Promise<Result<string>>;
   };
 
-  sessions: SessionCleanupApi & {
+  sessions: SessionCleanupApi & SessionSyncApi & {
     list(): Promise<Result<SessionSummary[]>>;
     create(input: { repositoryId: string; baseBranch: string }): Promise<Result<Session>>;
     /** The singleton Personal Agent: created on first call, the same Session afterwards. */
@@ -704,7 +709,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     deleteAlarm(id: string): Promise<Result<Settings>>;
     setShowFinishedTurnTimes(enabled: boolean): Promise<Result<Settings>>; // Issue #1250 (FR-119): the settled turn total switch; applies live.
     setSessionNotificationSounds(enabled: boolean): Promise<Result<Settings>>; setAlarmSounds(enabled: boolean): Promise<Result<Settings>>; // Issue #1666: OS notification sound switches, both default on.
-    setStatusStyle(value: StatusStyle): Promise<Result<Settings>>; setChatRowDensity(value: ChatRowDensity): Promise<Result<Settings>>; setActivityText(value: ActivityText): Promise<Result<Settings>>; // #482 setStatusStyle (Appearance Status style, applies live). #526 (FR-111): same pattern as setHolidayTouches; applies live.
+    setStatusStyle(value: StatusStyle): Promise<Result<Settings>>; setChatRowDensity(value: ChatRowDensity): Promise<Result<Settings>>; setChecklistView(value: ChecklistView): Promise<Result<Settings>>; setActivityText(value: ActivityText): Promise<Result<Settings>>; // #482 setStatusStyle (Appearance Status style, applies live). #526 (FR-111): same pattern as setHolidayTouches; applies live.
     setSessionListCollapse(value: SessionListCollapse): Promise<Result<Settings>>; // #735: whole-value write, same race-safety pattern as setSplit; session-list-store.ts never reads the reply or a later broadcast back into itself.
     setRightPane(value: Settings['rightPane']): Promise<Result<Settings>>; // Spec 024: sole writer is `right-pane-persistence.ts`; Rust clamps width and repairs the active tab. Pushes settings:changed.
     setPullRequestsListWidth(widthPx: number): Promise<Result<Settings>>; // #930: one width for every Project; clamped, never rejected, by SettingsStore itself. Pushes settings:changed, no new event.

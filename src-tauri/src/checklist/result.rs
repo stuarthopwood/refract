@@ -162,6 +162,9 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::ItemComplete => "A completed item is frozen for the agent. Only the developer can reopen it.",
         ErrorCode::ChecklistExists => "An unfinished checklist is active. Pass replace: true to archive it and start a new one.",
         ErrorCode::NotAgentCompletable => "The agent cannot be asked to complete this item: it is human-owned, not agent-completable, complete or already queued.",
+        ErrorCode::DependencyCycle => "That dependency would make the items wait on each other. Drop one of the dependsOn ids named here.",
+        ErrorCode::TooManyDependencies => "An item may depend on at most 10 others. Shorten dependsOn and call again.",
+        ErrorCode::WaitingOnDependency => "The item waits on unfinished items. Finish the items it depends on first, or edit its dependsOn.",
     }
 }
 

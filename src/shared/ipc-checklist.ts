@@ -20,6 +20,7 @@ export interface ChecklistNewItem {
   requiresValue?: boolean
   agentCompletable?: boolean
   group?: string
+  dependsOn?: string[]
 }
 
 /** One developer edit; `after` null or absent places the item last. */
@@ -33,6 +34,8 @@ export type ChecklistOp =
       owner?: ItemOwner
       requiresValue?: boolean
       agentCompletable?: boolean
+      /** Replaces the list; `[]` clears it. */
+      dependsOn?: string[]
     }
   | { op: 'move'; id: string; after?: string | null }
   | { op: 'remove'; id: string }

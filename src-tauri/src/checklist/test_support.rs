@@ -26,6 +26,8 @@ pub fn item(id: &str) -> ChecklistItem {
         completed_by: None,
         edited_by_developer: false,
         last_developer_ops: Vec::new(),
+        depends_on: Vec::new(),
+        waiting_on: Vec::new(),
     }
 }
 

@@ -18,6 +18,7 @@ import type { ExpandableNode } from '../../../state/file-explorer-store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { STATUS_MARKS } from './git-decoration'
 import { PATH_ACTIONS, type PathActionHandlers } from './path-actions'
+import type { ExplorerGitItem, ExplorerGitKey } from './git-menu'
 import { TreeRowActions } from './TreeRowActions'
 
 export interface NodeRow {
@@ -40,7 +41,9 @@ export function TreeNodeRow({
   onRowKeyDown,
   onOpenInVSCode,
   onReveal,
-  onCopyPath
+  onCopyPath,
+  gitItems,
+  onGitAction
 }: {
   row: NodeRow
   absIndex: number
@@ -53,6 +56,8 @@ export function TreeNodeRow({
   onOpenInVSCode: (path: string) => Promise<boolean>
   onReveal: (path: string) => Promise<void>
   onCopyPath: (path: string, confirm?: boolean) => Promise<boolean>
+  gitItems: ExplorerGitItem[]
+  onGitAction: (node: ExpandableNode, key: ExplorerGitKey, returnFocus: () => void) => void
 }) {
   const node = row.node
   const isFolder = node.kind === 'folder'
@@ -89,7 +94,10 @@ export function TreeNodeRow({
     reveal: () => void onReveal(node.path),
     copyPath: (confirm) => onCopyPath(node.path, confirm)
   }
-  const menuActions = PATH_ACTIONS.map(({ key, label, icon }) => ({ key, label, icon, onSelect: () => void (key === 'copyPath' ? handlers.copyPath(true) : handlers[key]()) }))
+  const menuActions = [
+    ...PATH_ACTIONS.map(({ key, label, icon }) => ({ key, label, icon, onSelect: () => void (key === 'copyPath' ? handlers.copyPath(true) : handlers[key]()) })),
+    ...gitItems.map(({ key, label, icon }) => ({ key: `git-${key}`, label, icon, onSelect: () => onGitAction(node, key, () => rowRef.current?.focus()) }))
+  ]
 
   const rowContent = (
     <div

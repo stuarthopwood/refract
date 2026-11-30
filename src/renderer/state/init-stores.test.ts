@@ -16,21 +16,25 @@ vi.hoisted(() => {
 // sonner injects a stylesheet through `document` at import time; initStores never renders a toast on this path.
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn(), success: vi.fn() }) }))
 
+import { useFileExplorerStore } from './file-explorer-store'
 import { openGateAfterFirstFrame, resetFirstFrameGateForTests } from './first-frame'
+import { useGitChangesStore } from './git-changes-store'
 import { initStores } from './init-stores'
 
 // The non-visual loads FR-184 defers: GitHub accounts (gates the PR count), update state, holiday overrides.
 const DEFERRED_CALLS = ['accounts.github.list', 'updates.getState', 'debug.getOverrides']
 
 let calls: string[] = []
+let handlers: Record<string, ((payload: unknown) => void) | undefined> = {}
 let frame: (() => void) | null = null
 
-/** Any `window.refract.a.b(...)` records `a.b`, returns a failed Result, and any `onX(...)` subscription is a no-op. */
+/** Any `window.refract.a.b(...)` records `a.b`, returns a failed Result, and keeps the first argument so a test can fire a subscription's handler. */
 function recordingApi(path: string[] = []): unknown {
   return new Proxy(() => undefined, {
     get: (_target, name) => (typeof name === 'string' && name !== 'then' ? recordingApi([...path, name]) : undefined),
-    apply: () => {
+    apply: (_target, _this, args: unknown[]) => {
       calls.push(path.join('.'))
+      if (typeof args[0] === 'function') handlers[path.join('.')] = args[0] as (payload: unknown) => void
       return Promise.resolve({ ok: false, error: { code: 'test', message: 'recorded' } })
     }
   })
@@ -38,6 +42,7 @@ function recordingApi(path: string[] = []): unknown {
 
 beforeEach(() => {
   calls = []
+  handlers = {}
   frame = null
   vi.useFakeTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -83,5 +88,21 @@ describe('initStores startup ordering (FR-184)', () => {
     initStores()
     expect(calls).toContain('terminal.onTabState')
     await vi.advanceTimersByTimeAsync(0)
+  })
+})
+
+describe('initStores git changes refresh (#464, #1135)', () => {
+  it('refetches_the_snapshot_and_the_explorer_decorations_when_the_watcher_pings_a_Session', async () => {
+    const load = vi.fn()
+    const refreshGitStatus = vi.fn()
+    useGitChangesStore.setState({ load })
+    useFileExplorerStore.setState({ refreshGitStatus })
+    initStores()
+    await vi.advanceTimersByTimeAsync(0)
+    load.mockClear()
+    refreshGitStatus.mockClear()
+    handlers['onGitChangesRefresh']?.({ sessionId: 's1' })
+    expect(load).toHaveBeenCalledExactlyOnceWith('s1')
+    expect(refreshGitStatus).toHaveBeenCalledExactlyOnceWith('s1')
   })
 })

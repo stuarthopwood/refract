@@ -145,6 +145,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
       </label>
       <Textarea
         id={bodyId}
+        data-git-commit-body
         value={body}
         onChange={(event) => updateDraft({ body: event.target.value })}
         onKeyDown={handleKeyDown}

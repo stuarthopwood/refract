@@ -148,10 +148,21 @@ fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult>
 /// Runs `git <args>` with no shell in `cwd`. Never fails on a non-zero exit; callers branch on
 /// `.code`.
 pub async fn git_raw(cwd: &Path, args: &[&str], timeout: Option<Duration>) -> GitRawResult {
+    git_raw_env(cwd, args, &[], timeout).await
+}
+
+/// `git_raw` plus extra environment variables, for the one caller that must stop git prompting.
+pub async fn git_raw_env(
+    cwd: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+    timeout: Option<Duration>,
+) -> GitRawResult {
     let mut command = match build_git_command(cwd, args) {
         Ok(command) => command,
         Err(result) => return result,
     };
+    command.envs(envs.iter().copied());
 
     let output_future = command.output();
     let result = match timeout {

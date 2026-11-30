@@ -1,8 +1,10 @@
 // The repo has no jsdom, so the panel renders to a string; the list is a pure component, so its element tree is read directly for keys.
 import { createElement, isValidElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from '@/state/checklist-store'
+import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
+import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 
@@ -16,7 +18,19 @@ function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void
 const render = (sessionId: string | null = 's1'): string => renderToStaticMarkup(createElement(ChecklistPanel, { sessionId }))
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
-beforeEach(() => seed(null))
+// Same reason as `seed`: server rendering never sees `setState`.
+function setView(view: ChecklistView): void {
+  const settings = { ...DEFAULT_SETTINGS, checklistView: view }
+  useSettingsStore.setState({ settings })
+  Object.assign(useSettingsStore.getInitialState(), { settings })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  seed(null)
+  setView('todo')
+})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('ChecklistPanel', () => {
   it('renders_one_li_per_item_keyed_by_id', () => {
@@ -28,7 +42,7 @@ describe('ChecklistPanel', () => {
     expect(html.match(/<li[ >]/g)).toHaveLength(3)
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
 
-    const list = ChecklistList({ sessionId: 's1', checklist, agentRunning: true, pending: {}, refusals: {}, onTick: () => {} })
+    const list = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick: () => {} })
     const rows = list.props.children as ReactElement[]
     expect(rows.every(isValidElement)).toBe(true)
     expect(rows.map((row) => row.key)).toEqual(['a', 'b', 'c'])
@@ -37,7 +51,7 @@ describe('ChecklistPanel', () => {
   it('list_ticks_report_the_item_id', () => {
     const onTick = vi.fn()
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    const rows = ChecklistList({ sessionId: 's1', checklist, agentRunning: true, pending: {}, refusals: {}, onTick }).props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
+    const rows = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick }).props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
     rows[1]?.props.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
@@ -99,6 +113,45 @@ describe('ChecklistPanel', () => {
     const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b', status: 'next' }), makeItem({ id: 'c', status: 'in_progress' }), makeItem({ id: 'd', status: 'blocked' })]
     seed({ loaded: true, checklist: makeChecklist({ items }) })
     expect(textOf(render())).toContain('1 of 4 items complete')
+  })
+
+  it('to_do_is_the_default_and_hides_complete_items_but_not_the_count', () => {
+    const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b', status: 'next' }), makeItem({ id: 'c' })]
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['b', 'c'])
+    expect(textOf(html)).toContain('1 of 3 items complete')
+    expect(html).toContain('aria-label="Checklist view"')
+    expect(html).toMatch(/data-state="active"[^>]*>To do</)
+  })
+
+  it('all_shows_every_item_with_complete_ones_muted', () => {
+    setView('all')
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] }) })
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b'])
+    expect(html).toMatch(/class="[^"]*text-muted-foreground[^"]*">Item a</)
+  })
+
+  it('to_do_with_everything_complete_says_so', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' })] }) })
+    const html = render()
+    expect(textOf(html)).toContain('All items are complete.')
+    expect(html).not.toContain('data-checklist-item')
+  })
+
+  it('changing_the_view_persists_and_every_session_reads_it', async () => {
+    const setChecklistView = vi.fn(async (view: ChecklistView) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistView: view } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistView } } })
+    await useSettingsStore.getState().setChecklistView('all')
+    expect(setChecklistView).toHaveBeenCalledWith('all')
+    setView(useSettingsStore.getState().settings.checklistView ?? 'todo')
+    const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })]
+    for (const sessionId of ['s1', 's2']) {
+      seed({ loaded: true, checklist: makeChecklist({ items }) }, sessionId)
+      expect(render(sessionId).match(/data-checklist-item=/g)).toHaveLength(2)
+    }
+    vi.unstubAllGlobals()
   })
 
   it('region_is_programmatically_focusable_and_named', () => {

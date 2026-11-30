@@ -39,3 +39,10 @@ export function focusNearestGroupTrigger(sessionId: string, afterKind: GitChange
     if (focusGitGroupTrigger(sessionId, kind)) return
   }
 }
+
+/** Where focus goes when a successful Pull removes the button that held it: the first group trigger, else the commit box. */
+export function focusAfterPull(sessionId: string): boolean {
+  if (GROUP_ORDER.some((kind) => focusGitGroupTrigger(sessionId, kind))) return true
+  const commit = gitChangesRoot(sessionId)?.querySelector<HTMLElement>('[data-git-commit-body]')
+  return !!commit && focusTook(commit)
+}
