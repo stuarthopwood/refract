@@ -51,21 +51,29 @@ impl SessionAgent {
         if let Some(progress) = state.start_queue.to_wire() {
             obj.insert("startProgress".to_string(), progress);
         }
-        if let Some(pause) = super::pause::wire_value(state) {
-            obj.insert("pause".to_string(), pause.into());
-        }
-        state.working_mode.insert_wire(obj);
-        // Read from what the live process and its command list report, so a stopped Session is closed.
+        Self::insert_wire_fields(obj, state);
+    }
+
+    /// Whether the agent reports a collab host surface. Read from what the live process and its
+    /// command list report, so a stopped Session is closed.
+    pub(super) fn collab_gate_open(state: &AgentState) -> bool {
         let ready = state
             .process
             .as_ref()
             .and_then(|process| process.ready_frame());
+        collab_gate::collab_host_available(ready.as_ref(), &state.raw_commands)
+    }
+
+    /// The per-Session wire keys that a status event, the Session list row and the runtime view all
+    /// carry, so a row refreshed from the list keeps what the last status event set.
+    pub(super) fn insert_wire_fields(obj: &mut serde_json::Map<String, Value>, state: &AgentState) {
+        if let Some(pause) = super::pause::wire_value(state) {
+            obj.insert("pause".to_string(), pause.into());
+        }
+        state.working_mode.insert_wire(obj);
         obj.insert(
             "collabHostAvailable".to_string(),
-            Value::Bool(collab_gate::collab_host_available(
-                ready.as_ref(),
-                &state.raw_commands,
-            )),
+            Value::Bool(Self::collab_gate_open(state)),
         );
     }
 }

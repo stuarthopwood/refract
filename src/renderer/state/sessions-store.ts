@@ -98,6 +98,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
               startProgress: event.startProgress,
               unread: event.unread,
               pause: event.pause,
+              collabHostAvailable: event.collabHostAvailable,
               launchedMode: event.launchedMode,
               pendingMode: event.pendingMode,
               workingMode: event.workingMode,

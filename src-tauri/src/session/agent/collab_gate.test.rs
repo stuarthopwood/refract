@@ -101,3 +101,50 @@ async fn the_session_state_carries_the_gate_as_a_boolean() {
         json!(true)
     );
 }
+
+#[tokio::test]
+async fn the_session_list_row_and_status_event_carry_the_gate() {
+    use crate::session::agent::pause_subagents::fixture::fixture;
+
+    let fx = fixture(&[], &[]).await;
+    assert_eq!(
+        fx.agent.summary_fields().await["collabHostAvailable"],
+        json!(false)
+    );
+
+    let report = json!({ "type": "available_commands_update", "commands": commands(&["collab"]) });
+    fx.agent.handle_frame(report).await;
+
+    assert_eq!(
+        fx.agent.summary_fields().await["collabHostAvailable"],
+        json!(true)
+    );
+    let state = fx.agent.state.lock().await;
+    assert_eq!(
+        fx.agent.status_event_locked(&state)["collabHostAvailable"],
+        json!(true)
+    );
+}
+
+#[tokio::test]
+async fn a_command_report_that_opens_the_gate_re_sends_the_status_event() {
+    use crate::session::agent::pause_subagents::fixture::fixture;
+    use std::sync::{Arc, Mutex};
+
+    let fx = fixture(&[], &[]).await;
+    let emitted = Arc::new(Mutex::new(0));
+    let seen = emitted.clone();
+    fx.agent
+        .events
+        .set_status_probe(move || *seen.lock().unwrap() += 1);
+
+    let open = json!({ "type": "available_commands_update", "commands": commands(&["collab"]) });
+    fx.agent.handle_frame(open.clone()).await;
+    // The same report again changes nothing, so it must not re-send.
+    fx.agent.handle_frame(open).await;
+    let unrelated = json!({ "type": "available_commands_update", "commands": commands(&["new"]) });
+    fx.agent.handle_frame(unrelated).await;
+
+    // One for the gate opening, one for it closing again.
+    assert_eq!(*emitted.lock().unwrap(), 2);
+}

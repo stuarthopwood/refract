@@ -51,3 +51,16 @@ Whichever route: (a) never log, persist, put in an error string, emit as a Tauri
 
 - Frame behaviour with real guests (events, approvals, restart) was not exercised: no host could be created over RPC, and the issue forbids joining a live room from here. Re-run `collab-rpc-probe.mjs` when OMP gains an RPC collab surface.
 - `/collab stop` revocation is from source and docs, not a live room.
+
+## Note, 2026-11-30: Part A shipped, gate closed (#1639, #1701)
+
+Refract now reads the gate from the live omp, never from a version compare: `collabHostAvailable` is true only when omp's `ready` frame names a collab capability or its command list carries a `collab` command (`contracts/ipc.md`, `session:status`). The Remote access button shows only while it is true, `/collab`, `/join` and `/leave` are refused locally and never sent as a prompt, and `collab.autoStart` is forced off. Part B (the host UI) stays blocked until the gate opens.
+
+The bump self-test (`collab-rpc-probe.mjs`, extended with the idle canary of #1701 T1088) was run against omp 18.22.2:
+
+```
+GATE CLOSED
+IDLE OFF
+```
+
+GATE CLOSED: omp 18.22.2 advertises no collab surface over RPC. IDLE OFF: no `auto_compaction_start` frame with `reason: "idle"` after the idle timeout with `compaction.idleEnabled` true, so omp's idle compaction does not run in an RPC Session and the three idle keys keep the "no effect in a Session" label. Re-run the probe on every omp bump; either line flipping reopens the matching row.

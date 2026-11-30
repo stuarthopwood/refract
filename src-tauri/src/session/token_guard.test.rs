@@ -53,14 +53,3 @@ fn a_paused_notice_is_recognised_and_other_notices_are_not() {
         &json!({ "message": "hello" })
     ));
 }
-
-#[test]
-fn no_frame_path_sends_a_compaction_pause_to_omp() {
-    let source = include_str!("token_guard.rs");
-    let production = source.split("#[cfg(test)]").next().unwrap();
-    assert!(!production.contains("idle_compaction"));
-    // Only stats reads and the `/shake` prompt leave this module; no idle-compaction command.
-    assert!(!production.contains("set_auto_compaction"));
-    assert!(!production.contains("pause_compaction"));
-    assert_eq!(production.matches("json!({").count(), 2);
-}

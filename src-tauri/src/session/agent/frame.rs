@@ -61,10 +61,16 @@ impl SessionAgent {
                     .unwrap_or_default();
                 let data_dir = self.registry.lock().await.data_dir().to_path_buf();
                 let filtered = crate::preinstalled::filtered_commands(&data_dir, &raw).await;
-                {
+                let gate_flipped = {
                     let mut state = self.state.lock().await;
+                    let was_open = Self::collab_gate_open(&state);
                     state.commands = filtered.clone();
                     state.raw_commands = raw.clone();
+                    was_open != Self::collab_gate_open(&state)
+                };
+                // The status event carries the gate and the list arrives after it, so a flip is re-sent.
+                if gate_flipped {
+                    self.emit_status().await;
                 }
                 // After the store write, so a waiter that wakes reads this life's own list.
                 self.commands_reported.notify_waiters();

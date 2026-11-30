@@ -3,8 +3,9 @@
 
 export {};
 
-// Module augmentation: the `sessions.list()` row gains the gate. Absent reads as closed, and omp reports
-// no such surface today, so every Session is closed.
+// Module augmentation: the `sessions.list()` row and the `session:status` event gain the gate. Absent
+// reads as closed, and omp reports no such surface today, so every Session is closed.
 declare module './ipc' {
   interface SessionSummaryFields { collabHostAvailable?: boolean }
+  interface SessionStatusEvent { collabHostAvailable?: boolean }
 }

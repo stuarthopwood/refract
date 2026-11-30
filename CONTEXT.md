@@ -92,6 +92,10 @@ _Avoid_: status mode, dot mode
 The **Session status** of a **Session** the developer paused. Refract holds its queued messages, goal continuation and new sends until resume; shows Pausing… until the running turn ends. Pause also cancels the Session's running **Subagents** at once and any the agent starts while paused; Resume revives none and posts a notice naming what was cancelled. Persists across restarts and never resumes on its own.
 _Avoid_: suspended, frozen
 
+**Remote access**:
+The **Session** header button that would let the developer share a live **Session** with guests through omp's `/collab`. Shown only while the **Session**'s own omp reports a collab host surface; omp 18.22.2 reports none over RPC, so it is hidden everywhere today. `/collab`, `/join` and `/leave` are refused in the composer and never reach the model (spec 001, FR-340 to FR-341).
+_Avoid_: share link, live share, collab room
+
 **Unread response**:
 The **Session status** of an idle **Session** whose latest reply the developer has not seen, because it finished while the **Session** was not shown in a **Chat pane**. Clears when the **Session** is shown; drawn by the shared status icon in place of Idle. A **Chat collapse** does not count as "not shown": the **Session** stays marked as shown, so it never becomes an **Unread response** while chat is hidden (spec 137, FR-034).
 _Avoid_: response ready, unread dot, response indicator, new message

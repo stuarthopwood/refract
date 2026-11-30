@@ -401,10 +401,7 @@ impl SessionAgent {
         if let Some(progress) = state.start_queue.to_wire() {
             object.insert("startProgress".to_string(), progress);
         }
-        if let Some(pause) = pause::wire_value(&state) {
-            object.insert("pause".to_string(), pause.into());
-        }
-        state.working_mode.insert_wire(object);
+        Self::insert_wire_fields(object, &state);
         payload
     }
 
