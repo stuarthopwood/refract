@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { CheckIcon } from 'lucide-react'
 import { SearchField } from '@/components/SearchField'
+import { ListboxGroupHeading } from '@/components/ListboxGroupHeading'
 import { PICKER_OPTION_ACTIVE_CLASS, PICKER_OPTION_CLASS } from '@/features/chat/pickerShared'
 import { cn } from '@/lib/utils'
 
@@ -152,13 +153,9 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
           const headingId = `${baseId}-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
           return (
             <div key={group.id} role="group" aria-labelledby={headingId}>
-              <div
-                id={headingId}
-                role="presentation"
-                className="sticky top-0 z-10 bg-popover px-2 py-1 text-xs font-medium text-muted-foreground"
-              >
+              <ListboxGroupHeading id={headingId} className="sticky top-0 z-10 bg-popover">
                 {group.label}
-              </div>
+              </ListboxGroupHeading>
               {group.items.map((item) => {
                 const key = `${group.id}:${item.id}`
                 const active = activeRow?.key === key
