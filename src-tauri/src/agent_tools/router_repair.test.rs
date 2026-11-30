@@ -43,11 +43,10 @@ fn an_open_panel_call_repairs_its_open_input() {
 }
 
 #[test]
-fn a_case_different_enum_panel_id_in_open_panel_is_repaired() {
+fn a_case_different_panel_id_is_not_repaired_because_choosing_the_target_is_the_models_job() {
     let args = json!({ "panelId": "Git-Changes" });
-    let (planned, fixes) = plan_with_repair(OPEN_PANEL, &args).unwrap();
-    assert!(matches!(planned, Plan::Open { ref panel_id, .. } if panel_id == "git-changes"));
-    assert_eq!(fixes[0].path, "arguments.panelId");
+    let err = plan_with_repair(OPEN_PANEL, &args).unwrap_err();
+    assert_eq!(err.code, super::super::router::UNKNOWN_PANEL);
 }
 
 #[test]
