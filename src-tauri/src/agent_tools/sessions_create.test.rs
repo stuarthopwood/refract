@@ -319,7 +319,10 @@ async fn the_child_defaults_to_the_caller_as_parent_and_gets_the_parent_envelope
         started[0].2,
         "<parent-session id=\"me\" report-with=\"refract_send_session_message\">\ndo it\n</parent-session>"
     );
-    assert!(!started[0].2.contains("name-me"), "the parent name is not model text");
+    assert!(
+        !started[0].2.contains("name-me"),
+        "the parent name is not model text"
+    );
     let sessions = h.registry.try_lock().unwrap().snapshot().sessions;
     let child = sessions.iter().find(|s| s.id == out["id"]).unwrap();
     assert_eq!(child.parent_session_id.as_deref(), Some("me"));
