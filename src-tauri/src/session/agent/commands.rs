@@ -68,6 +68,11 @@ pub const NATIVE_RESERVED_COMMANDS: &[&str] = &[
     "role",
     // Handled natively in `ipc::chat`: `/goal <objective>` starts a goal; omp never sees the text.
     "goal",
+    // Remote access (#1639): omp's `/collab`, `/join` and `/leave` are TUI-only, so over RPC they would
+    // reach the model as plain text; they are never offered, sent or taken by a macro.
+    "collab",
+    "join",
+    "leave",
 ];
 
 /// Names a pre-installed command may not take: Refract's own, and `switch`, which `ipc::chat`
