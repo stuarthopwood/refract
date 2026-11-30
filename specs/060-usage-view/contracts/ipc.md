@@ -36,6 +36,8 @@ export interface UsageStatus { running: boolean; sessionsSeen: number; sessionsD
 
 Event `usage.progress` (`UsageStatus`) is emitted at most once a second while an ingest runs, and once when it ends.
 
+The repaired flag comes from a `refract-repaired:` content part on a successful `refract_*` result (the router adds it, ingest reads it; spec FR-022, FR-025). An error result never carries the part and is never flagged, since omp collapses an error result to its text. A misspelt `refract_*` tool name is answered by omp (`Tool <name> not found`) and never reaches the host, so no unknown-name repair exists.
+
 Errors: `invalid-argument` (bad sort key, page size, range), `usage-db-unavailable` (open or rebuild failed; the view shows the reason). A filter value that matches nothing returns empty rows, not an error.
 
 Internal, not a channel: the worker's nudge (a Session's file path from the registry, never from the renderer) and the relabel step run on `usage.start`.
