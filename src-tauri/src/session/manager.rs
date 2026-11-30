@@ -6,6 +6,7 @@ use crate::git::worktree_validity::{
     list_registered_worktrees, registered_validity, WorktreeValidity,
 };
 use crate::session::agent::{SharedRegistry, SharedSettings};
+use crate::session::idle_reaper::focus::WindowFocus;
 use crate::session::SessionAgent;
 use crate::store::registry::Repository;
 use serde_json::Value;
@@ -23,6 +24,8 @@ pub struct SessionManager {
     events: EventSink,
     agents: StdMutex<HashMap<String, Arc<SessionAgent>>>,
     visible_ids: Arc<StdMutex<HashSet<String>>>,
+    /// Window focus and last-shown stamps for the idle reaper (#846).
+    focus: WindowFocus,
     self_ref: std::sync::Weak<SessionManager>,
     /// The one checklist store: the tool, the IPC, the delete hook and the notice take share it.
     checklists: Arc<ChecklistStore>,
@@ -85,6 +88,7 @@ impl SessionManager {
             self_ref: self_ref.clone(),
             checklists,
             agents_aggregate: Default::default(),
+            focus: Default::default(),
         })
     }
 
@@ -389,6 +393,7 @@ impl SessionManager {
             .lock()
             .expect("agents mutex poisoned")
             .remove(session_id);
+        self.focus.forget(session_id);
         self.schedule_agents_update();
     }
 
@@ -400,12 +405,18 @@ impl SessionManager {
             .contains(session_id)
     }
 
+    /// Window focus and last-shown stamps, read by the idle reaper (#846).
+    pub fn window_focus(&self) -> &WindowFocus {
+        &self.focus
+    }
+
     /// Sets which Sessions forward patches. A newly visible Session gets a full snapshot flush.
     pub async fn set_visible(&self, session_ids: Vec<String>) {
         let next: HashSet<String> = session_ids.into_iter().take(2).collect();
         let newly_visible: Vec<String> = {
             let mut guard = self.visible_ids.lock().expect("visible_ids mutex poisoned");
             let newly_visible: Vec<String> = next.difference(&guard).cloned().collect();
+            self.focus.on_visible_change(&guard, &next);
             *guard = next;
             newly_visible
         };

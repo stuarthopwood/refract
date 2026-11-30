@@ -9,6 +9,7 @@ pub(crate) mod github_writes;
 pub mod goal;
 mod handoff_note;
 pub mod health;
+pub mod idle_reaper;
 pub mod last_user_message;
 pub mod manager;
 pub mod model;

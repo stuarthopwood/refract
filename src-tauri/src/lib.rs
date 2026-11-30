@@ -299,10 +299,12 @@ pub fn run() {
                 shell::window_state::apply_on_startup(&data_dir_for_setup, &window),
             );
             {
+                let focus_manager = managed.app_state.session_manager.clone();
                 let tracker = window_state_tracker.clone();
                 let window_for_events = window.clone();
                 window.on_window_event(move |event| {
                     shell::quit_guard::on_close_requested(&window_for_events, event);
+                    focus_manager.window_focus().on_window_event(event);
                     tracker.on_window_event(&window_for_events, event)
                 });
             }
@@ -318,6 +320,7 @@ pub fn run() {
             shell::notifications::init(app.handle());
             shell::alarms::spawn(app.handle().clone(), managed.app_state.settings.clone());
             session::cleanup::scheduler::spawn(managed.app_state.clone());
+            session::idle_reaper::spawn(managed.app_state.session_manager.clone());
 
             // Non-visual setup runs after the window shows so it never delays the first frame (FR-184 (a)).
             show_then_spawn(|| window.show(), post_show_setup(managed.app_state.clone()))?;
