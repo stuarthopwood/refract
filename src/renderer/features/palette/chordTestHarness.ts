@@ -12,6 +12,8 @@ export interface KeydownInit {
   metaKey?: boolean
   repeat?: boolean
   isComposing?: boolean
+  /** An editor handled the key before it reached the window. */
+  defaultPrevented?: boolean
 }
 
 export interface KeyboardHost {

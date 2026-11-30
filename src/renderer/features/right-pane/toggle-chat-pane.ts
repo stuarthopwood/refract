@@ -60,7 +60,7 @@ function focusRightPane(): void {
 }
 
 // A Split's Focused Chat pane gets the focus; a Session with no composer falls back to its transcript region.
-function focusFrontComposer(): void {
+export function focusFrontComposer(): void {
   const { paneSessionIds, focusedIndex } = useSplitStore.getState()
   const sessionId = paneSessionIds.length === 2 ? paneSessionIds[focusedIndex] : paneSessionIds[0]
   const pane = sessionId === undefined ? null : document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"]`)

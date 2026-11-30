@@ -15,6 +15,8 @@ export interface PaletteAction {
   aliasChord?: Chord
   /** Chord fires even with an overlay open or on key repeat, and is swallowed when `when()` is false. */
   chordUnguarded?: boolean
+  /** Chord yields when a focused editor already handled the key (a Markdown or code editor that binds the same chord). */
+  yieldsToHandledKey?: boolean
   /** Extra words the fuzzy search also matches. */
   keywords?: readonly string[]
   /** Read at call time from store state, so the answer is never stale. */

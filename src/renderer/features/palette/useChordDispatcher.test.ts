@@ -10,7 +10,9 @@ import { useViewStore } from '@/state/view-store'
 const mocks = vi.hoisted(() => ({
   cleanups: [] as (() => void)[],
   closeChatPane: vi.fn(),
-  newSession: vi.fn()
+  newSession: vi.fn(),
+  toggleSessionList: vi.fn(),
+  canToggleSessionList: vi.fn(() => true)
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -33,6 +35,10 @@ vi.mock('@/features/chat/pauseActions', () => ({ canTogglePause: () => false, se
 vi.mock('@/features/chat/closeChatPane', () => ({ closeChatPane: mocks.closeChatPane }))
 vi.mock('@/features/chat/restoreQueue', () => ({ stopAndRestore: vi.fn() }))
 vi.mock('@/features/right-pane/toggle-right-pane', () => ({ toggleRightPane: vi.fn() }))
+vi.mock('@/features/sessions/toggle-session-list', () => ({
+  canToggleSessionList: mocks.canToggleSessionList,
+  toggleSessionList: mocks.toggleSessionList
+}))
 vi.mock('@/features/sessions/newSessionInFocusedPane', () => ({
   focusedPaneRepository: () => undefined,
   focusedPaneSessionId: () => null,
@@ -230,6 +236,48 @@ describe('the "Hide or show chat" palette entry (FR-020)', () => {
   it('is not offered outside the chat view, even with a Session open', () => {
     useViewStore.setState({ view: 'usage' })
     expect(enabled()).toBe(false)
+  })
+})
+
+// Spec 001 FR-400 (#453): Ctrl+B fires from the composer but yields to an editor that binds it and to a modal.
+describe('Ctrl+B (Session list)', () => {
+  const CTRL_B = { key: 'b', code: 'KeyB', ctrlKey: true }
+
+  beforeEach(() => {
+    mocks.toggleSessionList.mockClear()
+    mocks.canToggleSessionList.mockReturnValue(true)
+  })
+
+  it('toggles the list and swallows the key from the composer', () => {
+    expect(host.press(CTRL_B)).toBe(true)
+    expect(mocks.toggleSessionList).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the key to an editor that already handled it as Bold', () => {
+    expect(host.press({ ...CTRL_B, defaultPrevented: true })).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while a dialog, menu or select is open', () => {
+    host.setOverlayOpen(true)
+    expect(host.press(CTRL_B)).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  it('is not swallowed when there is no Session list to toggle', () => {
+    mocks.canToggleSessionList.mockReturnValue(false)
+    expect(host.press(CTRL_B)).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  it('ignores auto-repeat so holding the keys does not flicker the list', () => {
+    expect(host.press({ ...CTRL_B, repeat: true })).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  it('does not fire for Ctrl+Shift+B, which belongs to the right pane', () => {
+    host.press({ ...CTRL_B, key: 'B', shiftKey: true })
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
   })
 })
 

@@ -6777,6 +6777,6 @@ Assessment: the left pane is a `collapsible` `ResizablePanel` in `App.tsx` with 
 - [x] T1209 [US1] #453 (RENDERER): `toggle-session-list` registry action in `builtinActions.ts` with chord Ctrl+B; `yieldsToHandledKey` on `PaletteAction` and honoured by `useChordDispatcher`. Per FR-400
 - [x] T1210 [US1] #453: `docs/design/index.md` Keyboard table row (the Keyboard shortcuts dialog and palette read the registry). Per FR-400
 - [x] T1211 [US1] #453: unit tests: `toggle-session-list.test.ts` (focus move, no focus move on expand, no list mounted, announcements) and the Ctrl+B block in `useChordDispatcher.test.ts` (fires from the composer, yields to a handled key, modal, repeat, no list, Ctrl+Shift+B). Per FR-400
-- [ ] T1212 [US1] #453: `pnpm typecheck`, vitest on `src/renderer/features/palette` and `src/renderer/features/sessions`, `check:file-size`, `check:comment-density`, `check:spacing`. Per FR-400
-- [ ] T1213 [US1] #453: shortcuts dialog and palette show "Hide or show the session list" with Ctrl+B (read the dialog test if one pins the row list). Per FR-400
+- [x] T1212 [US1] #453: `pnpm typecheck`, vitest on `src/renderer/features/palette` and `src/renderer/features/sessions`, `check:file-size`, `check:comment-density`, `check:spacing`. Per FR-400
+- [x] T1213 [US1] #453: shortcuts dialog and palette show "Hide or show the session list" with Ctrl+B (read the dialog test if one pins the row list). Per FR-400
 - [ ] T1214 [US1] #453: live-check on the debug build: Ctrl+B from the message box hides and shows the list; with a row focused it hides and focus lands in the message box; in a Markdown editor (PR comment box) Ctrl+B makes bold and the list stays; under an open dialog nothing happens; light and dark screenshots. Per SC-096
