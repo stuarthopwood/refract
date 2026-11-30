@@ -15,6 +15,9 @@ const summary: UsageSummary = {
   toolCalls: 1_300,
   toolResolved: 1_234,
   toolErrorRate: 0.1,
+  refractResolved: 200,
+  refractErrors: 3,
+  refractRepaired: 5,
   activeDays: 2,
   sessions: 3,
   monthToDateUsd: 1,
@@ -32,5 +35,24 @@ describe('HeadlineCards tool error rate', () => {
     const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, jokes: true }))
 
     expect(html).toMatch(/Tools are tripping over their laces\. Over 1,234 calls with a result\./)
+  })
+
+  it("names Refract's own rate and repair count on the card", () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, jokes: false }))
+
+    expect(html).toContain("Refract&#x27;s own tools: 1.5% failed over 200. 5 repaired before running.")
+  })
+
+  it('leaves out the repair count when nothing was repaired', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary: { ...summary, refractRepaired: 0 }, jokes: false }))
+
+    expect(html).toContain('failed over 200.')
+    expect(html).not.toContain('repaired before running')
+  })
+
+  it('drops the Refract line when none of its calls has a result', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary: { ...summary, refractResolved: 0, refractErrors: 0 }, jokes: false }))
+
+    expect(html).not.toContain('Refract&#x27;s own tools')
   })
 })

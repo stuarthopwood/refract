@@ -1,15 +1,15 @@
 # Data model 060: `usage.db`
 
-SQLite, `PRAGMA user_version = 6`, WAL. Shapes follow OMP's `messages`, `tool_calls`, `user_messages` and rollups (ADR 0006) plus `reasoning`. No prompt prose in any column.
+SQLite, `PRAGMA user_version = 7` (6 until phase 8, #2053, lands), WAL. Shapes follow OMP's `messages`, `tool_calls`, `user_messages` and rollups (ADR 0006) plus `reasoning`. No prompt prose in any column.
 
 | Table | Key | Columns |
 | --- | --- | --- |
 | `file_offsets` | `session_file` | `offset`, `last_modified`, `session_id`, `cwd`, `agent_type` (`main`/`subagent`), `project_id`, `file_len`, `cur_model`, `cur_reasoning` (the last two carry `model_change` and `thinking_level_change` state across a resumed read), `head_len`, `head_hash` (FNV-1a of the file's first up-to-256 bytes, to detect a rewrite), `tail_len`, `tail_hash` (FNV-1a of the up-to-256 bytes ending at `offset`; length 0 means unknown) |
 | `messages` | `(session_file, entry_id)` | `ts` (ms), `session_id`, `provider`, `model`, `reasoning`, `agent_type`, `purpose`, `project_id`, `input`, `output`, `cache_read`, `cache_write`, `total_tokens`, `cost_total`, `cost_input`, `cost_output`, `cost_cache_read`, `cost_cache_write`, `credits` (null unless `github-copilot`), `premium_requests`, `duration_ms`, `ttft_ms`, `stop_reason` |
-| `tool_calls` | `(session_file, tool_call_id)` | `ts`, `entry_id` (issuing message), `tool`, `is_error` (null until the result lands), `error_category` (null unless `is_error = 1`; one of `policy`, `edit_rejected`, `invalid_input`, `not_found`, `timeout`, `aborted`, `other`, `unknown`), `result_chars`, `cost_usd` (the issuing call's dollars split equally among its tool calls), plus the labels copied from the message (`project_id`, `model`, `reasoning`, `agent_type`) |
+| `tool_calls` | `(session_file, tool_call_id)` | `ts`, `entry_id` (issuing message), `tool`, `is_error` (null until the result lands), `error_category` (null unless `is_error = 1`; one of `policy`, `edit_rejected`, `invalid_input`, `not_found`, `timeout`, `aborted`, `other`, `unknown`), `repaired` (0 or 1; 1 when a `refract_*` result carried the repair notice), `result_chars`, `cost_usd` (the issuing call's dollars split equally among its tool calls), plus the labels copied from the message (`project_id`, `model`, `reasoning`, `agent_type`) |
 | `user_messages` | `(session_file, entry_id)` | `ts`, `chars`, `yelling`, `profanity`, `blame`, `project_id` |
 | `message_rollup` | `(hour, project_id, model, reasoning, agent_type)` | sums of the token, cost, credits columns and `calls` |
-| `tool_rollup` | `(hour, project_id, tool, agent_type)` | `calls`, `errors`, `resolved` (calls whose result arrived: the error-rate denominator), `result_chars`, `cost_usd` |
+| `tool_rollup` | `(hour, project_id, tool, agent_type)` | `calls`, `errors`, `resolved` (calls whose result arrived: the error-rate denominator), `repaired`, `result_chars`, `cost_usd` |
 | `session_rollup` | `session_file` | `session_id`, `first_ts`, `last_ts`, `calls`, `cost_total`, `credits`, `project_id` |
 | `projects` | `project_id` | `name` (the last name seen; written by every ingest pass from the registry, never deleted) |
 | `prefs` | `key` | `value` (JSON): `jokes`, `filters` |
@@ -31,3 +31,6 @@ Rules:
 - The tool error rate is `errors / resolved`. A call still running has no verdict, so it is in neither number. Before version 6 the rate divided by all calls, which counted in-flight calls as successes.
 - Version 5 to 6 (`user_version` 6) adds `tool_calls.error_category` and `tool_rollup.resolved` in place: stored errors become `unknown`, and `resolved` is rebuilt from `tool_calls` per rollup key (`count(is_error)` for the same project, tool, agent type and hour), so no OMP file is re-read and nothing is dropped.
 - The by-tool Cost share is computed at query time: a tool's `cost_usd` over the sum across all tools in the window (the same filters, not just the listed rows, which stop at 500). When that sum is zero (no model priced) the share is absent and the table shows the shared no-data dash named "No priced calls"; those rows sort below 0%.
+- Repairs are flagged at ingest (#2053, phase 2): a result of a tool whose name starts `refract_` with a content part starting `refract-repaired:` sets `tool_calls.repaired = 1` and adds 1 to `tool_rollup.repaired` in the transaction that lands the result; the part's text is dropped (FR-015). Repair is not an error category; a call whose result is an error is never flagged. The Refract-only figures are sums of `calls`, `resolved`, `errors` and `repaired` over `tool_rollup` rows whose `tool` starts `refract_`.
+- The repair notice rides on success results only: omp collapses an error result to its text, so a repaired call that later fails is an ordinary error with no notice and no flag. A misspelt `refract_*` tool name never reaches the host (omp answers `Tool <name> not found`), so nothing about it is recorded as a repair.
+- Version 6 to 7 (`user_version` 7) adds `tool_calls.repaired` and `tool_rollup.repaired` in place with default 0; nothing is rebuilt, because repairs before the change were never recorded.

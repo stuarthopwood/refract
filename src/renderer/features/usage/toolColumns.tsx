@@ -9,6 +9,13 @@ export const TOOL_COLUMNS: SortableColumn<UsageBreakdownRow>[] = [
   { key: 'calls', header: 'Calls', align: 'right', sortValue: (r) => r.calls, render: (r) => formatInt(r.calls) },
   { key: 'errors', header: 'Errors', align: 'right', sortValue: (r) => r.errors ?? 0, render: (r) => formatInt(r.errors ?? 0) },
   {
+    key: 'repaired',
+    header: 'Repaired',
+    align: 'right',
+    sortValue: (r) => r.repaired ?? 0,
+    render: (r) => ((r.repaired ?? 0) === 0 ? <NoData label="None repaired" /> : formatInt(r.repaired ?? 0))
+  },
+  {
     key: 'chars',
     header: 'Result size (characters)',
     align: 'right',

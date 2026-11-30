@@ -42,7 +42,7 @@ fn finished(
     outcome: Option<ErrorCategory>,
 ) {
     running(conn, id, project, ago_ms);
-    assert!(record_tool_result(conn, "file", id, outcome, 10).unwrap());
+    assert!(record_tool_result(conn, "file", id, outcome, 10, false).unwrap());
 }
 
 /// A call whose result has not arrived.

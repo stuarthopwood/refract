@@ -184,3 +184,10 @@ fn a_plain_reason_with_punctuation_and_an_emoji_is_accepted() {
 fn the_tool_description_says_a_reason_belongs_to_a_recommended_option() {
     assert!(description().contains("only accepted on a recommended option"));
 }
+
+#[test]
+fn the_tool_description_says_every_question_needs_its_own_text_and_a_header_is_a_title() {
+    let text = description();
+    assert!(text.contains("its own `question` text"));
+    assert!(text.contains("`header` is only a short title"));
+}

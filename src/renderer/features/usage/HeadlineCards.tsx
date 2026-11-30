@@ -9,6 +9,14 @@ import { formatCompact, formatInt, formatPercent, formatUsd, formatUsdPerCall } 
 import { spendPerCall } from './averages'
 import { NoData } from './NoData'
 
+/** Refract's own rate and repair count, or nothing when none of its calls has a result in the window. */
+function refractCaption(summary: UsageSummary): string {
+  if (summary.refractResolved === 0) return ''
+  const rate = formatPercent(summary.refractErrors / summary.refractResolved)
+  const repaired = summary.refractRepaired > 0 ? ` ${formatInt(summary.refractRepaired)} repaired before running.` : ''
+  return `Refract's own tools: ${rate} failed over ${formatInt(summary.refractResolved)}.${repaired}`
+}
+
 export function HeadlineCards({ summary, jokes, layout = 'grid' }: { summary: UsageSummary; jokes: boolean; layout?: 'grid' | 'stacked' }) {
   const captions = summaryCaptions(summary, jokes)
   const stacked = layout === 'stacked'
@@ -23,7 +31,7 @@ export function HeadlineCards({ summary, jokes, layout = 'grid' }: { summary: Us
     {
       label: 'Tool error rate',
       value: formatPercent(summary.toolErrorRate),
-      caption: [captions.toolErrors, `Over ${formatInt(summary.toolResolved)} calls with a result.`].filter(Boolean).join(' ')
+      caption: [captions.toolErrors, `Over ${formatInt(summary.toolResolved)} calls with a result.`, refractCaption(summary)].filter(Boolean).join(' ')
     }
   ]
   if (stacked) {
