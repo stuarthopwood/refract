@@ -432,6 +432,7 @@ const refract: RefractApi = {
   },
   itemRefs: {
     lookup: (repositoryId, owner, repo, number) => request<ItemCard>(IPC_REQUESTS.ITEM_REFS_LOOKUP, repositoryId, owner, repo, number),
+    lookupMany: (repositoryId, refs) => request<(ItemCard | null)[]>(IPC_REQUESTS.ITEM_REFS_LOOKUP_MANY, repositoryId, refs),
     search: (repositoryId, query) => request<ItemSummary[]>(IPC_REQUESTS.ITEM_REFS_SEARCH, repositoryId, query)
   },
 

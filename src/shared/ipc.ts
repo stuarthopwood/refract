@@ -471,6 +471,7 @@ export const IPC_REQUESTS = {
   LIST_CACHE_READ: 'listCache.read',
   ISSUES_NEW_SESSION: 'issues.newSession',
   ITEM_REFS_LOOKUP: 'itemRefs.lookup',
+  ITEM_REFS_LOOKUP_MANY: 'itemRefs.lookupMany',
   ITEM_REFS_SEARCH: 'itemRefs.search',
   HOME_LAST_MESSAGES: 'home.lastMessages',
   HOME_CLOSED_BRANCHES: 'home.closedBranches',
