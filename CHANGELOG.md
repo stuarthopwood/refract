@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.63.0 (2026-11-30)
+
+### Features
+
+- feat(chat): tool row overflow View full call and derived result counts (https://github.com/stuarthopwood/refract/pull/2461)
+- feat(chat): ref links drop the doubled hash and INFERENCE tags render as an icon (https://github.com/stuarthopwood/refract/pull/2460)
+- feat(chat): one action state per chat pane and a Scroll to top button (https://github.com/stuarthopwood/refract/pull/2462)
+
+### Other
+
+- docs(plan): refresh plan.html from live GitHub data (https://github.com/stuarthopwood/refract/pull/2454)
+- docs(plan): v1 cleared, v2 epic order (https://github.com/stuarthopwood/refract/pull/2455)
+
 ## v0.62.0 (2026-11-30)
 
 ### Features
