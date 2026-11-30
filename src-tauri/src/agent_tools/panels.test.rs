@@ -74,3 +74,46 @@ fn validate_checks_enum_and_minimum() {
     let schema = json!({ "enum": ["a"] });
     assert!(validate(&schema, &json!("b"), "v").is_err());
 }
+
+#[test]
+fn an_enum_miss_lists_the_allowed_values_and_never_the_value_sent() {
+    let schema = json!({ "enum": ["unstaged", "staged"] });
+    let message = validate(&schema, &json!("SECRET-VALUE"), "input.scope").unwrap_err();
+    assert!(
+        message.contains("allowed values: unstaged, staged"),
+        "{message}"
+    );
+    assert!(!message.contains("SECRET-VALUE"), "{message}");
+}
+
+#[test]
+fn an_unknown_key_lists_the_allowed_keys() {
+    let schema = &action("git-changes", "stage_file").unwrap().input_schema;
+    let message = validate(schema, &json!({ "path": "a", "x": 1 }), "input").unwrap_err();
+    assert!(
+        message.contains("input.x is not allowed; allowed keys: path"),
+        "{message}"
+    );
+    let message = validate_keys(&json!({ "bogus": 1 }), &["panelId", "action"]).unwrap_err();
+    assert!(
+        message.ends_with("allowed keys: panelId, action"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_long_allowed_list_is_cut_to_the_bound() {
+    let members: Vec<String> = (0..200).map(|n| format!("member-{n}")).collect();
+    let schema = json!({ "enum": members });
+    let message = validate(&schema, &json!("x"), "v").unwrap_err();
+    assert_eq!(message.chars().count(), MAX_MESSAGE_CHARS);
+    assert!(message.ends_with('…'));
+    assert!(message.starts_with("v is not one of the allowed values; allowed values: member-0,"));
+}
+
+#[test]
+fn a_schema_with_no_declared_members_adds_no_hint() {
+    let schema = json!({ "type": "object", "additionalProperties": false });
+    let message = validate(&schema, &json!({ "k": 1 }), "input").unwrap_err();
+    assert_eq!(message, "input.k is not allowed");
+}

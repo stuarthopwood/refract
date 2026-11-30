@@ -45,8 +45,9 @@ struct AskInput {
 
 pub fn description() -> &'static str {
     "Ask the developer one or more questions and wait for their answers; there is no time limit. \
-Use it when you need a decision only they can make. Give each question a unique `id`, the \
-`question` text and its `options`; set `multi` to let them pick several. The developer can also \
+Use it when you need a decision only they can make. Give each question a unique `id`, its own \
+`question` text and its `options`; `header` is only a short title and never stands in for the \
+`question` text. Set `multi` to let them pick several. The developer can also \
 type their own answer. Mark the option you would choose with `recommended: true` and say why in \
 `reason`, one line of at most 200 characters; a `reason` is only accepted on a recommended \
 option. A single-choice question takes at most one recommended option; a `multi` question may \

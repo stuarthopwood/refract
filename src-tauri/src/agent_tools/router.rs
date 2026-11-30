@@ -11,7 +11,9 @@ use super::approval::{self, Decision};
 use super::ask_result::{self, AskAnswer};
 use super::ask_schema::{self, AskedQuestion};
 use super::panels::{self, INVOKE_PANEL_ACTION, LIST_PANELS, OPEN_PANEL};
+use super::repair::{self, Repair};
 use super::router_native::run_native;
+use super::router_repair::plan_with_repair;
 use super::sessions;
 use super::MAX_RESULT_BYTES;
 use crate::omp::transcript::RequestResolution;
@@ -72,12 +74,12 @@ pub enum Plan {
 }
 
 impl Plan {
-    fn mutates(&self) -> bool {
+    pub(super) fn mutates(&self) -> bool {
         matches!(self, Plan::Invoke { mutates: true, .. })
     }
 
     /// The `args` of `agent-tools:call`.
-    fn event_args(&self) -> Value {
+    pub(super) fn event_args(&self) -> Value {
         match self {
             Plan::List => json!({}),
             Plan::Open { panel_id, input } => json!({ "panelId": panel_id, "input": input }),
@@ -177,20 +179,23 @@ fn unknown_panel(id: &str) -> ToolError {
 
 /// Success frame; a value over the cap becomes `result_too_large` rather than being cut.
 pub fn ok_frame(id: &str, value: &Value) -> Value {
+    ok_frame_noticed(id, value, None)
+}
+
+/// `ok_frame` plus a repair notice part; the notice counts toward the cap.
+fn ok_frame_noticed(id: &str, value: &Value, notice: Option<&str>) -> Value {
     let text = value.to_string();
-    if text.len() > MAX_RESULT_BYTES {
+    let size = text.len() + notice.map_or(0, str::len);
+    if size > MAX_RESULT_BYTES {
         return error_frame(
             id,
             &ToolError::new(
                 RESULT_TOO_LARGE,
-                format!(
-                    "the result is {} bytes; the limit is {MAX_RESULT_BYTES}",
-                    text.len()
-                ),
+                format!("the result is {size} bytes; the limit is {MAX_RESULT_BYTES}"),
             ),
         );
     }
-    text_frame(id, &text)
+    repair::with_repair_notice(text_frame(id, &text), notice)
 }
 
 /// A result carrying `text` verbatim; the size cap is the caller's choice.
@@ -422,8 +427,13 @@ async fn serve(agent: Arc<SessionAgent>, call: Call, cancel: Arc<Notify>) {
         return;
     };
     let frame = match &outcome {
-        Ok(Done::Json(value)) => ok_frame(&call.id, value),
-        Ok(Done::Ask(text, results)) => ask_frame(&call.id, text, results.as_deref()),
+        Ok((Done::Json(value), fixes)) => {
+            ok_frame_noticed(&call.id, value, repair::notice(fixes).as_deref())
+        }
+        Ok((Done::Ask(text, results), fixes)) => repair::with_repair_notice(
+            ask_frame(&call.id, text, results.as_deref()),
+            repair::notice(fixes).as_deref(),
+        ),
         Err(err) => error_frame(&call.id, err),
     };
     if let Some(proc) = agent.tool_process().await {
@@ -431,9 +441,15 @@ async fn serve(agent: Arc<SessionAgent>, call: Call, cancel: Arc<Notify>) {
     }
 }
 
-async fn run(agent: &Arc<SessionAgent>, call: &Call) -> Result<Done, ToolError> {
-    let plan = plan(&call.tool, &call.args)?;
-    match &plan {
+/// Plans (repairing a recoverable slip once), runs, and returns what was repaired so the
+/// success frame can tell the model.
+async fn run(agent: &Arc<SessionAgent>, call: &Call) -> Result<(Done, Vec<Repair>), ToolError> {
+    let (plan, fixes) = plan_with_repair(&call.tool, &call.args)?;
+    Ok((run_plan(agent, call, &plan).await?, fixes))
+}
+
+async fn run_plan(agent: &Arc<SessionAgent>, call: &Call, plan: &Plan) -> Result<Done, ToolError> {
+    match plan {
         Plan::Native { tool, args } => {
             return run_native(agent, &call.id, tool, args)
                 .await
@@ -447,9 +463,9 @@ async fn run(agent: &Arc<SessionAgent>, call: &Call) -> Result<Done, ToolError> 
         _ => {}
     }
     if approval::needs_approval(plan.mutates(), agent.tool_is_yolo().await) {
-        ask_developer(agent, call, &plan).await?;
+        ask_developer(agent, call, plan).await?;
     }
-    ask_renderer(agent, call, &plan).await.map(Done::Json)
+    ask_renderer(agent, call, plan).await.map(Done::Json)
 }
 
 /// Raises the Question card and waits for the developer with no timer: only an answer, a cancel

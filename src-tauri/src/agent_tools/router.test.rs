@@ -295,6 +295,34 @@ fn oversized_results_become_result_too_large() {
 }
 
 #[test]
+fn a_noticed_success_frame_gains_the_notice_as_a_second_part() {
+    let notice = "refract-repaired: arguments.a: boolean-string";
+    let frame = ok_frame_noticed("c1", &json!({ "panels": [] }), Some(notice));
+    assert!(frame.get("isError").is_none());
+    let parts = frame["result"]["content"].as_array().unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0]["text"], "{\"panels\":[]}");
+    assert_eq!(parts[1]["type"], "text");
+    assert_eq!(parts[1]["text"], notice);
+}
+
+#[test]
+fn the_notice_counts_toward_the_cap_so_a_result_that_just_fits_becomes_result_too_large() {
+    // A JSON string is its content plus two quotes, so this serialises to exactly the cap.
+    let value = json!("x".repeat(MAX_RESULT_BYTES - 2));
+    let fits = ok_frame_noticed("c1", &value, None);
+    assert!(fits.get("isError").is_none());
+
+    let notice = "refract-repaired: arguments.a: boolean-string";
+    let frame = ok_frame_noticed("c1", &value, Some(notice));
+    assert_eq!(frame["isError"], true);
+    let text = frame["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(RESULT_TOO_LARGE));
+    assert!(text.contains(&format!("{}", MAX_RESULT_BYTES + notice.len())));
+    assert_eq!(frame["result"]["content"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn error_frames_set_is_error_and_carry_code_and_message() {
     let frame = error_frame("c1", &ToolError::new(DENIED, "no"));
     assert_eq!(frame["isError"], true);

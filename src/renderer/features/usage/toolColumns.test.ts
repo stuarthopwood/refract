@@ -27,3 +27,18 @@ describe('tool table Cost share column', () => {
     expect(unpriced).toContain('No priced calls')
   })
 })
+
+describe('tool table Repaired column', () => {
+  const column = TOOL_COLUMNS.find((c) => c.key === 'repaired')!
+  const repaired = (n?: number): UsageBreakdownRow => ({ ...row('refract_open_panel'), repaired: n })
+
+  it('sorts by the repaired count, treating an absent count as zero', () => {
+    expect(column.sortValue!(repaired(3))).toBe(3)
+    expect(column.sortValue!(repaired())).toBe(0)
+  })
+
+  it('renders a labelled dash for zero and the count otherwise', () => {
+    expect(renderToStaticMarkup(column.render(repaired(0)) as ReactElement)).toContain('None repaired')
+    expect(column.render(repaired(1_200))).toBe('1,200')
+  })
+})

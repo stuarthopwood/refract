@@ -65,6 +65,11 @@ export interface UsageSummary {
   /** Tool calls whose result arrived: the denominator of `toolErrorRate`. */
   toolResolved: number
   toolErrorRate: number
+  /** Refract's own tools (`refract_*`), same filters: calls whose result arrived. */
+  refractResolved: number
+  refractErrors: number
+  /** Refract calls whose arguments were repaired before running (#2053). */
+  refractRepaired: number
   /** Local days with a call in the filtered window. */
   activeDays: number
   /** Distinct session files with a call in the filtered window. */
@@ -103,6 +108,8 @@ export interface UsageBreakdownRow {
   errors?: number
   /** Tool rows only: calls whose result arrived (the error-rate denominator). */
   resolved?: number
+  /** Tool rows only: Refract calls whose arguments were repaired before running. */
+  repaired?: number
   resultChars?: number
   /** Share of the window's tool spend (0 to 1); absent when no tool call was priced. */
   costShare?: number

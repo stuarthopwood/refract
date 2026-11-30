@@ -129,7 +129,9 @@ impl Fixture {
         c.execute_batch(
             "DROP INDEX tool_calls_errors_ts; \
              ALTER TABLE tool_calls DROP COLUMN error_category; \
+             ALTER TABLE tool_calls DROP COLUMN repaired; \
              ALTER TABLE tool_rollup DROP COLUMN resolved; \
+             ALTER TABLE tool_rollup DROP COLUMN repaired; \
              DROP TABLE projects",
         )
         .unwrap();
