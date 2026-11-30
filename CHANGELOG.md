@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.61.0 (2026-11-30)
+
+### Features
+
+- feat(chat): Goal and Pre-walk composer modes (#1865) (https://github.com/stuarthopwood/refract/pull/2449)
+
+### Other
+
+- docs(plan): mark epic 1136 done (https://github.com/stuarthopwood/refract/pull/2450)
+
 ## v0.60.0 (2026-11-30)
 
 ### Features
