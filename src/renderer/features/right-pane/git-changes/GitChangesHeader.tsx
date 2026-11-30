@@ -6,6 +6,7 @@
 import { ArrowDownIcon, ArrowUpIcon, GitBranchIcon } from 'lucide-react'
 import { RefText } from '@/components/RefText'
 import type { GitChangesHeader as GitChangesHeaderData, Repository } from '../../../../shared/model'
+import { PullButton } from './PullButton'
 
 interface GitChangesHeaderProps {
   header: GitChangesHeaderData
@@ -21,9 +22,9 @@ export function GitChangesHeader({ header, repository, sessionId }: GitChangesHe
       <span className="min-w-0 truncate" title={header.branch}>
         <RefText text={header.branch} repository={repository} sessionId={sessionId} />
       </span>
-      <span className="shrink-0 text-muted-foreground">from {header.baseBranch}</span>
+      <span className="min-w-0 truncate text-muted-foreground">from {header.baseBranch}</span>
       {header.aheadBehind && (
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
           <span aria-hidden className="flex items-center gap-1">
             <ArrowUpIcon className="size-4" />
             <span className="tabular-nums">{header.aheadBehind.ahead}</span>
@@ -35,6 +36,9 @@ export function GitChangesHeader({ header, repository, sessionId }: GitChangesHe
           </span>
         </span>
       )}
+      <span className="ml-auto flex shrink-0 items-center">
+        <PullButton sessionId={sessionId} branch={header.branch} />
+      </span>
     </div>
   )
 }

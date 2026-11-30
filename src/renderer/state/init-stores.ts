@@ -185,6 +185,7 @@ export function initStores(): void {
   // The watcher ping carries only the Session id; the store refetches wholesale. (#464)
   window.refract.onGitChangesRefresh(({ sessionId }) => {
     void useGitChangesStore.getState().load(sessionId)
+    useFileExplorerStore.getState().refreshGitStatus(sessionId)
   })
   // Covers the approval-mode-restart exit that never reaches 'stopped'; the onSessionStatus reconcile stays as an idempotent second trigger.
   window.refract.onSideChatInterrupted(({ sessionId }) => {

@@ -47,6 +47,8 @@ interface FileExplorerStoreState {
   applyPatch(sessionId: string, patch: FileExplorerPatch): void
   setShowIgnored(sessionId: string, value: boolean): void
   setSelectedPath(sessionId: string, path: string | null): void
+  /** Stage, unstage and discard change only `.git`, which the explorer watcher ignores, so a git-changes refresh re-reads the marks (#1842). */
+  refreshGitStatus(sessionId: string): void
   loadPreview(sessionId: string, relativePath: string): Promise<void>
   /** Forgets one path's preview and cancels its load; a closed file tab triggers it (see the subscription below). */
   clearPreview(sessionId: string, relativePath: string): void
@@ -216,7 +218,7 @@ function markGoneFileTabs(sessionId: string, patch: FileExplorerPatch): void {
 
 const rootLoadSeq = new Map<string, number>()
 
-export const useFileExplorerStore = create<FileExplorerStoreState>((set) => ({
+export const useFileExplorerStore = create<FileExplorerStoreState>((set, get) => ({
   bySession: {},
   previews: {},
 
@@ -337,6 +339,11 @@ export const useFileExplorerStore = create<FileExplorerStoreState>((set) => ({
       delete previews[sessionId]
       return { bySession, previews }
     })
+  },
+
+  refreshGitStatus(sessionId) {
+    if (!(sessionId in get().bySession)) return
+    scheduleStatusFetch(sessionId, set)
   },
 
   setShowIgnored(sessionId, value) {

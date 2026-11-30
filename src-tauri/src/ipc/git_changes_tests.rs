@@ -1,0 +1,90 @@
+// Tests for `git_changes.rs`: the `gitChanges.discard` argument checks, which run before any disk access.
+
+use super::*;
+
+fn rejected(args: Vec<Value>) -> IpcError {
+    parse_discard_args(&args).unwrap_err()
+}
+
+#[test]
+fn each_discardable_group_parses_with_its_paths() {
+    for (name, group) in [
+        ("changes", DiscardGroup::Changes),
+        ("staged", DiscardGroup::Staged),
+        ("untracked", DiscardGroup::Untracked),
+    ] {
+        let parsed =
+            parse_discard_args(&[json!("s1"), json!(name), json!(["a.txt", "dir/b.txt"])]).unwrap();
+
+        assert_eq!(
+            parsed,
+            (
+                "s1".to_string(),
+                group,
+                vec!["a.txt".to_string(), "dir/b.txt".to_string()]
+            )
+        );
+    }
+}
+
+#[test]
+fn conflicts_and_unknown_groups_are_refused() {
+    for group in ["conflicts", "Changes", "", "all"] {
+        let err = rejected(vec![json!("s1"), json!(group), json!(["a.txt"])]);
+
+        assert_eq!(err.code, "invalid-argument", "{group:?}");
+        assert!(err.message.contains("group must be"), "{group:?}");
+    }
+}
+
+#[test]
+fn an_oversized_group_is_refused_before_it_is_matched() {
+    let err = rejected(vec![
+        json!("s1"),
+        json!("c".repeat(MAX_GROUP_LENGTH + 1)),
+        json!([]),
+    ]);
+
+    assert_eq!(err.code, "invalid-argument");
+    assert!(err.message.contains("oversized group"));
+}
+
+#[test]
+fn an_oversized_session_id_is_refused() {
+    let err = rejected(vec![
+        json!("s".repeat(MAX_SESSION_ID_LENGTH + 1)),
+        json!("changes"),
+        json!([]),
+    ]);
+
+    assert!(err.message.contains("oversized sessionId"));
+}
+
+#[test]
+fn wrongly_typed_arguments_are_refused() {
+    for args in [
+        vec![],
+        vec![json!(1), json!("changes"), json!([])],
+        vec![json!("s1"), json!(2), json!([])],
+        vec![json!("s1"), json!("changes")],
+        vec![json!("s1"), json!("changes"), json!("a.txt")],
+        vec![json!("s1"), json!("changes"), json!(["a.txt", 3])],
+    ] {
+        let err = rejected(args.clone());
+
+        assert_eq!(err.code, "invalid-argument", "{args:?}");
+    }
+}
+
+#[test]
+fn too_many_or_oversized_paths_are_refused() {
+    let many: Vec<Value> = (0..=MAX_PATHS_PER_CALL)
+        .map(|i| json!(format!("f{i}")))
+        .collect();
+    let err = rejected(vec![json!("s1"), json!("untracked"), Value::Array(many)]);
+    assert!(err.message.contains("too many paths"));
+
+    let long = "p".repeat(MAX_PATH_LENGTH + 1);
+    let err = rejected(vec![json!("s1"), json!("untracked"), json!([long])]);
+    assert!(err.message.contains("oversized path"));
+}

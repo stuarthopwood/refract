@@ -21,7 +21,8 @@ pub fn stop_watcher(session_id: &str) {
         .remove(session_id);
 }
 
-fn notify_refresh(app_handle: &Arc<StdMutex<Option<AppHandle>>>, session_id: &str) {
+/// Also called after stage, unstage and discard: those change only `.git`, which no watcher sees.
+pub fn notify_refresh(app_handle: &Arc<StdMutex<Option<AppHandle>>>, session_id: &str) {
     let handle = app_handle
         .lock()
         .expect("app handle mutex poisoned")
