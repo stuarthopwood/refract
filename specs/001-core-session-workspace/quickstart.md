@@ -165,6 +165,15 @@ pnpm build        # must pass before a change lands on main
 3. Press it with the mouse and again with Tab then Enter. Expect: the first message sits at the top of the transcript, a screen reader hears "Message 1 of N", focus stays where it was, and the button fades out (FR-390).
 4. In a long Session whose earliest turns were windowed out, press it. Expect: the first message is revealed and shown (FR-390).
 
+**Reference hover card prefetch and refresh on open (FR-430 to FR-444, SC-099, SC-100, issue #1947)**
+
+1. In a Project whose repository has an open pull request and an open issue, have the agent write a message naming both (`#<pr>` and `#<issue>`). Let the message scroll into view and wait a moment. Expect: one `itemRefs.lookupMany` call, and both references already show their type icon (FR-430, FR-436, SC-099).
+2. Hover each reference. Expect: the card shows at once with no "Loading" text (FR-430).
+3. Write a long Session with the same references in a message far off screen, and one in a message that is still streaming. Expect: no lookup for either until it is on screen and complete (FR-433).
+4. Merge the pull request on GitHub, wait ten seconds, and hover its reference again. Expect: the old card shows at once, then changes to Merged in place (FR-441, FR-442, SC-100).
+5. Turn the network off and hover a cached reference after ten seconds. Expect: the stale card stays and no error appears (FR-443).
+6. Hover a reference to an issue you cannot read. Expect: "Could not load", and the next hover looks it up again (FR-435, FR-444).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:
