@@ -327,6 +327,7 @@ const REQUEST_LANES = {
   SETTINGS_SET_WORD_PREDICTION_ENABLED: 'R6', // #772's off switch, registered in ipc/settings.rs
   SETTINGS_SET_SESSION_LIST_COLLAPSE: 'R8', // #735, registered in ipc/settings.rs
   SETTINGS_SET_CONVERSATION_RETENTION: 'R8', // #2161, ipc/settings_conversation_retention.rs
+  SETTINGS_SET_IDLE_STOP_MINUTES: 'R8', // #846, ipc/settings_idle_stop.rs
   MODEL_ROLES_LIST: 'R8', // #791, "model roles" in R8's own work description
   MODEL_ROLES_SET: 'R8',
   MODEL_ROLES_LIST_CATALOG: 'R8',

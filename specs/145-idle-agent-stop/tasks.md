@@ -2,6 +2,12 @@
 
 Each task is for a fresh, narrow worker. Constraints for all: no new tests while prototyping (AGENTS.md #605); why-only comments; files under 600 lines (`check:file-size`); no new dependency; one heavy build at a time; no builds mid-task except the task's own named check. Paths are repo-relative; "new" means created by the task. Live checks follow `skill://refract-tauri-live-check-isolation`.
 
+**Slice A progress (Lane1272B2).** T001, T002 done (`store/idle_stop.rs`, `ipc/settings_idle_stop.rs`; the store modules live in `store/`, not `store/settings/`, per the existing `#[path]` convention). Answers to the four unverified points, by reading code:
+- `lastActivityAt`: a grep of `src-tauri/src` finds it set at creation and read by `agent_tools/sessions.rs`; no update path on agent frames was found, so T006 must add a touch.
+- Window focus: no `WindowEvent::Focused` handler exists; T006 adds one.
+- Exit watcher: `frame.rs` `handle_exit` returns early when `stop_requested` was set (launch already recorded the status), and `shutdown()` sets `stop_requested` first, so `agent-exited` does not overwrite a stop marker written after `shutdown()`; T004 must still write the marker under the status lock after the exit settles.
+- `get_state` wrapper: none in `omp/`; `omp/process/latency.rs` only names the command. T005 sends it through `request_rpc` (`session/agent/lane_support.rs`).
+
 ## Phase 1: Settings (Rust and IPC)
 
 - [ ] T001 [US4] FR-001. New `src-tauri/src/store/settings/idle_stop.rs` (`KEY`, `parse`, `write`, default 60, null = never, `valid_idle_stop_minutes`); wire into `src-tauri/src/store/settings.rs` (the `parse` call near `:277`, the known-keys list near `:356`, `write` near `:510`, the `Settings` struct, `pub use`). Check: `cargo check`.

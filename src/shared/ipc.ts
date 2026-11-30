@@ -408,6 +408,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_SCROLLBAR_MAP: 'settings.setShowScrollbarMap',
   SETTINGS_SET_CONVERSATION_RETENTION: 'settings.setConversationRetention',
   SETTINGS_SET_SESSION_CLEANUP: 'settings.setSessionCleanup',
+  SETTINGS_SET_IDLE_STOP_MINUTES: 'settings.setIdleStopMinutes',
   SETTINGS_SET_TYPOGRAPHY: 'settings.setTypography',
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
