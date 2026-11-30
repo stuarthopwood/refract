@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RIGHT_PANE, MAX_DOCUMENT_PATH_BYTES, MAX_DOCUMENT_TABS_PER_SESSION, type RightPaneSettings } from '../../../shared/rightPane'
 import { useDocumentTabsStore } from '../../state/document-tabs-store'
 import { RIGHT_PANE_MIN_WIDTH_PX, RIGHT_PANE_SANITY_MAX_WIDTH_PX, useRightPaneStore } from '../../state/right-pane-store'
+import { useSessionsStore } from '../../state/sessions-store'
 import { restoreRightPane, snapshotRightPane, validateDocumentTabs } from './right-pane-persistence'
 
 // The real registry pulls in `@/state` (a dev-only `window` hook), which the node environment lacks.
@@ -137,5 +138,79 @@ describe('pruneSessions (the init-stores restore guard)', () => {
     )
     useDocumentTabsStore.getState().pruneSessions(new Set(['keep']))
     expect(Object.keys(snapshotRightPane().documentTabs)).toEqual(['keep'])
+  })
+})
+
+describe('the 50-Session cap', () => {
+  const CAP = 50
+  const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString()
+  const row = () => ({ tabs: [file('a.ts')], activeId: null, recency: [] })
+  const known = (id: string, lastActivityAt: string) => ({ id, lastActivityAt })
+  const setKnown = (sessions: { id: string; lastActivityAt: string }[]) => useSessionsStore.setState({ sessions: sessions as never })
+  const names = (count: number) => Array.from({ length: count }, (_unused, index) => `s${index}`)
+  const openTab = (sessionId: string) => useDocumentTabsStore.getState().openDocumentTab(sessionId, { kind: 'file', path: 'a.ts' }, { activate: false })
+  const savedIds = () => Object.keys(snapshotRightPane().documentTabs)
+
+  beforeEach(() => useSessionsStore.setState({ sessions: [] }))
+
+  // Both ends: insertion order must not decide who survives, only recency does.
+  describe.each([
+    ['the first-written Session', 0],
+    ['the last-written Session', CAP]
+  ])('when %s is the least recently active of 51', (_label, oldestIndex) => {
+    const sessions = names(CAP + 1)
+    const activity = sessions.map((id, index) => known(id, day(index === oldestIndex ? 0 : index + 1)))
+    const newest = (id: string) => Date.parse(activity.find((session) => session.id === id)?.lastActivityAt ?? '')
+    const expectedIds = sessions.filter((_id, index) => index !== oldestIndex).sort((a, b) => newest(b) - newest(a))
+
+    it('saves the 50 most recently active Sessions, newest first', () => {
+      setKnown(activity)
+      sessions.forEach(openTab)
+      expect(savedIds()).toEqual(expectedIds)
+    })
+
+    it('restores the 50 most recently active Sessions, newest first', () => {
+      setKnown(activity)
+      const restored = validateDocumentTabs(Object.fromEntries(sessions.map((id) => [id, row()])))
+      expect(Object.keys(restored)).toEqual(expectedIds)
+    })
+  })
+
+  it('keeps all of exactly 50 Sessions in their saved order, even ones the store does not know', () => {
+    const sessions = names(CAP)
+    const restored = validateDocumentTabs(Object.fromEntries(sessions.map((id) => [id, row()])))
+    expect(Object.keys(restored)).toEqual(sessions)
+  })
+
+  it('puts Sessions the store does not know, and ones with an unparseable date, after every dated Session', () => {
+    const dated = names(CAP - 1).map((id, index) => known(id, day(index + 1)))
+    setKnown([...dated, known('garbled', 'not a date')])
+    const incoming = ['garbled', 'unknown', ...dated.map((s) => s.id)]
+    const restored = Object.keys(validateDocumentTabs(Object.fromEntries(incoming.map((id) => [id, row()]))))
+    expect(restored).toEqual([...dated.map((s) => s.id).reverse(), 'garbled'])
+  })
+
+  it('never lets a NaN date displace a dated Session, however old that date is', () => {
+    const dated = names(CAP).map((id) => known(id, day(0)))
+    setKnown([...dated, known('garbled', 'not a date')])
+    const restored = validateDocumentTabs(Object.fromEntries(['garbled', ...dated.map((s) => s.id)].map((id) => [id, row()])))
+    expect(Object.keys(restored)).toEqual(dated.map((s) => s.id))
+  })
+
+  it('keeps tied Sessions in their saved order', () => {
+    const dated = names(CAP - 2).map((id, index) => known(id, day(index + 1)))
+    setKnown(dated)
+    const incoming = ['tieB', 'tieA', 'tieC', ...dated.map((s) => s.id)]
+    const restored = Object.keys(validateDocumentTabs(Object.fromEntries(incoming.map((id) => [id, row()]))))
+    expect(restored.slice(-2)).toEqual(['tieB', 'tieA'])
+  })
+
+  it('does not count a Session whose tabs were all closed toward the 50', () => {
+    const sessions = names(CAP + 1)
+    setKnown(sessions.map((id, index) => known(id, day(index))))
+    sessions.forEach(openTab)
+    useDocumentTabsStore.getState().closeAllDocuments('s50')
+    expect(savedIds()).toHaveLength(CAP)
+    expect(savedIds()).toContain('s0')
   })
 })

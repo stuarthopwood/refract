@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { LinkContext, Markdown } from '@/features/chat/Markdown'
 import { COMPOSER_MARKDOWN_TEXTAREA_CLASS, ComposerMarkdownMirror, useComposerMarkdownSegments } from '@/features/chat/composerMarkdownMirror'
 import { SIDE_CHAT_LOADING_HINT, useRightPaneStore, useSessionsStore, useSideChatStore } from '@/state'
+import { scheduleSideChatFocus } from './side-chat-focus'
 import type { SideChatRecord } from '../../../../shared/frames'
 
 // Stable reference: a fresh `[]` per render fails zustand's equality check and loops (React #185).
@@ -99,18 +100,10 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
     records.forEach((record) => seenIdsRef.current.add(record.id))
   }, [sessionId, loaded, records])
 
-  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open). Deferred with
-  // `setTimeout(0)` because child effects run before the shell's own focus effect, which would overwrite it.
+  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open).
   // The served id lives in the store, not here: arrowing onto the Side chat tab remounts this panel and must leave focus on the tab (FR-413).
   // The textarea is never disabled, so no `loaded` gate: it could defer focus indefinitely (WCAG 2.4.3/3.2.2).
-  useEffect(() => {
-    if (sideChatFocusRequestId === 0 || sideChatFocusRequestId === useRightPaneStore.getState().sideChatFocusServedId) return
-    const timer = setTimeout(() => {
-      textareaRef.current?.focus()
-      useRightPaneStore.setState({ sideChatFocusServedId: sideChatFocusRequestId })
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [sideChatFocusRequestId])
+  useEffect(() => scheduleSideChatFocus(sideChatFocusRequestId, () => textareaRef.current?.focus()), [sideChatFocusRequestId])
 
   // Clear-first-then-set so a screen reader re-reads two identical announcements in a row (as `chatAreaAnnouncer.ts`).
   function announce(text: string): void {
