@@ -279,6 +279,30 @@ describe('Ctrl+B (Session list)', () => {
     host.press({ ...CTRL_B, key: 'B', shiftKey: true })
     expect(mocks.toggleSessionList).not.toHaveBeenCalled()
   })
+
+  it('ignores a key press that is part of IME composition', () => {
+    expect(host.press({ ...CTRL_B, isComposing: true })).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Ctrl+Alt+B', { ctrlKey: true, altKey: true }],
+    ['Ctrl+Meta+B', { ctrlKey: true, metaKey: true }],
+    ['Meta+B', { metaKey: true }],
+    ['Alt+B', { altKey: true }]
+  ])('does not match %s: the chord is exactly Ctrl+B', (_name, modifiers) => {
+    expect(host.press({ key: 'b', code: 'KeyB', ...modifiers })).toBe(false)
+    expect(mocks.toggleSessionList).not.toHaveBeenCalled()
+  })
+
+  // The behavioural tests above only prove the dispatcher honours whatever the registry says; this pins the entry itself.
+  it('is registered with exactly the chord, yield flag, guard and handler the dispatcher relies on', () => {
+    const action = findAction('toggle-session-list')
+    expect(action?.chord).toEqual(['Ctrl', 'B'])
+    expect(action?.yieldsToHandledKey).toBe(true)
+    expect(action?.when).toBe(mocks.canToggleSessionList)
+    expect(action?.run).toBe(mocks.toggleSessionList)
+  })
 })
 
 describe('listener lifecycle', () => {

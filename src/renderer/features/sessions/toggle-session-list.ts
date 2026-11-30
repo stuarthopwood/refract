@@ -2,12 +2,15 @@
 import { createRef } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
-import { focusFrontComposer } from '@/features/right-pane/toggle-chat-pane'
+import { focusFrontComposer, focusRightPane } from '@/features/right-pane/toggle-chat-pane'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 
 // The Session list `ResizablePanel`'s imperative handle (App.tsx attaches it); null while the panel group is
 // unmounted, for example on the Settings screen. A module singleton so the chord needs no prop chain through App.tsx.
 export const sessionListRef = createRef<PanelImperativeHandle>()
+
+// The divider stays visible and focusable at the window edge while the list is collapsed.
+const LIST_RESIZE_HANDLE_SELECTOR = '[aria-label="Resize session list"]'
 
 export type SessionListFocusTarget = 'none' | 'composer'
 
@@ -19,6 +22,18 @@ export function sessionListToggleFocus(input: { collapsing: boolean; focusInList
 /** False while the panel group is not mounted: there is no list to hide or show. */
 export function canToggleSessionList(): boolean {
   return sessionListRef.current !== null
+}
+
+// The composer is inert while chat is hidden (the right pane is then open) and absent on Home, so focus walks down to
+// a target that is always visible instead of dropping to <body>.
+export function focusOutsideSessionList(): void {
+  if (focusFrontComposer() || focusRightPane()) return
+  document.querySelector<HTMLElement>(LIST_RESIZE_HANDLE_SELECTOR)?.focus()
+}
+
+// Skipped after a re-expand within the frame: focus then still belongs in the list.
+function moveFocusOutOfCollapsedList(): void {
+  if (sessionListRef.current?.isCollapsed() === true) focusOutsideSessionList()
 }
 
 export function toggleSessionList(): void {
@@ -36,5 +51,5 @@ export function toggleSessionList(): void {
   })
   handle.collapse()
   useAgentAnnouncementStore.getState().announce('Session list hidden')
-  if (target === 'composer') requestAnimationFrame(focusFrontComposer)
+  if (target === 'composer') requestAnimationFrame(moveFocusOutOfCollapsedList)
 }
