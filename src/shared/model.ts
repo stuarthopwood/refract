@@ -271,8 +271,9 @@ export type SessionStartProgress =
 export interface SessionRuntime {
   sessionId: string;
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   stopDetail?: string;
+  stoppedAt?: string;
   startProgress?: SessionStartProgress;
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;

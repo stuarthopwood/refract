@@ -147,7 +147,7 @@ export interface Readiness {
 /** `sessions.list()` row. */
 export interface SessionSummaryFields {
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   terminatedUnexpectedly?: boolean;
   startProgress?: SessionStartProgress;
   unread: boolean;
@@ -178,8 +178,9 @@ export type { FileTreeNode, FilePreview, GitStatusMap, GitChangesSnapshot } from
 export interface SessionRuntimeView {
   sessionId: string;
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   stopDetail?: string;
+  stoppedAt?: string;
   terminatedUnexpectedly?: boolean;
   pendingToolNames?: string[];
   launchedMode: ApprovalMode;
@@ -241,8 +242,9 @@ export type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning,
 export interface SessionStatusEvent {
   sessionId: string;
   status: SessionStatus;
-  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started';
+  stopReason?: 'agent-exited' | 'worktree-missing' | 'start-failed' | 'not-started' | 'idle-timeout';
   stopDetail?: string;
+  stoppedAt?: string;
   terminatedUnexpectedly?: boolean;
   startProgress: SessionStartProgress | undefined;
   unread: boolean;

@@ -39,12 +39,13 @@ pub const SESSION_TOOLS: [&str; 14] = [
 pub const UNKNOWN_PROJECT: &str = "unknown_project";
 pub const NOT_FOUND: &str = "not_found";
 
-const STOP_REASONS: [&str; 5] = [
+const STOP_REASONS: [&str; 6] = [
     "not-started",
     "agent-exited",
     "start-failed",
     "worktree-missing",
     "stopped-on-request",
+    "idle-timeout",
 ];
 
 pub fn is_session_tool(name: &str) -> bool {

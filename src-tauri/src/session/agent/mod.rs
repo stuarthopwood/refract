@@ -126,6 +126,7 @@ struct AgentState {
     checklist_line_due: bool,
     checklist_cards: checklist_cards::State,
     pause: pause::State,
+    idle_stop: status::idle_stop::State,
 }
 
 /// One per opened Session.
@@ -225,6 +226,7 @@ impl SessionAgent {
                 checklist_line_due: true,
                 checklist_cards: Default::default(),
                 pause: Default::default(),
+                idle_stop: Default::default(),
             }),
             status_tx,
             start_lock: AsyncMutex::new(()),
