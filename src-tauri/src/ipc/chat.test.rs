@@ -197,3 +197,58 @@ fn parse_session_id_and_text_rejects_missing_or_non_string() {
         None
     );
 }
+
+// ---- saved pasted images (#431) ----
+
+fn fake_image() -> Value {
+    json!({ "type": "image", "data": fake_png_base64(), "mimeType": "image/png" })
+}
+
+#[test]
+fn each_saved_image_gets_a_path_line_naming_the_stored_file() {
+    let lines = saved_image_lines(&[fake_image()], |_| {
+        Some(std::path::PathBuf::from("C:/blobs/abc123.png"))
+    });
+    assert_eq!(
+        lines,
+        vec![pasted_image_line("abc123.png", "C:/blobs/abc123.png")]
+    );
+}
+
+#[test]
+fn a_failed_save_leaves_the_image_out_of_the_path_text() {
+    assert!(saved_image_lines(&[fake_image()], |_| None).is_empty());
+}
+
+#[test]
+fn the_stored_bytes_are_the_decoded_image_the_developer_pasted() {
+    let seen = std::cell::RefCell::new(Vec::new());
+    saved_image_lines(&[fake_image()], |bytes| {
+        seen.borrow_mut().push(bytes.to_vec());
+        None
+    });
+    let expected = crate::omp::images::base64_decode(&fake_png_base64()).unwrap();
+    assert_eq!(seen.into_inner(), vec![expected]);
+}
+
+#[tokio::test]
+async fn no_images_leaves_the_text_untouched() {
+    assert_eq!(text_with_saved_image_paths("hi", None).await, "hi");
+    assert_eq!(text_with_saved_image_paths("hi", Some(&[])).await, "hi");
+}
+
+#[tokio::test]
+async fn the_images_field_never_carries_a_path() {
+    let images = json!([fake_image()]);
+    let parsed = parse_images_argument(Some(&images)).await.unwrap().unwrap();
+    let keys: Vec<&str> = parsed[0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys.len(), 3);
+    for key in ["type", "data", "mimeType"] {
+        assert!(keys.contains(&key), "{key} must be present");
+    }
+}

@@ -435,3 +435,7 @@ mod checklist_tests;
 #[cfg(test)]
 #[path = "sessions_lifecycle_mcp_policy_tests.rs"]
 mod mcp_policy_tests;
+
+#[cfg(test)]
+#[path = "sessions_lifecycle_blob_tests.rs"]
+mod blob_tests;
