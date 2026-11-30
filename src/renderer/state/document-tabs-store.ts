@@ -146,7 +146,12 @@ interface DocumentTabsState {
 
 export const useDocumentTabsStore = create<DocumentTabsState>((set, get) => {
   const entryOf = (sessionId: string) => get().bySession[sessionId] ?? EMPTY_SESSION_DOCUMENTS
-  const write = (sessionId: string, entry: SessionDocuments) => set((state) => ({ bySession: { ...state.bySession, [sessionId]: entry } }))
+  // Delete first so a re-written Session moves to the end of insertion order, which the cap evicts last.
+  const write = (sessionId: string, entry: SessionDocuments) =>
+    set((state) => {
+      const { [sessionId]: _previous, ...others } = state.bySession
+      return { bySession: { ...others, [sessionId]: entry } }
+    })
   const close = (sessionId: string, closing: ReadonlySet<string>, keepId?: string): CloseResult => {
     const { entry, result } = closeFrom(entryOf(sessionId), sessionId, closing, keepId)
     if (result.closed.length > 0) write(sessionId, entry)

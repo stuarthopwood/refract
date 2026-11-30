@@ -105,8 +105,10 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   // The textarea is never disabled, so no `loaded` gate: it could defer focus indefinitely (WCAG 2.4.3/3.2.2).
   useEffect(() => {
     if (sideChatFocusRequestId === 0 || sideChatFocusRequestId === useRightPaneStore.getState().sideChatFocusServedId) return
-    useRightPaneStore.setState({ sideChatFocusServedId: sideChatFocusRequestId })
-    const timer = setTimeout(() => textareaRef.current?.focus(), 0)
+    const timer = setTimeout(() => {
+      textareaRef.current?.focus()
+      useRightPaneStore.setState({ sideChatFocusServedId: sideChatFocusRequestId })
+    }, 0)
     return () => clearTimeout(timer)
   }, [sideChatFocusRequestId])
 

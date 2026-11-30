@@ -29,11 +29,10 @@ export function useHorizontalScrollCues(ref: RefObject<HTMLElement | null>, cont
       updateFade()
     }
     const handleWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0 || !(event.deltaY > 0 ? canScrollRight() : canScrollLeft())) return
+      if (event.ctrlKey || event.deltaY === 0 || !(event.deltaY > 0 ? canScrollRight() : canScrollLeft())) return
       event.preventDefault()
       el.scrollLeft += event.deltaY
     }
-    handleResize()
     el.addEventListener('scroll', updateFade, { passive: true })
     el.addEventListener('wheel', handleWheel, { passive: false })
     // Items are observed too: a count badge appearing widens the content without resizing the row.

@@ -38,7 +38,12 @@ const MAX_PERSISTED_DOCUMENT_SESSIONS = 50
 /** At most the 50 most recently active Sessions; one the store does not know (not loaded yet, or deleted) sorts last and keeps its saved order. */
 function mostRecentSessions<T>(entries: [string, T][]): [string, T][] {
   if (entries.length <= MAX_PERSISTED_DOCUMENT_SESSIONS) return entries
-  const activity = new Map(useSessionsStore.getState().sessions.map((session) => [session.id, Date.parse(session.lastActivityAt) || 0]))
+  const activity = new Map(
+    useSessionsStore.getState().sessions.map((session) => {
+      const parsed = Date.parse(session.lastActivityAt)
+      return [session.id, Number.isFinite(parsed) ? parsed : 0] as const
+    })
+  )
   return entries.sort(([a], [b]) => (activity.get(b) ?? 0) - (activity.get(a) ?? 0)).slice(0, MAX_PERSISTED_DOCUMENT_SESSIONS)
 }
 
