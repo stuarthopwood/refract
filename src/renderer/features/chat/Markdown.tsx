@@ -395,6 +395,12 @@ interface MarkdownProps {
   repositoryId?: string
 }
 
+function ItemRefPrefetch({ containerRef, repositoryId }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string }) {
+  const { repository } = useSessionRepository(React.useContext(LinkContext), repositoryId)
+  useItemRefPrefetch(containerRef, true, repository)
+  return null
+}
+
 // Agent/tool text is untrusted: react-markdown yields a hast tree (never raw HTML) and
 // rehype-sanitize strips anything outside its default schema. `streaming` goes via context so
 // `components` stays static.
@@ -403,10 +409,9 @@ function MarkdownImpl({ text, id, streaming = false, inert = false, className, g
   const footnotePrefix = React.useMemo(() => `${id.replace(/[^a-zA-Z0-9_-]/g, '-')}-`, [id])
   const remarkRehypeOptions = React.useMemo(() => ({ clobberPrefix: footnotePrefix }), [footnotePrefix])
   const options = React.useMemo(() => ({ githubStyle, variant, resolveImage, inert, embedded, repositoryId }), [githubStyle, variant, resolveImage, inert, embedded, repositoryId])
-  // Only chat transcript text prefetches; the Pull requests and Issues views keep hover-only lookup (a short, bounded text each).
   const containerRef = React.useRef<HTMLDivElement>(null)
-  const { repository } = useSessionRepository(React.useContext(LinkContext), repositoryId)
-  useItemRefPrefetch(containerRef, variant === 'chat' && !streaming && !inert, repository)
+  // Chat transcript text only; the Pull requests and Issues views keep hover-only lookup. Text with no `#<number>` mounts nothing, so no store is read for it.
+  const prefetches = variant === 'chat' && !streaming && !inert && /#\d/.test(text)
   return (
     <StreamingContext.Provider value={streaming || inert}>
       <MarkdownOptionsContext.Provider value={options}>
@@ -420,6 +425,7 @@ function MarkdownImpl({ text, id, streaming = false, inert = false, className, g
           >
             {text}
           </ReactMarkdown>
+          {prefetches ? <ItemRefPrefetch containerRef={containerRef} repositoryId={repositoryId} /> : null}
         </div>
       </MarkdownOptionsContext.Provider>
     </StreamingContext.Provider>
