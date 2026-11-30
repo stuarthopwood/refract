@@ -64,7 +64,7 @@ Status values: `done`, `next` (start here), `todo`, `blocked` (needs a decision 
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 13 | 4 |
 | #1901 | Performance: instant PR and Issue views, faster startup, lower process memory | 5 | 0 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 25 | 6 |
-| #1136 | Composer input and attachments | 17 | 5 |
+| #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 17 | 0 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29) | 9 | 0 |
 | #2226 | Checklist: dependencies, polish and agent tooling (v1 scope done 2026-11-30) | 7 | 0 |
@@ -1720,3 +1720,5 @@ Also filed 2026-11-27 (Stuart): **#2320** (`p1`, `design`, `chat`, child of #222
 Also 2026-11-27 (Stuart): **#360** widened to Advisor blocks (one chat line height, Advisor text as Markdown) and moved from `v2`/`p2` to `v1`/`p1`; **#2322** (`p1`, `design`, `settings`, child of #2229, milestone `v1`) Settings: Theme file format dialog content overflows past the dialog edge. Both come after #2320 and before #3.
 
 Also 2026-11-27 (Stuart): **#2350** (`p1`, `bug`, child of #2226, milestone `v1`) Checklist: a plain `refract_checklist get` never clears the change hint. Decision: a plain `get` counts as seen; the Dev Team builds it right after #2318.
+
+Also 2026-11-30: epic **#1136** v1 scope is done; its v1 children #431, #525, #1827, #1865 and #2111 are all closed (#1865 merged via PR #2449, `afdd19e2e`).
