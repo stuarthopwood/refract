@@ -62,7 +62,7 @@ export const COMPOSER_MENU_NOTICE_CLASS =
   'absolute bottom-full left-0 z-10 mb-1 w-72 rounded-lg bg-menu-surface p-2 text-sm text-muted-foreground shadow-md ring-1 ring-elevated-edge'
 export const COMPOSER_MENU_LIST_CLASS =
   'absolute bottom-full left-0 z-10 mb-1 max-h-56 w-72 overflow-y-auto overflow-x-hidden rounded-lg bg-menu-surface p-1 text-sm text-popover-foreground shadow-md ring-1 ring-elevated-edge'
-export const STUCK_HEADING_COVERS_LIST_PADDING_CLASS = 'sticky -top-1 z-10 bg-menu-surface pt-2'
+const STUCK_HEADING_COVERS_LIST_PADDING_CLASS = 'sticky -top-1 z-10 bg-menu-surface pt-2'
 export function composerMenuRowClass(active: boolean): string {
   return cn(
     'flex cursor-default items-center justify-between gap-2 border-l-2 border-transparent px-2 py-1',

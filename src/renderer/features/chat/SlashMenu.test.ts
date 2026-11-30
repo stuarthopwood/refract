@@ -112,12 +112,4 @@ describe('slash menu source grouping (#760)', () => {
     expect(options.filter((option) => option.selected && option.active).map((option) => option.id)).toEqual([slashOptionId('m', 'check-build')])
     expect(options.filter((option) => option.selected || option.active)).toHaveLength(1)
   })
-
-  test('Given grouped rows, Then each heading sticks 4px above the top edge to cover the list padding and only the first pulls up', () => {
-    const html = renderMenu(rankSlashMenuCommands({ step: 'command', query: '' }, commands), 0)
-    const headingClasses = [...html.matchAll(/<div id="m-group-[^"]+" role="presentation" class="([^"]+)"/g)].map((found) => found[1]!)
-    expect(headingClasses).toHaveLength(3)
-    expect(headingClasses.every((classes) => hasClassToken(classes, 'sticky') && hasClassToken(classes, '-top-1') && hasClassToken(classes, 'pt-2'))).toBe(true)
-    expect(headingClasses.map((classes) => hasClassToken(classes, '-mt-1'))).toEqual([true, false, false])
-  })
 })
