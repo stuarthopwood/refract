@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.60.0 (2026-11-30)
+
+### Features
+
+- feat(usage): auto-repair unambiguous Refract tool-argument slips and count them (#2053) (https://github.com/stuarthopwood/refract/pull/2445)
+
+### Other
+
+- docs(plan): mark epic 2230 done (https://github.com/stuarthopwood/refract/pull/2446)
+- refactor(settings): require the agent dir for the pre-installed skills overlay (https://github.com/stuarthopwood/refract/pull/2447)
+
 ## v0.59.0 (2026-11-30)
 
 ### Features
