@@ -65,10 +65,7 @@ pub fn render(custom_directories: &[String], ignored_skills: &[String]) -> Strin
 
 /// The developer's two lists. A missing file is an empty value; one that exists but cannot be read
 /// or understood is an `Err`, because a replaced array would otherwise drop their entries.
-async fn developer_lists(config: Option<&Path>) -> Result<(Vec<String>, Vec<String>), String> {
-    let Some(config) = config else {
-        return Ok((Vec::new(), Vec::new()));
-    };
+async fn developer_lists(config: &Path) -> Result<(Vec<String>, Vec<String>), String> {
     let text = match tokio::fs::read_to_string(config).await {
         Ok(text) => text,
         Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
@@ -84,7 +81,7 @@ async fn developer_lists(config: Option<&Path>) -> Result<(Vec<String>, Vec<Stri
 /// `disabled` the names of pre-installed skills they switched off. `Err` is a launch warning.
 pub async fn write(
     data_dir: &Path,
-    agent_config: Option<&Path>,
+    agent_config: &Path,
     disabled: &[String],
 ) -> Result<PathBuf, String> {
     let (custom, ignored) = developer_lists(agent_config).await.map_err(|why| {
