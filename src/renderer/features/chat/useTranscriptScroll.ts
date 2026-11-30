@@ -16,7 +16,6 @@ interface UseTranscriptScrollOptions {
 export function useTranscriptScroll({ sessionId, generation, items }: UseTranscriptScrollOptions) {
   const viewportRef = React.useRef<HTMLDivElement>(null)
   const scrollerRootRef = React.useRef<HTMLDivElement>(null)
-  const buttonRef = React.useRef<HTMLButtonElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const { isRecentGesture, resetGesture, gestureProps } = useScrollGestureTracking()
   const [followState, setFollowState] = React.useState<FollowState>({ suppressed: false, isAtEnd: true, newContent: false })
@@ -49,12 +48,6 @@ export function useTranscriptScroll({ sessionId, generation, items }: UseTranscr
   React.useLayoutEffect(() => {
     scroll.noteItems(landingKey, items)
   }, [items, landingKey, scroll])
-
-  React.useLayoutEffect(() => {
-    if (!followState.isAtEnd) return
-    if (document.activeElement !== buttonRef.current) return
-    viewportRef.current?.focus({ preventScroll: true })
-  }, [followState.isAtEnd])
 
   React.useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -108,7 +101,6 @@ export function useTranscriptScroll({ sessionId, generation, items }: UseTranscr
   return {
     viewportRef,
     scrollerRootRef,
-    buttonRef,
     contentRef,
     gestureProps,
     follow,

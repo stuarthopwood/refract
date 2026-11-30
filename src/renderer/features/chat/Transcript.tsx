@@ -1,7 +1,6 @@
 import * as React from 'react'
-import { ArrowDownToLineIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowUpToLineIcon } from 'lucide-react'
 import {
-  FLOATING_ICON_BUTTON_CLASS,
   MessageScroller,
   MessageScrollerContent,
   MessageScrollerItem,
@@ -45,7 +44,9 @@ import { JumpToStageContext, stageRowDomId } from './stageJump'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
 import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
 import { startRowJumpLoop } from '../chat-nav/rowJumpLoop'
-import { IconButton } from '@/components/IconButton'
+import { jumpToMessage } from '../chat-nav/jumpToMessage'
+import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
+import { FloatingScrollButton } from '@/components/FloatingScrollButton'
 
 const ANNOUNCEMENT_MAX_CHARS = 80
 function clampAnnouncement(text: string | undefined): string | undefined {
@@ -218,9 +219,15 @@ export function Transcript({
 
   let isFirstRow = true
 
-  const { viewportRef, scrollerRootRef, buttonRef, contentRef, gestureProps, follow, jumpControl, followState, handleScrollToEnd } =
+  const { viewportRef, scrollerRootRef, contentRef, gestureProps, follow, jumpControl, followState, handleScrollToEnd } =
     useTranscriptScroll({ sessionId, generation: transcript.generation, items })
   const { suppressed: autoScrollSuppressed, isAtEnd, newContent } = followState
+  const scrollableStart = useChatNavStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_NAV).view.scrollable.start)
+  // The first navigable message is the top of the Session: jumpToMessage reveals it even when the window hid it.
+  const firstMessageId = useChatNavStore((state) => state.bySession[sessionId]?.index[0]?.id)
+  const handleScrollToTop = () => {
+    if (firstMessageId) jumpToMessage(sessionId, firstMessageId)
+  }
 
   const landingKey = `${sessionId}:${transcript.generation}`
   const [prevLandingKey, setPrevLandingKey] = React.useState(landingKey)
@@ -445,23 +452,25 @@ export function Transcript({
           {approvalAnnouncement}
         </span>
         <ChatNavOverlays sessionId={sessionId} />
-        <IconButton
-          ref={buttonRef}
-          variant="ghost"
+        <FloatingScrollButton
+          edge="start"
+          label="Scroll to top"
+          hidden={!scrollableStart}
+          returnFocusTo={viewportRef}
+          onClick={handleScrollToTop}
+        >
+          <ArrowUpToLineIcon />
+        </FloatingScrollButton>
+        <FloatingScrollButton
+          edge="end"
           label={newContent ? 'Scroll to end, new messages' : 'Scroll to end'}
-          inert={isAtEnd}
+          hidden={isAtEnd}
+          returnFocusTo={viewportRef}
           onClick={handleScrollToEnd}
-          className={cn(
-            FLOATING_ICON_BUTTON_CLASS,
-            "absolute inset-e-6 bottom-4 transition-[translate,scale,opacity] duration-200 motion-reduce:transition-none",
-            isAtEnd
-              ? "pointer-events-none translate-y-full scale-95 opacity-0 duration-400 ease-[cubic-bezier(0.7,0,0.84,0)]"
-              : "translate-y-0 scale-100 opacity-100 ease-[cubic-bezier(0.23,1,0.32,1)]"
-          )}
         >
           <ArrowDownToLineIcon />
           {!isAtEnd && newContent && <span data-new-content aria-hidden className="absolute end-1 top-1 size-2 rounded-full bg-primary ring-2 ring-surface-1" />}
-        </IconButton>
+        </FloatingScrollButton>
       </MessageScroller>
     </MessageScrollerProvider>
     </LinkContext.Provider>

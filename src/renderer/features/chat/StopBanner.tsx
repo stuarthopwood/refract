@@ -7,6 +7,7 @@ import { PaneBanner } from '@/components/PaneBanner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { disclosureToggleClassName } from './linkStyles'
+import type { PaneActionState } from './paneAction'
 
 type StopReason = string | undefined
 
@@ -16,7 +17,8 @@ interface StopBannerProps {
   showTerminatedTitle: boolean
   pendingToolNames?: string[]
   canResume: boolean
-  busy: { recovering: boolean; startingNew: boolean; resuming: boolean }
+  /** The pane's single action state (`paneAction.ts`): replaces the three separate busy flags. */
+  action: PaneActionState
   startFailureDetails?: string
   detailsOpen: boolean
   detailsId: string
@@ -63,9 +65,12 @@ const guard = (busy: boolean, fn: () => void) => () => {
 }
 
 export function StopBanner(p: StopBannerProps) {
-  const { recovering, startingNew, resuming } = p.busy
-  const busyAny = recovering || startingNew || resuming || p.deleting
-  const busyStart = recovering || startingNew || p.deleting
+  const { action } = p
+  const recovering = action === 'recovering'
+  const startingNew = action === 'starting-new'
+  const resuming = action === 'resuming'
+  // One pane action state: while any action runs or an open is in flight, every action button is disabled (FR-381, FR-387).
+  const busyAny = action !== 'idle' || p.deleting
   const text = bannerText(p.stopReason, p.stopDetail, p.showTerminatedTitle, p.pendingToolNames)
   const titleId = useId()
   return (
@@ -101,10 +106,10 @@ export function StopBanner(p: StopBannerProps) {
         )}
         {p.stopReason === 'start-failed' && (
           <>
-            <Button size="xs" variant="ghost" aria-disabled={busyStart || undefined} className={BUSY_CLASS} onClick={guard(busyStart, p.onRecover)}>
+            <Button size="xs" variant="ghost" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onRecover)}>
               {recovering ? 'Retrying…' : 'Retry'}
             </Button>
-            <Button ref={p.startNewButtonRef} size="xs" variant="text" aria-disabled={busyStart || undefined} className={BUSY_CLASS} onClick={guard(busyStart, p.onStartNew)}>
+            <Button ref={p.startNewButtonRef} size="xs" variant="text" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onStartNew)}>
               {startingNew ? 'Starting…' : 'Start new conversation'}
             </Button>
           </>
