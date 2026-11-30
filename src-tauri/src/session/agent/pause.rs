@@ -69,11 +69,13 @@ pub fn mark_stopped(object: &mut serde_json::Map<String, Value>, held: &Option<V
     }
 }
 
-/// A Session message or checklist item turn: the text the agent must see byte for byte. Read from
-/// the text itself, so the answer survives the held list being persisted across a restart.
+/// A Session message, checklist item or parent-session turn: the text the agent must see byte for
+/// byte. Read from the text itself, so the answer survives the held list being persisted across a
+/// restart.
 pub(super) fn is_envelope(text: &str) -> bool {
     crate::agent_tools::envelope::parse(text).is_some()
         || crate::agent_tools::checklist_envelope::parse(text).is_some()
+        || crate::agent_tools::parent_envelope::parse(text).is_some()
 }
 
 /// OMP's queued messages come first, then the held ones.

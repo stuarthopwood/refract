@@ -173,8 +173,8 @@ async function main() {
     await shot('02-four-children-listed.png');
     const firstTurn = readFileSync(debugLog, 'utf8').split('\n').find((l) => l.includes('RECV') && l.includes('"type":"prompt"') && l.includes('Do task 1'));
     check(
-      !!firstTurn && firstTurn.includes(`[Parent Session: \\"${root.name}\\" (id ${root.id}).`) && firstTurn.includes('refract_send_session_message'),
-      `Child one's first prompt frame names the parent "${root.name}" (id ${root.id}) and says to report back with refract_send_session_message.`,
+      !!firstTurn && firstTurn.includes(`<parent-session id=\\"${root.id}\\" report-with=\\"refract_send_session_message\\">`),
+      `Child one's first prompt frame is a parent-session envelope naming the parent id ${root.id} and the report-back tool (#2062).`,
       `first turn line: ${firstTurn}`
     );
 
@@ -197,6 +197,16 @@ async function main() {
 
     // Depth: a child (depth 2) creates a grandchild (depth 3); that grandchild gets the tools but cannot create (depth_limit).
     await openSession(children[0].id);
+    // #2062: the child's first turn renders the parent chip (fork icon) in both themes.
+    const setTheme = (dark) => cdp.evaluate(`(() => { const r = document.documentElement; for (const c of Array.from(r.classList)) if (c.startsWith('theme-')) r.classList.remove(c); r.classList.toggle('dark', ${dark}); if (${dark}) r.classList.add('theme-dark'); return true; })()`);
+    const chipOk = () => cdp.evaluate(`(() => { const t = document.querySelector('[data-slot="source-tag"]'); return !!t && t.textContent.includes('From parent Session') && !!t.querySelector('svg'); })()`);
+    for (const [dark, file] of [[true, '08-parent-chip-dark.png'], [false, '08-parent-chip-light.png']]) {
+      await setTheme(dark);
+      await sleep(400);
+      check(await chipOk(), `The child's first turn shows the From parent Session chip with a fork icon (${dark ? 'dark' : 'light'}).`, `no parent chip (${dark ? 'dark' : 'light'})`);
+      await shot(file);
+    }
+    await setTheme(true);
     const grand = await create({ prompt: 'Do the grandchild task', name: 'grandchild' }, children[0].pid);
     const pidGrand = known(await pidAfter(knownPids));
     check(!grand.isError && grand.body.parentId === children[0].id, 'A depth-2 child created a depth-3 grandchild under the card.', `grandchild: ${JSON.stringify(grand)}`);

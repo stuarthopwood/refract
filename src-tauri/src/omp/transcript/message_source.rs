@@ -1,9 +1,9 @@
 // Who a user turn came from when it is not Stuart's own typing: another Session, a handoff note,
-// or a checklist item sent from the panel.
+// a checklist item sent from the panel, or the parent Session of a child.
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_tools::envelope;
+use crate::agent_tools::{envelope, parent_envelope};
 use crate::checklist::model::SendAction;
 
 /// Wire-identical to `model.ts`'s `MessageSource`.
@@ -23,10 +23,25 @@ pub enum MessageSource {
         item_id: String,
         action: SendAction,
     },
+    /// A child Session's first turn, from the parent that created it. The name is not on the wire:
+    /// the renderer reads it from the Session list.
+    #[serde(rename_all = "camelCase")]
+    Parent {
+        session_id: String,
+    },
 }
 
-/// The source and unescaped body when `text` is exactly one Session-message envelope.
+/// The source and unescaped body when `text` is exactly one Session-message or parent-session
+/// envelope.
 pub(super) fn from_envelope(text: &str) -> Option<(MessageSource, String)> {
+    if let Some(parsed) = parent_envelope::parse(text) {
+        return Some((
+            MessageSource::Parent {
+                session_id: parsed.session_id,
+            },
+            parsed.body,
+        ));
+    }
     let parsed = envelope::parse(text)?;
     Some((
         MessageSource::Session {

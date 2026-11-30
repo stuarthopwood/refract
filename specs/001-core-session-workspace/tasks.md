@@ -6755,3 +6755,15 @@ Assessment: the transcript is a `MessageScroller` (`components/ui/message-scroll
 - [ ] T1187 [US1] #468 (RENDERER): tests for the shared component (hidden is `inert` and invisible, visible is not, name) and for `Transcript` (absent at the top, present after the store reports `scrollable.start`, click calls `jumpToMessage` with the first message). Per FR-389, FR-390, FR-391
 - [ ] T1188 [US1] #468 (RENDERER): live-check on a scratch build: a Session with more than a screen of messages, scroll down and see **Scroll to top** appear, press it and land at the first message with "Message 1 of N" announced, in a light and a dark theme; screenshots. Per SC-094
 - [ ] T1189 [US1] #2072 #468: docs and verify: `pnpm ci:local` on the final head; update `CONTEXT.md` only if the glossary names the pane action; mark both issues in `docs/PLAN.md` after merge. Per FR-380 to FR-391
+
+## Phase 194: Convergence (2026-11-30, epic #1272 v2 child #2062, child Session parent preamble as a chip, FR-392 to FR-399, SC-095; BACKEND and RENDERER lane)
+
+Assessment: `sessions_create.rs` `first_turn` prefixes `[Parent Session: "NAME" (id ID). When you finish, report back with refract_send_session_message to that id.]` onto the prompt, and the bubble shows it as Markdown. The transcript already turns a `<session-message>` envelope into `source` (`message_source.rs`, `envelope.rs`) and `SessionSourceLine` renders it. The change is one more envelope, `<parent-session id report-with>`, following the `checklist_envelope.rs` pattern, with a `parent` source and the same chip line.
+
+- [x] T1200 [US7] #2062: spec amendment (this phase, FR-392 to FR-399, SC-095, the Clarifications entry) and the spec 131 FR-007 and `contracts/tools.md` wording. Per FR-399
+- [x] T1201 [US7] #2062 (BACKEND): add `agent_tools/parent_envelope.rs` (`wrap(parent_id, prompt)`, `parse`), add `parent-session` to `envelope.rs` `TAGS`, and register the module. Per FR-392, FR-393
+- [x] T1202 [US7] #2062 (BACKEND): `MessageSource::Parent { session_id }` and `from_envelope` parsing it; `pause.rs` `is_envelope` accepts it. Per FR-394, FR-397
+- [x] T1203 [US7] #2062 (BACKEND): `sessions_create.rs` `first_turn` takes the parent id only and returns the envelope; the parent name and `plain` go; the existing tests pin the new template. Per FR-392
+- [x] T1204 [US7] #2062 (RENDERER): `MessageSource` gains `{ kind: 'parent'; sessionId }` in `model.ts`; `SessionSourceLine` renders it with `GitForkIcon` and the name from the Session list; `UserMessageRow` treats it as parent-authored. Per FR-394, FR-395, FR-396
+- [ ] T1205 [US7] #2062: `pnpm typecheck`, the touched vitest files and the check scripts, then (next slice, Rust unchecked here) `cargo clippy` and the Rust tests for `agent_tools::` and `omp::transcript::`, plus `contract_replay` goldens if any pins the text. Per FR-399
+- [ ] T1206 [US7] #2062: live-check on a scratch build (isolated data and profile): create a child Session from an agent, see the chip, click the name, delete the parent and see "(deleted)", and confirm the child's report reaches the parent; light and dark screenshots. Per SC-095

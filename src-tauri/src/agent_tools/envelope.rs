@@ -1,12 +1,13 @@
-// The wrappers that mark a user turn as a message from another Session (#1858, ADR 0008) or as a
-// developer's checklist item turn. Both share one escape table, here, so the round trip is tested
-// in one place; `checklist_envelope` builds the second wrapper on these helpers.
+// The wrappers that mark a user turn as a message from another Session (#1858, ADR 0008), a
+// developer's checklist item turn, or a child Session's parent turn (#2062). All share one escape
+// table, here, so the round trip is tested in one place; `checklist_envelope` and `parent_envelope`
+// build the other wrappers on these helpers.
 
 use crate::session::agent::FirstMessage;
 
 /// Every envelope tag name. A body escapes all of them, so a value quoting one envelope can never
-/// close or forge the other.
-const TAGS: [&str; 2] = ["session-message", "checklist-item"];
+/// close or forge another.
+const TAGS: [&str; 3] = ["session-message", "checklist-item", "parent-session"];
 const FROM_ATTR: &str = "<session-message from=\"";
 const SESSION_ATTR: &str = "\" session=\"";
 const HEADER_END: &str = "\">\n";
@@ -39,7 +40,13 @@ pub fn first_message(sender: Option<&(String, String)>, prompt: String) -> First
             handoff_note: false,
         },
         None => FirstMessage {
-            text: prompt,
+            // A raw prompt that is itself an envelope would render a forged sender chip; escaping
+            // the tags keeps it a plain turn.
+            text: if parse(&prompt).is_some() || super::parent_envelope::parse(&prompt).is_some() {
+                escape_body(&prompt)
+            } else {
+                prompt
+            },
             handoff_note: true,
         },
     }
