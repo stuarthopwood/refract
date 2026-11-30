@@ -40,7 +40,13 @@ pub fn first_message(sender: Option<&(String, String)>, prompt: String) -> First
             handoff_note: false,
         },
         None => FirstMessage {
-            text: prompt,
+            // A raw prompt that is itself an envelope would render a forged sender chip; escaping
+            // the tags keeps it a plain turn.
+            text: if parse(&prompt).is_some() || super::parent_envelope::parse(&prompt).is_some() {
+                escape_body(&prompt)
+            } else {
+                prompt
+            },
             handoff_note: true,
         },
     }

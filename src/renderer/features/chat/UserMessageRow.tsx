@@ -90,7 +90,9 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
   return (
     <>
       <UserMessageTime at={item.at} hide={hideTime} />
-      {(source?.kind === 'session' || source?.kind === 'parent') && <SessionSourceLine source={source} id={sourceLineId} />}
+      {(source?.kind === 'session' || source?.kind === 'parent') && (
+        <SessionSourceLine source={source} id={sourceLineId} sessionId={sessionId} />
+      )}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
       <MessageMenu id={item.id} text={bodyText} align="end">

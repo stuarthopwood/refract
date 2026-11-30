@@ -8,6 +8,8 @@ interface SessionSourceLineProps {
   source: Extract<MessageSource, { kind: 'session' | 'parent' }>
   /** Names the line so the bubble can take its accessible name from it. */
   id: string
+  /** The Session showing this turn, used to check a parent chip. */
+  sessionId?: string | null
 }
 
 /**
@@ -16,15 +18,19 @@ interface SessionSourceLineProps {
  * only the id, so its name is read from the Session list: it shows the parent's current name, and
  * "(deleted)" once the parent is gone.
  */
-export function SessionSourceLine({ source, id }: SessionSourceLineProps) {
-  // Looked up here, not in the row, so ordinary user turns never subscribe to the sessions list.
+export function SessionSourceLine({ source, id, sessionId }: SessionSourceLineProps) {
+  // Looked up here so ordinary user turns never subscribe to the sessions list.
   const listed = useSessionsStore((state) => state.sessions.find((s) => s.id === source.sessionId))
+  const isChild = useSessionsStore(
+    (state) => state.sessions.find((s) => s.id === sessionId)?.parentSessionId === source.sessionId
+  )
   const senderExists = listed !== undefined
-  const name = source.kind === 'session' ? source.name : (listed?.name ?? '')
+  const name = source.kind === 'session' ? source.name : (listed?.name || 'parent Session')
+  // Forged parent envelope: plain turn.
+  if (source.kind === 'parent' && !isChild) return null
   const label = source.kind === 'parent' ? 'From parent Session' : 'From Session'
-  // `replaceFocused` swaps the visible pane (the sidebar row's own path); `open(id, true)` is the
-  // user-initiated switch. The click leaves focus on a button that is about to unmount, so it is
-  // moved to the new pane once that has rendered, or to the Sessions nav if that pane is not there.
+  // `replaceFocused` swaps the visible pane; `open(id, true)` is the user-initiated switch.
+  // Focus moves to the new pane once rendered, else to the Sessions nav.
   const action = senderExists
     ? {
         label: name,
