@@ -55,7 +55,7 @@ async fn the_overlay_lists_the_developers_directories_then_ours_and_their_ignore
     )
     .unwrap();
 
-    let file = write(&data, Some(&config), &names(&["refract-handoff", "old"]))
+    let file = write(&data, &config, &names(&["refract-handoff", "old"]))
         .await
         .unwrap();
 
@@ -76,7 +76,7 @@ async fn a_missing_config_is_an_empty_value() {
     let data = scratch("missing-data");
     let absent = scratch("missing-agent").join("config.yml");
 
-    let file = write(&data, Some(&absent), &[]).await.unwrap();
+    let file = write(&data, &absent, &[]).await.unwrap();
 
     let text = std::fs::read_to_string(file).unwrap();
     assert_eq!(
@@ -86,7 +86,6 @@ async fn a_missing_config_is_an_empty_value() {
     assert!(string_list(&text, "skills", "ignoredSkills")
         .unwrap()
         .is_empty());
-    assert!(write(&data, None, &[]).await.is_ok());
 }
 
 #[tokio::test]
@@ -96,7 +95,7 @@ async fn a_config_that_cannot_be_read_gives_the_warning_and_no_overlay() {
     let config = scratch("unreadable-agent").join("config.yml");
     std::fs::create_dir_all(&config).unwrap();
 
-    let err = write(&data, Some(&config), &[]).await.unwrap_err();
+    let err = write(&data, &config, &[]).await.unwrap_err();
 
     assert_eq!(err, CONFIG_UNREADABLE);
     assert!(!path(&data).exists());
@@ -108,7 +107,7 @@ async fn a_config_in_a_shape_we_cannot_read_gives_the_warning_and_no_overlay() {
     let config = scratch("shape-agent").join("config.yml");
     std::fs::write(&config, "skills:\n  customDirectories: just-one-path\n").unwrap();
 
-    let err = write(&data, Some(&config), &[]).await.unwrap_err();
+    let err = write(&data, &config, &[]).await.unwrap_err();
 
     assert_eq!(err, CONFIG_UNREADABLE);
     assert!(!path(&data).exists());
@@ -122,7 +121,7 @@ async fn the_developers_config_file_is_not_modified() {
         "# mine\r\nskills:\r\n  customDirectories: [/mine]\r\ntools:\r\n  xdev: true\r\n";
     std::fs::write(&config, original).unwrap();
 
-    write(&data, Some(&config), &names(&["x"])).await.unwrap();
+    write(&data, &config, &names(&["x"])).await.unwrap();
 
     assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
 }
@@ -133,7 +132,9 @@ async fn an_overlay_that_cannot_be_written_is_a_warning() {
     let file = blocker.join("not-a-dir");
     std::fs::write(&file, b"x").unwrap();
 
-    let err = write(&file, None, &[]).await.unwrap_err();
+    let err = write(&file, &blocker.join("config.yml"), &[])
+        .await
+        .unwrap_err();
 
     assert!(err.contains("could not be written"), "{err}");
 }
