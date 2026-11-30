@@ -11,6 +11,7 @@ fn new_item(text: &str) -> NewItem {
         requires_value: None,
         agent_completable: None,
         group: None,
+        depends_on: None,
     }
 }
 
@@ -221,4 +222,40 @@ fn recent_requests_capped_at_16() {
     assert_eq!(list.recent_requests[0].request_id, "r4");
     assert_eq!(recorded_ids(&list, "r19"), Some(&["i19".to_string()][..]));
     assert_eq!(recorded_ids(&list, "r3"), None);
+}
+
+#[test]
+fn a_created_item_can_depend_on_an_earlier_item_in_the_same_call() {
+    let mut second = new_item("b");
+    second.depends_on = Some(vec!["i1".to_string()]);
+    let items = [new_item("a"), second];
+
+    let (file, _) = created(
+        run(
+            &ChecklistFile::empty(),
+            &args(Some("r1"), &items, false),
+            false,
+        )
+        .unwrap(),
+    );
+
+    let list = file.active.unwrap();
+    assert_eq!(list.items[1].depends_on, ["i1"]);
+    assert_eq!(list.items[1].waiting_on, ["i1"]);
+}
+
+#[test]
+fn a_created_item_cannot_depend_on_a_later_or_unknown_item() {
+    let mut first = new_item("a");
+    first.depends_on = Some(vec!["i2".to_string()]);
+    let items = [first, new_item("b")];
+
+    let err = run(
+        &ChecklistFile::empty(),
+        &args(Some("r1"), &items, false),
+        false,
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, ErrorCode::UnknownItem);
 }

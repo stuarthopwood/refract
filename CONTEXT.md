@@ -208,6 +208,10 @@ _Avoid_: Plan (for the Checklist), todo list, task list
 One step of a **Checklist**, with a stable id that is never reused, a status, an owner (agent, human or either), an optional value and a flag for whether the agent can complete it. The owner, the value requirement and the agent-completable flag are fixed when the item is created; to change one, remove the item and add it again. A completed item is frozen for the agent, and only the developer can reopen it. Ids are per **Session**. Messages about a step name its id. A **Checklist item** is not a **Todo task**.
 _Avoid_: Todo task, task, step (in UI text), plan item
 
+**Waiting**:
+The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Do this item** button is disabled. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
+_Avoid_: Blocked (for a derived wait), pending
+
 **Developer-owned item**:
 A **Checklist item** the developer created or edited, or one holding a value the developer gave. The agent cannot edit or remove it, cannot overwrite its value, and cannot complete a human-owned one (spec 138, #2011).
 _Avoid_: Locked item, protected item
@@ -326,6 +330,10 @@ _Avoid_: Issues page, issue log, issue tracker
 
 **Usage view**:
 The left-nav entry and dashboard it opens (#1331), showing every OMP model call, tool call, token and **AI credit** recorded on this machine, by **Project**, model, reasoning level and agent type, read from Refract's own local `usage.db` (ADR 0006), never committed to any repository.
+
+**Repaired call**:
+A `refract_*` **Host tool** call whose arguments Refract corrected before running it (#2053): a JSON string parsed to the object or array the schema declares, a boolean or canonical number string coerced, or an enum value matched by case, spacing or `-` versus `_`. The call runs once with the corrected arguments and its successful result carries a `refract-repaired:` notice so the agent learns the right shape; nothing is retried and no error is recorded. The **Usage view** counts these as Repaired on the Tool error rate card and the by-tool table.
+_Avoid_: Retried call, fixed call
 
 **Project label**:
 The name the **Usage view** shows for the **Project** a usage row belongs to. Rows carry a stable id, not the name: the **Project**'s repository id when the session's working directory is, or sits inside, its checkout (longest match wins), `@personal` for the **Personal Agent**, `@other` for scratch and temp folders, otherwise `@folder:<working directory's last segment>`. The name comes from a retained id-to-name lookup refreshed on every ingest pass, so a renamed **Project** shows its new name on the same rows and a removed one keeps its rows under its last name. A display label only; does not create a **Project**.

@@ -31,7 +31,7 @@ export function AppearanceSection() {
 
   return (
     <div>
-      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." headingRef={headingRef}>
+      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." width="wide" headingRef={headingRef}>
         {/* Issue #554 gate round 2 (L1): each group has its own heading and hint, wired via
             aria-labelledby/aria-describedby on the picker -- the intro above is the shared lead-in
             for the whole section, not Theme's own. */}

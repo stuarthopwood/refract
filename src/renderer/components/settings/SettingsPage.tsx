@@ -1,6 +1,6 @@
 // A Settings page (CONTEXT.md "Settings page"): the `h2` heading (focused on mount, so a section
 // change lands somewhere meaningful), an optional intro, and a left-aligned column capped at
-// `max-w-2xl` (`max-w-3xl` for Models) holding the page's `SettingsGroup`s. Omit `title` to wrap a
+// `max-w-2xl` (`max-w-3xl` for Models and Appearance) holding the page's `SettingsGroup`s. Omit `title` to wrap a
 // section that still draws its own heading.
 import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'

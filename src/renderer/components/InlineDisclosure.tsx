@@ -1,15 +1,18 @@
 import * as React from 'react'
 import { disclosureToggleClassName } from '@/features/chat/linkStyles'
+import { cn } from '@/lib/utils'
 
 export interface InlineDisclosureProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   contentId: string
   label: React.ReactNode
+  /** A fuller name for the toggle when the visible label alone does not say what it opens; it must still start with the visible words. */
+  ariaLabel?: string
   children: React.ReactNode
 }
 
-export function InlineDisclosure({ open, onOpenChange, contentId, label, children }: InlineDisclosureProps) {
+export function InlineDisclosure({ open, onOpenChange, contentId, label, ariaLabel, children }: InlineDisclosureProps) {
   const buttonRef = React.useRef<HTMLButtonElement>(null)
 
   const handleKeyDown = React.useCallback(
@@ -29,10 +32,12 @@ export function InlineDisclosure({ open, onOpenChange, contentId, label, childre
         type="button"
         aria-expanded={open}
         aria-controls={contentId}
+        aria-label={ariaLabel}
         onClick={() => onOpenChange(!open)}
-        className={disclosureToggleClassName}
+        className={cn(disclosureToggleClassName, 'max-w-full')}
       >
-        {label}
+        {/* A long label truncates inside the toggle rather than pushing past a narrow pane. */}
+        <span className="truncate">{label}</span>
       </button>
       <div id={contentId} hidden={!open} className="space-y-2">
         {children}

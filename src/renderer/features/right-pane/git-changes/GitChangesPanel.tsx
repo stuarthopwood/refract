@@ -13,6 +13,10 @@ import { GitCommitBox } from './GitCommitBox'
 import { GROUP_ORDER } from './focus'
 import { clickActivation, openDiffFromRow } from './diff-row-open'
 import { useGitChangesWatch } from './useGitChangesWatch'
+import { EMPTY_SELECTION, reconcile, type GitSelection } from './git-selection'
+import { useDiscardConfirm } from './useDiscardConfirm'
+
+const NO_FOLDER_STATE: Record<string, boolean> = {}
 
 export function GitChangesPanel({ sessionId }: { sessionId: string | null }) {
   useGitChangesWatch(sessionId)
@@ -34,6 +38,13 @@ export function GitChangesPanel({ sessionId }: { sessionId: string | null }) {
   }, [sessionId])
 
   const snapshot = sessionEntry?.snapshot ?? null
+  const folderOpen = useGitChangesStore((s) => (sessionId ? s.folderOpenBySession[sessionId] : undefined)) ?? NO_FOLDER_STATE
+  const [selection, setSelection] = useState<GitSelection>(EMPTY_SELECTION)
+  const { requestDiscard, dialog: discardDialog } = useDiscardConfirm(sessionId ?? '')
+
+  // A selection never outlives its Session, and a refresh drops rows that left the group.
+  useEffect(() => setSelection(EMPTY_SELECTION), [sessionId])
+  useEffect(() => setSelection((current) => reconcile(current, snapshot?.groups ?? null)), [snapshot])
 
   useEffect(() => {
     if (snapshot) setHasEverLoadedSnapshot(true)
@@ -114,14 +125,19 @@ export function GitChangesPanel({ sessionId }: { sessionId: string | null }) {
                 entries={snapshot.groups[kind]}
                 sessionId={sessionId}
                 open={groupOpen[kind]}
+                folderOpen={folderOpen}
+                selection={selection}
                 onOpenChange={(next) => sessionId && useGitChangesStore.getState().setGroupOpen(sessionId, kind, next)}
                 onOpenDiff={openDiff}
+                onSelectionChange={setSelection}
+                onDiscard={requestDiscard}
               />
             ))}
           </div>
         )}
       </div>
       {(snapshot || hasEverLoadedSnapshot) && <GitCommitBox sessionId={sessionId} />}
+      {discardDialog}
     </div>
   )
 }

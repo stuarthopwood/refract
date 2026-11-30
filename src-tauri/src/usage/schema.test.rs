@@ -20,18 +20,23 @@ fn version(conn: &Connection) -> i64 {
         .unwrap()
 }
 
-/// Turns a fresh file back into the shape version 5 left: no error categories, no `resolved` counts.
+/// Turns a fresh file back into the shape version 5 left: no error categories, no `resolved` or
+/// `repaired` counts.
 const AS_VERSION_5: &str = "
 DROP INDEX tool_calls_errors_ts;
 ALTER TABLE tool_calls DROP COLUMN error_category;
+ALTER TABLE tool_calls DROP COLUMN repaired;
 ALTER TABLE tool_rollup DROP COLUMN resolved;
+ALTER TABLE tool_rollup DROP COLUMN repaired;
 ";
 
 /// Turns a fresh file back into the shape version 4 left: Projects keyed by a name in `project_label`.
 const AS_VERSION_4: &str = "
 DROP INDEX tool_calls_errors_ts;
 ALTER TABLE tool_calls DROP COLUMN error_category;
+ALTER TABLE tool_calls DROP COLUMN repaired;
 ALTER TABLE tool_rollup DROP COLUMN resolved;
+ALTER TABLE tool_rollup DROP COLUMN repaired;
 DROP TABLE projects;
 ALTER TABLE file_offsets RENAME COLUMN project_id TO project_label;
 ALTER TABLE messages RENAME COLUMN project_id TO project_label;
@@ -308,6 +313,40 @@ fn version_5_database_keeps_its_rows_marks_old_errors_unknown_and_rebuilds_resol
         .map(Result::unwrap)
         .collect();
     assert_eq!(rollup, vec![(0, 3, 1, 2), (3_600_000, 1, 0, 1)]);
+    assert!(std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .all(|e| !e.unwrap().file_name().to_string_lossy().contains(".bak-")));
+}
+
+#[test]
+fn version_6_database_keeps_its_rows_and_gains_zero_repaired_counts() {
+    let path = scratch_db("migrate-6");
+    let conn = open_db(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE tool_calls DROP COLUMN repaired;
+         ALTER TABLE tool_rollup DROP COLUMN repaired;
+         INSERT INTO tool_calls (session_file, tool_call_id, ts, entry_id, tool, is_error, project_id)
+           VALUES ('f', 'ok', 1000, 'e', 'refract_list_panels', 0, 'p');
+         INSERT INTO tool_rollup (hour, project_id, tool, agent_type, calls, errors, resolved)
+           VALUES (0, 'p', 'refract_list_panels', 'main', 1, 0, 1);
+         PRAGMA user_version = 6;",
+    )
+    .unwrap();
+    drop(conn);
+
+    let conn = open_db(&path).unwrap();
+
+    assert_eq!(version(&conn), USER_VERSION);
+    let (calls, repaired): (i64, i64) = conn
+        .query_row("SELECT calls, repaired FROM tool_rollup", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!((calls, repaired), (1, 0));
+    let call_repaired: i64 = conn
+        .query_row("SELECT repaired FROM tool_calls", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(call_repaired, 0);
     assert!(std::fs::read_dir(path.parent().unwrap())
         .unwrap()
         .all(|e| !e.unwrap().file_name().to_string_lossy().contains(".bak-")));

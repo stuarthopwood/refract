@@ -216,6 +216,32 @@ async fn away_denies_an_approval_at_once_and_steers() {
     fx.finish().await;
 }
 
+/// FR-010 (#1865): a goal changes nothing about how Away answers; the goal frame only feeds the pill.
+#[tokio::test]
+async fn away_answers_an_approval_the_same_way_while_a_goal_is_active() {
+    let fx = away_fixture().await;
+    fx.agent
+        .handle_frame(json!({
+            "type": "goal_updated",
+            "goal": { "id": "g1", "objective": "ship it", "status": "active", "tokensUsed": 1 },
+        }))
+        .await;
+    let frame = dialog(
+        "appr-goal",
+        "select",
+        json!({ "title": "Allow tool: bash\nCommand: rm -rf build", "options": ["Allow", "Deny"] }),
+    );
+
+    let reply = answer_of(&fx, frame).await;
+
+    assert_eq!(
+        reply,
+        json!({ "type": "extension_ui_response", "id": "appr-goal", "value": "Deny" })
+    );
+    assert_steered(&steers(&fx).await, DENIED_STEER);
+    fx.finish().await;
+}
+
 #[tokio::test]
 async fn decorate_prompt_adds_the_away_instruction_only_in_away() {
     let fx = away_fixture().await;

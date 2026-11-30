@@ -3,6 +3,7 @@
 
 use sha2::{Digest, Sha256};
 
+use super::dependencies::refresh_waiting;
 use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, OpKind, PendingComplete, SendAction, SendRecord,
     MAX_SEND_RECORDS,
@@ -124,6 +125,7 @@ pub fn accept_complete(
     item.status = ItemStatus::InProgress;
     item.status_rev = rev;
     stamp(item, rev, Actor::Developer);
+    refresh_waiting(list);
     file.pending_complete.push(PendingComplete {
         checklist_id: checklist_id.clone(),
         item_id: item_id.to_string(),
@@ -147,6 +149,7 @@ fn restore_previous(list: &mut Checklist, idx: usize) {
     item.status = item.previous_status.take().unwrap_or(ItemStatus::Upcoming);
     item.status_rev = rev;
     item.rev = rev;
+    refresh_waiting(list);
 }
 
 /// The send was refused: undo `accept_complete` whatever else changed, since nothing else could

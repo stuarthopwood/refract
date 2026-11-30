@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.60.0 (2026-11-30)
+
+### Features
+
+- feat(usage): auto-repair unambiguous Refract tool-argument slips and count them (#2053) (https://github.com/stuarthopwood/refract/pull/2445)
+
+### Other
+
+- docs(plan): mark epic 2230 done (https://github.com/stuarthopwood/refract/pull/2446)
+- refactor(settings): require the agent dir for the pre-installed skills overlay (https://github.com/stuarthopwood/refract/pull/2447)
+
+## v0.59.0 (2026-11-30)
+
+### Features
+
+- feat(chat): save pasted images to the blob store and give the agent the path (#431) (https://github.com/stuarthopwood/refract/pull/2442)
+- feat(settings,chat): theme picker columns and Ask card accent answers (#2311, #2303) (https://github.com/stuarthopwood/refract/pull/2441)
+
+## v0.58.0 (2026-11-30)
+
+### Features
+
+- feat(git-panel): Git changes panel polish, sync and Explorer git actions (#1135) (https://github.com/stuarthopwood/refract/pull/2436)
+
+### Other
+
+- docs(plan): mark epic 1135 done (https://github.com/stuarthopwood/refract/pull/2437)
+
 ## v0.57.0 (2026-11-29)
 
 ### Features

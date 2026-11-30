@@ -439,6 +439,7 @@ impl SessionAgent {
         crate::session::readout::on_launch(self).await;
         crate::session::advisor::on_launch(self).await;
         crate::session::prewalk::on_launch(self).await;
+        crate::session::goal::on_launch(self).await;
         if complete {
             crate::session::token_guard::on_history_loaded(self, &messages).await;
             crate::session::readout::on_history_loaded(self, &messages).await;

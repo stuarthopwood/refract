@@ -13,6 +13,7 @@ import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
 import { railCountLabel, usePanelCount, type HostedPanelDescriptor, type PanelId } from './panel-registry'
 import { savePanelOrder, useOrderedPanels } from './panel-order'
 import { toggleHostedPanelFromRail } from './hosted-panel-actions'
+import { useActiveSessionGitWatch } from './git-changes/useActiveSessionGitWatch'
 import { toggleRightPane } from './toggle-right-pane'
 import { RightPaneToggleButton } from './RightPaneToggle'
 import { ChatPaneToggle } from './ChatPaneToggle'
@@ -23,6 +24,8 @@ interface IconRailProps {
 }
 
 export function IconRail({ sessionId }: IconRailProps) {
+  // The Git badge needs a snapshot and a watch even when the Git panel was never opened (#1840).
+  useActiveSessionGitWatch(sessionId)
   const rightPaneOpen = useRightPaneStore((s) => s.open)
   const openPanelIds = useRightPaneStore((s) => s.openPanelIds)
   const panels = useOrderedPanels()

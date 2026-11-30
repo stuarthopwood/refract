@@ -392,3 +392,19 @@ fn stale_entry_on_load_cleared_by_same_rule() {
     assert_eq!(item_of(&file, "i2").status, ItemStatus::Blocked);
     assert!(file.pending_complete.is_empty());
 }
+
+#[test]
+fn accept_and_refuse_complete_leave_waiting_on_derived() {
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    // Stale on purpose: nothing has derived `waitingOn` yet, as after a hand-built file value.
+    let mut file = file_with(vec![item("i1"), dependent]);
+    assert!(item_of(&file, "i2").waiting_on.is_empty());
+
+    accept_complete(&mut file, "i1", |_| "turn".to_string()).unwrap();
+    assert_eq!(item_of(&file, "i2").waiting_on, ["i1"]);
+
+    file.active.as_mut().unwrap().items[1].waiting_on.clear();
+    assert!(refuse_complete(&mut file, "i1"));
+    assert_eq!(item_of(&file, "i2").waiting_on, ["i1"]);
+}

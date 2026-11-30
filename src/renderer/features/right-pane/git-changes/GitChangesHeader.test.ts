@@ -5,8 +5,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GitChangesHeader as GitChangesHeaderData, Repository } from '../../../../shared/model'
 
 vi.mock('@/state', () => ({ usePinnedPanelsStore: { getState: () => ({}) } }))
+// The button's own states are covered in `PullButton.test.ts`; here it is only a child that must be mounted.
+vi.mock('./PullButton', () => ({ PullButton: vi.fn(() => null) }))
 
 import { GitChangesHeader } from './GitChangesHeader'
+import { PullButton } from './PullButton'
 
 const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
 const header = (branch: string): GitChangesHeaderData => ({ branch, baseBranch: 'main', aheadBehind: { ahead: 2, behind: 1 } }) as GitChangesHeaderData
@@ -32,5 +35,11 @@ describe('GitChangesHeader references', () => {
     const html = render('fix #12 crash')
     expect(html).toContain('from main')
     expect(html).toContain('2 ahead, 1 behind')
+  })
+
+  it('mounts_Pull_for_the_Session', () => {
+    vi.mocked(PullButton).mockClear()
+    render('feature/login')
+    expect(vi.mocked(PullButton).mock.calls[0]?.[0]).toEqual({ sessionId: 's1', branch: 'feature/login' })
   })
 })

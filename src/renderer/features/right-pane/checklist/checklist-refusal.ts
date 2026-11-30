@@ -11,6 +11,7 @@ export const refusalTone = (refusal: ItemRefusal): 'notice' | 'error' => (refusa
  */
 export function refusalMessage(refusal: ItemRefusal): string {
   if (refusal.code !== 'item_changed') return refusal.message
+  if (refusal.op === 'dependencies') return 'The agent changed this item. Check its dependencies, then try again if you still want to.'
   if (refusal.status === undefined) return 'The agent changed this item. Check it, then try again if you still want to.'
   const untick = refusal.op === 'untick'
   if (untick ? refusal.status !== 'complete' : refusal.status === 'complete') {

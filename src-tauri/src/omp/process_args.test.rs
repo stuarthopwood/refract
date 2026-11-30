@@ -369,6 +369,12 @@ async fn a_plain_launch_is_the_base_flags_the_guard_arguments_and_the_skills_ove
         "--config",
     ]);
     expected.push(
+        super::super::goal_overlay::path(&dir)
+            .to_string_lossy()
+            .into_owned(),
+    );
+    expected.push("--config".to_string());
+    expected.push(
         preinstalled_overlay::path(&dir)
             .to_string_lossy()
             .into_owned(),
@@ -399,6 +405,9 @@ async fn a_plan_launch_orders_the_configs_and_only_the_last_one_writes_the_skill
     let plan = super::super::plan_overlay::path(&dir)
         .to_string_lossy()
         .into_owned();
+    let goal = super::super::goal_overlay::path(&dir)
+        .to_string_lossy()
+        .into_owned();
     let skills = preinstalled_overlay::path(&dir)
         .to_string_lossy()
         .into_owned();
@@ -415,6 +424,8 @@ async fn a_plan_launch_orders_the_configs_and_only_the_last_one_writes_the_skill
             "rules.md",
             "--config",
             &plan,
+            "--config",
+            &goal,
             "--config",
             &extra.to_string_lossy(),
             "--config",
@@ -454,9 +465,50 @@ async fn a_launch_whose_items_are_not_ready_warns_and_goes_ahead() {
         args[..3],
         strings(&["--mode", "rpc-ui", "--approval-mode=always-ask"])
     );
-    assert_eq!(pairs(&args, "--config"), vec!["guard.yml".to_string()]);
+    assert_eq!(
+        pairs(&args, "--config"),
+        vec![
+            "guard.yml".to_string(),
+            super::super::goal_overlay::path(&dir)
+                .to_string_lossy()
+                .into_owned()
+        ]
+    );
     assert!(
         warnings.iter().any(|w| w.contains("disk full")),
+        "{warnings:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_goal_overlay_that_cannot_be_written_warns_and_the_launch_args_still_build() {
+    let blocker = scratch_dir("build-goal-blocked");
+    std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    std::fs::write(&blocker, b"not a directory").unwrap();
+    let dir = blocker.join("data");
+
+    let (args, warnings) = build_args_in(
+        &launch_options(false, None),
+        &dir,
+        None,
+        Ok(()),
+        guard_result(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        args[..3],
+        strings(&["--mode", "rpc-ui", "--approval-mode=always-ask"])
+    );
+    assert!(
+        !args.iter().any(|a| a.ends_with("goal-mode.yml")),
+        "{args:?}"
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("Goal mode is unavailable")),
         "{warnings:?}"
     );
 }

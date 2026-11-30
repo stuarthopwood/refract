@@ -119,8 +119,25 @@ describe('ChecklistItemControls', () => {
     const markup = html(makeItem({ id: 'a' }), { agentRunning: false, focused: true })
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
-    expect(markup).toContain(`<p id="${describedBy}" class="text-xs text-muted-foreground"`)
+    expect(markup).toMatch(new RegExp(`<p id="${describedBy}" class="(?![^"]*sr-only)[^"]*text-xs`))
     expect(textOf(markup)).toContain('The agent is not running')
+  })
+
+  // Focus leaving this item's controls (a click elsewhere) hides the hint between that click's mousedown and mouseup; an in-flow hint would slide a control below it out from under the pointer, so the click lands on nothing (#2226).
+  describe('hint layout', () => {
+    const hintClasses = (markup: string): string => /<p id="[^"]*-do-hint" class="([^"]*)"/.exec(markup)?.[1] ?? ''
+
+    it('a_hint_shown_only_by_focus_floats_over_what_follows_without_taking_the_pointer', () => {
+      const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, focused: true }))
+      expect(classes).toContain('absolute')
+      expect(classes).toContain('pointer-events-none')
+    })
+
+    it('a_hint_shown_by_an_open_form_stays_in_the_flow', () => {
+      const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, open: true }))
+      expect(classes).toContain('text-xs text-muted-foreground')
+      expect(classes).not.toContain('absolute')
+    })
   })
 
   it('a_blocked_do_item_is_described_by_its_reason_even_before_the_hint_is_shown', () => {
@@ -128,6 +145,39 @@ describe('ChecklistItemControls', () => {
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
     expect(markup).toContain(`<p id="${describedBy}" class="sr-only"`)
+  })
+
+  // No layout engine here, so these pin the classes; the live check proves the pixels (#2149).
+  describe('alignment with the status icon column', () => {
+    const controlsRow = (item: ChecklistItem, overrides: Partial<Props> = {}): string => /<div class="([^"]*)"><button/.exec(html(item, overrides))?.[1] ?? ''
+
+    it.each([
+      ['next', 'next'],
+      ['upcoming', 'upcoming'],
+      ['complete', 'complete']
+    ] as const)('offsets_the_controls_row_by_the_button_padding_in_%s', (_label, status) => {
+      const classes = controlsRow(makeItem({ id: 'a', status }))
+      expect(classes).toContain('-ml-[9px]')
+      expect(classes).not.toMatch(/-ml-2(\s|$)/)
+      expect(classes).toContain('flex-wrap')
+      expect(classes).not.toContain('flex-col')
+    })
+
+    it('puts_do_this_item_on_its_own_line_while_the_agent_works_so_the_spinner_lands_on_the_column', () => {
+      const working = controlsRow(makeItem({ id: 'a', status: 'in_progress' }))
+      expect(working).toContain('-ml-[9px]')
+      expect(working).toContain('flex-col')
+      expect(working).toContain('items-start')
+      expect(working).not.toContain('flex-wrap')
+    })
+
+    it('puts_do_this_item_on_its_own_line_while_a_send_is_in_flight', () => {
+      expect(controlsRow(makeItem({ id: 'a' }), { inFlight: true })).toContain('flex-col')
+    })
+
+    it('keeps_a_human_item_on_one_wrapping_row', () => {
+      expect(controlsRow(makeItem({ id: 'a', owner: 'human', status: 'in_progress' }))).toContain('flex-wrap')
+    })
   })
 
   it('escape_returns_focus_to_disclosure', () => {

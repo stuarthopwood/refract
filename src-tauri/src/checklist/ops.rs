@@ -5,6 +5,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::dependencies::{clear_dependency, validate_depends_on};
 use super::ids::take_item_id;
 use super::model::{
     Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus, RemovedEntry, MAX_ITEMS, MAX_OPS,
@@ -28,11 +29,14 @@ pub enum ErrorCode {
     ItemComplete,
     ChecklistExists,
     NotAgentCompletable,
+    DependencyCycle,
+    TooManyDependencies,
+    WaitingOnDependency,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -46,6 +50,9 @@ impl ErrorCode {
         Self::ItemComplete,
         Self::ChecklistExists,
         Self::NotAgentCompletable,
+        Self::DependencyCycle,
+        Self::TooManyDependencies,
+        Self::WaitingOnDependency,
     ];
 
     /// The wire name of the code.
@@ -64,6 +71,9 @@ impl ErrorCode {
             Self::ItemComplete => "item_complete",
             Self::ChecklistExists => "checklist_exists",
             Self::NotAgentCompletable => "not_agent_completable",
+            Self::DependencyCycle => "dependency_cycle",
+            Self::TooManyDependencies => "too_many_dependencies",
+            Self::WaitingOnDependency => "waiting_on_dependency",
         }
     }
 }
@@ -128,6 +138,7 @@ pub struct NewItem {
     pub requires_value: Option<bool>,
     pub agent_completable: Option<bool>,
     pub group: Option<String>,
+    pub depends_on: Option<Vec<String>>,
 }
 
 /// `Edit` carries the fixed fields so the engines can answer `field_locked` for them instead of
@@ -152,6 +163,7 @@ pub enum ChecklistOp {
         owner: Option<ItemOwner>,
         requires_value: Option<bool>,
         agent_completable: Option<bool>,
+        depends_on: Option<Vec<String>>,
     },
     Move {
         id: String,
@@ -289,6 +301,10 @@ pub fn add_item(
     if let Some(group) = &new.group {
         validate(Field::Group, group)?;
     }
+    let depends_on = match &new.depends_on {
+        Some(ids) => validate_depends_on(list, None, ids)?,
+        None => Vec::new(),
+    };
     let at = match after {
         Some(anchor) => find(list, anchor)? + 1,
         None => list.items.len(),
@@ -318,6 +334,8 @@ pub fn add_item(
             completed_by: None,
             edited_by_developer: false,
             last_developer_ops: Vec::new(),
+            depends_on,
+            waiting_on: Vec::new(),
         },
     );
     Ok(id)
@@ -348,14 +366,21 @@ pub fn reject_locked(op: &ChecklistOp) -> Result<(), ChecklistError> {
 }
 
 /// Returns the names of the fields the edit changed, for the developer's change record.
+/// `depends_on` replaces the whole list and `[]` clears it.
 pub fn edit_item(
-    item: &mut ChecklistItem,
-    text: Option<&str>,
-    group: Option<&str>,
+    list: &mut Checklist,
+    id: &str,
+    fields: EditFields<'_>,
     rev: u64,
     actor: Actor,
 ) -> Result<Vec<String>, ChecklistError> {
-    if text.is_none() && group.is_none() {
+    let EditFields {
+        text,
+        group,
+        depends_on,
+    } = fields;
+    let at = find(list, id)?;
+    if text.is_none() && group.is_none() && depends_on.is_none() {
         return Err(ChecklistError::field(ErrorCode::InvalidInput, "edit"));
     }
     if let Some(text) = text {
@@ -364,17 +389,33 @@ pub fn edit_item(
     if let Some(group) = group {
         validate(Field::Group, group)?;
     }
-    let mut fields = Vec::new();
+    let depends_on = depends_on
+        .map(|ids| validate_depends_on(list, Some(id), ids))
+        .transpose()?;
+    let item = &mut list.items[at];
+    let mut changed = Vec::new();
     if let Some(text) = text {
         item.text = text.to_string();
-        fields.push("text".to_string());
+        changed.push("text".to_string());
     }
     if let Some(group) = group {
         item.group = Some(group.to_string());
-        fields.push("group".to_string());
+        changed.push("group".to_string());
+    }
+    if let Some(depends_on) = depends_on {
+        item.depends_on = depends_on;
+        changed.push("dependsOn".to_string());
     }
     stamp(item, rev, actor);
-    Ok(fields)
+    Ok(changed)
+}
+
+/// The fields an `edit` may change, borrowed from the op.
+#[derive(Clone, Copy, Default)]
+pub struct EditFields<'a> {
+    pub text: Option<&'a str>,
+    pub group: Option<&'a str>,
+    pub depends_on: Option<&'a [String]>,
 }
 
 /// With no `after` the item goes to the end, as `add` does. An anchor that is the item itself has
@@ -403,13 +444,13 @@ pub fn move_item(
 }
 
 /// The id is retired by the counter; this entry only feeds `userChanges`, so the oldest one is
-/// dropped at the cap.
+/// dropped at the cap. Returns the dependents whose `dependsOn` lost the id.
 pub fn remove_item(
     list: &mut Checklist,
     id: &str,
     rev: u64,
     actor: Actor,
-) -> Result<(), ChecklistError> {
+) -> Result<Vec<String>, ChecklistError> {
     let at = find(list, id)?;
     list.items.remove(at);
     list.removed.push(RemovedEntry {
@@ -420,7 +461,7 @@ pub fn remove_item(
     if list.removed.len() > MAX_REMOVED {
         list.removed.remove(0);
     }
-    Ok(())
+    Ok(clear_dependency(list, id, rev, actor))
 }
 
 /// An empty value clears it.

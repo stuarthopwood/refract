@@ -193,3 +193,50 @@ fn developer_add_with_owner_either_keeps_either() {
     .unwrap();
     assert_eq!(get(&out.checklist, "i2").owner, ItemOwner::Either);
 }
+
+#[test]
+fn in_progress_is_refused_while_a_dependency_is_unfinished_and_allowed_after() {
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    let list = checklist(vec![item("i1"), dependent]);
+    let start = json!({"op": "setStatus", "id": "i2", "status": "in_progress"});
+
+    let err = run(&list, list.rev, start.clone()).unwrap_err();
+    assert_eq!(err.code, ErrorCode::WaitingOnDependency);
+    assert_eq!(err.item_ids, ["i1"]);
+
+    let mut done = list.clone();
+    done.items[0] = completed("i1", Actor::Developer);
+    let out = run(&done, done.rev, start).unwrap().checklist;
+    assert_eq!(get(&out, "i2").status, ItemStatus::InProgress);
+}
+
+#[test]
+fn remove_clears_dependents_records_their_edit_and_never_reuses_the_id() {
+    use crate::checklist::changes::user_changes;
+
+    let mut dependent = item("i2");
+    dependent.depends_on = vec!["i1".to_string()];
+    let mut list = checklist(vec![item("i1"), dependent]);
+    list.agent_seen_rev = list.rev;
+
+    let out = run(&list, list.rev, json!({"op": "remove", "id": "i1"})).unwrap();
+
+    let kept = get(&out.checklist, "i2");
+    assert!(kept.depends_on.is_empty());
+    assert_eq!(kept.rev, out.checklist.rev);
+    let changes = user_changes(&out.checklist).changes;
+    let summary: Vec<_> = changes
+        .iter()
+        .map(|c| (c.item_id.as_str(), c.op, c.fields.clone()))
+        .collect();
+    assert!(summary.contains(&("i1", OpKind::Remove, Vec::new())));
+    assert!(summary.contains(&("i2", OpKind::Edit, vec!["dependsOn".to_string()])));
+    let added = run(
+        &out.checklist,
+        out.checklist.rev,
+        json!({"op": "add", "item": {"text": "later"}}),
+    )
+    .unwrap();
+    assert_eq!(added.added_ids, ["i3"]);
+}

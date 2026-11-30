@@ -4,6 +4,7 @@
 pub mod agent_ops;
 pub mod changes;
 pub mod create;
+pub mod dependencies;
 pub mod developer_ops;
 pub mod hint;
 pub mod ids;

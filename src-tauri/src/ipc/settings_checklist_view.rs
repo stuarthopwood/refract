@@ -1,0 +1,31 @@
+// IPC handler for `settings.setChecklistView` (#2150).
+use serde_json::Value;
+
+use super::{invalid_argument, AppState, Dispatcher, HandlerFuture};
+use crate::store::settings::ChecklistView;
+
+pub fn register(d: &mut Dispatcher) {
+    d.register("settings.setChecklistView", settings_set_checklist_view);
+}
+
+pub fn settings_set_checklist_view(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let value = args
+            .first()
+            .and_then(|v| v.as_str())
+            .and_then(ChecklistView::parse_str)
+            .ok_or_else(|| {
+                invalid_argument("settings.setChecklistView expects 'todo' | 'all' | 'graph'")
+            })?;
+        let value = state
+            .settings
+            .lock()
+            .await
+            .set_checklist_view(value)
+            .await
+            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
+        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
+        state.session_manager.emit_settings_changed(&value_json);
+        Ok(value_json)
+    })
+}

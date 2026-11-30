@@ -30,6 +30,14 @@ mimeType" — never a file path or a URL. `detail` is an OpenAI-only hint Refrac
 set (it never targets a specific provider's own tuning), and `providerFile` is explicitly not
 something a host builds; both are simply omitted.
 
+**Amended 2026-11-28 (#431)**: because OMP never takes a path in the `images` field, the saved copy
+of a pasted image reaches the agent as prompt text instead: one line per image inside the existing
+`[[refract-attachments]]` section (FR-044). The `images` entry stays `{ type, data, mimeType }` only,
+so this decision's shape is unchanged. The file is written to the content-addressed store
+(`~/.omp/agent/blobs/<sha256><ext>`, the store OMP itself writes) inside `chat_send` after
+validation, never at paste. If the save fails, the message goes out as base64 only with no path line
+and a `log::warn!`.
+
 ## 3. Size cap and supported formats, checked before any send
 
 **Decision**: reject a pending image whose decoded byte length exceeds 20 MiB, and only ever send

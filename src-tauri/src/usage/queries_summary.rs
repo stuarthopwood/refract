@@ -9,6 +9,10 @@ use super::queries::{
 };
 use super::timeutil::month_start_local;
 
+/// Matches only tool names starting `refract_`; `_` is escaped because it is a LIKE wildcard.
+/// A literal because `concat!` cannot take `TOOL_PREFIX`; a test keeps the two in step.
+const REFRACT_TOOLS: &str = "tool LIKE 'refract\\_%' ESCAPE '\\'";
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
@@ -22,6 +26,11 @@ pub struct Summary {
     /// Tool calls whose result arrived: the denominator of `tool_error_rate`.
     pub tool_resolved: i64,
     pub tool_error_rate: f64,
+    /// Refract's own tools (`refract_*`): calls with a result, failed results, and results whose
+    /// arguments were repaired before running (#2053).
+    pub refract_resolved: i64,
+    pub refract_errors: i64,
+    pub refract_repaired: i64,
     /// Local days with at least one call in the filtered window.
     pub active_days: i64,
     /// Distinct session files with a call in the filtered window.
@@ -88,7 +97,8 @@ pub fn summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<Su
         Ok(out)
     })?;
     let [calls, input, cache_read, cache_write, tokens, usd, credits] = v;
-    let (tool_calls, tool_resolved, tool_errors) = tool_totals(conn, f, ctx)?;
+    let (tool_calls, tool_resolved, tool_errors, _) = tool_totals(conn, f, ctx, false)?;
+    let (_, refract_resolved, refract_errors, refract_repaired) = tool_totals(conn, f, ctx, true)?;
     let context = input + cache_read + cache_write;
     let active_days = active_days(conn, f, ctx)?;
     // Only the date range is dropped; Project, model, reasoning, agent type and Session stay.
@@ -109,6 +119,9 @@ pub fn summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<Su
         tool_calls,
         tool_resolved,
         tool_error_rate: ratio(tool_errors as f64, tool_resolved as f64),
+        refract_resolved,
+        refract_errors,
+        refract_repaired,
         active_days,
         sessions: session_count(conn, f, ctx)?,
         month_to_date_usd,
@@ -116,14 +129,23 @@ pub fn summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<Su
     })
 }
 
-/// `(calls, resolved, errors)` over the filtered tool calls. `resolved` counts calls whose result
-/// arrived; a call still running has no verdict yet, so it is neither an error nor a success.
-fn tool_totals(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<(i64, i64, i64)> {
+/// `(calls, resolved, errors, repaired)` over the filtered tool calls, all tools or only Refract's
+/// own (`refract_*`). `resolved` counts calls whose result arrived; a call still running has no
+/// verdict yet, so it is neither an error nor a success.
+fn tool_totals(
+    conn: &Connection,
+    f: &Filters,
+    ctx: &QueryCtx,
+    refract_only: bool,
+) -> QueryResult<(i64, i64, i64, i64)> {
     let (sql, w) = if f.needs_tool_calls() {
-        let w = f.build(&TOOL_CALLS, ctx)?;
+        let mut w = f.build(&TOOL_CALLS, ctx)?;
+        if refract_only {
+            w.require(REFRACT_TOOLS);
+        }
         (
             format!(
-                "SELECT count(*), count(is_error), coalesce(sum(coalesce(is_error,0)),0) FROM tool_calls{}",
+                "SELECT count(*), count(is_error), coalesce(sum(coalesce(is_error,0)),0), coalesce(sum(repaired),0) FROM tool_calls{}",
                 w.sql()
             ),
             w,
@@ -131,9 +153,12 @@ fn tool_totals(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<(i
     } else {
         let mut w = f.build_dims(&TOOL_ROLLUP, ctx)?;
         let src = f.rollup_source(&mut w, Rollup::Tools, ctx, false)?;
+        if refract_only {
+            w.require(REFRACT_TOOLS);
+        }
         (
             format!(
-                "SELECT coalesce(sum(calls),0), coalesce(sum(resolved),0), coalesce(sum(errors),0) FROM {src}{}",
+                "SELECT coalesce(sum(calls),0), coalesce(sum(resolved),0), coalesce(sum(errors),0), coalesce(sum(repaired),0) FROM {src}{}",
                 w.sql()
             ),
             w,
@@ -141,7 +166,7 @@ fn tool_totals(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<(i
     };
     Ok(
         conn.query_row(&sql, rusqlite::params_from_iter(w.params()), |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })?,
     )
 }

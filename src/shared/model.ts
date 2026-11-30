@@ -1,5 +1,5 @@
 
-import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
+import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
 import type { TranscriptDisplaySettings } from './transcriptDisplay';
@@ -132,7 +132,7 @@ export interface Settings {
   split: SplitLayout | null;
   theme: ThemeId;
   watermarkEnabled: boolean;
-  chatWidth: ChatWidth; customTheme: string | null; holidayTouches: HolidayTouches; activityText?: ActivityText; statusStyle?: StatusStyle; chatRowDensity?: ChatRowDensity;
+  chatWidth: ChatWidth; customTheme: string | null; holidayTouches: HolidayTouches; activityText?: ActivityText; statusStyle?: StatusStyle; chatRowDensity?: ChatRowDensity; checklistView?: ChecklistView;
   transcriptDisplay: TranscriptDisplaySettings;
   showSampleData: boolean;
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;

@@ -200,12 +200,13 @@ async fn the_overlay_follows_the_flag() {
     let root = scratch("overlay-flag");
     prepare(&root).await.unwrap();
 
-    let on = crate::omp::preinstalled_overlay::write(&root, None, &[])
+    let config = root.join("agent-absent").join("config.yml");
+    let on = crate::omp::preinstalled_overlay::write(&root, &config, &[])
         .await
         .unwrap();
     let on_text = std::fs::read_to_string(&on).unwrap();
     let off =
-        crate::omp::preinstalled_overlay::write(&root, None, &["refract-handoff".to_string()])
+        crate::omp::preinstalled_overlay::write(&root, &config, &["refract-handoff".to_string()])
             .await
             .unwrap();
     let off_text = std::fs::read_to_string(&off).unwrap();
@@ -228,7 +229,7 @@ async fn install_overlay_and_toggle_leave_a_fake_agent_dir_untouched() {
     let before = snapshot(&agent);
 
     prepare(&root).await.unwrap();
-    crate::omp::preinstalled_overlay::write(&root, Some(&agent.join("config.yml")), &[])
+    crate::omp::preinstalled_overlay::write(&root, &agent.join("config.yml"), &[])
         .await
         .unwrap();
     manifest::update(&root, |m| {

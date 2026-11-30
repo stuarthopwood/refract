@@ -2,7 +2,14 @@
 import { describe, it, expect } from 'vitest';
 import type { SlashCommandDescriptor } from './frames';
 import type { PreinstalledCommand } from './ipc-preinstalled';
-import { classifySlashInvocation, filterSupportedCommands, isLocalNativeCommand, parseSlashCommand } from './slash-commands';
+import {
+  NATIVE_RESERVED_COMMANDS,
+  SUPPORTED_OMP_COMMANDS,
+  classifySlashInvocation,
+  filterSupportedCommands,
+  isLocalNativeCommand,
+  parseSlashCommand
+} from './slash-commands';
 
 function local(text: string): boolean {
   const parsed = parseSlashCommand(text);
@@ -120,5 +127,45 @@ describe('pre-installed commands in the slash list', () => {
     const out = filterSupportedCommands(raw, [macro()]);
     expect(out.map((c) => c.name).slice(-2)).toEqual(['other', 'readme']);
     expect(out.findIndex((c) => c.name === 'readme')).toBeGreaterThan(out.findIndex((c) => c.source === 'native'));
+  });
+});
+
+// #1865: `/goal <objective>` is Refract-native (routed to `goal.create` by `chat.send`); `/prewalk` keeps OMP's own path.
+describe('goal and prewalk slash commands', () => {
+  it('lists /goal as a native command and keeps it out of the OMP-reported allowlist', () => {
+    expect(filterSupportedCommands([]).find((c) => c.name === 'goal')?.source).toBe('native');
+    expect(Object.keys(SUPPORTED_OMP_COMMANDS)).not.toContain('goal');
+  });
+
+  it('reserves the goal name so a pre-installed command cannot take it', () => {
+    expect(NATIVE_RESERVED_COMMANDS['goal']).toBe(true);
+    const macro: PreinstalledCommand = {
+      name: 'goal',
+      description: 'x',
+      prompt: 'x',
+      enabled: true,
+      edited: false,
+      origin: 'default',
+      hiddenReason: null
+    };
+    expect(filterSupportedCommands([], [macro]).filter((c) => c.name === 'goal').map((c) => c.source)).toEqual(['native']);
+  });
+
+  it('needs a running agent for /goal, since goal.create goes through the Session process', () => {
+    expect(local('/goal ship it')).toBe(false);
+  });
+
+  it('leaves /prewalk on OMP with its existing subcommands', () => {
+    const commands: SlashCommandDescriptor[] = [{ name: 'prewalk', description: 'x', source: 'builtin', subcommands: [{ name: 'off', description: 'x' }] }];
+    const listed = filterSupportedCommands(commands);
+    expect(listed.find((c) => c.name === 'prewalk')?.source).toBe('builtin');
+    const parsed = parseSlashCommand('/prewalk off');
+    expect(parsed && classifySlashInvocation(parsed, listed)).toBe('supported');
+  });
+
+  it('offers no Vibe or Loop command (FR-014)', () => {
+    const names = filterSupportedCommands([]).map((c) => c.name.toLowerCase());
+    expect(names).not.toContain('vibe');
+    expect(names).not.toContain('loop');
   });
 });
