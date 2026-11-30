@@ -18,7 +18,7 @@ fn new_conversation_is_noop(
 ) -> bool {
     status == SessionStatus::Stopped
         && !has_process
-        && matches!(stop_reason, None | Some("not-started"))
+        && matches!(stop_reason, None | Some("not-started") | Some("idle-timeout"))
 }
 
 impl SessionAgent {

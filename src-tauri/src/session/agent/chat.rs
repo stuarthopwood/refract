@@ -104,6 +104,7 @@ impl SessionAgent {
         decorate: bool,
         steer: bool,
     ) -> Result<Value, AgentError> {
+        self.wake_after_idle_stop().await?;
         crate::session::token_guard::await_shake(self).await;
         let (proc, working, mut notices, line_due) = {
             let idle_with_process = {
@@ -117,6 +118,7 @@ impl SessionAgent {
             let mut state = self.state.lock().await;
             // Marks the user as having acted first, so startup notices stay visible.
             state.transcript.mark_user_acted();
+            state.idle_stop.note_send();
             let proc = state.process.clone().ok_or_else(|| {
                 AgentError::new(
                     "agent-not-running",

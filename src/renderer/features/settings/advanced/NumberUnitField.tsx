@@ -33,10 +33,12 @@ interface NumberUnitFieldProps {
   ariaLabel?: string
   describedBy?: string
   disabled?: boolean
+  /** The input element, for a caller that moves focus into the field. */
+  inputRef?: React.Ref<HTMLInputElement>
   onCommit: (value: number) => Promise<boolean>
 }
 
-export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAFE_INTEGER, hint, labelId, ariaLabel, describedBy, disabled, onCommit }: NumberUnitFieldProps) {
+export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAFE_INTEGER, hint, labelId, ariaLabel, describedBy, disabled, inputRef, onCommit }: NumberUnitFieldProps) {
   const text = String(value)
   const [draft, setDraft] = useState(text)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -88,6 +90,7 @@ export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAF
             if (event.key === 'Enter') commit()
           }}
           onBlur={commit}
+          ref={inputRef}
         />
         <span id={unitId} className="text-xs text-muted-foreground">
           {unit === '%' ? (

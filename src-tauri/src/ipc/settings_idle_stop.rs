@@ -42,7 +42,7 @@ pub fn settings_set_idle_stop_minutes(state: AppState, args: Vec<Value>) -> Hand
             .await
             .set_idle_stop_minutes(minutes)
             .await
-            .map_err(|err| IpcError::new("git-failed", err.to_string()))?;
+            .map_err(|err| IpcError::new("settings-write-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
         state.session_manager.emit_settings_changed(&value_json);
         Ok(value_json)

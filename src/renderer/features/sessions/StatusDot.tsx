@@ -13,8 +13,8 @@ const TONE: Record<SessionDisplayStatus, string> = {
 
 /** Issue #482: the Dots **Status style**. One shape per state so colour is never the only cue
  * (WCAG 1.4.1): Idle a hollow ring, Working a pulsing filled dot (static under reduced motion),
- *  Needs you a filled dot inside a ring, Stopped a small squarish dot, Unread response an open
-  * ring with a badge dot at the top right. Drawn in `currentColor` from the state token; forced colours fall back to
+ *  Needs you a filled dot inside a ring, Stopped a small squarish dot, Sleeping a crescent, Unread response an open
+ * ring with a badge dot at the top right. Drawn in `currentColor` from the state token; forced colours fall back to
  * CanvasText. Decorative: the caller's `sr-only` status word carries the meaning. */
 export function StatusDot({ status, className, accent = false }: { status: SessionDisplayStatus; className?: string; accent?: boolean }) {
   return (

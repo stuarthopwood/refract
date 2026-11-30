@@ -21,6 +21,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, SIDE_CHAT_LOADING_HINT, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useRightPaneStore, useSessionsStore, useSettingsStore, useSideChatStore, useSplitStore, useViewStore } from '@/state'
 import type { SessionStatusEvent, SlashCommand } from '../../../shared/ipc'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { describeStopReason } from './ChatPane'
 import { SlashMenu, slashOptionId, slashRowKey } from './SlashMenu'
 import { useSlashMenuCompletion } from './useSlashMenuCompletion'
@@ -106,13 +107,15 @@ interface MessageInputProps {
   sessionId: string
   stopReason?: StopReason
   stopDetail?: string
+  /** Id of a hint ChatPane renders above the composer (the sleeping hint); read with the field. */
+  extraDescribedById?: string
   /** Focus the textarea once on mount; set by ChatPane when this is a fresh remount replacing one that had focus. */
   autoFocusOnMount?: boolean
   /** The shared queued-message state (useQueuedMessages), owned by ChatPane beside the Queued panel. */
   queued: QueuedMessages
 }
 
-export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMount, queued }: MessageInputProps) {
+export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribedById, autoFocusOnMount, queued }: MessageInputProps) {
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped')
   // A Session being deleted must not take a send: its worktree is going away and the backend refuses it too.
   const deleting = useSessionsStore((s) => s.deletingIds.has(sessionId))
@@ -217,7 +220,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
 
   const isWorking = status === 'working'
   // Any stop without a stop banner keeps the composer usable; a send starts the agent (#1205).
-  const notStarted = status === 'stopped' && (stopReason === 'not-started' || stopReason === 'idle-timeout' || stopReason === undefined)
+  const notStarted = status === 'stopped' && isWakeableStop(stopReason)
   const disabled = status === 'stopped' && !notStarted
   const codeFence = useCodeFenceRewrite(textareaRef, { sessionId, text, enabled: !disabled })
   useComposerFocusHandoff({ textareaRef, isWorking, disabled, stopHadFocusRef })
@@ -760,7 +763,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     ? describeStopReason(stopReason, stopDetail)
     : ''
   const pendingAttachmentsCount = attachments.images.length + attachments.textChips.length + attachments.files.length
-  const describedByIds = [disabled ? stopReasonId : null, ghostHintId, attachmentsSummaryId, composerHintId, indentHintId].filter(Boolean).join(' ')
+  const describedByIds = [disabled ? stopReasonId : null, extraDescribedById, ghostHintId, attachmentsSummaryId, composerHintId, indentHintId].filter(Boolean).join(' ')
   const composerClearanceRef = useComposerClearanceCallbackRef() // #980 gate round 2: hoisted out of JSX for clarity
 
   return (

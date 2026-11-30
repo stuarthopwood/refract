@@ -25,6 +25,7 @@ import {
   useSplitStore
 } from '@/state'
 import type { SessionStatusEvent } from '../../../shared/ipc'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { attachResolvedPaths, remainingAttachmentSlots } from './attachDroppedPaths'
 import type { ResolvedDropItem } from './attachDroppedPaths'
 import { usePaneAction } from './usePaneAction'
@@ -107,6 +108,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   const [stopInfo, setStopInfo] = useState<StopInfo>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
+  const sleepingHintId = useId()
   const startProgress = session?.startProgress
   // A Session with no `session` yet never reaches the render that reads this, so the `true` fallback never shows.
   const hasHistory = session ? session.currentConversation !== null : true
@@ -120,7 +122,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     !!session &&
     !startProgress &&
     session.status === 'stopped' &&
-    ((!!effectiveStopReason && effectiveStopReason !== 'not-started' && effectiveStopReason !== 'idle-timeout') || effectiveTerminatedUnexpectedly)
+    ((!!effectiveStopReason && !isWakeableStop(effectiveStopReason)) || effectiveTerminatedUnexpectedly)
   // #846: a Session the idle reaper stopped wakes on the next message, so it gets a hint, not the stop banner.
   const sleeping = !!session && !startProgress && session.status === 'stopped' && effectiveStopReason === 'idle-timeout'
   const effectiveStartProgress = useEffectiveStartProgress(sessionId, session?.status, startProgress)
@@ -381,8 +383,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const dragDepthRef = useRef(0)
-  const composerDisabled =
-    session.status === 'stopped' && effectiveStopReason !== 'not-started' && effectiveStopReason !== 'idle-timeout' && effectiveStopReason !== undefined
+  const composerDisabled = session.status === 'stopped' && !isWakeableStop(effectiveStopReason)
   useTauriFileDrop({ sessionId, paneRef: chatPaneRef, composerDisabled, dragDepthRef, setIsDraggingFiles })
 
   function hasFilesPayload(event: ReactDragEvent): boolean {
@@ -705,13 +706,14 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
         />
       </div>
       {sleeping && (
-        <p data-testid="sleeping-hint" className="px-4 pb-1 text-xs text-muted-foreground">
-          Send a message to wake this Session
+        <p id={sleepingHintId} data-testid="sleeping-hint" className="px-4 pb-1 text-xs text-muted-foreground">
+          Agent stopped while idle. Send a message to wake this Session.
         </p>
       )}
       <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress && !sleeping} queued={queued} />
       <MessageInput key={`composer-${sessionId}`} queued={queued} sessionId={sessionId}
         stopReason={effectiveStopReason} stopDetail={effectiveStopDetail}
+        extraDescribedById={sleeping ? sleepingHintId : undefined}
         autoFocusOnMount={autoFocusRef.current} />
       </PausedBody>
     </div>

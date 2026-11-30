@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { PullDefaultResult } from '../../shared/ipc-session-sync'
+import { isWakeableStop } from '../../shared/idleStop'
 import { useFileExplorerStore } from './file-explorer-store'
 import { useGitChangesStore } from './git-changes-store'
 import { useChatAreaAnnouncer } from '../features/chat/chatAreaAnnouncer'
@@ -101,7 +102,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       const conflict = get().bySession[sessionId]?.conflict
       if (!conflict) return false
       const session = useSessionsStore.getState().sessions.find((candidate) => candidate.id === sessionId)
-      if (session?.status === 'stopped' && (session.stopReason === 'not-started' || session.stopReason === 'idle-timeout')) {
+      if (session?.status === 'stopped' && isWakeableStop(session.stopReason)) {
         if (!(await useSessionsStore.getState().open(sessionId, true))) {
           notifyPersistentError('Could not start the agent for this Session.')
           return false

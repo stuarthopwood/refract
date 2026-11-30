@@ -23,8 +23,13 @@ export function idleStopMinutesOf(settings: { idleStopMinutes?: IdleStopMinutes 
   return settings.idleStopMinutes === undefined ? DEFAULT_IDLE_STOP_MINUTES : settings.idleStopMinutes;
 }
 
-/** "Stopped after 45 min idle"; the limit may have changed since the stop, and Never reads generically. */
-export function describeIdleStop(minutes: IdleStopMinutes): string {
-  if (minutes === null) return 'Stopped while idle';
-  return `Stopped after ${minutes} min idle`;
+/** What a stopped-while-idle Session reads as; the limit may have changed since the stop, so it names no minutes. */
+export const IDLE_STOPPED_TEXT = 'Stopped while idle';
+
+/**
+ * Whether a message sent to a Session stopped for this reason starts its agent again. Mirrors Rust's
+ * `can_auto_start` (`ipc/sessions_agent.rs`) except `worktree-missing`, which keeps its stop banner and a disabled composer.
+ */
+export function isWakeableStop(stopReason: string | undefined): boolean {
+  return stopReason === undefined || stopReason === 'not-started' || stopReason === 'idle-timeout';
 }
