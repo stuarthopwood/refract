@@ -138,6 +138,20 @@ pnpm build        # must pass before a change lands on main
 4. Read the answer text against the card in a light, a dark and the Dark (high contrast) theme. Expect: it passes 4.5:1 (SC-088).
 5. Keyboard: Tab to the **Questions from the agent** header button. Expect: a visible focus ring, and Enter and Space each toggle the card between collapsed and expanded.
 
+**Reference links without a doubled hash (FR-370, FR-371, SC-091, issue #2043)**
+
+1. In a Session, have the agent write "see #1860 and owner/repo#12" (or send it through a recorded frame). Expect: the first link is the type icon then `1860` with no `#` after it, the second shows `owner/repo#12` whole (FR-370).
+2. Turn on a screen reader or read the accessibility tree. Expect: the first link reads "Issue #1860" (or "Pull request #1860" once its type is known), the second "owner/repo#12"; hover or focus still opens the Item card, click still opens it in the right pane (FR-371).
+3. Select the message text and copy it. Expect: the clipboard holds `#1860`, with the hash (FR-371).
+
+**INFERENCE tags as an icon (FR-372 to FR-375, SC-092, issue #2044)**
+
+1. Have the agent write "[INFERENCE] the cache is probably stale", then the same text in `inline code` and in a fenced block, then "inference" and "[inference]" in plain text. Expect: an icon replaces only the exact tag in prose; the code and the lowercase forms stay literal (FR-372, FR-374).
+2. Hover the icon, then Tab to it. Expect: a tooltip "Inferred, not directly observed" both times and a visible focus ring; a screen reader names it the same (FR-373).
+3. While the message is still streaming, Tab through it. Expect: the icon is not a tab stop yet and has no tooltip (FR-373).
+4. Select the sentence and copy it, and export the Session. Expect: both contain the literal `[INFERENCE]` (FR-374).
+5. Read the icon in a light, a dark and the Dark (high contrast) theme, and run `pnpm check:theme-contrast`. Expect: the icon is visible and the gate passes (FR-375, SC-092).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:
