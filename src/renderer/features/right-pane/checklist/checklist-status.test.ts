@@ -13,9 +13,9 @@ describe('CHECKLIST_STATUS_GLYPH', () => {
     expect(visible).toEqual(['next', 'in_progress', 'blocked'])
   })
 
-  it('complete_reuses_success_done_glyph', () => {
+  it('complete_reuses_the_success_done_icon_in_the_muted_colour', () => {
     expect(CHECKLIST_STATUS_GLYPH.complete.Icon).toBe(STATUS_GLYPH['success-done'].Icon)
-    expect(CHECKLIST_STATUS_GLYPH.complete.className).toBe(STATUS_GLYPH['success-done'].className)
+    expect(CHECKLIST_STATUS_GLYPH.complete.className).toBe('text-muted-foreground')
   })
 
   it('in_progress_and_complete_differ_by_icon', () => {

@@ -114,4 +114,24 @@ impl SettingsStore {
         };
         self.persist_whole(next).await
     }
+
+    /// The only place allowed to turn `raw_watermark_enabled` into a developer-saved value.
+    pub async fn set_watermark_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        self.raw_watermark_enabled = Some(enabled);
+        let next = Settings {
+            watermark_enabled: enabled,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// The only place allowed to turn `raw_show_sample_data` into a developer-saved value.
+    pub async fn set_show_sample_data(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        self.raw_show_sample_data = Some(enabled);
+        let next = Settings {
+            show_sample_data: enabled,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
 }

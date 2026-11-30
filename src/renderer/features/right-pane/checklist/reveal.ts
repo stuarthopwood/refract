@@ -7,18 +7,22 @@ export interface RevealView {
   sessionId: string | null
   checklistId: string | null
   loaded: boolean
+  /** The requested item has no row under the chosen view (complete under **To do**, or the **Graph** tab). */
+  targetHidden: boolean
 }
 
-export type RevealVerdict = 'wait' | 'drop' | 'reveal'
+export type RevealVerdict = 'wait' | 'drop' | 'reveal' | 'show-all'
 
 /**
  * A request for another Session is left for when that Session is front; one for the front Session
  * that names a checklist the panel does not hold is dropped, except while the first load is pending.
+ * A hidden target asks for the **All** view first and is judged again once its row exists.
  */
 export function judgeReveal(request: RevealRequest, view: RevealView): RevealVerdict {
   if (request.sessionId !== view.sessionId) return 'wait'
   if (view.checklistId === null && !view.loaded) return 'wait'
-  return request.checklistId === view.checklistId ? 'reveal' : 'drop'
+  if (request.checklistId !== view.checklistId) return 'drop'
+  return view.targetHidden ? 'show-all' : 'reveal'
 }
 
 /** The scrollTop that brings a row fully into view with the least movement. */
@@ -48,12 +52,18 @@ interface RunReveal {
   scroller: RevealScroller
   findRow: (itemId: string) => RevealRow | null
   clear: () => void
+  showAll: () => void
 }
 
 /** Scrolls to, focuses and flashes the requested item, then clears the one-shot request. */
-export function runReveal({ request, view, scroller, findRow, clear }: RunReveal): void {
+export function runReveal({ request, view, scroller, findRow, clear, showAll }: RunReveal): void {
   const verdict = judgeReveal(request, view)
   if (verdict === 'wait') return
+  if (verdict === 'show-all') {
+    // The request stays: the view change re-renders the rows, then this runs again with a row to find.
+    showAll()
+    return
+  }
   const row = verdict === 'reveal' ? findRow(request.itemId) : null
   if (row !== null) {
     scroller.scrollTop = scrollTopToShow(scroller, row)
@@ -83,8 +93,14 @@ export function findRevealRow(scroller: ScrollerElement, itemId: string): Reveal
   return null
 }
 
+/** How the panel hides items and switches to **All**, so a reveal can reach any item. */
+export interface RevealViewControl {
+  isHidden: (itemId: string) => boolean
+  showAll: () => void
+}
+
 /** Consumes #2014's one-shot reveal request once the panel shows the right Session and checklist. */
-export function useRevealRequest(view: RevealView, scrollerRef: RefObject<HTMLElement | null>): void {
+export function useRevealRequest(view: Omit<RevealView, 'targetHidden'>, scrollerRef: RefObject<HTMLElement | null>, { isHidden, showAll }: RevealViewControl): void {
   const request = useChecklistStore((state) => state.revealRequest)
   const { sessionId, checklistId, loaded } = view
   useEffect(() => {
@@ -92,10 +108,11 @@ export function useRevealRequest(view: RevealView, scrollerRef: RefObject<HTMLEl
     if (request === null || scroller === null) return
     runReveal({
       request,
-      view: { sessionId, checklistId, loaded },
+      view: { sessionId, checklistId, loaded, targetHidden: isHidden(request.itemId) },
       scroller,
       findRow: (itemId) => findRevealRow(scroller, itemId),
-      clear: () => useChecklistStore.getState().clearReveal()
+      clear: () => useChecklistStore.getState().clearReveal(),
+      showAll
     })
-  }, [request, sessionId, checklistId, loaded, scrollerRef])
+  }, [request, sessionId, checklistId, loaded, scrollerRef, isHidden, showAll])
 }

@@ -2,6 +2,7 @@
 // action does, write the send record and build the turn text. The caller holds the Session lock and
 // sends the text only after this returns, so the state and its record are stored before the send.
 
+use super::dependencies::check_can_start;
 use super::developer_ops::{apply_developer, check_item_unseen_agent_change};
 use super::model::{
     Actor, Checklist, ChecklistFile, ItemOwner, ItemStatus, SendAction, MAX_ITEM_MESSAGE_BYTES,
@@ -132,6 +133,7 @@ fn complete(
         return Err(ChecklistError::item(ErrorCode::ValueRequired, item_id));
     }
     check_item_unseen_agent_change(list, base_rev, item_id)?;
+    check_can_start(list, item_id, ItemStatus::InProgress)?;
     // Developer-edited text must never be labelled as the agent's own.
     let agent_wrote = item.created_by == Actor::Agent && !item.edited_by_developer;
     let step = item.text.clone();

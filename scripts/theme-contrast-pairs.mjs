@@ -17,7 +17,7 @@ export const PAIRS = [
   ...Array.from({ length: 10 }, (_, i) => ({ fg: `project-${i + 1}`, bg: 'sidebar-accent', min: 4.5 })),
   { fg: 'active-indicator', bg: 'sidebar-right', min: 3 }, // #1126: the pressed IconRail's ActiveIndicatorBar (non-colour cue; its muted fill alone is only ~1.3:1 against the rail)
   { fg: 'foreground', bg: 'sidebar-right', min: 4.5 }, { fg: 'muted-foreground', bg: 'sidebar-right', min: 4.5 }, { fg: 'accent-text', bg: 'sidebar-right', min: 4.5 }, // #674: the right pane and rail surface
-// Checklist panel rows on the right pane: complete (success) and in-progress (working) glyph + word, the warning-coloured blocked word, the error-coloured load failure and refusal text, and the focus/flash ring.
+// Checklist panel rows on the right pane: the in-progress (working) glyph + word, the warning-coloured blocked word, the error-coloured load failure and refusal text, and the focus/flash ring. A complete item takes the muted colour (#2150), gated by the pane's muted-foreground pair above; its dependency graph node is muted-foreground on the outline button fill, gated below.
 { fg: 'severity-success', bg: 'sidebar-right', min: 4.5 }, { fg: 'state-working', bg: 'sidebar-right', min: 4.5 }, { fg: 'severity-warning', bg: 'sidebar-right', min: 4.5 }, { fg: 'severity-error', bg: 'sidebar-right', min: 4.5 }, { fg: 'ring', bg: 'sidebar-right', min: 3 },
   { fg: 'foreground', bg: 'background', min: 4.5 },
   { fg: 'card-foreground', bg: 'card', min: 4.5 },
@@ -299,6 +299,7 @@ export const PAIRS = [
   // cyber-amber's hover reads 4.26:1; built-in colours stay unchanged, so the gap is recorded, not enforced (#1485).
   { fg: 'button-destructive-fg', bg: 'button-destructive-hover-bg', on: 'background', min: 4.5, informationalThemes: ['cyber-amber'] },
   { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'background', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'button-outline-fg', bg: 'button-outline-hover-bg', on: 'background', min: 4.5 },
   { fg: 'tooltip-border', bg: 'tooltip-bg', min: 3 },
   // Mermaid labels (#1491): the HC row keeps its stricter 7:1; the flowchart node uses its accent fill, covered by mermaidAccentRows.

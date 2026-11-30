@@ -1,0 +1,126 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChecklistRow } from './ChecklistRow'
+import { makeItem } from './checklist-fixtures'
+import { canDoItem, doItemHint, doItemLabel } from './item-controls'
+import type { ChecklistItem } from '../../../../shared/checklist'
+import { useChecklistHighlightStore } from '@/state/checklist-highlight'
+
+const render = (item: ChecklistItem) =>
+  renderToStaticMarkup(createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'c1', agentRunning: true, pending: false, onTick: vi.fn() }))
+
+// Reads the text a browser would show by dropping everything between a `<` and its `>`; a character scan, not a regex, so no partial tag survives.
+function visibleText(html: string): string {
+  let out = ''
+  let inTag = false
+  for (const ch of html) {
+    if (ch === '<') inTag = true
+    else if (ch === '>') inTag = false
+    else if (!inTag) out += ch
+  }
+  return out
+}
+
+// i2 waits on i1 (a chain); i4 waits on i2 and i3 (a diamond join).
+const chain = makeItem({ id: 'i2', status: 'upcoming', agentCompletable: true, dependsOn: ['i1'], waitingOn: ['i1'] })
+const join = makeItem({ id: 'i4', status: 'upcoming', agentCompletable: true, dependsOn: ['i2', 'i3'], waitingOn: ['i2', 'i3'] })
+const free = makeItem({ id: 'i1', status: 'next', agentCompletable: true })
+
+describe('ChecklistRow dependencies', () => {
+  it('shows_the_waiting_line_the_hint_and_a_disabled_do_button_together', () => {
+    for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
+      const html = render(item)
+      expect(html).toContain('data-waiting-line')
+      expect(visibleText(html)).toContain(line)
+      expect(canDoItem(item)).toBe(false)
+      expect(doItemHint(item, true)).toBe(`${line} first.`)
+    }
+  })
+
+  it('renders_each_waited_on_id_as_a_link_button', () => {
+    expect(render(join)).toContain('aria-label="Go to #i3"')
+  })
+
+  it('shows_nothing_extra_on_an_item_that_waits_on_nothing', () => {
+    expect(render(free)).not.toContain('data-waiting-line')
+    expect(canDoItem(free)).toBe(true)
+    expect(doItemHint(free, true)).toBeNull()
+  })
+
+  it('a_complete_item_never_shows_the_line', () => {
+    expect(render(makeItem({ id: 'i5', status: 'complete', dependsOn: ['i1'] }))).not.toContain('data-waiting-line')
+  })
+})
+
+// The same chain and diamond as one checklist: the waiting line, the Do button, the highlight and the disclosure read one snapshot.
+describe('ChecklistRow dependencies agree for one checklist', () => {
+  const i3 = makeItem({ id: 'i3', status: 'next' })
+  const items = [free, chain, i3, join]
+  const text = visibleText
+  // Server rendering reads a store's initial state, so a hover is set on both the live state and that snapshot; the pristine rows are put back after each test.
+  const pristineRows = useChecklistHighlightStore.getInitialState().rows
+  const setRows = (rows: typeof pristineRows) => {
+    useChecklistHighlightStore.setState({ rows })
+    Object.assign(useChecklistHighlightStore.getInitialState(), { rows })
+  }
+  const hover = (itemId: string) => {
+    useChecklistHighlightStore.getState().show(items, itemId)
+    setRows(useChecklistHighlightStore.getState().rows)
+  }
+
+  beforeEach(() => setRows(pristineRows))
+  afterEach(() => setRows(pristineRows))
+
+  it('every_waiting_item_has_a_line_a_blocked_button_and_a_disclosure_counting_its_dependencies', () => {
+    for (const item of items) {
+      const html = render(item)
+      const waiting = item.waitingOn ?? []
+      const count = (item.dependsOn ?? []).length
+      expect(html.includes('data-waiting-line'), item.id).toBe(waiting.length > 0)
+      expect(canDoItem(item), item.id).toBe(waiting.length === 0)
+      expect(html, item.id).toContain(count === 0 ? '>Depends on</span>' : `>Depends on (${count})</span>`)
+    }
+  })
+
+  it('a_waiting_row_renders_its_do_button_aria_disabled_with_the_hint_attached', () => {
+    for (const item of [chain, join]) {
+      const html = render(item)
+      const doButton = html.match(new RegExp(`<button[^>]*aria-label="${doItemLabel(item)}: ${item.text}"[^>]*>`))?.[0]
+      expect(doButton, item.id).toContain('aria-disabled="true"')
+      expect(doButton, item.id).toContain('aria-describedby=')
+    }
+    const unblocked = render(makeItem({ id: 'i1', status: 'next' }))
+    expect(unblocked.match(/<button[^>]*aria-label="Do this item[^>]*>/)?.[0]).toContain('aria-disabled="false"')
+  })
+
+  it('hovering_the_join_marks_the_rows_it_waits_on_and_the_line_names_the_same_rows', () => {
+    hover('i4')
+    for (const dependency of join.waitingOn ?? []) {
+      const html = render(items.find((entry) => entry.id === dependency)!)
+      expect(html).toContain('data-dependency-highlight="blocks"')
+      expect(text(html)).toContain('Blocks #i4')
+    }
+    expect(render(join)).not.toContain('data-dependency-label')
+    expect(render(free)).not.toContain('data-dependency-label')
+  })
+
+  it('hovering_a_dependency_marks_what_waits_on_it', () => {
+    hover('i2')
+    const html = render(join)
+    expect(html).toContain('data-dependency-highlight="depends on"')
+    expect(text(html)).toContain('Depends on #i2')
+    expect(text(render(free))).toContain('Blocks #i2')
+  })
+
+  it('marks_a_row_by_text_and_ring_never_by_a_layout_change', () => {
+    hover('i4')
+    const html = render(chain)
+    expect(html).toContain('ring-2 ring-inset')
+    expect(html).toMatch(/<span data-dependency-label[^>]*absolute/)
+  })
+
+  it('reserves_the_labels_height_above_every_row_so_the_label_never_covers_text', () => {
+    for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpt-4\b/)
+  })
+})

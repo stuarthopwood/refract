@@ -5,28 +5,46 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import { useSessionsStore } from '@/state/sessions-store'
+import { FilterTabs } from '@/components/FilterTabs'
+import { DependencyGraph } from '@/components/DependencyGraph'
 import type { Checklist } from '../../../../shared/checklist'
+import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
+import { isHiddenByView, visibleItems } from './checklist-view'
+import { useChecklistView } from './useChecklistView'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
+
+const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
+  { value: 'todo', label: 'To do' },
+  { value: 'all', label: 'All' },
+  { value: 'graph', label: 'Graph' }
+]
 
 interface ChecklistListProps {
   sessionId: string
   checklist: Checklist
+  view: ChecklistView
   agentRunning: boolean
   pending: Record<string, true>
   refusals: Record<string, ItemRefusal>
   onTick: (itemId: string) => void
 }
 
-/** The active checklist's rows, keyed by item id so a row keeps its focus and state across updates. */
-export function ChecklistList({ sessionId, checklist, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
+/** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
+export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
+  const items = visibleItems(checklist.items, view)
+  // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
+  if (view === 'graph') {
+    return <DependencyGraph items={items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+  }
+  if (items.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
     <ol key={checklist.id} aria-label={checklist.title}>
-      {checklist.items.map((item) => (
+      {items.map((item) => (
         <ChecklistRow
           key={item.id}
           item={item}
@@ -91,7 +109,16 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
     if (shouldRefocus({ sameSession, focusWasInside: focusInside.current, focusStillInside: containsFocus(region, region.ownerDocument.activeElement) })) region.focus()
   }, [sessionId, checklist])
 
-  useRevealRequest({ sessionId, checklistId: checklist?.id ?? null, loaded }, scrollerRef)
+  const [view, setView] = useChecklistView()
+  const showAll = useCallback(() => void setView('all'), [setView])
+  const isHidden = useCallback(
+    (itemId: string) => {
+      const item = checklist?.items.find((candidate) => candidate.id === itemId)
+      return item !== undefined && isHiddenByView(item, view)
+    },
+    [checklist, view]
+  )
+  useRevealRequest({ sessionId, checklistId: checklist?.id ?? null, loaded }, scrollerRef, { isHidden, showAll })
 
   const onTick = useCallback(
     (itemId: string) => {
@@ -138,13 +165,16 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
         </InlineStatus>
       )}
       {checklist !== null && (
-        <div className="shrink-0 border-b border-divider px-2 py-2">
-          <h3 className="break-words text-sm font-medium">{checklist.title}</h3>
-          {itemCount > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {done} of {itemCount} {itemCount === 1 ? 'item' : 'items'} complete
-            </p>
-          )}
+        <div className="flex shrink-0 flex-col gap-2 border-b border-divider px-2 py-2">
+          <div>
+            <h3 className="break-words text-sm font-medium">{checklist.title}</h3>
+            {itemCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {done} of {itemCount} {itemCount === 1 ? 'item' : 'items'} complete
+              </p>
+            )}
+          </div>
+          {itemCount > 0 && <FilterTabs ariaLabel="Checklist view" tabs={VIEW_TABS} value={view} onValueChange={(next) => void setView(next)} />}
         </div>
       )}
       <div ref={scrollerRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2">
@@ -153,7 +183,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
             <InlineStatus>This checklist has no items yet.</InlineStatus>
           ) : (
             sessionId !== null && (
-              <ChecklistList sessionId={sessionId} checklist={checklist} agentRunning={agentRunning} pending={pending} refusals={refusals} onTick={onTick} />
+              <ChecklistList sessionId={sessionId} checklist={checklist} view={view} agentRunning={agentRunning} pending={pending} refusals={refusals} onTick={onTick} />
             )
           )
         ) : (

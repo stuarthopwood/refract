@@ -1,6 +1,7 @@
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
 import type { ChecklistItemAction, ChecklistItemDelivery } from '../../../../shared/ipc-checklist'
 import { needsValueToTick } from './checklist-tick'
+import { isWaiting, waitingLabel } from './checklist-dependencies'
 
 /** What the form sends: a question for the agent, or a value for the item. */
 export type ItemFormMode = Exclude<ChecklistItemAction, 'complete'>
@@ -18,7 +19,7 @@ export const showsDoItem = (item: ChecklistItem): boolean => item.agentCompletab
 
 /** Whether "Do this item" can be sent: unlike a tick, only a value the developer set counts. */
 export const canDoItem = (item: ChecklistItem): boolean => {
-  if (!showsDoItem(item) || item.status === 'in_progress') return false
+  if (!showsDoItem(item) || item.status === 'in_progress' || isWaiting(item)) return false
   return !item.requiresValue || (item.value !== undefined && item.value !== '' && item.valueBy === 'developer')
 }
 
@@ -31,6 +32,7 @@ export const doItemLabel = (item: ChecklistItem): string => (item.status === 'in
 /** Why "Do this item" cannot go, shown as text beside it; null when it can, or when the label or the row's own needs-value line already says so. */
 export const doItemHint = (item: ChecklistItem, agentRunning: boolean): string | null => {
   if (item.status === 'in_progress') return null
+  if (isWaiting(item)) return `${waitingLabel(item.waitingOn ?? [])} first.`
   if (!agentRunning) return 'The agent is not running, so it cannot do this item.'
   if (needsValueToTick(item)) return null
   return canDoItem(item) ? null : 'Add a value first, then the agent can do this item.'

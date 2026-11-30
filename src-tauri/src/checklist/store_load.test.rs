@@ -1,6 +1,7 @@
 use super::*;
 
 const FIXTURE: &str = include_str!("fixtures/checklist-v1.json");
+const FIXTURE_V2: &str = include_str!("fixtures/checklist-v2.json");
 
 fn names(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
@@ -72,10 +73,10 @@ async fn leftover_tmp_deleted() {
 }
 
 #[tokio::test]
-async fn version_two_refused_file_untouched() {
+async fn version_three_refused_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let newer = br#"{"version": 2, "somethingNew": true}"#;
+    let newer = br#"{"version": 3, "somethingNew": true}"#;
     std::fs::write(&file, newer).unwrap();
 
     let result = load(&file).await;
@@ -98,12 +99,108 @@ async fn missing_version_quarantined() {
 }
 
 #[tokio::test]
-async fn valid_file_equals_saved() {
+async fn version_two_file_equals_saved_with_waiting_derived() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let saved: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
+    let mut saved: ChecklistFile = serde_json::from_str(FIXTURE_V2).unwrap();
     std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+    repair_after_load(&mut saved);
 
     assert_eq!(load(&file).await.unwrap(), saved);
     assert_eq!(names(dir.path()), ["s1.json"]);
+}
+
+/// The same fixture the renderer tests read: `waitingOn` after a load must equal what it holds.
+#[tokio::test]
+async fn load_derives_the_waiting_on_the_shared_fixture_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    std::fs::write(&file, FIXTURE_V2).unwrap();
+    let raw: Value = serde_json::from_str(FIXTURE_V2).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    let raw_lists = std::iter::once(&raw["active"]).chain(raw["archived"].as_array().unwrap());
+    let lists = loaded.active.iter().chain(loaded.archived.iter());
+    let mut checked = 0;
+    for (list, raw_list) in lists.zip(raw_lists) {
+        for (item, raw_item) in list.items.iter().zip(raw_list["items"].as_array().unwrap()) {
+            let expected: Vec<String> = serde_json::from_value(
+                raw_item
+                    .get("waitingOn")
+                    .cloned()
+                    .unwrap_or(Value::Array(Vec::new())),
+            )
+            .unwrap();
+            assert_eq!(item.waiting_on, expected, "item {}", item.id);
+            checked += 1;
+        }
+    }
+    assert!(checked >= 6);
+    assert_eq!(loaded.active.unwrap().items[1].waiting_on, ["i3"]);
+}
+
+#[tokio::test]
+async fn version_one_file_loads_and_is_upgraded_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    let saved: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
+    assert_eq!(saved.version, 1);
+    std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.version, 2);
+    let items = loaded
+        .active
+        .iter()
+        .chain(loaded.archived.iter())
+        .flat_map(|l| &l.items);
+    for item in items {
+        assert!(item.depends_on.is_empty(), "item {}", item.id);
+        assert!(item.waiting_on.is_empty(), "item {}", item.id);
+    }
+    let reserialized = serde_json::to_value(&loaded).unwrap();
+    assert_eq!(reserialized["version"], 2);
+    assert_eq!(
+        ChecklistFile {
+            version: 1,
+            ..loaded
+        },
+        saved
+    );
+    assert_eq!(names(dir.path()), ["s1.json"]);
+}
+
+#[tokio::test]
+async fn load_drops_dangling_self_and_duplicate_dependencies() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    let mut saved: ChecklistFile = serde_json::from_str(FIXTURE_V2).unwrap();
+    let ids = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    saved.active.as_mut().unwrap().items[3].depends_on = ids(&["i4", "i9", "i1", "i1"]);
+    std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    // i1 is complete, so what is kept does not wait.
+    let kept = &loaded.active.unwrap().items[3];
+    assert_eq!(kept.depends_on, ids(&["i1"]));
+    assert!(kept.waiting_on.is_empty());
+}
+
+#[tokio::test]
+async fn load_keeps_a_cycle_and_both_items_stay_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    let mut saved: ChecklistFile = serde_json::from_str(FIXTURE_V2).unwrap();
+    let items = &mut saved.active.as_mut().unwrap().items;
+    items[2].depends_on = vec!["i2".to_string()];
+    std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    let items = loaded.active.unwrap().items;
+    assert_eq!(items[1].waiting_on, ["i3"]);
+    assert_eq!(items[2].waiting_on, ["i2"]);
 }

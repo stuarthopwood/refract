@@ -66,6 +66,7 @@ pub mod settings;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_chat_row_density;
+pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
@@ -193,6 +194,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
+    settings_checklist_view::register(dispatcher);
     debug::register(dispatcher);
     readiness::register(dispatcher);
     repositories::register(dispatcher);

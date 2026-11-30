@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Checklist, ItemStatus } from '../../shared/checklist'
-import type { ChecklistUpdatePayload } from '../../shared/ipc-checklist'
+import type { ChecklistOp, ChecklistUpdatePayload } from '../../shared/ipc-checklist'
 import { describeAgentChange, openedAnnouncement, REPLACED_ANNOUNCEMENT } from '../features/right-pane/checklist/checklist-announcements'
 import { useChecklistDraftsStore } from './checklist-drafts'
 import { needsValueToTick } from '../features/right-pane/checklist/checklist-tick'
@@ -9,8 +9,8 @@ import { needsValueToTick } from '../features/right-pane/checklist/checklist-tic
 export interface ItemRefusal {
   code: string
   message: string
-  /** What the developer tried: ticking an open item or unticking a completed one. */
-  op: 'tick' | 'untick'
+  /** What the developer tried: ticking an open item, unticking a completed one, or changing what it depends on. */
+  op: 'tick' | 'untick' | 'dependencies'
   /** The item's status in the checklist the refusal returned; the `item_changed` sentence names it. */
   status?: ItemStatus
 }
@@ -57,6 +57,8 @@ interface ChecklistState {
   pruneSessions: (keepIds: ReadonlySet<string>) => void
   /** Ticks the item, or unticks it when it is complete; never changes the row before the result. */
   mutateItem: (sessionId: string, itemId: string) => Promise<void>
+  /** Replaces the item's dependencies; a refused change (a loop, an unknown item) shows on the row. */
+  setDependencies: (sessionId: string, itemId: string, dependsOn: string[]) => Promise<void>
   takeAnnouncement: (sessionId: string) => ChecklistAnnouncement | null
   requestReveal: (request: RevealRequest) => void
   clearReveal: () => void
@@ -122,6 +124,45 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     return true
   }
 
+  /** Sends one change for an item: marks it pending, then applies the result or records why it was refused. */
+  const submit = async (sessionId: string, itemId: string, refusalOp: ItemRefusal['op'], wireOp: ChecklistOp): Promise<void> => {
+    const current = selectSessionChecklist(get(), sessionId)
+    const checklist = current.checklist
+    if (checklist === null || !checklist.items.some((candidate) => candidate.id === itemId) || current.pending[itemId]) return
+    const withoutPending = (state: SessionChecklist): Record<string, true> => {
+      const { [itemId]: _done, ...rest } = state.pending
+      return rest
+    }
+    const withoutRefusal = (refusals: Record<string, ItemRefusal>): Record<string, ItemRefusal> => {
+      if (!(itemId in refusals)) return refusals
+      const { [itemId]: _cleared, ...rest } = refusals
+      return rest
+    }
+    patch(sessionId, (state) => ({ pending: { ...state.pending, [itemId]: true }, refusals: withoutRefusal(state.refusals) }))
+    // The Session and rev are captured here: a late result belongs to the Session it was sent from.
+    const result = await window.refract.checklist.mutate(sessionId, checklist.id, checklist.rev, null, wireOp)
+    // A pruned Session stays gone: a late result must not recreate its entry.
+    if (get().bySession[sessionId] === undefined) return
+    if (!result.ok) {
+      patch(sessionId, (state) => ({
+        pending: withoutPending(state),
+        refusals: { ...state.refusals, [itemId]: { code: result.error.code, message: result.error.message, op: refusalOp } }
+      }))
+      return
+    }
+    if ('error' in result.value) {
+      const { error, checklist: latest } = result.value
+      if (latest !== null) accept(sessionId, latest, null)
+      patch(sessionId, (state) => ({
+        pending: withoutPending(state),
+        refusals: { ...state.refusals, [itemId]: { code: error.code, message: error.message, op: refusalOp, status: latest?.items.find((candidate) => candidate.id === itemId)?.status } }
+      }))
+      return
+    }
+    accept(sessionId, result.value, null)
+    patch(sessionId, (state) => ({ pending: withoutPending(state) }))
+  }
+
   return {
     bySession: {},
     revealRequest: null,
@@ -142,48 +183,15 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       patch(sessionId, () => ({ toolUnavailable, loaded: true, error: null, errorCode: null }))
     },
     mutateItem: async (sessionId, itemId) => {
-      const current = selectSessionChecklist(get(), sessionId)
-      const checklist = current.checklist
-      const item = checklist?.items.find((candidate) => candidate.id === itemId)
-      if (checklist === null || item === undefined || current.pending[itemId]) return
+      const item = selectSessionChecklist(get(), sessionId).checklist?.items.find((candidate) => candidate.id === itemId)
+      if (item === undefined) return
       const complete = item.status === 'complete'
       // Rust refuses a completion without a value; asking would only produce an error the row already explains.
       if (needsValueToTick(item)) return
       const status: ItemStatus = complete ? (item.previousStatus ?? 'upcoming') : 'complete'
-      const op: ItemRefusal['op'] = complete ? 'untick' : 'tick'
-      const withoutPending = (state: SessionChecklist): Record<string, true> => {
-        const { [itemId]: _done, ...rest } = state.pending
-        return rest
-      }
-      const withoutRefusal = (refusals: Record<string, ItemRefusal>): Record<string, ItemRefusal> => {
-        if (!(itemId in refusals)) return refusals
-        const { [itemId]: _cleared, ...rest } = refusals
-        return rest
-      }
-      patch(sessionId, (state) => ({ pending: { ...state.pending, [itemId]: true }, refusals: withoutRefusal(state.refusals) }))
-      // The Session and rev are captured here: a late result belongs to the Session it was sent from.
-      const result = await window.refract.checklist.mutate(sessionId, checklist.id, checklist.rev, null, { op: 'setStatus', id: itemId, status })
-      // A pruned Session stays gone: a late result must not recreate its entry.
-      if (get().bySession[sessionId] === undefined) return
-      if (!result.ok) {
-        patch(sessionId, (state) => ({
-          pending: withoutPending(state),
-          refusals: { ...state.refusals, [itemId]: { code: result.error.code, message: result.error.message, op } }
-        }))
-        return
-      }
-      if ('error' in result.value) {
-        const { error, checklist: latest } = result.value
-        if (latest !== null) accept(sessionId, latest, null)
-        patch(sessionId, (state) => ({
-          pending: withoutPending(state),
-          refusals: { ...state.refusals, [itemId]: { code: error.code, message: error.message, op, status: latest?.items.find((candidate) => candidate.id === itemId)?.status } }
-        }))
-        return
-      }
-      accept(sessionId, result.value, null)
-      patch(sessionId, (state) => ({ pending: withoutPending(state) }))
+      await submit(sessionId, itemId, complete ? 'untick' : 'tick', { op: 'setStatus', id: itemId, status })
     },
+    setDependencies: (sessionId, itemId, dependsOn) => submit(sessionId, itemId, 'dependencies', { op: 'edit', id: itemId, dependsOn }),
     takeAnnouncement: (sessionId) => {
       const { announcement } = selectSessionChecklist(get(), sessionId)
       if (announcement !== null) patch(sessionId, () => ({ announcement: null }))
