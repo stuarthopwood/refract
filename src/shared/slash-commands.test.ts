@@ -169,3 +169,26 @@ describe('goal and prewalk slash commands', () => {
     expect(names).not.toContain('loop');
   });
 });
+
+// #1639 (FR-340): omp's TUI-only Remote access commands are never offered, whether or not omp advertises them.
+describe('collab, join and leave slash commands', () => {
+  const NAMES = ['collab', 'join', 'leave'];
+
+  it.each(NAMES)('filters /%s even when the descriptor list advertises it', (name) => {
+    const raw: SlashCommandDescriptor[] = [
+      { name, description: 'x', source: 'builtin' },
+      { name: `${name}-file`, description: 'x', source: 'file' },
+    ];
+    const names = filterSupportedCommands(raw).map((c) => c.name);
+    expect(names).not.toContain(name);
+    expect(names).toContain(`${name}-file`);
+    expect(NATIVE_RESERVED_COMMANDS[name]).toBe(true);
+    expect(Object.keys(SUPPORTED_OMP_COMMANDS)).not.toContain(name);
+  });
+
+  it.each(NAMES)('drops a file command and a pre-installed command named /%s', (name) => {
+    const raw: SlashCommandDescriptor[] = [{ name, description: 'x', source: 'file' }];
+    const taken: PreinstalledCommand = { name, description: 'x', prompt: 'x', enabled: true, edited: false, origin: 'default', hiddenReason: null };
+    expect(filterSupportedCommands(raw, [taken]).some((c) => c.name === name)).toBe(false);
+  });
+});

@@ -13,6 +13,7 @@ import { HiddenMarker } from '@/features/sessions/HiddenMarker'
 import { GoalMarker } from '@/features/sessions/GoalMarker'
 import { ConversationSwitcher } from './ConversationSwitcher'
 import { HeaderPrControls } from './header/HeaderPrControls'
+import { RemoteAccessSlot } from './RemoteAccessButton'
 
 interface ChatHeaderProps {
   sessionId: string
@@ -68,6 +69,7 @@ export function ChatHeader({
           )}
           <HeaderPrControls sessionId={sessionId} />
           <ConversationSwitcher sessionId={sessionId} />
+          <RemoteAccessSlot state={session} />
           {canTogglePause(session) && (
             <IconButton
               label={pauseLabel(session.pause, session.name)}

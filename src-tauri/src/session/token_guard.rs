@@ -233,6 +233,10 @@ async fn run_shake(agent: &SessionAgent) {
 }
 
 #[cfg(test)]
+#[path = "token_guard.test.rs"]
+mod shake_hold_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

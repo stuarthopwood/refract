@@ -247,7 +247,7 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
     label: 'Compact when idle',
     kind: 'toggle',
     group: 'Idle compaction',
-    description: 'Shorten the conversation while the Session waits for you, so your next message costs less.'
+    description: 'No effect in a Refract Session: omp only runs idle compaction in its own terminal app, so this does not shorten a Session you start here.'
   },
   {
     key: 'compaction.idleThresholdTokens',
@@ -257,7 +257,7 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
     percentOfWindow: true,
     group: 'Idle compaction',
     dependsOn: 'compaction.idleEnabled',
-    description: 'Only do this when the conversation is at least this long.'
+    description: 'No effect in a Refract Session. Meant to apply only when the conversation is at least this long.'
   },
   {
     key: 'compaction.idleTimeoutSeconds',
@@ -266,7 +266,7 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
     unit: 'seconds',
     group: 'Idle compaction',
     dependsOn: 'compaction.idleEnabled',
-    description: 'How long the Session waits with no activity before it shortens the conversation.'
+    description: 'No effect in a Refract Session. Meant to be how long to wait with no activity before shortening the conversation.'
   },
   {
     key: 'snapcompact.toolResults',

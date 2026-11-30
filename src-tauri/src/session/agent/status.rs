@@ -6,6 +6,10 @@ use serde_json::{json, Value};
 
 use super::{AgentState, SessionAgent, SessionStatus};
 
+// Declared here, its only consumer, because `mod.rs` sits at the 600-line cap.
+#[path = "collab_gate.rs"]
+mod collab_gate;
+
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {
         let mut payload = json!({
@@ -26,12 +30,12 @@ impl SessionAgent {
             obj.insert("stopDetail".to_string(), Value::String(detail.clone()));
         }
         // Termination and progress fields are omitted entirely while absent, same rule as above.
-        Self::insert_termination_and_progress_fields(obj, state);
+        Self::insert_runtime_wire_fields(obj, state);
         payload
     }
 
     /// Shared by the status event and `runtime_view`. `summary_fields` skips termination, which needs a file re-read per row.
-    pub(super) fn insert_termination_and_progress_fields(
+    pub(super) fn insert_runtime_wire_fields(
         obj: &mut serde_json::Map<String, Value>,
         state: &AgentState,
     ) {
@@ -47,10 +51,31 @@ impl SessionAgent {
         if let Some(progress) = state.start_queue.to_wire() {
             obj.insert("startProgress".to_string(), progress);
         }
+        Self::insert_wire_fields(obj, state);
+    }
+
+    /// Whether the agent reports a collab host surface. Read from what the live process and its
+    /// command list report, so a stopped Session is closed.
+    pub(super) fn collab_gate_open(state: &AgentState) -> bool {
+        let commands = &state.raw_commands;
+        match &state.process {
+            Some(process) => process
+                .with_ready_frame(|ready| collab_gate::collab_host_available(ready, commands)),
+            None => collab_gate::collab_host_available(None, commands),
+        }
+    }
+
+    /// The per-Session wire keys that a status event, the Session list row and the runtime view all
+    /// carry, so a row refreshed from the list keeps what the last status event set.
+    pub(super) fn insert_wire_fields(obj: &mut serde_json::Map<String, Value>, state: &AgentState) {
         if let Some(pause) = super::pause::wire_value(state) {
             obj.insert("pause".to_string(), pause.into());
         }
         state.working_mode.insert_wire(obj);
+        obj.insert(
+            "collabHostAvailable".to_string(),
+            Value::Bool(Self::collab_gate_open(state)),
+        );
     }
 }
 

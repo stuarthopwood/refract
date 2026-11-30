@@ -3,7 +3,7 @@
 // `window.refract.sessions.open` stub is installed directly on `globalThis` before each call --
 // cheap enough that this store never needs a jsdom environment just for this one behaviour.
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
-import type { SessionSummary } from '../../shared/ipc';
+import type { SessionStatusEvent, SessionSummary } from '../../shared/ipc';
 import { notify } from './notify';
 import { useSessionListStore } from './session-list-store';
 import { useDocumentTabsStore } from './document-tabs-store';
@@ -69,6 +69,28 @@ describe('useSessionsStore.open', () => {
     resolveCall({ ok: true, value: { runtime: { status: 'idle' } } });
     const [firstResult, secondResult] = await Promise.all([first, second]);
     expect(firstResult).toBe(secondResult);
+  });
+});
+
+describe('useSessionsStore.applyStatus', () => {
+  beforeEach(() => {
+    useSessionsStore.setState({ sessions: [summary('a'), summary('b')] });
+  });
+
+  const event = (over: Partial<SessionStatusEvent> = {}) =>
+    ({ sessionId: 'a', status: 'idle', unread: false, launchedMode: 'default', pendingMode: null, ...over }) as SessionStatusEvent;
+
+  it('carries the collab host gate from a status event into the row the header reads (#1639)', () => {
+    useSessionsStore.getState().applyStatus(event({ collabHostAvailable: true }));
+    const [a, b] = useSessionsStore.getState().sessions;
+    expect(a?.collabHostAvailable).toBe(true);
+    expect(b?.collabHostAvailable).toBeUndefined();
+  });
+
+  it('closes the gate again when a later status event reports it closed', () => {
+    useSessionsStore.getState().applyStatus(event({ collabHostAvailable: true }));
+    useSessionsStore.getState().applyStatus(event({ collabHostAvailable: false }));
+    expect(useSessionsStore.getState().sessions[0]?.collabHostAvailable).toBe(false);
   });
 });
 

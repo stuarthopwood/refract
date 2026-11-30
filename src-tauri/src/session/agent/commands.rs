@@ -44,7 +44,7 @@ fn supported_omp_subcommands(name: &str) -> Option<&'static [&'static str]> {
 
 /// Only `file`, `skill`, `extension` and `custom` sources are non-builtin.
 /// Any other value, or none, fails closed as builtin: trusting an unknown source would allow free-form arguments.
-fn is_builtin_source(source: Option<&str>) -> bool {
+pub(in crate::session::agent) fn is_builtin_source(source: Option<&str>) -> bool {
     !matches!(source, Some("file" | "skill" | "extension" | "custom"))
 }
 
@@ -68,6 +68,11 @@ pub const NATIVE_RESERVED_COMMANDS: &[&str] = &[
     "role",
     // Handled natively in `ipc::chat`: `/goal <objective>` starts a goal; omp never sees the text.
     "goal",
+    // Remote access (#1639): omp's `/collab`, `/join` and `/leave` are TUI-only, so over RPC they would
+    // reach the model as plain text; they are never offered, sent or taken by a macro.
+    "collab",
+    "join",
+    "leave",
 ];
 
 /// Names a pre-installed command may not take: Refract's own, and `switch`, which `ipc::chat`
