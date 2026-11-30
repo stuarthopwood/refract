@@ -75,6 +75,8 @@ pub struct Settings {
     pub status_style: StatusStyle,
     /// Gap between bookkeeping rows; default `Compact` (#1300).
     pub chat_row_density: ChatRowDensity,
+    /// Checklist panel tab; default `Todo` (#2150).
+    pub checklist_view: ChecklistView,
     /// Session row Activity line wording; default `Plain` (#526).
     pub activity_text: ActivityText,
     pub transcript_display: TranscriptDisplaySettings,
@@ -158,6 +160,9 @@ pub use status_style::StatusStyle;
 #[path = "chat_row_density.rs"]
 mod chat_row_density;
 pub use chat_row_density::ChatRowDensity;
+#[path = "checklist_view.rs"]
+mod checklist_view;
+pub use checklist_view::ChecklistView;
 #[path = "animated_status_text.rs"]
 mod animated_status_text;
 #[path = "code_ligatures.rs"]
@@ -243,6 +248,7 @@ impl SettingsStore {
         let holiday_touches = super::holiday_touches::parse(&object);
         let status_style = status_style::parse(&object);
         let chat_row_density = chat_row_density::parse(&object);
+        let checklist_view = checklist_view::parse(&object);
         let activity_text = activity_text::parse(&object);
         let transcript_display = transcript_display::parse(&object);
 
@@ -307,7 +313,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 40] = [
+        const KNOWN_FIELDS: [&str; 41] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -319,6 +325,7 @@ impl SettingsStore {
             super::holiday_touches::KEY,
             status_style::KEY,
             chat_row_density::KEY,
+            checklist_view::KEY,
             activity_text::KEY,
             "transcriptDisplay",
             "showSampleData",
@@ -367,6 +374,7 @@ impl SettingsStore {
             holiday_touches,
             status_style,
             chat_row_density,
+            checklist_view,
             activity_text,
             transcript_display,
             show_sample_data,
@@ -445,6 +453,7 @@ impl SettingsStore {
         super::holiday_touches::write(&mut map, self.data.holiday_touches);
         status_style::write(&mut map, self.data.status_style);
         chat_row_density::write(&mut map, self.data.chat_row_density);
+        checklist_view::write(&mut map, self.data.checklist_view);
         let activity_text = self.data.activity_text;
         map.insert(activity_text::KEY.to_string(), json!(activity_text));
         map.insert(
@@ -571,26 +580,6 @@ impl SettingsStore {
         self.raw_theme = Some(theme);
         write_json_file(&self.file, &self.serialize_for_disk()).await?;
         Ok(self.data.clone())
-    }
-
-    /// The only place allowed to turn `raw_watermark_enabled` into a developer-saved value.
-    pub async fn set_watermark_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
-        self.raw_watermark_enabled = Some(enabled);
-        let next = Settings {
-            watermark_enabled: enabled,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// The only place allowed to turn `raw_show_sample_data` into a developer-saved value.
-    pub async fn set_show_sample_data(&mut self, enabled: bool) -> std::io::Result<Settings> {
-        self.raw_show_sample_data = Some(enabled);
-        let next = Settings {
-            show_sample_data: enabled,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
     }
 }
 

@@ -16,8 +16,14 @@ working mode's plan and does not \
 replace it; the OMP todo is for your own scratch tracking. Give the developer the items only they \
 can do by setting `owner` to `human` when you create or add them (`agent` is the default, `either` \
 lets both complete it). You cannot edit or remove what the developer wrote, or complete a step \
-that is theirs. If this Session is in plan mode and the call is refused or fails, leave plan mode to \
-edit the checklist; the developer can still tick it in the panel."
+that is theirs. Keep it current in the same turn as the work: before you start a step, set it \
+`in_progress` in its own update; set it `complete` once its work is verified; never jump from \
+`upcoming` straight to `complete`. Set `blocked` when it stalls (say why in your reply); add \
+and remove steps as the scope changes, and before ending a turn make the checklist match what is \
+done. A step you hand to a subagent is yours to update, from the subagent's result when it arrives. \
+A step cannot start while a step in its `dependsOn` is unfinished. If this Session is in plan mode \
+and the call is refused or fails, leave plan mode to edit the checklist; the developer can still \
+tick it in the panel."
 }
 
 fn owner() -> Value {
@@ -36,10 +42,20 @@ fn new_item() -> Value {
             "owner": owner(),
             "requiresValue": { "type": "boolean", "description": "The developer must supply a value before it can be completed." },
             "agentCompletable": { "type": "boolean", "description": "Marks a step the developer may ask you to finish with a \"complete this step\" send; it does not stop you setting it complete yourself." },
-            "group": { "type": "string", "description": "Optional heading to group steps under." }
+            "group": { "type": "string", "description": "Optional heading to group steps under." },
+            "dependsOn": depends_on()
         },
         "required": ["text"],
         "additionalProperties": false
+    })
+}
+
+fn depends_on() -> Value {
+    json!({
+        "type": "array",
+        "maxItems": crate::checklist::model::MAX_DEPENDS_ON,
+        "items": { "type": "string" },
+        "description": "Ids of steps that must be complete before this one starts; on an edit, [] clears them."
     })
 }
 
@@ -56,6 +72,7 @@ fn op() -> Value {
             "requiresValue": { "type": "boolean" },
             "agentCompletable": { "type": "boolean" },
             "group": { "type": "string" },
+            "dependsOn": depends_on(),
             "status": { "type": "string", "enum": ["upcoming", "next", "in_progress", "blocked", "complete"] },
             "value": { "type": "string" }
         },
