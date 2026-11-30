@@ -2,7 +2,7 @@
 // IPC parity report (ipc.ts vs Rust backend), re-derived each run so new channels show as missing.
 // Usage: node scripts/check-parity.mjs [--markdown | --gate]  (--gate exits 1 if any channel is missing)
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { matchModAfterAttr } from './check-parity-helpers.mjs';
@@ -142,7 +142,8 @@ function findRustRegisteredRequests() {
   return { registered, registeredSources, rawCount };
 }
 
-// `events.rs` declares a const per `IPC_EVENTS` entry but wires only some to a working emit path.
+// `events.rs` declares a const per `IPC_EVENTS` entry but wires only some to a working emit path. Emit wrappers
+// may also live in `events/*.rs` submodules (split to hold the line cap).
 function findRustEventConstants() {
   const eventsRsPath = path.join(tauriSrcDir, 'events.rs');
   const content = readFile(eventsRsPath);
@@ -151,12 +152,20 @@ function findRustEventConstants() {
   let m;
   while ((m = constRe.exec(content))) constants.set(m[1], m[2]);
 
+  const eventsDir = path.join(tauriSrcDir, 'events');
+  const emitterSources = [content];
+  if (existsSync(eventsDir)) {
+    for (const file of walk(eventsDir)) if (file.endsWith('.rs')) emitterSources.push(readFile(file));
+  }
+
   const emitMethodByConst = new Map(); // constName -> emit_* method name
   const methodRe = /pub fn (emit_\w+)\([^)]*\)[^{]*\{([\s\S]*?)\n    \}/g;
-  while ((m = methodRe.exec(content))) {
-    const [, methodName, body] = m;
-    const sendMatch = body.match(/self\.send\(\s*([A-Z0-9_]+)\s*,/);
-    if (sendMatch) emitMethodByConst.set(sendMatch[1], methodName);
+  for (const source of emitterSources) {
+    while ((m = methodRe.exec(source))) {
+      const [, methodName, body] = m;
+      const sendMatch = body.match(/self\.(?:send\(|send_recorded\(\s*\w+,)\s*([A-Z0-9_]+)\s*,/);
+      if (sendMatch) emitMethodByConst.set(sendMatch[1], methodName);
+    }
   }
   return { constants, emitMethodByConst };
 }
