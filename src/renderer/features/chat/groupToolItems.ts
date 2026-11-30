@@ -2,6 +2,7 @@ import { HIDDEN_TOOL_NOTICE_PREFIX, isAskTool, isRefractAsk } from '../../../sha
 import type { TranscriptItem } from '../../../shared/model'
 import { agentSteerTarget } from './agentMessageDirection'
 import { resolveToolDisplay } from './toolDisplay'
+import { exploreTool } from './exploredGroup'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 type ThinkingItem = Extract<TranscriptItem, { kind: 'thinking' }>
@@ -15,6 +16,8 @@ export interface ToolGroup {
   id: string
   tool: string
   items: ToolItem[]
+  /** FR-365: a run of `read`, `grep`, `glob` and `find` calls holding at least two different tools. */
+  explored?: true
 }
 
 // A run of consecutive non-empty `thinking` items; always wrapped, like `ToolGroup` (#557).
@@ -47,7 +50,8 @@ function isFailedRefractAsk(item: ToolItem): boolean {
 }
 
 // Merges adjacent `tool` items sharing a tool name into a `ToolGroup`, always wrapping even a run of
-// one so a focused/expanded row keeps focus when a second call arrives. `ask` and skill `read`s
+// one so a focused/expanded row keeps focus when a second call arrives. A run of `read`, `grep`, `glob`
+// and `find` calls with two or more different tools is one `explored` group (FR-365). `ask` and skill `read`s
 // never group (grouping boundaries). A hidden tool's failure notice is emitted in place without
 // flushing the run, so it can precede the merged group in `result` (accepted trade-off).
 export function groupToolItems(items: TranscriptItem[]): GroupedTranscriptItem[] {
@@ -56,7 +60,8 @@ export function groupToolItems(items: TranscriptItem[]): GroupedTranscriptItem[]
 
   const flushRun = () => {
     if (run.length === 0) return
-    result.push({ kind: 'tool-group', id: run[0]!.id, tool: run[0]!.tool, items: run })
+    const explored = new Set(run.map(exploreTool)).size > 1 && run.every((item) => exploreTool(item) !== undefined)
+    result.push({ kind: 'tool-group', id: run[0]!.id, tool: run[0]!.tool, items: run, ...(explored ? { explored: true as const } : {}) })
     run = []
   }
 
@@ -68,8 +73,8 @@ export function groupToolItems(items: TranscriptItem[]): GroupedTranscriptItem[]
       continue
     }
     if (item.kind === 'tool' && !item.skill && (!isAskTool(item.tool) || isFailedRefractAsk(item))) {
-      // Group on the display key so `write xd://a`, a `bash a` tool command, `write xd://b` and plain `write` never share a run.
-      if (run.length > 0 && displayKey(run[0]!) === displayKey(item)) {
+      // Group on the display key so `write xd://a`, a `bash a` tool command, `write xd://b` and plain `write` never share a run; exploring tools share one run.
+      if (run.length > 0 && (displayKey(run[0]!) === displayKey(item) || (exploreTool(run[0]!) !== undefined && exploreTool(item) !== undefined))) {
         run.push(item)
       } else {
         flushRun()

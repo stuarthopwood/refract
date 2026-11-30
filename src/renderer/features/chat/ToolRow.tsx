@@ -11,6 +11,8 @@ import { resolveToolDisplay, toolRowLabel } from './toolDisplay'
 import { fullIntentLine, joinAriaParts, toolAriaHead, toolLabelNode, toolRowMeta, toolRowSummary, ToolTarget, toolTargetDisplay, useShowToolNames, useToolTargets } from './toolRowParts'
 import { commandRowText, sanitizeLines } from './formatToolCommand'
 import { callDuration, callLead, editStatForItem, diffStatAriaText, joinMetaParts } from './toolRowLabels'
+import { toolResultCountText } from './toolResultCount'
+import { exploredLabel, exploredSummary } from './exploredGroup'
 import type { ToolGroup } from './groupToolItems'
 import { SpineList, SpineItem, SPINE_HOST_CONTENT_CLASS } from './SpineList'
 import { BashOutputBadges } from './BashOutputBadges'
@@ -153,6 +155,7 @@ export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange 
   const outputFacts = bashOutputFacts(item)
   const memberAriaLabel = joinAriaParts([
     toolAriaHead(item.status, display.entryTool, item.intent, label, rawId, target),
+    toolResultCountText(item),
     diffStatAriaText(editStatForItem(item)),
     bashOutputAriaText(outputFacts),
     memberDuration
@@ -226,17 +229,19 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const skillName = solo ? last.skill?.name : undefined
   const verbPhase: RowStatus = solo ? status : isRunning ? 'running' : 'done'
   const first = group.items[0]!
-  const display = resolveToolDisplay(first.tool, first.target)
-  const rawId = useShowToolNames() ? display.rawId : undefined
+  const explored = group.explored === true
+  const display = resolveToolDisplay(explored ? 'find' : first.tool, explored ? undefined : first.target)
+  const rawId = useShowToolNames() && !explored ? display.rawId : undefined
   const toolTargets = useToolTargets()
   const targetDisplay = toolTargetDisplay(toolTargets, display.rawId, solo ? rowTarget(last) : undefined, rawId !== undefined)
-  const toolLabel = toolRowLabel(first.tool, first.target, solo ? last.intent : undefined, verbPhase)
-  const visibleLabel = solo ? toolLabelNode(toolLabel, sessionId) : `${toolLabel} \u00d7${group.items.length}`
+  const toolLabel = explored ? exploredLabel(isRunning) : toolRowLabel(first.tool, first.target, solo ? last.intent : undefined, verbPhase)
+  const visibleLabel = solo || explored ? toolLabelNode(toolLabel, sessionId) : `${toolLabel} \u00d7${group.items.length}`
   const failed = status === 'error'
+  const exploredText = explored ? exploredSummary(group.items) : undefined
   const summary =
     skillName !== undefined
       ? toolRowSummary(rawId, <bdi>{skillName}</bdi>)
-      : toolRowSummary(rawId, solo ? targetDisplay.chip : undefined)
+      : toolRowSummary(rawId, exploredText ?? (solo ? targetDisplay.chip : undefined))
   const totalDurationMs = group.items.reduce((sum, item) => sum + (item.durationMs ?? 0), 0)
   const allHaveDuration = group.items.every((item) => item.durationMs != null)
   const totalDuration = !isRunning && allHaveDuration ? formatDuration(totalDurationMs) : undefined
@@ -257,11 +262,12 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const triggerAriaLabel = solo
     ? joinAriaParts([
         toolAriaHead(status, display.entryTool, last.intent, toolLabel, rawId, soloSummaryText),
+        toolResultCountText(last),
         diffStatAriaText(editStatForItem(last)),
         soloDurationText
       ])
     : joinAriaParts([
-        toolAriaHead(verbPhase, display.entryTool, undefined, toolLabel, rawId, undefined),
+        toolAriaHead(verbPhase, display.entryTool, undefined, toolLabel, rawId, exploredText),
         `${group.items.length} calls`,
         failedCount > 0 ? `${failedCount} failed` : undefined,
         interruptedCount > 0 ? `${interruptedCount} interrupted` : undefined,
@@ -280,7 +286,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
     <CollapsedLine
       ref={rowRef}
       icon={<ToolIcon icon={display.icon} tone={failed ? 'error' : 'muted'} />}
-      iconTooltip={targetDisplay.tooltip}
+      iconTooltip={explored ? undefined : targetDisplay.tooltip}
       iconTooltipInName={targetDisplay.tooltipInName && skillName === undefined}
       label={visibleLabel}
       open={open}
