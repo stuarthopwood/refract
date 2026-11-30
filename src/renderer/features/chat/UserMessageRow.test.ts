@@ -289,7 +289,7 @@ describe('UserMessageRow references (#1864, FR-255)', () => {
 
   it('links_a_typed_reference_in_the_sent_message', () => {
     const html = render({ ...base, text: 'Please fix #12 first' })
-    expect(html).toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(html).toMatch(/<button[^>]*>.*#<\/span>12<\/button>/)
     expect(html).toContain('Please fix ')
   })
 
@@ -299,7 +299,7 @@ describe('UserMessageRow references (#1864, FR-255)', () => {
 
   it('resolves_against_the_pane_session_project_not_the_focused_one', () => {
     // Without a Project a bare #12 stays text; with this row's own Session it links.
-    expect(render({ ...base, text: 'fix #12' }, undefined, 'pane-b')).toMatch(/<button[^>]*>.*#12<\/button>/)
+    expect(render({ ...base, text: 'fix #12' }, undefined, 'pane-b')).toMatch(/<button[^>]*>.*#<\/span>12<\/button>/)
     expect(render({ ...base, text: 'fix #12' }, undefined, null)).not.toContain('<button')
   })
 

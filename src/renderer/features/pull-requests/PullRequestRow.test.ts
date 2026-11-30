@@ -36,7 +36,7 @@ describe('PullRequestRow references', () => {
   it('renders the title reference as a non-focusable span with the type icon', () => {
     const html = renderToStaticMarkup(createElement(PullRequestRow, props()))
     expect(html).toContain('Fix the crash from ')
-    expect(html).toMatch(/<span class="[^"]*underline[^"]*"[^>]*>[^]*#12<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*underline[^"]*"[^>]*>[^]*#<\/span>12<\/span>/)
   })
 
   it('nests no second interactive element inside the row button', () => {
@@ -47,7 +47,7 @@ describe('PullRequestRow references', () => {
 
   it('links the row number as a reference too', () => {
     const html = renderToStaticMarkup(createElement(PullRequestRow, props()))
-    expect(html).toMatch(/underline[^>]*>[^]*#40<\/span>/)
+    expect(html).toMatch(/underline[^>]*>[^]*#<\/span>40<\/span>/)
   })
 
   it('runs the row action on click', () => {

@@ -148,7 +148,7 @@ describe('stageSegmentLabels', () => {
 })
 
 // The link is a button holding the type icon, then the text: a match must not run past one button's end.
-const LINKED_12 = /<button[^>]*>(?:(?!<\/button>).)*#12<\/button>/
+const LINKED_12 = /<button[^>]*>(?:(?!<\/button>).)*#<\/span>12<\/button>/
 
 describe('the Goal strip references (#1864, FR-253)', () => {
   it("links a reference in the goal, against the Session's Project", () => {

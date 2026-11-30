@@ -136,11 +136,15 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
     })
   }
   const typeWord = itemTypeVisual(peekCard(target)).label
+  // The type icon already reads as `#`, so a bare `#123` shows `123`; the hash stays in the accessible name
+  // and the copied text (a qualified `owner/repo#123` keeps its separator, so it is shown whole).
+  const dropsHash = text.startsWith('#')
   const label = (
     <>
       <ItemTypeIcon card={peekCard(target)} className="mr-1" />
       {typeWord && <span className="sr-only">{typeWord} </span>}
-      {text}
+      {dropsHash && <span className="sr-only">#</span>}
+      {dropsHash ? text.slice(1) : text}
     </>
   )
 

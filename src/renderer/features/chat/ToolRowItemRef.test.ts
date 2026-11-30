@@ -35,7 +35,7 @@ const render = (item: ToolItem) =>
     )
   )
 
-const NESTED_REF = /<span class="text-accent-text underline[^"]*"[^>]*>.*#12<\/span>/
+const NESTED_REF = /<span class="text-accent-text underline[^"]*"[^>]*>.*#<\/span>12<\/span>/
 const count = (html: string, pattern: RegExp) => html.match(pattern)?.length ?? 0
 
 describe('tool row item references', () => {

@@ -15,7 +15,7 @@ const render = (branch: string, repository: Repository | null = REPOSITORY) =>
 describe('RowBranchText', () => {
   it('shows_a_reference_in_the_branch_with_no_second_interactive_element', () => {
     const html = render('fix #12 crash')
-    expect(html).toContain('#12')
+    expect(html).toContain('#</span>12')
     expect(html).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 
