@@ -6,6 +6,7 @@ mod ai_credits;
 pub(crate) mod checklist_source;
 pub mod cleanup;
 pub(crate) mod github_writes;
+pub mod goal;
 mod handoff_note;
 pub mod health;
 pub mod last_user_message;

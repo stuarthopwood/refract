@@ -2,6 +2,7 @@ pub mod advisor_roster;
 pub mod blob_store;
 pub mod config;
 pub mod diff;
+pub mod goal_overlay;
 pub mod image_store;
 pub mod images;
 pub mod login_providers;

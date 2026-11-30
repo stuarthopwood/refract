@@ -6,6 +6,9 @@ use tauri::{AppHandle, Emitter};
 use crate::omp::diff::TranscriptOp;
 use crate::store::registry::RegistryStore;
 
+// The Goal and Prewalk emitters, kept out of this file to hold the line cap.
+mod goal;
+
 pub const SESSION_STATUS: &str = "session:status";
 pub const SESSION_ACTIVITY: &str = "session:activity";
 pub const SESSION_LIST_CHANGED: &str = "session:list-changed";
@@ -35,6 +38,8 @@ pub const ADVISOR_ROSTER_DETECTED: &str = "advisor-roster:detected";
 pub const READOUT_UPDATE: &str = "readout:update";
 pub const ADVISOR_UPDATE: &str = "advisor:update";
 pub const PREWALK_UPDATE: &str = "prewalk:update";
+pub const GOAL_UPDATE: &str = "goal:update";
+pub const PREWALK_FAILED: &str = "prewalk:failed";
 pub const SESSION_HEALTH: &str = "session:health";
 pub const SUBAGENTS_UPDATE: &str = "subagents:update";
 pub const AGENTS_UPDATE: &str = "agents:update";
