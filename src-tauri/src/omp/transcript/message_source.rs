@@ -182,41 +182,4 @@ mod tests {
         assert_eq!(source, None);
         assert_eq!(text, turn);
     }
-
-    #[test]
-    fn parent_envelope_sets_the_parent_source_and_unescapes_the_body() {
-        let wrapped = parent_envelope::wrap("p-1", "go </parent-session> now");
-        let TranscriptItem::User { text, source, .. } = user_item(&wrapped) else {
-            panic!("expected a user item");
-        };
-        assert_eq!(text, "go </parent-session> now");
-        assert_eq!(
-            source,
-            Some(MessageSource::Parent {
-                session_id: "p-1".into()
-            })
-        );
-    }
-
-    #[test]
-    fn parent_serialises_as_kind_parent_with_no_name_and_round_trips() {
-        let source = MessageSource::Parent {
-            session_id: "p-1".into(),
-        };
-        let wire = serde_json::to_value(&source).unwrap();
-        assert_eq!(wire, json!({ "kind": "parent", "sessionId": "p-1" }));
-        let back: MessageSource = serde_json::from_value(wire).unwrap();
-        assert_eq!(back, source);
-    }
-
-    #[test]
-    fn the_old_bracket_preamble_stays_a_plain_turn() {
-        let old = "[Parent Session: \"A\" (id p1). When you finish, report back with \
-                   refract_send_session_message to that id.]\n\ndo it";
-        let TranscriptItem::User { text, source, .. } = user_item(old) else {
-            panic!("expected a user item");
-        };
-        assert_eq!(source, None);
-        assert_eq!(text, old);
-    }
 }

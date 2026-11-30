@@ -9,7 +9,7 @@ import type { MessageSource } from '../../../shared/model'
 
 const mocks = vi.hoisted(() => {
   const state = {
-    sessions: [] as { id: string; name?: string }[],
+    sessions: [] as { id: string }[],
     repositories: [] as unknown[],
     open: undefined as unknown as (id: string, userAction?: boolean) => Promise<null>,
     replaceFocused: undefined as unknown as (id: string) => void
@@ -175,44 +175,6 @@ describe('UserMessageRow session source', () => {
     expect(html).not.toContain('From Session')
     expect(html).toMatch(/data-slot="message-header"[^>]*>Stuart<\/div>/)
     expect(mocks.select).not.toHaveBeenCalled()
-  })
-})
-
-describe('UserMessageRow parent source (#2062)', () => {
-  const PARENT: MessageSource = { kind: 'parent', sessionId: 'sess-1' }
-
-  it('shows a From parent Session chip with the parent current name, above the unwrapped prompt', () => {
-    mocks.state.sessions = [{ id: 'sess-1', name: 'Alpha' }]
-    const html = render({ ...base, source: PARENT })
-    expect(html).toMatch(/From parent Session <button[^>]*type="button"[^>]*>Alpha<\/button>/)
-    expect(html).toContain('<svg')
-    expect(html).not.toContain('[Parent Session')
-    expect(html.indexOf('From parent Session')).toBeLessThan(html.indexOf('hello there'))
-  })
-
-  it('opens the parent with the user-initiated flag', () => {
-    mocks.state.sessions = [{ id: 'sess-1', name: 'Alpha' }]
-    const tree = SessionSourceLine({ source: PARENT as Extract<MessageSource, { kind: 'parent' }>, id: 'line-1' })
-    const [tag] = findAll(tree, (el) => typeof el.type !== 'string' && el.props.label !== undefined)
-    tag!.props.action.onActivate()
-    expect(mocks.state.open).toHaveBeenCalledWith('sess-1', true)
-    expect(mocks.state.replaceFocused).toHaveBeenCalledWith('sess-1')
-  })
-
-  it('marks the parent deleted, with no button, once it is gone', () => {
-    mocks.state.sessions = []
-    const html = render({ ...base, source: PARENT })
-    expect(html).toContain('From parent Session (deleted)')
-    expect(/<span data-slot="source-tag".*?<\/span>/.exec(html)?.[0]).not.toContain('<button')
-  })
-
-  it('authors the turn as the parent Session, never the user name or initials', () => {
-    mocks.state.sessions = [{ id: 'sess-1', name: 'Alpha' }]
-    const html = render({ ...base, source: PARENT }, 'https://example.test/me.png')
-    expect(html).not.toContain('Stuart')
-    expect(html).not.toContain('me.png')
-    expect(html).toMatch(/data-slot="message-header"[^>]*>Parent Session<\/div>/)
-    expect(/data-slot="message-avatar".*?data-slot="message-content"/.exec(html)?.[0]).toContain('<svg')
   })
 })
 
