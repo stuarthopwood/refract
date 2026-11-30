@@ -163,11 +163,26 @@ fn is_native_reserved_table() {
         "plan-review",
         "btw",
         "goal",
+        "collab",
+        "join",
+        "leave",
     ] {
         assert!(is_native_reserved(name), "{name} must be reserved");
     }
     assert!(!is_native_reserved("usage"));
     assert!(!is_native_reserved("check-build"));
+}
+
+#[test]
+fn the_remote_access_commands_are_refused_before_omp_is_asked() {
+    // The reserved check runs ahead of the advertised-command lookup, so omp listing one changes nothing.
+    for text in ["/collab", "/collab view", "/join x", "/leave"] {
+        let (name, rest) = parse_slash_command(text).expect("a slash command");
+        assert!(is_native_reserved(&name), "{text} must be reserved");
+        let err = unknown_command_error(&name, &rest);
+        assert_eq!(err.code, "unknown-command");
+        assert!(err.message.contains(text), "{}", err.message);
+    }
 }
 
 #[test]

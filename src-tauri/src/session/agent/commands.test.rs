@@ -441,6 +441,37 @@ fn filter_supported_commands_drops_a_file_command_named_after_a_reserved_native_
     );
 }
 
+const REMOTE_ACCESS_COMMANDS: [&str; 3] = ["collab", "join", "leave"];
+
+/// Remote access (#1639): never listed, even when omp advertises the command or a file claims the name.
+#[test]
+fn the_remote_access_commands_are_never_listed_when_omp_advertises_them() {
+    let mut raw: Vec<Value> = REMOTE_ACCESS_COMMANDS
+        .iter()
+        .flat_map(|name| [builtin(name, &["view"]), file_command(name)])
+        .collect();
+    raw.push(json!({ "name": "elsewhere", "aliases": ["collab"], "source": "skill" }));
+    let macros: Vec<EffectiveCommand> = REMOTE_ACCESS_COMMANDS
+        .iter()
+        .map(|name| macro_command(name, true))
+        .collect();
+    let filtered = filter_supported_commands(&raw, &macros);
+    for name in REMOTE_ACCESS_COMMANDS {
+        assert!(is_refract_reserved(name), "{name} must be reserved");
+        assert!(named(&filtered, name).is_empty(), "{name} was listed");
+    }
+    assert!(named(&filtered, "elsewhere").is_empty());
+}
+
+#[test]
+fn a_macro_named_after_a_remote_access_command_is_refused_on_save() {
+    for name in REMOTE_ACCESS_COMMANDS {
+        let refusal =
+            crate::preinstalled::commands::validate_name(name, &std::collections::HashSet::new());
+        assert!(refusal.is_err(), "/{name} must not be savable as a macro");
+    }
+}
+
 fn macro_command(name: &str, enabled: bool) -> EffectiveCommand {
     EffectiveCommand {
         name: name.to_string(),

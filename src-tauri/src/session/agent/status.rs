@@ -6,6 +6,10 @@ use serde_json::{json, Value};
 
 use super::{AgentState, SessionAgent, SessionStatus};
 
+// Declared here, its only consumer, because `mod.rs` sits at the 600-line cap.
+#[path = "collab_gate.rs"]
+mod collab_gate;
+
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {
         let mut payload = json!({
@@ -51,6 +55,18 @@ impl SessionAgent {
             obj.insert("pause".to_string(), pause.into());
         }
         state.working_mode.insert_wire(obj);
+        // Read from what the live process and its command list report, so a stopped Session is closed.
+        let ready = state
+            .process
+            .as_ref()
+            .and_then(|process| process.ready_frame());
+        obj.insert(
+            "collabHostAvailable".to_string(),
+            Value::Bool(collab_gate::collab_host_available(
+                ready.as_ref(),
+                &state.raw_commands,
+            )),
+        );
     }
 }
 

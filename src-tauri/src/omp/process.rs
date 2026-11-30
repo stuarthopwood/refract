@@ -330,6 +330,11 @@ impl OmpProcess {
         rx
     }
 
+    /// The agent's `ready` frame once seen, for reading what the agent reports about itself.
+    pub fn ready_frame(&self) -> Option<Value> {
+        self.inner.ready_frame.lock().unwrap().clone()
+    }
+
     /// Sends `cmd` with a fresh `id` (overwriting any caller value) and resolves on the matching
     /// `response`, or fails on timeout.
     pub async fn request(&self, mut cmd: Value, timeout_ms: u64) -> Result<Value, ProcessError> {
