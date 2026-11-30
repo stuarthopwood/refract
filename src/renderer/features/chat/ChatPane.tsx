@@ -52,7 +52,7 @@ import { useTauriFileDrop } from './useTauriFileDrop'
 
 const ACTION_STATUS_TEXT: Record<PaneActionKind, string> = {
   resuming: 'Resuming…',
-  recovering: 'Retrying…',
+  recovering: 'Recovering…',
   'starting-new': 'Starting new conversation…'
 }
 
@@ -514,7 +514,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       const stranded = isFocusStranded(active, chatPaneRef.current)
       if (!stranded && active !== focusedAtStart && active !== chatPaneRef.current) return
       const pressed = startNewButtonRef.current
-      if (pressed && pressed.isConnected && !pressed.disabled) {
+      if (pressed && pressed.isConnected) {
         pressed.focus()
         return
       }

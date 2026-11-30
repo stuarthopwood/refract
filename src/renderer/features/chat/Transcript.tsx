@@ -46,6 +46,7 @@ import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
 import { startRowJumpLoop } from '../chat-nav/rowJumpLoop'
 import { jumpToMessage } from '../chat-nav/jumpToMessage'
 import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
+import { EMPTY_CHAT_FIND, useChatFindStore } from '@/state/chat-find-store'
 import { FloatingScrollButton } from '@/components/FloatingScrollButton'
 
 const ANNOUNCEMENT_MAX_CHARS = 80
@@ -223,6 +224,7 @@ export function Transcript({
     useTranscriptScroll({ sessionId, generation: transcript.generation, items })
   const { suppressed: autoScrollSuppressed, isAtEnd, newContent } = followState
   const scrollableStart = useChatNavStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_NAV).view.scrollable.start)
+  const findOpen = useChatFindStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_FIND).open)
   // The first navigable message is the top of the Session: jumpToMessage reveals it even when the window hid it.
   const firstMessageId = useChatNavStore((state) => state.bySession[sessionId]?.index[0]?.id)
   const handleScrollToTop = () => {
@@ -452,10 +454,11 @@ export function Transcript({
           {approvalAnnouncement}
         </span>
         <ChatNavOverlays sessionId={sessionId} />
+        {/* Rendered after the transcript so it adds no Tab stop ahead of it; hidden under the Find bar, which covers it. */}
         <FloatingScrollButton
           edge="start"
           label="Scroll to top"
-          hidden={!scrollableStart}
+          hidden={!(scrollableStart || hiddenCount > 0) || findOpen}
           returnFocusTo={viewportRef}
           onClick={handleScrollToTop}
         >

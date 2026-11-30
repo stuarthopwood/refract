@@ -37,6 +37,7 @@ export function FloatingScrollButton({ edge, hidden, returnFocusTo, className, c
         hidden ? cn(HIDDEN_CLASS, edge === 'end' ? 'translate-y-full' : '-translate-y-full') : VISIBLE_CLASS,
         className
       )}
+      side="left"
       {...props}
     >
       {children}

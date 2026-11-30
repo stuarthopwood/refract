@@ -59,7 +59,9 @@ function bannerText(
   }
 }
 
+// The running action keeps full opacity (its spinner says it is busy); only the blocked others dim.
 const BUSY_CLASS = 'aria-disabled:opacity-50'
+const RUNNING_CLASS = 'aria-disabled:opacity-100'
 const guard = (busy: boolean, fn: () => void) => () => {
   if (!busy) fn()
 }
@@ -89,15 +91,23 @@ export function StopBanner(p: StopBannerProps) {
         {p.canResume && (
           <>
             {p.stopReason === 'agent-exited' && (
-              <Button size="xs" variant="ghost" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onRecover)}>
-                {recovering ? 'Retrying…' : 'Recover'}
+              <Button
+                size="xs"
+                variant="ghost"
+                loading={recovering}
+                aria-disabled={busyAny || undefined}
+                className={recovering ? RUNNING_CLASS : BUSY_CLASS}
+                onClick={guard(busyAny, p.onRecover)}
+              >
+                {recovering ? 'Recovering…' : 'Recover'}
               </Button>
             )}
             <Button
               size="xs"
               variant={p.stopReason === 'agent-exited' ? 'text' : 'ghost'}
+              loading={resuming}
               aria-disabled={busyAny || undefined}
-              className={BUSY_CLASS}
+              className={resuming ? RUNNING_CLASS : BUSY_CLASS}
               onClick={guard(busyAny, p.onResume)}
             >
               {resuming ? 'Resuming…' : 'Resume'}
@@ -106,10 +116,25 @@ export function StopBanner(p: StopBannerProps) {
         )}
         {p.stopReason === 'start-failed' && (
           <>
-            <Button size="xs" variant="ghost" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onRecover)}>
+            <Button
+              size="xs"
+              variant="ghost"
+              loading={recovering}
+              aria-disabled={busyAny || undefined}
+              className={recovering ? RUNNING_CLASS : BUSY_CLASS}
+              onClick={guard(busyAny, p.onRecover)}
+            >
               {recovering ? 'Retrying…' : 'Retry'}
             </Button>
-            <Button ref={p.startNewButtonRef} size="xs" variant="text" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onStartNew)}>
+            <Button
+              ref={p.startNewButtonRef}
+              size="xs"
+              variant="text"
+              loading={startingNew}
+              aria-disabled={busyAny || undefined}
+              className={startingNew ? RUNNING_CLASS : BUSY_CLASS}
+              onClick={guard(busyAny, p.onStartNew)}
+            >
               {startingNew ? 'Starting…' : 'Start new conversation'}
             </Button>
           </>
@@ -121,10 +146,17 @@ export function StopBanner(p: StopBannerProps) {
                 Recreate worktree
               </Button>
             )}
-            <Button size="xs" variant="text" onClick={p.onArchive}>
+            <Button size="xs" variant="text" aria-disabled={p.deleting || undefined} className={BUSY_CLASS} onClick={guard(p.deleting, p.onArchive)}>
               Archive
             </Button>
-            <Button ref={p.deleteButtonRef} size="xs" variant="text-destructive" disabled={p.deleting} onClick={p.onDelete}>
+            <Button
+              ref={p.deleteButtonRef}
+              size="xs"
+              variant="text-destructive"
+              aria-disabled={p.deleting || undefined}
+              className={BUSY_CLASS}
+              onClick={guard(p.deleting, p.onDelete)}
+            >
               Delete
             </Button>
           </>
