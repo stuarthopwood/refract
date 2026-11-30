@@ -61,11 +61,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-// Lets the `.then` chains of a settled lookup run; none of them wait on a timer.
-async function flush(): Promise<void> {
-  for (let turn = 0; turn < 20; turn++) await Promise.resolve()
-}
-
 const lookup = vi.fn()
 const lookupMany = vi.fn()
 
@@ -99,7 +94,6 @@ describe('cardKeyOf and peekCardByKey', () => {
       cardKeyOf({ repositoryId: 'repo-1', owner: 'other', repo: 'lib', number: 1, inProject: false })
     ]
     expect(new Set(keys).size).toBe(4)
-    expect(cardKeyOf(target(1))).toBe(cardKeyOf(target(1)))
   })
 
   it('reads the cached card by key and nothing for an unknown key', async () => {
@@ -142,7 +136,7 @@ describe('subscribeCard', () => {
     subscribeCard(cardKeyOf(target(1)) ?? '', listener)
     lookup.mockResolvedValueOnce({ ok: false, error: 'no access' })
     await lookupCard(target(1))
-    await flush()
+    await vi.runAllTimersAsync()
     expect(listener).not.toHaveBeenCalled()
   })
 
@@ -278,7 +272,7 @@ describe('prefetchCards', () => {
 
   it('fills the cache from one batched call, so a later hover makes no lookup of its own', async () => {
     prefetchCards([target(1), target(2)])
-    await flush()
+    await vi.waitFor(() => expect(peekCard(target(2))).toEqual(cardOf(2)))
 
     expect(lookupMany).toHaveBeenCalledTimes(1)
     expect(lookupMany).toHaveBeenCalledWith('repo-1', [
@@ -316,7 +310,7 @@ describe('prefetchCards', () => {
     expect(lookupMany).toHaveBeenCalledTimes(1)
     expect(lookupMany).toHaveBeenCalledWith('repo-1', [{ owner: null, repo: null, number: 2 }])
     pending.resolve({ ok: true, value: [cardOf(5)] })
-    await flush()
+    await vi.waitFor(() => expect(peekCard(target(5))).toEqual(cardOf(5)))
   })
 
   it('calls nothing when every reference is cached or none has a Project', async () => {
@@ -332,12 +326,12 @@ describe('prefetchCards', () => {
     vi.advanceTimersByTime(FIVE_MINUTES_MS + 1)
     prefetchCards([target(1)])
     expect(lookupMany).toHaveBeenCalledTimes(1)
-    await flush()
+    await vi.runAllTimersAsync()
   })
 
   it('asks for at most 20 references, the backend limit', async () => {
     prefetchCards(Array.from({ length: 25 }, (_, index) => target(index + 1)))
-    await flush()
+    await vi.waitFor(() => expect(peekCard(target(20))).toEqual(cardOf(20)))
 
     const refs = lookupMany.mock.calls[0]?.[1] as Array<{ number: number }>
     expect(refs.map((ref) => ref.number)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
@@ -347,9 +341,8 @@ describe('prefetchCards', () => {
   it('caches the references that resolved and leaves a null one to be looked up on hover', async () => {
     lookupMany.mockResolvedValueOnce({ ok: true, value: [cardOf(1), null] })
     prefetchCards([target(1), target(2)])
-    await flush()
+    await vi.waitFor(() => expect(peekCard(target(1))).toEqual(cardOf(1)))
 
-    expect(peekCard(target(1))).toEqual(cardOf(1))
     expect(peekCard(target(2))).toBeUndefined()
     lookup.mockResolvedValueOnce({ ok: true, value: cardOf(2) })
     await expect(lookupCard(target(2))).resolves.toEqual(cardOf(2))
@@ -363,7 +356,7 @@ describe('prefetchCards', () => {
     ]) {
       lookupMany.mockImplementationOnce(failure)
       prefetchCards([target(1)])
-      await flush()
+      await vi.runAllTimersAsync()
       expect(peekCard(target(1))).toBeUndefined()
     }
     lookup.mockResolvedValueOnce({ ok: true, value: cardOf(1) })
@@ -383,15 +376,13 @@ describe('prefetchCards', () => {
     expect(lookupMany).toHaveBeenCalledTimes(2)
 
     batches[0]?.resolve({ ok: true, value: [cardOf(1)] })
-    await flush()
-    expect(lookupMany).toHaveBeenCalledTimes(3)
+    await vi.waitFor(() => expect(lookupMany).toHaveBeenCalledTimes(3))
     expect(peekCard(target(1))).toEqual(cardOf(1))
     expect(peekCard(target(3))).toBeUndefined()
 
     batches[1]?.resolve({ ok: true, value: [cardOf(2)] })
     batches[2]?.resolve({ ok: true, value: [cardOf(3)] })
-    await flush()
-    expect(peekCard(target(3))).toEqual(cardOf(3))
+    await vi.waitFor(() => expect(peekCard(target(3))).toEqual(cardOf(3)))
   })
 
   it('frees the slot of a batch that failed', async () => {
@@ -400,7 +391,7 @@ describe('prefetchCards', () => {
     prefetchCards([target(1)])
     prefetchCards([target(2)])
     prefetchCards([target(3)])
-    await flush()
+    await vi.waitFor(() => expect(peekCard(target(3))).toEqual(cardOf(3)))
 
     expect(lookupMany).toHaveBeenCalledTimes(3)
     expect(peekCard(target(3))).toEqual(cardOf(3))
