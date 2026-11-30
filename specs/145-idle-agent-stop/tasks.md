@@ -23,10 +23,10 @@ Each task is for a fresh, narrow worker. Constraints for all: no new tests while
 
 ## Phase 3: Renderer
 
-- [ ] T008 [US2] FR-007. Add `'idle-timeout'` to the unions in `src/shared/model.ts:274` and `src/shared/ipc.ts:150,181,244`; update the mirrors: `features/chat/MessageInput.tsx:220`, `features/chat/ChatPane.tsx:113-123`, `features/chat/AdvisoryRow.tsx:128`, `state/sync-store.ts:104`, `src/shared/canResumeSession.ts` (stays false).
-- [ ] T009 [US4] FR-001. Add `settings.setIdleStopMinutes` to `src/shared/ipc.ts` (`:410`, `:707`), `src/renderer/tauri-bridge/index.ts:359`, `src/renderer/state/settings-store.ts:260` (degrade to never on a shell without the setter), and new `src/renderer/features/settings/IdleStopGroup.tsx` mounted in `SessionsSection.tsx` (labelled Select plus a number field for Custom; model on `SessionCleanupGroup.tsx`).
-- [ ] T010 [US1] FR-008. Add a `sleeping` variant (`MoonIcon`, muted, text "Sleeping") to `StateIcon` in `src/renderer/features/sessions/sessionDisplay.tsx:229` and the display-status derivation; ensure Session row, chat header and details card use it for `stopped` + `idle-timeout`.
-- [ ] T011 [US2] FR-008, FR-009, FR-010. In `ChatPane.tsx`, `describeStopReason` (`:69`) returns "Stopped after N min idle"; show the wake hint "Send a message to wake this Session" instead of the stop banner; sending wakes via the existing not-started path.
+- [x] T008 [US2] FR-007. Add `'idle-timeout'` to the unions in `src/shared/model.ts:274` and `src/shared/ipc.ts:150,181,244`; update the mirrors: `features/chat/MessageInput.tsx:220`, `features/chat/ChatPane.tsx:113-123`, `features/chat/AdvisoryRow.tsx:128`, `state/sync-store.ts:104`, `src/shared/canResumeSession.ts` (stays false).
+- [x] T009 [US4] FR-001. Add `settings.setIdleStopMinutes` to `src/shared/ipc.ts` (`:410`, `:707`), `src/renderer/tauri-bridge/index.ts:359`, `src/renderer/state/settings-store.ts:260` (degrade to never on a shell without the setter), and new `src/renderer/features/settings/IdleStopGroup.tsx` mounted in `SessionsSection.tsx` (labelled Select plus a number field for Custom; model on `SessionCleanupGroup.tsx`).
+- [x] T010 [US1] FR-008. Add a `sleeping` variant (`MoonIcon`, muted, text "Sleeping") to `StateIcon` in `src/renderer/features/sessions/sessionDisplay.tsx:229` and the display-status derivation; ensure Session row, chat header and details card use it for `stopped` + `idle-timeout`.
+- [x] T011 [US2] FR-008, FR-009, FR-010. In `ChatPane.tsx`, `describeStopReason` (`:69`) returns "Stopped after N min idle"; show the wake hint "Send a message to wake this Session" instead of the stop banner; sending wakes via the existing not-started path. Done renderer-side: the "Stopped after N min idle" text lives on the details card (`describeIdleStop`, N from the current setting), the pane shows the hint.
 
 ## Phase 4: Verify
 

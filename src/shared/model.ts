@@ -138,7 +138,7 @@ export interface Settings {
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
   personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
-  sessionCleanup?: SessionCleanupSettings;
+  sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
 }

@@ -708,6 +708,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setTypography(value: NonNullable<Settings['typography']>): Promise<Result<Settings>>; // Spec 036: Rust clamps each scale to 0.8..1.5; pushes settings:changed.
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     setSessionCleanup(value: { archiveAfterDays: number | null; deleteAfterDays: number | null }): Promise<Result<Settings>>; // Issue #476: whole-row write; `invalid-argument` for a period outside the allowed choices; clears `deleteListed` when the delete period changes.
+    setIdleStopMinutes(minutes: number | null): Promise<Result<Settings>>; // Issue #846: `null` is Never; `invalid-argument` outside 5..10080; pushes settings:changed.
     upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.
     deleteAlarm(id: string): Promise<Result<Settings>>;
     setShowFinishedTurnTimes(enabled: boolean): Promise<Result<Settings>>; // Issue #1250 (FR-119): the settled turn total switch; applies live.

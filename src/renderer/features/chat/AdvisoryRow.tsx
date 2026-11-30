@@ -125,7 +125,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
   // stopped Session can still send once ("not-started": `open(sessionId, true)` runs first,
   // same as a typed composer send); any OTHER stopped reason (crashed, worktree missing,
   // start failed) cannot, and a "working"/"needs-you" turn queues the message server-side.
-  const notStarted = sessionStatus === 'stopped' && session?.stopReason === 'not-started'
+  const notStarted = sessionStatus === 'stopped' && (session?.stopReason === 'not-started' || session?.stopReason === 'idle-timeout')
   const sessionUnavailable = sessionStatus === 'stopped' && !notStarted
   const [asking, setAsking] = React.useState(false)
   const askDisabled = !sessionId || sessionUnavailable || asking

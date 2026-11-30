@@ -8,6 +8,7 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
+import { IdleStopGroup } from './IdleStopGroup'
 import { SessionCleanupGroup } from './SessionCleanupGroup'
 
 export function SessionsSection() {
@@ -56,6 +57,7 @@ export function SessionsSection() {
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
       </SettingsGroup>
+      <IdleStopGroup />
       <SessionCleanupGroup />
       <ConversationCleanupGroup />
     </SettingsPage>

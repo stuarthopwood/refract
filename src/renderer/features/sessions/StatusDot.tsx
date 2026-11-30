@@ -7,7 +7,8 @@ const TONE: Record<SessionDisplayStatus, string> = {
   'needs-you': 'text-state-needs-you',
   stopped: 'text-state-stopped',
   'unread-response': 'text-state-unread-response',
-  paused: 'text-state-paused'
+  paused: 'text-state-paused',
+  sleeping: 'text-muted-foreground'
 }
 
 /** Issue #482: the Dots **Status style**. One shape per state so colour is never the only cue
@@ -58,5 +59,7 @@ function DotShape({ status }: { status: SessionDisplayStatus }) {
           <circle cx="12.5" cy="3.5" r="2.5" fill="currentColor" />
         </>
       )
+    case 'sleeping':
+      return <path d="M10.5 3a5.5 5.5 0 1 0 2.5 9.5A5 5 0 0 1 10.5 3Z" fill="currentColor" />
   }
 }

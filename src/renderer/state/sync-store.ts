@@ -101,7 +101,7 @@ export const useSyncStore = create<SyncStoreState>((set, get) => {
       const conflict = get().bySession[sessionId]?.conflict
       if (!conflict) return false
       const session = useSessionsStore.getState().sessions.find((candidate) => candidate.id === sessionId)
-      if (session?.status === 'stopped' && session.stopReason === 'not-started') {
+      if (session?.status === 'stopped' && (session.stopReason === 'not-started' || session.stopReason === 'idle-timeout')) {
         if (!(await useSessionsStore.getState().open(sessionId, true))) {
           notifyPersistentError('Could not start the agent for this Session.')
           return false

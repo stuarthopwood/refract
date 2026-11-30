@@ -6,12 +6,13 @@ import { useAnyMenuOpen } from '@/components/ui/exclusive-menu'
 import { IconButton } from '@/components/IconButton'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { ReasoningGaugeIcon } from '@/components/ReasoningGaugeIcon'
-import { useSessionsStore } from '@/state'
+import { useSessionsStore, useSettingsStore } from '@/state'
 import { RefText } from '@/components/RefText'
 import { formatModelLabel, formatThinkingLevelLabel, MODEL_NOT_KNOWN } from '@/lib/modelDisplay'
 import { friendlyProviderLabel } from '@/lib/providerLabels'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
 import { isProjectSession, type Repository } from '../../../shared/model'
+import { describeIdleStop, idleStopMinutesOf } from '../../../shared/idleStop'
 import { DiffStatLine, StateIcon, displayLabel, displayStatus, formatAbsoluteTime, formatRelativeTime } from './sessionDisplay'
 import { useWorktreeActions } from './useWorktreeActions'
 
@@ -57,8 +58,12 @@ export function SessionDetailsCard({
   // closes on blur before a virtual cursor could Tab into it, and `openDelay` means it is not yet
   // mounted when the trigger receives focus.
   const projectSession = isProjectSession(session) ? session : null
+  // The setting as it reads now, not at stop time: Rust records no minutes, and the wording says "Stopped while idle" once it is Never.
+  const idleStopMinutes = useSettingsStore((state) => idleStopMinutesOf(state.settings))
+  const sleepingText = displayStatus(session) === 'sleeping' ? describeIdleStop(idleStopMinutes) : null
   const descriptionText = [
     activityDescription,
+    sleepingText,
     projectSession && `${projectSession.branch} from ${projectSession.baseBranch}`,
     `Last active ${formatAbsoluteTime(session.lastActivityAt)}`,
     projectSession && `${projectSession.worktreePath}${worktreeMissing ? ' (missing)' : ''}`
@@ -104,6 +109,7 @@ export function SessionDetailsCard({
                 <span className="text-xs text-muted-foreground">{formatRelativeTime(session.lastActivityAt)}</span>
               </div>
               {activityText && <p className="break-words pl-6 text-xs text-muted-foreground">{activityText}</p>}
+              {sleepingText && <p className="break-words pl-6 text-xs text-muted-foreground">{sleepingText}</p>}
             </div>
             {projectSession && (
               <>

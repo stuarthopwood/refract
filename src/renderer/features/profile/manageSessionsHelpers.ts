@@ -19,7 +19,8 @@ const STATUS_ORDER: Record<SessionDisplayStatus, number> = {
   working: 2,
   paused: 3,
   idle: 4,
-  stopped: 5
+  stopped: 5,
+  sleeping: 6
 }
 
 /** Filters, then sorts, `sessions` per `filters` -- never mutates the input array. Search matches

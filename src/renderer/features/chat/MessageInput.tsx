@@ -217,7 +217,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
 
   const isWorking = status === 'working'
   // Any stop without a stop banner keeps the composer usable; a send starts the agent (#1205).
-  const notStarted = status === 'stopped' && (stopReason === 'not-started' || stopReason === undefined)
+  const notStarted = status === 'stopped' && (stopReason === 'not-started' || stopReason === 'idle-timeout' || stopReason === undefined)
   const disabled = status === 'stopped' && !notStarted
   const codeFence = useCodeFenceRewrite(textareaRef, { sessionId, text, enabled: !disabled })
   useComposerFocusHandoff({ textareaRef, isWorking, disabled, stopHadFocusRef })

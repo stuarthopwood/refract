@@ -120,7 +120,9 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     !!session &&
     !startProgress &&
     session.status === 'stopped' &&
-    ((!!effectiveStopReason && effectiveStopReason !== 'not-started') || effectiveTerminatedUnexpectedly)
+    ((!!effectiveStopReason && effectiveStopReason !== 'not-started' && effectiveStopReason !== 'idle-timeout') || effectiveTerminatedUnexpectedly)
+  // #846: a Session the idle reaper stopped wakes on the next message, so it gets a hint, not the stop banner.
+  const sleeping = !!session && !startProgress && session.status === 'stopped' && effectiveStopReason === 'idle-timeout'
   const effectiveStartProgress = useEffectiveStartProgress(sessionId, session?.status, startProgress)
   const [startAnnouncement, announceStart] = useClearedAnnouncement()
   const prevStartProgressKindRef = useRef<{ sessionId: string; kind: SessionStartProgress['kind'] | undefined }>({
@@ -379,7 +381,8 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const dragDepthRef = useRef(0)
-  const composerDisabled = session.status === 'stopped' && effectiveStopReason !== 'not-started' && effectiveStopReason !== undefined
+  const composerDisabled =
+    session.status === 'stopped' && effectiveStopReason !== 'not-started' && effectiveStopReason !== 'idle-timeout' && effectiveStopReason !== undefined
   useTauriFileDrop({ sessionId, paneRef: chatPaneRef, composerDisabled, dragDepthRef, setIsDraggingFiles })
 
   function hasFilesPayload(event: ReactDragEvent): boolean {
@@ -701,7 +704,12 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           }
         />
       </div>
-      <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress} queued={queued} />
+      {sleeping && (
+        <p data-testid="sleeping-hint" className="px-4 pb-1 text-xs text-muted-foreground">
+          Send a message to wake this Session
+        </p>
+      )}
+      <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress && !sleeping} queued={queued} />
       <MessageInput key={`composer-${sessionId}`} queued={queued} sessionId={sessionId}
         stopReason={effectiveStopReason} stopDetail={effectiveStopDetail}
         autoFocusOnMount={autoFocusRef.current} />

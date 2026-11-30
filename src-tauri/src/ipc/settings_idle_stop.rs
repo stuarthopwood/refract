@@ -7,7 +7,7 @@ use crate::store::settings::idle_stop::valid_idle_stop_minutes;
 const CHANNEL: &str = "settings.setIdleStopMinutes";
 
 pub fn register(d: &mut Dispatcher) {
-    d.register(CHANNEL, settings_set_idle_stop_minutes);
+    d.register("settings.setIdleStopMinutes", settings_set_idle_stop_minutes);
 }
 
 fn invalid(detail: &str) -> IpcError {

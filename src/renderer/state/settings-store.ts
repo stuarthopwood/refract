@@ -41,6 +41,8 @@ interface SettingsState {
   setConversationRetention(value: ConversationRetention): Promise<boolean>
   /** #476: whole-row write; resolves `true` on success. Main rejects a period outside the allowed choices. */
   setSessionCleanup(value: Pick<SessionCleanupSettings, 'archiveAfterDays' | 'deleteAfterDays'>): Promise<boolean>
+  /** #846: `null` is Never; resolves `true` on success. Rust rejects minutes outside 5..10080. */
+  setIdleStopMinutes(minutes: number | null): Promise<boolean>
   setShowFinishedTurnTimes(enabled: boolean): Promise<void>
   setSessionNotificationSounds(enabled: boolean): Promise<void>
   setAlarmSounds(enabled: boolean): Promise<void>
@@ -259,6 +261,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setSessionCleanup: async (value) => {
     const result = await window.refract.settings.setSessionCleanup(value)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setIdleStopMinutes: async (minutes) => {
+    const result = await window.refract.settings.setIdleStopMinutes(minutes)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok
