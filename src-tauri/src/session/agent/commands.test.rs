@@ -80,6 +80,17 @@ fn the_new_command_stays_reserved_and_says_a_first_message_may_follow() {
 }
 
 #[test]
+fn goal_is_a_native_reserved_command_listed_in_the_menu() {
+    assert!(NATIVE_RESERVED_COMMANDS.contains(&"goal"));
+    let out = filter_supported_commands(&[], &[]);
+    let goal = out
+        .iter()
+        .find(|c| c.get("name").and_then(Value::as_str) == Some("goal"))
+        .expect("goal is in the menu");
+    assert_eq!(goal.get("source").and_then(Value::as_str), Some("native"));
+}
+
+#[test]
 fn filter_supported_commands_drops_an_unverified_builtin() {
     let raw = vec![json!({ "name": "ratchet", "source": "builtin" })];
     let out = filter_supported_commands(&raw, &[]);

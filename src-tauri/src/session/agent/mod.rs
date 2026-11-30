@@ -27,6 +27,7 @@ mod conversations;
 mod detached_action;
 mod form_frame;
 mod frame;
+pub mod goal;
 mod handoff;
 mod handoff_queue;
 mod lane_support;

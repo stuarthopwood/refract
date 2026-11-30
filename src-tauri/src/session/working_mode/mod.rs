@@ -125,6 +125,14 @@ pub(in crate::session) async fn is_away(agent: &SessionAgent) -> bool {
         .await
 }
 
+/// Whether the Session is in Plan mode now, loading the stored mode first so a cold agent is not misread as Interactive.
+pub(in crate::session) async fn is_plan(agent: &SessionAgent) -> bool {
+    ensure_loaded(agent).await;
+    agent
+        .with_working_mode_state(|s| s.mode == WorkingMode::Plan)
+        .await
+}
+
 /// Whether the next OMP launch starts in plan mode; recorded so a later switch knows if it needs a restart.
 pub(in crate::session) async fn plan_for_launch(agent: &SessionAgent) -> bool {
     ensure_loaded(agent).await;
@@ -143,7 +151,7 @@ pub(in crate::session) async fn launched_plan(agent: &SessionAgent) -> bool {
 
 /// Marks a fixture agent as launched in plan mode or not, without the persistence `set_mode` does.
 #[cfg(test)]
-pub(in crate::session) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool) {
+pub(crate) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool) {
     agent
         .with_working_mode_state(|s| {
             s.loaded = true;

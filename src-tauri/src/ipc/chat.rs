@@ -293,6 +293,10 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 agent.toggle_pause().await.map_err(map_chat_error)?;
                 return Ok(serde_json::json!({ "queued": false }));
             }
+            // Refract-native: `/goal <objective>` starts a goal through the same path as the pill.
+            if name == "goal" {
+                return super::goal::send_goal_text(&agent, &rest).await;
+            }
             // `/model` is a Refract-side rewrite to `/switch`; OMP's `model` opens its own role hub.
             let (name, rest, original_name) = rewrite_model_to_switch(name, rest);
             // `/role <role>` is Refract-native and validates against the wider chat-role set.

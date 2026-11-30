@@ -81,6 +81,12 @@ pub(super) async fn on_launch(agent: &SessionAgent) {
     emit_if_changed(agent, Value::Null).await;
 }
 
+/// The claim the renderer last received, so tests can follow what the pill would show.
+#[cfg(test)]
+pub(super) async fn last_for_test(agent: &SessionAgent) -> Option<Value> {
+    agent.with_goal_state(|state| state.last.clone()).await
+}
+
 #[cfg(test)]
 #[path = "goal.test.rs"]
 mod tests;
