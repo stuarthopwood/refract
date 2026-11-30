@@ -10,6 +10,7 @@ import { displayLabel, displayStatus, StateIcon } from '@/features/sessions/sess
 import type { PauseState } from '../../../shared/ipc-pause'
 import { canTogglePause, setSessionPaused } from './pauseActions'
 import { HiddenMarker } from '@/features/sessions/HiddenMarker'
+import { GoalMarker } from '@/features/sessions/GoalMarker'
 import { ConversationSwitcher } from './ConversationSwitcher'
 import { HeaderPrControls } from './header/HeaderPrControls'
 
@@ -96,6 +97,7 @@ export function ChatHeader({
         <span className="sr-only">{displayLabel(session)}</span>
         <span className="min-w-0 truncate text-sm font-medium" title={session.name}>{session.name}</span>
         {session.hiddenAt && <HiddenMarker />}
+        <GoalMarker sessionId={session.id} />
         <span className="min-w-0 truncate text-xs text-muted-foreground" title={session.branch ?? undefined}>{session.branch}</span>
         {focused && (
           <Badge variant="focused">Focused</Badge>
