@@ -9,7 +9,7 @@ import { MAX_DOCUMENT_TABS_PER_SESSION } from '../../../shared/rightPane'
 import { useDocumentTabsStore } from '@/state/document-tabs-store'
 import { frontActiveTab, useRightPaneStore } from '@/state/right-pane-store'
 import { useSplitStore } from '@/state/split-store'
-import { evictionMessage, openDocument } from './open-document'
+import { openDocument } from './open-document'
 
 const file = (path: string) => ({ kind: 'file' as const, path })
 const tabs = () => useDocumentTabsStore.getState().bySession.s1?.tabs.map((tab) => tab.id) ?? []
@@ -94,11 +94,5 @@ describe('openDocument', () => {
     openDocument('s1', file('a.ts'))
     expect(announce).not.toHaveBeenCalled()
     expect(toast).not.toHaveBeenCalled()
-  })
-})
-
-describe('evictionMessage', () => {
-  it('names the file by its last path segment', () => {
-    expect(evictionMessage({ path: 'src/deep/Foo.ts' })).toBe('Closed Foo.ts (20-tab limit)')
   })
 })

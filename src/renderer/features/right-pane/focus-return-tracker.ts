@@ -18,6 +18,13 @@ export function takeClosedOrigins(map: Map<string, string>, bySession: TabsBySes
   return closed
 }
 
+/** Whether any Session's `tabs` array was replaced; a view-state write (scroll, active tab) keeps it, so the closed-origin sweep can be skipped. */
+function tabsReplaced(current: TabsBySession, previous: TabsBySession): boolean {
+  const keys = new Set([...Object.keys(current), ...Object.keys(previous)])
+  for (const key of keys) if (current[key]?.tabs !== previous[key]?.tabs) return true
+  return false
+}
+
 /** Focus goes back to the row only when its panel is showing and focus was lost to the closed tab (body) or sits on the strip; a Ctrl+click open keeps focus on the list, so a later eviction never steals it. */
 export function shouldReturnFocusToRow(panelShowing: boolean, focus: FocusLocation): boolean {
   return panelShowing && focus !== 'other'
@@ -87,7 +94,7 @@ export function createOriginTracker(options: OriginTrackerOptions): OriginTracke
   function subscribe(): void {
     // Installed on the first remembered origin and kept for the renderer's lifetime: it is one cheap listener that returns early with no origins.
     unsubscribe = useDocumentTabsStore.subscribe((state, previous) => {
-      if (origins.size === 0 || state.bySession === previous.bySession) return
+      if (origins.size === 0 || state.bySession === previous.bySession || !tabsReplaced(state.bySession, previous.bySession)) return
       const [first] = takeClosedOrigins(origins, state.bySession)
       if (first) returnFocus(first.sessionId, first.value)
     })

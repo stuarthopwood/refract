@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComposerBanner } from './composerBanners'
 import { Button } from '@/components/ui/button'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { focusSessionPane } from '@/lib/focus'
 import { useSessionsStore } from '@/state'
 import { useTokenGuardCallsStore } from '@/state/token-guard-calls-store'
@@ -16,8 +17,6 @@ import {
   LONG_CONVERSATION_CALLS
 } from '../../../shared/tokenGuard'
 import { ReadoutItem } from './readout/ReadoutItem'
-
-const DISABLED_BUTTON_CLASS = 'aria-disabled:opacity-50'
 
 function useHandOff(sessionId: string) {
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status)
@@ -99,7 +98,7 @@ export function LongConversationChip({ sessionId }: { sessionId: string }) {
             size="xs"
             aria-disabled={handOff.disabled}
             aria-describedby={handOff.reason ? reasonId : undefined}
-            className={DISABLED_BUTTON_CLASS}
+            className={ARIA_DISABLED_DIM_CLASS}
             onClick={handOff.run}
           >
             Hand off
@@ -161,7 +160,7 @@ export function longConversationEntries(state: LongConversationState): ComposerB
           variant: 'ghost',
           ariaDisabled: handOff.disabled,
           describedBy: handOff.reason ? reasonId : undefined,
-          className: DISABLED_BUTTON_CLASS,
+          className: ARIA_DISABLED_DIM_CLASS,
           onClick: handOff.run
         },
         { label: 'Dismiss', ariaLabel: 'Dismiss long conversation notice', variant: 'text', onClick: state.onDismissBanner }

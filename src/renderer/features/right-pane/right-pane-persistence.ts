@@ -19,6 +19,7 @@ import {
   RIGHT_PANE_SANITY_MAX_WIDTH_PX,
   useRightPaneStore
 } from '../../state/right-pane-store'
+import { useSessionsStore } from '../../state/sessions-store'
 import { HOSTED_PANELS, isPinnedPanelId, type PanelId } from './panel-registry'
 
 // Spec 024 FR-005 to FR-007 (#538): the single writer of `Settings.rightPane`, mirroring
@@ -30,6 +31,16 @@ function isPanelId(id: string): id is PanelId {
 }
 
 const DIFF_GROUPS: readonly PersistedDiffGroup[] = ['conflicts', 'staged', 'changes', 'untracked']
+
+// Each Session's tabs add to the saved row, so a long-lived install would grow it without bound.
+const MAX_PERSISTED_DOCUMENT_SESSIONS = 50
+
+/** At most the 50 most recently active Sessions; one the store does not know (not loaded yet, or deleted) sorts last and keeps its saved order. */
+function mostRecentSessions<T>(entries: [string, T][]): [string, T][] {
+  if (entries.length <= MAX_PERSISTED_DOCUMENT_SESSIONS) return entries
+  const activity = new Map(useSessionsStore.getState().sessions.map((session) => [session.id, Date.parse(session.lastActivityAt) || 0]))
+  return entries.sort(([a], [b]) => (activity.get(b) ?? 0) - (activity.get(a) ?? 0)).slice(0, MAX_PERSISTED_DOCUMENT_SESSIONS)
+}
 
 let lastSaved = ''
 let timer: number | undefined
@@ -68,7 +79,7 @@ function validateSession(raw: unknown): RestorableSessionDocuments | null {
 export function validateDocumentTabs(raw: unknown): Record<string, RestorableSessionDocuments> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
   const restored: Record<string, RestorableSessionDocuments> = {}
-  for (const [sessionId, entry] of Object.entries(raw)) {
+  for (const [sessionId, entry] of mostRecentSessions(Object.entries(raw))) {
     const session = sessionId === '' ? null : validateSession(entry)
     if (session) restored[sessionId] = session
   }
@@ -77,8 +88,8 @@ export function validateDocumentTabs(raw: unknown): Record<string, RestorableSes
 
 function snapshotDocumentTabs(): Record<string, PersistedSessionDocumentTabs> {
   const saved: Record<string, PersistedSessionDocumentTabs> = {}
-  for (const [sessionId, entry] of Object.entries(useDocumentTabsStore.getState().bySession)) {
-    if (entry.tabs.length === 0) continue
+  const withTabs = Object.entries(useDocumentTabsStore.getState().bySession).filter(([, entry]) => entry.tabs.length > 0)
+  for (const [sessionId, entry] of mostRecentSessions(withTabs)) {
     const tabs = entry.tabs.map((tab): PersistedDocumentTab => (tab.kind === 'diff' ? { kind: 'diff', group: tab.group, path: tab.path } : { kind: 'file', path: tab.path }))
     saved[sessionId] = { tabs, activeId: entry.activeId, recency: [...entry.recency] }
   }

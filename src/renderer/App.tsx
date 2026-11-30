@@ -172,13 +172,17 @@ export function App() {
         {showReadiness ? (
           <Readiness onReadyChange={setReady} />
         ) : view === 'settings' ? (
-          <div ref={viewRef} className="h-full"><ErrorBoundary>
-            <SettingsScreen />
-          </ErrorBoundary></div>
+          <div ref={viewRef} className="h-full">
+            <ErrorBoundary>
+              <SettingsScreen />
+            </ErrorBoundary>
+          </div>
         ) : view === 'manage-sessions' ? (
-          <div ref={viewRef} className="h-full"><ErrorBoundary>
-            <ManageSessionsScreen />
-          </ErrorBoundary></div>
+          <div ref={viewRef} className="h-full">
+            <ErrorBoundary>
+              <ManageSessionsScreen />
+            </ErrorBoundary>
+          </div>
         ) : (
           <div className="flex h-full overflow-hidden">
           <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0">
@@ -225,7 +229,8 @@ export function App() {
                 style={{ width: heldChatContentWidth({ chatHidden, panelCollapsed: chatPanelCollapsed, lastWidthPx: chatWidthPx }) }}
                 inert={chatHidden}
                 aria-hidden={chatHidden || undefined}
-              ><ErrorBoundary>
+              >
+              <ErrorBoundary>
                 {view === 'pull-requests' ? (
                   <PullRequestsView reservesWindowControls={!paneShown} />
                 ) : view === 'issues' ? (
@@ -306,7 +311,8 @@ export function App() {
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 )}
-              </ErrorBoundary></div>
+              </ErrorBoundary>
+              </div>
             </ResizablePanel>
             <RightPaneResizeHandle disabled={view !== 'chat'} />
             <ResizablePanel

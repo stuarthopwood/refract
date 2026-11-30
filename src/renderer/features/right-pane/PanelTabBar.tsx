@@ -37,7 +37,7 @@ const PANEL_ITEM_CLASS = 'min-w-21 shrink in-data-compact:min-w-0 in-data-compac
 const DOCUMENT_SCROLLER_CLASS = 'relative flex min-w-24 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] scroll-fade-x'
 // Panels give way before documents; the group scrolls on its own when even icon-only tabs do not fit.
 const PANEL_GROUP_CLASS = 'relative flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] scroll-fade-x'
-// 24 px button; the pseudo-element stretches the hit area to the 40 px strip (FR-007).
+// 24 px button; the pseudo-element stretches the hit area to the 40 px strip.
 const CLOSE_BUTTON_CLASS =
   "relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] transition-none text-muted-foreground hover:text-foreground focus-visible:text-foreground " + INSET_FOCUS_OUTLINE_CLASS
 
@@ -57,6 +57,7 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
   const openPanelIds = useRightPaneStore((s) => s.openPanelIds)
   const activePanelId = useRightPaneStore((s) => s.activePanelId)
   const activateTab = useRightPaneStore((s) => s.activateTab)
+  const openPanel = useRightPaneStore((s) => s.openPanel)
   const documents = useSessionDocumentTabs(sessionId)
   const documentTabs = documents.tabs
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -87,6 +88,12 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
   function select(item: TabItem): void {
     if (item.kind === 'panel') activateTab({ kind: 'panel', id: item.id }, sessionId)
     else if (sessionId) activateTab({ kind: 'document', sessionId, id: item.tab.id })
+  }
+
+  // A click or menu pick on the Side chat tab asks for the composer; an Arrow key does not, so it can keep walking the strip.
+  function choose(item: TabItem): void {
+    if (item.kind === 'panel' && item.id === 'side-chat') openPanel('side-chat')
+    else select(item)
   }
 
   function closeItem(item: TabItem): void {
@@ -132,7 +139,7 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
         documentScrollerRef={documentScrollerRef}
         panelScrollerRef={panelScrollerRef}
         tabRefs={tabRefs}
-        onSelect={select}
+        onSelect={choose}
         onClose={closeItem}
         onKeyDown={handleKeyDown}
       />
@@ -149,7 +156,7 @@ interface PanelTabStripProps {
   activeKey: string | null
   wrapperRef: RefObject<HTMLDivElement | null>
   tabListRef: RefObject<HTMLDivElement | null>
-  /** The document tabs' own scroller; panel tabs sit outside it, pinned left (FR-008). */
+  /** The document tabs' own scroller; panel tabs sit outside it, pinned left. */
   documentScrollerRef: RefObject<HTMLDivElement | null>
   /** The pinned panel group's own scroller, for when icon-only panel tabs still overflow. */
   panelScrollerRef: RefObject<HTMLDivElement | null>
@@ -177,10 +184,11 @@ export function PanelTabStrip({ sessionId, items, labels, activeKey, wrapperRef,
           }
         >
           {path ? (
-            // The folder gives way first so the file name stays readable; the full path is the tooltip.
-            <h2 id="right-pane-panel-title" title={fullPath ?? undefined} className="flex min-w-0 text-sm font-medium">
+            // The folder gives way first so the file name stays readable; the heading's text is the whole path for a screen reader, and the tooltip shows it too.
+            <h2 id="right-pane-panel-title" title={fullPath ?? undefined} className="flex min-w-0 items-baseline text-sm font-medium">
               {path.directory && <span className="min-w-0 truncate text-muted-foreground">{`${path.directory}/`}</span>}
               <span className="max-w-full shrink-0 truncate">{path.name}</span>
+              {only.kind !== 'panel' && only.tab.dead && <span className="ml-2 shrink-0 text-xs font-normal text-muted-foreground">no longer changed</span>}
             </h2>
           ) : (
             <h2 id="right-pane-panel-title" className="min-w-0 truncate text-sm font-medium">
@@ -240,7 +248,7 @@ export function PanelTabStrip({ sessionId, items, labels, activeKey, wrapperRef,
               {panelItems.map(renderItem)}
             </div>
           )}
-          {panelItems.length > 0 && documentItems.length > 0 && <Separator orientation="vertical" className="mx-1 h-4 shrink-0" />}
+          {panelItems.length > 0 && documentItems.length > 0 && <Separator orientation="vertical" className="mx-1 h-4" />}
           {documentItems.length > 0 && (
             <div ref={documentScrollerRef} role="presentation" className={DOCUMENT_SCROLLER_CLASS}>
               {documentItems.map(renderItem)}

@@ -3,6 +3,7 @@ import { canTogglePause, setAllPaused, setSessionPaused } from '@/features/chat/
 import { closeChatPane } from '@/features/chat/closeChatPane'
 import { stopAndRestore } from '@/features/chat/restoreQueue'
 import { canToggleChat, effectiveChatCollapsed, toggleChatPane } from '@/features/right-pane/toggle-chat-pane'
+import { CHAT_TOGGLE_CHORD, RIGHT_PANE_TOGGLE_CHORD } from '@/features/right-pane/rail-toggle-shortcuts'
 import { toggleRightPane } from '@/features/right-pane/toggle-right-pane'
 import { canToggleSessionList, toggleSessionList } from '@/features/sessions/toggle-session-list'
 import { focusedPaneRepository, focusedPaneSessionId, newSessionInFocusedPane } from '@/features/sessions/newSessionInFocusedPane'
@@ -143,7 +144,7 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     icon: PanelRightIcon,
     label: 'Collapse or expand the right pane',
     group: 'Right pane',
-    chord: ['Ctrl', 'Shift', 'B'],
+    chord: RIGHT_PANE_TOGGLE_CHORD,
     keywords: ['toggle', 'hide', 'show'],
     when: () => useViewStore.getState().view === 'chat',
     run: toggleRightPane
@@ -164,7 +165,7 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     icon: MessagesSquareIcon,
     label: 'Hide or show chat',
     group: 'Chat pane',
-    chord: ['Ctrl', 'Shift', 'H'],
+    chord: CHAT_TOGGLE_CHORD,
     keywords: ['toggle', 'hide', 'show', 'collapse', 'chat'],
     // Same rule as the rail toggle: with no Session open there is nothing to hide, so no no-op entry (FR-020).
     when: () => {

@@ -56,7 +56,7 @@ export function TerminalTabStrip({ sessionId, tabs, activeTabId, adding, onSelec
     const tab = activeTabId ? tabRefs.current.get(activeTabId) : undefined
     if (!scroller || !tab) return
     scroller.scrollLeft = scrollLeftToReveal(
-      { scrollLeft: scroller.scrollLeft, viewWidth: scroller.clientWidth },
+      { scrollLeft: scroller.scrollLeft, viewWidth: scroller.clientWidth, scrollWidth: scroller.scrollWidth },
       { start: tab.offsetLeft, width: tab.offsetWidth }
     )
   }, [activeTabId])

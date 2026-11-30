@@ -6788,12 +6788,12 @@ Assessment: `PanelTabBar.tsx` ties icon-only to a `24rem` container query writte
 - [x] T1210 [US7] #2106 (RENDERER): shared `useHorizontalScrollCues` hook in `components/` (fade attributes, wheel mapping) and one shared fade class; `FilterTabs` uses it. Per FR-411
 - [x] T1211 [US7] #2106 (RENDERER): `tab-strip-compact.ts` with the named threshold and its pure function, a hook that sets `data-compact` on the tablist, and `PanelTabBar` classes reading it instead of `24rem`; the compact Git badge shows `+a -d`. Per FR-410
 - [x] T1212 [US7] #2106 (RENDERER): the strip's scrollers use the shared hook and fade class; `useRevealActiveTab` re-runs when the active tab's width changes. Per FR-411
-- [ ] T1213 [US7] #2106 (RENDERER): keyboard activation of the Side chat tab keeps focus on the tab. Per FR-413
-- [ ] T1214 [US7] #2106 (RENDERER): the shared `aria-disabled` dim class in `components/ui/` replaces the three copies. Per FR-412
-- [ ] T1215 [US7] #2106 (RENDERER): stale cues in the All tabs menu and the lone diff header, full path for a lone tab. Per FR-414
-- [ ] T1216 [US7] #2106 (RENDERER): resize handle focus rescue, origin tracker short-circuit, diff liveness dependency. Per FR-415, FR-416
-- [ ] T1217 [US7] #2106 (RENDERER): cap persisted document tabs at 50 Sessions by recency. Per FR-417
-- [ ] T1218 [US7] #2106 (RENDERER): code Lows (harness rename, derived chord text, `App.tsx` tags, `evictionMessage`, separator, comment). Per FR-418, FR-419
+- [x] T1213 [US7] #2106 (RENDERER): keyboard activation of the Side chat tab keeps focus on the tab. Per FR-413
+- [x] T1214 [US7] #2106 (RENDERER): the shared `aria-disabled` dim class in `components/ui/` replaces the three copies. Per FR-412
+- [x] T1215 [US7] #2106 (RENDERER): stale cues in the All tabs menu and the lone diff header, full path for a lone tab. Per FR-414
+- [x] T1216 [US7] #2106 (RENDERER): resize handle focus rescue, origin tracker short-circuit, diff liveness dependency. Per FR-415, FR-416
+- [x] T1217 [US7] #2106 (RENDERER): cap persisted document tabs at 50 Sessions by recency. Per FR-417
+- [x] T1218 [US7] #2106 (RENDERER): code Lows (harness rename, derived chord text, `App.tsx` tags, `evictionMessage`, separator, comment). Per FR-418, FR-419
 - [ ] T1219 [US7] #2106 (RENDERER): live-check on a scratch build (isolated data and profile): both themes, 240, 400 and 520 px, 3 and 8 panels, with and without a document tab; Arrow walk through the Side chat tab; stale diff cues; screenshots. Per SC-097, SC-098
 
 ## Phase 198: Convergence (2026-11-30, issue #760 under epic #2050 v2, slash menu groups commands by source, FR-450 to FR-455, SC-101; RENDERER lane)
