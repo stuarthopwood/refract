@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { useCommandsStore, useDraftStore } from '@/state'
 import type { SlashCommand } from '../../../shared/ipc'
@@ -59,8 +59,13 @@ export function useSlashMenuCompletion({
   announceChipRemoval,
   awaitingCommands = false
 }: UseSlashMenuCompletionArgs): UseSlashMenuCompletionResult {
-  const slashMenuState = parseSlashMenuState(text, commands)
-  const slashMatches = slashMenuState !== null ? rankSlashMenuCommands(slashMenuState, commands) : EMPTY_MATCHES
+  // Ranking and grouping are the costly part of a keystroke; `text` and `commands` are the only inputs, so
+  // re-renders from the draft's other state (chips, caret, dismissal) reuse the last result.
+  const slashMenuState = useMemo(() => parseSlashMenuState(text, commands), [text, commands])
+  const slashMatches = useMemo(
+    () => (slashMenuState !== null ? rankSlashMenuCommands(slashMenuState, commands) : EMPTY_MATCHES),
+    [slashMenuState, commands]
+  )
   const showSlashMenu = slashMenuState !== null && !slashDismissed
   const slashMenuKey =
     slashMenuState === null ? null : slashMenuState.step === 'command' ? `c:${slashMenuState.query}` : `s:${slashMenuState.parent.name}:${slashMenuState.query}`

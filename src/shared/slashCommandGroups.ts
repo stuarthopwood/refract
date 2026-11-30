@@ -21,6 +21,9 @@ const SLASH_GROUPS: Readonly<Record<SlashGroupId, SlashGroup>> = {
 
 const SLASH_GROUP_ORDER: readonly SlashGroupId[] = ['builtin', 'commands', 'extensions', 'skills'];
 
+// One collator for every sort: `localeCompare` with locale options builds a fresh one per comparison.
+const NAME_COLLATOR = new Intl.Collator('en', { sensitivity: 'base' });
+
 /** An absent or unknown source is built-in, the same fail-closed default the Rust policy uses. */
 export function slashGroupFor(source: SlashCommandDescriptor['source']): SlashGroup {
   switch (source) {
@@ -63,7 +66,7 @@ export function groupSlashMatches<M extends { command: SlashCommandDescriptor }>
   for (const id of order) {
     const rows = rowsByGroup.get(id);
     if (!rows) continue;
-    if (!hasQuery) rows.sort((a, b) => a.command.name.localeCompare(b.command.name, 'en', { sensitivity: 'base' }));
+    if (!hasQuery) rows.sort((a, b) => NAME_COLLATOR.compare(a.command.name, b.command.name));
     sections.push({ group: SLASH_GROUPS[id], rows });
   }
   return sections;

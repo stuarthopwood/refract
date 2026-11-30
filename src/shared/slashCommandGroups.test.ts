@@ -63,6 +63,13 @@ describe('groupSlashMatches (#760)', () => {
     expect(names(sections[0]!.rows)).toEqual(['skill:build', 'skill:builder']);
   });
 
+  test('Given a query whose relevance order is not alphabetical inside one group, Then that order is kept and the first row is the best match', () => {
+    const ranked = [match('skill:zeta', 'skill'), match('skill:alpha', 'skill')];
+    const sections = groupSlashMatches(ranked, true);
+    expect(names(sections[0]!.rows)).toEqual(['skill:zeta', 'skill:alpha']);
+    expect(names(groupSlashMatches(ranked, false)[0]!.rows)).toEqual(['skill:alpha', 'skill:zeta']);
+  });
+
   test('Given a query matching one group only, Then the other headings are hidden', () => {
     expect(groupSlashMatches([match('skill:build', 'skill')], true).map((section) => section.group.id)).toEqual(['skills']);
   });
