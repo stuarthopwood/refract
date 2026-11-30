@@ -75,12 +75,14 @@ impl SessionAgent {
                 .unwrap_or("omp refused the goal request");
             return Err(AgentError::new("prompt-failed", text));
         }
+        // Read before the request so a `goal_updated` frame landing while omp answers is seen as newer.
+        let frames_before = goal::frames_seen(self).await;
         if let Ok(state) = proc
             .request(json!({ "type": "get_state" }), DEFAULT_REQUEST_TIMEOUT_MS)
             .await
         {
             if let Some(data) = state.get("data") {
-                goal::on_sync_from_state(self, data).await;
+                goal::on_reread(self, data, frames_before).await;
             }
         }
         Ok(res.get("data").cloned().unwrap_or(Value::Null))

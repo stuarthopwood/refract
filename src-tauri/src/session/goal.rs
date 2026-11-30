@@ -9,6 +9,8 @@ use super::agent::SessionAgent;
 #[derive(Default)]
 pub struct State {
     last: Option<Value>,
+    /// Counts applied `goal_updated` frames, so a slower `get_state` re-read can tell it is stale.
+    frames: u64,
 }
 
 impl State {
@@ -56,29 +58,61 @@ fn state_from_frame(frame_type: &str, frame: &Value) -> Option<Value> {
     view_from_goal(frame.get("goal")?)
 }
 
-async fn emit_if_changed(agent: &SessionAgent, goal: Value) {
-    if agent.with_goal_state(|state| state.changed(&goal)).await {
-        agent.events().emit_goal_update(agent.session_id(), &goal);
-    }
+/// Emits while the state lock is held, so a frame and a re-read cannot reach the renderer in the
+/// opposite order to the one they updated `last` in. `only_if_frames` drops a claim that a newer
+/// `goal_updated` frame has overtaken.
+async fn publish(agent: &SessionAgent, goal: Value, only_if_frames: Option<u64>) {
+    agent
+        .with_goal_state(|state| {
+            if only_if_frames.is_some_and(|seen| seen != state.frames) {
+                return;
+            }
+            if state.changed(&goal) {
+                agent.events().emit_goal_update(agent.session_id(), &goal);
+            }
+        })
+        .await;
 }
 
 pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Value) {
-    if let Some(goal) = state_from_frame(frame_type, frame) {
-        emit_if_changed(agent, goal).await;
-    }
+    let Some(goal) = state_from_frame(frame_type, frame) else {
+        return;
+    };
+    agent
+        .with_goal_state(|state| {
+            state.frames += 1;
+            if state.changed(&goal) {
+                agent.events().emit_goal_update(agent.session_id(), &goal);
+            }
+        })
+        .await;
 }
 
-/// Re-reads the goal from a `get_state` response.
+/// Re-reads the goal from a `get_state` response that launch or a settle already holds.
 pub(super) async fn on_sync_from_state(agent: &SessionAgent, state: &Value) {
     if let Some(goal) = state_from_value(state.get("goal")) {
-        emit_if_changed(agent, goal).await;
+        publish(agent, goal, None).await;
     }
 }
 
-/// A goal is not carried across a restart, so a fresh process starts with none.
+/// How many `goal_updated` frames have been applied; read before a `get_state` request goes out.
+pub(super) async fn frames_seen(agent: &SessionAgent) -> u64 {
+    agent.with_goal_state(|state| state.frames).await
+}
+
+/// Applies the `get_state` that `goal_request` asked for after `frames_before`, unless a
+/// `goal_updated` frame arrived since: that frame is newer than the response omp built earlier.
+pub(super) async fn on_reread(agent: &SessionAgent, state: &Value, frames_before: u64) {
+    if let Some(goal) = state_from_value(state.get("goal")) {
+        publish(agent, goal, Some(frames_before)).await;
+    }
+}
+
+/// A goal is not carried across a restart, so the next report from the new process is always sent
+/// and replaces any pill the renderer still holds from the old one. Nothing is emitted here:
+/// launch re-reads `get_state` straight afterwards, which says whether omp holds a goal.
 pub(super) async fn on_launch(agent: &SessionAgent) {
     agent.with_goal_state(|state| state.last = None).await;
-    emit_if_changed(agent, Value::Null).await;
 }
 
 /// The claim the renderer last received, so tests can follow what the pill would show.

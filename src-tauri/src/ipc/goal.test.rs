@@ -346,3 +346,69 @@ async fn a_bare_slash_goal_is_refused_and_sends_nothing() {
     assert!(r.commands().await.is_empty());
     r.finish().await;
 }
+
+#[tokio::test]
+async fn slash_goal_in_plan_mode_is_refused_with_the_plan_text_and_sends_nothing() {
+    let r = rig(json!({}), true).await;
+    crate::session::working_mode::set_launched_plan_for_test(
+        &r.state.session_manager.get_or_create_agent(&r.id),
+        true,
+    )
+    .await;
+
+    let err =
+        crate::ipc::chat::chat_send(r.state.clone(), vec![json!(r.id), json!("/goal ship it")])
+            .await
+            .unwrap_err();
+
+    assert_eq!(err.code, "disabled");
+    assert_eq!(err.message, crate::session::agent::goal::PLAN_REFUSAL);
+    assert!(r.commands().await.is_empty());
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn slash_goal_logs_exactly_one_create_and_no_prompt() {
+    let r = rig(json!({}), true).await;
+
+    crate::ipc::chat::chat_send(r.state.clone(), vec![json!(r.id), json!("/goal ship it")])
+        .await
+        .unwrap();
+
+    let sent = r.commands().await;
+    let creates = sent
+        .iter()
+        .filter(|c| c["type"] == "goal" && c["op"] == "create")
+        .count();
+    assert_eq!(creates, 1);
+    assert!(sent.iter().all(|c| c["type"] != "prompt"));
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn an_objective_over_8_kb_is_refused_on_both_paths_and_sends_nothing() {
+    let r = rig(json!({}), true).await;
+    let too_long = "x".repeat(8 * 1024 + 1);
+    let at_the_cap = "y".repeat(8 * 1024);
+
+    let created = goal_create(r.state.clone(), vec![json!(r.id), json!(too_long)])
+        .await
+        .unwrap_err();
+    let typed = crate::ipc::chat::chat_send(
+        r.state.clone(),
+        vec![json!(r.id), json!(format!("/goal {too_long}"))],
+    )
+    .await
+    .unwrap_err();
+
+    for err in [created, typed] {
+        assert_eq!(err.code, "invalid-argument");
+        assert!(err.message.contains("8 KB"), "{}", err.message);
+    }
+    assert!(r.commands().await.is_empty());
+    // The cap itself is allowed.
+    goal_create(r.state.clone(), vec![json!(r.id), json!(at_the_cap)])
+        .await
+        .unwrap();
+    r.finish().await;
+}

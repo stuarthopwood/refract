@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter};
 use crate::omp::diff::TranscriptOp;
 use crate::store::registry::RegistryStore;
 
-// The Goal and Prewalk emitters, kept out of this file to hold the line cap.
-mod goal;
+// The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
+pub(crate) mod goal;
 
 pub const SESSION_STATUS: &str = "session:status";
 pub const SESSION_ACTIVITY: &str = "session:activity";
@@ -383,14 +383,6 @@ impl EventSink {
         self.send(
             ADVISOR_UPDATE,
             serde_json::json!({ "sessionId": session_id, "advisorOn": advisor_on }),
-        );
-    }
-
-    /// `prewalk:update`: `armed`, `off` or `unknown`, only ever from OMP's own prewalk replies.
-    pub fn emit_prewalk_update(&self, session_id: &str, state: &str) {
-        self.send(
-            PREWALK_UPDATE,
-            serde_json::json!({ "sessionId": session_id, "state": state }),
         );
     }
 

@@ -47,15 +47,17 @@ fn state_from_frame(frame_type: &str, frame: &Value) -> Option<&'static str> {
 }
 
 /// The text of a `/prewalk` reply that neither armed nor disarmed it. omp answers `success: true` even for
-/// an unknown model, so only the wording tells a failure apart; `success` is never read. (#1865)
+/// an unknown model, so only the wording tells a failure apart; `success` is never read. Its replies are
+/// one line that opens with "Prewalk", so a help listing that merely mentions `/prewalk` never matches. (#1865)
 fn prewalk_failure(frame_type: &str, frame: &Value) -> Option<String> {
     if frame_type != "command_output" || state_from_frame(frame_type, frame).is_some() {
         return None;
     }
     let text = command_text(frame)?;
-    text.to_ascii_lowercase()
-        .contains("prewalk")
-        .then(|| text.to_string())
+    let (head, rest) = text.split_at_checked("prewalk".len())?;
+    let opens_with_the_word =
+        head.eq_ignore_ascii_case("prewalk") && !rest.starts_with(char::is_alphanumeric);
+    (opens_with_the_word && !text.contains('\n')).then(|| text.to_string())
 }
 
 pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Value) {

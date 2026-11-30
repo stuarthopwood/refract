@@ -48,6 +48,7 @@ pub fn goal_create(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 "goal.create expects (sessionId, objective, tokenBudget?) with a string objective",
             ));
         };
+        check_objective_size("goal.create", objective)?;
         let budget = match args.get(2) {
             None | Some(Value::Null) => None,
             Some(value) => match value.as_u64().filter(|budget| *budget > 0) {
@@ -84,6 +85,19 @@ pub fn goal_drop(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
+/// An objective is a statement of intent, not a document, so a stray paste cannot become the goal.
+const MAX_OBJECTIVE_BYTES: usize = 8 * 1024;
+
+fn check_objective_size(what: &str, objective: &str) -> Result<(), IpcError> {
+    if objective.trim().len() > MAX_OBJECTIVE_BYTES {
+        return Err(invalid_argument(format!(
+            "{what} objective is longer than {} KB",
+            MAX_OBJECTIVE_BYTES / 1024
+        )));
+    }
+    Ok(())
+}
+
 async fn run(
     agent: &SessionAgent,
     op: &str,
@@ -103,6 +117,7 @@ pub async fn send_goal_text(agent: &SessionAgent, objective: &str) -> Result<Val
             "/goal needs an objective. Try /goal followed by what the goal should achieve.",
         ));
     }
+    check_objective_size("/goal", objective)?;
     run(agent, "create", Some(objective), None).await?;
     Ok(serde_json::json!({ "queued": false }))
 }
