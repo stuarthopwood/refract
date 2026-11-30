@@ -1,5 +1,5 @@
 // No jsdom: the pill's behaviour lives in pure helpers (the model) and is rendered to a string through the view.
-import { createElement } from 'react'
+import { createElement, createRef } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -19,6 +19,7 @@ import {
   goalPrewalkAnnouncement,
   goalPrewalkItems,
   goalPrewalkTriggerLabel,
+  goalFormState,
   GOAL_STOPPED_REASON,
   parseTokenBudget,
   runGoalOp,
@@ -40,8 +41,9 @@ beforeEach(() => {
   vi.stubGlobal('window', { refract: { goal: goalApi, chat: { send: chatSend } } })
 })
 
-function render(ctx: GoalPrewalkContext): string {
-  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(GoalPrewalkMenuView, { sessionId: 's1', ctx, onChoose: () => undefined })))
+function render(ctx: GoalPrewalkContext, goalEnded = false): string {
+  const props = { sessionId: 's1', ctx, goalEnded, triggerRef: createRef<HTMLButtonElement>(), onChoose: () => undefined }
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(GoalPrewalkMenuView, props)))
 }
 
 describe('the pill state comes from OMP only', () => {
@@ -163,6 +165,31 @@ describe('Prewalk and exit', () => {
     expect(parseTokenBudget(' 1200 ')).toEqual({ ok: true, value: 1200 })
     for (const bad of ['0', '-5', '1.5', 'abc', '1e3']) expect(parseTokenBudget(bad)).toEqual({ ok: false })
   })
+
+  it('reports whether a goal op was accepted, so the caller can move focus off a button that unmounts', async () => {
+    expect(await runGoalOp('s1', 'drop')).toBe(true)
+    goalApi.drop.mockResolvedValue({ ok: false, error: { code: 'goal-failed', message: 'no' } })
+    expect(await runGoalOp('s1', 'drop')).toBe(false)
+  })
+})
+
+describe('the objective dialog submit rule', () => {
+  it('trims the objective and builds the goal.create arguments, with no budget when blank', () => {
+    expect(goalFormState('  Ship it \n', '')).toEqual({ budgetValid: true, create: { objective: 'Ship it', tokenBudget: undefined } })
+  })
+
+  it('carries a valid budget into the arguments', () => {
+    expect(goalFormState('Ship it', ' 500 ').create).toEqual({ objective: 'Ship it', tokenBudget: 500 })
+  })
+
+  it('cannot submit an empty or whitespace-only objective', () => {
+    expect(goalFormState('', '').create).toBeNull()
+    expect(goalFormState(' \n\t ', '500').create).toBeNull()
+  })
+
+  it('cannot submit an invalid budget, and says so', () => {
+    for (const bad of ['0', '-5', '1.5', 'abc']) expect(goalFormState('Ship it', bad)).toEqual({ budgetValid: false, create: null })
+  })
 })
 
 describe('accessibility', () => {
@@ -187,6 +214,17 @@ describe('accessibility', () => {
     expect(goalPrewalkAnnouncement({ ...IDLE, goal: { ...GOAL, status: 'paused' } })).toBe('Goal (paused): Ship the picker')
     expect(render({ ...IDLE, goal: GOAL })).toContain('role="status" class="sr-only">Goal: Ship the picker</span>')
     expect(render(IDLE)).toContain('role="status" class="sr-only"></span>')
+  })
+
+  it('says "Goal ended" while the goal has just gone, and nothing once that is stale', () => {
+    expect(goalPrewalkAnnouncement(IDLE, true)).toBe('Goal ended')
+    expect(render(IDLE, true)).toContain('role="status" class="sr-only">Goal ended</span>')
+    expect(goalPrewalkAnnouncement(IDLE, false)).toBe('')
+  })
+
+  it('lets a live goal or armed Prewalk outrank "Goal ended"', () => {
+    expect(goalPrewalkAnnouncement({ ...IDLE, prewalk: 'armed' }, true)).toBe('Prewalk armed')
+    expect(goalPrewalkAnnouncement({ ...IDLE, goal: GOAL }, true)).toBe('Goal: Ship the picker')
   })
 
   it('names the control and shows the full state on the trigger', () => {

@@ -58,9 +58,11 @@ export function goalPrewalkTriggerLabel({ goal, prewalk }: GoalPrewalkContext): 
   return prewalk === 'armed' ? 'Prewalk armed' : undefined
 }
 
-/** What the `role="status"` region says; empty when there is nothing to announce. */
-export function goalPrewalkAnnouncement(ctx: GoalPrewalkContext): string {
-  return goalPrewalkTriggerLabel(ctx) ?? ''
+export const GOAL_ENDED_ANNOUNCEMENT = 'Goal ended'
+
+/** What the `role="status"` region says: the state text, "Goal ended" while that is fresh, otherwise nothing. */
+export function goalPrewalkAnnouncement(ctx: GoalPrewalkContext, goalEnded = false): string {
+  return goalPrewalkTriggerLabel(ctx) ?? (goalEnded ? GOAL_ENDED_ANNOUNCEMENT : '')
 }
 
 export interface GoalButton {
@@ -99,10 +101,25 @@ export function parseTokenBudget(raw: string): TokenBudgetInput {
   return Number.isSafeInteger(value) && value > 0 ? { ok: true, value } : { ok: false }
 }
 
-/** `success:false` replies arrive as an error Result; their text is the notice. The pill itself only follows OMP's update. */
-export async function runGoalOp(sessionId: string, op: GoalOp): Promise<void> {
+export interface GoalFormState {
+  /** False while the budget field holds something other than blank or a positive whole number. */
+  budgetValid: boolean
+  /** The `goal.create` arguments, or null while the dialog cannot be submitted: an empty objective or an invalid budget. */
+  create: { objective: string; tokenBudget: number | undefined } | null
+}
+
+/** The objective dialog's one submit rule, shared by the disabled state and the submit handler. */
+export function goalFormState(objective: string, budgetRaw: string): GoalFormState {
+  const budget = parseTokenBudget(budgetRaw)
+  const text = objective.trim()
+  return { budgetValid: budget.ok, create: text && budget.ok ? { objective: text, tokenBudget: budget.value } : null }
+}
+
+/** `success:false` replies arrive as an error Result; their text is the notice. True when OMP accepted the op; the pill itself only follows OMP's update. */
+export async function runGoalOp(sessionId: string, op: GoalOp): Promise<boolean> {
   const result = await window.refract.goal[op](sessionId)
   if (!result.ok) notify(result.error)
+  return result.ok
 }
 
 /** True when OMP accepted the goal; on false the notice is already shown. */

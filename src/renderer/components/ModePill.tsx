@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
@@ -40,6 +40,8 @@ interface ModePillProps<T extends string> {
   triggerLabel?: string
   /** What the `role="status"` region says when it is not the pending switch, e.g. a goal's new state. */
   announcement?: string
+  /** For a caller that returns focus to the pill after something it opened or removed closes. */
+  triggerRef?: Ref<HTMLButtonElement>
   onSelect: (value: T) => void
   className?: string
 }
@@ -96,7 +98,7 @@ function PillItem<T extends string>({ item, reasonId }: { item: ModePillItem<T>;
 }
 
 /** Single-choice composer pill with an icon, a label and a hint per item; used by the approval, working-mode and goal/prewalk pickers. */
-export function ModePill<T extends string>({ scope, noun, items, value, pendingLabel, triggerLabel, announcement, onSelect, className }: ModePillProps<T>) {
+export function ModePill<T extends string>({ scope, noun, items, value, pendingLabel, triggerLabel, announcement, triggerRef, onSelect, className }: ModePillProps<T>) {
   const idPrefix = useId()
   const current = items.find((item) => item.value === value) ?? items[0]!
   const CurrentIcon = current.icon
@@ -106,6 +108,7 @@ export function ModePill<T extends string>({ scope, noun, items, value, pendingL
       <Tip text={triggerLabel}>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={triggerRef}
             type="button"
             variant="ghost"
             size="xs"
