@@ -6,7 +6,7 @@ import { IconButton } from '@/components/IconButton'
 import { DialogError } from '@/components/DialogError'
 import { InlineStatus } from '@/components/InlineStatus'
 import { cn } from '@/lib/utils'
-import { notify, useSessionsStore } from '@/state'
+import { isOpening, notify, useSessionsStore } from '@/state'
 import type { ConversationInfo } from '../../../shared/model'
 import { startNewConversation, switchToConversation } from './conversationActions'
 import { ConversationRow } from './ConversationRow'
@@ -17,7 +17,7 @@ import { ConversationTreeDialog } from './ConversationTreeDialog'
 
 export function ConversationSwitcher({ sessionId }: { sessionId: string }) {
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status)
-  const opening = useSessionsStore((s) => s.openingIds.has(sessionId))
+  const opening = useSessionsStore((s) => isOpening(s, sessionId))
   const idle = status === 'idle' || status === 'stopped'
   const canSwitch = idle && !opening
   const [creating, setCreating] = useState(false)

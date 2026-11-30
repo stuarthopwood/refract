@@ -15,7 +15,7 @@ import { useRepositoriesStore } from './repositories-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { useHolidayStore } from './holiday-store'
 import { useChatScrollStore } from './scroll-store'
-import { useSessionsStore } from './sessions-store'
+import { isOpening, useSessionsStore } from './sessions-store'
 import { EMPTY_TRANSCRIPT, useTranscriptStore } from './transcript-store'
 import { useViewStore } from './view-store'
 import { EMPTY_READOUT, EMPTY_READOUT_ENTRY, useReadoutStore } from './readout-store'
@@ -54,7 +54,7 @@ export { useRepositoriesStore }
 export { DEFAULT_SETTINGS, useSettingsStore }
 export { useHolidayStore } from './holiday-store'
 export { useChatScrollStore }
-export { useSessionsStore }
+export { isOpening, useSessionsStore }
 export { EMPTY_TRANSCRIPT, useTranscriptStore }
 export { useViewStore }
 export type { MainView, SettingsSectionId } from './view-store'

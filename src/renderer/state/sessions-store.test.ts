@@ -16,7 +16,7 @@ vi.mock('./notify', () => ({ notify: vi.fn() }));
 
 describe('useSessionsStore.open', () => {
   beforeEach(() => {
-    useSessionsStore.setState({ sessions: [], openingIds: new Set() });
+    useSessionsStore.setState({ sessions: [], openingCounts: {} });
   });
 
   it('does not let a concurrent forced (userAction: true) call join an in-flight passive one', async () => {
