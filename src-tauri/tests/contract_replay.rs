@@ -361,6 +361,9 @@ fn scrub_known_divergences(value: &mut Value) {
             }
             // Issue #433: `workingMode` is a Rust-only per-Session field on summaries/runtime views.
             map.remove("workingMode");
+            // Issue #1639: `collabHostAvailable` (the Remote access gate) is a Rust-only runtime
+            // view field -- Electron never had a collab surface (epic #797 rule 5 again).
+            map.remove("collabHostAvailable");
             // Issue #741: a Session's own `pinnedModel` field (the persisted pin state) is a
             // brand-new, Rust-only field -- `shared/ipc.ts`'s own doc comment already notes
             // Electron never ports this family either, so it never appears on that shell's
