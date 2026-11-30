@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { useSessionListStore, useSessionsStore } from '@/state'
+import { isOpening, useSessionListStore, useSessionsStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
 import type { ConversationInfo } from '../../../shared/model'
 import { ConversationDeleteDialog } from '../chat/ConversationDeleteDialog'
@@ -32,7 +32,7 @@ export function SessionConversationTree({ session, tree, onSelect }: { session: 
   const sessionId = session.id
   const open = useSessionListStore((state) => state.isConversationListOpen(sessionId))
   const toggle = useSessionListStore((state) => state.toggleConversationList)
-  const opening = useSessionsStore((state) => state.openingIds.has(sessionId))
+  const opening = useSessionsStore((state) => isOpening(state, sessionId))
   const { conversations, setConversations, loading, error, reload } = useSessionConversations(sessionId, open)
   const idle = session.status === 'idle' || session.status === 'stopped'
   const [showAll, setShowAll] = useState(false)

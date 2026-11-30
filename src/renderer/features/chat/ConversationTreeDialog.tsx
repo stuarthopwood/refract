@@ -7,7 +7,7 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { notifyInfo, useChatScrollStore, useDraftStore, useSessionsStore } from '@/state'
+import { isOpening, notifyInfo, useChatScrollStore, useDraftStore, useSessionsStore } from '@/state'
 import type { ConversationTree, ConversationTreeEntry } from '../../../shared/model'
 import { applySnapshot } from './applySnapshot'
 import { ConversationTreeRow } from './ConversationTreeRow'
@@ -20,7 +20,7 @@ const REASON_ID = 'conversation-tree-reason'
 export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
   const idle = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'idle')
   // Rewind and Fork race a reattach still in flight, so they wait for it like the switcher does.
-  const opening = useSessionsStore((s) => s.openingIds.has(sessionId))
+  const opening = useSessionsStore((s) => isOpening(s, sessionId))
   const canAct = idle && !opening
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)

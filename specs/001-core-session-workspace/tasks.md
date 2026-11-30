@@ -6715,3 +6715,43 @@ Written before the build; renderer only. Assessment: `[INFERENCE]` is plain text
 - [ ] T1147 [US1] [RENDERER] #2044: gate: `pnpm typecheck`, `pnpm check:parity`, `pnpm check:file-size`, `pnpm check:comment-density`, `pnpm check:theme-contrast`, `pnpm check:spacing`, `pnpm vitest run src/renderer/components/ItemRefLink src/renderer/features/chat/Markdown src/renderer/features/chat/inferenceTags`, then `pnpm ci:local` once on the final head. Per FR-370 to FR-375 (missing)
 - [ ] T1148 [US1] [RENDERER] #2044: live-check on a scratch build in a light and a dark theme: an inferred sentence, the tooltip on hover and on keyboard focus, `[INFERENCE]` in code staying literal, and a copy returning the raw text; screenshots in the lane's `evidence/` folder. Per SC-092 (missing)
 - [x] T1149 [US1] [RENDERER] #2043 and #2044: docs: update the two rows in `docs/PLAN.md` (After v1, v2 table); `contracts/ipc.md`, `data-model.md`, `research.md` and `plan.md` are untouched (no IPC, state or dependency change). Per FR-370 to FR-375 (done)
+## Phase 192: Convergence (2026-11-30, epic #2222 v2 child #2072, one action state per chat pane, FR-380 to FR-388, SC-093; RENDERER lane)
+
+Written after the code it describes began: the WIP commit `b79aeaecf` (`openingIds` became `openingCounts` with `isOpening` in `sessions-store.ts`, the pure `paneAction.ts` and `usePaneAction.ts`, not yet wired) came first, because the first worker skipped the spec step. This phase records that code, then wires it.
+
+Assessment: `ChatPane.tsx` holds `recoveringId`, `startingNewId` and `resumingId` as three `useState` values, and four places cross-check them by hand (the start-progress announcer, the focus-return effect, `handleResume`, and the `busy` prop of `StopBanner`). `handleRecover` and `handleStartNewConversation` have no guard, so Recover and Start new can start together or twice. `StopBanner` disables per group (`busyAny`, `busyStart`), so a running Resume leaves Retry and Start new live.
+
+Events by state (the state is `paneActionState(running[sessionId], isOpening)`; a running action wins over `opening`; every row is for the viewed Session only):
+
+| Event | `idle` | `opening` | `resuming` | `recovering` | `starting-new` |
+|---|---|---|---|---|---|
+| Click Resume | begins `resuming` | ignored | ignored | ignored | ignored |
+| Click Recover or Retry | begins `recovering` | ignored | ignored | ignored | ignored |
+| Click Start new conversation | begins `starting-new` | ignored | ignored | ignored | ignored |
+| Passive or forced open starts | becomes `opening` | count +1, stays `opening` | stays `resuming` | stays `recovering` | stays `starting-new` |
+| Last open settles | n/a | becomes `idle` (or the running action) | n/a | n/a | n/a |
+| Action result arrives, token current | n/a | n/a | `idle` | `idle` | `idle` |
+| Action result arrives, token superseded | n/a | n/a | state unchanged | state unchanged | state unchanged |
+| IPC rejects | n/a | n/a | `idle` (notified) | `idle` (notified) | `idle` (notified) |
+| Switch to another Session | shows that Session's state | shows that Session's state | next Session `idle` | next Session `idle` | next Session `idle` |
+| Session being deleted | actions disabled | actions disabled | actions disabled | actions disabled | actions disabled |
+
+Banner buttons while the state is not `idle`: Recover, Resume, Retry and Start new conversation are all `aria-disabled`; only the running one shows its busy label.
+
+- [x] T1170 [US7] #2072 (RENDERER): turn the Session store's `openingIds` into `openingCounts` (a per-Session counter) with an exported `isOpening(state, id)` re-exported from `state/index.ts`, so a passive open settling cannot clear a forced open still in flight; switch `ConversationSwitcher`, `ConversationTreeDialog` and `SessionConversationTree` to `isOpening`. Per FR-385 (done in `b79aeaecf`, before this amendment)
+- [x] T1171 [US7] #2072 (RENDERER): add the pure `features/chat/paneAction.ts` (`paneActionState`, `canBeginPaneAction`, `isPaneActionRunning`, `settlesPaneAction`) and the `usePaneAction` hook that keeps one running action per Session with a token. Per FR-380, FR-381, FR-383, FR-384, FR-386 (done in `b79aeaecf`, before this amendment, not wired)
+- [ ] T1172 [US7] #2072 (RENDERER): tests: `paneAction.test.ts` for every cell of the events-by-state table above (the pure functions), `usePaneAction.test.tsx` for per-Session isolation, the stale token, and an open blocking a begin, and an `openingCounts` case in `sessions-store.test.ts` (a passive open settling first leaves a forced open in flight). Per FR-381, FR-384, FR-385, FR-386
+- [x] T1173 [US7] #2072 (RENDERER): in `ChatPane.tsx` call `usePaneAction(sessionId)` above the early return and replace `recoveringId`, `startingNewId` and `resumingId` with it; each of `handleRecover`, `handleResume` and `handleStartNewConversation` calls `begin` first, returns when it gives null, and calls `end` with its token in a `finally`. Per FR-380, FR-381, FR-382, FR-384
+- [x] T1174 [US7] #2072 (RENDERER): make the start-progress announcer and the focus-return effect read `isPaneActionRunning(state)` instead of the three id comparisons. Per FR-388
+- [ ] T1175 [US7] #2072 (RENDERER): replace the `busy` prop of `StopBanner` with the pane action state: all four action buttons `aria-disabled` while the state is not `idle`, and only the running action's button shows its busy label. Test in `StopBanner.test.tsx` that one running action disables the others, including Retry under a running Resume. Per FR-387
+- [ ] T1176 [US7] #2072 (RENDERER): live-check on a scratch build (isolated data and profile): in a stopped Session click Resume, Recover and Start new conversation each alone, and a second click and a different button during each; screenshots of the disabled and busy banner; then switch Session mid-action. Per SC-093
+
+## Phase 193: Convergence (2026-11-30, epic #2222 v2 child #468, Scroll to top, FR-389 to FR-391, SC-094; RENDERER lane)
+
+Assessment: the transcript is a `MessageScroller` (`components/ui/message-scroller.tsx`), not a Virtuoso list. `Transcript.tsx` (lines 448 to 464) draws a floating **Scroll to end** `IconButton` over the scroller with `NG_ICON_BUTTON_CLASS`, faded and translated by `isAtEnd`. The chat-nav store (`state/chat-nav-store.ts`) already holds `view.scrollable.start` and the bridge's `scrollToStart`; `jumpToMessage(sessionId, messageId)` (`chat-nav/jumpToMessage.ts`) reveals windowed-out turns, scrolls, detaches from autoscroll and announces. Nothing else is needed from the store.
+
+- [x] T1185 [US1] #468 (RENDERER): extract the floating button into one component in `components/` (`FloatingScrollButton`: icon, label, `visible`, `onClick`, a `placement` of top or end; the class, fade, translate, `motion-reduce` and `inert` when hidden written once), and render **Scroll to end** through it with no visual change. Per FR-391
+- [x] T1186 [US1] #468 (RENDERER): render **Scroll to top** in `Transcript.tsx` through the shared component at the top-right edge, visible when `useChatNavStore(...).bySession[sessionId].view.scrollable.start` is true, with `onClick` calling `jumpToMessage(sessionId, firstId)` for the first id of the chat-nav index, and nothing when the index is empty; the icon is `ArrowUpToLineIcon`. Per FR-389, FR-390
+- [ ] T1187 [US1] #468 (RENDERER): tests for the shared component (hidden is `inert` and invisible, visible is not, name) and for `Transcript` (absent at the top, present after the store reports `scrollable.start`, click calls `jumpToMessage` with the first message). Per FR-389, FR-390, FR-391
+- [ ] T1188 [US1] #468 (RENDERER): live-check on a scratch build: a Session with more than a screen of messages, scroll down and see **Scroll to top** appear, press it and land at the first message with "Message 1 of N" announced, in a light and a dark theme; screenshots. Per SC-094
+- [ ] T1189 [US1] #2072 #468: docs and verify: `pnpm ci:local` on the final head; update `CONTEXT.md` only if the glossary names the pane action; mark both issues in `docs/PLAN.md` after merge. Per FR-380 to FR-391

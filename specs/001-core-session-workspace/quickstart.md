@@ -151,6 +151,19 @@ pnpm build        # must pass before a change lands on main
 3. While the message is still streaming, Tab through it. Expect: the icon is not a tab stop yet and has no tooltip (FR-373).
 4. Select the sentence and copy it, and export the Session. Expect: both contain the literal `[INFERENCE]` (FR-374).
 5. Read the icon in a light, a dark and the Dark (high contrast) theme, and run `pnpm check:theme-contrast`. Expect: the icon is visible and the gate passes (FR-375, SC-092).
+**One action at a time in the chat pane (FR-380 to FR-388, SC-093, issue #2072)**
+
+1. Make a Session stop (kill its agent from outside Refract). Click **Resume** and, while it runs, click **Resume** again and every other banner button. Expect: only the first click acts, every other banner button is `aria-disabled` and dimmed, and **Resume** reads **Resuming...** until the banner clears (FR-381, FR-387).
+2. Repeat with **Recover** (then **Retrying...**) and with **Start new conversation** (then **Starting...**) on a start-failed Session. Expect: the same, and **Retry** is disabled while **Start new conversation** runs (FR-382, FR-387).
+3. During an action switch to another Session and back. Expect: the other Session shows no busy label and its buttons work; the first Session still shows the running action (FR-386).
+4. Click a banner button right after switching to a Session (its open is still in flight). Expect: the click does nothing, and the button works once the open settles (FR-381, FR-385).
+
+**Scroll to top (FR-389 to FR-391, SC-094, issue #468)**
+
+1. Open a Session with more than a screen of messages, at the top. Expect: no **Scroll to top** button and it is not a Tab stop (FR-389).
+2. Scroll down. Expect: the **Scroll to top** button fades in at the top-right edge, **Scroll to end** stays at the bottom edge, in a light and a dark theme (FR-389).
+3. Press it with the mouse and again with Tab then Enter. Expect: the first message sits at the top of the transcript, a screen reader hears "Message 1 of N", focus stays where it was, and the button fades out (FR-390).
+4. In a long Session whose earliest turns were windowed out, press it. Expect: the first message is revealed and shown (FR-390).
 
 ## First-task gates
 

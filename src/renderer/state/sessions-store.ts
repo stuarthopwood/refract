@@ -15,7 +15,11 @@ import { useSyncStore } from './sync-store'
 
 interface SessionsState {
   sessions: SessionSummary[]
-  openingIds: Set<string>
+  /**
+   * Opens in flight per Session: a count, not a set, because a passive and a forced open of one id
+   * overlap and the first to settle must not clear the other (read it with `isOpening`).
+   */
+  openingCounts: Record<string, number>
   /**
    * Issue #1205: Sessions with a forced `open(id, true)` in flight -- the only open that starts an
    * agent, so the only one the "Starting agent" notice may cover.
@@ -54,6 +58,20 @@ interface SessionsState {
 }
 
 const openPromises = new Map<string, Promise<SessionSnapshot | null>>()
+
+/** True while any open (passive or forced) of this Session is in flight. */
+export function isOpening(state: Pick<SessionsState, 'openingCounts'>, id: string): boolean {
+  return (state.openingCounts[id] ?? 0) > 0
+}
+
+function addOpening(counts: Record<string, number>, id: string, delta: 1 | -1): Record<string, number> {
+  const next = { ...counts }
+  const value = (next[id] ?? 0) + delta
+  if (value > 0) next[id] = value
+  else delete next[id]
+  return next
+}
+
 // Bumped on every local mark/clear so a `refresh()` whose `deleting()` snapshot predates one cannot undo it.
 let deletingEpoch = 0
 // Marked locally with the delete IPC still in flight: the backend may not report them yet, so a refresh keeps them.
@@ -70,7 +88,7 @@ export function liveParentIds(sessions: readonly SessionSummary[]): Set<string> 
 
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   sessions: [],
-  openingIds: new Set(),
+  openingCounts: {},
   startingIds: new Set(),
   startSeq: {},
   creatingRepositoryIds: new Set(),
@@ -160,7 +178,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
     const existing = openPromises.get(key)
     if (existing) return existing
-    set({ openingIds: new Set(get().openingIds).add(id) })
+    set({ openingCounts: addOpening(get().openingCounts, id, 1) })
     const forced = userAction === true
     if (forced) set({ startingIds: new Set(get().startingIds).add(id), startSeq: { ...get().startSeq, [id]: (get().startSeq[id] ?? 0) + 1 } })
     const promise = (async () => {
@@ -172,9 +190,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         }
         return result.value
       } finally {
-        const openingIds = new Set(get().openingIds)
-        openingIds.delete(id)
-        set({ openingIds })
+        set({ openingCounts: addOpening(get().openingCounts, id, -1) })
         if (forced) {
           const startingIds = new Set(get().startingIds)
           startingIds.delete(id)

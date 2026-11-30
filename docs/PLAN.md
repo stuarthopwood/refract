@@ -524,7 +524,7 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p2 later | #2278 | **UI Polish (p2, `design`, child of #935):** one shared file and panel header for the PR timeline and changes | Filed 2026-11-27 (themes audit); `todo`; `ready-for-agent`; not in v1 |
 | p2 later | #2279 | **UI Polish (p2, `design`, child of #935):** app menu bar uses a shared menubar primitive | Filed 2026-11-27 (themes audit); `todo`; `ready-for-agent`; not in v1 |
 | p2 later | #2280 | **UI Polish (p2, `design`, child of #935):** slash menu, hash picker and model catalog share one Listbox option component | Filed 2026-11-27 (themes audit); `todo`; `ready-for-agent`; not in v1 |
-| p3 later | #2072 | **Chore, Chat pane (p3, `chore`):** one action state per pane (open, resume, recover, start new) and fix the Session open race | `todo`; grill decides XState or a typed reducer; renderer half of #706 |
+| p3 later | #2072 | **Chore, Chat pane (p3, `chore`):** one action state per pane (open, resume, recover, start new) and fix the Session open race | `in progress`: PR on branch `feat/2222-chat-pane` (spec 001 phase 192, with #468 as phase 193); renderer half of #706 |
 
 | # | Issue | Work | Status | Needs | Files touched |
 |---|---|---|---|---|---|
