@@ -175,12 +175,12 @@ pub use conversation_retention::ConversationRetention;
 #[path = "session_cleanup.rs"]
 pub mod session_cleanup;
 pub use session_cleanup::SessionCleanup;
-#[path = "idle_stop.rs"]
-pub mod idle_stop;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
+#[path = "idle_stop.rs"]
+pub mod idle_stop;
 #[path = "mcp_policy.rs"]
 pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
