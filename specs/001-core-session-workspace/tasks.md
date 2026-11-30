@@ -6767,3 +6767,16 @@ Assessment: `sessions_create.rs` `first_turn` prefixes `[Parent Session: "NAME" 
 - [x] T1204 [US7] #2062 (RENDERER): `MessageSource` gains `{ kind: 'parent'; sessionId }` in `model.ts`; `SessionSourceLine` renders it with `GitForkIcon` and the name from the Session list; `UserMessageRow` treats it as parent-authored. Per FR-394, FR-395, FR-396
 - [ ] T1205 [US7] #2062: `pnpm typecheck`, the touched vitest files and the check scripts, then (next slice, Rust unchecked here) `cargo clippy` and the Rust tests for `agent_tools::` and `omp::transcript::`, plus `contract_replay` goldens if any pins the text. Per FR-399
 - [ ] T1206 [US7] #2062: live-check on a scratch build (isolated data and profile): create a child Session from an agent, see the chip, click the name, delete the parent and see "(deleted)", and confirm the child's report reaches the parent; light and dark screenshots. Per SC-095
+
+## Phase 195: Convergence (2026-11-30, issue #453, Ctrl+B hides and shows the Session list, FR-400, SC-096; epic #2225 v2; RENDERER lane)
+
+Assessment: the left pane is a `collapsible` `ResizablePanel` in `App.tsx` with `navCollapsed` driven by `onResize`; there is no pane toggle button or persisted pane state (#735 persisted group collapse only). The change adds one registry action over the panel's imperative handle, a flag so the chord dispatcher yields to an editor that already bound Ctrl+B, and a focus move. No toggle button is added.
+
+- [x] T1207 [US1] #453: spec amendment (this phase, FR-400, SC-096, the Clarifications entry). Per FR-400
+- [x] T1208 [US1] #453 (RENDERER): `features/sessions/toggle-session-list.ts` (`sessionListRef`, `toggleSessionList`, `canToggleSessionList`, `sessionListToggleFocus`); `App.tsx` attaches `panelRef`; `SESSION_LIST_DOM_ID` exported from `pane-width-model.ts`; `focusFrontComposer` exported from `toggle-chat-pane.ts`. Per FR-400
+- [x] T1209 [US1] #453 (RENDERER): `toggle-session-list` registry action in `builtinActions.ts` with chord Ctrl+B; `yieldsToHandledKey` on `PaletteAction` and honoured by `useChordDispatcher`. Per FR-400
+- [x] T1210 [US1] #453: `docs/design/index.md` Keyboard table row (the Keyboard shortcuts dialog and palette read the registry). Per FR-400
+- [x] T1211 [US1] #453: unit tests: `toggle-session-list.test.ts` (focus move, no focus move on expand, no list mounted, announcements) and the Ctrl+B block in `useChordDispatcher.test.ts` (fires from the composer, yields to a handled key, modal, repeat, no list, Ctrl+Shift+B). Per FR-400
+- [ ] T1212 [US1] #453: `pnpm typecheck`, vitest on `src/renderer/features/palette` and `src/renderer/features/sessions`, `check:file-size`, `check:comment-density`, `check:spacing`. Per FR-400
+- [ ] T1213 [US1] #453: shortcuts dialog and palette show "Hide or show the session list" with Ctrl+B (read the dialog test if one pins the row list). Per FR-400
+- [ ] T1214 [US1] #453: live-check on the debug build: Ctrl+B from the message box hides and shows the list; with a row focused it hides and focus lands in the message box; in a Markdown editor (PR comment box) Ctrl+B makes bold and the list stays; under an open dialog nothing happens; light and dark screenshots. Per SC-096
