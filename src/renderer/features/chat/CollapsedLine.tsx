@@ -222,6 +222,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         tabIndex={-1}
         role={triggerAriaLabel !== undefined ? 'group' : undefined}
         aria-label={triggerAriaLabel}
+        aria-describedby={describedBy}
         {...focusHandlers}
         className={cn(
           'relative flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
@@ -229,6 +230,11 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         )}
       >
         {row}
+        {tooltipDescribes && (
+          <span id={tooltipDescId} className="sr-only">
+            {iconTooltip}
+          </span>
+        )}
         {reserveColumns && (
           <>
             <span aria-hidden="true" className="h-5 w-4 shrink-0" />
@@ -242,7 +248,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
     return (
       <div className={cn('-mx-2', className)}>
         {line}
-        <p dir="auto" className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}>
+        <p id={detailId} dir="auto" className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}>
           {detail}
         </p>
       </div>
