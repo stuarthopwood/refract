@@ -12,7 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, launchViaJobObject } from './verify-tauri-cdp.mjs';
-import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
+import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, switchTheme } from './verify-tauri-scratch-helpers.mjs';
 import { makePng } from './verify-513-png.mjs';
 import { openDeleteDialogFor, clickDeleteButton, waitForDeleteOutcome, isSessionListed } from './verify-891-delete-leftovers-helpers.mjs';
 
@@ -146,14 +146,22 @@ async function main() {
     check(blobPath && existsSync(blobPath) && createHash('sha256').update(readFileSync(blobPath)).digest('hex') === pngHash, 'the blob file exists and holds the pasted bytes');
     check(readdirSync(BLOBS_DIR).filter((f) => !f.startsWith('.')).length === 1, 'exactly one blob, no temp file left behind', readdirSync(BLOBS_DIR));
     const homeBlobsAfter = existsSync(homeBlobs) ? readdirSync(homeBlobs) : [];
-    check(!homeBlobsAfter.some((f) => f.startsWith(pngHash)) && (homeBlobsBefore === null || homeBlobsAfter.length === homeBlobsBefore), 'nothing landed in the real ~/.omp/agent/blobs', { before: homeBlobsBefore, after: homeBlobsAfter.length });
+    // The real blob dir is shared with other running omp processes, so a count delta proves nothing; the pasted image's own hash name must be absent.
+    check(!homeBlobsAfter.some((f) => f.startsWith(pngHash)), 'the pasted image did not land in the real ~/.omp/agent/blobs', { before: homeBlobsBefore, after: homeBlobsAfter.length });
 
     // 3. The sent bubble.
     await cdp.waitFor(`document.querySelectorAll('[aria-label="Transcript"] [role="group"][aria-label="Attached images"] img').length === 1`, { timeoutMs: 15_000, label: 'Bubble thumbnail' });
     const bubbleText = await cdp.evaluate(`document.querySelector('[aria-label="Transcript"]').innerText`);
     check(bubbleText.includes(PROMPT_TEXT), 'the sent bubble shows the user text');
     check(!/Attached image|refract-attachments|saved copy|read with your own tools/.test(bubbleText) && !bubbleText.includes(pngHash) && !bubbleText.includes('Live431'), 'the sent bubble shows no path line', bubbleText);
-    await cdp.screenshot(path.join(EVIDENCE, '02-sent-bubble.png'));
+    // Light and dark: the bubble must hide the path line in both, and the thumbnail must still render.
+    for (const theme of [{ id: 'light', name: 'Light' }, { id: 'dark', name: 'Dark' }]) {
+      await switchTheme(cdp, theme.id, theme.name);
+      const themed = await cdp.evaluate(`document.querySelector('[aria-label="Transcript"]').innerText`);
+      check(themed.includes(PROMPT_TEXT) && !/Attached image|refract-attachments|saved copy|read with your own tools/.test(themed) && !themed.includes(pngHash), `the sent bubble shows no path line (${theme.id} theme)`, themed);
+      check(await cdp.evaluate(`document.querySelectorAll('[aria-label="Transcript"] [role="group"][aria-label="Attached images"] img').length === 1`), `the thumbnail still renders (${theme.id} theme)`);
+      await cdp.screenshot(path.join(EVIDENCE, `02-sent-bubble-${theme.id}.png`));
+    }
 
     // 4. Session delete keeps the blob.
     const sessions = await cdp.evaluate(`window.refract.sessions.list().then((r) => r.ok ? r.value.map((s) => ({ id: s.id, name: s.name })) : r)`);
