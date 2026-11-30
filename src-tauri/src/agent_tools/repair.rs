@@ -173,8 +173,12 @@ fn canonical_number(text: &str) -> Option<(Value, Rule)> {
     if !digits_only || !canonical_digits(whole.strip_prefix('-').unwrap_or(whole)) {
         return None;
     }
-    let number = Number::from_f64(text.parse::<f64>().ok()?)?;
-    Some((Value::Number(number), Rule::NumberString))
+    let parsed = text.parse::<f64>().ok()?;
+    // JSON has no `-0` that survives a round trip as the model wrote it; same stance as `-0` above.
+    if parsed == 0.0 && parsed.is_sign_negative() {
+        return None;
+    }
+    Some((Value::Number(Number::from_f64(parsed)?), Rule::NumberString))
 }
 
 fn normalise(text: &str) -> String {
@@ -232,7 +236,6 @@ pub fn notice(fixes: &[Repair]) -> Option<String> {
     }
     let lines: Vec<String> = fixes
         .iter()
-        .take(MAX_FIXES)
         .map(|fix| format!("{REPAIR_NOTICE_PREFIX} {}: {}", fix.path, fix.rule.label()))
         .collect();
     Some(lines.join("\n"))
@@ -252,15 +255,21 @@ pub fn with_repair_notice(mut frame: Value, notice: Option<&str>) -> Value {
     frame
 }
 
+/// One log line per fix. `before` is the model's own text, so control characters are escaped to
+/// stop it forging log lines.
+fn log_line(tool: &str, fix: &Repair) -> String {
+    format!(
+        "agent tools: repaired {tool} {} ({}): {} -> {}",
+        fix.path,
+        fix.rule.label(),
+        fix.before.escape_debug(),
+        fix.after
+    )
+}
+
 pub fn log_fixes(tool: &str, fixes: &[Repair]) {
     for fix in fixes {
-        log::info!(
-            "agent tools: repaired {tool} {} ({}): {} -> {}",
-            fix.path,
-            fix.rule.label(),
-            fix.before,
-            fix.after
-        );
+        log::info!("{}", log_line(tool, fix));
     }
 }
 

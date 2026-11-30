@@ -487,6 +487,54 @@ fn only_a_successful_refract_result_with_the_repair_notice_is_flagged_repaired()
 }
 
 #[test]
+fn a_tool_output_part_that_starts_like_the_notice_is_not_a_repair() {
+    let mut fx = Fixture::new("repaired-lookalike");
+    let lookalike = format!("{REPAIR_NOTICE_PREFIX} in the tool's own words");
+    let call =
+        |id: &str| json!({"type":"toolCall","id":id,"name":"refract_open_panel","arguments":{}});
+    append(&fx.file, &header());
+    append(
+        &fx.file,
+        &assistant(
+            "a1",
+            1_790_000_000_000,
+            0.5,
+            vec![call("only"), call("first"), call("nospace")],
+        ),
+    );
+    append(
+        &fx.file,
+        &refract_result("r1", "only", "refract_open_panel", false, &[&lookalike]),
+    );
+    append(
+        &fx.file,
+        &refract_result(
+            "r2",
+            "first",
+            "refract_open_panel",
+            false,
+            &[&lookalike, "opened"],
+        ),
+    );
+    append(
+        &fx.file,
+        &refract_result(
+            "r3",
+            "nospace",
+            "refract_open_panel",
+            false,
+            &["opened", "refract-repaired:x"],
+        ),
+    );
+
+    fx.ingest();
+
+    for id in ["only", "first", "nospace"] {
+        assert_eq!(repaired_of(&fx, id), 0, "{id}");
+    }
+}
+
+#[test]
 fn non_copilot_provider_has_no_credits() {
     let mut fx = Fixture::new("credits");
     append(&fx.file, &header().replace("github-copilot/", "anthropic/"));

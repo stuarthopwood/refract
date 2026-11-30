@@ -219,3 +219,9 @@ fn a_window_with_no_refract_calls_has_zero_refract_totals() {
 
     assert_eq!(refract_figures(&s), (0, 0, 0));
 }
+
+#[test]
+fn the_refract_tool_pattern_agrees_with_the_tool_prefix() {
+    let stem = crate::agent_tools::TOOL_PREFIX.trim_end_matches('_');
+    assert_eq!(REFRACT_TOOLS, format!("tool LIKE '{stem}\\_%' ESCAPE '\\'"));
+}

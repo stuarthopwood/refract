@@ -9,6 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
 use crate::agent_tools::repair::REPAIR_NOTICE_PREFIX;
+use crate::agent_tools::TOOL_PREFIX;
 
 use super::credits::credits_for;
 use super::error_category::classify;
@@ -200,10 +201,19 @@ fn text_parts(message: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|p| p.get("text").and_then(Value::as_str))
 }
 
-/// A `refract_*` result with the repair notice part (FR-022). The part is counted as a flag only.
+/// A `refract_*` result whose final text part is the repair notice (FR-022). The notice is always
+/// appended after the tool's own output, so an earlier part that merely starts the same way is
+/// the tool's output, not a notice. The part is counted as a flag only.
 fn carries_repair_notice(message: &Value) -> bool {
-    text_of(message.get("toolName")).is_some_and(|name| name.starts_with("refract_"))
-        && text_parts(message).any(|t| t.starts_with(REPAIR_NOTICE_PREFIX))
+    if !text_of(message.get("toolName")).is_some_and(|name| name.starts_with(TOOL_PREFIX)) {
+        return false;
+    }
+    let texts: Vec<&str> = text_parts(message).collect();
+    let [_, .., last] = texts.as_slice() else {
+        return false;
+    };
+    last.strip_prefix(REPAIR_NOTICE_PREFIX)
+        .is_some_and(|rest| rest.starts_with(' '))
 }
 
 fn usage_row(

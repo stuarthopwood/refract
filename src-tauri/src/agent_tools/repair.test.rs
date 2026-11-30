@@ -87,7 +87,7 @@ fn non_canonical_numeric_strings_are_left_alone() {
     for text in ["007", "+5", " 5", "5 ", "1e3", "0x10", "-0", "", "-", "1.5"] {
         untouched(&schema, json!({ "i": text }));
     }
-    for text in ["1e3", "1.", ".5", "01.5", "1.5e2", "1,5"] {
+    for text in ["1e3", "1.", ".5", "01.5", "1.5e2", "1,5", "-0.0", "-0.00"] {
         untouched(&schema, json!({ "f": text }));
     }
 }
@@ -129,7 +129,7 @@ fn two_near_enum_members_are_ambiguous() {
         "type": "object",
         "properties": { "p": { "type": "string", "enum": ["foo_bar", "foo-bar"] } }
     });
-    untouched(&schema, json!({ "p": "FOO BAR".replace(' ', "_") }));
+    untouched(&schema, json!({ "p": "FOO_BAR" }));
 }
 
 #[test]
@@ -236,4 +236,18 @@ fn the_notice_part_is_added_to_a_success_frame_only() {
         with_repair_notice(err.clone(), Some("refract-repaired: a: b")),
         err
     );
+}
+
+#[test]
+fn the_log_line_escapes_control_characters_in_the_model_text() {
+    let fix = Repair {
+        path: "arguments.p".to_string(),
+        rule: Rule::EnumMember,
+        before: "a\nagent tools: forged\r\u{1b}[0m".to_string(),
+        after: "\"a\"".to_string(),
+    };
+    let line = log_line("refract_open_panel", &fix);
+    assert!(!line.contains(['\n', '\r', '\u{1b}']), "{line:?}");
+    assert!(line.contains("a\\nagent tools: forged\\r\\u{1b}[0m"));
+    assert!(line.starts_with("agent tools: repaired refract_open_panel arguments.p (enum-member)"));
 }

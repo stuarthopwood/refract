@@ -10,6 +10,7 @@ use super::queries::{
 use super::timeutil::month_start_local;
 
 /// Matches only tool names starting `refract_`; `_` is escaped because it is a LIKE wildcard.
+/// A literal because `concat!` cannot take `TOOL_PREFIX`; a test keeps the two in step.
 const REFRACT_TOOLS: &str = "tool LIKE 'refract\\_%' ESCAPE '\\'";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
