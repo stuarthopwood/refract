@@ -207,3 +207,59 @@ describe('AskedUserLine expanded question renders as Markdown (#2033)', () => {
     expect(html).not.toContain('```')
   })
 })
+
+describe('AskedUserLine answers in the accent colour (#2303, FR-355 to FR-357)', () => {
+  const multi: AskedUserLineModel = { status: 'answered', questions: [question('Which?', [pick('A'), pick('B', { recommended: true })], true)] }
+  const digestSpans = (html: string) => [...html.matchAll(/<span class="[^"]*truncate[^"]*">→[^<]*<\/span>/g)].map((match) => match[0])
+  const answerRow = (html: string) => html.match(/<li data-asked-answer[^>]*>\s*<p class="([^"]*)"/)?.[1] ?? ''
+
+  it('colours_an_answered_digest_answer_accent_and_keeps_the_arrow_inside_it', () => {
+    const [span] = digestSpans(render(ANSWERED))
+    expect(span).toContain('text-accent-text')
+    expect(span).toContain('>→ Postgres<')
+    expect(span).not.toContain('text-muted-foreground')
+  })
+
+  it('keeps_the_digest_question_in_the_body_colour', () => {
+    const html = render(ANSWERED)
+    expect(html.match(/<span class="[^"]*">Which database\?<\/span>/)?.[0]).not.toContain('text-accent-text')
+  })
+
+  it('keeps_an_unanswered_digest_row_muted', () => {
+    const [span] = digestSpans(render({ status: 'not-answered', questions: [question('Which?', [])] }))
+    expect(span).toContain('text-muted-foreground')
+    expect(span).not.toContain('text-accent-text')
+  })
+
+  it('colours_the_expanded_answer_label_accent_and_not_the_question', () => {
+    const html = render(ANSWERED, true)
+    expect(html).toMatch(/<span class="[^"]*text-accent-text[^"]*">Postgres<\/span>/)
+    expect(html.match(/data-asked-question[^>]*><[^>]*>/)?.[0]).toContain('font-medium')
+    expect(html.match(/data-asked-question[^>]*><[^>]*>/)?.[0]).not.toContain('text-accent-text')
+  })
+
+  it('baseline_aligns_the_expanded_answer_row_and_the_recommended_mark', () => {
+    const html = render(multi, true)
+    expect(answerRow(html)).toContain('items-baseline')
+    expect(answerRow(html)).not.toContain('items-start')
+    expect(html.match(/data-recommended-mark[^>]*class="([^"]*)"/)?.[1]).toContain('items-baseline')
+    expect(html).not.toMatch(/data-recommended-mark[^>]*class="[^"]*items-center/)
+  })
+
+  it('keeps_the_recommended_mark_baseline_aligned_in_the_digest_too', () => {
+    const html = render({ status: 'answered', questions: [question('Which?', [pick('A', { recommended: true })])] })
+    expect(html.match(/data-recommended-mark[^>]*class="([^"]*)"/)?.[1]).toContain('items-baseline')
+  })
+
+  it('keeps_the_multiple_choice_check_on_the_first_line_in_a_line_height_box', () => {
+    const html = render(multi, true)
+    expect(html.match(/<span aria-hidden="true" class="[^"]*h-\[1lh\][^"]*self-start[^"]*"><svg/g)).toHaveLength(2)
+  })
+
+  it('leaves_the_unanswered_expanded_line_muted_and_the_note_and_mark_colours_unchanged', () => {
+    expect(render({ status: 'cancelled', questions: [question('Which?', [])] }, true)).toMatch(/<p class="text-muted-foreground">→ /)
+    const html = render({ status: 'answered', questions: [question('Which?', [pick('A', { recommended: true, note: 'n' })])] }, true)
+    expect(html).toContain('text-severity-warning')
+    expect(html).toContain('text-severity-success')
+  })
+})

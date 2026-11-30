@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { THEMES, isLightTheme } from '../../shared/themes'
-import { BUILTINS, BUILTIN_GROUPS, groupStartOffsets, rowIndex } from './themeGroups'
+import { BUILTINS, BUILTIN_GROUPS, groupStartOffsets, rowIndex, themeNavTarget } from './themeGroups'
 import type { ThemeEntry } from './themeGroups'
 
 const groupEntries = (label: string): ThemeEntry[] => BUILTIN_GROUPS.find((g) => g.label === label)?.entries ?? []
@@ -70,5 +70,77 @@ describe('rowIndex', () => {
 
   it('places_custom_rows_after_every_builtin', () => {
     expect(rowIndex(null, 1, [0, 3], 5)).toBe(6)
+  })
+})
+
+describe('themeNavTarget', () => {
+  // Light 9 rows (flat 0-8), Dark 16 rows (flat 9-24), Custom 2 rows (flat 25-26).
+  const three = [9, 16, 2]
+  const two = [9, 16]
+
+  it('stays_put_when_down_is_pressed_on_a_columns_last_row', () => {
+    expect(themeNavTarget('ArrowDown', 8, three)).toBe(8)
+    expect(themeNavTarget('ArrowDown', 24, three)).toBe(24)
+  })
+
+  it('stays_put_when_up_is_pressed_on_a_columns_first_row', () => {
+    expect(themeNavTarget('ArrowUp', 9, three)).toBe(9)
+    expect(themeNavTarget('ArrowUp', 0, three)).toBe(0)
+  })
+
+  it('moves_one_row_within_a_column_for_down_and_up', () => {
+    expect(themeNavTarget('ArrowDown', 10, three)).toBe(11)
+    expect(themeNavTarget('ArrowUp', 10, three)).toBe(9)
+  })
+
+  it('lands_on_the_last_light_row_when_left_is_pressed_from_row_12_of_dark', () => {
+    expect(themeNavTarget('ArrowLeft', 9 + 12, two)).toBe(8)
+  })
+
+  it('keeps_the_row_index_when_right_is_pressed_from_light_row_3', () => {
+    expect(themeNavTarget('ArrowRight', 3, three)).toBe(9 + 3)
+  })
+
+  it('keeps_the_row_index_when_left_is_pressed_from_dark_row_1', () => {
+    expect(themeNavTarget('ArrowLeft', 10, three)).toBe(1)
+  })
+
+  it('stays_put_when_right_is_pressed_in_the_last_column', () => {
+    expect(themeNavTarget('ArrowRight', 12, two)).toBe(12)
+    expect(themeNavTarget('ArrowRight', 26, three)).toBe(26)
+  })
+
+  it('stays_put_when_left_is_pressed_in_the_first_column', () => {
+    expect(themeNavTarget('ArrowLeft', 4, three)).toBe(4)
+  })
+
+  it('moves_from_custom_to_dark_and_clamps_the_row_when_left_is_pressed', () => {
+    expect(themeNavTarget('ArrowLeft', 25 + 1, three)).toBe(9 + 1)
+    expect(themeNavTarget('ArrowRight', 9 + 15, three)).toBe(25 + 1)
+  })
+
+  it('crosses_columns_for_home_and_end', () => {
+    expect(themeNavTarget('Home', 20, three)).toBe(0)
+    expect(themeNavTarget('End', 3, three)).toBe(26)
+    expect(themeNavTarget('End', 3, two)).toBe(24)
+  })
+
+  it('returns_null_for_home_and_end_when_there_are_no_rows', () => {
+    expect(themeNavTarget('Home', 0, [])).toBeNull()
+    expect(themeNavTarget('End', 0, [])).toBeNull()
+  })
+
+  it('stays_put_when_the_neighbouring_column_is_empty', () => {
+    expect(themeNavTarget('ArrowRight', 1, [3, 0])).toBe(1)
+    expect(themeNavTarget('ArrowLeft', 0, [0, 3])).toBe(0)
+  })
+
+  it('returns_null_for_any_other_key', () => {
+    expect(themeNavTarget('Enter', 3, three)).toBeNull()
+    expect(themeNavTarget('a', 3, three)).toBeNull()
+  })
+
+  it('returns_null_for_an_index_outside_every_column', () => {
+    expect(themeNavTarget('ArrowDown', 40, three)).toBeNull()
   })
 })

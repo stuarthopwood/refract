@@ -21,7 +21,7 @@ import {
 /** The recommendation cue: a glyph FR-139 names, with the word beside it or, in the digest, for screen readers only. */
 function RecommendedMark({ visibleText }: { visibleText: boolean }) {
   return (
-    <span data-recommended-mark className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-severity-success">
+    <span data-recommended-mark className="inline-flex shrink-0 items-baseline gap-1 text-xs font-medium text-severity-success">
       <span aria-hidden>✦</span>
       <span className={visibleText ? undefined : 'sr-only'}>Recommended</span>
     </span>
@@ -35,7 +35,7 @@ function DigestRow({ question }: { question: AskedUserQuestion }) {
     <li data-asked-digest className="flex items-baseline gap-2">
       <span className="min-w-0 flex-1 truncate">{askedUserDigestPrompt(question.prompt)}</span>
       <span className="flex max-w-[60%] shrink-0 items-baseline gap-2">
-        <span className={cn('truncate', !answered && 'text-muted-foreground')}>→ {askedUserDigestAnswer(question)}</span>
+        <span className={cn('truncate', answered ? 'text-accent-text' : 'text-muted-foreground')}>→ {askedUserDigestAnswer(question)}</span>
         {askedUserHasRecommended(question) && <RecommendedMark visibleText={false} />}
         {notes.length > 0 && (
           <span className="truncate text-xs text-severity-warning">
@@ -51,9 +51,14 @@ function DigestRow({ question }: { question: AskedUserQuestion }) {
 function FullAnswer({ answer, multi }: { answer: AskedUserAnswer; multi: boolean }) {
   return (
     <li data-asked-answer className="space-y-1">
-      <p className="flex items-start gap-2 break-words">
-        {multi && <CheckIcon aria-hidden className="size-4 shrink-0" />}
-        <span className="min-w-0 whitespace-pre-line">{answer.label}</span>
+      <p className="flex items-baseline gap-2 break-words">
+        {/* Out of the baseline group and one line tall, so the check stays on the first line when the label wraps. */}
+        {multi && (
+          <span aria-hidden className="flex h-[1lh] shrink-0 items-center self-start">
+            <CheckIcon className="size-4" />
+          </span>
+        )}
+        <span className="min-w-0 whitespace-pre-line text-accent-text">{answer.label}</span>
         {answer.recommended && <RecommendedMark visibleText />}
       </p>
       {answer.note && (
