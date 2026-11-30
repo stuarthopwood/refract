@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.58.0 (2026-11-30)
+
+### Features
+
+- feat(git-panel): Git changes panel polish, sync and Explorer git actions (#1135) (https://github.com/stuarthopwood/refract/pull/2436)
+
+### Other
+
+- docs(plan): mark epic 1135 done (https://github.com/stuarthopwood/refract/pull/2437)
+
 ## v0.57.0 (2026-11-29)
 
 ### Features
