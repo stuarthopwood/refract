@@ -117,6 +117,26 @@ fn is_relative_path(path: &str) -> bool {
     !path.split(['/', '\\']).any(|segment| segment == "..")
 }
 
+/// Longest `invalid_input` message returned to the model, so a long enum or key list stays a hint.
+const MAX_MESSAGE_CHARS: usize = 400;
+
+/// `problem` followed by what the schema allows, cut to `MAX_MESSAGE_CHARS`. Only the schema's own
+/// names are listed, never a value the model sent, so a rejected call cannot be echoed back.
+fn hinted<T: AsRef<str>>(problem: String, label: &str, allowed: impl Iterator<Item = T>) -> String {
+    let list: Vec<T> = allowed.collect();
+    let mut message = problem;
+    if !list.is_empty() {
+        let names: Vec<&str> = list.iter().map(AsRef::as_ref).collect();
+        message = format!("{message}; {label}: {}", names.join(", "));
+    }
+    if message.chars().count() <= MAX_MESSAGE_CHARS {
+        return message;
+    }
+    let mut cut: String = message.chars().take(MAX_MESSAGE_CHARS - 1).collect();
+    cut.push('…');
+    cut
+}
+
 /// Hand check of `type`, `required`, `properties`, `additionalProperties:false`, `enum` and
 /// `minimum`; the `jsonschema` crate is not a dependency. Properties named `path` must be
 /// worktree-relative (FR-017).
@@ -128,7 +148,15 @@ pub fn validate(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     }
     if let Some(options) = schema.get("enum").and_then(Value::as_array) {
         if !options.contains(value) {
-            return Err(format!("{at} is not one of the allowed values"));
+            return Err(hinted(
+                format!("{at} is not one of the allowed values"),
+                "allowed values",
+                options.iter().map(|option| {
+                    option
+                        .as_str()
+                        .map_or_else(|| option.to_string(), str::to_string)
+                }),
+            ));
         }
     }
     if let (Some(min), Some(n)) = (
@@ -155,7 +183,13 @@ pub fn validate(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
         match properties.and_then(|p| p.get(key)) {
             Some(child_schema) => validate(child_schema, item, &child)?,
             None if schema.get("additionalProperties") == Some(&Value::Bool(false)) => {
-                return Err(format!("{child} is not allowed"));
+                return Err(hinted(
+                    format!("{child} is not allowed"),
+                    "allowed keys",
+                    properties
+                        .into_iter()
+                        .flat_map(|p| p.keys().map(String::as_str)),
+                ));
             }
             None => {}
         }
@@ -176,7 +210,11 @@ pub fn validate_keys(args: &Value, allowed: &[&str]) -> Result<(), String> {
         .as_object()
         .ok_or_else(|| "arguments must be an object".to_string())?;
     match object.keys().find(|k| !allowed.contains(&k.as_str())) {
-        Some(key) => Err(format!("arguments.{key} is not allowed")),
+        Some(key) => Err(hinted(
+            format!("arguments.{key} is not allowed"),
+            "allowed keys",
+            allowed.iter().copied(),
+        )),
         None => Ok(()),
     }
 }
