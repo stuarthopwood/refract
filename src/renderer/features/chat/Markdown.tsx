@@ -19,6 +19,7 @@ import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
 import { InferenceMark } from './InferenceMark'
 import { INFERENCE_TAG, rehypeInferenceTags } from './inferenceTags'
 import { useSessionRepository } from '@/components/useSessionRepository'
+import { useItemRefPrefetch } from '@/components/useItemRefPrefetch'
 import {
   MarkdownBlockquote,
   MarkdownOptionsContext,
@@ -402,10 +403,14 @@ function MarkdownImpl({ text, id, streaming = false, inert = false, className, g
   const footnotePrefix = React.useMemo(() => `${id.replace(/[^a-zA-Z0-9_-]/g, '-')}-`, [id])
   const remarkRehypeOptions = React.useMemo(() => ({ clobberPrefix: footnotePrefix }), [footnotePrefix])
   const options = React.useMemo(() => ({ githubStyle, variant, resolveImage, inert, embedded, repositoryId }), [githubStyle, variant, resolveImage, inert, embedded, repositoryId])
+  // Only chat transcript text prefetches; the Pull requests and Issues views keep hover-only lookup (a short, bounded text each).
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  const { repository } = useSessionRepository(React.useContext(LinkContext), repositoryId)
+  useItemRefPrefetch(containerRef, variant === 'chat' && !streaming && !inert, repository)
   return (
     <StreamingContext.Provider value={streaming || inert}>
       <MarkdownOptionsContext.Provider value={options}>
-        <div className={cn('space-y-2 text-sm leading-chat break-words', className)}>
+        <div ref={containerRef} className={cn('space-y-2 text-sm leading-chat break-words', className)}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             remarkRehypeOptions={remarkRehypeOptions}
