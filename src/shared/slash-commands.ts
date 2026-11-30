@@ -44,6 +44,7 @@ export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   model: true,
   models: true,
   role: true,
+  goal: true,
 };
 
 /** Listed here, not just handled in `chat.send`, so the menu shows both. */
@@ -54,6 +55,7 @@ export const NATIVE_BUILT_COMMANDS: readonly SlashCommandDescriptor[] = [
     source: 'native',
   },
   { name: 'btw', description: 'Ask the agent a side question', source: 'native' },
+  { name: 'goal', description: 'Start a goal the agent works toward across turns', source: 'native' },
 ];
 
 // OMP reports `source` as 'builtin', 'file', 'skill', 'extension' or 'custom'; the last four are non-builtin (#760, #2088).

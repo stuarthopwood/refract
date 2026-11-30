@@ -11,6 +11,7 @@ import { chatPauseBridge } from './chatPause'
 import { usageBridge } from './usage'
 import { checklistBridge } from './checklist'
 import { preinstalledBridge } from './preinstalled'
+import { goalBridge } from './goal'
 import { terminalBridge } from './terminal'
 import { IPC_CONVERSATION_EVENTS } from '../shared/ipc-conversation-changed'
 import type { ConversationChangedPayload } from '../shared/ipc-conversation-changed'
@@ -522,11 +523,11 @@ const refract: RefractApi = {
     openReleaseNotes: () => request<void>(IPC_REQUESTS.APP_OPEN_RELEASE_NOTES),
     getVersion: () => request<string>(IPC_REQUESTS.APP_GET_VERSION)
   },
-
   usage: usageBridge(request, on),
   checklist: checklistBridge(request, on),
   preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
+  goal: goalBridge(request, on),
 
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),

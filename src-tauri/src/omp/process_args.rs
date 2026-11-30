@@ -16,6 +16,15 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
 }
 
+/// The `--config` pair that turns on omp's `goal` RPC. A failed write only costs the Goal mode, so
+/// it is a warning and the launch carries on.
+async fn goal_overlay_args(dir: &Path) -> Result<[String; 2], String> {
+    let path = super::goal_overlay::write(dir).await.map_err(|err| {
+        format!("Goal mode is unavailable: its config file could not be written ({err}).")
+    })?;
+    Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
 /// The launch arguments for pre-installed items: the skills overlay (`--config`) and one `--hook`
 /// pair per enabled hook, by name. Nothing here fails a launch. When the install was not clean
 /// (`ready` is an `Err`) or the overlay cannot be built, the launch carries on with what it can
@@ -129,6 +138,13 @@ async fn build_args_in(
     args.extend(guard_args);
     if opts.plan_mode {
         args.extend(plan_overlay_args(data_dir).await?);
+    }
+    match goal_overlay_args(data_dir).await {
+        Ok(pair) => args.extend(pair),
+        Err(warning) => {
+            log::warn!("goal overlay skipped: {warning}");
+            warnings.push(warning);
+        }
     }
     if let Some(path) = &opts.extra_config {
         args.push("--config".to_string());

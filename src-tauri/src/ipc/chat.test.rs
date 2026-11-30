@@ -162,6 +162,7 @@ fn is_native_reserved_table() {
         "pause",
         "plan-review",
         "btw",
+        "goal",
     ] {
         assert!(is_native_reserved(name), "{name} must be reserved");
     }

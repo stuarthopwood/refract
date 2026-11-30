@@ -39,6 +39,7 @@ pub mod file_explorer;
 pub mod files;
 pub mod git_changes;
 pub mod github_stack;
+pub mod goal;
 pub mod home;
 pub mod image_save;
 pub mod images;
@@ -216,6 +217,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     conversations::register(dispatcher);
     conversations_tree::register(dispatcher);
     chat::register(dispatcher);
+    goal::register(dispatcher);
     chat_pause::register(dispatcher);
     subagents::register(dispatcher);
     clipboard::register(dispatcher);

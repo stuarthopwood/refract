@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
 import { HiddenMarker } from './HiddenMarker'
+import { GoalMarker, goalAccessiblePart, useSessionGoal } from './GoalMarker'
 import { EllipsisVerticalIcon, FolderGit2Icon, RotateCwIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
@@ -121,6 +122,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const runningAgents = session.status === 'stopped' ? 0 : (session.activity?.runningSubagents ?? 0)
   const activityText = useSessionRowActivity(session)
   const rowOrb = useAgentOrb(session, 'row')
+  const goal = useSessionGoal(session.id)
   if (props.layout === 'table') {
     return <SessionRowTable session={session} repository={props.repository} projectName={props.projectName} surface={props.surface} row={row} />
   }
@@ -134,6 +136,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     session.startProgress ? describeStartProgressLabel(session.startProgress.kind) : displayLabel(session),
     session.archivedAt ? 'Archived' : null,
     session.hiddenAt ? 'Hidden' : null,
+    goalAccessiblePart(goal),
     isSplitOpen && isFocusedPane ? 'focused pane' : null,
     props.tree ? treeNamePart(props.tree) : null,
     deleting ? 'deleting' : null,
@@ -268,6 +271,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
                     {session.hiddenAt && <HiddenMarker compact />}
+                    <GoalMarker sessionId={session.id} compact />
                   </span>
                   {lineTwoNode}
                   {from && <TreeFromLine from={from} metaFg={metaFg} />}

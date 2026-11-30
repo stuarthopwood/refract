@@ -20,7 +20,7 @@ import { useRepositoriesStore } from './repositories-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { initHolidayOverrides } from './holiday-store'
 import { afterFirstFrame } from './first-frame'
-import { notifyAlarm } from './notify'
+import { notifyAlarm, notifyPersistentError } from './notify'
 import { handleSessionCleanupSummary } from './session-cleanup-events'
 import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
@@ -29,6 +29,7 @@ import { useTranscriptStore } from './transcript-store'
 import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
+import { useGoalStore } from './goal-store'
 import { useSessionHealthStore } from './session-health-store'
 import { useSubagentPanelStore } from './subagent-store'
 import { useSideChatStore } from './side-chat-store'
@@ -164,6 +165,13 @@ export function initStores(): void {
   })
   window.refract.onPrewalkUpdate(({ sessionId, state }) => {
     usePrewalkStore.getState().apply(sessionId, state)
+  })
+  window.refract.goal.onUpdate(({ sessionId, goal }) => {
+    useGoalStore.getState().apply(sessionId, goal)
+  })
+  // OMP answers an unknown prewalk model with `success: true`, so the pill state alone would never say why it did not arm (FR-009).
+  window.refract.goal.onPrewalkFailed(({ message }) => {
+    notifyPersistentError(message)
   })
   window.refract.onSessionHealth((health) => {
     useSessionHealthStore.getState().apply(health)
