@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.64.0 (2026-11-30)
+
+### Features
+
+- feat(sessions): parent Session envelope and From parent chip (#2062) (https://github.com/stuarthopwood/refract/pull/2464)
+- feat(sessions): stop idle agents after a set time, wake on send (#846) (https://github.com/stuarthopwood/refract/pull/2465)
+
+### Other
+
+- docs(plan): mark epic 1272 v2 done (https://github.com/stuarthopwood/refract/pull/2466)
+
 ## v0.63.0 (2026-11-30)
 
 ### Features
