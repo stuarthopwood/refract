@@ -5,6 +5,18 @@ import { DependencyLinks } from './DependencyLinks'
 
 const render = (ids: string[]) => renderToStaticMarkup(createElement(DependencyLinks, { lead: 'Waiting on', ids, onOpen: vi.fn() }))
 
+// Reads the text a browser would show by dropping everything between a `<` and its `>`; a character scan, not a regex, so no partial tag survives.
+function visibleText(html: string): string {
+  let out = ''
+  let inTag = false
+  for (const ch of html) {
+    if (ch === '<') inTag = true
+    else if (ch === '>') inTag = false
+    else if (!inTag) out += ch
+  }
+  return out
+}
+
 // The function component returns plain elements, so its buttons can be found and clicked without a DOM.
 function findButtons(node: ReactNode): ReactElement<{ onClick: () => void; 'aria-label': string }>[] {
   const found: ReactElement<{ onClick: () => void; 'aria-label': string }>[] = []
@@ -19,7 +31,7 @@ function findButtons(node: ReactNode): ReactElement<{ onClick: () => void; 'aria
 
 describe('DependencyLinks', () => {
   it('reads_as_one_comma_separated_line_of_hash_ids', () => {
-    expect(render(['i2', 'i3']).replace(/<[^>]+>/g, '')).toBe('Waiting on #i2, #i3')
+    expect(visibleText(render(['i2', 'i3']))).toBe('Waiting on #i2, #i3')
   })
 
   it('makes_each_id_a_button_that_names_its_item', () => {

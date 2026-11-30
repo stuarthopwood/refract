@@ -10,6 +10,18 @@ import { useChecklistHighlightStore } from '@/state/checklist-highlight'
 const render = (item: ChecklistItem) =>
   renderToStaticMarkup(createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'c1', agentRunning: true, pending: false, onTick: vi.fn() }))
 
+// Reads the text a browser would show by dropping everything between a `<` and its `>`; a character scan, not a regex, so no partial tag survives.
+function visibleText(html: string): string {
+  let out = ''
+  let inTag = false
+  for (const ch of html) {
+    if (ch === '<') inTag = true
+    else if (ch === '>') inTag = false
+    else if (!inTag) out += ch
+  }
+  return out
+}
+
 // i2 waits on i1 (a chain); i4 waits on i2 and i3 (a diamond join).
 const chain = makeItem({ id: 'i2', status: 'upcoming', agentCompletable: true, dependsOn: ['i1'], waitingOn: ['i1'] })
 const join = makeItem({ id: 'i4', status: 'upcoming', agentCompletable: true, dependsOn: ['i2', 'i3'], waitingOn: ['i2', 'i3'] })
@@ -20,7 +32,7 @@ describe('ChecklistRow dependencies', () => {
     for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
       const html = render(item)
       expect(html).toContain('data-waiting-line')
-      expect(html.replace(/<[^>]+>/g, '')).toContain(line)
+      expect(visibleText(html)).toContain(line)
       expect(canDoItem(item)).toBe(false)
       expect(doItemHint(item, true)).toBe(`${line} first.`)
     }
@@ -45,7 +57,7 @@ describe('ChecklistRow dependencies', () => {
 describe('ChecklistRow dependencies agree for one checklist', () => {
   const i3 = makeItem({ id: 'i3', status: 'next' })
   const items = [free, chain, i3, join]
-  const text = (html: string) => html.replace(/<[^>]+>/g, '')
+  const text = visibleText
   // Server rendering reads a store's initial state, so a hover is set on both the live state and that snapshot; the pristine rows are put back after each test.
   const pristineRows = useChecklistHighlightStore.getInitialState().rows
   const setRows = (rows: typeof pristineRows) => {
