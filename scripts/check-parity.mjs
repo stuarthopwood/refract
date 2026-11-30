@@ -58,17 +58,20 @@ const ipcUsageSource = readFile(path.join(repoRoot, 'src/shared/ipc-usage.ts'));
 const ipcChecklistSource = readFile(path.join(repoRoot, 'src/shared/ipc-checklist.ts'));
 const ipcPreinstalledSource = readFile(path.join(repoRoot, 'src/shared/ipc-preinstalled.ts'));
 const ipcConversationSource = readFile(path.join(repoRoot, 'src/shared/ipc-conversation-changed.ts'));
+const ipcGoalSource = readFile(path.join(repoRoot, 'src/shared/ipc-goal.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
   ...extractConstObject(ipcChecklistSource, 'IPC_CHECKLIST_REQUESTS'),
   ...extractConstObject(ipcPreinstalledSource, 'IPC_PREINSTALLED_REQUESTS'),
+  ...extractConstObject(ipcGoalSource, 'IPC_GOAL_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_EVENTS'),
   ...extractConstObject(ipcChecklistSource, 'IPC_CHECKLIST_EVENTS'),
   ...extractConstObject(ipcConversationSource, 'IPC_CONVERSATION_EVENTS'),
+  ...extractConstObject(ipcGoalSource, 'IPC_GOAL_EVENTS'),
 ];
 const bootstrapMatch = ipcSource.match(/export const THEME_BOOTSTRAP_CHANNEL = '([^']+)';/);
 if (!bootstrapMatch) throw new Error(`check-parity: could not find THEME_BOOTSTRAP_CHANNEL in ${relPath(ipcTsPath)}`);

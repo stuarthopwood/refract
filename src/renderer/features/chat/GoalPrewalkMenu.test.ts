@@ -98,6 +98,16 @@ describe('Plan mode', () => {
   })
 })
 
+describe('picker items (FR-014)', () => {
+  it('offers only None, Goal and Prewalk, and no Vibe or Loop item', () => {
+    const values = goalPrewalkItems(IDLE).map((item) => item.value)
+    expect(values).toEqual(['none', 'goal', 'prewalk'])
+    const labels = goalPrewalkItems(IDLE).map((item) => item.label.toLowerCase())
+    expect(labels).not.toContain('vibe')
+    expect(labels).not.toContain('loop')
+  })
+})
+
 describe('Prewalk and exit', () => {
   it('arms Prewalk by sending /prewalk and does nothing when it is already armed', () => {
     applyChoice('s1', 'prewalk', IDLE, vi.fn())
