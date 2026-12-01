@@ -29,12 +29,19 @@ One unit of work: a **Worktree** plus the **Conversations** held in it. One entr
 _Avoid_: Task, thread, chat (for the whole unit)
 
 **Personal Agent**:
-The single built-in **Session** not linked to a **Project**: a general-purpose chat agent for questions and side work, run from the developer's home folder with no **Worktree**. Exactly one; opened from the launcher button above the **Projects** list, and created the first time it is opened. Display name defaults to "My Agent" and can be renamed like any **Session**'s. It cannot be archived or deleted; it can be stopped, started, paused and renamed, and can hold many **Conversations**. Repo-only features (git changes, file explorer, pull requests, diff, **Worktree** actions) show disabled in it.
-_Avoid_: My Agent (a default display name, not a second term), project-less session, chatbot, assistant
+The single built-in **Session** not linked to a **Project**: a general-purpose chat agent for questions and side work, run from the developer's home folder with no **Worktree**. Exactly one; opened from the launcher button above the **Projects** list, and created the first time it is opened. Its display name is the name the developer chooses (default "My Agent") and shows wherever the agent itself is meant; "Personal Agent" stays the role term (#2510). It cannot be archived or deleted; it can be stopped, started, paused and renamed, and can hold many **Conversations**. Repo-only features (git changes, file explorer, pull requests, diff, **Worktree** actions) show disabled in it.
+_Avoid_: My Agent (the default display name, not a second term), project-less session, chatbot, assistant
 
 **Agent orb**:
-The small animated, decorative mark that shows the **Personal Agent**'s state (idle, thinking, working, waiting on you, error) in the chat, on the composer status line and on its **Session** row (#2061). Pure CSS or SVG, `aria-hidden`, shown for the **Personal Agent** only; each of the three placements has its own Settings switch.
+The small animated, decorative mark that shows the **Personal Agent**'s state (idle, thinking, working, waiting on you, error) in the chat, on the composer status line and on its **Session** row (#2061). Pure CSS or SVG, `aria-hidden`, shown for the **Personal Agent** only; each of the three placements has its own Settings switch. Once #2512 lands, the **Character** replaces the per-reply orb in the chat; the **Session** row keeps the orb.
 _Avoid_: avatar, mascot, status dot (a **Session**'s state icon is a different control)
+
+**Character**:
+The **Personal Agent**'s animated Rive figure in the bottom-right of its chat pane, showing one of 14 emotions: 7 rest poses and 7 reactions (#2515).
+_Avoid_: mascot, avatar
+
+**Character pack**:
+A folder holding `character.json` and `character.riv`. Bundled packs live in `src-tauri/resources/characters/`; the developer's own packs live in `<data dir>/characters/`. A pack's name is independent of the **Personal Agent**'s name.
 
 **Child Session**:
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.

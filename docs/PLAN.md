@@ -87,6 +87,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Order | Issue | Work | Why here |
 |---|---|---|---|
+| p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -201,7 +202,8 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 14. #1271: 657
 15. #1137: 650
 16. #2223: 434, 435, 1335
-17. #2505: Voice, speech in and spoken replies (p2, new 2026-12-01, last in the order): 2499 (runtime spike), then 2500 (push-to-talk in the composer, needs 2499); 2501 (TTS bake-off spike), then 2502 (spoken replies for the Personal Agent, needs 2499 and 2501; was #2060 slice 6); 2503 (live turn-taking spike), then 2504 (live conversation mode, needs 2502 and 2503)
+17. #2505: Voice, speech in and spoken replies (p2, new 2026-12-01): 2499 (runtime spike), then 2500 (push-to-talk in the composer, needs 2499); 2501 (TTS bake-off spike), then 2502 (spoken replies for the Personal Agent, needs 2499 and 2501; was #2060 slice 6); 2503 (live turn-taking spike), then 2504 (live conversation mode, needs 2502 and 2503)
+18. #2515: Personal Agent character, an animated Rive character with emotions (p2, new 2026-12-01, last in the order; [ADR 0020](adr/0020-personal-agent-character-uses-rive.md)): 2511 (Rive runtime spike: CSP, idle cost, licensed default), then 2512 (Rive character in the chat corner with rest poses, needs 2511); 2513 (local emotion model and reactions, needs 2512 and 2499, the voice runtime spike); 2514 (user character packs and picker, needs 2512)
 
 Epic #1136 has only #2333, which is blocked on omp.
 | Order | Issue | Work | Why here |
