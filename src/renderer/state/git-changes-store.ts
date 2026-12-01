@@ -103,19 +103,19 @@ function withoutGeneration(state: GitChangesStoreState, sessionId: string): Part
   return { commitGenerationBySession: next }
 }
 
-async function runAction(
+async function runAction<T>(
   sessionId: string,
   set: (fn: (state: GitChangesStoreState) => Partial<GitChangesStoreState>) => void,
   get: () => GitChangesStoreState,
-  run: () => Promise<Result<void>>,
+  run: () => Promise<Result<T>>,
   options: { awaitRefresh?: boolean; skipRefresh?: boolean } = {}
-): Promise<Result<void>> {
+): Promise<Result<T>> {
   set((state) => {
     const existing = state.bySession[sessionId]
     if (!existing || existing.actionError === null) return state
     return { bySession: { ...state.bySession, [sessionId]: { ...existing, actionError: null } } }
   })
-  let result: Result<void>
+  let result: Result<T>
   try {
     result = await run()
   } catch {
@@ -162,15 +162,9 @@ async function runRemote<T>(
     return { ok: false, error: { code: 'worktree-busy', message: 'A push or pull request is already running for this Session' } }
   }
   set((state) => ({ remoteActionBySession: { ...state.remoteActionBySession, [sessionId]: action } }))
-  const holder: { result?: Result<T> } = {}
   try {
-    const outcome = await runAction(sessionId, set, get, async () => {
-      const result = await run()
-      holder.result = result
-      return result.ok ? { ok: true, value: undefined } : result
-    })
-    if (holder.result) return holder.result
-    return outcome.ok ? { ok: false, error: { code: 'git-failed', message: 'That action failed' } } : outcome
+    // The reload need not hold the busy flag, and the caller's own result is already final.
+    return await runAction(sessionId, set, get, run, { awaitRefresh: false })
   } finally {
     set((state) => ({ remoteActionBySession: without(state.remoteActionBySession, sessionId) }))
   }

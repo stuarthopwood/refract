@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
+import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { useGitChangesStore } from '@/state'
 
 /** Ticking reads HEAD and fills the draft with its message; unticking puts the typed draft back. */
@@ -17,7 +18,9 @@ export function AmendLastCommit({ sessionId, disabled }: { sessionId: string; di
     setLoading(true)
     const head = await store.loadHeadCommit(sessionId)
     setLoading(false)
-    if (head.ok) store.beginAmend(sessionId, head.value)
+    if (!head.ok) return
+    store.beginAmend(sessionId, head.value)
+    useChatAreaAnnouncer.getState().announce('Loaded last commit message')
   }
 
   return (

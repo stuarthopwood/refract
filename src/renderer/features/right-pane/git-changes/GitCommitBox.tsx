@@ -26,6 +26,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const [confirmingAmend, setConfirmingAmend] = useState(false)
   const amending = useGitChangesStore((s) => sessionId in s.amendBySession)
   const commitRef = useRef<HTMLButtonElement>(null)
+  const committedRef = useRef(false)
   const [announcement, setAnnouncement] = useState('')
   const aiCommitMessage = useSettingsStore((s) => s.settings.aiCommitMessage === true)
   const generation = useGitChangesStore((s) => s.commitGenerationBySession[sessionId])
@@ -70,7 +71,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
 
   async function handleCommit(): Promise<void> {
     if (disabledReason || committing) return
-    // HEAD already on the remote: the amend rewrites it, so ask first (FR-482).
+    // HEAD already on the remote: the amend rewrites it, so ask first.
     if (amendNeedsConfirmation(amending, useGitChangesStore.getState().headCommitBySession[sessionId])) {
       setConfirmingAmend(true)
       return
@@ -81,11 +82,14 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   async function runCommit(): Promise<void> {
     const committedSubject = trimmedSubject || trimmedBody
     const submittedDraft = { subject, body }
+    committedRef.current = false
     setCommitting(true)
     const result = await useGitChangesStore.getState().commit(sessionId, message, amending)
     setCommitting(false)
-    if (!result.ok) return
+    // Closes on failure too: the error is shown once, in the alert below, not copied into the dialog.
     setConfirmingAmend(false)
+    if (!result.ok) return
+    committedRef.current = true
     // An amend's draft is restored by the store; a plain commit clears it only if it still equals what was submitted --
     // a developer may have started typing a NEW message during the async commit window, and that must survive.
     const currentDraft = useGitChangesStore.getState().commitDraftsBySession[sessionId]
@@ -319,10 +323,10 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
         open={confirmingAmend}
         busy={committing}
         branch={entry?.snapshot?.header.branch ?? ''}
-        error={entry?.actionError ?? null}
         onCancel={() => setConfirmingAmend(false)}
         onConfirm={() => void runCommit()}
-        onCloseAutoFocus={() => commitRef.current?.focus()}
+        // Same target as a plain commit after success; a cancel or failure returns to the button that asked.
+        onCloseAutoFocus={() => (committedRef.current ? document.getElementById(subjectId) : commitRef.current)?.focus()}
       />
     </div>
   )

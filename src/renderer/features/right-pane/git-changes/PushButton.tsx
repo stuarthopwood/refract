@@ -1,6 +1,5 @@
-// #1061 (FR-483, FR-487): **Push** in the Git changes header, beside the ahead count. It is enabled only while the branch
-// is ahead or has no upstream; after a rejected push (or an amend of a pushed commit) it becomes **Force push**, which
-// asks again before it runs `--force-with-lease`. One push or pull request runs at a time per Session.
+// Force push asks a second time because `--force-with-lease` still overwrites the remote. Push and pull request share one
+// busy flag in the store, so a second click never starts a second run for the Session.
 import { useId, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { ArrowUpToLineIcon } from 'lucide-react'
@@ -58,7 +57,6 @@ export function PushButtonView({ label, ariaLabel, description, busy, inert, onP
 export function PushButton({ sessionId, header }: { sessionId: string; header: GitChangesHeader }) {
   const remoteAction = useGitChangesStore((s) => s.remoteActionBySession[sessionId])
   const forceOffered = useGitChangesStore((s) => s.forcePushOfferBySession[sessionId] === true)
-  const actionError = useGitChangesStore((s) => s.bySession[sessionId]?.actionError ?? null)
   const [confirming, setConfirming] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const busy = remoteAction !== undefined
@@ -66,9 +64,9 @@ export function PushButton({ sessionId, header }: { sessionId: string; header: G
 
   async function runPush(forced: boolean): Promise<void> {
     const result = await useGitChangesStore.getState().push(sessionId, forced ? { forceWithLease: true } : undefined)
-    if (!result.ok) return
+    // A failure is shown once, in the commit area's alert, so the confirmation closes either way.
     setConfirming(false)
-    useChatAreaAnnouncer.getState().announce(pushAnnouncement(header.branch, forced))
+    if (result.ok) useChatAreaAnnouncer.getState().announce(pushAnnouncement(header.branch, forced))
   }
 
   return (
@@ -86,7 +84,6 @@ export function PushButton({ sessionId, header }: { sessionId: string; header: G
         open={confirming}
         busy={remoteAction === 'push'}
         branch={header.branch}
-        error={actionError}
         onCancel={() => setConfirming(false)}
         onConfirm={() => void runPush(true)}
         onCloseAutoFocus={() => buttonRef.current?.focus()}

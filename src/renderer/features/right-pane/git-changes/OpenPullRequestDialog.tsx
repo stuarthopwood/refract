@@ -1,5 +1,5 @@
-// #1061 (FR-486, FR-487): the small **Open PR** form: a title prefilled from the HEAD subject, a body and a **Draft** switch
-// that starts on. Controlled by `OpenPullRequest`, which also owns the request.
+// Controlled by `OpenPullRequest`, which owns the request; the title starts from HEAD's subject and Draft starts on so a new PR
+// never asks for review by surprise.
 import { useId } from 'react'
 import { DialogError } from '@/components/DialogError'
 import { FieldLabel } from '@/components/FieldLabel'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
+/** The fields of the Open PR form. */
 export interface PullRequestForm {
   title: string
   body: string
@@ -33,6 +34,7 @@ export function OpenPullRequestDialog({ open, busy, base, form, error, onChange,
   const bodyId = useId()
   const draftId = useId()
   const draftHintId = useId()
+  const blankId = useId()
   const blank = form.title.trim().length === 0
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onCancel() }}>
@@ -71,13 +73,28 @@ export function OpenPullRequestDialog({ open, busy, base, form, error, onChange,
             <Switch id={draftId} aria-describedby={draftHintId} checked={form.draft} disabled={busy} onCheckedChange={(draft) => onChange({ ...form, draft })} />
           </div>
           <DialogError message={error} />
+          <span role="status" className="sr-only">
+            {busy ? 'Opening pull request…' : ''}
+          </span>
           <DialogFooter showCloseButton={false}>
             <Button type="button" variant="outline" aria-disabled={busy} className="aria-disabled:opacity-50" onClick={() => !busy && onCancel()}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy} aria-disabled={blank || busy} className="aria-disabled:opacity-50" title={blank ? 'Write a title' : undefined}>
+            <Button
+              type="submit"
+              loading={busy}
+              aria-disabled={blank || busy}
+              aria-describedby={blank ? blankId : undefined}
+              className="aria-disabled:opacity-50"
+              title={blank ? 'Write a title' : undefined}
+            >
               Open PR
             </Button>
+            {blank && (
+              <span id={blankId} className="sr-only">
+                Write a title
+              </span>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
