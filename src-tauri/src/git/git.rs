@@ -111,7 +111,7 @@ static GIT_PATH: LazyLock<Result<PathBuf, String>> =
 
 /// Builds a `git <args>` `Command` for `cwd`; the one place security setup lives. `Err` when
 /// git's path could not be resolved.
-fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult> {
+pub(super) fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult> {
     let git_path = match GIT_PATH.as_ref() {
         Ok(path) => path,
         Err(err) => {

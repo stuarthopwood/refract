@@ -166,13 +166,13 @@ pub(super) fn parse_cycle_order_response(response: &Value) -> Result<Vec<String>
         .unwrap_or_default())
 }
 
-/// Unset `smol`/`slow` inherit a configured `default`, as OMP does, for lookups and alias hops.
+/// Unset `smol`/`slow`/`commit` inherit a configured `default`, as OMP does, for lookups and alias hops.
 fn direct_selector_with_fallback<'a>(
     model_roles: &'a std::collections::HashMap<String, String>,
     role: &str,
 ) -> Option<&'a str> {
     model_roles.get(role).map(String::as_str).or_else(|| {
-        if role == "smol" || role == "slow" {
+        if role == "smol" || role == "slow" || role == "commit" {
             model_roles.get("default").map(String::as_str)
         } else {
             None
@@ -462,5 +462,42 @@ mod launch_role_tests {
             role_after_launch(false, Some("temporary".into()), None).as_deref(),
             Some("temporary")
         );
+    }
+}
+
+#[cfg(test)]
+mod role_fallback_tests {
+    use std::collections::HashMap;
+
+    use super::resolve_role_selector;
+
+    fn roles(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn an_unset_commit_role_falls_back_to_default() {
+        let map = roles(&[("default", "p/main:high")]);
+        assert_eq!(resolve_role_selector(&map, "commit"), Some("p/main:high"));
+    }
+
+    #[test]
+    fn a_set_commit_role_wins_over_default() {
+        let map = roles(&[("default", "p/main:high"), ("commit", "p/tiny")]);
+        assert_eq!(resolve_role_selector(&map, "commit"), Some("p/tiny"));
+    }
+
+    #[test]
+    fn commit_with_no_default_resolves_to_nothing() {
+        assert_eq!(resolve_role_selector(&roles(&[]), "commit"), None);
+    }
+
+    #[test]
+    fn other_unset_roles_still_do_not_inherit_default() {
+        let map = roles(&[("default", "p/main")]);
+        assert_eq!(resolve_role_selector(&map, "advisor"), None);
     }
 }

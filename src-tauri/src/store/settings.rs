@@ -88,6 +88,9 @@ pub struct Settings {
     pub show_agent_stopped_bar: bool,
     /// Tiny-model summaries on the Subagents card; default on.
     pub summarise_agent_cards: bool,
+    /// AI-written commit messages in the Git changes panel; unset until chosen, and unset is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_commit_message: Option<bool>,
     /// AI credits chip beside the Context usage chip; default on, independent of it (#1238).
     pub show_ai_credits: bool,
     /// Status-text shimmer switch; default on (#1242).
@@ -151,6 +154,8 @@ mod alarms;
 pub use alarms::Alarm;
 #[path = "agent_stopped_bar.rs"]
 mod agent_stopped_bar;
+#[path = "ai_commit_message.rs"]
+mod ai_commit_message;
 #[path = "ai_credits.rs"]
 mod ai_credits;
 #[path = "summarise_agent_cards.rs"]
@@ -318,7 +323,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 42] = [
+        const KNOWN_FIELDS: [&str; 43] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -338,6 +343,7 @@ impl SettingsStore {
             "showContextUsageBar",
             agent_stopped_bar::KEY,
             summarise_agent_cards::KEY,
+            ai_commit_message::KEY,
             ai_credits::KEY,
             animated_status_text::KEY,
             code_ligatures::KEY,
@@ -388,6 +394,7 @@ impl SettingsStore {
             show_context_usage_bar,
             show_agent_stopped_bar,
             summarise_agent_cards: summarise_agent_cards::parse(&object),
+            ai_commit_message: ai_commit_message::parse(&object),
             show_ai_credits,
             animated_status_text,
             code_ligatures,
@@ -481,6 +488,7 @@ impl SettingsStore {
         let show_bar = self.data.show_agent_stopped_bar;
         map.insert(agent_stopped_bar::KEY.to_string(), json!(show_bar));
         summarise_agent_cards::write(&mut map, self.data.summarise_agent_cards);
+        ai_commit_message::write(&mut map, self.data.ai_commit_message);
         ai_credits::write(&mut map, self.data.show_ai_credits);
         let animated = self.data.animated_status_text;
         map.insert(animated_status_text::KEY.to_string(), json!(animated));
@@ -564,15 +572,6 @@ impl SettingsStore {
         }
         let next = Settings {
             session_readout: readout,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// Persists the whole Split layout (`None` for no split).
-    pub async fn set_split(&mut self, layout: Option<SplitLayout>) -> std::io::Result<Settings> {
-        let next = Settings {
-            split: layout,
             ..self.data.clone()
         };
         self.persist_whole(next).await

@@ -144,6 +144,14 @@ pub async fn known_chat_role_list() -> Result<Vec<String>, AgentError> {
     Ok(merged)
 }
 
+/// The `commit` role's selector, inheriting `default` as OMP does. `None` when neither is set.
+pub async fn commit_role_selector() -> Result<Option<String>, AgentError> {
+    let model_roles = crate::ipc::model_roles::get_model_roles_reliable()
+        .await
+        .map_err(|err| AgentError::new("omp-probe-failed", err.to_string()))?;
+    Ok(model_support::resolve_role_selector(&model_roles, "commit").map(str::to_string))
+}
+
 // User-initiated actions (composer picker, `/switch`, `/role`, Ctrl+R).
 
 /// Shared RPC path for `set_model` and `cycle_model`. Both pick a concrete model and pin it.

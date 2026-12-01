@@ -109,6 +109,13 @@ pnpm build        # must pass before a change lands on main
 5. Open the Subagents panel and narrow it. Expect: tinted rows instead of nested borders, one vertical scroll bar per split region, none on the panel, no horizontal scroll, and long paths wrap or truncate with a tooltip (FR-218). The composer has no separate agent list; **Show** on a card agent opens the panel on that agent (FR-213).
 6. From a second Session, send a message to a Session that is `Working`. Expect: it is delivered as a steer into the turn in progress, not queued for **Send now**; a paused target still holds it, and a developer-typed message still goes to the follow-up queue (FR-219).
 
+**AI commit message (FR-470 to FR-479, SC-103, issue #1060)**
+
+1. In a scratch repository Session with uncommitted changes (never your own checkout), open Settings > Sessions and switch **AI commit message** on. Expect: it is off by default, with a line saying the diff goes to the commit model's provider (FR-477).
+2. Open the Git changes panel. Expect: a **Generate** ghost button with a sparkles icon beside the Commit subject, the resolved model name (`commit` role, else `default`) and no model call yet (FR-473, FR-478).
+3. Plant an `.env` file, then press **Generate**. Expect: a spinner, **Cancel**, the approximate size sent, a notice naming the skipped `.env`, then the subject and body filled and editable; `git status` shows the same index as before (FR-470, FR-471, FR-474).
+4. Press **Generate** then **Cancel**. Expect: the process stops, no `omp` child remains and the fields are unchanged (FR-475). Force a failure (no `omp` sign-in): an error toast, fields unchanged (FR-472).
+
 **Session cleanup (FR-268 to FR-278, SC-059, issue #476)**
 
 1. Open Settings > Sessions > **Session cleanup**. Expect: **Archive merged sessions** and **Delete archived sessions** selects, each with "Never" and a number of days, each described in one line, and a **Clean up now…** button with a "Last cleanup" line below it (FR-277).
