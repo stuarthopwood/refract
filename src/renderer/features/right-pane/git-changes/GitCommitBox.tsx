@@ -10,7 +10,7 @@ import { useGitChangesStore, useModelRolesStore, useSessionsStore, useSettingsSt
 import { COMPOSER_INPUT_SURFACE_CLASS } from '@/features/chat/pickerShared'
 import { describeRoleCurrent } from '@/features/settings/modelRoleCurrent'
 import { DEFAULT_COMMIT_DRAFT } from '@/state/git-changes-store'
-import { doneText, generateDisabledReason, generatedAnnouncement, runningText, skippedText } from './commit-message-text'
+import { doneText, generateDisabledReason, generatedAnnouncement, runningText, SKIPPED_PREFIX } from './commit-message-text'
 
 export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const entry = useGitChangesStore((s) => s.bySession[sessionId])
@@ -225,7 +225,17 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
         <div id={noticeId} className="flex items-start gap-2 text-xs text-muted-foreground">
           <div className="flex-1">
             <p>{doneText(generation)}</p>
-            {generation.skipped.length > 0 && <p className="break-all">{skippedText(generation.skipped)}</p>}
+            {generation.skipped.length > 0 && (
+              <p>
+                {SKIPPED_PREFIX}{' '}
+                {generation.skipped.map((path, i) => (
+                  <span key={path}>
+                    <span className="[overflow-wrap:anywhere]">{path}</span>
+                    {i < generation.skipped.length - 1 ? ', ' : ''}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <Button
             type="button"

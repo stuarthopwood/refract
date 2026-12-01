@@ -24,8 +24,10 @@ export function doneText(done: DoneGeneration): string {
   return parts.join(' ')
 }
 
+export const SKIPPED_PREFIX = 'Left out because they look like secrets:'
+
 export function skippedText(skipped: readonly string[]): string {
-  return `Left out because they look like secrets: ${skipped.join(', ')}`
+  return `${SKIPPED_PREFIX} ${skipped.join(', ')}`
 }
 
 const ANNOUNCED_SKIPPED_LIMIT = 5
