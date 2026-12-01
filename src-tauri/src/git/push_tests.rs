@@ -7,37 +7,65 @@ async fn commit_empty(repo: &Path, message: &str) {
     run_git(repo, &["commit", "--allow-empty", "-q", "-m", message]).await;
 }
 
+const SESSION: &str = "push-tests";
+
 /// A feature branch whose commit is already on `origin` and tracked, so the next change is ahead.
 async fn pushed_feature_branch() -> (std::path::PathBuf, std::path::PathBuf) {
     let (repo, origin) = init_repo_with_origin().await;
     run_git(&repo, &["checkout", "-q", "-b", "feature"]).await;
-    push(&repo, PushOptions::default())
+    push(SESSION, &repo, PushOptions::default())
         .await
         .expect("first push");
     (repo, origin)
 }
 
 #[test]
-fn a_branch_without_an_upstream_publishes_it_to_origin() {
+fn a_branch_without_an_upstream_publishes_it_to_origin_by_explicit_refspec() {
     assert_eq!(
-        push_args(false, false),
-        ["push", "--set-upstream", "origin", "HEAD"]
+        push_args(false, false, "origin", "feature"),
+        [
+            "push",
+            "--set-upstream",
+            "origin",
+            "HEAD:refs/heads/feature"
+        ]
     );
 }
 
 #[test]
-fn a_branch_with_an_upstream_pushes_plainly() {
-    assert_eq!(push_args(true, false), ["push"]);
+fn a_branch_with_an_upstream_pushes_to_its_remote_by_explicit_refspec() {
+    assert_eq!(
+        push_args(true, false, "origin", "feature"),
+        ["push", "origin", "HEAD:refs/heads/feature"]
+    );
 }
 
 #[test]
 fn a_force_is_always_the_lease_form_never_a_bare_force() {
     for has_upstream in [true, false] {
-        let args = push_args(has_upstream, true);
+        let args = push_args(has_upstream, true, "origin", "feature");
 
-        assert_eq!(args, ["push", "--force-with-lease"]);
-        assert!(!args.contains(&"--force"));
+        assert_eq!(
+            args,
+            [
+                "push",
+                "--force-with-lease",
+                "origin",
+                "HEAD:refs/heads/feature"
+            ]
+        );
+        assert!(!args.iter().any(|arg| arg == "--force"));
     }
+}
+
+#[test]
+fn credentials_in_a_remote_url_are_stripped_from_git_output() {
+    let stderr = "fatal: unable to access 'https://user:secret@example.com/o/r.git/': 403";
+
+    let shown = strip_url_credentials(stderr);
+
+    assert!(!shown.contains("secret"), "{shown}");
+    assert!(shown.contains("https://example.com/o/r.git/"), "{shown}");
 }
 
 #[test]
@@ -83,7 +111,9 @@ async fn the_first_push_sets_the_upstream_and_lands_the_commit_on_origin() {
     run_git(&repo, &["checkout", "-q", "-b", "feature"]).await;
     assert!(!has_upstream(&repo).await);
 
-    push(&repo, PushOptions::default()).await.expect("push");
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("push");
 
     assert!(has_upstream(&repo).await);
     let head = git_stdout(&repo, &["rev-parse", "HEAD"]).await;
@@ -95,7 +125,9 @@ async fn a_later_commit_is_pushed_without_naming_the_remote_again() {
     let (repo, origin) = pushed_feature_branch().await;
     commit_empty(&repo, "second").await;
 
-    push(&repo, PushOptions::default()).await.expect("push");
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("push");
 
     let head = git_stdout(&repo, &["rev-parse", "HEAD"]).await;
     assert_eq!(git_stdout(&origin, &["rev-parse", "feature"]).await, head);
@@ -112,7 +144,7 @@ async fn nothing_ahead_succeeds_without_running_git_push() {
     )
     .await;
 
-    push(&repo, PushOptions::default())
+    push(SESSION, &repo, PushOptions::default())
         .await
         .expect("nothing ahead");
 }
@@ -128,6 +160,7 @@ async fn a_force_with_nothing_ahead_never_runs_git_push() {
     .await;
 
     push(
+        SESSION,
         &repo,
         PushOptions {
             force_with_lease: true,
@@ -148,7 +181,7 @@ async fn a_failing_remote_is_git_failed_with_gits_own_words() {
     )
     .await;
 
-    let err = push(&repo, PushOptions::default())
+    let err = push(SESSION, &repo, PushOptions::default())
         .await
         .expect_err("unreachable origin");
 
@@ -161,12 +194,13 @@ async fn an_amended_pushed_commit_is_rejected_then_a_forced_push_replaces_it() {
     let (repo, origin) = pushed_feature_branch().await;
     run_git(&repo, &["commit", "--amend", "-q", "-m", "rewritten"]).await;
 
-    let rejected = push(&repo, PushOptions::default())
+    let rejected = push(SESSION, &repo, PushOptions::default())
         .await
         .expect_err("diverged from origin");
     assert_eq!(rejected.code, GitErrorCode::PushRejected);
 
     push(
+        SESSION,
         &repo,
         PushOptions {
             force_with_lease: true,
@@ -184,6 +218,7 @@ async fn a_force_needs_a_branch_that_already_tracks_a_remote_branch() {
     run_git(&repo, &["checkout", "-q", "-b", "feature"]).await;
 
     let err = push(
+        SESSION,
         &repo,
         PushOptions {
             force_with_lease: true,
@@ -201,11 +236,14 @@ async fn a_force_needs_a_branch_that_already_tracks_a_remote_branch() {
 #[tokio::test]
 async fn a_force_is_refused_on_the_default_branch_and_origin_is_untouched() {
     let (repo, origin) = init_repo_with_origin().await;
-    push(&repo, PushOptions::default()).await.expect("push");
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("push");
     let published = git_stdout(&origin, &["rev-parse", "main"]).await;
     run_git(&repo, &["commit", "--amend", "-q", "-m", "rewritten"]).await;
 
     let err = push(
+        SESSION,
         &repo,
         PushOptions {
             force_with_lease: true,
@@ -224,7 +262,7 @@ async fn a_detached_head_has_no_branch_to_push() {
     let repo = init_repo().await;
     run_git(&repo, &["checkout", "-q", "--detach"]).await;
 
-    let err = push(&repo, PushOptions::default())
+    let err = push(SESSION, &repo, PushOptions::default())
         .await
         .expect_err("detached");
 

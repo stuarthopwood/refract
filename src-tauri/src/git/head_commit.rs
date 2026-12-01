@@ -1,15 +1,12 @@
-// HEAD's message and whether the remote already has it (#1061), so the panel can prefill an amend
+// HEAD's message and whether the remote already has it, so the panel can prefill an amend
 // and warn that amending a pushed commit needs a force push afterwards.
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde::Serialize;
 
 use super::git::{git_raw, GitError, GitErrorCode};
-use super::push::has_upstream;
-
-const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+use super::push::{has_upstream, PROBE_TIMEOUT};
 
 /// HEAD's message split at its first line. `pushed` is true only when the upstream contains HEAD.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

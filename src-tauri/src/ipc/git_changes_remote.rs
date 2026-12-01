@@ -19,6 +19,10 @@ use super::git_changes::{finish_mutation, require_str, session_context, MAX_SESS
 use super::pull_requests::map_gh_error;
 use super::{invalid_argument, map_git_error, AppState, Dispatcher, HandlerFuture, IpcError};
 
+const PUSH_TYPE_MSG: &str =
+    "gitChanges.push expects a string sessionId and optional { forceWithLease: boolean }";
+const PULL_REQUEST_TYPE_MSG: &str = "gitChanges.createPullRequest expects a string sessionId and { title: string, body: string, draft: boolean }";
+
 /// GitHub rejects a longer pull request title.
 const MAX_TITLE_LENGTH: usize = 256;
 /// Every argument shares one Windows command line of at most 32,767 characters, so the body stays well under it.
@@ -78,13 +82,11 @@ fn options_object(
 }
 
 fn parse_push_options(args: &[Value]) -> Result<PushOptions, IpcError> {
-    const TYPE_MSG: &str =
-        "gitChanges.push expects a string sessionId and optional { forceWithLease: boolean }";
-    let options = options_object(args, 1, TYPE_MSG)?;
+    let options = options_object(args, 1, PUSH_TYPE_MSG)?;
     let force_with_lease = match options.get("forceWithLease") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
-        Some(_) => return Err(invalid_argument(TYPE_MSG)),
+        Some(_) => return Err(invalid_argument(PUSH_TYPE_MSG)),
     };
     Ok(PushOptions { force_with_lease })
 }
@@ -98,18 +100,16 @@ struct PullRequestForm {
 }
 
 fn parse_pull_request_form(args: &[Value]) -> Result<PullRequestForm, IpcError> {
-    const TYPE_MSG: &str =
-        "gitChanges.createPullRequest expects a string sessionId and { title: string, body: string, draft: boolean }";
     let input = match args.get(1) {
         Some(Value::Object(map)) => map,
-        _ => return Err(invalid_argument(TYPE_MSG)),
+        _ => return Err(invalid_argument(PULL_REQUEST_TYPE_MSG)),
     };
     let (Some(title), Some(body), Some(draft)) = (
         input.get("title").and_then(Value::as_str),
         input.get("body").and_then(Value::as_str),
         input.get("draft").and_then(Value::as_bool),
     ) else {
-        return Err(invalid_argument(TYPE_MSG));
+        return Err(invalid_argument(PULL_REQUEST_TYPE_MSG));
     };
     let title = title.trim();
     if title.is_empty() {
@@ -167,18 +167,15 @@ pub fn git_changes_push(state: AppState, args: Vec<Value>) -> HandlerFuture {
             &args,
             0,
             MAX_SESSION_ID_LENGTH,
-            "gitChanges.push expects a string sessionId and optional { forceWithLease: boolean }",
+            PUSH_TYPE_MSG,
             "gitChanges.push rejected an oversized sessionId",
         )?;
         let options = parse_push_options(&args)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         let _claim = claim(&session_id)?;
-        {
-            let _guard = read_guard_bounded(&session_id)
-                .await
-                .map_err(map_git_error)?;
-            push(&worktree_path, options).await.map_err(map_git_error)?;
-        }
+        push(&session_id, &worktree_path, options)
+            .await
+            .map_err(map_git_error)?;
         finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
@@ -192,7 +189,7 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
             &args,
             0,
             MAX_SESSION_ID_LENGTH,
-            "gitChanges.createPullRequest expects a string sessionId and { title: string, body: string, draft: boolean }",
+            PULL_REQUEST_TYPE_MSG,
             "gitChanges.createPullRequest rejected an oversized sessionId",
         )?;
         let form = parse_pull_request_form(&args)?;
@@ -201,24 +198,25 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
         let (owner, name) = owner_repo_for(&worktree_path).await.map_err(map_gh_error)?;
         let repo = RepoRef { owner, name };
         let stack_setting_on = state.settings.lock().await.get().stacked_pull_requests;
-        let created = {
-            let _guard = read_guard_bounded(&session_id)
-                .await
-                .map_err(map_git_error)?;
-            create_pull_request(
-                &worktree_path,
-                &repo,
-                &PrCreateInput {
-                    base: &base_branch,
-                    title: &form.title,
-                    body: &form.body,
-                    draft: form.draft,
-                    stack_setting_on,
-                },
-            )
+        push(&session_id, &worktree_path, PushOptions::default())
             .await
-            .map_err(map_create_error)?
-        };
+            .map_err(map_git_error)?;
+        // The panel's ahead count is stale from here on, whatever `gh` does next.
+        finish_mutation(&state, &session_id).await;
+        let created = create_pull_request(
+            &worktree_path,
+            &repo,
+            &PrCreateInput {
+                session_id: &session_id,
+                base: &base_branch,
+                title: &form.title,
+                body: &form.body,
+                draft: form.draft,
+                stack_setting_on,
+            },
+        )
+        .await
+        .map_err(map_create_error)?;
         finish_pull_request(
             &state.session_manager.get_or_create_agent(&session_id),
             &state.app_handle,

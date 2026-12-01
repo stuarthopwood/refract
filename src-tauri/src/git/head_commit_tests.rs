@@ -94,7 +94,9 @@ async fn an_unpublished_commit_is_read_with_its_subject_and_body_and_is_not_push
 #[tokio::test]
 async fn a_pushed_commit_is_marked_pushed() {
     let (repo, _origin) = init_repo_with_origin().await;
-    push(&repo, PushOptions::default()).await.expect("push");
+    push("head-commit-tests", &repo, PushOptions::default())
+        .await
+        .expect("push");
 
     assert!(head_commit(&repo).await.expect("head").pushed);
 }
@@ -102,7 +104,9 @@ async fn a_pushed_commit_is_marked_pushed() {
 #[tokio::test]
 async fn a_commit_made_after_the_push_is_not_pushed() {
     let (repo, _origin) = init_repo_with_origin().await;
-    push(&repo, PushOptions::default()).await.expect("push");
+    push("head-commit-tests", &repo, PushOptions::default())
+        .await
+        .expect("push");
     run_git(&repo, &["commit", "--allow-empty", "-q", "-m", "next"]).await;
 
     assert!(!head_commit(&repo).await.expect("head").pushed);
@@ -111,7 +115,9 @@ async fn a_commit_made_after_the_push_is_not_pushed() {
 #[tokio::test]
 async fn an_amended_commit_is_no_longer_pushed() {
     let (repo, _origin) = init_repo_with_origin().await;
-    push(&repo, PushOptions::default()).await.expect("push");
+    push("head-commit-tests", &repo, PushOptions::default())
+        .await
+        .expect("push");
     run_git(&repo, &["commit", "--amend", "-q", "-m", "rewritten"]).await;
 
     let head = head_commit(&repo).await.expect("head");
