@@ -6,6 +6,9 @@ pub mod changes_discard;
 pub mod changes_parse;
 pub mod changes_score;
 pub mod changes_status;
+pub mod commit_message_index;
+pub mod commit_message_parse;
+pub mod commit_message_secrets;
 pub mod diff_stat;
 #[allow(clippy::module_inception)]
 pub mod git;
