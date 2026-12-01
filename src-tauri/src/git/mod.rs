@@ -12,6 +12,7 @@ pub mod commit_message_secrets;
 pub mod diff_stat;
 #[allow(clippy::module_inception)]
 pub mod git;
+pub mod git_stream;
 pub mod issue_branch;
 pub mod pathspec;
 pub mod remote;

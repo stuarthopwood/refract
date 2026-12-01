@@ -30,6 +30,15 @@ fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// `config` is only a credential file (cluster tokens, client keys) inside a `.kube` folder.
+fn is_in_kube_dir(path: &str) -> bool {
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.next();
+    parts
+        .next()
+        .is_some_and(|dir| dir.eq_ignore_ascii_case(".kube"))
+}
+
 pub fn is_secret_path(path: &str) -> bool {
     let name = file_name(path).to_ascii_lowercase();
     if name == ".env" || name.starts_with(".env.") {
@@ -39,6 +48,13 @@ pub fn is_secret_path(path: &str) -> bool {
         return true;
     }
     if name.ends_with(".json") && SECRET_JSON_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        return true;
+    }
+    // Terraform keeps the previous state beside the current one under a `.backup` extension.
+    if name.ends_with("tfstate.backup") {
+        return true;
+    }
+    if name == "config" && is_in_kube_dir(path) {
         return true;
     }
     let (stem, extension) = match name.rsplit_once('.') {

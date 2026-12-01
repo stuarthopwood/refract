@@ -24,6 +24,7 @@ fn private_keys_and_certificates_are_secret() {
         "bundle.p12",
         "ca.crt",
         "prod.tfstate",
+        "infra/terraform.tfstate.backup",
         "vars/prod.tfvars",
         "keys/signing.gpg",
         "release.ASC",
@@ -47,6 +48,8 @@ fn credential_files_are_secret() {
         "web/.npmrc",
         ".pypirc",
         ".dockercfg",
+        ".kube/config",
+        "home\\.KUBE\\config",
     ] {
         assert!(is_secret_path(path), "{path}");
     }
@@ -64,6 +67,7 @@ fn ordinary_files_are_not_secret() {
         "src/credentials.rs",
         "keyboard.ts",
         "secretary.md",
+        "src/config",
     ] {
         assert!(!is_secret_path(path), "{path}");
     }

@@ -92,7 +92,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
     announce(runningText(model))
     const result = await useGitChangesStore.getState().generateCommitMessage(sessionId, model)
     if (!result.ok) {
-      if (result.error.code === 'cancelled' && focusIsIdle()) generateRef.current?.focus()
+      if (focusIsIdle()) generateRef.current?.focus()
       return
     }
     const done = useGitChangesStore.getState().commitGenerationBySession[sessionId]

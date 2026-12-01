@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::commit_message_secrets::split_secret_paths;
 use super::git::{git_raw, git_raw_env, GitError, GitErrorCode, GitRawResult};
+use super::git_stream::{git_capped_env, git_stream_env};
 use crate::scratch::ScratchDir;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -17,6 +18,16 @@ const ADD_TIMEOUT: Duration = Duration::from_secs(120);
 const PATHS_PER_COMMAND: usize = 100;
 /// What the model is shown at most; a larger diff drops its biggest files first.
 pub const MAX_DIFF_BYTES: usize = 200_000;
+/// How far past `cap` the diff is buffered, so per-file sizing still works from memory.
+const CEILING_FACTOR: usize = 4;
+const DIFF_ARGS: [&str; 6] = [
+    "diff",
+    "--cached",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--no-renames",
+];
 const SCRATCH_LABEL: &str = "commit-index";
 
 #[derive(Debug)]
@@ -201,19 +212,39 @@ impl TempIndex {
             .collect())
     }
 
-    async fn read_diff(&self) -> Result<String, GitError> {
-        self.git_ok(
-            &[
-                "diff",
-                "--cached",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-color",
-                "--no-renames",
-            ],
-            READ_TIMEOUT,
+    /// At most `limit` bytes of the staged diff, and whether git had more (it is then killed),
+    /// so a diff of few but enormous lines is never held whole.
+    async fn read_diff(&self, limit: usize) -> Result<(String, bool), GitError> {
+        let index = self.file.to_string_lossy();
+        let (result, overflowed) = git_capped_env(
+            &self.worktree,
+            &DIFF_ARGS,
+            &[("GIT_INDEX_FILE", index.as_ref())],
+            limit,
+            Some(READ_TIMEOUT),
         )
-        .await
+        .await;
+        ensure_ok(&result, "diff")?;
+        Ok((result.stdout, overflowed))
+    }
+
+    /// Section sizes of a diff too big to buffer: it is counted as it streams, never stored.
+    async fn streamed_section_sizes(&self) -> Result<Vec<usize>, GitError> {
+        let index = self.file.to_string_lossy();
+        let mut sizer = SectionSizer::new();
+        let (result, _) = git_stream_env(
+            &self.worktree,
+            &DIFF_ARGS,
+            &[("GIT_INDEX_FILE", index.as_ref())],
+            Some(READ_TIMEOUT),
+            |chunk| {
+                sizer.feed(chunk);
+                true
+            },
+        )
+        .await;
+        ensure_ok(&result, "diff")?;
+        Ok(sizer.sizes)
     }
 
     /// Unstages the biggest files until the diff fits `cap`. Returns the size that remains
@@ -224,12 +255,16 @@ impl TempIndex {
         paths: Vec<String>,
         cap: usize,
     ) -> Result<(usize, bool), PrepareError> {
-        let diff = self.read_diff().await?;
-        let total = diff.len();
-        if total <= cap {
-            return Ok((total, false));
-        }
-        let sizes = per_file_sizes(&diff);
+        let (diff, overflowed) = self.read_diff(cap.saturating_mul(CEILING_FACTOR)).await?;
+        let sizes = if overflowed {
+            drop(diff);
+            self.streamed_section_sizes().await?
+        } else if diff.len() <= cap {
+            return Ok((diff.len(), false));
+        } else {
+            per_file_sizes(&diff)
+        };
+        let total: usize = sizes.iter().sum();
         // Without a one-to-one match between files and diff sections the sizes cannot be trusted.
         if sizes.len() != paths.len() {
             return Err(PrepareError::TooLarge);
@@ -250,11 +285,11 @@ impl TempIndex {
         }
         self.unstage(&dropped).await?;
         // The estimate above is only a plan; what is really left is what gets reported and checked.
-        let left = self.read_diff().await?.len();
-        if left > cap {
+        let (left, left_overflowed) = self.read_diff(cap).await?;
+        if left_overflowed {
             return Err(PrepareError::TooLarge);
         }
-        Ok((left, true))
+        Ok((left.len(), true))
     }
 }
 
@@ -278,16 +313,56 @@ fn split_nul(text: &str) -> impl Iterator<Item = &str> {
     text.split('\0').filter(|entry| !entry.is_empty())
 }
 
-/// Byte size of each `diff --git` section, in order. Content lines start with a space, `+`, `-`
-/// or `\`, so a section header at a line start is never confused with file text.
+const SECTION_HEADER: &[u8] = b"diff --git ";
+
+/// Counts the bytes of each `diff --git` section as a diff streams past, keeping none of it.
+/// Content lines start with a space, `+`, `-` or `\`, so a header at a line start is never
+/// confused with file text.
+struct SectionSizer {
+    sizes: Vec<usize>,
+    column: usize,
+    header_so_far: bool,
+}
+
+impl SectionSizer {
+    fn new() -> Self {
+        Self {
+            sizes: Vec::new(),
+            column: 0,
+            header_so_far: true,
+        }
+    }
+
+    fn feed(&mut self, chunk: &[u8]) {
+        let lead = SECTION_HEADER.len() - 1;
+        for &byte in chunk {
+            if self.column < SECTION_HEADER.len() {
+                self.header_so_far &= byte == SECTION_HEADER[self.column];
+                self.column += 1;
+                if self.column == SECTION_HEADER.len() && self.header_so_far {
+                    // The header's first bytes were counted before it could be told from text.
+                    if let Some(previous) = self.sizes.last_mut() {
+                        *previous -= lead;
+                    }
+                    self.sizes.push(lead);
+                }
+            }
+            if let Some(current) = self.sizes.last_mut() {
+                *current += 1;
+            }
+            if byte == b'\n' {
+                self.column = 0;
+                self.header_so_far = true;
+            }
+        }
+    }
+}
+
+/// Byte size of each `diff --git` section, in order.
 fn per_file_sizes(diff: &str) -> Vec<usize> {
-    let mut starts: Vec<usize> = diff
-        .match_indices("diff --git ")
-        .map(|(at, _)| at)
-        .filter(|&at| at == 0 || diff.as_bytes()[at - 1] == b'\n')
-        .collect();
-    starts.push(diff.len());
-    starts.windows(2).map(|w| w[1] - w[0]).collect()
+    let mut sizer = SectionSizer::new();
+    sizer.feed(diff.as_bytes());
+    sizer.sizes
 }
 
 #[cfg(test)]
