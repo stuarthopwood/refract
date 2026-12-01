@@ -12,6 +12,7 @@ pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[
 ];
 
 /// True when `leaf_sha256` (hex of the signer leaf's DER) matches a pin, ignoring case.
+#[cfg(any(test, target_os = "windows"))]
 fn is_pinned_signer(leaf_sha256: &str) -> bool {
     SIGNING_CERT_SHA256_PINS
         .iter()
