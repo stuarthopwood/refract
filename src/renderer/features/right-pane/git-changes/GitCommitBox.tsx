@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Loader2Icon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
+import { SparklesIcon, TriangleAlertIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -174,7 +175,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
                 className="shrink-0 aria-disabled:opacity-50"
                 onClick={() => void handleGenerate()}
               >
-                {generating ? <Loader2Icon aria-hidden className="motion-safe:animate-spin" /> : <SparklesIcon aria-hidden />}
+                {generating ? <Spinner /> : <SparklesIcon aria-hidden />}
                 Generate
               </Button>
               {generateReason && (
@@ -216,7 +217,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
       />
       {aiCommitMessage && generation?.status === 'running' && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2Icon aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+          <Spinner className="size-4 shrink-0" />
           <span>{runningText(generation.model)}</span>
         </div>
       )}
