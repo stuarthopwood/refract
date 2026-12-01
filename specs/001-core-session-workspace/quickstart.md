@@ -116,6 +116,17 @@ pnpm build        # must pass before a change lands on main
 3. Plant an `.env` file, then press **Generate**. Expect: a spinner, **Cancel**, the approximate size sent, a notice naming the skipped `.env`, then the subject and body filled and editable; `git status` shows the same index as before (FR-470, FR-471, FR-474).
 4. Press **Generate** then **Cancel**. Expect: the process stops, no `omp` child remains and the fields are unchanged (FR-475). Force a failure (no `omp` sign-in): an error toast, fields unchanged (FR-472).
 
+**Amend, push and open PR (FR-480 to FR-488, SC-104, issue #1061)**
+
+1. In a scratch repository Session (a local bare `origin`, never your own checkout) with one unpushed commit, tick **Amend last commit** in the Git changes panel. Expect: the Commit subject and Description fill with HEAD's message and a screen reader hears "Loaded last commit message"; unticking puts your typed draft back (FR-480, FR-481). Commit. Expect: HEAD is rewritten rather than a new commit added, and a message-only amend works with nothing staged.
+2. Push, then tick **Amend last commit** again and commit. Expect: a dialog "Amend a pushed commit?" warns that the next push needs a force push; confirm and the **Push** button becomes **Force push** (FR-482).
+3. On a branch with no upstream, press **Push**. Expect: the branch is pushed to `origin` under its own name with `--set-upstream`, and a branch tracking a differently named remote branch is repointed, never pushed to that other name. Credentials come from your git credential helper and git never prompts (FR-483).
+4. Press **Force push**. Expect: a second dialog "Force push with lease?"; confirming runs `git push --force-with-lease` only when the upstream is a remote branch of the same name. A new commit on the remote since your last fetch makes git refuse. On the repository's default branch a force push is refused, and there is never a bare `--force` (FR-484).
+5. Make `origin` move ahead so a plain push is rejected. Expect: the push shows git's refusal and **Push** offers **Force push**. Switch the Session to another branch. Expect: the offer is dropped and the button reads **Push** again (FR-484).
+6. Press **Open PR** on a pushed branch. Expect: a dialog with the title filled from HEAD's subject, an optional Description and **Draft** on; a blank title leaves **Open PR** disabled with "Write a title". Submit with stacked pull requests on and `gh stack` ready. Expect: the branch is pushed and the pull request opens through `gh stack`; with the setting off, or when `gh stack` exits 9, it opens through `gh pr create` instead (FR-485, FR-486).
+7. Expect after success: the **Open PR** button is replaced by the pull request link, and a pull request that already exists is returned instead of a second one. While a push or pull request runs for the Session, the other controls are inert and a second request is refused with `worktree-busy` (FR-486, FR-487).
+8. Keyboard and screen reader: every control is reachable by Tab with its name, Escape and outside clicks are ignored while a request runs, and the result or error is announced as text (FR-488, SC-104).
+
 **Session cleanup (FR-268 to FR-278, SC-059, issue #476)**
 
 1. Open Settings > Sessions > **Session cleanup**. Expect: **Archive merged sessions** and **Delete archived sessions** selects, each with "Never" and a number of days, each described in one line, and a **Clean up now…** button with a "Last cleanup" line below it (FR-277).
