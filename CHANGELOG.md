@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.67.0 (2026-12-01)
+
+### Features
+
+- feat(git-changes): amend, push and open-PR controls (#1061) (https://github.com/stuarthopwood/refract/pull/2491)
+
+### Other
+
+- docs(plan): add #2483, #2484 and #2485 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2486)
+- docs(plan): add #2487, #2488 and #2489 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2490)
+- docs(plan): mark #1061 done and epic #1135's v2 scope done (https://github.com/stuarthopwood/refract/pull/2492)
+
 ## v0.66.0 (2026-12-01)
 
 ### Features
