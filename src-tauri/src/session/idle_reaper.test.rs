@@ -119,6 +119,28 @@ async fn a_session_open_in_a_pane_of_the_focused_window_is_watched() {
 }
 
 #[tokio::test]
+async fn a_session_open_in_a_pane_of_an_unfocused_window_is_not_watched() {
+    let shown = agent_fixture(true).await;
+    let hidden = agent_fixture(false).await;
+    for fx in [&shown, &hidden] {
+        fx.manager
+            .window_focus()
+            .on_window_event(&tauri::WindowEvent::Focused(false));
+    }
+
+    let open = candidate(&shown.manager, &shown.agent).await;
+    assert!(!open.watched);
+    // Only an open Session anchors on the moment the window lost focus.
+    assert!(open.focus_lost_ms.is_some());
+    assert_eq!(
+        candidate(&hidden.manager, &hidden.agent)
+            .await
+            .focus_lost_ms,
+        None
+    );
+}
+
+#[tokio::test]
 async fn the_registry_stamp_anchors_a_session_the_app_has_not_touched_since_start() {
     let fx = agent_fixture(false).await;
     let gathered = candidate(&fx.manager, &fx.agent).await;

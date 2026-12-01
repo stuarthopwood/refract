@@ -41,6 +41,14 @@ describe('idleStopMinutesOf', () => {
 })
 
 describe('idle stop bounds', () => {
+  // The backend settings validate against these same numbers; pinning the literals keeps a one-sided
+  // change from passing the range checks below, which only compare the constants to each other.
+  it('pins_the_bounds_and_default_to_the_values_the_backend_enforces', () => {
+    expect(MIN_IDLE_STOP_MINUTES).toBe(5)
+    expect(DEFAULT_IDLE_STOP_MINUTES).toBe(60)
+    expect(MAX_IDLE_STOP_MINUTES).toBe(10_080)
+  })
+
   it('keeps_the_default_inside_the_bounds_the_backend_accepts', () => {
     expect(DEFAULT_IDLE_STOP_MINUTES).toBeGreaterThanOrEqual(MIN_IDLE_STOP_MINUTES)
     expect(DEFAULT_IDLE_STOP_MINUTES).toBeLessThanOrEqual(MAX_IDLE_STOP_MINUTES)

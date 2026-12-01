@@ -40,8 +40,13 @@ impl State {
     }
 
     fn sent_recently(&self) -> bool {
+        self.sent_recently_at(crate::session::cleanup::run::now_ms())
+    }
+
+    // Takes the clock so the grace expiry can be tested without waiting.
+    fn sent_recently_at(&self, now_ms: i64) -> bool {
         self.last_send_ms
-            .is_some_and(|at| crate::session::cleanup::run::now_ms() - at < SEND_GRACE_MS)
+            .is_some_and(|at| now_ms - at < SEND_GRACE_MS)
     }
 
     /// `stoppedAt` rides along only with the reason it belongs to.
@@ -175,3 +180,7 @@ impl SessionAgent {
 #[cfg(test)]
 #[path = "idle_stop.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "idle_stop_rpc.test.rs"]
+mod rpc_tests;

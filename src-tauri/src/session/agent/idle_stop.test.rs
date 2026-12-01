@@ -109,6 +109,25 @@ async fn a_prompt_sent_a_moment_ago_blocks_the_stop_before_the_status_shows_it()
     assert!(blocks_quiet(|state| state.idle_stop.note_send()).await);
 }
 
+#[test]
+fn a_send_stops_counting_exactly_when_the_grace_period_ends() {
+    let state = State {
+        last_send_ms: Some(1_000),
+        ..State::default()
+    };
+    assert!(state.sent_recently_at(1_000));
+    assert!(state.sent_recently_at(1_000 + SEND_GRACE_MS - 1));
+    assert!(!state.sent_recently_at(1_000 + SEND_GRACE_MS));
+    assert!(!State::default().sent_recently_at(1_000));
+}
+
+#[tokio::test]
+async fn a_prompt_sent_longer_ago_than_the_grace_period_no_longer_blocks_the_stop() {
+    // The margin is a minute, so no real-clock jitter can bring the send back inside the grace.
+    let long_ago = crate::session::cleanup::run::now_ms() - SEND_GRACE_MS - 60_000;
+    assert!(!blocks_quiet(|state| state.idle_stop.last_send_ms = Some(long_ago)).await);
+}
+
 #[tokio::test]
 async fn a_running_subagent_blocks_the_stop() {
     let fx = quiet_fixture().await;

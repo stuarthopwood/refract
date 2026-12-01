@@ -2,7 +2,7 @@
 // registry agrees. The repo has no jsdom, so the pure line is called as a function and `@/state` is
 // mocked to make the sessions list controllable.
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MessageSource } from '../../../shared/model'
 
 const mocks = vi.hoisted(() => {
@@ -41,6 +41,8 @@ beforeEach(() => {
   mocks.state.open = vi.fn(() => Promise.resolve(null))
   mocks.state.replaceFocused = vi.fn()
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('useParentChipShown', () => {
   it('shows_the_chip_only_when_the_pane_session_names_that_parent', () => {
