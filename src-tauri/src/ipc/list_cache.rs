@@ -3,10 +3,13 @@
 // and the cold start both work without it.
 
 use std::collections::HashSet;
+use std::future::Future;
 
 use serde_json::{json, Value};
 
 use crate::github::cli;
+use crate::github::gh::GhError;
+use crate::github::gh_concurrent::{start_call, StartedCall};
 use crate::store::list_cache::{self, CacheAccount, ListKind};
 
 use super::{AppState, Dispatcher, HandlerFuture};
@@ -31,6 +34,29 @@ pub(crate) async fn active_account() -> Option<CacheAccount> {
             login: entry.login,
         }
     })
+}
+
+/// An account lookup running in the background so a list handler's other work overlaps its
+/// `gh auth status` spawn.
+pub(crate) struct AccountLookup(StartedCall<Option<CacheAccount>>);
+
+/// Starts `active_account()` now; take its answer with `finish` where the cache needs it.
+pub(crate) fn start_active_account() -> AccountLookup {
+    start_lookup(async { Ok(active_account().await) })
+}
+
+fn start_lookup(
+    lookup: impl Future<Output = Result<Option<CacheAccount>, GhError>> + Send + 'static,
+) -> AccountLookup {
+    AccountLookup(start_call(lookup))
+}
+
+impl AccountLookup {
+    /// `None` when `gh` could not name the account, or the lookup failed or panicked: the list
+    /// still loads, and nothing is read from or written to the List cache.
+    pub(crate) async fn finish(self) -> Option<CacheAccount> {
+        self.0.finish().await.ok().flatten()
+    }
 }
 
 /// `listCache.read()`: the cached default open lists for the active account, `null` for a list
@@ -107,7 +133,7 @@ pub async fn remember_default_list(
     }
     let data_dir = state.data_dir.clone();
     let result = result.clone();
-    tokio::spawn(async move {
+    let _write_behind = tokio::spawn(async move {
         let Some(account) = account_to_write(account, active_account().await) else {
             return;
         };
@@ -115,6 +141,32 @@ pub async fn remember_default_list(
             log::debug!("list cache: could not write it: {err}");
         }
     });
+    #[cfg(test)]
+    pending_writes::track(_write_behind);
+}
+
+/// Lets a test wait for the write-behind instead of sleeping; the handles are per test thread.
+#[cfg(test)]
+pub(crate) mod pending_writes {
+    use std::cell::RefCell;
+
+    use tokio::task::JoinHandle;
+
+    thread_local! {
+        static PENDING: RefCell<Vec<JoinHandle<()>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn track(write: JoinHandle<()>) {
+        PENDING.with_borrow_mut(|pending| pending.push(write));
+    }
+
+    /// Resolves once every write-behind started on this thread so far has finished.
+    pub(crate) async fn settle() {
+        let pending = PENDING.with_borrow_mut(std::mem::take);
+        for write in pending {
+            write.await.expect("write-behind completes");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -178,5 +230,46 @@ mod tests {
         );
         assert_eq!(account_to_write(Some(account("a")), None), None);
         assert_eq!(account_to_write(None, Some(account("a"))), None);
+    }
+
+    #[tokio::test]
+    async fn a_started_lookup_runs_before_anyone_awaits_it() {
+        let (started, ran) = tokio::sync::oneshot::channel();
+        let lookup = start_lookup(async move {
+            started.send(()).expect("test is listening");
+            Ok(Some(account("a")))
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), ran)
+            .await
+            .expect("lookup did not start on its own")
+            .expect("lookup ran");
+        assert_eq!(lookup.finish().await, Some(account("a")));
+    }
+
+    #[tokio::test]
+    async fn a_lookup_that_names_nobody_gives_no_account() {
+        assert_eq!(start_lookup(async { Ok(None) }).finish().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_failed_lookup_gives_no_account() {
+        let failed = start_lookup(async {
+            Err(GhError::new(
+                crate::github::gh::GhErrorCode::GhFailed,
+                "gh auth status failed",
+            ))
+        });
+        assert_eq!(failed.finish().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_panicking_lookup_gives_no_account() {
+        let panicked = start_lookup(async {
+            if true {
+                panic!("boom");
+            }
+            Ok(Some(account("a")))
+        });
+        assert_eq!(panicked.finish().await, None);
     }
 }

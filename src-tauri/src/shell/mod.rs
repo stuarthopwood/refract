@@ -9,5 +9,6 @@ pub mod menu;
 pub mod notifications;
 pub mod quit_guard;
 pub mod single_instance;
+pub mod startup_phases;
 pub mod window_state;
 pub mod zoom;

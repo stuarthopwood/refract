@@ -46,6 +46,8 @@ pub mod images;
 pub mod issues;
 pub mod item_refs;
 pub mod list_cache;
+#[cfg(test)]
+pub(crate) mod list_test_support;
 pub mod model;
 pub mod model_roles;
 pub mod personal_agent;

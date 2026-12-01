@@ -163,6 +163,7 @@ pub fn run() {
     unsafe {
         std::env::set_var("NoDefaultCurrentDirectoryInExePath", "1");
     }
+    let mut startup = shell::startup_phases::StartupPhases::start();
 
     // Must run before any window exists.
     shell::app_identity::set_process_app_user_model_id();
@@ -197,6 +198,7 @@ pub fn run() {
         let update_state = updates::state::UpdateStateStore::open(&data_dir).await;
         (registry, settings, update_state, import_lock)
     });
+    startup.mark("stores opened");
 
     let bootstrap_typography = settings.get().typography;
     let bootstrap_theme =
@@ -265,9 +267,11 @@ pub fn run() {
                 .app_handle
                 .lock()
                 .expect("app_handle mutex poisoned") = Some(app.handle().clone());
+            startup.mark("setup entered");
             // Set before any renderer script runs, so the synchronous theme bootstrap can read it.
             let (bootstrap_custom, reset_notice) =
                 tauri::async_runtime::block_on(ipc::themes::bootstrap(&managed.app_state));
+            startup.mark("theme bootstrap done");
             let init_script = format!(
                 "window.__REFRACT_THEME_BOOTSTRAP__ = {};",
                 serde_json::json!({
@@ -288,6 +292,7 @@ pub fn run() {
                     // Blocks same-window navigation to remote pages, which would replace the app UI.
                     .on_navigation(is_allowed_navigation_url)
                     .build()?;
+            startup.mark("window built");
             #[cfg(windows)]
             match window.hwnd() {
                 Ok(hwnd) => shell::app_identity::apply_to_window(hwnd),
@@ -324,6 +329,8 @@ pub fn run() {
 
             // Non-visual setup runs after the window shows so it never delays the first frame (FR-184 (a)).
             show_then_spawn(|| window.show(), post_show_setup(managed.app_state.clone()))?;
+            startup.mark("window shown");
+            startup.log();
 
             {
                 let update_state = update_state_for_setup.clone();

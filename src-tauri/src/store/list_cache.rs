@@ -21,11 +21,33 @@ const MAX_SECTION_BYTES: usize = 1024 * 1024;
 static WRITE_LOCK: Mutex<()> = Mutex::const_new(());
 
 /// Bumped by `clear`; a write-behind that captured an older value fetched for a previous account.
+#[cfg(not(test))]
 static EPOCH: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(not(test))]
+fn with_epoch<R>(use_epoch: impl FnOnce(&AtomicU64) -> R) -> R {
+    use_epoch(&EPOCH)
+}
+
+// Each test thread gets its own generation, so a `clear` in a parallel test cannot void the
+// write-behind of another.
+#[cfg(test)]
+thread_local! {
+    static EPOCH: AtomicU64 = const { AtomicU64::new(0) };
+}
+
+#[cfg(test)]
+fn with_epoch<R>(use_epoch: impl FnOnce(&AtomicU64) -> R) -> R {
+    EPOCH.with(use_epoch)
+}
 
 /// The cache generation to capture before a list fetch and hand to `write`.
 pub fn epoch() -> u64 {
-    EPOCH.load(Ordering::SeqCst)
+    with_epoch(|epoch| epoch.load(Ordering::SeqCst))
+}
+
+fn advance_epoch() {
+    with_epoch(|epoch| epoch.fetch_add(1, Ordering::SeqCst));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,7 +194,7 @@ pub async fn write(
         return Ok(());
     }
     let _guard = WRITE_LOCK.lock().await;
-    if EPOCH.load(Ordering::SeqCst) != epoch {
+    if self::epoch() != epoch {
         return Ok(());
     }
     let mut cache = load(dir).await?;
@@ -203,7 +225,7 @@ fn is_side_file(name: &str) -> bool {
 /// rows behind, and invalidates every write already in flight. A missing file is fine.
 pub async fn clear(dir: &Path) -> io::Result<()> {
     let _guard = WRITE_LOCK.lock().await;
-    EPOCH.fetch_add(1, Ordering::SeqCst);
+    advance_epoch();
     match tokio::fs::remove_file(dir.join(FILE_NAME)).await {
         Err(err) if !is_enoent(&err) => return Err(err),
         _ => {}
