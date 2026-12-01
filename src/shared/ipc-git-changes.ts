@@ -40,7 +40,6 @@ export interface CreatePullRequestResult {
   url: string;
 }
 
-/** The `gitChanges.*` IPC contract. */
 export interface GitChangesApi {
   list(sessionId: string): Promise<Result<{ snapshot: GitChangesSnapshot | null }>>;
   stage(sessionId: string, paths: string[]): Promise<Result<void>>;
@@ -52,11 +51,9 @@ export interface GitChangesApi {
   diff(sessionId: string, path: string, staged: boolean, untracked: boolean): Promise<Result<{ patch: string; reason: string | null }>>;
   /** Runs `omp commit --dry-run` on a temporary index copy; errors are listed in `contracts/ipc.md`. */
   generateCommitMessage(sessionId: string): Promise<Result<GenerateCommitMessageResult>>;
-  /** Kills the running generation and its process tree; succeeds when none runs. */
   cancelCommitMessage(sessionId: string): Promise<Result<void>>;
   /** With `amend` true rewrites HEAD with the message (an empty index is allowed); omitted or false is a plain commit. */
   commit(sessionId: string, message: string, amend?: boolean): Promise<Result<void>>;
-  /** Errors: `no-commits` on a branch without a commit. */
   headCommit(sessionId: string): Promise<Result<HeadCommit>>;
   /** Pushes the branch (setting the upstream when it has none). Errors: `push-rejected` when the remote moved on, `timeout`, `branch-missing` on a detached HEAD, `worktree-busy` while a push or pull request runs. */
   push(sessionId: string, options?: PushOptions): Promise<Result<void>>;

@@ -11,6 +11,9 @@ import { COMPOSER_INPUT_SURFACE_CLASS } from '@/features/chat/pickerShared'
 import { describeRoleCurrent } from '@/features/settings/modelRoleCurrent'
 import { DEFAULT_COMMIT_DRAFT } from '@/state/git-changes-store'
 import { doneText, generateDisabledReason, generatedAnnouncement, runningText, SKIPPED_PREFIX } from './commit-message-text'
+import { AmendLastCommit } from './AmendLastCommit'
+import { AmendPushedDialog } from './AmendPushedDialog'
+import { OpenPullRequest } from './OpenPullRequest'
 
 export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const entry = useGitChangesStore((s) => s.bySession[sessionId])
@@ -19,6 +22,9 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const subject = draft.subject
   const body = draft.body
   const [committing, setCommitting] = useState(false)
+  const [confirmingAmend, setConfirmingAmend] = useState(false)
+  const amending = useGitChangesStore((s) => sessionId in s.amendBySession)
+  const commitRef = useRef<HTMLButtonElement>(null)
   const [announcement, setAnnouncement] = useState('')
   const aiCommitMessage = useSettingsStore((s) => s.settings.aiCommitMessage === true)
   const generation = useGitChangesStore((s) => s.commitGenerationBySession[sessionId])
@@ -50,11 +56,12 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const trimmedSubject = subject.trim()
   const trimmedBody = body.trim()
   const message = trimmedSubject && trimmedBody ? `${trimmedSubject}\n\n${trimmedBody}` : trimmedSubject || trimmedBody
+  const openPrDisabledReason = !entry?.snapshot ? 'Git status unavailable' : conflictCount > 0 ? 'Resolve conflicts first' : committing ? 'A commit is running' : null
   const disabledReason = !entry?.snapshot
     ? 'Git status unavailable'
     : conflictCount > 0
       ? 'Resolve conflicts first'
-      : stagedCount === 0
+      : stagedCount === 0 && !amending
         ? 'Nothing staged'
         : message.length === 0
           ? 'Write a message'
@@ -62,21 +69,30 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
 
   async function handleCommit(): Promise<void> {
     if (disabledReason || committing) return
+    // HEAD already on the remote: the amend rewrites it, so ask first (FR-482).
+    if (amending && useGitChangesStore.getState().headCommitBySession[sessionId]?.pushed === true) {
+      setConfirmingAmend(true)
+      return
+    }
+    await runCommit()
+  }
+
+  async function runCommit(): Promise<void> {
     const committedSubject = trimmedSubject || trimmedBody
     const submittedDraft = { subject, body }
     setCommitting(true)
-    const result = await useGitChangesStore.getState().commit(sessionId, message)
+    const result = await useGitChangesStore.getState().commit(sessionId, message, amending)
     setCommitting(false)
-    if (result.ok) {
-      // Only clear the draft if it still equals what was actually submitted -- a developer may
-      // have started typing a NEW message during the async commit window, and that must survive.
-      const currentDraft = useGitChangesStore.getState().commitDraftsBySession[sessionId]
-      if (currentDraft && currentDraft.subject === submittedDraft.subject && currentDraft.body === submittedDraft.body) {
-        useGitChangesStore.getState().setCommitDraft(sessionId, { subject: '', body: '' })
-      }
-      announce(`Committed: ${committedSubject}`)
-      document.getElementById(subjectId)?.focus()
+    if (!result.ok) return
+    setConfirmingAmend(false)
+    // An amend's draft is restored by the store; a plain commit clears it only if it still equals what was submitted --
+    // a developer may have started typing a NEW message during the async commit window, and that must survive.
+    const currentDraft = useGitChangesStore.getState().commitDraftsBySession[sessionId]
+    if (!amending && currentDraft && currentDraft.subject === submittedDraft.subject && currentDraft.body === submittedDraft.body) {
+      useGitChangesStore.getState().setCommitDraft(sessionId, { subject: '', body: '' })
     }
+    announce(`${amending ? 'Amended' : 'Committed'}: ${committedSubject}`)
+    document.getElementById(subjectId)?.focus()
   }
 
   // After a cancel or a finished run the focused control may have just unmounted; only steal focus from those, never from a field the developer moved to.
@@ -276,23 +292,37 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      <div className="flex items-center justify-end gap-2">
-        {disabledReason && (
-          <span id={reasonId} className="text-xs text-muted-foreground">
-            {disabledReason}
-          </span>
-        )}
-        <Button
-          size="sm"
-          aria-disabled={disabledReason !== null || committing}
-          aria-describedby={describedBy}
-          className="aria-disabled:opacity-50"
-          title={disabledReason ?? undefined}
-          onClick={() => void handleCommit()}
-        >
-          {committing ? 'Committing…' : 'Commit'}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AmendLastCommit sessionId={sessionId} disabled={committing || generating || !entry?.snapshot} />
+        <div className="flex items-center justify-end gap-2">
+          {disabledReason && (
+            <span id={reasonId} className="text-xs text-muted-foreground">
+              {disabledReason}
+            </span>
+          )}
+          <OpenPullRequest sessionId={sessionId} base={entry?.snapshot?.header.baseBranch ?? null} disabledReason={openPrDisabledReason} />
+          <Button
+            ref={commitRef}
+            size="sm"
+            aria-disabled={disabledReason !== null || committing}
+            aria-describedby={describedBy}
+            className="aria-disabled:opacity-50"
+            title={disabledReason ?? undefined}
+            onClick={() => void handleCommit()}
+          >
+            {committing ? (amending ? 'Amending…' : 'Committing…') : amending ? 'Amend commit' : 'Commit'}
+          </Button>
+        </div>
       </div>
+      <AmendPushedDialog
+        open={confirmingAmend}
+        busy={committing}
+        branch={entry?.snapshot?.header.branch ?? ''}
+        error={entry?.actionError ?? null}
+        onCancel={() => setConfirmingAmend(false)}
+        onConfirm={() => void runCommit()}
+        onCloseAutoFocus={() => commitRef.current?.focus()}
+      />
     </div>
   )
 }

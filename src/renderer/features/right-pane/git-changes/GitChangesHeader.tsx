@@ -7,6 +7,7 @@ import { ArrowDownIcon, ArrowUpIcon, GitBranchIcon } from 'lucide-react'
 import { RefText } from '@/components/RefText'
 import type { GitChangesHeader as GitChangesHeaderData, Repository } from '../../../../shared/model'
 import { PullButton } from './PullButton'
+import { PushButton } from './PushButton'
 
 interface GitChangesHeaderProps {
   header: GitChangesHeaderData
@@ -36,7 +37,8 @@ export function GitChangesHeader({ header, repository, sessionId }: GitChangesHe
           </span>
         </span>
       )}
-      <span className="ml-auto flex shrink-0 items-center">
+      <span className="ml-auto flex shrink-0 items-center gap-1">
+        <PushButton sessionId={sessionId} header={header} />
         <PullButton sessionId={sessionId} branch={header.branch} />
       </span>
     </div>

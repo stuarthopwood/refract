@@ -14,6 +14,8 @@ vi.mock('@/state', async () => {
     useGitChangesStore: live((await import('@/state/git-changes-store')).useGitChangesStore),
     useSessionsStore: live((await import('@/state/sessions-store')).useSessionsStore),
     useModelRolesStore: live((await import('@/state/model-roles-store')).useModelRolesStore),
+    useReadoutStore: live((await import('@/state/readout-store')).useReadoutStore),
+    EMPTY_READOUT_ENTRY: (await import('@/state/readout-store')).EMPTY_READOUT_ENTRY,
     useSettingsStore: live(create<{ settings: { aiCommitMessage?: boolean } }>(() => ({ settings: {} })))
   }
 })
@@ -21,7 +23,10 @@ vi.mock('@/state', async () => {
 import { useGitChangesStore, useSettingsStore } from '@/state'
 import { GitCommitBox } from './GitCommitBox'
 
-const snapshot = { groups: { conflicts: [], staged: [{ path: 'a.ts' }], changes: [], untracked: [] } } as unknown as GitChangesSnapshot
+const snapshot = {
+  header: { branch: 'feat/x', baseBranch: 'main', aheadBehind: null },
+  groups: { conflicts: [], staged: [{ path: 'a.ts' }], changes: [], untracked: [] }
+} as unknown as GitChangesSnapshot
 
 function render(aiCommitMessage: boolean | undefined): string {
   // The mocked store holds only the one field the component reads.
