@@ -56,7 +56,7 @@ export function PushButtonView({ label, ariaLabel, description, busy, inert, onP
 
 export function PushButton({ sessionId, header }: { sessionId: string; header: GitChangesHeader }) {
   const remoteAction = useGitChangesStore((s) => s.remoteActionBySession[sessionId])
-  const forceOffered = useGitChangesStore((s) => s.forcePushOfferBySession[sessionId] === true)
+  const forceOffered = useGitChangesStore((s) => sessionId in s.forcePushOfferBySession)
   const [confirming, setConfirming] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const busy = remoteAction !== undefined

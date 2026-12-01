@@ -38,8 +38,11 @@ interface GitChangesStoreState {
   /** Present while "Amend last commit" is ticked: the draft typed before the prefill, put back on untick. */
   amendBySession: Record<string, { savedDraft: { subject: string; body: string } }>
   headCommitBySession: Record<string, HeadCommit>
-  /** Set after a rejected push or an amend of a pushed commit: a plain push would fail, so Force push (with lease) may be offered. */
-  forcePushOfferBySession: Record<string, true>
+  /**
+   * Set after a rejected push or an amend of a pushed commit: a plain push would fail, so Force push (with lease) may be offered.
+   * The value is the branch the offer was made for (`null` before any status was read); the offer ends when the branch changes.
+   */
+  forcePushOfferBySession: Record<string, string | null>
   remoteActionBySession: Record<string, RemoteAction>
   /** Folder headers inside a group; a key absent from the map is open (see `folderKey`). */
   folderOpenBySession: Record<string, Record<string, boolean>>
@@ -150,6 +153,19 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return next
 }
 
+function offerForcePushFor(state: GitChangesStoreState, sessionId: string): Record<string, string | null> {
+  return { ...state.forcePushOfferBySession, [sessionId]: state.bySession[sessionId]?.snapshot?.header.branch ?? null }
+}
+
+/** An offer made for one branch must not outlive a switch to another (the switch can happen outside the app), nor a branch with nothing left to push. */
+function reconcileForcePushOffer(offers: Record<string, string | null>, sessionId: string, header: GitChangesHeader): Record<string, string | null> {
+  if (!(sessionId in offers)) return offers
+  const offeredFor = offers[sessionId]
+  const switched = offeredFor !== null && offeredFor !== header.branch
+  const nothingToPush = header.aheadBehind !== null && header.aheadBehind.ahead === 0
+  return switched || nothingToPush ? without(offers, sessionId) : offers
+}
+
 /** One push or pull request per Session; the backend refuses a second with `worktree-busy` too, this just keeps the renderer from sending it. */
 async function runRemote<T>(
   sessionId: string,
@@ -177,7 +193,7 @@ function noteRemoteOutcome(
   result: Result<unknown>
 ): void {
   if (result.ok) set((state) => ({ forcePushOfferBySession: without(state.forcePushOfferBySession, sessionId) }))
-  else if (result.error.code === 'push-rejected') set((state) => ({ forcePushOfferBySession: { ...state.forcePushOfferBySession, [sessionId]: true } }))
+  else if (result.error.code === 'push-rejected') set((state) => ({ forcePushOfferBySession: offerForcePushFor(state, sessionId) }))
 }
 
 async function performLoad(
@@ -250,7 +266,10 @@ async function performLoad(
           loadError: null,
           actionError: existing?.actionError ?? null
         }
-      }
+      },
+      forcePushOfferBySession: result.value.snapshot
+        ? reconcileForcePushOffer(state.forcePushOfferBySession, sessionId, result.value.snapshot.header)
+        : state.forcePushOfferBySession
     }
   })
 }
@@ -332,7 +351,7 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
       commitDraftsBySession: { ...state.commitDraftsBySession, [sessionId]: state.amendBySession[sessionId]?.savedDraft ?? DEFAULT_COMMIT_DRAFT },
       amendBySession: without(state.amendBySession, sessionId),
       headCommitBySession: without(state.headCommitBySession, sessionId),
-      forcePushOfferBySession: rewritesPushed ? { ...state.forcePushOfferBySession, [sessionId]: true } : state.forcePushOfferBySession
+      forcePushOfferBySession: rewritesPushed ? offerForcePushFor(state, sessionId) : state.forcePushOfferBySession
     }))
     return result
   },
@@ -390,7 +409,7 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
   },
 
   offerForcePush(sessionId) {
-    set((state) => ({ forcePushOfferBySession: { ...state.forcePushOfferBySession, [sessionId]: true } }))
+    set((state) => ({ forcePushOfferBySession: offerForcePushFor(state, sessionId) }))
   },
 
   async generateCommitMessage(sessionId, model) {

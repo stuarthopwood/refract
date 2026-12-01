@@ -141,7 +141,7 @@ describe('Amend last commit draft', () => {
 
   it('Given amend begun, When the Session is forgotten, Then its amend, head commit and force push offer are dropped', () => {
     state().beginAmend('s1', head())
-    useGitChangesStore.setState({ headCommitBySession: { s1: head() }, forcePushOfferBySession: { s1: true } })
+    useGitChangesStore.setState({ headCommitBySession: { s1: head() }, forcePushOfferBySession: { s1: null } })
 
     state().forgetSession('s1')
 
@@ -186,7 +186,7 @@ describe('commit with amend', () => {
 
     await state().commit('s1', 'Fix the thing', true)
 
-    expect(state().forcePushOfferBySession.s1).toBe(true)
+    expect(state().forcePushOfferBySession.s1).toBeNull()
   })
 
   it('Given amend begun with no draft typed, When the amend lands, Then the draft is empty rather than left as HEAD’s message', async () => {
@@ -361,7 +361,7 @@ describe('push', () => {
 
     expect(result).toEqual(fail('push-rejected', 'rejected: fetch first'))
     expect(actionError('s1')).toBe('rejected: fetch first')
-    expect(state().forcePushOfferBySession.s1).toBe(true)
+    expect(state().forcePushOfferBySession.s1).toBeNull()
     expect('s1' in state().remoteActionBySession).toBe(false)
   })
 
@@ -375,22 +375,22 @@ describe('push', () => {
   })
 
   it('Given a force push on offer, When a push lands, Then the offer is retired', async () => {
-    useGitChangesStore.setState({ forcePushOfferBySession: { s1: true, s2: true } })
+    useGitChangesStore.setState({ forcePushOfferBySession: { s1: null, s2: null } })
     api.push.mockResolvedValue(ok(undefined))
 
     await state().push('s1', { forceWithLease: true })
 
     expect('s1' in state().forcePushOfferBySession).toBe(false)
-    expect(state().forcePushOfferBySession.s2).toBe(true)
+    expect(state().forcePushOfferBySession.s2).toBeNull()
   })
 
   it('Given a force push on offer, When a later push fails for another reason, Then the offer stays', async () => {
-    useGitChangesStore.setState({ forcePushOfferBySession: { s1: true } })
+    useGitChangesStore.setState({ forcePushOfferBySession: { s1: null } })
     api.push.mockResolvedValue(fail('timeout', 'timed out'))
 
     await state().push('s1')
 
-    expect(state().forcePushOfferBySession.s1).toBe(true)
+    expect(state().forcePushOfferBySession.s1).toBeNull()
   })
 
   it('Given the bridge throws, When pushing, Then it fails with git-failed and the marker is cleared', async () => {
@@ -419,7 +419,7 @@ describe('push', () => {
   it('Given the offer was set by a rejected amend, When offerForcePush is called, Then the Session is marked', () => {
     state().offerForcePush('s1')
 
-    expect(state().forcePushOfferBySession).toEqual({ s1: true })
+    expect(state().forcePushOfferBySession).toEqual({ s1: null })
   })
 })
 
@@ -466,7 +466,7 @@ describe('createPullRequest', () => {
 
     expect(result.ok).toBe(false)
     expect(actionError('s1')).toBe('rejected: non-fast-forward')
-    expect(state().forcePushOfferBySession.s1).toBe(true)
+    expect(state().forcePushOfferBySession.s1).toBeNull()
   })
 
   it.each(['gh-not-found', 'no-github-remote', 'rate-limited', 'gh-failed'] as const)(
@@ -483,7 +483,7 @@ describe('createPullRequest', () => {
   )
 
   it('Given a force push on offer, When the PR lands, Then the offer is retired because the push step succeeded', async () => {
-    useGitChangesStore.setState({ forcePushOfferBySession: { s1: true } })
+    useGitChangesStore.setState({ forcePushOfferBySession: { s1: null } })
     api.createPullRequest.mockResolvedValue(ok(created))
 
     await state().createPullRequest('s1', input)
@@ -499,5 +499,44 @@ describe('createPullRequest', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('git-failed')
     expect('s1' in state().remoteActionBySession).toBe(false)
+  })
+})
+
+describe('force push offer lifetime', () => {
+  const snapshot = (branch: string, aheadBehind: GitChangesHeader['aheadBehind']): GitChangesSnapshot => ({
+    header: { branch, baseBranch: 'main', aheadBehind },
+    groups: { conflicts: [], staged: [], changes: [], untracked: [] }
+  })
+  const report = async (next: GitChangesSnapshot) => {
+    api.list.mockResolvedValue(ok({ snapshot: next }))
+    await state().load('s1')
+  }
+
+  it('Given an offer made for main, When status reports feat-x, Then the offer disappears', async () => {
+    await report(snapshot('main', { ahead: 1, behind: 1 }))
+    state().offerForcePush('s1')
+    expect(state().forcePushOfferBySession.s1).toBe('main')
+
+    await report(snapshot('feat-x', { ahead: 1, behind: 1 }))
+
+    expect('s1' in state().forcePushOfferBySession).toBe(false)
+  })
+
+  it('Given an offer made for main, When status still reports main, Then the offer stays', async () => {
+    await report(snapshot('main', { ahead: 1, behind: 1 }))
+    state().offerForcePush('s1')
+
+    await report(snapshot('main', { ahead: 2, behind: 0 }))
+
+    expect(state().forcePushOfferBySession.s1).toBe('main')
+  })
+
+  it('Given an offer for main, When the branch has nothing left to push, Then the offer disappears', async () => {
+    await report(snapshot('main', { ahead: 1, behind: 1 }))
+    state().offerForcePush('s1')
+
+    await report(snapshot('main', { ahead: 0, behind: 3 }))
+
+    expect('s1' in state().forcePushOfferBySession).toBe(false)
   })
 })
