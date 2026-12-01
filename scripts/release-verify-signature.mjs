@@ -121,11 +121,12 @@ const RESTRICTED_PSMODULEPATH = [
   path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'Modules'),
 ].join(';');
 
+// A self-signed signer only reports Valid on a fresh runner when trusted in both Root and TrustedPublisher.
 // Paths travel in the environment: `-Command` pastes trailing arguments into the script text, which would
 // make a path with a quote or a space part of the code.
 const POWERSHELL_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
-  "if ($env:REFRACT_VERIFY_CER) { Import-Certificate -FilePath $env:REFRACT_VERIFY_CER -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null }",
+  "if ($env:REFRACT_VERIFY_CER) { foreach ($store in 'Root', 'TrustedPublisher') { Import-Certificate -FilePath $env:REFRACT_VERIFY_CER -CertStoreLocation \"Cert:\\LocalMachine\\$store\" | Out-Null } }",
   '$sig = Get-AuthenticodeSignature -LiteralPath $env:REFRACT_VERIFY_INSTALLER',
   "$signer = ''",
   "if ($sig.SignerCertificate) { $signer = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash($sig.SignerCertificate.RawData)) -replace '-', '').ToLower() }",
