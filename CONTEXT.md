@@ -649,6 +649,14 @@ _Avoid_: plugin, widget, extension UI
 The last good Pull requests or Issues list for the default open filter, held in memory for a 60 s freshness window and persisted to the app data directory so a cold start shows rows at once, marked stale until the refresh behind them lands (#1894, #1895, spec 001 FR-180, FR-181).
 _Avoid_: prefetch store, offline mode
 
+**Bridge release**:
+The one release still cut with `pnpm release:local` and signed with the old certificate, because it is the first to carry both certificates' SHA-256 pins in `SIGNING_CERT_SHA256_PINS`. Every installed client accepts it and then trusts a CI-signed release too. After it, CI publishes and the local release path is deleted (#1808, ADR 0019, spec 146).
+_Avoid_: transitional release, hotfix release
+
+**Release environment**:
+The protected GitHub environment named `release`, deployable from `v*` tags only, that holds the CI signing secrets `REFRACT_SIGNING_PFX_BASE64` and `REFRACT_SIGNING_PFX_PASSWORD`. Only the publish job of `release.yml` uses it (#1808, ADR 0019).
+_Avoid_: production environment, signing environment
+
 ## Flagged ambiguities
 
 - The agent (OMP) uses "session" for what Refract calls a **Conversation**. In Refract, **Session** always means the worktree-bound unit of work; say **Conversation** for the agent's notion.
