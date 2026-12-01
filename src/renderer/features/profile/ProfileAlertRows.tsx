@@ -6,10 +6,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { focusProfileItemName, isFocusStranded } from '@/lib/focus'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
-import { useAlertDismissStore, useHealthStore, useMemoryStore } from '@/state'
+import { useAlertDismissStore, useHealthStore, useMemoryStore, useSessionsStore } from '@/state'
 import { AlertRow } from './AlertRow'
 import { HealthCheckDialog } from './HealthCheckDialog'
 import { MemoryTriageDialog } from './MemoryTriageDialog'
+import { pickMemoryFocusTarget } from './memoryFocusTarget'
+import { countIdleStoppable } from './triageSessions'
 import { UpdateAlertRow, useUpdateRowShown } from './UpdateAlertRow'
 
 export function ProfileAlertRows() {
@@ -30,10 +32,14 @@ export function ProfileAlertRows() {
   const triageButtonRef = useRef<HTMLButtonElement>(null)
   const checkButtonRef = useRef<HTMLButtonElement>(null)
   const memoryRowRef = useRef<HTMLDivElement>(null)
+  const dismissMemoryRef = useRef<HTMLButtonElement>(null)
   const ompVersionRowRef = useRef<HTMLDivElement>(null)
 
   const updateVersion = useUpdateRowShown()
   const memoryShown = warning !== null && !memoryDismissed
+  // Triage only stops idle Sessions (the dialog's own filter); with none, the row keeps its notice and dismiss.
+  const stoppableCount = useSessionsStore((state) => countIdleStoppable(state.sessions))
+  const triageAvailable = stoppableCount > 0
   const ompVersionShown = ompVersionWarning !== null && !ompVersionDismissed
 
   useEffect(() => {
@@ -52,15 +58,30 @@ export function ProfileAlertRows() {
     if (ompVersionShown !== ompVersionWasShown) setOmpVersionWasShown(ompVersionShown)
   }, [memoryShown, ompVersionShown, memoryWasShown, ompVersionWasShown, ompVersionWarning, setMemoryWasShown, setOmpVersionWasShown])
 
+  /** Triage when it is shown, else the row's dismiss button. */
+  function memoryRowTarget(): HTMLButtonElement | null {
+    return pickMemoryFocusTarget({ triage: triageButtonRef.current, dismiss: dismissMemoryRef.current })
+  }
+
   /** Redirects focus from a row that just disappeared to the other row's action, else the profile item name. */
   function redirectFocusFrom(hiddenRow: 'memory' | 'ompVersion'): void {
-    const fallbackButton = hiddenRow === 'memory' ? checkButtonRef.current : triageButtonRef.current
-    const fallbackShown = hiddenRow === 'memory' ? ompVersionShown : memoryShown
-    if (fallbackShown && fallbackButton?.isConnected) {
-      fallbackButton.focus()
-      return
-    }
-    focusProfileItemName()
+    const target =
+      hiddenRow === 'memory'
+        ? ompVersionShown && checkButtonRef.current?.isConnected
+          ? checkButtonRef.current
+          : null
+        : memoryShown
+          ? memoryRowTarget()
+          : null
+    if (target) target.focus()
+    else focusProfileItemName()
+  }
+
+  /** The memory row's own control while the row is mounted; otherwise the redirect for a vanished row. */
+  function focusMemoryRowControl(): void {
+    const target = memoryRowRef.current?.isConnected ? memoryRowTarget() : null
+    if (target) target.focus()
+    else redirectFocusFrom('memory')
   }
 
   // A self-clearing row: Chromium fires `focusout` before detaching the node, so `isConnected` is
@@ -76,7 +97,7 @@ export function ProfileAlertRows() {
       requestAnimationFrame(() => {
         if (!lost || lost.isConnected) return
         if (!isFocusStranded(document.activeElement, rowEl)) return
-        redirectFocusFrom('memory')
+        focusMemoryRowControl()
       })
     }
     rowEl.addEventListener('focusout', handleFocusOut)
@@ -109,10 +130,12 @@ export function ProfileAlertRows() {
         <AlertRow
           containerRef={memoryRowRef}
           label="Low memory"
-          actionRef={triageButtonRef}
-          actionLabel="Triage"
-          actionAriaLabel="Open memory triage"
-          onAction={() => setTriageOpen(true)}
+          action={
+            triageAvailable
+              ? { ref: triageButtonRef, label: 'Triage', ariaLabel: 'Open memory triage', onClick: () => setTriageOpen(true) }
+              : undefined
+          }
+          dismissRef={dismissMemoryRef}
           dismissAriaLabel="Dismiss low memory alert"
           onDismiss={() => {
             redirectFocusFrom('memory')
@@ -125,10 +148,7 @@ export function ProfileAlertRows() {
           containerRef={ompVersionRowRef}
           label={`Agent ${ompVersionWarning.found}: unverified version`}
           wrapLabel
-          actionRef={checkButtonRef}
-          actionLabel="Check"
-          actionAriaLabel="Open Health check"
-          onAction={() => setHealthOpen(true)}
+          action={{ ref: checkButtonRef, label: 'Check', ariaLabel: 'Open Health check', onClick: () => setHealthOpen(true) }}
           dismissAriaLabel="Dismiss unverified version alert"
           onDismiss={() => {
             redirectFocusFrom('ompVersion')
@@ -139,10 +159,7 @@ export function ProfileAlertRows() {
       <MemoryTriageDialog
         open={triageOpen}
         onOpenChange={setTriageOpen}
-        onCloseFocus={() => {
-          if (triageButtonRef.current?.isConnected) triageButtonRef.current.focus()
-          else focusProfileItemName()
-        }}
+        onCloseFocus={focusMemoryRowControl}
       />
       <HealthCheckDialog
         open={healthOpen}

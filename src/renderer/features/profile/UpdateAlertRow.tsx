@@ -34,10 +34,7 @@ export function UpdateAlertRow({ version }: { version: string }) {
         containerRef={rowRef}
         label={`Refract ${version} is ready`}
         wrapLabel
-        actionRef={actionRef}
-        actionLabel="Update now"
-        actionAriaLabel="Restart and install the update now"
-        onAction={requestUpdateNow}
+        action={{ ref: actionRef, label: 'Update now', ariaLabel: 'Restart and install the update now', onClick: requestUpdateNow }}
         dismissAriaLabel="Dismiss update notice"
         onDismiss={() => {
           focusProfileItemName()
