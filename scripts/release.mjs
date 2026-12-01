@@ -55,7 +55,6 @@ import {
   runStep,
   settleSignals,
   wasInterrupted,
-  worktreeDirFor,
 } from './release-run.mjs';
 
 const CHANGELOG_PATH = path.join(repoRoot, 'CHANGELOG.md');
@@ -295,7 +294,7 @@ async function cutRelease({ dryRun, level }) {
     printPlan('release --dry-run: phase 1, pnpm release, would:', phaseOnePlan(nextVersion, startBranch));
     printPlan(
       `release --dry-run: phase 2, pnpm release --finish v${nextVersion}, would:`,
-      phaseTwoPlan(nextVersion, null, worktreeDirFor(nextVersion)),
+      phaseTwoPlan(nextVersion, null),
     );
     runCiLocal();
     console.log(

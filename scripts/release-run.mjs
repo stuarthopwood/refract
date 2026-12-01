@@ -52,10 +52,6 @@ export function printPlan(title, lines) {
   lines.forEach((line, i) => console.log(`  ${i + 1}. ${line}`));
 }
 
-export function worktreeDirFor(version) {
-  return path.resolve(repoRoot, '..', `refract-release-v${version}`);
-}
-
 // Set by the SIGINT/SIGTERM handler installed before the first write. Without a handler Ctrl+C
 // (sent to the whole process group) would kill this script mid-edit with no restore; with one, the
 // child still dies, `spawnSync` returns non-zero and the catch block restores the files.

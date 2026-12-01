@@ -1,4 +1,4 @@
-// Changelog generation shared by `release.mjs` and `release-local.mjs --notes-from-changelog`.
+// Changelog generation shared by `release.mjs` and the release workflow's notes step.
 // PR list comes from `gh api repos/<repo>/releases/generate-notes` (same data as GitHub's button), never a hand-rolled git-log walk.
 
 import { execFileSync } from 'node:child_process';
@@ -109,7 +109,7 @@ function findHeadingStart(text, heading) {
   return -1;
 }
 
-// Extracts a `## vX.Y.Z (...)` section for `release-local.mjs --notes-from-changelog`; null if absent.
+// Extracts a `## vX.Y.Z (...)` section for the release notes; null if absent.
 export function extractChangelogSection(changelogText, version) {
   assertValidSemver(version, 'extractChangelogSection version');
   // Normalise to LF so CRLF copies do not shift heading boundaries.

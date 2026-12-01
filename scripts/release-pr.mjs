@@ -219,19 +219,9 @@ export function finishFailureMessage(stepId, version, { interrupted = false, det
   return `release: ${text[stepId]}`;
 }
 
-function quote(p) {
-  return /\s/.test(p) ? JSON.stringify(p) : p;
-}
-
-// release-local.mjs needs a clean tree whose HEAD carries the exact tag, so publish from a detached worktree.
-export function publishCommands(version, worktreeDir) {
-  const dir = quote(worktreeDir.replace(/\\/g, '/'));
-  return [
-    `git worktree add --detach ${dir} v${version}`,
-    `cd ${dir}`,
-    'pnpm install --frozen-lockfile',
-    'pnpm release:local -- --notes-from-changelog',
-  ];
+// The tag push starts the Release workflow, so the only thing left to do is to find and watch its run.
+export function publishCommands() {
+  return ['gh run list --workflow release.yml --limit 1'];
 }
 
 export function phaseOnePlan(version, startBranch) {
@@ -246,13 +236,13 @@ export function phaseOnePlan(version, startBranch) {
   ];
 }
 
-export function phaseTwoPlan(version, sha, worktreeDir) {
+export function phaseTwoPlan(version, sha) {
   const commands = finishStepCommands(version, sha ?? '<squash commit>');
   return [
     `verify the release PR from ${releaseBranchName(version)} is merged${sha ? ` (squash commit ${sha})` : ''}`,
     join(commands.tag),
     join(commands['push-tag']),
-    'print the publish commands (not run):',
-    ...publishCommands(version, worktreeDir).map((c) => `  ${c}`),
+    'print the release workflow run to watch (not run):',
+    ...publishCommands().map((c) => `  ${c}`),
   ];
 }

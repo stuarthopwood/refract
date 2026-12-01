@@ -1,5 +1,5 @@
 // `pnpm release --finish vX.Y.Z`: after the release PR is squash-merged, prove that commit is this release, then
-// tag it and print the publish commands. Commands go through an injectable runner (`run`) so tests need no git.
+// tag it and print the run to watch. Commands go through an injectable runner (`run`) so tests need no git.
 
 import {
   assertCommitVersions,
@@ -12,7 +12,7 @@ import {
   publishCommands,
   releaseBranchName,
 } from './release-pr.mjs';
-import { REPO_SLUG, exec, fail, installInterruptHandlers, printPlan, runStep, worktreeDirFor } from './release-run.mjs';
+import { REPO_SLUG, exec, fail, installInterruptHandlers, printPlan, runStep } from './release-run.mjs';
 import { extractCargoTomlVersion } from './release-versions.mjs';
 
 // Stdout of a command that must succeed, through the injected runner.
@@ -58,7 +58,6 @@ function localTagSha(run, tagName) {
 
 export async function finishRelease({ dryRun, finishVersion: version }, run = exec) {
   const tagName = `v${version}`;
-  const dir = worktreeDirFor(version);
   const step = (stepId, action) => runStep(stepId, (id, opts) => finishFailureMessage(id, version, opts), action);
   installInterruptHandlers();
 
@@ -77,7 +76,7 @@ export async function finishRelease({ dryRun, finishVersion: version }, run = ex
   console.log(`release: ${pr.url} is merged as ${pr.sha}, and that commit carries v${version}.`);
 
   if (dryRun) {
-    printPlan(`release --finish --dry-run: ${tagName} would:`, phaseTwoPlan(version, pr.sha, dir));
+    printPlan(`release --finish --dry-run: ${tagName} would:`, phaseTwoPlan(version, pr.sha));
     console.log(
       `\nrelease --finish --dry-run: nothing was tagged or pushed (local tag ${decision.createLocal ? 'absent' : 'already present'}, ` +
         `origin tag ${decision.push ? 'absent' : 'already present'}). Only "git fetch origin" touched anything.`,
@@ -92,7 +91,6 @@ export async function finishRelease({ dryRun, finishVersion: version }, run = ex
   if (decision.createLocal) await step('tag', () => runInherit(commands.tag));
   if (decision.push) await step('push-tag', () => runInherit(commands['push-tag']));
 
-  console.log(`release: ${tagName} is tagged on ${pr.sha} and pushed. The publish stays a separate step; run it from a detached worktree at the tag:`);
-  for (const line of publishCommands(version, dir)) console.log(`  ${line}`);
-  console.log(`  (afterwards: cd back, then git worktree remove ${dir.replace(/\\/g, '/')})`);
+  console.log(`release: ${tagName} is tagged on ${pr.sha} and pushed. The tag push starts the Release workflow, which tests, builds, signs and publishes it; watch it:`);
+  for (const line of publishCommands()) console.log(`  ${line}`);
 }

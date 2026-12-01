@@ -91,7 +91,7 @@ describe('phase 1 commands and recovery', () => {
     ]) {
       expect(() => assertNoMainPush(bad)).toThrow(/never pushes main/);
     }
-    expect(phaseTwoPlan('1.2.3', 'abc', '/w/r')).toContain('git push origin refs/tags/v1.2.3');
+    expect(phaseTwoPlan('1.2.3', 'abc')).toContain('git push origin refs/tags/v1.2.3');
   });
 
   it('titles the commit, and so the PR, chore(release): vX.Y.Z', () => {
@@ -194,13 +194,11 @@ describe('phase 2 (--finish)', () => {
     expect(finishFailureMessage('push-tag', '1.2.3', { interrupted: true })).toContain('SIGINT/SIGTERM');
   });
 
-  it('prints the publish commands for a detached worktree at the tag', () => {
-    expect(publishCommands('1.2.3', 'C:\\w\\refract-release-v1.2.3')).toEqual([
-      'git worktree add --detach C:/w/refract-release-v1.2.3 v1.2.3',
-      'cd C:/w/refract-release-v1.2.3',
-      'pnpm install --frozen-lockfile',
-      'pnpm release:local -- --notes-from-changelog',
-    ]);
-    expect(phaseTwoPlan('1.2.3', 'abc', '/w/r').join('\n')).toContain('git tag -a v1.2.3 -m v1.2.3 abc');
+  it('prints the workflow run to watch, not the old local publish commands', () => {
+    expect(publishCommands()).toEqual(['gh run list --workflow release.yml --limit 1']);
+    const plan = phaseTwoPlan('1.2.3', 'abc').join('\n');
+    expect(plan).toContain('git tag -a v1.2.3 -m v1.2.3 abc');
+    expect(plan).toContain('gh run list --workflow release.yml --limit 1');
+    expect(plan).not.toContain('release:local');
   });
 });
