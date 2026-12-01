@@ -60,6 +60,7 @@ import type {
   Unsubscribe
 } from '../shared/ipc'
 import type { AttachmentFileRead, AttachmentImageFile } from '../shared/ipc-attachments'
+import type { GenerateCommitMessageResult } from '../shared/ipc-git-changes'
 import type { ListCacheSnapshot } from '../shared/ipc-list-cache'
 import type { SpellSuggestion } from '../shared/ipc-spellcheck'
 import type { PullDefaultResult, SessionSyncStatus } from '../shared/ipc-session-sync'
@@ -73,26 +74,9 @@ import type { GitHubAccount, GitHubAddFlowProgress, OmpProviderState } from '../
 import type { ImageContent, SideChatRecord } from '../shared/frames'
 import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
-  Alarm,
-  CatalogKind,
-  ConversationInfo,
-  ConversationTree,
-  RetentionPreview,
-  RetentionRun,
-  SessionLogsSweepPreview,
-  SessionLogsSweepRun,
-  ModelCatalogEntry,
-  ModelRoleId,
-  PendingRequest,
-  Repository,
-  McpPolicyView,
-  RepositoryRemote,
-  Session,
-  SessionListCollapse,
-  SessionReadout,
-  Settings,
-  SubagentSummary,
-  TranscriptItem
+  Alarm, CatalogKind, ConversationInfo, ConversationTree, RetentionPreview, RetentionRun, SessionLogsSweepPreview, SessionLogsSweepRun,
+  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, McpPolicyView, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
+  Settings, SubagentSummary, TranscriptItem
 } from '../shared/model'
 import type { PullRequestDetail } from '../shared/github'
 import type { ThemeId } from '../shared/themes'
@@ -321,6 +305,8 @@ const refract: RefractApi = {
     discard: (sessionId, group, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_DISCARD, sessionId, group, paths),
     diff: (sessionId, path, staged, untracked) => request<{ patch: string; reason: string | null }>(IPC_REQUESTS.GIT_CHANGES_DIFF, sessionId, path, staged, untracked),
     commit: (sessionId, message) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message),
+    generateCommitMessage: (sessionId) => request<GenerateCommitMessageResult>(IPC_REQUESTS.GIT_CHANGES_GENERATE_COMMIT_MESSAGE, sessionId),
+    cancelCommitMessage: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_CANCEL_COMMIT_MESSAGE, sessionId),
     stopWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_STOP_WATCHING, sessionId),
     ensureWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_ENSURE_WATCHING, sessionId)
   },
@@ -344,6 +330,7 @@ const refract: RefractApi = {
     setShowAiCredits: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AI_CREDITS, enabled),
     setShowAgentStoppedBar: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AGENT_STOPPED_BAR, enabled),
     setSummariseAgentCards: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SUMMARISE_AGENT_CARDS, enabled),
+    setAiCommitMessage: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AI_COMMIT_MESSAGE, enabled),
     setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled),
     setCodeLigatures: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CODE_LIGATURES, enabled),
     setReduceMotion: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_REDUCE_MOTION, enabled),

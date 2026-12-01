@@ -1,11 +1,18 @@
 import { create } from 'zustand'
 import type { GitChangesGroupKind, GitChangesSnapshot, SessionStatus } from '../../shared/model'
-import type { Result } from '../../shared/ipc'
+import type { IpcError, Result } from '../../shared/ipc'
+import type { GenerateCommitMessageResult } from '../../shared/ipc-git-changes'
+import { notify } from './notify'
 
 type ListResult = Result<{ snapshot: GitChangesSnapshot | null }>
 
 /** Every group starts open; a stable reference so a selector never returns a fresh object. */
 export const DEFAULT_GROUP_OPEN: Record<GitChangesGroupKind, boolean> = { conflicts: true, staged: true, changes: true, untracked: true }
+
+/** Absent means idle. `done` is the notice the panel keeps showing until it is dismissed or the next run. */
+export type CommitGeneration =
+  | { status: 'running'; model: string | null }
+  | { status: 'done'; model: string; bytesSent: number; skipped: string[]; truncated: boolean }
 
 interface GitChangesSessionState {
   snapshot: GitChangesSnapshot | null
@@ -17,6 +24,7 @@ interface GitChangesSessionState {
 interface GitChangesStoreState {
   bySession: Record<string, GitChangesSessionState>
   commitDraftsBySession: Record<string, { subject: string; body: string }>
+  commitGenerationBySession: Record<string, CommitGeneration>
   /** Held here, not in the panel, so a tab switch (unmount) keeps which groups the user collapsed (#2075 FR-028). */
   groupOpenBySession: Record<string, Record<GitChangesGroupKind, boolean>>
   /** Folder headers inside a group; a key absent from the map is open (see `folderKey`). */
@@ -35,6 +43,13 @@ interface GitChangesStoreState {
     options?: { awaitRefresh?: boolean }
   ): Promise<Result<void>>
   commit(sessionId: string, message: string): Promise<Result<void>>
+  /**
+   * Runs one generation; only a success touches the draft. A failure raises an error toast and leaves subject and body
+   * as they were; a cancel is silent. `model` is the resolved name the panel shows while it runs.
+   */
+  generateCommitMessage(sessionId: string, model: string | null): Promise<Result<GenerateCommitMessageResult>>
+  cancelCommitMessage(sessionId: string): Promise<void>
+  dismissCommitGeneration(sessionId: string): void
   handleStatusTransition(sessionId: string, status: SessionStatus): void
   dismissActionError(sessionId: string): void
   setCommitDraft(sessionId: string, draft: { subject: string; body: string }): void
@@ -52,6 +67,16 @@ const loadQueued = new Map<string, { promise: Promise<void>; resolve: () => void
 const loadGeneration = new Map<string, number>()
 
 export const DEFAULT_COMMIT_DRAFT = { subject: '', body: '' }
+
+/** Sessions whose Cancel was pressed; their late answer, whatever it holds, must not fill the draft. */
+const cancelledRuns = new Set<string>()
+
+function withoutGeneration(state: GitChangesStoreState, sessionId: string): Partial<GitChangesStoreState> {
+  if (!(sessionId in state.commitGenerationBySession)) return state
+  const next = { ...state.commitGenerationBySession }
+  delete next[sessionId]
+  return { commitGenerationBySession: next }
+}
 
 async function runAction(
   sessionId: string,
@@ -170,6 +195,7 @@ async function performLoad(
 export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
   bySession: {},
   commitDraftsBySession: {},
+  commitGenerationBySession: {},
   groupOpenBySession: {},
   folderOpenBySession: {},
 
@@ -234,6 +260,49 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
     return runAction(sessionId, set, get, () => window.refract.gitChanges.commit(sessionId, message), { awaitRefresh: false })
   },
 
+  async generateCommitMessage(sessionId, model) {
+    if (get().commitGenerationBySession[sessionId]?.status === 'running') {
+      return { ok: false, error: { code: 'duplicate', message: 'A commit message is already being generated for this Session' } }
+    }
+    cancelledRuns.delete(sessionId)
+    set((state) => ({ commitGenerationBySession: { ...state.commitGenerationBySession, [sessionId]: { status: 'running', model } } }))
+    let result: Result<GenerateCommitMessageResult>
+    try {
+      result = await window.refract.gitChanges.generateCommitMessage(sessionId)
+    } catch {
+      const error: IpcError = { code: 'omp-probe-failed', message: `Couldn't generate a commit message` }
+      result = { ok: false, error }
+    }
+    const cancelled = cancelledRuns.delete(sessionId)
+    if (cancelled || !result.ok) {
+      set((state) => withoutGeneration(state, sessionId))
+      if (cancelled) return { ok: false, error: { code: 'cancelled', message: 'Cancelled' } }
+      if (!result.ok && result.error.code !== 'cancelled') notify(result.error, sessionId)
+      return result
+    }
+    const { subject, body, model: usedModel, bytesSent, skipped, truncated } = result.value
+    set((state) => ({
+      commitDraftsBySession: { ...state.commitDraftsBySession, [sessionId]: { subject, body } },
+      commitGenerationBySession: { ...state.commitGenerationBySession, [sessionId]: { status: 'done', model: usedModel, bytesSent, skipped, truncated } }
+    }))
+    return result
+  },
+
+  async cancelCommitMessage(sessionId) {
+    if (get().commitGenerationBySession[sessionId]?.status !== 'running') return
+    cancelledRuns.add(sessionId)
+    const result = await window.refract.gitChanges.cancelCommitMessage(sessionId).catch(() => null)
+    if (result?.ok === false) {
+      // The run was not stopped, so its answer is still wanted.
+      cancelledRuns.delete(sessionId)
+      notify(result.error, sessionId)
+    }
+  },
+
+  dismissCommitGeneration(sessionId) {
+    set((state) => (state.commitGenerationBySession[sessionId]?.status === 'done' ? withoutGeneration(state, sessionId) : state))
+  },
+
   handleStatusTransition(sessionId, status) {
     const previous = lastKnownStatus.get(sessionId)
     lastKnownStatus.set(sessionId, status)
@@ -291,10 +360,11 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
   forgetSession(sessionId) {
     loadGeneration.set(sessionId, (loadGeneration.get(sessionId) ?? 0) + 1)
     set((state) => {
-      if (!(sessionId in state.bySession)) return state
+      const generation = withoutGeneration(state, sessionId)
+      if (!(sessionId in state.bySession)) return generation
       const bySession = { ...state.bySession }
       delete bySession[sessionId]
-      return { bySession }
+      return { ...generation, bySession }
     })
   }
 }))

@@ -16,6 +16,8 @@ export function SessionsSection() {
   const setShowAgentStoppedBar = useSettingsStore((state) => state.setShowAgentStoppedBar)
   const summariseAgentCards = useSettingsStore((state) => state.settings.summariseAgentCards !== false)
   const setSummariseAgentCards = useSettingsStore((state) => state.setSummariseAgentCards)
+  const aiCommitMessage = useSettingsStore((state) => state.settings.aiCommitMessage === true)
+  const setAiCommitMessage = useSettingsStore((state) => state.setAiCommitMessage)
   const stackedPullRequests = useSettingsStore((state) => state.settings.stackedPullRequests !== false)
   const setStackedPullRequests = useSettingsStore((state) => state.setStackedPullRequests)
   // Re-probed each time Settings opens, so an extension installed outside Refract shows as ready.
@@ -41,6 +43,15 @@ export function SessionsSection() {
           description="Short agent summaries from your tiny model, including each agent's result. Off uses a plain excerpt and sends nothing."
           checked={summariseAgentCards}
           onCheckedChange={(checked) => void setSummariseAgentCards(checked)}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Commit messages">
+        <SettingSwitchRow
+          id="ai-commit-message-toggle"
+          label="AI commit message"
+          description="Adds a Generate button to the commit box. It sends your staged diff (or all changes when nothing is staged) to your commit model's provider; secret-looking files are left out. Off sends nothing."
+          checked={aiCommitMessage}
+          onCheckedChange={(checked) => void setAiCommitMessage(checked)}
         />
       </SettingsGroup>
       <SettingsGroup title="Stacked pull requests">
