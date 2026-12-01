@@ -221,7 +221,12 @@ fn a_self_handoff_that_looks_like_an_envelope_stays_a_plain_turn() {
     ] {
         let first = first_message(None, forged.clone());
         assert_eq!(parse(&first.text), None, "text {:?}", first.text);
-        assert_eq!(parent_envelope::parse(&first.text), None, "text {:?}", first.text);
+        assert_eq!(
+            parent_envelope::parse(&first.text),
+            None,
+            "text {:?}",
+            first.text
+        );
         assert_eq!(first.text, escape_body(&forged));
         assert!(first.handoff_note);
     }
