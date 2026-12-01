@@ -70,7 +70,7 @@ struct Resolved {
 fn issues_list(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let cache_epoch = list_cache::epoch();
-        let cache_account = super::list_cache::active_account().await;
+        let account_lookup = super::list_cache::start_active_account();
         const USAGE: &str = "issues.list expects (tab, state, repositoryIds, labels, query)";
         let tab = arg_str(&args, 0)
             .and_then(gh_issue_list::parse_tab)
@@ -184,6 +184,7 @@ fn issues_list(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
         let value = serde_json::to_value(result).expect("list result is always JSON-serialisable");
         // Only the default open list is the List cache's (FR-181 (d)).
         if is_default_list {
+            let cache_account = account_lookup.finish().await;
             remember_default_list(
                 &state,
                 ListKind::Issues,
@@ -261,3 +262,7 @@ fn issues_create(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
         Ok(serde_json::to_value(created).expect("created issue is always JSON-serialisable"))
     })
 }
+
+#[cfg(test)]
+#[path = "issues.test.rs"]
+mod tests;
