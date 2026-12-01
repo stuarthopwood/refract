@@ -268,3 +268,67 @@ async fn a_detached_head_has_no_branch_to_push() {
 
     assert_eq!(err.code, GitErrorCode::BranchMissing);
 }
+
+/// Local `x` tracking `origin/main` with one commit ahead: the upstream name, not the local one,
+/// is the default branch. Returns `(repo, origin)`.
+async fn x_tracking_origin_main() -> (std::path::PathBuf, std::path::PathBuf) {
+    let (repo, origin) = init_repo_with_origin().await;
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("publish main");
+    run_git(&repo, &["remote", "set-head", "origin", "main"]).await;
+    run_git(
+        &repo,
+        &["checkout", "-q", "-b", "x", "--track", "origin/main"],
+    )
+    .await;
+    commit_empty(&repo, "ahead of main").await;
+    (repo, origin)
+}
+
+#[tokio::test]
+async fn a_force_is_refused_when_the_tracked_branch_is_the_default_even_if_the_local_name_differs()
+{
+    let (repo, origin) = x_tracking_origin_main().await;
+    let published = git_stdout(&origin, &["rev-parse", "main"]).await;
+
+    let err = push(
+        SESSION,
+        &repo,
+        PushOptions {
+            force_with_lease: true,
+        },
+    )
+    .await
+    .expect_err("upstream is the default branch");
+
+    assert_eq!(err.code, GitErrorCode::GitFailed);
+    assert!(err.message.contains("default branch"), "{err}");
+    assert_eq!(git_stdout(&origin, &["rev-parse", "main"]).await, published);
+    assert_eq!(
+        git_stdout(&origin, &["branch", "--list", "x"]).await,
+        "",
+        "a refused force must not publish the local branch either"
+    );
+}
+
+#[tokio::test]
+async fn a_normal_push_of_a_branch_tracking_main_lands_on_its_own_name_and_leaves_main_alone() {
+    let (repo, origin) = x_tracking_origin_main().await;
+    let main_before = git_stdout(&origin, &["rev-parse", "main"]).await;
+
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("push");
+
+    let head = git_stdout(&repo, &["rev-parse", "HEAD"]).await;
+    assert_eq!(
+        git_stdout(&origin, &["rev-parse", "refs/heads/x"]).await,
+        head
+    );
+    assert_eq!(
+        git_stdout(&origin, &["rev-parse", "main"]).await,
+        main_before,
+        "the tracked branch name must not be the push destination"
+    );
+}

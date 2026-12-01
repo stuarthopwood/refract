@@ -1,7 +1,13 @@
-// Tests for `pr_create.rs`: route choice, argv shape, URL parsing and `gh stack` failure mapping.
+// Tests for `pr_create.rs`: route choice, argv shape, URL parsing and `gh stack` failure mapping,
+// then `create_pull_request` end to end against a scripted `gh` and a real repository.
 // Argv values are asserted as single entries because no shell ever sees them.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::*;
+use crate::git::test_support::{init_repo_with_origin, run_git};
+use crate::github::gh_fake::{self, FakeGhGuard};
 
 fn ready() -> Result<GhStackState, GhError> {
     Ok(GhStackState::Ready)
@@ -284,4 +290,296 @@ fn a_repository_with_no_github_remote_is_named_as_such() {
     );
 
     assert_eq!(err.code, GhErrorCode::NoGithubRemote);
+}
+
+const SESSION: &str = "pr-create-tests";
+
+/// A distinct repository per test: the unavailable set is process-wide, so a shared name would
+/// leak one test's fallback into the next.
+fn unique_repo() -> RepoRef {
+    RepoRef {
+        owner: "acme".to_string(),
+        name: format!("widgets-{}", uuid::Uuid::new_v4().simple()),
+    }
+}
+
+fn input(stack_setting_on: bool) -> PrCreateInput<'static> {
+    PrCreateInput {
+        session_id: SESSION,
+        base: "main",
+        title: "Add x",
+        body: "Does x",
+        draft: false,
+        stack_setting_on,
+    }
+}
+
+fn exit(code: i32, stderr: &str) -> GhRawResult {
+    GhRawResult {
+        stdout: String::new(),
+        stderr: stderr.to_string(),
+        code,
+        timed_out: false,
+    }
+}
+
+fn verb(args: &[String]) -> String {
+    args.iter().take(2).cloned().collect::<Vec<_>>().join(" ")
+}
+
+fn listed(number: u64, repo: &RepoRef) -> String {
+    format!(
+        r#"[{{"number": {number}, "url": "https://github.com/{}/pull/{number}", "isCrossRepository": false}}]"#,
+        repo.name_with_owner()
+    )
+}
+
+/// The stack probe cache is process-wide too; clearing it on both sides keeps this file's `Ready`
+/// answer from reaching tests that script their own probe.
+struct ProbeCacheReset;
+
+impl Drop for ProbeCacheReset {
+    fn drop(&mut self) {
+        gh_stack_state::runtime().invalidate();
+    }
+}
+
+struct ScriptedGh {
+    calls: Rc<RefCell<Vec<Vec<String>>>>,
+    _fake: FakeGhGuard,
+    _reset: ProbeCacheReset,
+}
+
+impl ScriptedGh {
+    /// Every call except the `gh stack --version` probe, whose answer is fixed to ready, is
+    /// routed to `script`; an unscripted call fails loudly instead of passing silently.
+    fn new(script: impl Fn(&[String]) -> Option<GhRawResult> + 'static) -> Self {
+        gh_stack_state::runtime().invalidate();
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let log = Rc::clone(&calls);
+        let fake = gh_fake::install(move |args| {
+            log.borrow_mut().push(args.to_vec());
+            if args == ["stack", "--version"] {
+                return gh_fake::success("gh stack version 9.9.9\n");
+            }
+            script(args)
+                .unwrap_or_else(|| gh_fake::failure(format!("unscripted gh call: {args:?}")))
+        });
+        Self {
+            calls,
+            _fake: fake,
+            _reset: ProbeCacheReset,
+        }
+    }
+
+    /// The `<command> <subcommand>` of each call in order, without the readiness probe.
+    fn verbs(&self) -> Vec<String> {
+        self.calls
+            .borrow()
+            .iter()
+            .filter(|args| args.as_slice() != ["stack", "--version"])
+            .map(|args| verb(args))
+            .collect()
+    }
+
+    fn calls_to(&self, verb_name: &str) -> Vec<Vec<String>> {
+        self.calls
+            .borrow()
+            .iter()
+            .filter(|args| verb(args) == verb_name)
+            .cloned()
+            .collect()
+    }
+}
+
+/// A feature branch that is already pushed, which is the state the create flow starts from.
+async fn pushed_feature_branch() -> std::path::PathBuf {
+    let (repo, _origin) = init_repo_with_origin().await;
+    run_git(&repo, &["checkout", "-q", "-b", "feature"]).await;
+    run_git(
+        &repo,
+        &["push", "-q", "--set-upstream", "origin", "feature"],
+    )
+    .await;
+    repo
+}
+
+#[tokio::test]
+async fn an_existing_open_pull_request_is_returned_and_nothing_is_created() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    let existing = listed(7, &repo);
+    let gh =
+        ScriptedGh::new(move |args| (verb(args) == "pr list").then(|| gh_fake::success(&existing)));
+
+    let created = create_pull_request(&worktree, &repo, &input(true))
+        .await
+        .expect("existing pull request");
+
+    assert_eq!(created.number, 7);
+    assert_eq!(
+        created.url,
+        format!("https://github.com/{}/pull/7", repo.name_with_owner())
+    );
+    assert_eq!(
+        gh.verbs(),
+        ["pr list"],
+        "no create, edit or stack call may follow"
+    );
+    let lookup = &gh.calls_to("pr list")[0];
+    assert!(lookup.windows(2).any(|pair| pair == ["--head", "feature"]));
+}
+
+#[tokio::test]
+async fn stack_exit_nine_falls_back_once_to_pr_create_and_marks_the_repository_unavailable() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    let created_url = format!("https://github.com/{}/pull/57\n", repo.name_with_owner());
+    let gh = ScriptedGh::new(move |args| match verb(args).as_str() {
+        "pr list" => Some(gh_fake::success("[]")),
+        "stack view" => Some(exit(2, "")),
+        "stack init" => Some(gh_fake::success("")),
+        "stack submit" => Some(exit(9, "stacks are not enabled for this repository")),
+        "pr create" => Some(gh_fake::success(&created_url)),
+        _ => None,
+    });
+
+    let created = create_pull_request(&worktree, &repo, &input(true))
+        .await
+        .expect("fallback create");
+
+    assert_eq!(created.number, 57);
+    assert_eq!(
+        gh.verbs(),
+        [
+            "pr list",
+            "stack view",
+            "stack init",
+            "stack submit",
+            "pr create"
+        ]
+    );
+    assert_eq!(
+        gh.calls_to("pr create"),
+        [pr_create_argv("feature", "main", "Add x", "Does x", false)]
+    );
+    assert!(gh_stack_state::runtime().is_unavailable(&repo.owner, &repo.name));
+}
+
+#[tokio::test]
+async fn a_repository_marked_unavailable_skips_the_stack_and_creates_plainly() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    gh_stack_state::runtime().mark_unavailable(&repo.owner, &repo.name);
+    let created_url = format!("https://github.com/{}/pull/8", repo.name_with_owner());
+    let gh = ScriptedGh::new(move |args| match verb(args).as_str() {
+        "pr list" => Some(gh_fake::success("[]")),
+        "pr create" => Some(gh_fake::success(&created_url)),
+        _ => None,
+    });
+
+    let created = create_pull_request(&worktree, &repo, &input(true))
+        .await
+        .expect("plain create");
+
+    assert_eq!(created.number, 8);
+    assert_eq!(gh.verbs(), ["pr list", "pr create"]);
+}
+
+#[tokio::test]
+async fn stack_exit_six_is_an_error_and_never_runs_pr_create() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    let gh = ScriptedGh::new(|args| match verb(args).as_str() {
+        "pr list" => Some(gh_fake::success("[]")),
+        "stack view" => Some(exit(2, "")),
+        "stack init" => Some(gh_fake::success("")),
+        "stack submit" => Some(exit(6, "branch is in 2 stacks")),
+        _ => None,
+    });
+
+    let err = create_pull_request(&worktree, &repo, &input(true))
+        .await
+        .expect_err("several stacks");
+
+    let PrCreateError::Gh(err) = err else {
+        panic!("expected a gh error, got {err:?}");
+    };
+    assert_eq!(err.code, GhErrorCode::GhFailed);
+    assert_eq!(err.message, "branch is in 2 stacks");
+    assert!(gh.calls_to("pr create").is_empty());
+    assert!(
+        !gh_stack_state::runtime().is_unavailable(&repo.owner, &repo.name),
+        "only exit 9 marks a repository unavailable"
+    );
+}
+
+#[tokio::test]
+async fn pr_create_output_without_a_url_falls_back_to_the_open_pull_request_lookup() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    let found = listed(31, &repo);
+    let lookups = Rc::new(RefCell::new(0));
+    let seen = Rc::clone(&lookups);
+    let gh = ScriptedGh::new(move |args| match verb(args).as_str() {
+        "pr list" => {
+            *seen.borrow_mut() += 1;
+            // The first lookup is the up-front check; only one made after the create finds it.
+            Some(gh_fake::success(if *seen.borrow() == 1 {
+                "[]"
+            } else {
+                found.as_str()
+            }))
+        }
+        "pr create" => Some(gh_fake::success(
+            "Created a pull request, no link printed\n",
+        )),
+        _ => None,
+    });
+
+    let created = create_pull_request(&worktree, &repo, &input(false))
+        .await
+        .expect("lookup fallback");
+
+    assert_eq!(created.number, 31);
+    assert_eq!(gh.verbs(), ["pr list", "pr create", "pr list"]);
+}
+
+#[tokio::test]
+async fn no_url_and_no_open_pull_request_afterwards_is_a_gh_failed_error() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    let _gh = ScriptedGh::new(|args| match verb(args).as_str() {
+        "pr list" => Some(gh_fake::success("[]")),
+        "pr create" => Some(gh_fake::success("")),
+        _ => None,
+    });
+
+    let err = create_pull_request(&worktree, &repo, &input(false))
+        .await
+        .expect_err("nothing found");
+
+    let PrCreateError::Gh(err) = err else {
+        panic!("expected a gh error, got {err:?}");
+    };
+    assert_eq!(err.code, GhErrorCode::GhFailed);
+    assert!(err.message.contains("no pull request was found"), "{err}");
+}
+
+#[tokio::test]
+async fn a_detached_head_has_no_branch_to_open_a_pull_request_from() {
+    let repo = unique_repo();
+    let worktree = pushed_feature_branch().await;
+    run_git(&worktree, &["checkout", "-q", "--detach"]).await;
+    let gh = ScriptedGh::new(|_| None);
+
+    let err = create_pull_request(&worktree, &repo, &input(false))
+        .await
+        .expect_err("detached");
+
+    let PrCreateError::Push(err) = err else {
+        panic!("expected a git error, got {err:?}");
+    };
+    assert_eq!(err.code, GitErrorCode::BranchMissing);
+    assert!(gh.verbs().is_empty(), "gh must not run without a branch");
 }
