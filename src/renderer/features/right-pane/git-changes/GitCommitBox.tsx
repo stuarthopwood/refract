@@ -1,13 +1,15 @@
 import { useId, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { TriangleAlertIcon } from 'lucide-react'
+import { Loader2Icon, SparklesIcon, TriangleAlertIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { useGitChangesStore, useSessionsStore } from '@/state'
+import { useGitChangesStore, useModelRolesStore, useSessionsStore, useSettingsStore } from '@/state'
 import { COMPOSER_INPUT_SURFACE_CLASS } from '@/features/chat/pickerShared'
+import { describeRoleCurrent } from '@/features/settings/modelRoleCurrent'
 import { DEFAULT_COMMIT_DRAFT } from '@/state/git-changes-store'
+import { doneText, generateDisabledReason, generatedAnnouncement, runningText, skippedText } from './commit-message-text'
 
 export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const entry = useGitChangesStore((s) => s.bySession[sessionId])
@@ -17,6 +19,11 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const body = draft.body
   const [committing, setCommitting] = useState(false)
   const [announcement, setAnnouncement] = useState('')
+  const aiCommitMessage = useSettingsStore((s) => s.settings.aiCommitMessage === true)
+  const generation = useGitChangesStore((s) => s.commitGenerationBySession[sessionId])
+  const roles = useModelRolesStore((s) => s.roles)
+  const chatCatalog = useModelRolesStore((s) => s.catalogs.chat)
+  const generating = generation?.status === 'running'
   const subjectId = useId()
   const counterId = useId()
   const bodyId = useId()
@@ -34,6 +41,9 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
 
   const conflictCount = entry?.snapshot?.groups.conflicts.length ?? 0
   const stagedCount = entry?.snapshot?.groups.staged.length ?? 0
+  const totalChanges =
+    conflictCount + stagedCount + (entry?.snapshot?.groups.changes.length ?? 0) + (entry?.snapshot?.groups.untracked.length ?? 0)
+  const generateReason = generateDisabledReason({ hasSnapshot: Boolean(entry?.snapshot), changeCount: totalChanges, committing })
   const trimmedSubject = subject.trim()
   const trimmedBody = body.trim()
   const message = trimmedSubject && trimmedBody ? `${trimmedSubject}\n\n${trimmedBody}` : trimmedSubject || trimmedBody
@@ -64,6 +74,16 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
       announce(`Committed: ${committedSubject}`)
       document.getElementById(subjectId)?.focus()
     }
+  }
+
+  async function handleGenerate(): Promise<void> {
+    if (generateReason || generating) return
+    const current = describeRoleCurrent('commit', undefined, roles, chatCatalog)
+    const result = await useGitChangesStore.getState().generateCommitMessage(sessionId, current.status === 'unset' ? null : current.name)
+    if (!result.ok) return
+    const done = useGitChangesStore.getState().commitGenerationBySession[sessionId]
+    if (done?.status === 'done') announce(generatedAnnouncement(done))
+    document.getElementById(subjectId)?.focus()
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement | HTMLInputElement>): void {
@@ -133,6 +153,20 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
               </span>
             )}
           </div>
+          {aiCommitMessage && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-disabled={generateReason !== null || generating}
+              title={generateReason ?? undefined}
+              className="shrink-0 aria-disabled:opacity-50"
+              onClick={() => void handleGenerate()}
+            >
+              {generating ? <Loader2Icon aria-hidden className="motion-safe:animate-spin" /> : <SparklesIcon aria-hidden />}
+              Generate
+            </Button>
+          )}
         </div>
         {/* #1111 gate round 2 LOW: `text-muted-foreground`, not `text-severity-error` -- this
             note is advisory (the commit still goes through), never a blocking error; the
@@ -152,6 +186,30 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
         placeholder="Description (optional)"
         className={cn('max-h-32 min-h-12 overflow-y-auto text-sm', COMPOSER_INPUT_SURFACE_CLASS)}
       />
+      {aiCommitMessage && generation?.status === 'running' && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2Icon aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />
+          <span className="flex-1">{runningText(generation.model)}</span>
+          <Button type="button" variant="ghost" size="xs" onClick={() => void useGitChangesStore.getState().cancelCommitMessage(sessionId)}>
+            Cancel
+          </Button>
+        </div>
+      )}
+      {aiCommitMessage && generation?.status === 'done' && (
+        <div className="flex items-start gap-2 text-xs text-muted-foreground">
+          <div className="flex-1">
+            <p>{doneText(generation)}</p>
+            {generation.skipped.length > 0 && <p className="break-all">{skippedText(generation.skipped)}</p>}
+          </div>
+          <button
+            type="button"
+            className="shrink-0 underline-offset-2 hover:underline"
+            onClick={() => useGitChangesStore.getState().dismissCommitGeneration(sessionId)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {entry?.actionError && (
         <div className="flex items-start gap-2">
           <p role="alert" className="max-h-24 flex-1 overflow-y-auto whitespace-pre-wrap text-xs text-destructive">

@@ -122,7 +122,8 @@ export type IpcErrorCode =
   | 'terminal-not-running' | 'terminal-not-ended' | 'terminal-refused'
   | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
   | 'preinstalled-unavailable' // #2046 the preinstalled manifest could not be read or written
-  | 'cleanup-running'; // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
+  | 'cleanup-running' // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
+  | 'commit-message-failed' | 'cancelled'; // #1060 gitChanges.generateCommitMessage: no usable message; the run was cancelled
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -388,6 +389,8 @@ export const IPC_REQUESTS = {
   GIT_CHANGES_UNSTAGE_ALL: 'gitChanges.unstageAll',
   GIT_CHANGES_DISCARD: 'gitChanges.discard',
   GIT_CHANGES_COMMIT: 'gitChanges.commit',
+  GIT_CHANGES_GENERATE_COMMIT_MESSAGE: 'gitChanges.generateCommitMessage',
+  GIT_CHANGES_CANCEL_COMMIT_MESSAGE: 'gitChanges.cancelCommitMessage',
   GIT_CHANGES_DIFF: 'gitChanges.diff',
   GIT_CHANGES_ENSURE_WATCHING: 'gitChanges.ensureWatching',
   GIT_CHANGES_STOP_WATCHING: 'gitChanges.stopWatching',
@@ -403,6 +406,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_CONTEXT_USAGE_BAR: 'settings.setShowContextUsageBar',
   SETTINGS_SET_SHOW_AGENT_STOPPED_BAR: 'settings.setShowAgentStoppedBar',
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
+  SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
   SETTINGS_SET_ANIMATED_STATUS_TEXT: 'settings.setAnimatedStatusText',
   SETTINGS_SET_CODE_LIGATURES: 'settings.setCodeLigatures',
@@ -693,6 +697,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setShowAiCredits(enabled: boolean): Promise<Result<Settings>>; // #1238.
     setShowAgentStoppedBar(enabled: boolean): Promise<Result<Settings>>; // Issue #1205 (FR-107): only hides the "Agent stopped" bar; never changes history-only opening.
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
+    setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // #1060: off by default; on sends the diff to the commit model's provider.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
     setHolidayTouches(value: HolidayTouches): Promise<Result<Settings>>; // Issue #1048: whole-row persist, same race-safety pattern as setChatWidth. Applies live, no separate preview channel.
