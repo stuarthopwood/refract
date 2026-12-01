@@ -7,7 +7,7 @@ const SEPARATOR = /^\|[\s:|-]+\|$/;
 
 // Prose cells mark Done only with **Done** or `done`; "PR pending" means still open.
 const DONE = /\*\*done\*\*|`done`/i;
-const STATUS_DONE = /^(?:\*\*|`)?done\b/i;
+const STATUS_DONE = /^(?:\*\*|`)?done(?:\*\*|`)?(?:\s*[;,.(—]|\s*$)/i;
 const NOT_SHIPPED = /pending|PR open|in review/i;
 const PROSE_NEEDS = /\b(?:needs|depends on|blocked by)\b:?\s+(#\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*[/+]\s*)#\d+)*)/gi;
 
@@ -56,7 +56,10 @@ function rowFrom(cols, cells) {
 export function parseQueue(markdown) {
   const lines = markdown.split('\n');
   const start = lines.findIndex((l) => l.startsWith(SECTION));
-  if (start === -1) console.warn('docs/PLAN.md has no "### Priority order" section; the Up next queue is empty.');
+  if (start === -1) {
+    console.warn('docs/PLAN.md has no "### Priority order" section; the Up next queue is empty.');
+    return [];
+  }
   const rows = [];
   const seen = new Set();
   let cols = null;
