@@ -81,6 +81,14 @@ describe('OpenPullRequestDialog', () => {
     expect(html).toContain('Opening pull request…')
   })
 
+  it('Given a request running, When rendered, Then the busy text sits inside a status live region', () => {
+    expect(render({ busy: true })).toMatch(/<span[^>]*role="status"[^>]*>Opening pull request…<\/span>/)
+  })
+
+  it('Given no request running, When rendered, Then the status live region is present but empty', () => {
+    expect(render()).toMatch(/<span[^>]*role="status"[^>]*><\/span>/)
+  })
+
   it('Given a base branch, When rendered, Then the description names it', () => {
     expect(render({ base: 'develop' })).toContain('Pushes this branch, then opens a pull request to develop.')
   })

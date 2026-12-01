@@ -7,7 +7,7 @@ import { linkClassName } from '@/features/chat/linkStyles'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { EMPTY_READOUT_ENTRY, useGitChangesStore, useReadoutStore } from '@/state'
 import { OpenPullRequestDialog } from './OpenPullRequestDialog'
-import { EMPTY_FORM, pullRequestLink, withHeadCommit } from './pull-request-form'
+import { EMPTY_FORM, pullRequestLink, shouldFocusLink, withHeadCommit } from './pull-request-form'
 import type { PullRequestForm } from './pull-request-form'
 
 interface CreatedPullRequest {
@@ -36,9 +36,7 @@ export function OpenPullRequest({ sessionId, base, disabledReason }: { sessionId
   useEffect(() => {
     const hadLink = hadLinkRef.current
     hadLinkRef.current = hasLink
-    if (hadLink || !hasLink) return
-    const active = document.activeElement
-    if (createdHere || !active || active === document.body) linkRef.current?.focus()
+    if (shouldFocusLink(hadLink, hasLink, createdHere, document.activeElement, document.body)) linkRef.current?.focus()
   }, [hasLink, createdHere])
 
   // The dialog shows a failure itself, so the commit area's copy of the same message is dismissed.

@@ -296,14 +296,14 @@ const SESSION: &str = "pr-create-tests";
 
 /// A distinct repository per test: the unavailable set is process-wide, so a shared name would
 /// leak one test's fallback into the next.
-fn unique_repo() -> RepoRef {
+pub(super) fn unique_repo() -> RepoRef {
     RepoRef {
         owner: "acme".to_string(),
         name: format!("widgets-{}", uuid::Uuid::new_v4().simple()),
     }
 }
 
-fn input(stack_setting_on: bool) -> PrCreateInput<'static> {
+pub(super) fn input(stack_setting_on: bool) -> PrCreateInput<'static> {
     PrCreateInput {
         session_id: SESSION,
         base: "main",
@@ -314,7 +314,7 @@ fn input(stack_setting_on: bool) -> PrCreateInput<'static> {
     }
 }
 
-fn exit(code: i32, stderr: &str) -> GhRawResult {
+pub(super) fn exit(code: i32, stderr: &str) -> GhRawResult {
     GhRawResult {
         stdout: String::new(),
         stderr: stderr.to_string(),
@@ -323,11 +323,11 @@ fn exit(code: i32, stderr: &str) -> GhRawResult {
     }
 }
 
-fn verb(args: &[String]) -> String {
+pub(super) fn verb(args: &[String]) -> String {
     args.iter().take(2).cloned().collect::<Vec<_>>().join(" ")
 }
 
-fn listed(number: u64, repo: &RepoRef) -> String {
+pub(super) fn listed(number: u64, repo: &RepoRef) -> String {
     format!(
         r#"[{{"number": {number}, "url": "https://github.com/{}/pull/{number}", "isCrossRepository": false}}]"#,
         repo.name_with_owner()
@@ -344,7 +344,7 @@ impl Drop for ProbeCacheReset {
     }
 }
 
-struct ScriptedGh {
+pub(super) struct ScriptedGh {
     calls: Rc<RefCell<Vec<Vec<String>>>>,
     _fake: FakeGhGuard,
     _reset: ProbeCacheReset,
@@ -353,7 +353,7 @@ struct ScriptedGh {
 impl ScriptedGh {
     /// Every call except the `gh stack --version` probe, whose answer is fixed to ready, is
     /// routed to `script`; an unscripted call fails loudly instead of passing silently.
-    fn new(script: impl Fn(&[String]) -> Option<GhRawResult> + 'static) -> Self {
+    pub(super) fn new(script: impl Fn(&[String]) -> Option<GhRawResult> + 'static) -> Self {
         gh_stack_state::runtime().invalidate();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let log = Rc::clone(&calls);
@@ -373,7 +373,7 @@ impl ScriptedGh {
     }
 
     /// The `<command> <subcommand>` of each call in order, without the readiness probe.
-    fn verbs(&self) -> Vec<String> {
+    pub(super) fn verbs(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()
@@ -382,7 +382,7 @@ impl ScriptedGh {
             .collect()
     }
 
-    fn calls_to(&self, verb_name: &str) -> Vec<Vec<String>> {
+    pub(super) fn calls_to(&self, verb_name: &str) -> Vec<Vec<String>> {
         self.calls
             .borrow()
             .iter()
@@ -393,7 +393,7 @@ impl ScriptedGh {
 }
 
 /// A feature branch that is already pushed, which is the state the create flow starts from.
-async fn pushed_feature_branch() -> std::path::PathBuf {
+pub(super) async fn pushed_feature_branch() -> std::path::PathBuf {
     let (repo, _origin) = init_repo_with_origin().await;
     run_git(&repo, &["checkout", "-q", "-b", "feature"]).await;
     run_git(

@@ -389,3 +389,7 @@ pub async fn finish_pull_request(
 #[cfg(test)]
 #[path = "pr_create_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pr_create_stack_tests.rs"]
+mod stack_tests;

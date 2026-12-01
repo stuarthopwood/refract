@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSubmitPullRequest, EMPTY_FORM, isTitleBlank, pullRequestLink, withHeadCommit } from './pull-request-form'
+import { canSubmitPullRequest, EMPTY_FORM, isTitleBlank, pullRequestLink, shouldFocusLink, withHeadCommit } from './pull-request-form'
 import type { PullRequestForm } from './pull-request-form'
 
 const head = { subject: 'Add git controls', body: 'Commit, push and open a PR.' }
@@ -82,5 +82,42 @@ describe('pullRequestLink', () => {
 
   it('Given both a readout pull request and a created one, When resolving, Then the readout wins', () => {
     expect(pullRequestLink(readout, created, 's1')).toBe(readout)
+  })
+})
+
+describe('shouldFocusLink', () => {
+  const body = { tag: 'body' } as unknown as Element
+  const field = { tag: 'input' } as unknown as Element
+
+  it('Given the link appeared after mount for the pull request just made here, When focus is on a field, Then the link takes focus', () => {
+    expect(shouldFocusLink(false, true, true, field, body)).toBe(true)
+  })
+
+  it('Given the link appeared after mount, When focus moved to another field and the pull request was not made here, Then focus is left alone', () => {
+    expect(shouldFocusLink(false, true, false, field, body)).toBe(false)
+  })
+
+  it('Given the link was already there at mount, When the effect runs, Then focus is left alone even from the body', () => {
+    expect(shouldFocusLink(true, true, true, body, body)).toBe(false)
+    expect(shouldFocusLink(true, true, false, null, body)).toBe(false)
+  })
+
+  it("Given another Session's pull request is the only one and focus is on the body, When the effect runs, Then no link exists to focus", () => {
+    const link = pullRequestLink(null, { sessionId: 's1', number: 9, url: 'https://github.com/o/r/pull/9' }, 's2')
+
+    expect(shouldFocusLink(false, link !== null, false, body, body)).toBe(false)
+  })
+
+  it('Given a link that appeared from the readout while focus fell to the page body, Then the link takes focus', () => {
+    expect(shouldFocusLink(false, true, false, body, body)).toBe(true)
+  })
+
+  it('Given nothing holds focus, When a link appears, Then it takes focus', () => {
+    expect(shouldFocusLink(false, true, false, null, body)).toBe(true)
+  })
+
+  it('Given there is no link, When the effect runs, Then nothing is focused', () => {
+    expect(shouldFocusLink(false, false, false, body, body)).toBe(false)
+    expect(shouldFocusLink(true, false, true, null, body)).toBe(false)
   })
 })

@@ -39,3 +39,9 @@ export function pullRequestLink(
 ): PullRequestLink | null {
   return readout ?? (created?.sessionId === sessionId ? created : null)
 }
+
+/** Only a link that appears after mount takes focus, and only from the pull request just made here or from nothing (focus on the page body): never from a field the developer moved to. */
+export function shouldFocusLink(hadLink: boolean, hasLink: boolean, createdHere: boolean, active: Element | null, body: Element): boolean {
+  if (hadLink || !hasLink) return false
+  return createdHere || !active || active === body
+}
