@@ -78,7 +78,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1273 | Pull requests polish (v1 scope done 2026-11-29) | 6 | 0 |
 | #1810 | Tests, CI, release, and installer/updater (v1 scope done 2026-11-30) | 9 | 0 |
 | #2228 | Settings, command palette and OMP configuration (v1 scope done 2026-11-29) | 20 | 0 |
-| #2229 | Themes, design system and visual polish (v1 scope done 2026-11-27) | 22 | 2 |
+| #2229 | Themes, design system and visual polish (v1 scope done 2026-11-27) | 24 | 4 |
 | #2224 | Ask card, approvals and working modes (Plan, Away) | 5 | 1 |
 | #2230 | Usage and cost: Usage view, token guard and cache writes (v1 scope done 2026-11-30) | 9 | 0 |
 | #1918 | Road to V1: testing, documentation and a well-organised codebase (v1 scope done 2026-11-29) | 16 | 0 |
@@ -108,6 +108,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2487 | **Bug, Settings (p2):** skill and hook descriptions are cut off at 200 characters | Filed 2026-12-01 (Stuart); `todo`; milestone `v1`; no epic |
+| p2 later | #2488 | **UI Polish, Settings (p2, `design`, child of #2229):** borderless groups and nav on a lower surface, with even padding | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2489 | **UI Polish, Settings (p2, `design`, child of #2229):** widen the nav so labels stop wrapping | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 | # | Issue | Work | Status | Needs |
 |---|---|---|---|---|
