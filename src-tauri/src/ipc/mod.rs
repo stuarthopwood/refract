@@ -327,6 +327,7 @@ pub fn map_agent_error(err: crate::session::AgentError) -> IpcError {
         "entry-not-found",
         "tree-failed",
         "ask-reanswer-unsupported",
+        "push-rejected",
     ];
     let code = if IPC_ERROR_CODES.contains(&err.code) {
         err.code

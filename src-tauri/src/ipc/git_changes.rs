@@ -356,7 +356,7 @@ pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
             let _guard = read_guard_bounded(&session_id)
                 .await
                 .map_err(map_git_error)?;
-            git_commit(&worktree_path, &message)
+            git_commit(&worktree_path, &message, false)
                 .await
                 .map_err(map_git_error)?;
         }

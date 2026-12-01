@@ -139,6 +139,7 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
     commit(
         &repo,
         "Add staged file\n\nBody with \"quotes\" and 100% of it.",
+        false,
     )
     .await
     .expect("commit");
@@ -158,7 +159,9 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
 async fn committing_with_nothing_staged_reports_git_failed() {
     let repo = init_repo().await;
 
-    let err = commit(&repo, "empty").await.expect_err("nothing to commit");
+    let err = commit(&repo, "empty", false)
+        .await
+        .expect_err("nothing to commit");
 
     assert_eq!(err.code, GitErrorCode::GitFailed);
     assert!(err.message.contains("git"), "{}", err.message);
