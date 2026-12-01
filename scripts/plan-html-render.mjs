@@ -10,7 +10,7 @@ const CSS = `
 body{margin:0 auto;max-width:72rem;padding:1.5rem;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
 a{color:var(--link)}h1{margin:0 0 .25rem}h2{margin:2.5rem 0 .75rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}h3{margin:1.5rem 0 .25rem}
 .muted{color:var(--muted)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-tr.closed th,tr.closed td,tr.closed a{color:var(--muted);font-weight:400}
+tr.next th,tr.next td{background:var(--panel);font-weight:600}
 .bar{height:.75rem;background:var(--track);border-radius:.375rem;overflow:hidden;max-width:32rem}.bar span{display:block;height:100%;background:var(--ok)}
 .val{display:block;margin:.25rem 0 .5rem}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:.9rem}
@@ -38,12 +38,33 @@ function table(caption, head, rows, rowClass = () => '') {
 }
 
 function renderHeader(m) {
+  return `<header><h1>Refract plan</h1>
+<p class="muted">Generated ${esc(m.generated)} from live GitHub data for ${esc(m.repo)}. v1 ships by ${esc(m.deadline)}: <strong>${m.daysLeft} days left</strong>.</p></header>`;
+}
+
+function renderProgress(m) {
   const v1Note = m.v1Exists
     ? (m.v1.total === 0 ? '<p>The v1 milestone exists but has no issues yet; v1 is treated as empty.</p>' : '')
     : '<p><strong>The v1 milestone does not exist yet</strong>, so v1 is treated as empty.</p>';
-  return `<header><h1>Refract plan</h1>
-<p class="muted">Generated ${esc(m.generated)} from live GitHub data for ${esc(m.repo)}. v1 ships by ${esc(m.deadline)}: <strong>${m.daysLeft} days left</strong>.</p>
-<h2>v1 progress</h2>${bar(m.v1.closed, m.v1.total)}${v1Note}</header>`;
+  return `<section><h2>v1 progress</h2>${bar(m.v1.closed, m.v1.total)}${v1Note}</section>`;
+}
+
+// The agent's work order from docs/PLAN.md; Next is the first row whose Needs are all closed.
+function renderUpNext(m) {
+  const { items, notInQueue } = m.queue;
+  const hasNext = items.some((i) => i.next);
+  const rows = items.map((i) => [
+    `${i.position}${i.next ? ' <span class="tag">Next</span>' : ''}`, esc(i.order), link(m.repo, i.number), esc(i.title),
+    esc(i.priority ?? 'none'), esc(i.status), esc(i.needs || 'none'),
+  ]);
+  let intro = 'Open rows of the docs/PLAN.md priority order, in order. Next is the first row whose Needs are all closed.';
+  if (items.length === 0) intro = 'The docs/PLAN.md priority order has no open rows.';
+  else if (!hasNext) intro += ' No row is ready: every row has an open need.';
+  const queueTable = items.length === 0 ? '' : table('Up next', ['#', 'Order', 'Issue', 'Title', 'Priority', 'Status', 'Needs'], rows, (n) => (items[n].next ? 'next' : ''));
+  const orphans = notInQueue.map((i) => [link(m.repo, i.number), esc(i.title), esc(i.priority ?? 'none'), esc(i.type ?? '')]);
+  const extra = orphans.length === 0 ? '' : `<h3>Not in the queue</h3><p class="muted">Open v1 issues that no row of the priority order lists.</p>
+${table('Open v1 issues not in the queue', ['Issue', 'Title', 'Priority', 'Type'], orphans)}`;
+  return `<section><h2>Up next</h2><p>${esc(intro)}</p>${queueTable}${extra}</section>`;
 }
 
 function renderForecast(m) {
@@ -65,9 +86,9 @@ ${table('Completed issues per week', ['Week starting', 'Completed'], rows)}
 function renderGroup(m, section, g) {
   const title = g.epic ? `${link(m.repo, g.epic.number)} ${esc(g.epic.title)}` : 'No epic';
   const intro = g.epic ? '' : '<p class="muted">Not a sub-issue of any epic yet.</p>';
-  const rows = g.issues.map((i) => [link(m.repo, i.number), esc(i.title), esc(i.priority ?? 'none'), esc(i.type ?? ''), esc(i.state.toLowerCase())]);
+  const rows = g.issues.map((i) => [link(m.repo, i.number), esc(i.title), esc(i.priority ?? 'none'), esc(i.type ?? '')]);
   return `<h3>${title}</h3>${intro}
-${table(`${section.title} issues in ${g.epic ? g.epic.title : 'no epic'}`, ['Issue', 'Title', 'Priority', 'Type', 'State'], rows, (n) => (g.issues[n].state === 'CLOSED' ? 'closed' : ''))}`;
+${table(`${section.title} issues in ${g.epic ? g.epic.title : 'no epic'}`, ['Issue', 'Title', 'Priority', 'Type'], rows)}`;
 }
 
 function renderSection(m, s) {
@@ -81,7 +102,9 @@ export function renderPage(m) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Refract plan</title><style>${CSS}</style></head>
 <body>${renderHeader(m)}
-<main>${renderForecast(m)}
+<main>${renderUpNext(m)}
+${renderProgress(m)}
+${renderForecast(m)}
 ${m.sections.map((s) => renderSection(m, s)).join('\n')}</main></body></html>
 `;
 }
