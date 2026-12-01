@@ -6847,3 +6847,17 @@ Assessment: the work-in-progress commit `f237d4d9f` on `feat/2341-perf-measure` 
 - [x] T1303 [US1] [SCRIPT] #2341 (f): live-check on a scratch debug build (isolated data and profile): two Projects with `gh` replaced by the fake `gh`, one Home refresh on the build before the change and one after (same scratch data), the startup log, the transcript run and screenshots in a light and a dark theme. Per SC-102
 - [x] T1304 [US1] #2341 (f): post the numbers on issue #2341 (startup phases, `themes::bootstrap` median and worst, transcript results, the Readiness finding, the Home refresh before and after, each with its build). Per FR-469
 - [ ] T1305 [US1] #2341 (f): docs and verify: `pnpm ci:local` on the final head and the Rust checks; mark #2341 in `docs/PLAN.md` after merge. Per FR-460 to FR-469
+
+## Phase 202: Convergence (2026-12-01, issue #1954 under epic #2231 v2, low-memory alert hides Triage when nothing can be stopped, FR-490 to FR-494, SC-105; RENDERER lane)
+
+Assessment: `ProfileAlertRows.tsx` rendered the "Low memory" row with its **Triage** action whenever the warning was up, while `MemoryTriageDialog.tsx` lists only `isIdleStoppable` Sessions (`triageSessions.ts`), so with none the button opened an empty dialog. This phase makes the row's action optional in `AlertRow.tsx`, adds `countIdleStoppable` beside the shared predicate, and moves focus to the row's dismiss button when the button goes away. No Rust is touched.
+
+- [x] T1350 [US1] #1954: spec amendment (this phase, FR-490 to FR-494, SC-105 and the Clarifications entry). Per FR-490 to FR-494
+- [x] T1351 [US1] #1954: `AlertRow.tsx` takes an optional `action` object (`ref`, `label`, `ariaLabel`, `onClick`) and an optional `dismissRef`; `UpdateAlertRow.tsx` and the omp-version row pass `action`. Per FR-494
+- [x] T1352 [US1] #1954: add `countIdleStoppable` to `triageSessions.ts`, built on `isIdleStoppable`, which the dialog already uses for its list and its post-stop re-check. Per FR-491
+- [x] T1353 [US1] #1954: `ProfileAlertRows.tsx` subscribes to the Sessions store through `countIdleStoppable` and passes the Triage `action` only when the count is at least 1; the notice and dismiss stay. Per FR-490, FR-492
+- [x] T1354 [US1] #1954: focus: `focusMemoryRowControl` sends focus to Triage if present, else the dismiss button while the row is still mounted, else the existing `redirectFocusFrom('memory')`; the row's `focusout` handler and the dialog's `onCloseFocus` use it. Per FR-493
+- [x] T1355 [US1] #1954: tests: `triageSessions.test.ts` (`countIdleStoppable`) and `ProfileAlertRows.test.ts` (no Triage button with no idle Session, a button with one, archived and working Sessions not counted, the notice and dismiss stay). Per FR-494
+- [x] T1356 [US1] #1954: `pnpm typecheck` and `pnpm vitest run src/renderer/features/profile`. Per FR-494
+- [ ] T1357 [US1] #1954: live-check on a scratch debug build (isolated data and profile, forced low-memory warning): with no idle Session the row shows "Low memory" and a dismiss and no Triage; start a turn-ending Session and see Triage appear; open the dialog, stop the last idle Session, close it and see focus on the dismiss button; Tab to Triage, then let the last idle Session become working and see focus land on the dismiss button; light and dark screenshots. Per SC-105
+- [ ] T1358 [US1] #1954: docs and verify: `pnpm ci:local` on the final head; mark #1954 in `docs/PLAN.md` after merge. Per FR-490 to FR-494
