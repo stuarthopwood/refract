@@ -19,7 +19,7 @@ export interface OpenDocumentResult extends OpenResult {
 }
 
 /** "Closed Foo.ts (20-tab limit)": the one wording for the polite region and the toast (FR-010). */
-export function evictionMessage(tab: Pick<DocumentTab, 'path'>): string {
+function evictionMessage(tab: Pick<DocumentTab, 'path'>): string {
   return `Closed ${tab.path.split('/').pop()} (${MAX_DOCUMENT_TABS_PER_SESSION}-tab limit)`
 }
 

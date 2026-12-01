@@ -4,6 +4,8 @@ import { MessageSquareXIcon, MessagesSquareIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'
 import { RailToggleTooltip } from './RailToggleTooltip'
 import { CHAT_TOGGLE_SHORTCUT } from './rail-toggle-shortcuts'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
+import { cn } from '@/lib/utils'
 import { CountBadge } from '@/components/ui/count-badge'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useSessionsStore } from '@/state/sessions-store'
@@ -36,8 +38,7 @@ export function ChatPaneToggleButton({ hidden, needsYou, disabledReason, onToggl
       label={chatToggleLabel(badge)}
       tooltip={<RailToggleTooltip verb={chatToggleVerb(hidden)} shortcut={CHAT_TOGGLE_SHORTCUT.text} disabledReason={disabledReason} />}
       data-chat-toggle
-      // The shared button dims only a native `disabled`; this toggle is aria-disabled so its tooltip stays reachable.
-      className="relative aria-disabled:opacity-50"
+      className={cn('relative', ARIA_DISABLED_DIM_CLASS)}
       aria-expanded={!hidden}
       aria-controls={CHAT_PANEL_DOM_ID}
       aria-keyshortcuts={CHAT_TOGGLE_SHORTCUT.aria}

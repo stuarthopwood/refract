@@ -17,7 +17,10 @@ interface RightPaneState {
   panelOrder: string[]
   /** Never true while `open` is false: the chat and the pane are never both hidden (FR-018). */
   chatCollapsed: boolean
+  /** Bumped by every `openPanel('side-chat')` that asks for focus. */
   sideChatFocusRequestId: number
+  /** The last request the Side chat panel acted on; the panel remounts on every tab switch, so only the store can tell a fresh request from one it already served. */
+  sideChatFocusServedId: number
   suppressNextContentFocus: boolean
   openPanel(id: PanelId, options?: { focus?: boolean }): void
   closePanel(id: PanelId): void
@@ -63,6 +66,7 @@ export const useRightPaneStore = create<RightPaneState>((set, get) => ({
   panelOrder: [],
   chatCollapsed: false,
   sideChatFocusRequestId: 0,
+  sideChatFocusServedId: 0,
   suppressNextContentFocus: false,
   openPanel: (id, options) => {
     const { openPanelIds, activePanelId, sideChatFocusRequestId } = get()

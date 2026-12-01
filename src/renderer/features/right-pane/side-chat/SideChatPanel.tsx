@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { LinkContext, Markdown } from '@/features/chat/Markdown'
 import { COMPOSER_MARKDOWN_TEXTAREA_CLASS, ComposerMarkdownMirror, useComposerMarkdownSegments } from '@/features/chat/composerMarkdownMirror'
 import { SIDE_CHAT_LOADING_HINT, useRightPaneStore, useSessionsStore, useSideChatStore } from '@/state'
+import { scheduleSideChatFocus } from './side-chat-focus'
 import type { SideChatRecord } from '../../../../shared/frames'
 
 // Stable reference: a fresh `[]` per render fails zustand's equality check and loops (React #185).
@@ -68,7 +69,6 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   // `seenIdsRef` lets a record that arrives already-terminal be announced, while old history rows (seeded below) are not.
   const seenIdsRef = useRef<Set<string>>(new Set())
   const seededSessionsRef = useRef<Set<string>>(new Set())
-  const satisfiedFocusRef = useRef(0)
   const records = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.records ?? EMPTY_RECORDS) : EMPTY_RECORDS))
   const running = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.running ?? false) : false))
   const loadError = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.loadError ?? false) : false))
@@ -100,15 +100,10 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
     records.forEach((record) => seenIdsRef.current.add(record.id))
   }, [sessionId, loaded, records])
 
-  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open). Deferred with
-  // `setTimeout(0)` because child effects run before the shell's own focus effect, which would overwrite it.
+  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open).
+  // The served id lives in the store, not here: arrowing onto the Side chat tab remounts this panel and must leave focus on the tab (FR-413).
   // The textarea is never disabled, so no `loaded` gate: it could defer focus indefinitely (WCAG 2.4.3/3.2.2).
-  useEffect(() => {
-    if (sideChatFocusRequestId === 0 || sideChatFocusRequestId === satisfiedFocusRef.current) return
-    satisfiedFocusRef.current = sideChatFocusRequestId
-    const timer = setTimeout(() => textareaRef.current?.focus(), 0)
-    return () => clearTimeout(timer)
-  }, [sideChatFocusRequestId])
+  useEffect(() => scheduleSideChatFocus(sideChatFocusRequestId, () => textareaRef.current?.focus()), [sideChatFocusRequestId])
 
   // Clear-first-then-set so a screen reader re-reads two identical announcements in a row (as `chatAreaAnnouncer.ts`).
   function announce(text: string): void {

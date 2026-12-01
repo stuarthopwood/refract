@@ -42,6 +42,7 @@ export function AllTabsMenu({ sessionId, items, labels, activeKey, onSelect }: A
           <DropdownMenuRadioItem key={item.key} value={item.key}>
             {Icon && <Icon aria-hidden className="size-4 text-muted-foreground" />}
             <span className="min-w-0 truncate">{tabItemName(item, labels)}</span>
+            {item.kind === 'diff' && item.tab.dead && <span className="shrink-0 text-xs text-muted-foreground">no longer changed</span>}
           </DropdownMenuRadioItem>
         )
       })

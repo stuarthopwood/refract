@@ -5,13 +5,11 @@
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
 const SKELETON_ROW_KEYS = [0, 1, 2]
-
-// aria-disabled keeps the button focusable, so focus is not lost when the last page is reached.
-const PAGER_DISABLED_CLASS = 'aria-disabled:opacity-50'
 
 export type SortDirection = 'asc' | 'desc'
 
@@ -128,7 +126,7 @@ export function SortableTable<T>({ caption, columns, rows, rowKey, sort, onSortC
             variant="ghost"
             size="sm"
             aria-disabled={paging.index <= 0}
-            className={PAGER_DISABLED_CLASS}
+            className={ARIA_DISABLED_DIM_CLASS}
             onClick={() => paging.index > 0 && paging.onIndexChange(paging.index - 1)}
           >
             Previous
@@ -141,7 +139,7 @@ export function SortableTable<T>({ caption, columns, rows, rowKey, sort, onSortC
             variant="ghost"
             size="sm"
             aria-disabled={paging.index + 1 >= pageCount}
-            className={PAGER_DISABLED_CLASS}
+            className={ARIA_DISABLED_DIM_CLASS}
             onClick={() => paging.index + 1 < pageCount && paging.onIndexChange(paging.index + 1)}
           >
             Next

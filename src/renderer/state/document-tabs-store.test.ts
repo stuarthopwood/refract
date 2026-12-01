@@ -320,6 +320,43 @@ describe('setActiveDocument and view state', () => {
   })
 })
 
+describe('Session order', () => {
+  const sessionIds = () => Object.keys(store().bySession)
+  const openIn = (sessionId: string, path: string) => store().openDocumentTab(sessionId, file(path), { activate: true })
+
+  beforeEach(() => ['s1', 's2', 's3'].forEach((sessionId) => openIn(sessionId, 'a.ts')))
+
+  it('moves a Session to the end when a tab opens in it, so key order is recency', () => {
+    openIn('s1', 'b.ts')
+    expect(sessionIds()).toEqual(['s2', 's3', 's1'])
+  })
+
+  it.each([
+    ['re-selecting a tab', () => store().setActiveDocument('s1', 'file:a.ts')],
+    ['closing a tab', () => store().closeDocumentTab('s1', 'file:a.ts')],
+    ['writing view state', () => store().setViewState('s1', 'file:a.ts', { scrollTop: 40 })],
+    ['marking a tab dead', () => store().markDead('s1', 'file:a.ts', true)]
+  ])('moves a Session to the end on %s', (_name, write) => {
+    write()
+    expect(sessionIds()).toEqual(['s2', 's3', 's1'])
+  })
+
+  it('leaves the order alone when a write changes nothing', () => {
+    store().markDead('s1', 'file:a.ts', false)
+    store().setViewState('s1', 'file:nope.ts', { wrap: true })
+    store().closeDocumentTab('s1', 'file:nope.ts')
+    expect(sessionIds()).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('keeps every other Session entry as it was', () => {
+    const before = store().bySession
+    openIn('s1', 'b.ts')
+    expect(store().bySession['s2']).toBe(before['s2'])
+    expect(store().bySession['s3']).toBe(before['s3'])
+    expect(ids('s1')).toEqual(['file:a.ts', 'file:b.ts'])
+  })
+})
+
 describe('restore, dropSession and pruneSessions', () => {
   it('rebuilds tabs from validated input as live, with no view state', () => {
     store().restore({ s1: { tabs: [file('a.ts'), diff('b.ts', 'staged')], activeId: 'diff:staged:b.ts', recency: ['file:a.ts', 'diff:staged:b.ts'] } })

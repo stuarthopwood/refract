@@ -10,7 +10,7 @@ const openFile = (path: string, sessionId = 's1') => docs().openDocumentTab(sess
 beforeEach(() => {
   useDocumentTabsStore.setState({ bySession: {} })
   useSplitStore.setState({ paneSessionIds: ['s1'], focusedIndex: 0 })
-  useRightPaneStore.setState({ open: false, openPanelIds: [], activePanelId: null, chatCollapsed: false })
+  useRightPaneStore.setState({ open: false, openPanelIds: [], activePanelId: null, chatCollapsed: false, sideChatFocusRequestId: 0, sideChatFocusServedId: 0 })
 })
 
 describe('activateTab', () => {
@@ -82,6 +82,34 @@ describe('activateTab', () => {
     pane().closePanel('outline')
     expect(frontActiveTab()).toEqual({ kind: 'document', sessionId: 's1', id })
     expect(pane().activePanelId).toBe('git-changes')
+  })
+})
+
+describe('Side chat focus request', () => {
+  it('is raised by opening the Side chat, once per open', () => {
+    pane().openPanel('side-chat')
+    expect(pane().sideChatFocusRequestId).toBe(1)
+    pane().openPanel('side-chat')
+    expect(pane().sideChatFocusRequestId).toBe(2)
+  })
+
+  it('is not raised by a background open or by opening another panel', () => {
+    pane().openPanel('side-chat', { focus: false })
+    pane().openPanel('outline')
+    expect(pane().sideChatFocusRequestId).toBe(0)
+  })
+
+  it('is not raised by an Arrow-key walk onto the Side chat tab, which only activates it', () => {
+    pane().openPanel('side-chat', { focus: false })
+    pane().openPanel('outline')
+    pane().activateTab({ kind: 'panel', id: 'side-chat' }, 's1')
+    expect(pane().activePanelId).toBe('side-chat')
+    expect(pane().sideChatFocusRequestId).toBe(0)
+  })
+
+  it('is never marked served by the store itself, so only the panel decides it was acted on', () => {
+    pane().openPanel('side-chat')
+    expect(pane().sideChatFocusServedId).toBe(0)
   })
 })
 

@@ -180,6 +180,46 @@ describe('createOriginTracker', () => {
     expect(tracker.origins.size).toBe(1)
   })
 
+  // The ghost origin (its tab has not landed in the store) is swept only if the closed-origin sweep runs.
+  it('skips its sweep on a view-state write, which keeps every Session\'s tabs array', () => {
+    open('a')
+    tracker.remember('s1', 'a', 'row-a')
+    tracker.remember('s1', 'ghost', 'row-ghost')
+    useDocumentTabsStore.getState().setViewState('s1', 'a', { scrollTop: 40 })
+    useDocumentTabsStore.getState().setActiveDocument('s1', 'a')
+    flush()
+    expect(focusTarget).not.toHaveBeenCalled()
+    expect([...tracker.origins.keys()]).toEqual(['s1\na', 's1\nghost'])
+  })
+
+  it('sweeps again as soon as a Session\'s tabs are replaced', () => {
+    open('a')
+    tracker.remember('s1', 'ghost', 'row-ghost')
+    useDocumentTabsStore.getState().setViewState('s1', 'a', { scrollTop: 40 })
+    open('a', 'b')
+    flush()
+    expect(focusTarget).toHaveBeenCalledExactlyOnceWith('s1', 'row-ghost')
+  })
+
+  // A swap keeps the count, so a length comparison would miss it; only the replaced array tells the sweep to run.
+  it('sweeps the ghost origin when a Session\'s tabs are replaced by a same-length swap', () => {
+    open('a')
+    tracker.remember('s1', 'ghost', 'row-ghost')
+    open('b')
+    flush()
+    expect(focusTarget).toHaveBeenCalledExactlyOnceWith('s1', 'row-ghost')
+    expect(tracker.origins.size).toBe(0)
+  })
+
+  it('forgets an origin without returning focus when its whole Session is dropped', () => {
+    open('a')
+    tracker.remember('s1', 'a', 'row-a')
+    useDocumentTabsStore.getState().dropSession('s1')
+    flush()
+    expect(tracker.origins.size).toBe(0)
+    expect(focusTarget).not.toHaveBeenCalled()
+  })
+
   it('returns focus to the first closed origin only when several tabs close together', () => {
     open('a', 'b')
     tracker.remember('s1', 'a', 'row-a')

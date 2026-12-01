@@ -9,12 +9,13 @@ import { Separator } from '@/components/ui/separator'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useEnterOnSwitch } from '@/components/useEnterOnSwitch'
+import { useHorizontalScrollCues } from '@/components/useHorizontalScrollCues'
 import { cn } from '@/lib/utils'
 import { useDocumentTabsStore, type DocumentTab } from '@/state/document-tabs-store'
 import { useGitChangesStore } from '@/state/git-changes-store'
 import { resolveActiveTab, useRightPaneStore } from '@/state/right-pane-store'
 import { DiffStatCounts } from '../sessions/sessionDisplay'
-import { compactPanelCount, documentTabIcon, formatPanelCount, getPanelDescriptor, splitPanelCount, tabItemName, usePanelCount, type PanelId } from './panel-registry'
+import { documentTabIcon, formatPanelCount, getPanelDescriptor, splitPanelCount, tabItemName, usePanelCount, type PanelId } from './panel-registry'
 import { closeHostedPanel } from './hosted-panel-actions'
 import { AllTabsMenu } from './AllTabsMenu'
 import { applyCloseResult } from './document-tab-actions'
@@ -23,20 +24,20 @@ import { DocumentClosePrompt } from './DocumentClosePrompt'
 import { documentTabAccessibleName, documentTabLabels } from './document-tab-labels'
 import { EMPTY_PANE_FOCUS_SELECTORS, firstMatch } from './pane-focus-targets'
 import { useRevealActiveTab } from './useRevealActiveTab'
+import { useTabStripCompact } from './useTabStripCompact'
 import { useSessionDocumentTabs } from './useSessionDocumentTabs'
 import { activeItemKey, buildTabItems, closeButtonLabel, tabDomIds, tabKeyAction, type TabItem } from './tab-items'
 
-// Below this tablist width (pane under about 424 px) panel tabs go icon-only and document tabs and counts shrink: 24rem is
-// what two full-label panel tabs (259 px) + separator (17 px) + the 96 px document floor need.
-const COMPACT_HIDE = '@max-[24rem]:hidden'
+// `data-compact` is set on the tablist by `useTabStripCompact`; panel tabs go icon-only and document tabs and word counts shrink.
+const COMPACT_HIDE = 'in-data-compact:hidden'
 // A panel item shrinks no lower than its tab's min-w-15 (60 px) plus the 24 px close button; icon-only it is 32 + 24 px and never shrinks.
-const PANEL_ITEM_CLASS = 'min-w-21 shrink @max-[24rem]:min-w-0 @max-[24rem]:shrink-0'
+const PANEL_ITEM_CLASS = 'min-w-21 shrink in-data-compact:min-w-0 in-data-compact:shrink-0'
 // 96 px = the narrowest document item (min-w-18 tab, 72 px, plus its 24 px close button), so the active tab always fits whole.
 // Vertical overflow is clipped: the close buttons' enlarged hit areas would otherwise make the strip scroll up and down.
-const DOCUMENT_SCROLLER_CLASS = 'relative flex min-w-24 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]'
+const DOCUMENT_SCROLLER_CLASS = 'relative flex min-w-24 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] scroll-fade-x'
 // Panels give way before documents; the group scrolls on its own when even icon-only tabs do not fit.
-const PANEL_GROUP_CLASS = 'relative flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]'
-// 24 px button; the pseudo-element stretches the hit area to the 40 px strip (FR-007).
+const PANEL_GROUP_CLASS = 'relative flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] scroll-fade-x'
+// 24 px button; the pseudo-element stretches the hit area to the 40 px strip.
 const CLOSE_BUTTON_CLASS =
   "relative after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] transition-none text-muted-foreground hover:text-foreground focus-visible:text-foreground " + INSET_FOCUS_OUTLINE_CLASS
 
@@ -56,6 +57,7 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
   const openPanelIds = useRightPaneStore((s) => s.openPanelIds)
   const activePanelId = useRightPaneStore((s) => s.activePanelId)
   const activateTab = useRightPaneStore((s) => s.activateTab)
+  const openPanel = useRightPaneStore((s) => s.openPanel)
   const documents = useSessionDocumentTabs(sessionId)
   const documentTabs = documents.tabs
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -66,16 +68,32 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
   const panelScrollerRef = useRef<HTMLDivElement>(null)
   const scrollerRefs = useMemo(() => [panelScrollerRef, documentScrollerRef], [])
   const items = useMemo(() => buildTabItems(openPanelIds, documentTabs), [openPanelIds, documentTabs])
+  const groupKeys = useMemo(
+    () => ({
+      panel: items.filter((item) => item.kind === 'panel').map((item) => item.key),
+      document: items.filter((item) => item.kind !== 'panel').map((item) => item.key)
+    }),
+    [items]
+  )
   const labels = useMemo(() => {
     const labelList = documentTabLabels(documentTabs)
     return Object.fromEntries(documentTabs.map((tab, index) => [tab.id, labelList[index] ?? tab.path]))
   }, [documentTabs])
 
+  useTabStripCompact(tabListRef, { panelCount: groupKeys.panel.length, hasDocuments: groupKeys.document.length > 0, itemCount: items.length })
+  useHorizontalScrollCues(panelScrollerRef, groupKeys.panel.join('|'))
+  useHorizontalScrollCues(documentScrollerRef, groupKeys.document.join('|'))
   useRevealActiveTab({ activeKey, itemCount: items.length, tabRefs, scrollerRefs })
 
   function select(item: TabItem): void {
     if (item.kind === 'panel') activateTab({ kind: 'panel', id: item.id }, sessionId)
     else if (sessionId) activateTab({ kind: 'document', sessionId, id: item.tab.id })
+  }
+
+  // A click or menu pick on the Side chat tab asks for the composer; an Arrow key does not, so it can keep walking the strip.
+  function choose(item: TabItem): void {
+    if (item.kind === 'panel' && item.id === 'side-chat') openPanel('side-chat')
+    else select(item)
   }
 
   function closeItem(item: TabItem): void {
@@ -121,7 +139,7 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
         documentScrollerRef={documentScrollerRef}
         panelScrollerRef={panelScrollerRef}
         tabRefs={tabRefs}
-        onSelect={select}
+        onSelect={choose}
         onClose={closeItem}
         onKeyDown={handleKeyDown}
       />
@@ -138,7 +156,7 @@ interface PanelTabStripProps {
   activeKey: string | null
   wrapperRef: RefObject<HTMLDivElement | null>
   tabListRef: RefObject<HTMLDivElement | null>
-  /** The document tabs' own scroller; panel tabs sit outside it, pinned left (FR-008). */
+  /** The document tabs' own scroller; panel tabs sit outside it, pinned left. */
   documentScrollerRef: RefObject<HTMLDivElement | null>
   /** The pinned panel group's own scroller, for when icon-only panel tabs still overflow. */
   panelScrollerRef: RefObject<HTMLDivElement | null>
@@ -166,10 +184,11 @@ export function PanelTabStrip({ sessionId, items, labels, activeKey, wrapperRef,
           }
         >
           {path ? (
-            // The folder gives way first so the file name stays readable; the full path is the tooltip.
-            <h2 id="right-pane-panel-title" title={fullPath ?? undefined} className="flex min-w-0 text-sm font-medium">
+            // The folder gives way first so the file name stays readable; the heading's text is the whole path for a screen reader, and the tooltip shows it too.
+            <h2 id="right-pane-panel-title" title={fullPath ?? undefined} className="flex min-w-0 items-baseline text-sm font-medium">
               {path.directory && <span className="min-w-0 truncate text-muted-foreground">{`${path.directory}/`}</span>}
               <span className="max-w-full shrink-0 truncate">{path.name}</span>
+              {only.kind !== 'panel' && only.tab.dead && <span className="ml-2 shrink-0 text-xs font-normal text-muted-foreground">no longer changed</span>}
             </h2>
           ) : (
             <h2 id="right-pane-panel-title" className="min-w-0 truncate text-sm font-medium">
@@ -229,7 +248,7 @@ export function PanelTabStrip({ sessionId, items, labels, activeKey, wrapperRef,
               {panelItems.map(renderItem)}
             </div>
           )}
-          {panelItems.length > 0 && documentItems.length > 0 && <Separator orientation="vertical" className="mx-1 h-4 shrink-0" />}
+          {panelItems.length > 0 && documentItems.length > 0 && <Separator orientation="vertical" className="mx-1 h-4" />}
           {documentItems.length > 0 && (
             <div ref={documentScrollerRef} role="presentation" className={DOCUMENT_SCROLLER_CLASS}>
               {documentItems.map(renderItem)}
@@ -263,7 +282,7 @@ function DocumentTabButton({ tab, label, sessionId, selected, tabRef, onSelect, 
           selected={selected}
           aria-label={documentTabAccessibleName(tab, label, counts ?? undefined)}
           className={cn(
-            'min-w-18 max-w-48 shrink @min-[24rem]:min-w-28 @min-[24rem]:shrink-0',
+            'min-w-28 max-w-48 shrink-0 in-data-compact:min-w-18 in-data-compact:shrink',
             tab.dead && 'italic text-muted-foreground aria-selected:text-muted-foreground'
           )}
           onClick={onSelect}
@@ -304,7 +323,6 @@ function PanelTabButton({ id, sessionId, selected, tabRef, onSelect, onKeyDown, 
       : fullLabel
   const parts = splitPanelCount(count)
   const runningCls = count?.kind === 'running' ? 'text-state-working' : undefined
-  const compactCount = compactPanelCount(count)
   return (
     <Tooltip>
       <TooltipTrigger asChild aria-describedby={undefined}>
@@ -313,26 +331,21 @@ function PanelTabButton({ id, sessionId, selected, tabRef, onSelect, onKeyDown, 
           ids={tabDomIds({ kind: 'panel', id })}
           selected={selected}
           aria-label={countText ? accessibleLabel : undefined}
-          className="min-w-15 shrink @max-[24rem]:min-w-0 @max-[24rem]:shrink-0"
+          className="min-w-15 shrink in-data-compact:min-w-0 in-data-compact:shrink-0"
           onClick={onSelect}
           onKeyDown={onKeyDown}
           onAuxClick={onAuxClick}
         >
           <Icon aria-hidden className="size-4 shrink-0" />
-          <span className="min-w-0 shrink-[100] truncate @max-[24rem]:sr-only">{descriptor.name}</span>
+          <span className="min-w-0 shrink-[100] truncate in-data-compact:sr-only">{descriptor.name}</span>
           {count?.kind === 'additions-deletions' ? (
-            <span className={cn('shrink-0 text-xs', COMPACT_HIDE)}>
+            <span className="shrink-0 text-xs">
               <DiffStatCounts added={count.additions} removed={count.deletions} accessibleLabel />
             </span>
           ) : (
-            countText && <span className={cn('shrink-0 tabular-nums', COMPACT_HIDE, runningCls)}>{parts?.number}</span>
+            countText && <span className={cn('shrink-0 tabular-nums', runningCls)}>{parts?.number}</span>
           )}
           {parts?.word && <span className={cn('min-w-0 shrink-[1000] truncate', COMPACT_HIDE, runningCls)}>{parts.word}</span>}
-          {compactCount && (
-            <span aria-hidden className={cn('hidden shrink-0 text-xs tabular-nums @max-[24rem]:inline', runningCls)}>
-              {compactCount}
-            </span>
-          )}
         </TabButton>
       </TooltipTrigger>
       <TooltipContent>{fullLabel}</TooltipContent>

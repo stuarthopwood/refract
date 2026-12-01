@@ -49,7 +49,7 @@ vi.mock('@/lib/focus', () => ({ focusSessionPane: vi.fn(), isFocusStranded: () =
 vi.mock('./paletteStore', () => ({ usePaletteStore: { getState: () => ({ setOpen: vi.fn() }) } }))
 
 import { registerBuiltinActions } from './builtinActions'
-import { installKeyboardHost, type KeyboardHost } from './chordTestHarness'
+import { installKeyboardHost, type KeyboardHost } from './chordTestHarness.test-utils'
 import { useChordDispatcher } from './useChordDispatcher'
 import { findAction, isActionEnabled } from './actionRegistry'
 

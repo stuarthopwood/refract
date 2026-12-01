@@ -6781,6 +6781,21 @@ Assessment: the left pane is a `collapsible` `ResizablePanel` in `App.tsx` with 
 - [x] T1276 [US1] #453: shortcuts dialog and palette show "Hide or show the session list" with Ctrl+B (read the dialog test if one pins the row list). Per FR-400
 - [ ] T1277 [US1] #453: live-check on the debug build: Ctrl+B from the message box hides and shows the list; with a row focused it hides and focus lands in the message box; in a Markdown editor (PR comment box) Ctrl+B makes bold and the list stays; under an open dialog nothing happens; light and dark screenshots. Per SC-096
 
+## Phase 196: Convergence (2026-11-30, epic #2227 v2 child #2106, right pane tab strip polish, FR-410 to FR-419, SC-097 to SC-098; RENDERER lane)
+
+Assessment: `PanelTabBar.tsx` ties icon-only to a `24rem` container query written in about 8 class strings; its two scrollers have no scroll cue; `FilterTabs.tsx` already has the fade and wheel mapping inline; `right-pane-store.ts`'s `activateTab` does not bump `sideChatFocusRequestId`, so the composer focus on arrow-key activation comes from the shell's content-focus path (to be confirmed in T1213); `snapshotDocumentTabs` writes every Session.
+
+- [x] T1210 [US7] #2106 (RENDERER): shared `useHorizontalScrollCues` hook in `components/` (fade attributes, wheel mapping) and one shared fade class; `FilterTabs` uses it. Per FR-411
+- [x] T1211 [US7] #2106 (RENDERER): `tab-strip-compact.ts` with the named threshold and its pure function, a hook that sets `data-compact` on the tablist, and `PanelTabBar` classes reading it instead of `24rem`; the compact Git badge shows `+a -d`. Per FR-410
+- [x] T1212 [US7] #2106 (RENDERER): the strip's scrollers use the shared hook and fade class; `useRevealActiveTab` re-runs when the active tab's width changes. Per FR-411
+- [x] T1213 [US7] #2106 (RENDERER): keyboard activation of the Side chat tab keeps focus on the tab. Per FR-413
+- [x] T1214 [US7] #2106 (RENDERER): the shared `aria-disabled` dim class in `components/ui/` replaces the three copies. Per FR-412
+- [x] T1215 [US7] #2106 (RENDERER): stale cues in the All tabs menu and the lone diff header, full path for a lone tab. Per FR-414
+- [x] T1216 [US7] #2106 (RENDERER): resize handle focus rescue, origin tracker short-circuit, diff liveness dependency. Per FR-415, FR-416
+- [x] T1217 [US7] #2106 (RENDERER): cap persisted document tabs at 50 Sessions by recency. Per FR-417
+- [x] T1218 [US7] #2106 (RENDERER): code Lows (harness rename, derived chord text, `App.tsx` tags, `evictionMessage`, separator, comment). Per FR-418, FR-419
+- [ ] T1219 [US7] #2106 (RENDERER): live-check on a scratch build (isolated data and profile): both themes, 240, 400 and 520 px, 3 and 8 panels, with and without a document tab; Arrow walk through the Side chat tab; stale diff cues; screenshots. Per SC-097, SC-098
+
 ## Phase 198: Convergence (2026-11-30, issue #760 under epic #2050 v2, slash menu groups commands by source, FR-450 to FR-455, SC-101; RENDERER lane)
 
 Assessment: `SlashCommandDescriptor.source` (`src/shared/frames.ts`) is already filled by `filter_supported_commands` (`session/agent/commands.rs`), so no Rust change is needed. `SlashMenu.tsx` rendered one flat `rankSlashCommands` list; `FilterableGroupedListbox.tsx` held the only group heading markup. OMP reports project and user commands both as `file`, so one **Project and user** group is drawn (see the 2026-11-30 Clarifications entry). Written alongside the build, after the first code commit `764ffbcab`; no Rust is touched.

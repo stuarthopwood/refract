@@ -20,14 +20,15 @@ export function RightPaneResizeHandle({ disabled }: { disabled: boolean }) {
   const name = resizeHandleName({ open, chatHidden, widthPx })
   const handleDisabled = disabled || chatHidden
   const hadFocus = useRef(false)
-  const disabledRef = useRef(handleDisabled)
-  disabledRef.current = handleDisabled
+  // Only a handle that chat's hiding disabled gets rescued; one disabled for another reason keeps its focus.
+  const chatHiddenRef = useRef(chatHidden)
+  chatHiddenRef.current = chatHidden
   // A drag or arrow key that hides chat disables the handle under focus; the rail toggle that brings chat back takes it.
   useEffect(() => {
-    if (!shouldRescueHandleFocus({ handleDisabled, hadFocus: hadFocus.current })) return
+    if (!shouldRescueHandleFocus({ handleDisabled: chatHidden, hadFocus: hadFocus.current })) return
     hadFocus.current = false
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-chat-toggle]')?.focus())
-  }, [handleDisabled])
+  }, [chatHidden])
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={disabled}>
@@ -36,8 +37,8 @@ export function RightPaneResizeHandle({ disabled }: { disabled: boolean }) {
           noDragHit
           aria-label={name}
           disabled={handleDisabled}
-          onFocus={() => { hadFocus.current = nextHandleFocus(hadFocus.current, 'focus', disabledRef.current) }}
-          onBlur={() => { hadFocus.current = nextHandleFocus(hadFocus.current, 'blur', disabledRef.current) }}
+          onFocus={() => { hadFocus.current = nextHandleFocus(hadFocus.current, 'focus', chatHiddenRef.current) }}
+          onBlur={() => { hadFocus.current = nextHandleFocus(hadFocus.current, 'blur', chatHiddenRef.current) }}
         />
       </ContextMenuTrigger>
       <ContextMenuContent>
