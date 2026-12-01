@@ -38,6 +38,7 @@ pub mod file_attachments;
 pub mod file_explorer;
 pub mod files;
 pub mod git_changes;
+pub mod git_changes_remote;
 pub mod github_stack;
 pub mod goal;
 pub mod home;
@@ -227,6 +228,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     spellcheck::register(dispatcher);
     file_explorer::register(dispatcher);
     git_changes::register(dispatcher);
+    git_changes_remote::register(dispatcher);
     images::register(dispatcher);
     files::register(dispatcher);
     pull_requests::register(dispatcher);

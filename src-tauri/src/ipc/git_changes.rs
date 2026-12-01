@@ -23,7 +23,7 @@ use super::{
     IpcError,
 };
 
-const MAX_SESSION_ID_LENGTH: usize = 256;
+pub(super) const MAX_SESSION_ID_LENGTH: usize = 256;
 /// Matches `ipc::file_explorer`'s path cap; kept separate so the two can change independently.
 const MAX_PATH_LENGTH: usize = 4096;
 /// Bounds paths per `stage`/`unstage` call to cap request size.
@@ -54,7 +54,7 @@ pub fn register(d: &mut Dispatcher) {
     );
 }
 
-fn require_str(
+pub(super) fn require_str(
     args: &[Value],
     index: usize,
     max_len: usize,
@@ -94,7 +94,7 @@ fn require_paths(
 }
 
 /// Looks up a Session's worktree and Base branch; `Err(not_found)` only when the Session is gone.
-async fn session_context(
+pub(super) async fn session_context(
     state: &AppState,
     session_id: &str,
 ) -> Result<(PathBuf, String, bool), IpcError> {
@@ -111,7 +111,7 @@ async fn session_context(
 }
 
 /// Stage, unstage and discard change only `.git` and the index, so no watcher notices them (#1842).
-async fn finish_mutation(state: &AppState, session_id: &str) {
+pub(super) async fn finish_mutation(state: &AppState, session_id: &str) {
     schedule_readout_update(&state.session_manager.get_or_create_agent(session_id)).await;
     notify_refresh(&state.app_handle, session_id);
 }
@@ -330,20 +330,31 @@ pub fn git_changes_discard(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
+/// `amend` is optional: absent or `null` is a plain commit.
+fn parse_amend(args: &[Value]) -> Result<bool, IpcError> {
+    match args.get(2) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(amend)) => Ok(*amend),
+        Some(_) => Err(invalid_argument(
+            "gitChanges.commit expects a boolean amend",
+        )),
+    }
+}
+
 pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let session_id = require_str(
             &args,
             0,
             MAX_SESSION_ID_LENGTH,
-            "gitChanges.commit expects a string sessionId and a string message",
+            "gitChanges.commit expects a string sessionId, a string message and an optional boolean amend",
             "gitChanges.commit rejected an oversized sessionId",
         )?;
         let message = require_str(
             &args,
             1,
             MAX_COMMIT_MESSAGE_LENGTH,
-            "gitChanges.commit expects a string sessionId and a string message",
+            "gitChanges.commit expects a string sessionId, a string message and an optional boolean amend",
             "gitChanges.commit rejected an oversized message",
         )?;
         if message.trim().is_empty() {
@@ -351,12 +362,13 @@ pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 "gitChanges.commit requires a non-empty message",
             ));
         }
+        let amend = parse_amend(&args)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         {
             let _guard = read_guard_bounded(&session_id)
                 .await
                 .map_err(map_git_error)?;
-            git_commit(&worktree_path, &message, false)
+            git_commit(&worktree_path, &message, amend)
                 .await
                 .map_err(map_git_error)?;
         }
