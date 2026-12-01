@@ -10,6 +10,7 @@ import { useAlertDismissStore, useHealthStore, useMemoryStore, useSessionsStore 
 import { AlertRow } from './AlertRow'
 import { HealthCheckDialog } from './HealthCheckDialog'
 import { MemoryTriageDialog } from './MemoryTriageDialog'
+import { pickMemoryFocusTarget } from './memoryFocusTarget'
 import { countIdleStoppable } from './triageSessions'
 import { UpdateAlertRow, useUpdateRowShown } from './UpdateAlertRow'
 
@@ -57,21 +58,29 @@ export function ProfileAlertRows() {
     if (ompVersionShown !== ompVersionWasShown) setOmpVersionWasShown(ompVersionShown)
   }, [memoryShown, ompVersionShown, memoryWasShown, ompVersionWasShown, ompVersionWarning, setMemoryWasShown, setOmpVersionWasShown])
 
-  /** Redirects focus from a row that just disappeared to the other row's action, else the profile item name. */
-  function redirectFocusFrom(hiddenRow: 'memory' | 'ompVersion'): void {
-    const fallbackButton = hiddenRow === 'memory' ? checkButtonRef.current : triageButtonRef.current
-    const fallbackShown = hiddenRow === 'memory' ? ompVersionShown : memoryShown
-    if (fallbackShown && fallbackButton?.isConnected) {
-      fallbackButton.focus()
-      return
-    }
-    focusProfileItemName()
+  /** Triage when it is shown, else the row's dismiss button. */
+  function memoryRowTarget(): HTMLButtonElement | null {
+    return pickMemoryFocusTarget({ triage: triageButtonRef.current, dismiss: dismissMemoryRef.current })
   }
 
-  /** Triage when it is shown, else the row's dismiss button; the profile item name when the row is gone. */
+  /** Redirects focus from a row that just disappeared to the other row's action, else the profile item name. */
+  function redirectFocusFrom(hiddenRow: 'memory' | 'ompVersion'): void {
+    const target =
+      hiddenRow === 'memory'
+        ? ompVersionShown && checkButtonRef.current?.isConnected
+          ? checkButtonRef.current
+          : null
+        : memoryShown
+          ? memoryRowTarget()
+          : null
+    if (target) target.focus()
+    else focusProfileItemName()
+  }
+
+  /** The memory row's own control while the row is mounted; otherwise the redirect for a vanished row. */
   function focusMemoryRowControl(): void {
-    const target = triageButtonRef.current?.isConnected ? triageButtonRef.current : dismissMemoryRef.current
-    if (memoryRowRef.current?.isConnected && target?.isConnected) target.focus()
+    const target = memoryRowRef.current?.isConnected ? memoryRowTarget() : null
+    if (target) target.focus()
     else redirectFocusFrom('memory')
   }
 
@@ -150,10 +159,7 @@ export function ProfileAlertRows() {
       <MemoryTriageDialog
         open={triageOpen}
         onOpenChange={setTriageOpen}
-        onCloseFocus={() => {
-          if (triageButtonRef.current?.isConnected) triageButtonRef.current.focus()
-          else focusMemoryRowControl()
-        }}
+        onCloseFocus={focusMemoryRowControl}
       />
       <HealthCheckDialog
         open={healthOpen}

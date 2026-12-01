@@ -45,6 +45,11 @@ describe('countPausedIdle', () => {
   it('is zero when nothing is paused', () => {
     expect(countPausedIdle([idle])).toBe(0)
   })
+
+  it('splits the idle, unarchived Sessions exactly between stoppable and paused', () => {
+    const sessions = [idle, { ...idle, pause: 'paused' as const }, { ...idle, status: 'working' as const }, { ...idle, archivedAt: '2026-11-12T00:00:00Z' }]
+    expect(countIdleStoppable(sessions) + countPausedIdle(sessions)).toBe(2)
+  })
 })
 
 describe('pausedSkippedLine', () => {

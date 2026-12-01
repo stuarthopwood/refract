@@ -13,7 +13,7 @@ vi.hoisted(() => {
   })
 })
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { useAlertDismissStore, useMemoryStore, useSessionsStore } from '@/state'
+import { useAlertDismissStore, useHealthStore, useMemoryStore, useSessionsStore, useUpdateStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
 import { ProfileAlertRows } from './ProfileAlertRows'
 
@@ -34,7 +34,9 @@ function render(sessions: SessionSummary[]): string {
 
 beforeEach(() => {
   patch(useMemoryStore, { warning: { low: true, freeBytes: 1, liveAgents: 3 } })
-  patch(useAlertDismissStore, { memoryDismissed: false, ompVersionDismissed: false })
+  patch(useAlertDismissStore, { memoryDismissed: false, ompVersionDismissed: false, updateDismissedVersion: null })
+  patch(useHealthStore, { ompVersionWarning: null })
+  patch(useUpdateStore, { state: null })
   patch(useSessionsStore, { sessions: [] })
 })
 
@@ -52,8 +54,37 @@ describe('low-memory alert Triage button', () => {
     expect(html).toContain('Dismiss low memory alert')
   })
 
-  it('does not count archived or working Sessions', () => {
-    const html = render([session({ id: 'a', archivedAt: '2026-11-12T00:00:00Z' }), session({ id: 'b', status: 'working' })])
+  it('does not count archived, working, paused or stopped Sessions', () => {
+    const html = render([
+      session({ id: 'a', archivedAt: '2026-11-12T00:00:00Z' }),
+      session({ id: 'b', status: 'working' }),
+      session({ id: 'c', pause: 'paused' }),
+      session({ id: 'd', status: 'stopped' })
+    ])
     expect(html).not.toContain('Open memory triage')
+    expect(html).toContain('Dismiss low memory alert')
+  })
+
+  it('toggles with the Sessions: gone when none is idle, back when one becomes idle again', () => {
+    expect(render([session({ id: 'a' })])).toContain('Open memory triage')
+    expect(render([session({ id: 'a', status: 'working' })])).not.toContain('Open memory triage')
+    expect(render([session({ id: 'a' })])).toContain('Open memory triage')
+  })
+})
+
+describe('other alert rows', () => {
+  it('keeps the omp-version Check action with its dismiss while Triage is hidden', () => {
+    patch(useHealthStore, { ompVersionWarning: { ok: true, warning: true, found: '18.9.0' } })
+    const html = render([])
+    expect(html).not.toContain('Open memory triage')
+    expect(html).toContain('Open Health check')
+    expect(html).toContain('Dismiss unverified version alert')
+  })
+
+  it('keeps the update row Update now action with its dismiss', () => {
+    patch(useUpdateStore, { state: { version: 1, phase: 'downloaded', availableVersion: '1.4.0' } })
+    const html = render([])
+    expect(html).toContain('Update now')
+    expect(html).toContain('Dismiss update notice')
   })
 })
