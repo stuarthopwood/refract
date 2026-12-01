@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.65.0 (2026-12-01)
+
+### Features
+
+- feat(shortcuts): Ctrl+B toggles the Session list (#453) (https://github.com/stuarthopwood/refract/pull/2470)
+- feat(chat): group the slash menu by source (#760) (https://github.com/stuarthopwood/refract/pull/2471)
+- feat(right-pane): compact scrolling tab strip (#2106) (https://github.com/stuarthopwood/refract/pull/2472)
+- feat(chat): prefetch reference hover cards (#1947) (https://github.com/stuarthopwood/refract/pull/2473)
+
+### Other
+
+- test(sessions): cover idle stop and parent envelope (#846, #2062) (https://github.com/stuarthopwood/refract/pull/2467)
+- docs(plan): mark #453, #760, #2106, #1947 done (https://github.com/stuarthopwood/refract/pull/2476)
+
 ## v0.64.0 (2026-11-30)
 
 ### Features
