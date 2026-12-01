@@ -224,6 +224,38 @@ pub async fn gh_graphql<T: serde::de::DeserializeOwned>(
     query: &str,
     variables: &[(&str, GraphqlValue<'_>)],
 ) -> Result<T, GhError> {
+    let parsed = graphql_response::<T>(cwd, query, variables, false).await?;
+    if let Some(message) = joined_errors(&parsed) {
+        return Err(GhError::new(GhErrorCode::GithubFailed, message));
+    }
+    parsed.data.ok_or_else(no_graphql_data)
+}
+
+/// Like `gh_graphql`, but keeps `data` when GraphQL reports errors beside it: an aliased field that
+/// is not found fails only itself (`null` plus a `NOT_FOUND` error), not the siblings.
+pub async fn gh_graphql_partial<T: serde::de::DeserializeOwned>(
+    cwd: &Path,
+    query: &str,
+    variables: &[(&str, GraphqlValue<'_>)],
+) -> Result<T, GhError> {
+    let parsed = graphql_response::<T>(cwd, query, variables, true).await?;
+    match parsed.data {
+        Some(data) => Ok(data),
+        None => Err(match joined_errors(&parsed) {
+            Some(message) => GhError::new(GhErrorCode::GithubFailed, message),
+            None => no_graphql_data(),
+        }),
+    }
+}
+
+/// `keep_partial`: `gh api` exits non-zero whenever the response has `errors`, yet still prints the
+/// JSON, so a caller that accepts partial data reads it from a failed exit too.
+async fn graphql_response<T: serde::de::DeserializeOwned>(
+    cwd: &Path,
+    query: &str,
+    variables: &[(&str, GraphqlValue<'_>)],
+    keep_partial: bool,
+) -> Result<GraphqlResponse<T>, GhError> {
     let mut owned_args: Vec<String> = vec![
         "api".to_string(),
         "graphql".to_string(),
@@ -245,30 +277,39 @@ pub async fn gh_graphql<T: serde::de::DeserializeOwned>(
     let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
     let result = gh_raw(cwd, &args, None, Duration::from_millis(TIMEOUT_MS)).await?;
     if result.code != 0 {
-        return Err(map_gh_failure(&result.stderr, &result.stdout));
+        let partial = keep_partial
+            .then(|| serde_json::from_str::<GraphqlResponse<T>>(&result.stdout).ok())
+            .flatten()
+            .filter(|response| response.data.is_some());
+        return partial.ok_or_else(|| map_gh_failure(&result.stderr, &result.stdout));
     }
-    let parsed: GraphqlResponse<T> = serde_json::from_str(&result.stdout).map_err(|_| {
+    serde_json::from_str(&result.stdout).map_err(|_| {
         GhError::new(
             GhErrorCode::GithubFailed,
             "gh api graphql returned invalid JSON.",
         )
-    })?;
-    if let Some(errors) = &parsed.errors {
-        if !errors.is_empty() {
-            let joined = errors
-                .iter()
-                .map(|e| e.message.as_str())
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(GhError::new(GhErrorCode::GithubFailed, joined));
-        }
-    }
-    parsed.data.ok_or_else(|| {
-        GhError::new(
-            GhErrorCode::GithubFailed,
-            "gh api graphql returned no data.",
-        )
     })
+}
+
+fn joined_errors<T>(response: &GraphqlResponse<T>) -> Option<String> {
+    let errors = response
+        .errors
+        .as_ref()
+        .filter(|errors| !errors.is_empty())?;
+    Some(
+        errors
+            .iter()
+            .map(|e| e.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; "),
+    )
+}
+
+fn no_graphql_data() -> GhError {
+    GhError::new(
+        GhErrorCode::GithubFailed,
+        "gh api graphql returned no data.",
+    )
 }
 
 pub enum GraphqlValue<'a> {

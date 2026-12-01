@@ -17,8 +17,8 @@ import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
 import type { ItemCard } from '../../shared/ipc-item-refs'
 import type { Repository } from '../../shared/model'
 import { linkClassName } from '@/features/chat/linkStyles'
-import { lookupCard, peekCard } from './itemCardCache'
-import { ownerRepoOf, resolveItemRef, type ItemRefTarget } from './itemRefs'
+import { cardKeyOf, lookupCard, peekCard, peekCardByKey, refreshCard, subscribeCard } from './itemCardCache'
+import { ownerRepoOf, resolveItemRef } from './itemRefs'
 import { ItemTypeIcon, itemDisplayState, itemTypeVisual } from './ItemTypeIcon'
 import { isMiddleButton, openItemRef, wantsBrowser } from './openItemRef'
 import { openInBrowser } from '@/lib/openInBrowser'
@@ -112,8 +112,11 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   const target = React.useMemo(() => resolveItemRef(text, repository), [text, repository])
   const [card, setCard] = React.useState<ItemCard | null | 'loading'>('loading')
   const [open, setOpen] = React.useState(false)
-  // A lookup resolving fills the cache; this re-renders so the icon reads it.
-  const [, refreshIcon] = React.useReducer((count: number) => count + 1, 0)
+  // A card arriving later (lookup, prefetch, refresh) fills the cache; only the link of that key re-renders to read it.
+  const cardKey = target ? cardKeyOf(target) : null
+  const subscribe = React.useCallback((listener: () => void) => (cardKey === null ? () => {} : subscribeCard(cardKey, listener)), [cardKey])
+  const getCard = React.useCallback(() => (cardKey === null ? undefined : peekCardByKey(cardKey)), [cardKey])
+  const cachedCard = React.useSyncExternalStore(subscribe, getCard, getCard)
   // Polite "opened in the right pane" text; the serial makes a repeated identical message announce again.
   const [announcement, announce] = React.useReducer((prev: { text: string; serial: number }, text: string) => ({ text, serial: prev.serial + 1 }), { text: '', serial: 0 })
   const contentId = React.useId()
@@ -121,27 +124,21 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   // Inert while streaming, like every other link in a live message.
   if (streaming) return <span className="text-accent-text underline underline-offset-2">{text}</span>
 
-  const lookup = (forTarget: ItemRefTarget): Promise<ItemCard | null> => {
-    const found = lookupCard(forTarget)
-    void found.then(refreshIcon)
-    return found
-  }
-
   const openItem = (event: React.MouseEvent<HTMLElement>): void => {
     void openItemRef(
       { target, sessionId, opener: event.currentTarget, toBrowser: wantsBrowser(event), ownerRepo: ownerRepoOf(target, repository) },
-      { lookup, pin: (kind, pinTarget) => usePinnedPanelsStore.getState().pin(kind, pinTarget), openUrl: openInBrowser }
+      { lookup: lookupCard, pin: (kind, pinTarget) => usePinnedPanelsStore.getState().pin(kind, pinTarget), openUrl: openInBrowser }
     ).then((pinned) => {
       if (pinned) announce(`${pinned === 'pull-request' ? 'Pull request' : 'Issue'} #${target.number} opened in the right pane`)
     })
   }
-  const typeWord = itemTypeVisual(peekCard(target)).label
+  const typeWord = itemTypeVisual(cachedCard).label
   // The type icon already reads as `#`, so a bare `#123` shows `123`; the hash stays in the accessible name
   // and the copied text (a qualified `owner/repo#123` keeps its separator, so it is shown whole).
   const dropsHash = text.startsWith('#')
   const hashed = (
     <>
-      <ItemTypeIcon card={peekCard(target)} className="mr-1" />
+      <ItemTypeIcon card={cachedCard} className="mr-1" />
       {typeWord && <span className="sr-only">{typeWord} </span>}
       {dropsHash && <span className="sr-only">#</span>}
       {dropsHash ? text.slice(1) : text}
@@ -161,6 +158,8 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
       className={cn(linkClassName, 'inline h-auto min-h-6 p-0 whitespace-normal')}
       aria-describedby={open ? contentId : undefined}
       onClick={openItem}
+      // Read back by `useItemRefPrefetch` to find the references a message really renders.
+      data-item-ref={text}
       // Middle click does not raise `click`; without the mousedown guard Windows starts autoscroll.
       onMouseDown={(event) => {
         if (isMiddleButton(event.button)) event.preventDefault()
@@ -182,9 +181,11 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
         onOpenChange={(isOpen) => {
           setOpen(isOpen)
           if (!isOpen) return
-          // A previous failed or loaded card must not flash before this lookup settles.
-          setCard('loading')
-          void lookup(target).then(setCard)
+          // A cached card shows at once and is refreshed behind it; only an uncached one shows Loading.
+          const cached = peekCard(target)
+          setCard(cached ?? 'loading')
+          if (cached) void refreshCard(target).then((fresh) => fresh && setCard(fresh))
+          else void lookupCard(target).then(setCard)
         }}
       >
         <HoverCardTrigger asChild>{trigger}</HoverCardTrigger>

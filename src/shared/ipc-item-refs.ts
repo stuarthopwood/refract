@@ -33,9 +33,18 @@ export interface ItemSummary {
   draft: boolean;
 }
 
+/** One reference to look up; `owner` and `repo` both null means the Project's own GitHub repository. */
+export interface ItemRefQuery {
+  owner: string | null;
+  repo: string | null;
+  number: number;
+}
+
 export interface ItemRefsApi {
   /** One item's card. `owner`/`repo` both null means the Project's own GitHub repository. Called only on hover or click. */
   lookup(repositoryId: string, owner: string | null, repo: string | null, number: number): Promise<Result<ItemCard>>;
+  /** The cards of 1 to 20 references, one entry per input in the same order: null where that one could not be looked up. Called only by the idle prefetch. */
+  lookupMany(repositoryId: string, refs: ItemRefQuery[]): Promise<Result<(ItemCard | null)[]>>;
   /** At most 10 issues and pull requests of the Project's own repository; a digits-only query pins that number first. */
   search(repositoryId: string, query: string): Promise<Result<ItemSummary[]>>;
 }

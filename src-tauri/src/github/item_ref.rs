@@ -2,7 +2,7 @@
 // issue or pull request; a pull request adds one GraphQL call for its branches, checks and review
 // state (#1864). `search_items` (#1789) backs the composer `#` picker: one bounded search of a
 // single repository, plus an exact-number lookup when the query is digits, because GitHub's search
-// cannot match a number prefix.
+// cannot match a number prefix. `lookup_many` (#1947) batches the card lookups of one message.
 
 use std::path::Path;
 
@@ -12,6 +12,9 @@ use super::gh::{
     gh_graphql, gh_json, is_valid_owner_or_repo_segment, GhError, GhErrorCode, GraphqlValue,
 };
 use super::profile::fetch_avatar;
+
+mod many;
+pub use many::lookup_many;
 
 /// GitHub numbers fit GraphQL's 32-bit `Int`; a larger value is never a real item.
 const MAX_ITEM_NUMBER: u64 = i32::MAX as u64;
