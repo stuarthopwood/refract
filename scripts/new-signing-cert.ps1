@@ -14,6 +14,7 @@ powershell -NoProfile -File scripts\new-signing-cert.ps1 -PfxPath "$env:TEMP\scr
 #>
 param(
     [string]$PfxPath = (Join-Path $env:TEMP 'scratch\signing-cert\refract-ci-codesign.pfx'),
+    [ValidatePattern('^[\w.-]+/[\w.-]+$')]
     [string]$Repository = 'stuarthopwood/refract'
 )
 
@@ -62,6 +63,8 @@ function Read-ConfirmedPassword {
             $second.Dispose()
             return $first
         }
+        $first.Dispose()
+        $second.Dispose()
         Write-Host 'The passwords differ; try again.' -ForegroundColor Yellow
     }
 }
@@ -109,48 +112,80 @@ New-Item -ItemType Directory -Path $folder -Force | Out-Null
 
 $password = Read-ConfirmedPassword
 
-$cert = $null
-try {
-    $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $Subject `
-        -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
-        -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 `
-        -NotAfter (Get-Date).AddYears(5) -TextExtension @('2.5.29.19={critical}{text}ca=false')
-    Assert-CodeSigningOnly $cert
+# Only files this run created are tracked, so a failure never deletes a pre-existing file.
+$created = New-Object System.Collections.Generic.List[string]
 
-    Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password `
-        -ChainOption EndEntityCertOnly -CryptoAlgorithmOption AES256_SHA256 | Out-Null
-    Export-Certificate -Cert $cert -FilePath $cerPath -Type CERT | Out-Null
-
-    $reopened = @((Get-PfxData -FilePath $pfx -Password $password).EndEntityCertificates)
-    if ($reopened.Count -ne 1 -or $reopened[0].Thumbprint -ne $cert.Thumbprint) { throw 'The exported PFX did not reopen with the password.' }
-} finally {
-    $password.Dispose()
-    if ($cert) {
-        Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
-    }
+# The key files must not be readable by other local users.
+function Protect-KeyFile([string]$Path) {
+    $acl = Get-Acl -LiteralPath $Path
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($rule in @($acl.Access)) { [void]$acl.RemoveAccessRule($rule) }
+    $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule -ArgumentList $me, 'FullControl', 'Allow'))
+    Set-Acl -LiteralPath $Path -AclObject $acl
 }
-if (Test-Path -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)") { throw "The cert $($cert.Thumbprint) is still in Cert:\CurrentUser\My." }
 
-$exported = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $cerPath
-$sha256 = Get-Sha256Hex $exported.RawData
-$sha1 = $exported.Thumbprint.ToLowerInvariant()
-$notAfter = $exported.NotAfter.ToString('yyyy-MM-dd')
+try {
+    $cert = $null
+    try {
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $Subject `
+            -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
+            -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 `
+            -NotAfter (Get-Date).AddYears(5) -TextExtension @('2.5.29.19={critical}{text}ca=false')
+        Assert-CodeSigningOnly $cert
 
-$utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
-[IO.File]::WriteAllText($base64Path, [Convert]::ToBase64String([IO.File]::ReadAllBytes($pfx)), $utf8NoBom)
-[IO.File]::WriteAllText($summaryPath, ((
-    "subject:   $Subject",
-    "expires:   $notAfter",
-    "sha256:    $sha256",
-    "sha1:      $sha1"
-) -join [Environment]::NewLine) + [Environment]::NewLine, $utf8NoBom)
+        $created.Add($pfx)
+        Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password `
+            -ChainOption EndEntityCertOnly -CryptoAlgorithmOption AES256_SHA256 | Out-Null
+        Protect-KeyFile $pfx
+        $created.Add($cerPath)
+        Export-Certificate -Cert $cert -FilePath $cerPath -Type CERT | Out-Null
+
+        $reopened = @((Get-PfxData -FilePath $pfx -Password $password).EndEntityCertificates)
+        if ($reopened.Count -ne 1 -or $reopened[0].Thumbprint -ne $cert.Thumbprint) { throw 'The exported PFX did not reopen with the password.' }
+    } finally {
+        $password.Dispose()
+        if ($cert) {
+            # A failed removal must not mask the original error, so it only warns.
+            try {
+                Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
+            } catch {
+                Write-Warning "Could not remove the cert $($cert.Thumbprint) from the store. Remove it by hand: Remove-Item Cert:\CurrentUser\My\$($cert.Thumbprint) -DeleteKey"
+            }
+        }
+    }
+    if (Test-Path -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)") { throw "The cert $($cert.Thumbprint) is still in Cert:\CurrentUser\My." }
+
+    $exported = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList $cerPath
+    $sha256 = Get-Sha256Hex $exported.RawData
+    $sha1 = $exported.Thumbprint.ToLowerInvariant()
+    $notAfter = $exported.NotAfter.ToString('yyyy-MM-dd')
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+    $created.Add($base64Path)
+    [IO.File]::WriteAllBytes($base64Path, [byte[]]@())
+    Protect-KeyFile $base64Path
+    [IO.File]::WriteAllText($base64Path, [Convert]::ToBase64String([IO.File]::ReadAllBytes($pfx)), $utf8NoBom)
+    $created.Add($summaryPath)
+    [IO.File]::WriteAllText($summaryPath, ((
+        "subject:   $Subject",
+        "expires:   $notAfter",
+        "sha256:    $sha256",
+        "sha1:      $sha1"
+    ) -join [Environment]::NewLine) + [Environment]::NewLine, $utf8NoBom)
+} catch {
+    foreach ($file in $created) {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    }
+    throw
+}
 
 $repoArgs = "--env release --repo $Repository"
 Write-Host ''
 Write-Host 'Done. The cert is no longer in Cert:\CurrentUser\My.' -ForegroundColor Green
 Write-Host "  SHA-256 (pin format): $sha256"
 Write-Host "  SHA-1 thumbprint:     $sha1"
-Write-Host "  Expires:              $notAfter (renew before then; see the README)"
+Write-Host "  Expires:              $notAfter (renew before then; see spec 146 FR-012)"
 Write-Host "  PFX:                  $pfx"
 Write-Host "  Public cert:          $cerPath"
 Write-Host "  PFX as base64:        $base64Path   (secret: only for step 2)"
@@ -169,8 +204,9 @@ Write-Host ''
 Write-Host '3. Trust the cert on this PC (the Root command opens a Windows Security Warning; click Yes):'
 Write-Host "   Import-Certificate -FilePath $(Format-Quoted $cerPath) -CertStoreLocation Cert:\CurrentUser\TrustedPublisher"
 Write-Host "   certutil -user -addstore Root $(Format-Quoted $cerPath)"
+Write-Host '   (On rotation the old Root entry can be removed: certutil -user -delstore Root <old thumbprint>.)'
 Write-Host ''
-Write-Host '4. Give the public .cer and the SHA-256 above to the agent that adds the second pin (T004). Never the PFX or password.'
+Write-Host '4. Give the public .cer and the SHA-256 above to the agent that adds the second pin (T004); it is committed as src-tauri/certs/refract-codesign-ci.cer. Never the PFX or password.'
 Write-Host ''
 Write-Host '5. Delete the key files once the secrets are set:'
 Write-Host "   Remove-Item -LiteralPath $(Format-Quoted $pfx), $(Format-Quoted $base64Path)"
