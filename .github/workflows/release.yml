@@ -369,7 +369,7 @@ jobs:
             console.error('CHANGELOG.md has no "## v' + process.env.VERSION + '" section.');
             process.exit(1);
           }
-          writeFileSync(process.env.NOTES_FILE, section);
+          writeFileSync(process.env.NOTES_FILE, section.replace(/^## .+\n+/, ''));
           '@ | node --input-type=module -
           if ($LASTEXITCODE -ne 0) {
             throw 'Could not extract the changelog section for the release notes.'
@@ -406,5 +406,17 @@ jobs:
             $certPath = 'Cert:\CurrentUser\My\' + $env:SIGNING_THUMBPRINT
             if (Test-Path -LiteralPath $certPath) {
               Remove-Item -LiteralPath $certPath -DeleteKey -Force
+            }
+          }
+          $cerPath = 'src-tauri\certs\refract-codesign-ci.cer'
+          if (Test-Path -LiteralPath $cerPath) {
+            try {
+              $cer = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path -LiteralPath $cerPath).Path)
+              $rootPath = 'Cert:\LocalMachine\Root\' + $cer.Thumbprint
+              if (Test-Path -LiteralPath $rootPath) {
+                Remove-Item -LiteralPath $rootPath -Force
+              }
+            } catch {
+              Write-Host "::warning::Could not remove the CI certificate from the Root store: $($_.Exception.Message)"
             }
           }
