@@ -19,7 +19,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::ipc::readiness::find_version;
 
 #[path = "config_spawn.rs"]
-mod spawn;
+pub(super) mod spawn;
 use spawn::spawn_omp;
 
 const TIMEOUT_MS: u64 = 15_000;

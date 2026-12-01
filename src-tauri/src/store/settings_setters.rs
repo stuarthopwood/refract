@@ -1,13 +1,22 @@
 // Plain-replace setters of `SettingsStore`; child module of `settings.rs` for the size cap (#806).
 use super::{
     clamp_pull_requests_list_width_px, ChatWidth, HolidayTouches, SessionListCollapse, Settings,
-    SettingsStore, ToolTargets,
+    SettingsStore, SplitLayout, ToolTargets,
 };
 
 impl SettingsStore {
     pub async fn set_custom_theme(&mut self, id: Option<String>) -> std::io::Result<Settings> {
         let next = Settings {
             custom_theme: id,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Persists the whole Split layout (`None` for no split).
+    pub async fn set_split(&mut self, layout: Option<SplitLayout>) -> std::io::Result<Settings> {
+        let next = Settings {
+            split: layout,
             ..self.data.clone()
         };
         self.persist_whole(next).await

@@ -1,0 +1,270 @@
+// Runs the real spawn path against a stub `omp` script and a real git repository, because a
+// mocked process or git would prove nothing about the index and kill-on-cancel guarantees.
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::git::test_support::init_repo;
+use crate::omp::config::spawn::stub_omp::UseStub;
+
+const SELECTOR: &str = "anthropic/claude-test";
+
+async fn selector() -> Result<Option<String>, AgentError> {
+    Ok(Some(SELECTOR.to_string()))
+}
+
+/// The build is Windows-only, so the stub `omp` is a batch script; `body` is its `.cmd` text.
+fn stub_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(format!("{name}.cmd"));
+    std::fs::write(&path, format!("@echo off\r\n{body}\r\n")).expect("write stub");
+    path
+}
+
+/// Echoes its argv and `GIT_INDEX_FILE` into the message body, so a test can read back what
+/// `omp` was given.
+fn echo_stub(dir: &Path) -> PathBuf {
+    stub_script(
+        dir,
+        "echo-omp",
+        "echo Generated commit message:\r\necho feat(x): add y\r\necho.\r\necho - args %*\r\necho - index %GIT_INDEX_FILE%",
+    )
+}
+
+fn sleeping_stub(dir: &Path) -> PathBuf {
+    stub_script(dir, "sleep-omp", "ping -n 30 127.0.0.1 >nul")
+}
+
+async fn change(repo: &Path, name: &str, text: &str) {
+    tokio::fs::write(repo.join(name), text)
+        .await
+        .expect("write file");
+}
+
+fn is_running(session_id: &str) -> bool {
+    IN_FLIGHT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(session_id)
+}
+
+async fn until_running(session_id: &str) {
+    for _ in 0..500 {
+        if is_running(session_id) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the run never started");
+}
+
+async fn staged_for_real(repo: &Path) -> String {
+    let output = tokio::process::Command::new("git")
+        .args(["diff", "--cached", "--name-only"])
+        .envs(crate::test_scratch::GIT_ISOLATION_ENV)
+        .current_dir(repo)
+        .output()
+        .await
+        .expect("git diff");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[tokio::test]
+async fn a_run_returns_the_parsed_message_and_leaves_the_real_index_alone() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    change(&repo, ".env", "TOKEN=abc\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(echo_stub(tools.path()));
+    let real_index = tokio::fs::read(repo.join(".git").join("index"))
+        .await
+        .unwrap();
+
+    let result = generate_with("s-ok", &repo, selector(), Options::default())
+        .await
+        .expect("a message");
+
+    assert_eq!(result.subject, "feat(x): add y");
+    assert_eq!(result.model, SELECTOR);
+    assert_eq!(result.skipped, [".env"]);
+    assert!(result.bytes_sent > 0);
+    assert!(!result.truncated);
+    for expected in [
+        "commit --dry-run --no-changelog --model anthropic/claude-test -c",
+        "split into several commits",
+        "commit-index",
+    ] {
+        assert!(
+            result.body.contains(expected),
+            "{expected} missing: {}",
+            result.body
+        );
+    }
+    assert_eq!(
+        tokio::fs::read(repo.join(".git").join("index"))
+            .await
+            .unwrap(),
+        real_index
+    );
+    assert_eq!(staged_for_real(&repo).await.trim(), "");
+    assert!(!is_running("s-ok"), "the slot is released after a run");
+}
+
+#[tokio::test]
+async fn without_a_configured_model_no_model_flag_is_passed_and_the_label_is_default() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(echo_stub(tools.path()));
+
+    let result = generate_with("s-nomodel", &repo, async { Ok(None) }, Options::default())
+        .await
+        .expect("a message");
+
+    assert_eq!(result.model, "default");
+    assert!(!result.body.contains("--model"), "{}", result.body);
+}
+
+#[tokio::test]
+async fn a_fallback_message_is_an_error_not_a_message() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let stub = stub_script(
+        tools.path(),
+        "fallback-omp",
+        "echo Warnings:\r\necho - model failed\r\necho Generated commit message:\r\necho chore: update files",
+    );
+    let _stub = UseStub::new(stub);
+
+    let err = generate_with("s-fallback", &repo, selector(), Options::default())
+        .await
+        .expect_err("the fallback must fail");
+
+    assert_eq!(err.code, "commit-message-failed");
+    assert_eq!(err.message, CommitMessageFailure::Fallback.user_message());
+}
+
+#[tokio::test]
+async fn a_nonzero_exit_is_omp_probe_failed() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(stub_script(tools.path(), "fail-omp", "exit /b 3"));
+
+    let err = generate_with("s-exit", &repo, selector(), Options::default())
+        .await
+        .expect_err("a failing omp must fail");
+
+    assert_eq!(err.code, "omp-probe-failed");
+    assert!(err.message.contains('3'), "{}", err.message);
+}
+
+#[tokio::test]
+async fn a_missing_omp_is_omp_probe_failed() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(tools.path().join("no-such-omp"));
+
+    let err = generate_with("s-missing", &repo, selector(), Options::default())
+        .await
+        .expect_err("a missing omp must fail");
+
+    assert_eq!(err.code, "omp-probe-failed");
+}
+
+#[tokio::test]
+async fn a_repository_with_nothing_to_describe_never_starts_omp() {
+    let repo = init_repo().await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    // Would fail the assertion on the code below if the run reached the spawn.
+    let _stub = UseStub::new(tools.path().join("no-such-omp"));
+
+    let err = generate_with("s-clean", &repo, selector(), Options::default())
+        .await
+        .expect_err("nothing to describe");
+
+    assert_eq!(err.code, "commit-message-failed");
+}
+
+#[tokio::test]
+async fn a_run_past_its_deadline_times_out_and_frees_the_slot() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(sleeping_stub(tools.path()));
+    let options = Options {
+        deadline: Duration::from_millis(1500),
+        ..Options::default()
+    };
+    let started = Instant::now();
+
+    let err = generate_with("s-timeout", &repo, selector(), options)
+        .await
+        .expect_err("the deadline must fire");
+
+    assert_eq!(err.code, "timeout");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(!is_running("s-timeout"));
+}
+
+#[tokio::test]
+async fn cancel_ends_a_running_generation_and_a_second_call_is_refused_meanwhile() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let _stub = UseStub::new(sleeping_stub(tools.path()));
+    let started = Instant::now();
+
+    let first = generate_with("s-cancel", &repo, selector(), Options::default());
+    let rest = async {
+        until_running("s-cancel").await;
+        let duplicate = generate_with("s-cancel", &repo, selector(), Options::default()).await;
+        // A different Session is unaffected by the first one's slot.
+        assert!(is_running("s-cancel"));
+        cancel("s-cancel");
+        duplicate
+    };
+    let (first, duplicate) = tokio::join!(first, rest);
+
+    assert_eq!(duplicate.expect_err("duplicate").code, "duplicate");
+    assert_eq!(first.expect_err("cancelled").code, "cancelled");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(!is_running("s-cancel"));
+    assert_eq!(staged_for_real(&repo).await.trim(), "");
+}
+
+#[test]
+fn cancelling_when_nothing_runs_is_a_no_op() {
+    cancel("s-idle");
+    assert!(!is_running("s-idle"));
+}
+
+#[tokio::test]
+async fn a_cancel_stops_the_whole_process_tree() {
+    let repo = init_repo().await;
+    change(&repo, "README.md", "changed\n").await;
+    let tools = tempfile::tempdir().expect("tempdir");
+    let marker = tools.path().join("survived");
+    let marker_text = marker.to_string_lossy().into_owned();
+    // The inner shell writes the marker about 3 s in; killing only the outer shell would not stop it.
+    let stub = stub_script(
+        tools.path(),
+        "marker-omp",
+        &format!("cmd /c \"ping -n 4 127.0.0.1 >nul & echo x> {marker_text}\""),
+    );
+    let _stub = UseStub::new(stub);
+
+    let first = generate_with("s-tree", &repo, selector(), Options::default());
+    let rest = async {
+        until_running("s-tree").await;
+        // Lets the script start before it is killed.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        cancel("s-tree");
+    };
+    let (first, ()) = tokio::join!(first, rest);
+    assert_eq!(first.expect_err("cancelled").code, "cancelled");
+
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!marker.exists(), "the killed script still finished");
+}

@@ -1,5 +1,6 @@
 pub mod advisor_roster;
 pub mod blob_store;
+pub mod commit_message;
 pub mod config;
 pub mod diff;
 pub mod goal_overlay;

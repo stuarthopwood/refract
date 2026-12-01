@@ -13,6 +13,9 @@ use crate::git::changes_status::{
     commit as git_commit, read_changes_status, stage_files, unstage_files,
 };
 use crate::git::git::{GitError, GitErrorCode};
+use crate::omp::commit_message::{
+    cancel as cancel_commit_message, generate as generate_commit_message,
+};
 use crate::session::readout::schedule_readout_update;
 
 use super::{
@@ -41,6 +44,14 @@ pub fn register(d: &mut Dispatcher) {
     d.register("gitChanges.diff", git_changes_diff);
     d.register("gitChanges.ensureWatching", git_changes_ensure_watching);
     d.register("gitChanges.stopWatching", git_changes_stop_watching);
+    d.register(
+        "gitChanges.generateCommitMessage",
+        git_changes_generate_commit_message,
+    );
+    d.register(
+        "gitChanges.cancelCommitMessage",
+        git_changes_cancel_commit_message,
+    );
 }
 
 fn require_str(
@@ -350,6 +361,46 @@ pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 .map_err(map_git_error)?;
         }
         schedule_readout_update(&state.session_manager.get_or_create_agent(&session_id)).await;
+        Ok(Value::Null)
+    })
+}
+
+/// Runs `omp commit --dry-run` on a throwaway index and resolves when the run ends; the user's
+/// staged selection is never touched. Refuses while the `aiCommitMessage` setting is off.
+pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let session_id = require_str(
+            &args,
+            0,
+            MAX_SESSION_ID_LENGTH,
+            "gitChanges.generateCommitMessage expects a string sessionId",
+            "gitChanges.generateCommitMessage rejected an oversized sessionId",
+        )?;
+        if !state.settings.lock().await.ai_commit_message_enabled() {
+            return Err(IpcError::new(
+                "disabled",
+                "AI commit messages are turned off in Settings.",
+            ));
+        }
+        let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
+        let message = generate_commit_message(&session_id, &worktree_path)
+            .await
+            .map_err(|err| IpcError::new(err.code, err.message))?;
+        Ok(serde_json::to_value(message).expect("The result is always JSON-serialisable"))
+    })
+}
+
+/// Stops the Session's running generation; succeeds when none is running.
+pub fn git_changes_cancel_commit_message(_state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let session_id = require_str(
+            &args,
+            0,
+            MAX_SESSION_ID_LENGTH,
+            "gitChanges.cancelCommitMessage expects a string sessionId",
+            "gitChanges.cancelCommitMessage rejected an oversized sessionId",
+        )?;
+        cancel_commit_message(&session_id);
         Ok(Value::Null)
     })
 }

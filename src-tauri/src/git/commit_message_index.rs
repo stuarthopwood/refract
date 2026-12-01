@@ -209,7 +209,7 @@ impl TempIndex {
             return Ok((cap, true));
         }
         let mut by_size: Vec<(usize, &String)> = sizes.into_iter().zip(&paths).collect();
-        by_size.sort_by(|a, b| b.0.cmp(&a.0));
+        by_size.sort_by_key(|entry| std::cmp::Reverse(entry.0));
         let mut kept_bytes = total;
         let mut dropped = Vec::new();
         for (size, path) in &by_size[..by_size.len() - 1] {

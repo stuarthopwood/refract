@@ -18,9 +18,9 @@ pub(super) async fn spawn_omp(
     spawn_omp_with(omp_resolver(), args, strip_env_vars, |_| {}).await
 }
 
-type Resolver = Box<dyn FnOnce() -> Result<PathBuf, String> + Send>;
+pub(in crate::omp) type Resolver = Box<dyn FnOnce() -> Result<PathBuf, String> + Send>;
 
-fn omp_resolver() -> Resolver {
+pub(in crate::omp) fn omp_resolver() -> Resolver {
     #[cfg(test)]
     {
         if let Some(path) = stub_omp::current() {
@@ -82,7 +82,7 @@ pub(super) async fn spawn_omp_with(
 /// Points a test's own `spawn_omp` calls at a stub executable. Thread-local, so tests on other
 /// threads keep resolving the real `omp`; the test needs a current-thread runtime.
 #[cfg(test)]
-pub(super) mod stub_omp {
+pub(in crate::omp) mod stub_omp {
     use std::cell::RefCell;
     use std::path::PathBuf;
 
