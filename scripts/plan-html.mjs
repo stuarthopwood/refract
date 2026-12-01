@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from './plan-html-render.mjs';
+import { parseQueue, resolveQueue } from './plan-queue.mjs';
 
 const REPO = 'stuarthopwood/refract';
 const [OWNER, NAME] = REPO.split('/');
@@ -150,8 +151,7 @@ function priorityRank(issue) {
   return issue.priority === 'p3' ? 4 : 5;
 }
 
-const byPriority = (a, b) =>
-  (a.state === b.state ? 0 : a.state === 'OPEN' ? -1 : 1) || priorityRank(a) - priorityRank(b) || a.number - b.number;
+const byPriority = (a, b) => priorityRank(a) - priorityRank(b) || a.number - b.number;
 
 function buildSections(epics, order, issues, releases) {
   const pool = new Map();
@@ -180,7 +180,7 @@ function buildSections(epics, order, issues, releases) {
   const sections = [{
     title: V1_MILESTONE,
     summary: `${v1Open.length} open, ${v1All.length - v1Open.length} closed; ships by ${isoDate(DEADLINE)}.`,
-    groups: groupByEpic(v1All),
+    groups: groupByEpic(v1Open),
   }];
   for (const r of releases) {
     const open = all.filter((i) => i.state === 'OPEN' && i.milestone === r.title);
@@ -191,6 +191,16 @@ function buildSections(epics, order, issues, releases) {
     sections.push({ title: 'Unplanned', summary: `${unplanned.length} open issues with no milestone.`, groups: groupByEpic(unplanned) });
   }
   return { sections, v1All, v1Open };
+}
+
+// The queue and GitHub disagree when PLAN.md lags a close, or when an open v1 issue never got a queue row.
+function warnDrift({ closedNotDone, notInQueue }) {
+  if (closedNotDone.length > 0) {
+    console.warn(`PLAN.md queue rows not marked Done whose issue is closed: ${closedNotDone.map((r) => `${r.order} #${r.number}`).join(', ')}`);
+  }
+  if (notInQueue.length > 0) {
+    console.warn(`Open v1 issues in no PLAN.md queue row: ${notInQueue.map((i) => `#${i.number}`).join(', ')}`);
+  }
 }
 
 function main() {
@@ -204,6 +214,12 @@ function main() {
   const openIssues = ghJson(['issue', 'list', '-R', REPO, '--state', 'open', '--json', ISSUE_FIELDS, '--limit', '5000']).map(normalise);
   const epics = fetchEpics();
   const { sections, v1All, v1Open } = buildSections(epics, order, [...openIssues, ...v1Issues], fetchReleases());
+  const queue = resolveQueue(parseQueue(readFileSync(path.join(repoRoot, 'docs', 'PLAN.md'), 'utf8')), {
+    closed: new Set(ghJson(['issue', 'list', '-R', REPO, '--state', 'closed', '--json', 'number', '--limit', '10000']).map((i) => i.number)),
+    open: new Map(openIssues.map((i) => [i.number, i])),
+    v1Open,
+  });
+  warnDrift(queue);
 
   const weeks = weeklyThroughput(now);
   const recent = weeks.slice(-2);
@@ -221,6 +237,7 @@ function main() {
     v1Exists,
     v1: { total: v1All.length, closed: v1All.length - v1Open.length },
     forecast,
+    queue,
     sections,
   });
   mkdirSync(path.dirname(out), { recursive: true });
