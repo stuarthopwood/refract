@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Long-Conversation render measurement for #2341 (FR-466): a scratch debug exe against the fake `omp` in serve mode, seeded with a
+// Long-Conversation render measurement: a scratch debug exe against the fake `omp` in serve mode, seeded with a
 // linear Conversation of 500 and of 3000 messages (REFRACT_FAKE_OMP_TREE_SEED, so `get_messages_page` returns them all). Per run
 // the exe is launched fresh with its own data dir and profile; Session A is created, then Session B, then the script clicks A's row
 // in the Session list and records, in the page, the time until A's last message is in the Transcript viewport and the long tasks

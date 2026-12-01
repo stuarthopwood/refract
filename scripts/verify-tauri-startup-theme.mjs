@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Startup phase measurement for #2341 (FR-465): launches the scratch debug exe 5 times with no custom theme and 5 times with one,
+// Startup phase measurement: launches the scratch debug exe 5 times with no custom theme and 5 times with one,
 // and reads the phase log `shell/startup_phases.rs` writes at debug level once the window shows. The cost of
 // `ipc::themes::bootstrap` is the `theme bootstrap done` gap (it follows the `setup entered` mark). Data, profile and omp are all
 // scratch (REFRACT_DATA_DIR, WEBVIEW2_USER_DATA_FOLDER, the fake `omp` shim); the real %APPDATA%\refract-tauri is never touched.

@@ -1,4 +1,4 @@
-// Median and worst of repeated measured runs, shared by the #2341 perf scripts (startup phases, transcript render).
+// Median and worst of repeated measured runs, shared by the perf scripts (startup phases, transcript render).
 
 /** Median of a non-empty list of numbers (mean of the middle two for an even count). */
 export function median(values) {

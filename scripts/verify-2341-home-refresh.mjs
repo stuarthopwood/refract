@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Home refresh before and after #2341 (SC-102, FR-466): two Projects on a fake owner, `gh` replaced by the fake in
+// Home refresh before and after the concurrency change: two Projects on a fake owner, `gh` replaced by the fake in
 // verify-2341-fake-gh.mjs (each call held REFRACT_2341_GH_DELAY_MS, default 400), one refresh on a prebuilt exe from before the
 // concurrency change and one from after it, over the same scratch layout. The caller builds the exes; this never builds or touches
 // the shared target, and the real %APPDATA%\refract-tauri is never touched. Wall time is first gh start to last end; "overlap" is
