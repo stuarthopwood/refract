@@ -1,9 +1,10 @@
-import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, XIcon } from 'lucide-react'
+import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, PanelLeftIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, XIcon } from 'lucide-react'
 import { canTogglePause, setAllPaused, setSessionPaused } from '@/features/chat/pauseActions'
 import { closeChatPane } from '@/features/chat/closeChatPane'
 import { stopAndRestore } from '@/features/chat/restoreQueue'
 import { canToggleChat, effectiveChatCollapsed, toggleChatPane } from '@/features/right-pane/toggle-chat-pane'
 import { toggleRightPane } from '@/features/right-pane/toggle-right-pane'
+import { canToggleSessionList, toggleSessionList } from '@/features/sessions/toggle-session-list'
 import { focusedPaneRepository, focusedPaneSessionId, newSessionInFocusedPane } from '@/features/sessions/newSessionInFocusedPane'
 import { useItemSessionDialogStore } from '@/features/sessions/ItemSessionDialogHost'
 import { focusSessionPane } from '@/lib/focus'
@@ -146,6 +147,17 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     keywords: ['toggle', 'hide', 'show'],
     when: () => useViewStore.getState().view === 'chat',
     run: toggleRightPane
+  },
+  {
+    id: 'toggle-session-list',
+    icon: PanelLeftIcon,
+    label: 'Hide or show the session list',
+    group: 'Sessions',
+    chord: ['Ctrl', 'B'],
+    keywords: ['toggle', 'collapse', 'expand', 'sidebar', 'left pane'],
+    yieldsToHandledKey: true,
+    when: canToggleSessionList,
+    run: toggleSessionList
   },
   {
     id: 'toggle-chat-pane',

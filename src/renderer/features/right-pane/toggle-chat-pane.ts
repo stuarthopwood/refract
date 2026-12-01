@@ -54,19 +54,24 @@ export function useCanToggleChatPane(): boolean {
   return canToggleChat({ view, hasSession })
 }
 
-function focusRightPane(): void {
-  const target = document.querySelector<HTMLElement>(RIGHT_PANE_CONTENT_SELECTOR) ?? document.querySelector<HTMLElement>(LAUNCHER_SELECTOR)
+/** True only when focus really landed: an element inside an `inert` area accepts the call and stays unfocused. */
+function focusElement(target: HTMLElement | null | undefined): boolean {
   target?.focus()
+  return target !== null && target !== undefined && document.activeElement === target
+}
+
+export function focusRightPane(): boolean {
+  return focusElement(document.querySelector<HTMLElement>(RIGHT_PANE_CONTENT_SELECTOR) ?? document.querySelector<HTMLElement>(LAUNCHER_SELECTOR))
 }
 
 // A Split's Focused Chat pane gets the focus; a Session with no composer falls back to its transcript region.
-function focusFrontComposer(): void {
+export function focusFrontComposer(): boolean {
   const { paneSessionIds, focusedIndex } = useSplitStore.getState()
   const sessionId = paneSessionIds.length === 2 ? paneSessionIds[focusedIndex] : paneSessionIds[0]
   const pane = sessionId === undefined ? null : document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"]`)
-  const target =
+  return focusElement(
     pane?.querySelector<HTMLElement>(COMPOSER_SELECTOR) ?? pane?.querySelector<HTMLElement>(TRANSCRIPT_SELECTOR) ?? document.querySelector<HTMLElement>('[data-chat-empty-state]')
-  target?.focus()
+  )
 }
 
 function moveFocus(target: ChatFocusTarget): void {

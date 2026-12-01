@@ -23,7 +23,7 @@ vi.mock('@/features/sessions/newSessionInFocusedPane', () => ({
 vi.mock('@/features/sessions/ItemSessionDialogHost', () => ({ useItemSessionDialogStore: { getState: () => ({ open: vi.fn() }) } }))
 vi.mock('@/lib/focus', () => ({ focusSessionPane: vi.fn(), isFocusStranded: () => false }))
 vi.mock('./paletteStore', () => ({ usePaletteStore: { getState: () => ({ setOpen: vi.fn() }) } }))
-
+import { canToggleSessionList, toggleSessionList } from '@/features/sessions/toggle-session-list'
 import { findAction } from './actionRegistry'
 import { registerBuiltinActions } from './builtinActions'
 
@@ -34,5 +34,15 @@ describe('built-in palette actions', () => {
   it('open_usage_uses_the_gauge_icon', () => {
     unregister = registerBuiltinActions()
     expect(findAction('open-usage')?.icon).toBe(GaugeIcon)
+  })
+
+  // #453: the real entry, with the real guard and handler, so dropping the chord, the yield flag or the guard fails here.
+  it('registers_the_session_list_toggle_as_ctrl_b_yielding_to_a_handled_key_and_guarded_by_the_panel', () => {
+    unregister = registerBuiltinActions()
+    const action = findAction('toggle-session-list')
+    expect(action?.chord).toEqual(['Ctrl', 'B'])
+    expect(action?.yieldsToHandledKey).toBe(true)
+    expect(action?.when).toBe(canToggleSessionList)
+    expect(action?.run).toBe(toggleSessionList)
   })
 })

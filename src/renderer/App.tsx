@@ -36,7 +36,9 @@ import { useChatPanelResize } from '@/features/right-pane/useChatPanelResize'
 import { useRightPaneResize } from '@/features/right-pane/useRightPaneResize'
 import { CHAT_PANEL_DOM_ID } from '@/features/right-pane/chat-panel-id'
 import { effectiveChatCollapsed } from '@/features/right-pane/toggle-chat-pane'
-import { fittingWidth, measurePaneLayout } from '@/features/right-pane/pane-width-model'
+import { fittingWidth, measurePaneLayout, SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
+import { sessionListRef } from '@/features/sessions/toggle-session-list'
+import { SESSION_LIST_RESIZE_LABEL } from '@/lib/right-pane-selectors'
 import { CommandPalette } from '@/features/palette/CommandPalette'
 import { StartSessionHost } from '@/features/sessions/StartSessionHost'
 import { ItemSessionDialogHost } from '@/features/sessions/ItemSessionDialogHost'
@@ -181,7 +183,8 @@ export function App() {
           <div className="flex h-full overflow-hidden">
           <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0">
             <ResizablePanel
-              id="session-list"
+              id={SESSION_LIST_DOM_ID}
+              panelRef={sessionListRef}
               defaultSize={280}
               minSize={220}
               maxSize={480}
@@ -205,7 +208,7 @@ export function App() {
                 </div>
               </ErrorBoundary>
             </ResizablePanel>
-            <ResizableHandle withHandle aria-label="Resize session list" />
+            <ResizableHandle withHandle aria-label={SESSION_LIST_RESIZE_LABEL} />
             <ResizablePanel
               id="chat"
               panelRef={chatPanelRef}

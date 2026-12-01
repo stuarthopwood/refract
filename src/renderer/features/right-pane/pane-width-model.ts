@@ -5,7 +5,7 @@ import { RIGHT_PANE_MIN_WIDTH_PX } from '@/state/right-pane-store'
 export const CHAT_MIN_WIDTH_PX = 360
 
 // The panel ids App.tsx gives `ResizablePanel`; the library writes them onto the panel elements.
-const SESSION_LIST_DOM_ID = 'session-list'
+export const SESSION_LIST_DOM_ID = 'session-list'
 const RIGHT_PANE_DOM_ID = 'right-pane'
 const PANEL_GROUP_SELECTOR = '[data-slot="resizable-panel-group"]'
 

@@ -59,6 +59,7 @@ All icon, button, and tooltip rules live in `docs/design/` (mainly [components.m
 | New session | Ctrl+N |
 | Close chat pane | Ctrl+W |
 | Collapse or expand the right pane (chat view) | Ctrl+Shift+B |
+| Hide or show the session list (left pane) | Ctrl+B |
 | Open Settings | Ctrl+, |
 | Command palette | Ctrl+K or Ctrl+Shift+P |
 | Open in split (a session row) | Ctrl+click |

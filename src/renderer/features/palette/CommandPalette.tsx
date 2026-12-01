@@ -1,9 +1,11 @@
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, CommandStatus } from '@/components/ui/command'
 import { useIssuesStore, usePullRequestsStore, useRepositoriesStore, useSessionsStore, useViewStore } from '@/state'
+import { focusOutsideSessionList } from '@/features/sessions/toggle-session-list'
 import { spokenChord } from './actionRegistry'
 import { registerBuiltinActions } from './builtinActions'
 import { PALETTE_SECTIONS, buildPaletteItems, rankPaletteItems, type PaletteItem } from './paletteItems'
+import { recoverStrandedFocus } from './paletteFocusRestore'
 import { usePaletteStore } from './paletteStore'
 import { usePaletteConversations } from './usePaletteConversations'
 
@@ -35,10 +37,9 @@ export function CommandPalette() {
       // Unconditional: the exit animation keeps focus in the palette input at this point.
       if (invokerRef.current?.isConnected) invokerRef.current.focus()
       item.run()
-      requestAnimationFrame(() => {
-        const active = document.activeElement
-        if (active === null || active === document.body || !active.isConnected) invokerRef.current?.focus()
-      })
+      requestAnimationFrame(() =>
+        recoverStrandedFocus({ active: document.activeElement, body: document.body, invoker: invokerRef.current, fallback: focusOutsideSessionList })
+      )
     })
   }
 

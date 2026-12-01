@@ -1,4 +1,6 @@
 // Shared "always-connected" focus fallback (WCAG 2.1 AA 2.4.3 focus-visibility).
+import { SESSION_LIST_RESIZE_HANDLE_SELECTOR } from './right-pane-selectors'
+
 export function focusSessionsNav(): boolean {
   const nav = document.querySelector<HTMLElement>('nav[aria-label="Sessions"]')
   if (nav && !nav.closest('[inert]')) {
@@ -10,7 +12,7 @@ export function focusSessionsNav(): boolean {
     focusPaneContent(pane)
     return true
   }
-  const handle = document.querySelector<HTMLElement>('[aria-label="Resize session list"]')
+  const handle = document.querySelector<HTMLElement>(SESSION_LIST_RESIZE_HANDLE_SELECTOR)
   if (!handle) return false
   handle.focus()
   return true
