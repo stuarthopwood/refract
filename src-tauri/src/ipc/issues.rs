@@ -70,7 +70,6 @@ struct Resolved {
 fn issues_list(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let cache_epoch = list_cache::epoch();
-        let account_lookup = super::list_cache::start_active_account();
         const USAGE: &str = "issues.list expects (tab, state, repositoryIds, labels, query)";
         let tab = arg_str(&args, 0)
             .and_then(gh_issue_list::parse_tab)
@@ -98,6 +97,12 @@ fn issues_list(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
             .collect::<Option<_>>()
             .ok_or_else(|| invalid_argument(USAGE))?;
         let search = arg_str(&args, 4);
+        let is_default_list = tab == IssueTab::All
+            && state_filter == IssueStateFilter::Open
+            && labels.is_empty()
+            && search.is_none_or(|text| text.trim().is_empty());
+        // Only the default open list is cached, so only it needs to know the account.
+        let account_lookup = is_default_list.then(super::list_cache::start_active_account);
         let query = Arc::new(
             IssueListQuery::new(tab, state_filter, &labels, search).map_err(map_gh_error)?,
         );
@@ -172,18 +177,13 @@ fn issues_list(state: super::AppState, args: Vec<Value>) -> HandlerFuture {
             }
         }
         issues.sort_by(|a, b| b.row.updated_at.cmp(&a.row.updated_at));
-        let is_default_list = tab == IssueTab::All
-            && state_filter == IssueStateFilter::Open
-            && labels.is_empty()
-            && search.is_none_or(|text| text.trim().is_empty());
         let result = ListResult {
             issues,
             skipped,
             fetched_at: now_iso8601(),
         };
         let value = serde_json::to_value(result).expect("list result is always JSON-serialisable");
-        // Only the default open list is the List cache's (FR-181 (d)).
-        if is_default_list {
+        if let Some(account_lookup) = account_lookup {
             let cache_account = account_lookup.finish().await;
             remember_default_list(
                 &state,

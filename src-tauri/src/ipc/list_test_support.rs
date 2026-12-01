@@ -2,7 +2,6 @@
 // a registry of scratch Projects and a fake `gh` account lookup that can answer, fail or panic.
 
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
 
 use serde_json::json;
 use tokio::sync::Mutex as AsyncMutex;
@@ -90,19 +89,8 @@ pub(crate) async fn state_with_projects(label: &str, projects: &[(&str, &str)]) 
     }
 }
 
-/// True once the write-behind has put the List cache file on disk, waiting a few seconds for it.
-pub(crate) async fn cache_file_appears(state: &AppState) -> bool {
-    for _ in 0..100 {
-        if state.data_dir.join(CACHE_FILE).exists() {
-            return true;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    false
-}
-
-/// True when no List cache file shows up after the write-behind has had time to run.
-pub(crate) async fn cache_file_stays_absent(state: &AppState) -> bool {
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    !state.data_dir.join(CACHE_FILE).exists()
+/// Whether the List cache file is on disk once the write-behind has finished.
+pub(crate) async fn cache_file_written(state: &AppState) -> bool {
+    super::list_cache::pending_writes::settle().await;
+    state.data_dir.join(CACHE_FILE).exists()
 }

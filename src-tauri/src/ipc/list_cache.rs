@@ -133,7 +133,7 @@ pub async fn remember_default_list(
     }
     let data_dir = state.data_dir.clone();
     let result = result.clone();
-    tokio::spawn(async move {
+    let _write_behind = tokio::spawn(async move {
         let Some(account) = account_to_write(account, active_account().await) else {
             return;
         };
@@ -141,6 +141,32 @@ pub async fn remember_default_list(
             log::debug!("list cache: could not write it: {err}");
         }
     });
+    #[cfg(test)]
+    pending_writes::track(_write_behind);
+}
+
+/// Lets a test wait for the write-behind instead of sleeping; the handles are per test thread.
+#[cfg(test)]
+pub(crate) mod pending_writes {
+    use std::cell::RefCell;
+
+    use tokio::task::JoinHandle;
+
+    thread_local! {
+        static PENDING: RefCell<Vec<JoinHandle<()>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn track(write: JoinHandle<()>) {
+        PENDING.with_borrow_mut(|pending| pending.push(write));
+    }
+
+    /// Resolves once every write-behind started on this thread so far has finished.
+    pub(crate) async fn settle() {
+        let pending = PENDING.with_borrow_mut(std::mem::take);
+        for write in pending {
+            write.await.expect("write-behind completes");
+        }
+    }
 }
 
 #[cfg(test)]

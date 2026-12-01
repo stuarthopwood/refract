@@ -4,7 +4,7 @@
 use super::*;
 use crate::github::gh_fake::{self, FakeGhGuard};
 use crate::ipc::list_test_support::{
-    cache_file_appears, cache_file_stays_absent, is_auth_status, state_with_projects, Account,
+    cache_file_written, is_auth_status, state_with_projects, Account,
 };
 use serde_json::json;
 use std::cell::Cell;
@@ -121,7 +121,7 @@ async fn should_read_and_write_no_cache_when_gh_cannot_name_the_account() {
             .await
             .expect("the list loads");
         assert_eq!(numbers(&result), vec![2, 3, 1]);
-        assert!(cache_file_stays_absent(&state).await);
+        assert!(!cache_file_written(&state).await);
     }
 }
 
@@ -129,30 +129,31 @@ async fn should_read_and_write_no_cache_when_gh_cannot_name_the_account() {
 async fn should_write_the_cache_for_the_account_that_listed_the_rows() {
     let state = state_with_projects("issues-cache-written", &PROJECTS).await;
     let _guard = install_fake(|_| Account::Active("me"), None);
-    // A concurrent `clear` elsewhere can void one write-behind, so a second try is allowed.
-    let mut written = false;
-    for _ in 0..3 {
-        issues_list(state.clone(), all_projects())
-            .await
-            .expect("the list loads");
-        if cache_file_appears(&state).await {
-            written = true;
-            break;
-        }
-    }
-    assert!(written, "the default list is cached for a named account");
+    issues_list(state.clone(), all_projects())
+        .await
+        .expect("the list loads");
+    assert!(
+        cache_file_written(&state).await,
+        "the default list is cached for a named account"
+    );
 }
 
 #[tokio::test]
 async fn should_drop_the_cache_write_when_the_active_account_changed_after_the_lookup() {
     let state = state_with_projects("issues-account-changed", &PROJECTS).await;
     // The first ask is the lookup that goes with the fetch; the write-behind asks again.
+    let lookups = Rc::new(Cell::new(0));
+    let counted = Rc::clone(&lookups);
     let _guard = install_fake(
-        |n| Account::Active(if n == 1 { "me" } else { "someone-else" }),
+        move |n| {
+            counted.set(n);
+            Account::Active(if n == 1 { "me" } else { "someone-else" })
+        },
         None,
     );
     issues_list(state.clone(), all_projects())
         .await
         .expect("the list loads");
-    assert!(cache_file_stays_absent(&state).await);
+    assert!(!cache_file_written(&state).await);
+    assert_eq!(lookups.get(), 2, "the write-behind asked the account again");
 }

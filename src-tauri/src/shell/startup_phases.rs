@@ -1,5 +1,5 @@
-// Startup phase timestamps (#2341): marks taken while `run()` builds the app, logged once after the
-// window shows because the logger plugin does not exist for the earliest phases.
+// Startup phase timestamps taken while `run()` builds the app, logged once after the window shows
+// because the logger plugin does not exist for the earliest phases.
 
 use std::time::{Duration, Instant};
 
