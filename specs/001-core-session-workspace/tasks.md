@@ -6846,7 +6846,7 @@ Assessment: the work-in-progress commit `f237d4d9f` on `feat/2341-perf-measure` 
 - [x] T1302 [US1] [RUST] #2341 (f): apply the decision rule: change `ipc::themes::bootstrap` only if its median exceeds 100 ms before first paint, change the transcript render only if the 3000-message run exceeds 1 s; otherwise change nothing in those paths and say so on the issue. Per FR-467
 - [x] T1303 [US1] [SCRIPT] #2341 (f): live-check on a scratch debug build (isolated data and profile): two Projects with `gh` replaced by the fake `gh`, one Home refresh on the build before the change and one after (same scratch data), the startup log, the transcript run and screenshots in a light and a dark theme. Per SC-102
 - [x] T1304 [US1] #2341 (f): post the numbers on issue #2341 (startup phases, `themes::bootstrap` median and worst, transcript results, the Readiness finding, the Home refresh before and after, each with its build). Per FR-469
-- [ ] T1305 [US1] #2341 (f): docs and verify: `pnpm ci:local` on the final head and the Rust checks; mark #2341 in `docs/PLAN.md` after merge. Per FR-460 to FR-469
+- [x] T1305 [US1] #2341 (f): docs and verify: `pnpm ci:local` on the final head and the Rust checks; mark #2341 in `docs/PLAN.md` after merge. Per FR-460 to FR-469
 
 ## Phase 202: Convergence (2026-12-01, issue #1954 under epic #2231 v2, low-memory alert hides Triage when nothing can be stopped, FR-490 to FR-494, SC-105; RENDERER lane)
 
