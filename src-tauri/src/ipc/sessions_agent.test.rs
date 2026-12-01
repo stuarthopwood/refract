@@ -22,6 +22,9 @@ fn can_auto_start_table() {
         (Some("agent-exited"), true, false),
         (Some("start-failed"), false, false),
         (Some("start-failed"), true, false),
+        // An idle stop is a quiet stop, so a passive open wakes it; a crash behind it still blocks.
+        (Some("idle-timeout"), false, true),
+        (Some("idle-timeout"), true, false),
     ];
     for (stop_reason, terminated_unexpectedly, expected) in cases.iter().copied() {
         assert_eq!(

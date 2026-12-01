@@ -50,6 +50,7 @@ function answerNow(cmd) {
     failedOnce = true;
     return reply(cmd, false, null, 'refused');
   }
+  if (cmd.type === 'get_state' && cfg.settled !== null) return reply(cmd, true, { isSettled: cfg.settled });
   if (cmd.type === 'prompt' && cfg.queuePrompts) return reply(cmd, true, { queued: true });
   return reply(cmd, true, {});
 }
@@ -96,6 +97,8 @@ pub(in crate::session::agent) struct Stub<'a> {
     pub gate_after: usize,
     /// A `prompt` answers `queued:true`, as OMP does for a busy agent.
     pub queue_prompts: bool,
+    /// `get_state` answers `isSettled` with this; `None` leaves the field out.
+    pub settled: Option<bool>,
 }
 
 pub(in crate::session::agent) struct Fixture {
@@ -198,6 +201,7 @@ pub(in crate::session::agent) async fn fixture_with(stub: Stub<'_>) -> Fixture {
         "failOnce": stub.fail_once,
         "gateAfter": stub.gate_after,
         "queuePrompts": stub.queue_prompts,
+        "settled": stub.settled,
     });
     tokio::fs::write(&script, STUB).await.unwrap();
     let mut command = tokio::process::Command::new("node");

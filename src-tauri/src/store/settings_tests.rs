@@ -430,3 +430,89 @@ async fn expanded_conversation_session_ids_round_trip_through_the_setter_and_a_r
         ["s1".to_string(), "s2".to_string()]
     );
 }
+
+fn idle_stop_file(value: Option<Value>) -> Value {
+    let mut file = json!({ "version": 1, "approvalMode": "ask", "theme": "dark" });
+    if let Some(value) = value {
+        file["idleStopMinutes"] = value;
+    }
+    file
+}
+
+#[tokio::test]
+async fn idle_stop_is_an_hour_when_the_key_is_missing_so_a_pre_846_file_is_not_never() {
+    let store = open_scratch_store(Some(idle_stop_file(None))).await;
+    assert_eq!(store.get().idle_stop_minutes, Some(60));
+}
+
+#[tokio::test]
+async fn idle_stop_reads_an_explicit_null_as_never() {
+    let store = open_scratch_store(Some(idle_stop_file(Some(Value::Null)))).await;
+    assert_eq!(store.get().idle_stop_minutes, None);
+}
+
+#[tokio::test]
+async fn idle_stop_keeps_both_ends_of_the_allowed_range() {
+    for minutes in [5, 6, 10_079, 10_080] {
+        let store = open_scratch_store(Some(idle_stop_file(Some(json!(minutes))))).await;
+        assert_eq!(store.get().idle_stop_minutes, Some(minutes));
+    }
+}
+
+#[tokio::test]
+async fn idle_stop_falls_back_to_the_default_just_outside_the_range_or_when_malformed() {
+    for malformed in [
+        json!(0),
+        json!(4),
+        json!(10_081),
+        json!(-5),
+        json!(30.5),
+        json!(u64::MAX),
+        json!("30"),
+        json!(true),
+        json!([30]),
+    ] {
+        let store = open_scratch_store(Some(idle_stop_file(Some(malformed.clone())))).await;
+        assert_eq!(
+            store.get().idle_stop_minutes,
+            Some(60),
+            "{malformed} must read as the default, not Never"
+        );
+    }
+}
+
+#[test]
+fn idle_stop_validation_accepts_never_and_the_inclusive_bounds_only() {
+    use super::idle_stop::valid_idle_stop_minutes;
+    assert!(valid_idle_stop_minutes(None));
+    assert!(valid_idle_stop_minutes(Some(5)));
+    assert!(valid_idle_stop_minutes(Some(10_080)));
+    assert!(!valid_idle_stop_minutes(Some(0)));
+    assert!(!valid_idle_stop_minutes(Some(4)));
+    assert!(!valid_idle_stop_minutes(Some(10_081)));
+}
+
+#[tokio::test]
+async fn idle_stop_never_survives_a_reopen_rather_than_reverting_to_the_default() {
+    let dir = crate::test_scratch::path(format!("refract-settings-test-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store.set_idle_stop_minutes(None).await.unwrap();
+    assert_eq!(
+        SettingsStore::open(&dir)
+            .await
+            .unwrap()
+            .get()
+            .idle_stop_minutes,
+        None
+    );
+    store.set_idle_stop_minutes(Some(15)).await.unwrap();
+    assert_eq!(
+        SettingsStore::open(&dir)
+            .await
+            .unwrap()
+            .get()
+            .idle_stop_minutes,
+        Some(15)
+    );
+}

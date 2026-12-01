@@ -148,3 +148,7 @@ pub fn spawn(manager: Arc<SessionManager>) {
         },
     ));
 }
+
+#[cfg(test)]
+#[path = "idle_reaper.test.rs"]
+mod tests;
