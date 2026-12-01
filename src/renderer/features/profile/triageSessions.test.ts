@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countPausedIdle, isIdleStoppable, pausedSkippedLine } from './triageSessions'
+import { countIdleStoppable, countPausedIdle, isIdleStoppable, pausedSkippedLine } from './triageSessions'
 
 const idle = { status: 'idle', archivedAt: null } as const
 
@@ -16,6 +16,17 @@ describe('isIdleStoppable', () => {
     expect(isIdleStoppable({ ...idle, status: 'working' })).toBe(false)
     expect(isIdleStoppable({ ...idle, status: 'stopped' })).toBe(false)
     expect(isIdleStoppable({ ...idle, archivedAt: '2026-11-12T00:00:00Z' })).toBe(false)
+  })
+})
+
+describe('countIdleStoppable', () => {
+  it('is zero with no Sessions or only Sessions Triage cannot stop', () => {
+    expect(countIdleStoppable([])).toBe(0)
+    expect(countIdleStoppable([{ ...idle, status: 'working' }, { ...idle, archivedAt: '2026-11-12T00:00:00Z' }, { ...idle, pause: 'paused' }])).toBe(0)
+  })
+
+  it('counts exactly the Sessions isIdleStoppable accepts', () => {
+    expect(countIdleStoppable([idle, idle, { ...idle, status: 'stopped' }])).toBe(2)
   })
 })
 

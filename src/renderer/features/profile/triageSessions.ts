@@ -9,6 +9,11 @@ export function isIdleStoppable(session: TriageSession): boolean {
   return session.status === 'idle' && !session.archivedAt && !session.pause
 }
 
+/** How many Sessions Triage could stop; the low-memory row shows its Triage action only when this is at least 1. */
+export function countIdleStoppable(sessions: readonly TriageSession[]): number {
+  return sessions.filter(isIdleStoppable).length
+}
+
 /** Idle Sessions Triage leaves out because they are paused; the dialog says how many. */
 export function countPausedIdle(sessions: readonly TriageSession[]): number {
   return sessions.filter((session) => session.status === 'idle' && !session.archivedAt && session.pause).length

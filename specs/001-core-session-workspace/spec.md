@@ -1793,6 +1793,14 @@
 - Q: Why a ten second refresh floor? -> A: The issue asks for a refresh when a cached card opens. Without a floor a prefetched card would be fetched again on its first hover, and every hover would spawn a `gh` call. Ten seconds keeps the card honest without that (FR-442).
 - Q: Where does the prefetch live in the renderer? -> A: `prefetchCards` and `refreshCard` in `components/itemCardCache.ts`, the observer and idle scheduling in `components/useItemRefPrefetch.ts`, called from `Markdown` (FR-439). No new tests while prototyping, so the test tasks are left unticked for the PR gate.
 
+
+### Session 2026-12-01 (low-memory alert hides Triage when nothing can be stopped, issue #1954, epic #2231 v2; Decided Skippy, delegated by Stuart, away mode)
+
+- Q: Numbers and tasks? -> A: FR-490 to FR-494 and SC-105; Phase 202 (T1350 to T1359). Other lanes own Phases 199 to 201.
+- Q: What counts as stoppable? -> A: The dialog's own predicate, `isIdleStoppable` (idle, not archived, not paused). The issue names idle and not archived; the dialog also leaves out paused Sessions (#1890), so a count that ignored pause would show a button that opens an empty dialog. The row and dialog share the one predicate (FR-491).
+- Q: Where does focus go when the focused Triage button disappears? -> A: The row's dismiss button, the nearest control left in the same row (FR-493). The existing `redirectFocusFrom('memory')` fallback (the other row's action, then the profile item name) is for a row that is gone, so it would strand a keyboard user on a distant control while the row is still there. The row's `focusout` handler already catches the loss a frame after the node detaches.
+- Q: Is the dialog affected when the last idle Session stops while it is open? -> A: No. It keeps its own empty state and Done; only the row's button follows the count, and closing the dialog moves focus by the FR-493 rule.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3090,6 +3098,11 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-453** (new, 2026-11-30, issue #760): The rows across all groups MUST stay one flat list for the keyboard: ArrowDown and ArrowUp cross a group boundary without stopping on a heading, `aria-activedescendant` and the announced "N of M" count the whole list, and the headings are not options.
 - **FR-454** (new, 2026-11-30, issue #760): Each group MUST be a listbox `role="group"` labelled by its heading, and the heading is the shared `ListboxGroupHeading` component in `src/renderer/components/`, also used by `FilterableGroupedListbox`, so the slash menu adds no one-off menu (the reusable-components rule, issue #2280).
 - **FR-455** (new, 2026-11-30, issue #760): The grouping and ordering MUST be one pure function in `src/shared/slashCommandGroups.ts` with co-located unit tests, shared by the menu, the keyboard walk and the announcement.
+- **FR-490** (new, 2026-12-01, issue #1954): The low-memory alert row MUST show its **Triage** action only while at least one Session can be stopped by Triage. With none, the row keeps its "Low memory" text and its dismiss control, and nothing can open an empty dialog. This refines FR-037, which describes the row's action as always present.
+- **FR-491** (new, 2026-12-01, issue #1954): "Can be stopped by Triage" MUST be one predicate, `isIdleStoppable` in `triageSessions.ts` (idle, not archived, not paused, FR-037), used by both `MemoryTriageDialog` (the rows it lists and the re-check after a stop) and the alert row (through `countIdleStoppable`), so the button and the dialog cannot drift.
+- **FR-492** (new, 2026-12-01, issue #1954): The row's **Triage** button MUST appear and disappear as Sessions change while the alert is up: it hides the moment the count drops to zero and returns when a Session becomes idle again.
+- **FR-493** (new, 2026-12-01, issue #1954): When the **Triage** button leaves the row while it holds keyboard focus, focus MUST move to the row's dismiss button, the nearest remaining control; only when the row itself is gone does focus go to the other alert row's action or the profile item name (the existing path). Closing the Triage dialog returns focus to the Triage button if it is still there, else by the same rule.
+- **FR-494** (new, 2026-12-01, issue #1954): The shared `AlertRow` MUST treat its text action as optional (the unverified-OMP-version row always passes one), and the new behaviour MUST have co-located unit tests: no button with no idle Session, a button with one, and archived and working Sessions not counted.
 
 
 ### Key Entities
@@ -3198,6 +3211,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-083**: In the running app, a waiting row shows **Waiting on #n** links that reveal the item, the developer can add and remove a dependency in the panel (a cycle option is disabled with its reason), hovering or focusing an item highlights what it waits on and what waits on it, and the **Graph** tab shows every item and edge and is usable by keyboard and screen reader, in a light and a dark theme (issue #2167, FR-335 to FR-338).
 - **SC-084**: In a live Refract Session with a checklist, the agent sets items `in_progress` and `complete` during a multi-step task without being asked, and the tool description grows by no more than three short sentences (issue #2176, FR-339).
 - **SC-101**: In the running app on a scratch build, typing `/` in a Session whose agent reports built-in, file, extension and skill commands shows the headings Built-in, Project and user, Extensions and Skills in that order with only the groups that hold commands, alphabetical rows, skills as `/skill:<name>`; typing a query keeps the headings of the groups that still match and puts the best match first, and ArrowDown and ArrowUp walk the rows across a group boundary as one list with Enter completing the highlighted row, in a light and a dark theme, 100% of the time (issue #760, FR-450 to FR-455).
+- **SC-105**: In the running app on a scratch build, with the low-memory alert up (a forced low-memory warning), the row shows **Triage** while at least one Session is idle, unpaused and not archived and no **Triage** while every Session is working, needs-you, stopped, paused or archived (or there are none), the "Low memory" notice and its dismiss stay in both cases, and when the last idle Session is stopped from the dialog or ends its turn while the row has focus, keyboard focus lands on the row's dismiss button and not on the page body, 100% of the time (issue #1954, FR-490 to FR-494).
 
 
 ## Assumptions
