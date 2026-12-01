@@ -49,7 +49,7 @@ function renderProgress(m) {
   return `<section><h2>v1 progress</h2>${bar(m.v1.closed, m.v1.total)}${v1Note}</section>`;
 }
 
-// The agent's work order from docs/PLAN.md; Next is the first row whose Needs are all closed.
+// Why: Next marks the first row whose Needs are all closed, i.e. what to build next.
 function renderUpNext(m) {
   const { items, notInQueue } = m.queue;
   const hasNext = items.some((i) => i.next);
