@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import type { GitChangesGroupKind, GitChangesSnapshot, SessionStatus } from '../../shared/model'
+import type { GitChangesGroupKind, GitChangesHeader, GitChangesSnapshot, SessionStatus } from '../../shared/model'
 import type { IpcError, Result } from '../../shared/ipc'
-import type { GenerateCommitMessageResult } from '../../shared/ipc-git-changes'
+import type { CreatePullRequestInput, CreatePullRequestResult, GenerateCommitMessageResult, HeadCommit, PushOptions } from '../../shared/ipc-git-changes'
 import { notify } from './notify'
 
 type ListResult = Result<{ snapshot: GitChangesSnapshot | null }>
@@ -13,6 +13,14 @@ export const DEFAULT_GROUP_OPEN: Record<GitChangesGroupKind, boolean> = { confli
 export type CommitGeneration =
   | { status: 'running'; model: string | null }
   | { status: 'done'; model: string; bytesSent: number; skipped: string[]; truncated: boolean }
+
+/** Push is worth offering when the branch is ahead of its upstream or has none yet; `aheadBehind` is `null` without an upstream. */
+export function canPush(header: GitChangesHeader): boolean {
+  return header.aheadBehind === null || header.aheadBehind.ahead > 0
+}
+
+/** What one Session is running against the remote; only one at a time, mirroring the backend's own refusal. */
+export type RemoteAction = 'push' | 'pull-request'
 
 interface GitChangesSessionState {
   snapshot: GitChangesSnapshot | null
@@ -27,6 +35,15 @@ interface GitChangesStoreState {
   commitGenerationBySession: Record<string, CommitGeneration>
   /** Held here, not in the panel, so a tab switch (unmount) keeps which groups the user collapsed (#2075 FR-028). */
   groupOpenBySession: Record<string, Record<GitChangesGroupKind, boolean>>
+  /** Present while "Amend last commit" is ticked: the draft typed before the prefill, put back on untick. */
+  amendBySession: Record<string, { savedDraft: { subject: string; body: string } }>
+  headCommitBySession: Record<string, HeadCommit>
+  /**
+   * Set after a rejected push or an amend of a pushed commit: a plain push would fail, so Force push (with lease) may be offered.
+   * The value is the branch the offer was made for (`null` before any status was read); the offer ends when the branch changes.
+   */
+  forcePushOfferBySession: Record<string, string | null>
+  remoteActionBySession: Record<string, RemoteAction>
   /** Folder headers inside a group; a key absent from the map is open (see `folderKey`). */
   folderOpenBySession: Record<string, Record<string, boolean>>
   load(sessionId: string): Promise<void>
@@ -42,7 +59,18 @@ interface GitChangesStoreState {
     paths: string[],
     options?: { awaitRefresh?: boolean }
   ): Promise<Result<void>>
-  commit(sessionId: string, message: string): Promise<Result<void>>
+  /** `amend` rewrites HEAD with the message and allows an empty index. */
+  commit(sessionId: string, message: string, amend?: boolean): Promise<Result<void>>
+  /** Reads HEAD's message and whether the remote has it; a failure shows in the shared error row. */
+  loadHeadCommit(sessionId: string): Promise<Result<HeadCommit>>
+  /** Ticking amend: keeps the typed draft aside and fills the draft with HEAD's message. */
+  beginAmend(sessionId: string, head: HeadCommit): void
+  /** Unticking (or a finished amend): puts the typed draft back. */
+  endAmend(sessionId: string): void
+  /** Refused with `worktree-busy` while this Session already runs a push or pull request. */
+  push(sessionId: string, options?: PushOptions): Promise<Result<void>>
+  createPullRequest(sessionId: string, input: CreatePullRequestInput): Promise<Result<CreatePullRequestResult>>
+  offerForcePush(sessionId: string): void
   /**
    * Runs one generation; only a success touches the draft. A failure raises an error toast and leaves subject and body
    * as they were; a cancel is silent. `model` is the resolved name the panel shows while it runs.
@@ -78,19 +106,19 @@ function withoutGeneration(state: GitChangesStoreState, sessionId: string): Part
   return { commitGenerationBySession: next }
 }
 
-async function runAction(
+async function runAction<T>(
   sessionId: string,
   set: (fn: (state: GitChangesStoreState) => Partial<GitChangesStoreState>) => void,
   get: () => GitChangesStoreState,
-  run: () => Promise<Result<void>>,
-  options: { awaitRefresh?: boolean } = {}
-): Promise<Result<void>> {
+  run: () => Promise<Result<T>>,
+  options: { awaitRefresh?: boolean; skipRefresh?: boolean } = {}
+): Promise<Result<T>> {
   set((state) => {
     const existing = state.bySession[sessionId]
     if (!existing || existing.actionError === null) return state
     return { bySession: { ...state.bySession, [sessionId]: { ...existing, actionError: null } } }
   })
-  let result: Result<void>
+  let result: Result<T>
   try {
     result = await run()
   } catch {
@@ -112,9 +140,60 @@ async function runAction(
     })
     return result
   }
+  if (options.skipRefresh) return result
   if (options.awaitRefresh === false) void get().load(sessionId)
   else await get().load(sessionId)
   return result
+}
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record
+  const next = { ...record }
+  delete next[key]
+  return next
+}
+
+function offerForcePushFor(state: GitChangesStoreState, sessionId: string): Record<string, string | null> {
+  return { ...state.forcePushOfferBySession, [sessionId]: state.bySession[sessionId]?.snapshot?.header.branch ?? null }
+}
+
+/** An offer made for one branch must not outlive a switch to another (the switch can happen outside the app), nor a branch with nothing left to push. */
+function reconcileForcePushOffer(offers: Record<string, string | null>, sessionId: string, header: GitChangesHeader): Record<string, string | null> {
+  if (!(sessionId in offers)) return offers
+  const offeredFor = offers[sessionId]
+  const switched = offeredFor !== null && offeredFor !== header.branch
+  const nothingToPush = header.aheadBehind !== null && header.aheadBehind.ahead === 0
+  return switched || nothingToPush ? without(offers, sessionId) : offers
+}
+
+/** One push or pull request per Session; the backend refuses a second with `worktree-busy` too, this just keeps the renderer from sending it. */
+async function runRemote<T>(
+  sessionId: string,
+  action: RemoteAction,
+  set: (fn: (state: GitChangesStoreState) => Partial<GitChangesStoreState>) => void,
+  get: () => GitChangesStoreState,
+  run: () => Promise<Result<T>>
+): Promise<Result<T>> {
+  if (sessionId in get().remoteActionBySession) {
+    return { ok: false, error: { code: 'worktree-busy', message: 'A push or pull request is already running for this Session' } }
+  }
+  set((state) => ({ remoteActionBySession: { ...state.remoteActionBySession, [sessionId]: action } }))
+  try {
+    // The reload need not hold the busy flag, and the caller's own result is already final.
+    return await runAction(sessionId, set, get, run, { awaitRefresh: false })
+  } finally {
+    set((state) => ({ remoteActionBySession: without(state.remoteActionBySession, sessionId) }))
+  }
+}
+
+/** A rejected push means the remote moved on, so a leased force push becomes available; any push that lands retires the offer. */
+function noteRemoteOutcome(
+  set: (fn: (state: GitChangesStoreState) => Partial<GitChangesStoreState>) => void,
+  sessionId: string,
+  result: Result<unknown>
+): void {
+  if (result.ok) set((state) => ({ forcePushOfferBySession: without(state.forcePushOfferBySession, sessionId) }))
+  else if (result.error.code === 'push-rejected') set((state) => ({ forcePushOfferBySession: offerForcePushFor(state, sessionId) }))
 }
 
 async function performLoad(
@@ -187,7 +266,10 @@ async function performLoad(
           loadError: null,
           actionError: existing?.actionError ?? null
         }
-      }
+      },
+      forcePushOfferBySession: result.value.snapshot
+        ? reconcileForcePushOffer(state.forcePushOfferBySession, sessionId, result.value.snapshot.header)
+        : state.forcePushOfferBySession
     }
   })
 }
@@ -198,6 +280,10 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
   commitGenerationBySession: {},
   groupOpenBySession: {},
   folderOpenBySession: {},
+  amendBySession: {},
+  headCommitBySession: {},
+  forcePushOfferBySession: {},
+  remoteActionBySession: {},
 
   async load(sessionId) {
     const queued = loadQueued.get(sessionId)
@@ -256,8 +342,74 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
     return runAction(sessionId, set, get, () => window.refract.gitChanges.discard(sessionId, group, paths), options)
   },
 
-  async commit(sessionId, message) {
-    return runAction(sessionId, set, get, () => window.refract.gitChanges.commit(sessionId, message), { awaitRefresh: false })
+  async commit(sessionId, message, amend = false) {
+    const result = await runAction(sessionId, set, get, () => window.refract.gitChanges.commit(sessionId, message, amend), { awaitRefresh: false })
+    if (!result.ok || !amend) return result
+    // The rewritten commit differs from what the remote holds, so a plain push is rejected: offer the leased force push up front.
+    const rewritesPushed = get().headCommitBySession[sessionId]?.pushed === true
+    set((state) => ({
+      commitDraftsBySession: { ...state.commitDraftsBySession, [sessionId]: state.amendBySession[sessionId]?.savedDraft ?? DEFAULT_COMMIT_DRAFT },
+      amendBySession: without(state.amendBySession, sessionId),
+      headCommitBySession: without(state.headCommitBySession, sessionId),
+      forcePushOfferBySession: rewritesPushed ? offerForcePushFor(state, sessionId) : state.forcePushOfferBySession
+    }))
+    return result
+  },
+
+  async loadHeadCommit(sessionId) {
+    const outcome = await runAction(
+      sessionId,
+      set,
+      get,
+      async () => {
+        const result = await window.refract.gitChanges.headCommit(sessionId)
+        if (!result.ok) return result
+        set((state) => ({ headCommitBySession: { ...state.headCommitBySession, [sessionId]: result.value } }))
+        return { ok: true, value: undefined }
+      },
+      { skipRefresh: true }
+    )
+    if (!outcome.ok) return outcome
+    const head = get().headCommitBySession[sessionId]
+    return head ? { ok: true, value: head } : { ok: false, error: { code: 'no-commits', message: 'This branch has no commit yet' } }
+  },
+
+  beginAmend(sessionId, head) {
+    set((state) => {
+      if (sessionId in state.amendBySession) return state
+      const savedDraft = state.commitDraftsBySession[sessionId] ?? DEFAULT_COMMIT_DRAFT
+      return {
+        amendBySession: { ...state.amendBySession, [sessionId]: { savedDraft } },
+        commitDraftsBySession: { ...state.commitDraftsBySession, [sessionId]: { subject: head.subject, body: head.body } }
+      }
+    })
+  },
+
+  endAmend(sessionId) {
+    set((state) => {
+      const amend = state.amendBySession[sessionId]
+      if (!amend) return state
+      return {
+        amendBySession: without(state.amendBySession, sessionId),
+        commitDraftsBySession: { ...state.commitDraftsBySession, [sessionId]: amend.savedDraft }
+      }
+    })
+  },
+
+  async push(sessionId, options) {
+    const result = await runRemote(sessionId, 'push', set, get, () => window.refract.gitChanges.push(sessionId, options))
+    noteRemoteOutcome(set, sessionId, result)
+    return result
+  },
+
+  async createPullRequest(sessionId, input) {
+    const result = await runRemote(sessionId, 'pull-request', set, get, () => window.refract.gitChanges.createPullRequest(sessionId, input))
+    noteRemoteOutcome(set, sessionId, result)
+    return result
+  },
+
+  offerForcePush(sessionId) {
+    set((state) => ({ forcePushOfferBySession: offerForcePushFor(state, sessionId) }))
   },
 
   async generateCommitMessage(sessionId, model) {
@@ -361,10 +513,13 @@ export const useGitChangesStore = create<GitChangesStoreState>((set, get) => ({
     loadGeneration.set(sessionId, (loadGeneration.get(sessionId) ?? 0) + 1)
     set((state) => {
       const generation = withoutGeneration(state, sessionId)
-      if (!(sessionId in state.bySession)) return generation
-      const bySession = { ...state.bySession }
-      delete bySession[sessionId]
-      return { ...generation, bySession }
+      const remote = {
+        amendBySession: without(state.amendBySession, sessionId),
+        headCommitBySession: without(state.headCommitBySession, sessionId),
+        forcePushOfferBySession: without(state.forcePushOfferBySession, sessionId)
+      }
+      if (!(sessionId in state.bySession)) return { ...generation, ...remote }
+      return { ...generation, ...remote, bySession: without(state.bySession, sessionId) }
     })
   }
 }))

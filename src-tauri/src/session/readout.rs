@@ -327,6 +327,14 @@ fn parse_context_usage(value: &Value) -> Option<ContextUsageState> {
     })
 }
 
+/// Forces the next readout to look the PR up again; the poll alone would show a PR opened from the
+/// panel up to a minute late.
+pub(crate) async fn invalidate_pull_request(agent: &SessionAgent) {
+    agent
+        .with_readout_state(|s| s.pull_request_branch = None)
+        .await;
+}
+
 /// Debounced and single-flight; `pub(crate)` so git and fs watchers can trigger it.
 /// Returns a boxed future, not `async fn`, to break a recursive opaque-type cycle (E0391).
 pub(crate) fn schedule_readout_update(

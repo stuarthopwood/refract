@@ -295,16 +295,41 @@ pub async fn unstage_files(worktree_path: &Path, paths: &[String]) -> Result<(),
     Ok(())
 }
 
-/// `git commit -F -` reads the message from stdin, avoiding argv length limits. Author identity comes from git config.
-pub async fn commit(worktree_path: &Path, message: &str) -> Result<(), GitError> {
-    let args = [
+const HEAD_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The `git commit` arguments; `amend` rewrites HEAD, so the message-only form must also work on an empty index.
+pub fn commit_args(amend: bool) -> Vec<&'static str> {
+    let mut args = vec![
         "--literal-pathspecs",
         "-c",
         "core.fsmonitor=false",
         "commit",
-        "-F",
-        "-",
     ];
+    if amend {
+        args.push("--amend");
+    }
+    args.extend(["-F", "-"]);
+    args
+}
+
+/// `git commit -F -` reads the message from stdin, avoiding argv length limits. Author identity comes from git config.
+/// `amend` rewrites HEAD instead of adding a commit and refuses with `no-commits` when HEAD has none.
+pub async fn commit(worktree_path: &Path, message: &str, amend: bool) -> Result<(), GitError> {
+    if amend {
+        let head = git_raw(
+            worktree_path,
+            &["rev-parse", "--verify", "--quiet", "HEAD"],
+            Some(HEAD_CHECK_TIMEOUT),
+        )
+        .await;
+        if head.code != 0 {
+            return Err(GitError::new(
+                GitErrorCode::NoCommits,
+                "This branch has no commit to amend.",
+            ));
+        }
+    }
+    let args = commit_args(amend);
     // No timeout: killing a commit hook mid-run can leave the repo inconsistent (#464).
     let result = git_raw_with_stdin(worktree_path, &args, message.as_bytes(), None).await;
     if result.code != 0 {

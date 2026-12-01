@@ -139,6 +139,7 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
     commit(
         &repo,
         "Add staged file\n\nBody with \"quotes\" and 100% of it.",
+        false,
     )
     .await
     .expect("commit");
@@ -158,10 +159,94 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
 async fn committing_with_nothing_staged_reports_git_failed() {
     let repo = init_repo().await;
 
-    let err = commit(&repo, "empty").await.expect_err("nothing to commit");
+    let err = commit(&repo, "empty", false)
+        .await
+        .expect_err("nothing to commit");
 
     assert_eq!(err.code, GitErrorCode::GitFailed);
     assert!(err.message.contains("git"), "{}", err.message);
+}
+
+#[test]
+fn a_new_commit_reads_its_message_from_stdin() {
+    assert_eq!(
+        commit_args(false),
+        [
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "commit",
+            "-F",
+            "-"
+        ]
+    );
+}
+
+#[test]
+fn an_amend_adds_the_flag_before_the_message_source() {
+    assert_eq!(
+        commit_args(true),
+        [
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "commit",
+            "--amend",
+            "-F",
+            "-"
+        ]
+    );
+}
+
+async fn commit_count(repo: &Path) -> usize {
+    git_out(repo, &["rev-list", "--count", "HEAD"])
+        .await
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn amending_with_a_message_only_rewrites_head_on_an_empty_index() {
+    let repo = init_repo().await;
+    let before = commit_count(&repo).await;
+
+    commit(&repo, "Reworded subject\n\nNew body", true)
+        .await
+        .expect("message-only amend");
+
+    assert_eq!(commit_count(&repo).await, before, "no commit is added");
+    let message = git_out(&repo, &["log", "-1", "--format=%B"]).await;
+    assert_eq!(message.trim(), "Reworded subject\n\nNew body");
+}
+
+#[tokio::test]
+async fn amending_folds_the_staged_files_into_head() {
+    let repo = init_repo().await;
+    write(&repo, "late.txt", "forgotten\n").await;
+    stage_files(&repo, &["late.txt".to_string()]).await.unwrap();
+    let before = commit_count(&repo).await;
+
+    commit(&repo, "seed", true).await.expect("amend");
+
+    assert_eq!(commit_count(&repo).await, before);
+    let files = git_out(&repo, &["show", "--name-only", "--format=", "HEAD"]).await;
+    assert!(files.lines().any(|line| line == "late.txt"), "{files}");
+}
+
+#[tokio::test]
+async fn amending_a_branch_without_commits_is_refused_as_no_commits() {
+    let dir = crate::test_scratch::path(format!("refract-empty-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    crate::git::test_support::run_git(&dir, &["init", "--initial-branch=main", "-q"]).await;
+
+    let err = commit(&dir, "nothing to amend", true)
+        .await
+        .expect_err("no commit to amend");
+
+    assert_eq!(err.code, GitErrorCode::NoCommits);
+    let head = git_raw(&dir, &["rev-parse", "--verify", "--quiet", "HEAD"], None).await;
+    assert_ne!(head.code, 0, "a refused amend must not create a commit");
 }
 
 async fn summary_of(repo: &Path) -> DiffStatResult {

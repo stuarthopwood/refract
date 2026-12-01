@@ -13,8 +13,10 @@ pub mod diff_stat;
 #[allow(clippy::module_inception)]
 pub mod git;
 pub mod git_stream;
+pub mod head_commit;
 pub mod issue_branch;
 pub mod pathspec;
+pub mod push;
 pub mod remote;
 pub mod status;
 pub mod sync_default;

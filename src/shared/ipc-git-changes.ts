@@ -15,7 +15,31 @@ export interface GenerateCommitMessageResult {
   truncated: boolean;
 }
 
-/** The `gitChanges.*` IPC contract. */
+/** HEAD's message split at its first line; `pushed` is true only when the branch's upstream contains HEAD. */
+export interface HeadCommit {
+  subject: string;
+  /** Empty when the message is one line. */
+  body: string;
+  pushed: boolean;
+}
+
+export interface PushOptions {
+  /** Runs `git push --force-with-lease`; refused without an upstream and on the default branch. Never a bare `--force`. */
+  forceWithLease?: boolean;
+}
+
+export interface CreatePullRequestInput {
+  /** Trimmed by the backend; must not be empty. */
+  title: string;
+  body: string;
+  draft: boolean;
+}
+
+export interface CreatePullRequestResult {
+  number: number;
+  url: string;
+}
+
 export interface GitChangesApi {
   list(sessionId: string): Promise<Result<{ snapshot: GitChangesSnapshot | null }>>;
   stage(sessionId: string, paths: string[]): Promise<Result<void>>;
@@ -27,9 +51,14 @@ export interface GitChangesApi {
   diff(sessionId: string, path: string, staged: boolean, untracked: boolean): Promise<Result<{ patch: string; reason: string | null }>>;
   /** Runs `omp commit --dry-run` on a temporary index copy; errors are listed in `contracts/ipc.md`. */
   generateCommitMessage(sessionId: string): Promise<Result<GenerateCommitMessageResult>>;
-  /** Kills the running generation and its process tree; succeeds when none runs. */
   cancelCommitMessage(sessionId: string): Promise<Result<void>>;
-  commit(sessionId: string, message: string): Promise<Result<void>>;
+  /** With `amend` true rewrites HEAD with the message (an empty index is allowed); omitted or false is a plain commit. */
+  commit(sessionId: string, message: string, amend?: boolean): Promise<Result<void>>;
+  headCommit(sessionId: string): Promise<Result<HeadCommit>>;
+  /** Pushes the branch (setting the upstream when it has none). Errors: `push-rejected` when the remote moved on, `timeout`, `branch-missing` on a detached HEAD, `worktree-busy` while a push or pull request runs. */
+  push(sessionId: string, options?: PushOptions): Promise<Result<void>>;
+  /** Pushes, then opens a pull request to the Base branch, or returns the branch's existing one. Shares the push errors plus the `gh` ones (`gh-not-found`, `no-github-remote`, `rate-limited`, `gh-failed`). */
+  createPullRequest(sessionId: string, input: CreatePullRequestInput): Promise<Result<CreatePullRequestResult>>;
   stopWatching(sessionId: string): Promise<Result<void>>;
   ensureWatching(sessionId: string): Promise<Result<void>>;
 }

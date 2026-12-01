@@ -27,6 +27,10 @@ pub enum GitErrorCode {
     /// A pathspec failed containment validation before reaching git; shares the
     /// `outside-worktree` wire code with the File explorer.
     OutsideWorktree,
+    /// `git push` was refused because the remote moved on (non-fast-forward or `fetch first`).
+    PushRejected,
+    /// A bounded git call ran past its deadline.
+    Timeout,
 }
 
 impl GitErrorCode {
@@ -43,6 +47,8 @@ impl GitErrorCode {
             Self::WorktreeHeld => "worktree-held",
             Self::WorktreeBusy => "worktree-busy",
             Self::OutsideWorktree => "outside-worktree",
+            Self::PushRejected => "push-rejected",
+            Self::Timeout => "timeout",
         }
     }
 }
@@ -77,11 +83,21 @@ impl From<io::Error> for GitError {
     }
 }
 
+/// What `git_raw*` report in `stderr` when the deadline passes; `GitRawResult::timed_out` keys off it.
+const TIMED_OUT_STDERR: &str = "git command timed out";
+
 pub struct GitRawResult {
     pub stdout: String,
     pub stderr: String,
     /// Process exit code; `0` on success. A spawn failure (e.g. git missing from PATH) is `1`.
     pub code: i32,
+}
+
+impl GitRawResult {
+    /// True when the call was killed for running past its deadline rather than exiting by itself.
+    pub fn timed_out(&self) -> bool {
+        self.code == 1 && self.stderr == TIMED_OUT_STDERR
+    }
 }
 
 /// Env vars that would redirect git to a different repository than `cwd`; stripped
@@ -171,7 +187,7 @@ pub async fn git_raw_env(
             Err(_) => {
                 return GitRawResult {
                     stdout: String::new(),
-                    stderr: "git command timed out".to_string(),
+                    stderr: TIMED_OUT_STDERR.to_string(),
                     code: 1,
                 }
             }
@@ -240,7 +256,7 @@ pub async fn git_raw_with_stdin(
             Err(_) => {
                 return GitRawResult {
                     stdout: String::new(),
-                    stderr: "git command timed out".to_string(),
+                    stderr: TIMED_OUT_STDERR.to_string(),
                     code: 1,
                 }
             }

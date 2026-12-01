@@ -7,6 +7,7 @@ import type { GitChangesHeader as GitChangesHeaderData, Repository } from '../..
 vi.mock('@/state', () => ({ usePinnedPanelsStore: { getState: () => ({}) } }))
 // The button's own states are covered in `PullButton.test.ts`; here it is only a child that must be mounted.
 vi.mock('./PullButton', () => ({ PullButton: vi.fn(() => null) }))
+vi.mock('./PushButton', () => ({ PushButton: vi.fn(() => null) }))
 
 import { GitChangesHeader } from './GitChangesHeader'
 import { PullButton } from './PullButton'

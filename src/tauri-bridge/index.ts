@@ -60,7 +60,7 @@ import type {
   Unsubscribe
 } from '../shared/ipc'
 import type { AttachmentFileRead, AttachmentImageFile } from '../shared/ipc-attachments'
-import type { GenerateCommitMessageResult } from '../shared/ipc-git-changes'
+import type { CreatePullRequestResult, GenerateCommitMessageResult, HeadCommit } from '../shared/ipc-git-changes'
 import type { ListCacheSnapshot } from '../shared/ipc-list-cache'
 import type { SpellSuggestion } from '../shared/ipc-spellcheck'
 import type { PullDefaultResult, SessionSyncStatus } from '../shared/ipc-session-sync'
@@ -304,7 +304,10 @@ const refract: RefractApi = {
     unstageAll: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_UNSTAGE_ALL, sessionId),
     discard: (sessionId, group, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_DISCARD, sessionId, group, paths),
     diff: (sessionId, path, staged, untracked) => request<{ patch: string; reason: string | null }>(IPC_REQUESTS.GIT_CHANGES_DIFF, sessionId, path, staged, untracked),
-    commit: (sessionId, message) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message),
+    commit: (sessionId, message, amend) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message, amend),
+    headCommit: (sessionId) => request<HeadCommit>(IPC_REQUESTS.GIT_CHANGES_HEAD_COMMIT, sessionId),
+    push: (sessionId, options) => request<void>(IPC_REQUESTS.GIT_CHANGES_PUSH, sessionId, options),
+    createPullRequest: (sessionId, input) => request<CreatePullRequestResult>(IPC_REQUESTS.GIT_CHANGES_CREATE_PULL_REQUEST, sessionId, input),
     generateCommitMessage: (sessionId) => request<GenerateCommitMessageResult>(IPC_REQUESTS.GIT_CHANGES_GENERATE_COMMIT_MESSAGE, sessionId),
     cancelCommitMessage: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_CANCEL_COMMIT_MESSAGE, sessionId),
     stopWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_STOP_WATCHING, sessionId),

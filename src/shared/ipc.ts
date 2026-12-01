@@ -123,7 +123,8 @@ export type IpcErrorCode =
   | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
   | 'preinstalled-unavailable' // #2046 the preinstalled manifest could not be read or written
   | 'cleanup-running' // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
-  | 'commit-message-failed' | 'cancelled'; // gitChanges.generateCommitMessage: no usable message; the run was cancelled
+  | 'commit-message-failed' | 'cancelled' // gitChanges.generateCommitMessage: no usable message; the run was cancelled
+  | 'push-rejected'; // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -389,6 +390,9 @@ export const IPC_REQUESTS = {
   GIT_CHANGES_UNSTAGE_ALL: 'gitChanges.unstageAll',
   GIT_CHANGES_DISCARD: 'gitChanges.discard',
   GIT_CHANGES_COMMIT: 'gitChanges.commit',
+  GIT_CHANGES_HEAD_COMMIT: 'gitChanges.headCommit',
+  GIT_CHANGES_PUSH: 'gitChanges.push',
+  GIT_CHANGES_CREATE_PULL_REQUEST: 'gitChanges.createPullRequest',
   GIT_CHANGES_GENERATE_COMMIT_MESSAGE: 'gitChanges.generateCommitMessage',
   GIT_CHANGES_CANCEL_COMMIT_MESSAGE: 'gitChanges.cancelCommitMessage',
   GIT_CHANGES_DIFF: 'gitChanges.diff',
