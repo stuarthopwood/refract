@@ -123,7 +123,7 @@ export type IpcErrorCode =
   | 'not-markdown' | 'file-too-large' | 'write-failed' // #878 fileExplorer.writeFile
   | 'preinstalled-unavailable' // #2046 the preinstalled manifest could not be read or written
   | 'cleanup-running' // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
-  | 'commit-message-failed' | 'cancelled'; // #1060 gitChanges.generateCommitMessage: no usable message; the run was cancelled
+  | 'commit-message-failed' | 'cancelled'; // gitChanges.generateCommitMessage: no usable message; the run was cancelled
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -697,7 +697,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setShowAiCredits(enabled: boolean): Promise<Result<Settings>>; // #1238.
     setShowAgentStoppedBar(enabled: boolean): Promise<Result<Settings>>; // Issue #1205 (FR-107): only hides the "Agent stopped" bar; never changes history-only opening.
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
-    setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // #1060: off by default; on sends the diff to the commit model's provider.
+    setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
     setHolidayTouches(value: HolidayTouches): Promise<Result<Settings>>; // Issue #1048: whole-row persist, same race-safety pattern as setChatWidth. Applies live, no separate preview channel.

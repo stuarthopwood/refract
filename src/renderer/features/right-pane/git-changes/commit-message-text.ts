@@ -28,8 +28,18 @@ export function skippedText(skipped: readonly string[]): string {
   return `Left out because they look like secrets: ${skipped.join(', ')}`
 }
 
+const ANNOUNCED_SKIPPED_LIMIT = 5
+
+/** The skipped paths for speech: a long list would bury the result, so it stops after a few. */
+function spokenSkipped(skipped: readonly string[]): string {
+  const shown = skipped.slice(0, ANNOUNCED_SKIPPED_LIMIT).join(', ')
+  const more = skipped.length - ANNOUNCED_SKIPPED_LIMIT
+  return more > 0 ? `${shown}, and ${more} more` : shown
+}
+
 export function generatedAnnouncement(done: DoneGeneration): string {
-  const skipped = done.skipped.length > 0 ? ` ${done.skipped.length} secret ${done.skipped.length === 1 ? 'file was' : 'files were'} left out.` : ''
+  const count = done.skipped.length
+  const skipped = count > 0 ? ` ${count} secret ${count === 1 ? 'file was' : 'files were'} left out. Skipped: ${spokenSkipped(done.skipped)}.` : ''
   return `Commit message generated. ${doneText(done)}${skipped}`
 }
 
