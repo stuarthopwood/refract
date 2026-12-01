@@ -394,7 +394,7 @@ jobs:
           }
 
       # Runs after a failure too. Hosted runners are discarded, but a self-hosted one would keep
-      # the key. The public .cer the verify step put in the Root store is not a secret.
+      # the key. The public .cer the verify step put in the Root and TrustedPublisher stores is not a secret.
       - name: Remove decoded key and imported certificate
         if: always() && steps.guard.outputs.skip != 'true'
         shell: pwsh
@@ -412,11 +412,13 @@ jobs:
           if (Test-Path -LiteralPath $cerPath) {
             try {
               $cer = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path -LiteralPath $cerPath).Path)
-              $rootPath = 'Cert:\LocalMachine\Root\' + $cer.Thumbprint
-              if (Test-Path -LiteralPath $rootPath) {
-                Remove-Item -LiteralPath $rootPath -Force
+              foreach ($store in 'Root', 'TrustedPublisher') {
+                $storePath = "Cert:\LocalMachine\$store\" + $cer.Thumbprint
+                if (Test-Path -LiteralPath $storePath) {
+                  Remove-Item -LiteralPath $storePath -Force
+                }
               }
             } catch {
-              Write-Host "::warning::Could not remove the CI certificate from the Root store: $($_.Exception.Message)"
+              Write-Host "::warning::Could not remove the CI certificate from the Root or TrustedPublisher store: $($_.Exception.Message)"
             }
           }
