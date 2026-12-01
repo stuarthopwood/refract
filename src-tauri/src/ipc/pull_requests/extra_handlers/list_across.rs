@@ -78,7 +78,6 @@ fn skipped_for(project: &Project, err: GhError) -> SkippedProject {
 pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let cache_epoch = list_cache::epoch();
-        let cache_account = crate::ipc::list_cache::active_account().await;
         const USAGE: &str =
             "pullRequests.listAcross expects (tab, state, repositoryIds, query, limit)";
         let tab = args
@@ -112,6 +111,12 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
             .and_then(Value::as_u64)
             .filter(|n| (MIN_LIMIT..=MAX_LIMIT).contains(n))
             .ok_or_else(|| invalid_argument(USAGE))? as usize;
+        let is_default_list = matches!(tab, FilterTab::All)
+            && gh_state == Some("open")
+            && query.is_none()
+            && limit == MIN_LIMIT as usize;
+        // Only the default open list is cached, so only it needs to know the account.
+        let account_lookup = is_default_list.then(crate::ipc::list_cache::start_active_account);
 
         let mut skipped: Vec<SkippedProject> = Vec::new();
         let mut projects: Vec<Project> = Vec::new();
@@ -203,10 +208,6 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
                 });
             }
         }
-        let is_default_list = matches!(tab, FilterTab::All)
-            && gh_state == Some("open")
-            && query.is_none()
-            && limit == MIN_LIMIT as usize;
         let result = AcrossResult {
             items,
             has_more,
@@ -214,8 +215,8 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
             fetched_at: now_iso8601(),
         };
         let value = serde_json::to_value(result).expect("list result is always JSON-serialisable");
-        // Only the default open list is the List cache's (FR-181 (d)).
-        if is_default_list {
+        if let Some(account_lookup) = account_lookup {
+            let cache_account = account_lookup.finish().await;
             remember_default_list(
                 &state,
                 ListKind::PullRequests,
@@ -229,3 +230,7 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
         Ok(value)
     })
 }
+
+#[cfg(test)]
+#[path = "list_across.test.rs"]
+mod tests;
