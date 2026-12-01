@@ -14,6 +14,9 @@ const PUSH_TIMEOUT: Duration = Duration::from_secs(120);
 /// Bounds every quick read-only git probe in the push and amend flows.
 pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const PUSH_ENV: &[(&str, &str)] = &[("GIT_TERMINAL_PROMPT", "0")];
+/// `branch.<name>.remote` value git uses when the upstream is a local branch.
+const LOCAL_REMOTE: &str = ".";
+const FIRST_PUSH_REMOTE: &str = "origin";
 
 /// What the caller asked of a push. Force is always with a lease, never a bare `--force`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -28,22 +31,21 @@ struct Upstream {
     branch: String,
 }
 
-/// The `git push` arguments. `destination` is the tracked remote branch when there is an upstream
-/// and the local name only for a first push, so a branch tracking a differently named remote branch
-/// updates that branch instead of silently creating a second one. `--` keeps a remote name that
-/// starts with `-` from being read as an option; the lease form is only reachable once an upstream
-/// exists.
+/// The `git push` arguments. The destination is always the local branch name, so a push never
+/// lands on a differently named remote branch. `--set-upstream` is added unless the upstream
+/// already matches, so a first push repoints it. `--` keeps a remote name that starts with `-`
+/// from being read as an option; the lease form is only reachable once the upstream matches.
 pub fn push_args(
-    has_upstream: bool,
+    upstream_matches: bool,
     force_with_lease: bool,
     remote: &str,
-    destination: &str,
+    branch: &str,
 ) -> Vec<String> {
-    let refspec = format!("HEAD:refs/heads/{destination}");
+    let refspec = format!("HEAD:refs/heads/{branch}");
     let mut args = vec!["push".to_string()];
     if force_with_lease {
         args.push("--force-with-lease".to_string());
-    } else if !has_upstream {
+    } else if !upstream_matches {
         args.push("--set-upstream".to_string());
     }
     args.push("--".to_string());
@@ -119,14 +121,14 @@ async fn upstream_target(
     if remote.is_empty() {
         return Ok(None);
     }
-    // `.` means the branch tracks a local branch: there is no remote to push to, and falling back
-    // to `origin` would publish a branch the user never chose to publish.
-    if remote == "." {
-        return Err(refusal(
-            "This branch tracks a local branch, so there is no remote branch to push to.",
-        ));
-    }
     let tracked = abbrev.stdout.trim();
+    // A local upstream prints as a bare branch name with no remote prefix.
+    if remote == LOCAL_REMOTE {
+        return Ok(Some(Upstream {
+            remote: remote.to_string(),
+            branch: tracked.to_string(),
+        }));
+    }
     Ok(tracked
         .strip_prefix(remote)
         .and_then(|rest| rest.strip_prefix('/'))
@@ -195,10 +197,11 @@ fn push_failure(result: &GitRawResult) -> GitError {
     )
 }
 
-/// Pushes the checked-out branch to its remote (`origin` for a first push). With nothing ahead it
-/// succeeds without running git, so a force can never overwrite commits it has not got. A force
-/// needs an upstream and is refused when the local or the tracked branch is the default branch.
-/// Each git call takes the Session's worktree read guard on its own.
+/// Pushes the checked-out branch to the same-named branch on its remote, never a differently named
+/// one. Any upstream that is not a real remote branch of that name gets a first push to `origin`
+/// that repoints it. Nothing ahead of a matching upstream succeeds without running git, so a force
+/// can never overwrite commits it has not got; a force needs a matching upstream and is refused on
+/// the default branch.
 pub async fn push(session_id: &str, worktree: &Path, options: PushOptions) -> Result<(), GitError> {
     let Some(branch) = with_read_guard(session_id, current_branch(worktree)).await? else {
         return Err(GitError::new(
@@ -207,38 +210,51 @@ pub async fn push(session_id: &str, worktree: &Path, options: PushOptions) -> Re
         ));
     };
     let upstream = upstream_target(session_id, worktree, &branch).await?;
+    let matching = upstream
+        .as_ref()
+        .filter(|target| target.remote != LOCAL_REMOTE && target.branch == branch);
     if options.force_with_lease {
-        let Some(target) = &upstream else {
+        if matching.is_none() {
             return Err(refusal(
-                "A force push needs a branch that already tracks a remote branch.",
+                "A force push needs a branch that already tracks a remote branch of the same name.",
             ));
-        };
+        }
         let default = default_branch_name(session_id, worktree).await?;
-        if default.as_deref() == Some(branch.as_str())
-            || default.as_deref() == Some(target.branch.as_str())
-        {
+        if default.as_deref() == Some(branch.as_str()) {
             return Err(refusal(
                 "A force push is not allowed on the default branch.",
             ));
         }
     }
-    if upstream.is_some() {
-        match unpushed_count(session_id, worktree).await? {
-            Some(0) => return Ok(()),
-            Some(_) => {}
-            None => return Err(refusal("Could not count the commits waiting to be pushed.")),
+    let remote = match matching {
+        Some(target) => {
+            match unpushed_count(session_id, worktree).await? {
+                Some(0) => return Ok(()),
+                Some(_) => {}
+                None => return Err(refusal("Could not count the commits waiting to be pushed.")),
+            }
+            target.remote.as_str()
         }
-    }
-    let (remote, destination) = upstream
-        .as_ref()
-        .map_or(("origin", branch.as_str()), |target| {
-            (target.remote.as_str(), target.branch.as_str())
-        });
+        None => {
+            let origin = probe(
+                session_id,
+                worktree,
+                &["remote", "get-url", FIRST_PUSH_REMOTE],
+            )
+            .await?;
+            if origin.code != 0 {
+                return Err(refusal(
+                    "This repository has no `origin` remote to push the branch to.",
+                ));
+            }
+            FIRST_PUSH_REMOTE
+        }
+    };
     let args = push_args(
-        upstream.is_some(),
+        matching.is_some(),
         options.force_with_lease,
         remote,
-        destination,
+        &branch,
     );
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = with_read_guard(
