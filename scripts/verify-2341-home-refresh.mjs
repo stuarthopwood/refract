@@ -95,7 +95,7 @@ async function runOnce({ build, exePath, index, runDir, tools, shots }) {
     }
     await cdp.click(HOME_NAV);
     await cdp.waitFor(`!!(${REFRESH})`, { timeoutMs: 15_000, label: 'Home open' });
-    await cdp.waitFor(`document.body.innerText.includes('Review the parser change in') && ${REFRESH}.getAttribute('aria-disabled') !== 'true'`, { timeoutMs: 60_000, label: 'Home first load settled' });
+    await cdp.waitFor(`document.body.innerText.includes('Add the picker to ${SLUGS[1]}') && document.body.innerText.includes('Crash when saving a draft in ${SLUGS[1]}') && ${REFRESH}.getAttribute('aria-disabled') !== 'true'`, { timeoutMs: 60_000, label: 'Home first load settled' });
     await sleep(1500);
     writeFileSync(ghLog, '');
     await cdp.click(REFRESH);
