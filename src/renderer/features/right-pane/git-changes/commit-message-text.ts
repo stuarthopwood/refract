@@ -24,11 +24,8 @@ export function doneText(done: DoneGeneration): string {
   return parts.join(' ')
 }
 
+/** Lead-in for the notice line that lists the files withheld from the model. */
 export const SKIPPED_PREFIX = 'Left out because they look like secrets:'
-
-export function skippedText(skipped: readonly string[]): string {
-  return `${SKIPPED_PREFIX} ${skipped.join(', ')}`
-}
 
 const ANNOUNCED_SKIPPED_LIMIT = 5
 

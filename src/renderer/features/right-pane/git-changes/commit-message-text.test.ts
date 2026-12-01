@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { doneText, formatApproxSize, generateDisabledReason, generatedAnnouncement, runningText, skippedText } from './commit-message-text'
+import { doneText, formatApproxSize, generateDisabledReason, generatedAnnouncement, runningText } from './commit-message-text'
 
 const done = { status: 'done' as const, model: 'Claude Sonnet', bytesSent: 12_800, skipped: [] as string[], truncated: false }
 
@@ -21,10 +21,6 @@ describe('commit message wording', () => {
   it('Given a cut diff, When the notice is built, Then it says so', () => {
     expect(doneText(done)).toBe('Generated with Claude Sonnet, about 13 KB sent.')
     expect(doneText({ ...done, truncated: true })).toContain('cut')
-  })
-
-  it('Given skipped files, When worded, Then every path is listed', () => {
-    expect(skippedText(['.env', 'keys/id_rsa'])).toBe('Left out because they look like secrets: .env, keys/id_rsa')
   })
 
   it('Given skipped files, When announced, Then the count is spoken', () => {
