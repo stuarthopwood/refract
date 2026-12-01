@@ -67,7 +67,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1272 | Agents and subagents (Agents panel, parked agents, personas, child Sessions, cross-Session messaging) (v1 scope done 2026-11-28; v2 scope done 2026-11-30) | 16 | 10 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 13 | 4 |
 | #1901 | Performance: instant PR and Issue views, faster startup, lower process memory | 5 | 0 |
-| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 25 | 6 |
+| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 27 | 8 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 17 | 0 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29) | 9 | 0 |
@@ -78,7 +78,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1273 | Pull requests polish (v1 scope done 2026-11-29) | 6 | 0 |
 | #1810 | Tests, CI, release, and installer/updater (v1 scope done 2026-11-30) | 9 | 0 |
 | #2228 | Settings, command palette and OMP configuration (v1 scope done 2026-11-29) | 20 | 0 |
-| #2229 | Themes, design system and visual polish (v1 scope done 2026-11-27) | 21 | 1 |
+| #2229 | Themes, design system and visual polish (v1 scope done 2026-11-27) | 22 | 2 |
 | #2224 | Ask card, approvals and working modes (Plan, Away) | 5 | 1 |
 | #2230 | Usage and cost: Usage view, token guard and cache writes (v1 scope done 2026-11-30) | 9 | 0 |
 | #1918 | Road to V1: testing, documentation and a well-organised codebase (v1 scope done 2026-11-29) | 16 | 0 |
@@ -105,6 +105,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2322 | **UI Polish, Settings (p1, `design`, `settings`, child of #2229):** the **Theme file format** dialog's content, footer divider and **Done** run past the dialog edge; the issue's hypothesis (Radix `ScrollArea`'s table-display viewport) was wrong, because `components/ui/scroll-area.tsx` already overrides it; the cause was the shared `DialogContent` grid's implicit `auto` column growing to the example `pre`'s min-content width. Fixed with `grid-cols-[minmax(0,1fr)]` in `components/ui/dialog.tsx` (spec 001 FR-224, SC-050, T815 to T817); live-checked at 1365 px and 400 px in a dark and a light theme | done, PR pending (branch `fix/2322-theme-dialog`); filed 2026-11-27 (Stuart, screenshot) |
 | 1e | #3 | **P0 Built-in terminal:** right-panel terminal with tabs and multiple shells per Session | **Done, PR pending** (branch `feat/3-terminal`, `specs/144-right-panel-terminal-3`, [ADR 0016](adr/0016-terminal-uses-portable-pty-and-xterm.md)): implemented and live-checked on a build slot 2026-11-28 (`scripts/verify-tauri-144.mjs`), quality gate passed; grilled 2026-11-10 (Stuart), Away Mode decisions 2026-11-28 (own rail button and panel; 2 MiB in-memory scrollback per tab, 8 tabs per Session, 200-line "Ask agent" fallback, never on disk; confirm before closing a tab with a running child; `@terminal` stays in #465, per-repo shell profiles deferred); output streams over a Tauri `Channel` passed through `refract_request` (no new command, gate T013 proved it); `portable-pty` (ConPTY) in `src-tauri`, `xterm.js` in the renderer; two parallel lanes (Rust, renderer), 41 tasks; epic #2227 |
 | p1 later | #2151 | **UI Polish, Right rail (p1, `right-pane`):** chat and right pane toggles show action glyphs and **Show** or **Hide** tooltips; drop the stale "Pause and Stop" hint | Filed 2026-11-23 (Stuart); `todo`; `features/right-pane/ChatPaneToggle.tsx`, `IconRail.tsx`; same rail as #1840 |
+| p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 | # | Issue | Work | Status | Needs |
 |---|---|---|---|---|
