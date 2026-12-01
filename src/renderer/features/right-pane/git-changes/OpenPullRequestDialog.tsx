@@ -8,13 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-
-/** The fields of the Open PR form. */
-export interface PullRequestForm {
-  title: string
-  body: string
-  draft: boolean
-}
+import { canSubmitPullRequest, isTitleBlank } from './pull-request-form'
+import type { PullRequestForm } from './pull-request-form'
 
 interface OpenPullRequestDialogProps {
   open: boolean
@@ -35,7 +30,7 @@ export function OpenPullRequestDialog({ open, busy, base, form, error, onChange,
   const draftId = useId()
   const draftHintId = useId()
   const blankId = useId()
-  const blank = form.title.trim().length === 0
+  const blank = isTitleBlank(form)
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onCancel() }}>
       <DialogContent
@@ -52,7 +47,7 @@ export function OpenPullRequestDialog({ open, busy, base, form, error, onChange,
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!busy && !blank) onSubmit()
+            if (canSubmitPullRequest(form, busy)) onSubmit()
           }}
         >
           <div className="grid gap-2">

@@ -12,6 +12,7 @@ import { describeRoleCurrent } from '@/features/settings/modelRoleCurrent'
 import { DEFAULT_COMMIT_DRAFT } from '@/state/git-changes-store'
 import { doneText, generateDisabledReason, generatedAnnouncement, runningText, SKIPPED_PREFIX } from './commit-message-text'
 import { AmendLastCommit } from './AmendLastCommit'
+import { commitDisabledReason } from './commit-disabled-reason'
 import { amendNeedsConfirmation } from './amend-confirmation'
 import { AmendPushedDialog } from './AmendPushedDialog'
 import { OpenPullRequest } from './OpenPullRequest'
@@ -59,15 +60,13 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   const trimmedBody = body.trim()
   const message = trimmedSubject && trimmedBody ? `${trimmedSubject}\n\n${trimmedBody}` : trimmedSubject || trimmedBody
   const openPrDisabledReason = !entry?.snapshot ? 'Git status unavailable' : conflictCount > 0 ? 'Resolve conflicts first' : committing ? 'A commit is running' : null
-  const disabledReason = !entry?.snapshot
-    ? 'Git status unavailable'
-    : conflictCount > 0
-      ? 'Resolve conflicts first'
-      : stagedCount === 0 && !amending
-        ? 'Nothing staged'
-        : message.length === 0
-          ? 'Write a message'
-          : null
+  const disabledReason = commitDisabledReason({
+    hasSnapshot: Boolean(entry?.snapshot),
+    conflictCount,
+    stagedCount,
+    amending,
+    messageEmpty: message.length === 0
+  })
 
   async function handleCommit(): Promise<void> {
     if (disabledReason || committing) return

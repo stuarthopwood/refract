@@ -38,6 +38,7 @@ beforeEach(() => {
   useGitChangesStore.setState({
     bySession: { s1: { snapshot, loading: false, loadError: null, actionError: null } },
     commitDraftsBySession: {},
+    amendBySession: {},
     commitGenerationBySession: {}
   })
 })
@@ -73,5 +74,43 @@ describe('GitCommitBox Generate', () => {
   it('Given the setting turned off after a run, When rendered, Then no notice lingers', () => {
     useGitChangesStore.setState({ commitGenerationBySession: { s1: { status: 'running', model: null } } })
     expect(render(false)).not.toContain('Cancel')
+  })
+})
+
+describe('GitCommitBox Commit button', () => {
+  const emptyIndex = {
+    header: { branch: 'feat/x', baseBranch: 'main', aheadBehind: null },
+    groups: { conflicts: [], staged: [], changes: [], untracked: [] }
+  } as unknown as GitChangesSnapshot
+  const commitButton = (html: string): string => /<button[^>]*>(?:Amend commit|Commit)<\/button>/.exec(html)?.[0] ?? ''
+
+  function setUp(over: { amending: boolean; subject: string }): void {
+    useGitChangesStore.setState({
+      bySession: { s1: { snapshot: emptyIndex, loading: false, loadError: null, actionError: null } },
+      amendBySession: over.amending ? { s1: { savedDraft: { subject: '', body: '' } } } : {},
+      commitDraftsBySession: { s1: { subject: over.subject, body: '' } }
+    })
+  }
+
+  it('Given an empty index and no amend, When rendered, Then Commit is aria-disabled with Nothing staged', () => {
+    setUp({ amending: false, subject: 'Fix it' })
+    const html = render(false)
+    expect(commitButton(html)).toContain('aria-disabled="true"')
+    expect(html).toContain('Nothing staged')
+  })
+
+  it('Given an empty index with Amend ticked and a message, When rendered, Then Amend commit is enabled', () => {
+    setUp({ amending: true, subject: 'Fix it' })
+    const html = render(false)
+    expect(commitButton(html)).toContain('>Amend commit<')
+    expect(commitButton(html)).toContain('aria-disabled="false"')
+    expect(html).not.toContain('Nothing staged')
+  })
+
+  it('Given an empty index with Amend ticked and a blank message, When rendered, Then Amend commit asks for a message', () => {
+    setUp({ amending: true, subject: '' })
+    const html = render(false)
+    expect(commitButton(html)).toContain('aria-disabled="true"')
+    expect(html).toContain('Write a message')
   })
 })

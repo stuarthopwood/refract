@@ -7,9 +7,8 @@ import { linkClassName } from '@/features/chat/linkStyles'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { EMPTY_READOUT_ENTRY, useGitChangesStore, useReadoutStore } from '@/state'
 import { OpenPullRequestDialog } from './OpenPullRequestDialog'
-import type { PullRequestForm } from './OpenPullRequestDialog'
-
-const EMPTY_FORM: PullRequestForm = { title: '', body: '', draft: true }
+import { EMPTY_FORM, pullRequestLink, withHeadCommit } from './pull-request-form'
+import type { PullRequestForm } from './pull-request-form'
 
 interface CreatedPullRequest {
   sessionId: string
@@ -27,7 +26,7 @@ export function OpenPullRequest({ sessionId, base, disabledReason }: { sessionId
   const reasonId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const linkRef = useRef<HTMLAnchorElement>(null)
-  const link = readoutPullRequest ?? (created?.sessionId === sessionId ? created : null)
+  const link = pullRequestLink(readoutPullRequest, created, sessionId)
   const hasLink = link !== null
   const hadLinkRef = useRef(hasLink)
   const createdHere = created?.sessionId === sessionId
@@ -53,7 +52,7 @@ export function OpenPullRequest({ sessionId, base, disabledReason }: { sessionId
     setForm(EMPTY_FORM)
     setOpen(true)
     const head = await useGitChangesStore.getState().loadHeadCommit(sessionId)
-    if (head.ok) setForm((current) => (current === EMPTY_FORM ? { ...current, title: head.value.subject, body: head.value.body } : current))
+    if (head.ok) setForm((current) => withHeadCommit(current, head.value))
     else fail(head.error.message)
   }
 

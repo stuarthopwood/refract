@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { useGitChangesStore } from '@/state'
-import { canPush } from '@/state/git-changes-store'
+import { pushIsInert, pushPressAction } from './push-press'
 import type { GitChangesHeader } from '../../../../shared/model'
 import { ForcePushDialog } from './ForcePushDialog'
 import { pushAnnouncement, pushAriaLabel, pushDescription, pushLabel } from './push-text'
@@ -76,9 +76,9 @@ export function PushButton({ sessionId, header }: { sessionId: string; header: G
         ariaLabel={pushAriaLabel(text)}
         description={pushDescription(text)}
         busy={remoteAction === 'push'}
-        inert={busy || (!forceOffered && !canPush(header))}
+        inert={pushIsInert({ busy, forceOffered, header })}
         buttonRef={buttonRef}
-        onPush={() => (forceOffered ? setConfirming(true) : void runPush(false))}
+        onPush={() => (pushPressAction(forceOffered) === 'confirm-force' ? setConfirming(true) : void runPush(false))}
       />
       <ForcePushDialog
         open={confirming}
