@@ -24,6 +24,8 @@ pub enum PrepareError {
     Git(GitError),
     /// Nothing is left to describe once secrets and binary files are withheld.
     NothingToDescribe,
+    /// Even the smallest remaining file does not fit under the byte cap, so nothing is sent.
+    TooLarge,
 }
 
 impl From<GitError> for PrepareError {
@@ -144,29 +146,39 @@ impl TempIndex {
         self.unstage(&skipped).await?;
 
         let mut remaining = Vec::new();
+        let mut oversized = Vec::new();
         let mut binary = Vec::new();
-        for (path, is_binary) in self.numstat().await? {
-            if is_binary {
-                binary.push(path);
+        for stat in self.numstat().await? {
+            if stat.binary {
+                binary.push(stat.path);
+            } else if stat.min_diff_bytes > cap {
+                oversized.push(stat.path);
             } else {
-                remaining.push(path);
+                remaining.push(stat.path);
             }
         }
         self.unstage(&binary).await?;
+        // Dropped before the diff is read, so a huge change is never buffered whole.
+        self.unstage(&oversized).await?;
         if remaining.is_empty() {
-            return Err(PrepareError::NothingToDescribe);
+            return Err(if oversized.is_empty() {
+                PrepareError::NothingToDescribe
+            } else {
+                PrepareError::TooLarge
+            });
         }
 
-        let (bytes_sent, truncated) = self.apply_cap(remaining, cap).await?;
+        let (bytes_sent, cut) = self.apply_cap(remaining, cap).await?;
         Ok(Prepared {
             skipped,
             bytes_sent,
-            truncated,
+            truncated: cut || !oversized.is_empty(),
         })
     }
 
-    /// Every staged path with whether git calls it binary (`-` in the numstat counts).
-    async fn numstat(&self) -> Result<Vec<(String, bool)>, GitError> {
+    /// Every staged path with whether git calls it binary (`-` in the numstat counts) and the
+    /// fewest bytes its diff can take: each changed line costs at least its marker and newline.
+    async fn numstat(&self) -> Result<Vec<FileStat>, GitError> {
         let out = self
             .git_ok(
                 &["diff", "--cached", "--numstat", "-z", "--no-renames"],
@@ -177,28 +189,42 @@ impl TempIndex {
             .filter_map(|entry| {
                 let mut parts = entry.splitn(3, '\t');
                 let added = parts.next()?;
-                parts.next()?;
-                Some((parts.next()?.to_string(), added == "-"))
+                let deleted = parts.next()?;
+                let changed =
+                    added.parse::<usize>().unwrap_or(0) + deleted.parse::<usize>().unwrap_or(0);
+                Some(FileStat {
+                    path: parts.next()?.to_string(),
+                    binary: added == "-",
+                    min_diff_bytes: changed.saturating_mul(2),
+                })
             })
             .collect())
     }
 
-    /// Unstages the biggest files until the diff fits `cap`, always keeping at least one.
-    /// Returns the size that remains (never above `cap`) and whether anything was cut.
-    async fn apply_cap(&self, paths: Vec<String>, cap: usize) -> Result<(usize, bool), GitError> {
-        let diff = self
-            .git_ok(
-                &[
-                    "diff",
-                    "--cached",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--no-color",
-                    "--no-renames",
-                ],
-                READ_TIMEOUT,
-            )
-            .await?;
+    async fn read_diff(&self) -> Result<String, GitError> {
+        self.git_ok(
+            &[
+                "diff",
+                "--cached",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-renames",
+            ],
+            READ_TIMEOUT,
+        )
+        .await
+    }
+
+    /// Unstages the biggest files until the diff fits `cap`. Returns the size that remains
+    /// (re-read, never above `cap`) and whether anything was cut. When the sizes cannot be
+    /// trusted or even the smallest file is over `cap`, nothing may be sent.
+    async fn apply_cap(
+        &self,
+        paths: Vec<String>,
+        cap: usize,
+    ) -> Result<(usize, bool), PrepareError> {
+        let diff = self.read_diff().await?;
         let total = diff.len();
         if total <= cap {
             return Ok((total, false));
@@ -206,7 +232,7 @@ impl TempIndex {
         let sizes = per_file_sizes(&diff);
         // Without a one-to-one match between files and diff sections the sizes cannot be trusted.
         if sizes.len() != paths.len() {
-            return Ok((cap, true));
+            return Err(PrepareError::TooLarge);
         }
         let mut by_size: Vec<(usize, &String)> = sizes.into_iter().zip(&paths).collect();
         by_size.sort_by_key(|entry| std::cmp::Reverse(entry.0));
@@ -219,9 +245,23 @@ impl TempIndex {
             kept_bytes -= size;
             dropped.push((*path).clone());
         }
+        if kept_bytes > cap {
+            return Err(PrepareError::TooLarge);
+        }
         self.unstage(&dropped).await?;
-        Ok((kept_bytes.min(cap), true))
+        // The estimate above is only a plan; what is really left is what gets reported and checked.
+        let left = self.read_diff().await?.len();
+        if left > cap {
+            return Err(PrepareError::TooLarge);
+        }
+        Ok((left, true))
     }
+}
+
+struct FileStat {
+    path: String,
+    binary: bool,
+    min_diff_bytes: usize,
 }
 
 fn ensure_ok(result: &GitRawResult, what: &str) -> Result<(), GitError> {

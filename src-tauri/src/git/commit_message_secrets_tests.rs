@@ -23,6 +23,12 @@ fn private_keys_and_certificates_are_secret() {
         "tls.key",
         "bundle.p12",
         "ca.crt",
+        "prod.tfstate",
+        "vars/prod.tfvars",
+        "keys/signing.gpg",
+        "release.ASC",
+        "vault.kdbx",
+        "config/prod.env",
     ] {
         assert!(is_secret_path(path), "{path}");
     }
@@ -36,6 +42,11 @@ fn credential_files_are_secret() {
         "config/secrets.yml",
         ".netrc",
         "deploy/service-account.json",
+        "deploy/service-account-prod-123.json",
+        "client_secret_123.apps.json",
+        "web/.npmrc",
+        ".pypirc",
+        ".dockercfg",
     ] {
         assert!(is_secret_path(path), "{path}");
     }

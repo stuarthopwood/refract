@@ -3,14 +3,16 @@
 // per Session is in flight. A failed run is always an error, never a partial message.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
-use tokio::process::Command;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 #[cfg(windows)]
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -123,22 +125,48 @@ pub fn cancel(session_id: &str) {
     }
 }
 
-/// Kills `omp` and everything it started when the run ends early (cancel, deadline, dropped
-/// future). `kill_on_drop` alone would leave the model subprocesses running.
-struct KillTreeOnDrop(Option<u32>);
+/// Owns the `omp` child and kills its whole process tree when the run ends early (cancel,
+/// deadline, dropped future). `drop` runs before the `child` field is dropped, so `kill_tree`
+/// still finds the descendants; `kill_on_drop` alone would kill only the root and orphan them.
+struct KillTreeOnDrop {
+    child: Child,
+    armed: bool,
+}
 
 impl KillTreeOnDrop {
-    fn disarm(&mut self) {
-        self.0 = None;
+    fn new(child: Child) -> Self {
+        Self { child, armed: true }
+    }
+
+    /// Reads `omp` to its end; a finished run is no longer killed on drop.
+    async fn finish(&mut self) -> std::io::Result<Output> {
+        let stdout = self.child.stdout.take();
+        let stderr = self.child.stderr.take();
+        let (status, stdout, stderr) =
+            tokio::try_join!(self.child.wait(), read_pipe(stdout), read_pipe(stderr))?;
+        self.armed = false;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
     }
 }
 
 impl Drop for KillTreeOnDrop {
     fn drop(&mut self) {
-        if let Some(pid) = self.0 {
+        if let Some(pid) = self.child.id().filter(|_| self.armed) {
             kill_tree(pid);
         }
     }
+}
+
+async fn read_pipe<R: AsyncRead + Unpin>(pipe: Option<R>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes).await?;
+    }
+    Ok(bytes)
 }
 
 pub async fn generate(
@@ -182,6 +210,16 @@ async fn run(
     let selector = selector
         .await
         .map_err(|err| CommitMessageError::new("omp-probe-failed", err.message))?;
+    // omp would read a leading dash as a flag of its own.
+    if selector
+        .as_deref()
+        .is_some_and(|name| name.starts_with('-'))
+    {
+        return Err(CommitMessageError::new(
+            "omp-probe-failed",
+            "The configured commit model is not a valid model selector.",
+        ));
+    }
     // Declared before the kill guard below, so on an early exit the process dies before the
     // folder holding its index is removed.
     let temp = TempIndex::create(worktree).await.map_err(git_failed)?;
@@ -191,12 +229,15 @@ async fn run(
             "commit-message-failed",
             "There is nothing to describe: no changes, or only secret and binary files.",
         ),
+        PrepareError::TooLarge => CommitMessageError::new(
+            "commit-message-failed",
+            "The diff is too large to describe. Stage fewer or smaller changes and try again.",
+        ),
     })?;
 
     let child = spawn_commit(worktree, temp.index_file(), selector.as_deref()).await?;
-    let mut kill = KillTreeOnDrop(child.id());
-    let waited = child.wait_with_output().await;
-    kill.disarm();
+    let mut kill = KillTreeOnDrop::new(child);
+    let waited = kill.finish().await;
     let output = waited.map_err(|err| {
         CommitMessageError::new("omp-probe-failed", format!("omp exited abnormally: {err}"))
     })?;
@@ -233,6 +274,13 @@ fn git_failed(err: crate::git::git::GitError) -> CommitMessageError {
     CommitMessageError::new(err.code.as_str(), err.message)
 }
 
+fn is_foreign_git_var(key: &OsStr) -> bool {
+    key.to_str().is_some_and(|key| {
+        let key = key.to_ascii_uppercase();
+        key.starts_with("GIT_") && key != "GIT_INDEX_FILE"
+    })
+}
+
 /// The `PATH` lookup and the spawn block the thread, so they run off the async threads. A child
 /// that spawns after the caller gave up is killed when the handle drops.
 async fn spawn_commit(
@@ -254,6 +302,13 @@ async fn spawn_commit(
     tokio::task::spawn_blocking(move || {
         let omp_path = resolve().map_err(|err| CommitMessageError::new("omp-probe-failed", err))?;
         let mut command = Command::new(omp_path);
+        // Inherited repository-steering variables would redirect omp's own git calls; only the
+        // temp index is allowed through.
+        for (key, _) in std::env::vars_os() {
+            if is_foreign_git_var(&key) {
+                command.env_remove(&key);
+            }
+        }
         command
             .args(&args)
             .current_dir(&worktree)

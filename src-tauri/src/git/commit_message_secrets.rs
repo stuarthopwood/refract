@@ -1,21 +1,27 @@
 // Which changed files look like secrets. Refract withholds them before any model call, because
 // `omp commit` refuses a diff that holds one and the diff would otherwise leave the machine.
+// This list is name-based only: omp's own refusal is the sole content backstop, so lean broad.
 
-/// Extensions that hold key material or a certificate.
-const SECRET_EXTENSIONS: [&str; 10] = [
-    "pem", "key", "p12", "pfx", "jks", "keystore", "ppk", "p8", "crt", "cer",
+/// Extensions that hold key material, a certificate, a keyring or infrastructure state.
+const SECRET_EXTENSIONS: [&str; 16] = [
+    "pem", "key", "p12", "pfx", "jks", "keystore", "ppk", "p8", "crt", "cer", "env", "tfvars",
+    "tfstate", "gpg", "asc", "kdbx",
 ];
 /// Private SSH key file names; the `.pub` halves are public and stay.
 const SSH_KEY_NAMES: [&str; 4] = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
 /// Fixed names that only ever hold credentials.
-const SECRET_NAMES: [&str; 6] = [
+const SECRET_NAMES: [&str; 8] = [
     ".netrc",
     ".pgpass",
     ".htpasswd",
     ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    ".dockercfg",
     "kubeconfig",
-    "service-account.json",
 ];
+/// Cloud credential downloads, which carry a project or client suffix (`client_secret_123.json`).
+const SECRET_JSON_PREFIXES: [&str; 2] = ["client_secret", "service-account"];
 /// Names that are secret when they carry no extension or a config-file one.
 const SECRET_STEMS: [&str; 3] = ["credentials", "secrets", "secret"];
 const CONFIG_EXTENSIONS: [&str; 7] = ["json", "yml", "yaml", "toml", "ini", "xml", "txt"];
@@ -30,6 +36,9 @@ pub fn is_secret_path(path: &str) -> bool {
         return true;
     }
     if SECRET_NAMES.contains(&name.as_str()) {
+        return true;
+    }
+    if name.ends_with(".json") && SECRET_JSON_PREFIXES.iter().any(|p| name.starts_with(p)) {
         return true;
     }
     let (stem, extension) = match name.rsplit_once('.') {

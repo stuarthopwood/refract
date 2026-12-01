@@ -365,6 +365,17 @@ pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
+/// Refuses a generation the developer switched off in Settings.
+fn require_enabled(enabled: bool) -> Result<(), IpcError> {
+    if enabled {
+        return Ok(());
+    }
+    Err(IpcError::new(
+        "disabled",
+        "AI commit messages are turned off in Settings.",
+    ))
+}
+
 /// Runs `omp commit --dry-run` on a throwaway index and resolves when the run ends; the user's
 /// staged selection is never touched. Refuses while the `aiCommitMessage` setting is off.
 pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -376,12 +387,7 @@ pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) ->
             "gitChanges.generateCommitMessage expects a string sessionId",
             "gitChanges.generateCommitMessage rejected an oversized sessionId",
         )?;
-        if !state.settings.lock().await.ai_commit_message_enabled() {
-            return Err(IpcError::new(
-                "disabled",
-                "AI commit messages are turned off in Settings.",
-            ));
-        }
+        require_enabled(state.settings.lock().await.ai_commit_message_enabled())?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         let message = generate_commit_message(&session_id, &worktree_path)
             .await

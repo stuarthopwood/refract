@@ -30,8 +30,18 @@ fn echo_stub(dir: &Path) -> PathBuf {
     )
 }
 
+fn started_file(dir: &Path) -> PathBuf {
+    dir.join("started")
+}
+
+/// Writes `started` before it sleeps, so a test can tell the process really ran.
 fn sleeping_stub(dir: &Path) -> PathBuf {
-    stub_script(dir, "sleep-omp", "ping -n 30 127.0.0.1 >nul")
+    let started = started_file(dir).to_string_lossy().into_owned();
+    stub_script(
+        dir,
+        "sleep-omp",
+        &format!("echo x> {started}\r\nping -n 30 127.0.0.1 >nul"),
+    )
 }
 
 async fn change(repo: &Path, name: &str, text: &str) {
@@ -55,6 +65,17 @@ async fn until_running(session_id: &str) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the run never started");
+}
+
+/// Waits for a stub to prove it ran, so a test cannot pass because omp never started.
+async fn until_exists(file: &Path) {
+    for _ in 0..1000 {
+        if file.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{} never appeared", file.display());
 }
 
 async fn staged_for_real(repo: &Path) -> String {
@@ -193,8 +214,9 @@ async fn a_run_past_its_deadline_times_out_and_frees_the_slot() {
     change(&repo, "README.md", "changed\n").await;
     let tools = tempfile::tempdir().expect("tempdir");
     let _stub = UseStub::new(sleeping_stub(tools.path()));
+    // The deadline also covers preparing the temp index, and omp must get to start under load.
     let options = Options {
-        deadline: Duration::from_millis(1500),
+        deadline: Duration::from_secs(15),
         ..Options::default()
     };
     let started = Instant::now();
@@ -204,7 +226,11 @@ async fn a_run_past_its_deadline_times_out_and_frees_the_slot() {
         .expect_err("the deadline must fire");
 
     assert_eq!(err.code, "timeout");
-    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(
+        started_file(tools.path()).exists(),
+        "the deadline fired before omp ran"
+    );
+    assert!(started.elapsed() < Duration::from_secs(45));
     assert!(!is_running("s-timeout"));
 }
 
@@ -219,8 +245,9 @@ async fn cancel_ends_a_running_generation_and_a_second_call_is_refused_meanwhile
     let first = generate_with("s-cancel", &repo, selector(), Options::default());
     let rest = async {
         until_running("s-cancel").await;
+        until_exists(&started_file(tools.path())).await;
         let duplicate = generate_with("s-cancel", &repo, selector(), Options::default()).await;
-        // A different Session is unaffected by the first one's slot.
+        // The refused duplicate must not release the first run's slot.
         assert!(is_running("s-cancel"));
         cancel("s-cancel");
         duplicate
@@ -245,26 +272,38 @@ async fn a_cancel_stops_the_whole_process_tree() {
     let repo = init_repo().await;
     change(&repo, "README.md", "changed\n").await;
     let tools = tempfile::tempdir().expect("tempdir");
+    let started = started_file(tools.path());
+    let inner = tools.path().join("inner");
     let marker = tools.path().join("survived");
-    let marker_text = marker.to_string_lossy().into_owned();
+    let text = |path: &Path| path.to_string_lossy().into_owned();
     // The inner shell writes the marker about 3 s in; killing only the outer shell would not stop it.
     let stub = stub_script(
         tools.path(),
         "marker-omp",
-        &format!("cmd /c \"ping -n 4 127.0.0.1 >nul & echo x> {marker_text}\""),
+        &format!(
+            "echo x> {}\r\ncmd /c \"echo x> {} & ping -n 4 127.0.0.1 >nul & echo x> {}\"",
+            text(&started),
+            text(&inner),
+            text(&marker)
+        ),
     );
     let _stub = UseStub::new(stub);
 
     let first = generate_with("s-tree", &repo, selector(), Options::default());
     let rest = async {
         until_running("s-tree").await;
-        // Lets the script start before it is killed.
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        // The inner shell must exist before the kill, or the tree walk proves nothing.
+        until_exists(&started).await;
+        until_exists(&inner).await;
         cancel("s-tree");
     };
     let (first, ()) = tokio::join!(first, rest);
     assert_eq!(first.expect_err("cancelled").code, "cancelled");
 
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    // The marker lands about 3 s after the inner shell started; give it well past that.
+    for _ in 0..80 {
+        assert!(!marker.exists(), "the killed script still finished");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert!(!marker.exists(), "the killed script still finished");
 }
