@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.66.0 (2026-12-01)
+
+### Features
+
+- feat(profile): hide low-memory Triage when nothing can be stopped (https://github.com/stuarthopwood/refract/pull/2478)
+- feat(git-changes): AI commit message from staged changes (https://github.com/stuarthopwood/refract/pull/2479)
+
+### Fixes
+
+- perf(github): overlap Home refresh gh calls and measure startup paths (https://github.com/stuarthopwood/refract/pull/2480)
+
+### Other
+
+- docs(plan): mark #1954, #1060 and #2341 done (https://github.com/stuarthopwood/refract/pull/2481)
+
 ## v0.65.0 (2026-12-01)
 
 ### Features
