@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { decideSignature, parseArgs, parsePins, sha256Hex, verifyBytes } from './release-verify-signature.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decideSignature, parseArgs, parsePins, readAuthenticode, sha256Hex, verifyBytes } from './release-verify-signature.mjs';
+
+const HELPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'release-verify-signature.mjs');
 
 const OLD_PIN = '3eb35b51305f032a9678eb5628912f951ec3ed7ccdb59d61503263f069ed8e83';
 const CI_BYTES = Buffer.from('ci certificate der');
@@ -37,6 +44,28 @@ describe('parsePins', () => {
     expect(() => parsePins(rs('pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[ // none\n];'))).toThrow(/empty/);
   });
 
+  it('reads a CRLF file the same as an LF one', () => {
+    expect(parsePins(MULTI.replace(/\n/g, '\r\n'))).toEqual([OLD_PIN, CI_PIN]);
+  });
+
+  it('does not return a commented-out pin line', () => {
+    const pins = rs(`pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[\n    "${OLD_PIN}",\n    // "${CI_PIN}",\n];`);
+    expect(parsePins(pins)).toEqual([OLD_PIN]);
+  });
+
+  it('parses a list whose comments hold a `]`, a block comment or a quoted pin', () => {
+    const pins = rs(
+      `pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[ // legacy ] list\n    /* retired ] "${CI_PIN}" */ "${OLD_PIN}", /* nested /* ] */ still comment */\n];`,
+    );
+    expect(parsePins(pins)).toEqual([OLD_PIN]);
+  });
+
+  it('ignores a commented-out earlier declaration and reads the live one', () => {
+    const stale = `// pub const SIGNING_CERT_SHA256_PINS: &[&str] = &["${CI_PIN}"];\n/*\npub const SIGNING_CERT_SHA256_PINS: &[&str] = &["${CI_PIN}"];\n*/\n`;
+    expect(parsePins(`${stale}${SINGLE}`)).toEqual([OLD_PIN]);
+    expect(() => parsePins(stale)).toThrow(/no SIGNING_CERT_SHA256_PINS/);
+  });
+
   it('rejects a malformed entry instead of dropping it', () => {
     const short = rs(`pub const SIGNING_CERT_SHA256_PINS: &[&str] = &["${OLD_PIN}", "abc123"];`);
     const unquoted = rs(`pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[${OLD_PIN}];`);
@@ -71,10 +100,16 @@ describe('decideSignature', () => {
     expect(verdict.reason).toContain(OLD_PIN);
   });
 
-  it('rejects an unsigned installer, which has no signer', () => {
+  it('rejects an unsigned installer', () => {
     const unsigned = { status: 'NotSigned', statusMessage: 'not digitally signed', signerSha256: '', hasTimestamp: false };
     expect(decideSignature({ cerSha256: CI_PIN, pins, signature: unsigned }).ok).toBe(false);
-    expect(decideSignature({ cerSha256: CI_PIN, pins, signature: { ...unsigned, status: 'Valid' } }).reason).toContain('none');
+  });
+
+  it('rejects a Valid status that carries no signer', () => {
+    const noSigner = { status: 'Valid', statusMessage: '', signerSha256: '', hasTimestamp: true };
+    const verdict = decideSignature({ cerSha256: CI_PIN, pins, signature: noSigner });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain('none');
   });
 
   it('rejects a signature without a timestamp', () => {
@@ -91,6 +126,7 @@ describe('verifyBytes', () => {
     };
     const verdict = verifyBytes({ cerBytes: CI_BYTES, pinsText: SINGLE, installer: 'a.exe', rootCer: 'ci.cer' }, read);
     expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain('not in SIGNING_CERT_SHA256_PINS');
   });
 
   it('hands the installer and the root certificate to the reader and returns its verdict', () => {
@@ -126,5 +162,68 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--installer', 'a.exe', '--cer', 'c.cer'])).toThrow(/missing --pins/);
     expect(() => parseArgs(['--installer', '--cer', 'c.cer', '--pins', 's.rs'])).toThrow(/--installer needs a value/);
     expect(() => parseArgs(['--installer', 'a.exe', '--cer', 'c.cer', '--pins', 's.rs', '--force'])).toThrow(/unknown argument --force/);
+  });
+
+  it('rejects a repeated flag instead of letting the last one win', () => {
+    const base = ['--installer', 'a.exe', '--cer', 'c.cer', '--pins', 's.rs'];
+    expect(() => parseArgs([...base, '--pins', 'other.rs'])).toThrow(/--pins given twice/);
+    expect(() => parseArgs([...base, '--import-root', '--import-root'])).toThrow(/--import-root given twice/);
+  });
+
+  it('rejects an empty value', () => {
+    expect(() => parseArgs(['--installer', 'a.exe', '--cer', 'c.cer', '--pins', ''])).toThrow(/--pins needs a value/);
+  });
+});
+
+describe('command line', () => {
+  let dir;
+  let cer;
+  let pins;
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'release-verify-signature-'));
+    cer = path.join(dir, 'ci.cer');
+    pins = path.join(dir, 'signature.rs');
+    writeFileSync(cer, CI_BYTES);
+    writeFileSync(pins, SINGLE);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const run = (extra, runnerEnvironment) => {
+    const { RUNNER_ENVIRONMENT: _drop, ...env } = process.env;
+    if (runnerEnvironment) env.RUNNER_ENVIRONMENT = runnerEnvironment;
+    return spawnSync(process.execPath, [HELPER, '--installer', 'a.exe', '--cer', cer, '--pins', pins, ...extra], { env, encoding: 'utf8' });
+  };
+
+  it('exits 1 with a prefixed reason for a certificate the updater does not pin', () => {
+    const result = run([]);
+    expect(result.status).toBe(1);
+    expect(result.stderr.split(/\r?\n/)[0]).toMatch(/^release-verify-signature: .*not in SIGNING_CERT_SHA256_PINS/);
+  });
+
+  it('refuses --import-root outside a GitHub-hosted runner', () => {
+    for (const runner of [undefined, 'self-hosted']) {
+      const result = run(['--import-root'], runner);
+      expect(result.status).toBe(1);
+      expect(result.stderr.split(/\r?\n/)[0]).toMatch(/^release-verify-signature: --import-root .*GitHub-hosted/);
+    }
+  });
+
+  it('lets --import-root through on a GitHub-hosted runner', () => {
+    const result = run(['--import-root'], 'github-hosted');
+    expect(result.stderr).toContain('not in SIGNING_CERT_SHA256_PINS');
+  });
+});
+
+// The signed path is covered by the release dry run; an unsigned file needs no certificate.
+describe.runIf(process.platform === 'win32')('readAuthenticode', () => {
+  it('reports an unsigned file as NotSigned with no signer and no timestamp', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'release-verify-signature-'));
+    try {
+      const file = path.join(dir, 'plain.ps1');
+      writeFileSync(file, "Write-Output 'unsigned'");
+      expect(readAuthenticode({ installer: file, rootCer: null })).toMatchObject({ status: 'NotSigned', signerSha256: '', hasTimestamp: false });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
