@@ -5,8 +5,18 @@ use std::path::Path;
 
 /// Accepted SHA-256 pins of the signer leaf cert. A list so a rotation can ship one transitional
 /// release that old and new clients both accept. Each pin is an exact DER byte match (#837).
-pub const SIGNING_CERT_SHA256_PINS: &[&str] =
-    &["3eb35b51305f032a9678eb5628912f951ec3ed7ccdb59d61503263f069ed8e83"];
+/// The first is the original local-signing cert; the second is the CI release cert (#1808).
+pub const SIGNING_CERT_SHA256_PINS: &[&str] = &[
+    "3eb35b51305f032a9678eb5628912f951ec3ed7ccdb59d61503263f069ed8e83",
+    "743d97db6f4990a6d653c40882326803629a907909bc2781dfdcc4623fc63265",
+];
+
+/// True when `leaf_sha256` (hex of the signer leaf's DER) matches a pin, ignoring case.
+fn is_pinned_signer(leaf_sha256: &str) -> bool {
+    SIGNING_CERT_SHA256_PINS
+        .iter()
+        .any(|pin| leaf_sha256.eq_ignore_ascii_case(pin))
+}
 
 /// The one message for every rejection, so probing the update path reveals which check failed.
 pub const SIGNATURE_REJECTED_MESSAGE: &str =
@@ -42,7 +52,7 @@ mod imp {
         WTD_STATEACTION_VERIFY, WTD_UI_NONE,
     };
 
-    use super::{SIGNATURE_REJECTED_MESSAGE, SIGNING_CERT_SHA256_PINS};
+    use super::SIGNATURE_REJECTED_MESSAGE;
 
     pub fn verify(path: &Path) -> Result<(), String> {
         let mut wide_path: Vec<u16> = path.as_os_str().encode_wide().collect();
@@ -115,10 +125,7 @@ mod imp {
             return Err(SIGNATURE_REJECTED_MESSAGE.to_string());
         }
 
-        if SIGNING_CERT_SHA256_PINS
-            .iter()
-            .any(|pin| signer_chain.leaf_sha256.eq_ignore_ascii_case(pin))
-        {
+        if super::is_pinned_signer(&signer_chain.leaf_sha256) {
             Ok(())
         } else {
             Err(SIGNATURE_REJECTED_MESSAGE.to_string())
@@ -180,5 +187,31 @@ mod imp {
 
     pub fn verify(_path: &Path) -> Result<(), String> {
         Err("Authenticode signature verification is Windows-only".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_pinned_signer;
+
+    #[test]
+    fn accepts_the_original_signer_pin() {
+        assert!(is_pinned_signer(
+            "3eb35b51305f032a9678eb5628912f951ec3ed7ccdb59d61503263f069ed8e83"
+        ));
+    }
+
+    #[test]
+    fn accepts_the_ci_signer_pin_in_any_case() {
+        assert!(is_pinned_signer(
+            "743D97DB6F4990A6D653C40882326803629A907909BC2781DFDCC4623FC63265"
+        ));
+    }
+
+    #[test]
+    fn rejects_an_unpinned_signer() {
+        assert!(!is_pinned_signer(
+            "0000000000000000000000000000000000000000000000000000000000000000"
+        ));
     }
 }
