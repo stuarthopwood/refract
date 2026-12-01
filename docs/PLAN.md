@@ -201,6 +201,7 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 14. #1271: 657
 15. #1137: 650
 16. #2223: 434, 435, 1335
+17. #2505: Voice, speech in and spoken replies (p2, new 2026-12-01, last in the order): 2499 (runtime spike), then 2500 (push-to-talk in the composer, needs 2499); 2501 (TTS bake-off spike), then 2502 (spoken replies for the Personal Agent, needs 2499 and 2501; was #2060 slice 6); 2503 (live turn-taking spike), then 2504 (live conversation mode, needs 2502 and 2503)
 
 Epic #1136 has only #2333, which is blocked on omp.
 | Order | Issue | Work | Why here |
