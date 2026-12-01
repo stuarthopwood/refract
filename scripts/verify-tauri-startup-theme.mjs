@@ -54,7 +54,8 @@ async function runOnce({ runDir, launcherExe, exePath, shimDir, custom, index })
     writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ version: 13, customTheme: THEME_ID }));
   }
   const logFile = path.join(dir, 'app.log');
-  const { child } = await launchBuiltExeWithEnv(launcherExe, exePath, { port: await getFreePort(), dataDir, importSourceDir: importDir, pathPrepend: shimDir, logFile });
+  const extraEnv = { REFRACT_FAKE_OMP_SCRIPT: path.join(__dirname, 'verify-tauri-fake-omp.mjs'), REFRACT_FAKE_OMP_NODE: process.execPath };
+  const { child } = await launchBuiltExeWithEnv(launcherExe, exePath, { port: await getFreePort(), dataDir, importSourceDir: importDir, pathPrepend: shimDir, logFile, extraEnv });
   try {
     const phases = await waitForWindowShown(logFile, 60_000);
     if (custom) {

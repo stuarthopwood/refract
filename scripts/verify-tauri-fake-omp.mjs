@@ -6,6 +6,11 @@
 // `--no-session` always selects `readiness`, so a per-launch SCENARIO can't redirect the probe onto a tape it wasn't scripted for.
 // Otherwise `REFRACT_FAKE_OMP_SCENARIO` names a fixture under omp-frames/, defaulting to `session`.
 
+// Readiness stall: the shim runs this file only when `REFRACT_FAKE_OMP_SCRIPT` (and `REFRACT_FAKE_OMP_NODE`) are in the launch env. With
+// the shim on PATH but without them, `omp --version` fails at step 2, the screen shows "Refract can't start yet" and
+// `[data-readiness-primary]` never mounts (that button also needs zero registered Projects, so a seeded registry never shows it either).
+// A probe that waits 30 s for it times out. The cause is the harness env, not a Refract defect: with both set the button mounted at ~4.4 s.
+
 // Host tools (#1193): `REFRACT_FAKE_OMP_HOST_TOOL_RECORD` (scratch file) turns on `set_host_tools` acking and appends
 // every `set_host_tools`/`host_tool_result` frame as `{pid,frame}` JSONL. `REFRACT_FAKE_OMP_HOST_TOOL_CALLS` (scratch
 // file of `host_tool_call` frames, one per line; an optional `__pid` limits a line to that fake process) is polled and each line appended after launch is emitted; the count
