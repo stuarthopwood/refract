@@ -26,6 +26,7 @@ fn a_branch_without_an_upstream_publishes_it_to_origin_by_explicit_refspec() {
         [
             "push",
             "--set-upstream",
+            "--",
             "origin",
             "HEAD:refs/heads/feature"
         ]
@@ -33,10 +34,10 @@ fn a_branch_without_an_upstream_publishes_it_to_origin_by_explicit_refspec() {
 }
 
 #[test]
-fn a_branch_with_an_upstream_pushes_to_its_remote_by_explicit_refspec() {
+fn a_branch_with_an_upstream_pushes_to_the_destination_it_is_given() {
     assert_eq!(
-        push_args(true, false, "origin", "feature"),
-        ["push", "origin", "HEAD:refs/heads/feature"]
+        push_args(true, false, "origin", "tracked"),
+        ["push", "--", "origin", "HEAD:refs/heads/tracked"]
     );
 }
 
@@ -50,12 +51,25 @@ fn a_force_is_always_the_lease_form_never_a_bare_force() {
             [
                 "push",
                 "--force-with-lease",
+                "--",
                 "origin",
                 "HEAD:refs/heads/feature"
             ]
         );
         assert!(!args.iter().any(|arg| arg == "--force"));
     }
+}
+
+#[test]
+fn a_remote_name_that_looks_like_a_flag_comes_after_the_option_terminator() {
+    let args = push_args(true, false, "--receive-pack=evil", "feature");
+
+    let terminator = args.iter().position(|arg| arg == "--").expect("terminator");
+    let remote = args
+        .iter()
+        .position(|arg| arg == "--receive-pack=evil")
+        .expect("remote");
+    assert!(terminator < remote, "{args:?}");
 }
 
 #[test]
@@ -313,9 +327,30 @@ async fn a_force_is_refused_when_the_tracked_branch_is_the_default_even_if_the_l
 }
 
 #[tokio::test]
-async fn a_normal_push_of_a_branch_tracking_main_lands_on_its_own_name_and_leaves_main_alone() {
+async fn a_normal_push_of_a_branch_tracking_main_updates_main_and_creates_no_branch_named_after_it()
+{
     let (repo, origin) = x_tracking_origin_main().await;
-    let main_before = git_stdout(&origin, &["rev-parse", "main"]).await;
+
+    push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect("push");
+
+    let head = git_stdout(&repo, &["rev-parse", "HEAD"]).await;
+    assert_eq!(git_stdout(&origin, &["rev-parse", "main"]).await, head);
+    assert_eq!(
+        git_stdout(&origin, &["branch", "--list", "x"]).await,
+        "",
+        "the local name must not become a second remote branch"
+    );
+}
+
+#[tokio::test]
+async fn a_branch_tracking_a_differently_named_remote_branch_updates_that_branch() {
+    let (repo, origin) = init_repo_with_origin().await;
+    run_git(&repo, &["checkout", "-q", "-b", "x"]).await;
+    run_git(&repo, &["push", "-q", "origin", "x:y"]).await;
+    run_git(&repo, &["branch", "-q", "--set-upstream-to=origin/y"]).await;
+    commit_empty(&repo, "ahead of y").await;
 
     push(SESSION, &repo, PushOptions::default())
         .await
@@ -323,12 +358,32 @@ async fn a_normal_push_of_a_branch_tracking_main_lands_on_its_own_name_and_leave
 
     let head = git_stdout(&repo, &["rev-parse", "HEAD"]).await;
     assert_eq!(
-        git_stdout(&origin, &["rev-parse", "refs/heads/x"]).await,
+        git_stdout(&origin, &["rev-parse", "refs/heads/y"]).await,
         head
     );
     assert_eq!(
-        git_stdout(&origin, &["rev-parse", "main"]).await,
-        main_before,
-        "the tracked branch name must not be the push destination"
+        git_stdout(&origin, &["branch", "--list", "x"]).await,
+        "",
+        "the local name must not become a second remote branch"
+    );
+    assert_eq!(unpushed_count(SESSION, &repo).await.unwrap(), Some(0));
+}
+
+#[tokio::test]
+async fn a_branch_tracking_a_local_branch_has_no_remote_to_push_to() {
+    let (repo, origin) = init_repo_with_origin().await;
+    run_git(&repo, &["checkout", "-q", "-b", "x", "--track", "main"]).await;
+    commit_empty(&repo, "ahead of main").await;
+
+    let err = push(SESSION, &repo, PushOptions::default())
+        .await
+        .expect_err("tracks a local branch");
+
+    assert_eq!(err.code, GitErrorCode::GitFailed);
+    assert!(err.message.contains("tracks a local branch"), "{err}");
+    assert_eq!(
+        git_stdout(&origin, &["branch", "--list"]).await,
+        "",
+        "a refused push must not publish anything to origin"
     );
 }

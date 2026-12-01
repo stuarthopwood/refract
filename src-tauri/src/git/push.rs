@@ -28,22 +28,25 @@ struct Upstream {
     branch: String,
 }
 
-/// The `git push` arguments. The destination is always the explicit local branch name, so a branch
-/// tracking a differently named remote branch can never be pushed over it; the lease form is only
-/// reachable once an upstream exists.
+/// The `git push` arguments. `destination` is the tracked remote branch when there is an upstream
+/// and the local name only for a first push, so a branch tracking a differently named remote branch
+/// updates that branch instead of silently creating a second one. `--` keeps a remote name that
+/// starts with `-` from being read as an option; the lease form is only reachable once an upstream
+/// exists.
 pub fn push_args(
     has_upstream: bool,
     force_with_lease: bool,
     remote: &str,
-    branch: &str,
+    destination: &str,
 ) -> Vec<String> {
-    let refspec = format!("HEAD:refs/heads/{branch}");
+    let refspec = format!("HEAD:refs/heads/{destination}");
     let mut args = vec!["push".to_string()];
     if force_with_lease {
         args.push("--force-with-lease".to_string());
     } else if !has_upstream {
         args.push("--set-upstream".to_string());
     }
+    args.push("--".to_string());
     args.push(remote.to_string());
     args.push(refspec);
     args
@@ -115,6 +118,13 @@ async fn upstream_target(
     let remote = remote.stdout.trim();
     if remote.is_empty() {
         return Ok(None);
+    }
+    // `.` means the branch tracks a local branch: there is no remote to push to, and falling back
+    // to `origin` would publish a branch the user never chose to publish.
+    if remote == "." {
+        return Err(refusal(
+            "This branch tracks a local branch, so there is no remote branch to push to.",
+        ));
     }
     let tracked = abbrev.stdout.trim();
     Ok(tracked
@@ -219,14 +229,16 @@ pub async fn push(session_id: &str, worktree: &Path, options: PushOptions) -> Re
             None => return Err(refusal("Could not count the commits waiting to be pushed.")),
         }
     }
-    let remote = upstream
+    let (remote, destination) = upstream
         .as_ref()
-        .map_or("origin", |target| target.remote.as_str());
+        .map_or(("origin", branch.as_str()), |target| {
+            (target.remote.as_str(), target.branch.as_str())
+        });
     let args = push_args(
         upstream.is_some(),
         options.force_with_lease,
         remote,
-        &branch,
+        destination,
     );
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = with_read_guard(
