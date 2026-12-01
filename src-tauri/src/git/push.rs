@@ -137,3 +137,7 @@ pub async fn push(worktree: &Path, options: PushOptions) -> Result<(), GitError>
     }
     Err(push_failure(&result))
 }
+
+#[cfg(test)]
+#[path = "push_tests.rs"]
+mod tests;

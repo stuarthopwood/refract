@@ -353,3 +353,7 @@ pub async fn finish_pull_request(
     schedule_readout_update(agent).await;
     notify_refresh(app_handle, session_id);
 }
+
+#[cfg(test)]
+#[path = "pr_create_tests.rs"]
+mod tests;

@@ -228,3 +228,7 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
         Ok(json!({ "number": created.number, "url": created.url }))
     })
 }
+
+#[cfg(test)]
+#[path = "git_changes_remote_tests.rs"]
+mod tests;

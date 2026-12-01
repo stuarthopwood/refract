@@ -74,3 +74,7 @@ pub async fn head_commit(worktree: &Path) -> Result<HeadCommit, GitError> {
         pushed: is_pushed(upstream, ancestor_exit_code),
     })
 }
+
+#[cfg(test)]
+#[path = "head_commit_tests.rs"]
+mod tests;

@@ -12,6 +12,7 @@ import { describeRoleCurrent } from '@/features/settings/modelRoleCurrent'
 import { DEFAULT_COMMIT_DRAFT } from '@/state/git-changes-store'
 import { doneText, generateDisabledReason, generatedAnnouncement, runningText, SKIPPED_PREFIX } from './commit-message-text'
 import { AmendLastCommit } from './AmendLastCommit'
+import { amendNeedsConfirmation } from './amend-confirmation'
 import { AmendPushedDialog } from './AmendPushedDialog'
 import { OpenPullRequest } from './OpenPullRequest'
 
@@ -70,7 +71,7 @@ export function GitCommitBox({ sessionId }: { sessionId: string }) {
   async function handleCommit(): Promise<void> {
     if (disabledReason || committing) return
     // HEAD already on the remote: the amend rewrites it, so ask first (FR-482).
-    if (amending && useGitChangesStore.getState().headCommitBySession[sessionId]?.pushed === true) {
+    if (amendNeedsConfirmation(amending, useGitChangesStore.getState().headCommitBySession[sessionId])) {
       setConfirmingAmend(true)
       return
     }
