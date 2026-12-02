@@ -24,6 +24,7 @@ export default defineConfig({
       'scripts/release-changelog.test.mjs',
       'scripts/release-finish.test.mjs',
       'scripts/release-pr.test.mjs',
+      'scripts/release-verify-signature.test.mjs',
       'scripts/theme-tokens.test.mjs',
       'scripts/theme-schema.test.mjs',
       'scripts/theme-contrast-pairs.test.mjs',
