@@ -1869,6 +1869,13 @@
 - Q: What stays out? -> A: Dark high contrast (#552). If the retune grows past about 40 token edits, the worst offenders are retuned and the rest are allowlisted with a reason.
 - Q: Numbers and tasks? -> A: Phase 212, FR-524 to FR-529, SC-110, T1450 to T1459 (used T1450 to T1457). Builds after #2055 (both edit `globals.css` and the theme files).
 
+### Session 2026-12-02 (shared focus classes, picker hex constant and on-grid sizes, issues #2275, #2276 and #2277, polish bundle from the #2229 audit; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Which focus classes do the skipped-projects toggle and the Stop banner use? -> A: The toggle uses `OUTSET_FOCUS_OUTLINE_CLASS`. The Stop banner root and its start-failure details box share one new named inset-ring constant, `INSET_FOCUS_RING_CLASS`, in `ui/focus-classes.ts`; no inline focus string remains in either component (FR-504, issue #2275).
+- Q: Why a constant and not a theme token for the colour popover fallback? -> A: The fallback `#7c9cf0` is the value handed to `<input type=color>`, which accepts only a hex, so a token cannot work. It becomes `DEFAULT_PICKER_HEX` in `lib/projectColor.ts`; the default colour is unchanged (FR-505, issue #2276).
+- Q: How far does the off-grid sweep go? -> A: The listed sites only: the Chat pane action status dot `size-1.5` to `size-2` (8px), the Chat width picker preview bars `h-1.5` to `h-1` (4px) and the image viewer navigation buttons `size-11` to `size-12` (48px, still a valid touch target). The other 6px sites (`FilterToggleButton`, `PanelTabBar`, `TreeNodeRow`, `TerminalTabStrip`, `Heartbeat`) are filed as a follow-up issue (FR-505, issue #2277).
+- Q: Numbers and tasks? -> A: FR-504 and FR-505, SC-108; Phase 206 (T1390 to T1399, used T1390 to T1395).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -1925,6 +1932,7 @@ A developer opens Refract, points it at a git repository, and creates a session,
 45. **Given** the Git changes panel on a Session branch, **When** the developer ticks **Amend last commit**, **Then** the subject and body are filled from HEAD, **Commit** rewrites HEAD, and for a commit already on the remote a dialog naming the branch and the force push to come asks first; **Given** the branch is ahead or has no upstream, **When** they press **Push**, **Then** the branch is pushed (upstream set when missing) and a rejected push says why and offers **Force push (with lease)** only behind a second confirmation; **Given** no PR exists, **When** they press **Open PR** and confirm the title, body and Draft choice, **Then** the PR opens through `gh stack` when the stacked-PR rule is on and ready and through `gh pr create` otherwise, and the button becomes a link to it; **Given** any step fails, **Then** the error row names it and the index and files are unchanged (issue #1061, FR-480 to FR-488).
 46. **Given** a scratch debug build and a Home refresh of two Projects, **When** the refresh runs, **Then** the `gh auth status` call starts together with project resolution, the Home sections show the same rows as before the change, and the startup log names each phase with its time; **Given** the 3000-message transcript run, **Then** its report gives the last-message-visible time and the long tasks and the numbers are on issue #2341 (issue #2341, FR-460 to FR-469).
 47. **Given** the Settings > Models dropdown for a role, **When** it opens, **Then** each model shows its cost tier as text (Low, Medium, High or Very high cost; "(est.)" when it is a guess), and for the roles `slow`, `plan`, `advisor`, `task`, `smol`, `tiny`, `commit` and `memory` one model carries a **Recommended** mark with a one-line reason, so tier and recommendation never depend on colour (issue #2020, FR-499 to FR-503).
+48. **Given** the Stop banner with start-failure details, the Issues list with skipped Projects, the colour popover on a Project with no colour, the Chat pane with an action running, the Chat width setting and an image viewer with several images, **When** each is focused or shown, **Then** the skipped toggle and the Stop banner show the shared focus rings, the popover picker starts at the same default colour as before, and the status dot, width preview bars and image navigation buttons sit on the 4/8px scale (issues #2275, #2276, #2277, FR-504, FR-505).
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -3233,6 +3241,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-527** (new, 2026-12-02, issue #1380): VA black crush offenders MUST be fixed where a token tweak does it and otherwise accepted in the allowlist, each with a reason.
 - **FR-528** (new, 2026-12-02, issue #1380): `check:display-profiles --strict` MUST fail only on an offender missing from the committed allowlist, `scripts/display-profile-allowlist.mjs`.
 - **FR-529** (new, 2026-12-02, issue #1380): `ci:local` and the PR workflow MUST run `pnpm check:display-profiles --strict`, and `pnpm check:theme-contrast` MUST keep passing.
+- **FR-504** (new, 2026-12-02, issue #2275): The skipped-projects toggle MUST use the shared `OUTSET_FOCUS_OUTLINE_CLASS`, and the Stop banner root and its details box MUST use one named inset-ring constant (`INSET_FOCUS_RING_CLASS`) from `ui/focus-classes.ts`; neither component MAY define its own focus-ring class string.
+- **FR-505** (new, 2026-12-02, issues #2276 and #2277): The Project colour popover MUST take its starting picker colour from the named constant `DEFAULT_PICKER_HEX` (value unchanged), with no raw hex in the component; and the Chat pane action status dot, the Chat width preview bars and the image viewer navigation buttons MUST use sizes that are a multiple of 4px (`size-2`, `h-1`, `size-12`).
 
 
 ### Key Entities
@@ -3352,6 +3362,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-109**: In the running app on a scratch build with the brand watermark on, the approval card, a Mermaid block, a diff header and a code block each let the watermark show faintly through, while a menu stays solid; in a High Contrast theme and with reduced transparency on, all of them are solid.
 - **SC-113**: In the running app, a PR timeline comment card, a review thread, the Changes tab's too-large file and a chat diff each show a tinted header with no line under it; the viewer's own comment header keeps the viewer tint; a long path truncates while the counts and the Copy button stay whole.
 - **SC-110**: `pnpm check:display-profiles --strict` exits 0 on the branch and exits 1 when a theme token is nudged so a new pair misses its threshold; `pnpm check:theme-contrast` passes; the TN washout count per theme drops to the allowlisted remainder.
+
+- **SC-108**: In the running app on a scratch build, Tabbing to the skipped-projects toggle shows an outset focus outline, Tabbing to the Stop banner and its Details box shows an inset ring (an outline in forced colours), the colour popover for a Project with no colour opens with the picker on `#7c9cf0`, and the Chat pane status dot, width preview bars and image navigation buttons render at 8px, 4px and 48px, in light and dark themes (issues #2275, #2276, #2277, FR-504, FR-505).
 
 
 ## Assumptions

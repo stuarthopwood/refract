@@ -90,7 +90,7 @@ export function ImageViewer({ open, onOpenChange, items, index, onIndexChange, t
   const imageStyle = drawn ? { width: widthWithinHeight(drawn, STAGE_MAX_HEIGHT) } : undefined
   const contentRef = React.useRef<HTMLDivElement>(null)
   const navButton = (label: string, side: string, delta: number, icon: React.ReactNode) => (
-    <IconButton label={label} className={`absolute top-1/2 ${side} z-10 size-11 -translate-y-1/2 bg-popover/80`} onClick={() => go(delta)}>
+    <IconButton label={label} className={`absolute top-1/2 ${side} z-10 size-12 -translate-y-1/2 bg-popover/80`} onClick={() => go(delta)}>
       {icon}
     </IconButton>
   )

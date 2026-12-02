@@ -6981,3 +6981,14 @@ Assessment: the display-profile audit lists TN washout, VA crush and sunlight gl
 - [x] T1455 [US1] #1380: `scripts/display-profile-allowlist.test.mjs` pins that a pair outside the allowlist is a regression. Per FR-528
 - [x] T1456 [US1] #1380: `pnpm typecheck`, `check:theme-contrast`, `check:display-profiles --strict`, `check:comment-density`, `check:file-size`, `check:literal-colours`, vitest on the touched script tests
 - [x] T1457 [US1] #1380: live-check on a scratch debug build (SC-110): each retuned theme by eye; mark #1380 in `docs/PLAN.md` after merge
+
+## Phase 206: Convergence (2026-12-02, issues #2275, #2276 and #2277 from the #2229 audit, shared focus classes, picker hex constant and on-grid sizes, FR-504 to FR-505, SC-108; RENDERER lane)
+
+Assessment: the ChatPane status dot is the one `size-1.5` left in `ChatPane.tsx` on main (the issue named three lines). The other 6px sites are out of scope and filed separately. No Rust is touched.
+
+- [x] T1390 [US1] #2275 #2276 #2277: spec amendment (this phase, FR-504 to FR-505, SC-108, acceptance scenario 48 and the Clarifications entry). Per FR-504, FR-505
+- [x] T1391 [US1] #2275: `INSET_FOCUS_RING_CLASS` in `ui/focus-classes.ts`; `StopBanner.tsx` root and details box use it; `ProjectListPane.tsx` skipped toggle uses `OUTSET_FOCUS_OUTLINE_CLASS`. Per FR-504
+- [x] T1392 [US1] #2276: `DEFAULT_PICKER_HEX` in `lib/projectColor.ts` replaces the raw hex in `ProjectColorPopover.tsx`; `projectColor.test.ts` guards that it is a six-digit hex. Per FR-505
+- [x] T1393 [US1] #2277: `ChatPane.tsx` status dot `size-2`, `ChatWidthPicker.tsx` bars `h-1`, `ImageViewer.tsx` navigation button `size-12`. Per FR-505
+- [x] T1394 [US1] #2275 #2276 #2277: `pnpm typecheck`, vitest on the touched folders, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-504, FR-505
+- [x] T1395 [US1] #2275 #2276 #2277: live-check on a scratch debug build (director, serial): the focus rings, the picker default and the three sizes, light and dark. Per SC-108
