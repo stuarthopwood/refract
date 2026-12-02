@@ -15,6 +15,7 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { shouldHandOffFocus } from '@/components/listFocusHandoff'
 import { Button } from '@/components/ui/button'
+import { OUTSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FILTER_PICKER_CLASS, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RefreshButton } from '@/features/pull-requests/RefreshButton'
@@ -240,7 +241,7 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
             type="button"
             aria-expanded={skippedOpen}
             onClick={() => setSkippedOpen((open) => !open)}
-            className="flex items-center gap-1 rounded-sm outline-none focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-ring"
+            className={cn('flex items-center gap-1 rounded-sm', OUTSET_FOCUS_OUTLINE_CLASS)}
           >
             <ChevronRightIcon aria-hidden className={cn('size-3.5 transition-transform', skippedOpen && 'rotate-90')} />
             {plural(skipped.length, 'project')} skipped

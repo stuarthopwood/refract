@@ -638,7 +638,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       >
         {isPaneActionRunning(paneAction.state) && (
           <>
-            <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-state-working" />
+            <span className="size-2 shrink-0 animate-pulse rounded-full bg-state-working" />
             {ACTION_STATUS_TEXT[paneAction.state]}
           </>
         )}
