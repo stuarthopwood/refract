@@ -64,7 +64,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | Epic | Area | Open issues | In v1 |
 |---|---|---|---|
 | #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 34 | 2 |
-| #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 15 | 6 |
+| #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 16 | 7 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
@@ -103,6 +103,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2533 | **UI Polish, Agent log (p2, `design`, child of #2222):** status icons in one right-aligned column at every nesting depth | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2535 | **UI Polish, Conversations (p2, `design`, child of #2225):** merge the Conversation tree into the Conversation history dialog | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2534 |
 | p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
