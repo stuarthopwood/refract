@@ -51,19 +51,38 @@ pub(crate) fn comparable_path(p: &str) -> String {
     result.to_string_lossy().to_lowercase()
 }
 
-/// Canonicalizes `p` (resolving junctions) then compares lexically; falls back to the raw path
-/// if it doesn't exist. Runs on the blocking pool since canonicalize is synchronous.
+/// Canonicalizes `p` (resolving junctions and 8.3 short names) then compares lexically. A path
+/// that does not exist is canonicalized through its nearest existing ancestor, so a hand-emptied
+/// worktree's missing `.git` still compares equal to git's long-form record of it (#1808).
+/// Runs on the blocking pool since canonicalize is synchronous.
 pub(crate) async fn canonical_comparable_path(p: &Path) -> String {
     let owned = p.to_path_buf();
-    let canonical = tokio::task::spawn_blocking(move || dunce::canonicalize(&owned))
+    let canonical = tokio::task::spawn_blocking(move || canonicalize_through_ancestors(&owned))
         .await
         .ok()
-        .and_then(Result::ok);
+        .flatten();
     comparable_path(
         &canonical
             .unwrap_or_else(|| p.to_path_buf())
             .to_string_lossy(),
     )
+}
+
+/// Only the existing prefix is resolved; the missing tail is re-appended unchanged, so this can
+/// alias-normalise a path but never invent one.
+fn canonicalize_through_ancestors(p: &Path) -> Option<PathBuf> {
+    let mut missing_tail: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut current = p;
+    loop {
+        if let Ok(mut resolved) = dunce::canonicalize(current) {
+            resolved.extend(missing_tail.iter().rev());
+            return Some(resolved);
+        }
+        let name = current.file_name()?;
+        let parent = current.parent().filter(|p| !p.as_os_str().is_empty())?;
+        missing_tail.push(name);
+        current = parent;
+    }
 }
 
 /// Parses `git worktree list --porcelain` output into each entry's `worktree <path>` line.
