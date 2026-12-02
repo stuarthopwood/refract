@@ -6953,4 +6953,4 @@ Assessment: `--chat-card-bg` already makes the question card and the Subagents c
 - [x] T1412 [US1] #2055: `globals.css`: `--chat-code-block-alpha` and the derived `--color-code-block`; High Contrast themes and `prefers-reduced-transparency` set solid. Per FR-511 and FR-512
 - [ ] T1413 [US1] #2055: `pnpm check:display-profiles` before and after; report any new offender (approval card border and text on the translucent fill). Per FR-513
 - [ ] T1414 [US1] #2055: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
-- [ ] T1415 [US1] #2055: live-check on a scratch debug build (SC-109); mark #2055 in `docs/PLAN.md` after merge
+- [x] T1415 [US1] #2055: live-check on a scratch debug build (SC-109); mark #2055 in `docs/PLAN.md` after merge
