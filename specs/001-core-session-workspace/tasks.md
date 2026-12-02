@@ -7005,13 +7005,14 @@ Assessment: the motion tokens, `motion-*` utilities, the two enter hooks and the
 - [x] T1405 [US1] #2110: live-check on a scratch debug build (isolated data and profile) by the director: a streamed reply fades in, a reopened Session does not, the right pane slides on open and close, the Session list collapse and right-pane width animate on toggle and not on drag, reduced motion makes all instant; confirm the tab underline still moves; mark #2110 in `docs/PLAN.md` after merge. Per SC-111
 
 ## Phase 210: Convergence (2026-12-02, issue #2279 under epic #2229, app menu bar uses a shared MenuBar primitive, FR-517 to FR-519, SC-108; RENDERER lane)
+## Phase 210: Convergence (2026-12-02, issue #2279 under epic #2229, app menu bar uses a shared MenuBar primitive, FR-517 to FR-519, SC-112; RENDERER lane)
 
 Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `role="menuitem"` buttons (a copied class string three times) and the Left and Right focus code. No menubar primitive exists in `src/renderer/components/ui/`. This phase adds `MenuBar` and `MenuBarItem` there and moves all six items onto them. Radix Menubar is not adopted: each item opens a native menu by id. No Rust is touched, and `focus-classes.ts` (owned by #2275) is imported, not edited.
 
-- [x] T1430 [US1] #2279: spec amendment (this phase, FR-517 to FR-519, SC-108, acceptance scenario 48 and the Clarifications entry). Per FR-517 to FR-519
+- [x] T1430 [US1] #2279: spec amendment (this phase, FR-517 to FR-519, SC-112, acceptance scenario 48 and the Clarifications entry). Per FR-517 to FR-519
 - [x] T1431 [US1] #2279: `src/renderer/components/ui/menubar.tsx` with `MenuBar` (required `aria-label`, forwards `ref`, owns Left, Right, Home and End, ignores events from portalled content) and `MenuBarItem` (forwarded-ref `role="menuitem"` button, optional `trailing` slot, no `aria-haspopup` of its own). Per FR-517 to FR-519
 - [x] T1432 [US1] #2279: `AppMenuBar.tsx` builds the bar and all six items (File, Edit, View, Window, Right pane width, Find in chat) from the primitive; `MENU_BUTTON_CLASS`, `focusButton` and `onButtonKeyDown` are deleted; the bar keeps `aria-label="App menu"`, Alt arming, Escape and focus restore. Per FR-517, FR-518
 - [x] T1433 [US1] #2279: `menubar.test.ts` (wrap and Home and End target index, keys the bar leaves to Radix, item look tokens). Per FR-518, FR-519
 - [ ] T1434 [US1] #2279: lane gate: `pnpm typecheck`, vitest on `src/renderer/components/ui` and `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-519
-- [ ] T1435 [US1] #2279: live-check on a scratch debug build (isolated data and profile): tap Alt, see the bar, Arrow Left and Right wrap over all six items, Home and End jump, open Right pane width and see Left and Right leave focus inside its menu, light and dark screenshots. Per SC-108
+- [ ] T1435 [US1] #2279: live-check on a scratch debug build (isolated data and profile): tap Alt, see the bar, Arrow Left and Right wrap over all six items, Home and End jump, open Right pane width and see Left and Right leave focus inside its menu, light and dark screenshots. Per SC-112
 - [ ] T1436 [US1] #2279: docs and verify: `pnpm ci:local` on the final head; mark #2279 done in `docs/PLAN.md` after merge. Per FR-517 to FR-519

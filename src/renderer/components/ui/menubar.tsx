@@ -5,16 +5,30 @@ import { cn } from '@/lib/utils'
 const MENU_BAR_CLASS = 'flex items-center gap-1 px-2 text-sm'
 
 /** Item look for a bar whose items each open a menu: hover and open state share one fill, focus is an inset outline. */
-export const MENU_BAR_ITEM_CLASS = cn('flex items-center self-stretch px-2 hover:bg-accent aria-expanded:bg-accent', INSET_FOCUS_OUTLINE_CLASS)
+export const MENU_BAR_ITEM_CLASS = cn(
+  'flex items-center self-stretch px-2 hover:bg-accent aria-expanded:bg-accent forced-colors:aria-expanded:outline-2 forced-colors:aria-expanded:-outline-offset-2 forced-colors:aria-expanded:outline-solid forced-colors:aria-expanded:outline-[Highlight]',
+  INSET_FOCUS_OUTLINE_CLASS
+)
 
-/** Index of the item that takes focus for a bar key, wrapping Left and Right, or null for a key the bar ignores. */
-export function menuBarTargetIndex(key: string, current: number, count: number): number | null {
-  if (count === 0) return null
+export interface MenuBarKeyInput {
+  key: string
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  defaultPrevented: boolean
+  /** Index of the event target among the bar's own items, or -1 when it is not one (portalled menu content). */
+  currentIndex: number
+  count: number
+}
+
+/** Index of the item that takes focus for a bar key, wrapping Left and Right, or null when the bar leaves the event alone. */
+export function menuBarTargetIndex({ key, altKey, ctrlKey, metaKey, defaultPrevented, currentIndex, count }: MenuBarKeyInput): number | null {
+  if (defaultPrevented || altKey || ctrlKey || metaKey || currentIndex < 0 || count === 0) return null
   switch (key) {
     case 'ArrowRight':
-      return (current + 1) % count
+      return (currentIndex + 1) % count
     case 'ArrowLeft':
-      return (current - 1 + count) % count
+      return (currentIndex - 1 + count) % count
     case 'Home':
       return 0
     case 'End':
@@ -32,14 +46,17 @@ type MenuBarProps = Omit<React.ComponentPropsWithoutRef<'div'>, 'role' | 'aria-l
 export const MenuBar = React.forwardRef<HTMLDivElement, MenuBarProps>(function MenuBar({ className, onKeyDown, ...props }, ref) {
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     onKeyDown?.(event)
-    if (event.defaultPrevented) return
     // React bubbles events from portalled content (an open Radix menu) through the tree; only the bar's own DOM items count.
-    const target = event.target as HTMLElement
-    if (!event.currentTarget.contains(target)) return
     const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-    const current = items.indexOf(target)
-    if (current < 0) return
-    const next = menuBarTargetIndex(event.key, current, items.length)
+    const next = menuBarTargetIndex({
+      key: event.key,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      defaultPrevented: event.defaultPrevented,
+      currentIndex: items.indexOf(event.target as HTMLElement),
+      count: items.length
+    })
     if (next === null) return
     event.preventDefault()
     items[next]?.focus()

@@ -1849,7 +1849,7 @@
 - Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
 - Q: What does this change? -> A: `AppMenuBar.tsx` hand-rolled its menubar container, six item buttons and the arrow-key code; no menubar primitive existed. A small `MenuBar` and `MenuBarItem` pair now lives in `src/renderer/components/ui/` and owns the roving arrow-key focus. Radix Menubar is not adopted, because each item opens a native menu by id. The markup keeps `[role="menubar"][aria-label="App menu"]` (`AppearanceSection.tsx` selects it).
 - Q: What stays as it was? -> A: Every item remains a Tab stop (a single roving tab stop is deferred), Alt arming, Escape and focus restore stay in `AppMenuBar`, and `focus-classes.ts` (owned by #2275) is imported, not edited.
-- Q: Numbers and tasks? -> A: FR-517 to FR-519 and SC-108; Phase 210 (T1430 to T1439, used T1430 to T1436).
+- Q: Numbers and tasks? -> A: FR-517 to FR-519 and SC-112; Phase 210 (T1430 to T1439, used T1430 to T1436).
 
 ### Session 2026-12-02 (motion polish: chat-row fade-in, panel slide and collapse motion, issue #2110, umbrella #566; Decided Away Mode grill, Skippy, Stuart away)
 
@@ -3385,6 +3385,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 
 - **SC-108**: In the running app on a scratch build, Tabbing to the skipped-projects toggle shows an outset focus outline, Tabbing to the Stop banner and its Details box shows an inset ring (an outline in forced colours), the colour popover for a Project with no colour opens with the picker on `#7c9cf0`, and the Chat pane status dot, width preview bars and image navigation buttons render at 8px, 4px and 48px, in light and dark themes (issues #2275, #2276, #2277, FR-504, FR-505).
 - **SC-108**: In the running app on a scratch build, tapping Alt shows the App menu bar with its six items (File, Edit, View, Window, Right pane width, Find in chat), Right and Left move focus between them and wrap at the ends, Home and End jump to the first and last, opening Right pane width and pressing Left or Right inside its open menu does not move focus in the bar, and the items look right in light and dark themes, 100% of the time (issue #2279, FR-517 to FR-519).
+- **SC-112**: In the running app on a scratch build, tapping Alt shows the App menu bar with its six items (File, Edit, View, Window, Right pane width, Find in chat), Right and Left move focus between them and wrap at the ends, Home and End jump to the first and last, opening Right pane width and pressing Left or Right inside its open menu does not move focus in the bar, and the items look right in light and dark themes, 100% of the time (issue #2279, FR-517 to FR-519).
 
 
 ## Assumptions
