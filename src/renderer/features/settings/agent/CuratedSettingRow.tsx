@@ -146,7 +146,9 @@ export function CuratedSettingRow({ info, row, projectOverride, save, adornment,
       )}
       {row.guarded && (
         <span id={`${noteId}-guarded`} className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Badge variant="secondary">Guarded</Badge>
+          <Badge variant="secondary">
+            Guarded<span className="sr-only">: set through a safety check</span>
+          </Badge>
           Also set under Advanced.
         </span>
       )}
@@ -181,17 +183,15 @@ export function CuratedSettingRow({ info, row, projectOverride, save, adornment,
   if (info.kind === 'toggle') {
     control = <Switch id={id} aria-describedby={describedBy} disabled={saving} checked={value === true} onCheckedChange={(next) => void commit(next)} />
   } else if (info.kind === 'count') {
-    control = (
-      <NumberUnitField
-        id={id}
-        value={typeof value === 'number' ? value : 0}
-        unit={info.unit ?? ''}
-        labelId={`${id}-label`}
-        describedBy={describedBy}
-        disabled={saving}
-        onCommit={commit}
-      />
-    )
+    // A count the agent reported as text is shown as is; an input would commit a value Refract made up.
+    control =
+      typeof value === 'number' ? (
+        <NumberUnitField id={id} value={value} unit={info.unit ?? ''} labelId={`${id}-label`} describedBy={describedBy} disabled={saving} onCommit={commit} />
+      ) : (
+        <span id={id} className="text-sm">
+          {String(value)}
+        </span>
+      )
   } else {
     control = <TextField id={id} value={String(value)} labelId={`${id}-label`} describedBy={describedBy} disabled={saving} onCommit={commit} />
   }

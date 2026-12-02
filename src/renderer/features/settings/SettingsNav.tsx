@@ -33,7 +33,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDescriptor[] = [
   { id: 'status-line', label: 'Status line', icon: PanelBottomIcon },
   { id: 'personal-agent', label: 'Personal Agent', icon: BotIcon },
   { id: 'models', label: 'Models', icon: BrainIcon },
-  { id: 'agent', label: 'Agent', icon: SparklesIcon },
+  { id: 'agent', label: 'Agent features', icon: SparklesIcon },
   { id: 'mcp-servers', label: 'MCP servers', icon: PlugIcon },
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontalIcon },
   { id: 'sessions', label: 'Sessions', icon: LayersIcon },

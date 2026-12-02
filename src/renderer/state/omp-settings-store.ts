@@ -25,13 +25,27 @@ interface OmpSettingsState {
   reset(key: string): Promise<void>
 }
 
-export const useOmpSettingsStore = create<OmpSettingsState>((set, get) => {
-  // The Project the last `load` named; later writes pass it so their snapshot keeps the overrides.
-  let repositoryId: string | undefined
-  const savedTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  // A write that returns after a newer write for the same key started must not overwrite that write's Saving….
-  const writeSeq = new Map<string, number>()
+// The Project the last `load` named; later writes pass it so their snapshot keeps the overrides.
+let repositoryId: string | undefined
+const savedTimers = new Map<string, ReturnType<typeof setTimeout>>()
+// A write that returns after a newer write for the same key started must not overwrite that write's Saving….
+const writeSeq = new Map<string, number>()
+// Snapshots apply in start order, not completion order: a slow load or an earlier write must not
+// overwrite what a later request already showed, including across a Project switch.
+let requestSeq = 0
+let appliedSeq = 0
 
+/** Clears the module-level ordering and timer state between tests. */
+export function resetOmpSettingsStoreForTests(): void {
+  for (const timer of savedTimers.values()) clearTimeout(timer)
+  savedTimers.clear()
+  writeSeq.clear()
+  requestSeq = 0
+  appliedSeq = 0
+  repositoryId = undefined
+}
+
+export const useOmpSettingsStore = create<OmpSettingsState>((set, get) => {
   const putSave = (key: string, save: KeySave | undefined): void => {
     const saves = { ...get().saves }
     if (save) saves[key] = save
@@ -39,22 +53,27 @@ export const useOmpSettingsStore = create<OmpSettingsState>((set, get) => {
     set({ saves })
   }
 
+  const applySnapshot = (request: number, snapshot: OmpSettingsSnapshot, warnings?: string[]): void => {
+    if (request < appliedSeq) return
+    appliedSeq = request
+    set({ rows: snapshot.rows, projectOverrides: snapshot.projectOverrides, ...(warnings && { warnings }), loaded: true, error: null })
+  }
+
   const write = async (key: string, pendingValue: OmpSettingValue | undefined, call: () => Promise<Result<OmpSettingsSnapshot>>): Promise<boolean> => {
     clearTimeout(savedTimers.get(key))
     savedTimers.delete(key)
     const seq = (writeSeq.get(key) ?? 0) + 1
     writeSeq.set(key, seq)
+    const request = ++requestSeq
     putSave(key, { state: 'saving', pendingValue })
     let error: string | undefined
     try {
       const result = await call()
-      if (result.ok) {
-        set({ rows: result.value.rows, projectOverrides: result.value.projectOverrides, warnings: result.value.warnings, loaded: true, error: null })
-      } else error = result.error.message
+      if (result.ok) applySnapshot(request, result.value, result.value.warnings)
+      else error = result.error.message
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
     }
-    if (error !== undefined) set({ warnings: [] })
     if (writeSeq.get(key) !== seq) return error === undefined
     if (error !== undefined) {
       putSave(key, { state: 'error', error })
@@ -80,12 +99,13 @@ export const useOmpSettingsStore = create<OmpSettingsState>((set, get) => {
     saves: {},
     load: async (id) => {
       repositoryId = id
+      const request = ++requestSeq
       try {
         const result = await window.refract.ompSettings.get(id)
-        if (result.ok) set({ rows: result.value.rows, projectOverrides: result.value.projectOverrides, loaded: true, error: null })
-        else set({ error: result.error.message })
+        if (result.ok) applySnapshot(request, result.value)
+        else if (request >= appliedSeq) set({ error: result.error.message })
       } catch (e) {
-        set({ error: e instanceof Error ? e.message : String(e) })
+        if (request >= appliedSeq) set({ error: e instanceof Error ? e.message : String(e) })
       }
     },
     set: (key, value) => write(key, value, () => window.refract.ompSettings.set(key, value, repositoryId)),

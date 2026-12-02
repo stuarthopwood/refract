@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { TriangleAlertIcon } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { InlineStatus } from '@/components/InlineStatus'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
 import { useDefaultRepositoryId } from '@/lib/defaultRepository'
@@ -29,6 +30,7 @@ export function groupCatalogue(catalogue: readonly OmpSettingInfo[]): { group: s
 export function AgentSection({ catalogue = [], adornments = {} }: AgentSectionProps) {
   const { rows, projectOverrides, warnings, loaded, error, saves, load, set, reset } = useOmpSettingsStore()
   const repositoryId = useDefaultRepositoryId()
+  const hasAnyRow = catalogue.some((info) => rows[info.key] !== undefined)
 
   useEffect(() => {
     void load(repositoryId)
@@ -53,6 +55,8 @@ export function AgentSection({ catalogue = [], adornments = {} }: AgentSectionPr
           </AlertDescription>
         </Alert>
       )}
+      {!loaded && !error && <InlineStatus tone="loading">Loading agent features…</InlineStatus>}
+      {loaded && !hasAnyRow && <InlineStatus>No agent features to show for the installed agent.</InlineStatus>}
       {loaded &&
         groupCatalogue(catalogue).map(({ group, entries }) => (
           // A group whose keys the installed agent does not list would be an empty card.
