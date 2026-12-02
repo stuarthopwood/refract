@@ -10,13 +10,11 @@ use super::*;
 use crate::events::EventSink;
 use crate::omp::config::refuse_real_omp::Forbid;
 use crate::omp::config::{OmpConfigError, OmpConfigErrorCode};
+use crate::omp::curated::SERIAL;
 use crate::omp::token_guard::overlay::{path as overlay_path, write_legacy};
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
-
-/// The migration marker, the omp invocation lock and the remembered snapshot are process-wide.
-static SERIAL: AsyncMutex<()> = AsyncMutex::const_new(());
 
 /// Fake `omp`: records argv, can fail every `config set`, and snapshots a watched file at each set.
 struct FakeOmp {
