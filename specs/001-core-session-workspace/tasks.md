@@ -6966,5 +6966,5 @@ Assessment: the PR timeline cards, the Changes tab fallback and both diff bars e
 - [x] T1424 [US1] #2278: both `DiffView.tsx` header bars use it with the card tone, keeping `--chat-card-bg` (FR-510). Per FR-514, FR-515
 - [x] T1425 [US1] #2278: `ui/card.tsx` `CardHeader` is a title, description and action grid, so it does not move; recorded here, no change
 - [x] T1426 [US1] #2278: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/pull-requests` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
-- [ ] T1427 [US1] #2278: live-check on a scratch debug build (SC-113): timeline card, thread, viewer comment, Changes tab too-large file and a chat diff, light and dark
+- [x] T1427 [US1] #2278: live-check on a scratch debug build (SC-113): timeline card, thread, viewer comment, Changes tab too-large file and a chat diff, light and dark
 - [ ] T1428 [US1] #2278: `docs/design/components.md` entry; mark #2278 in `docs/PLAN.md` after merge
