@@ -66,7 +66,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 36 | 4 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 17 | 8 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
-| #1136 | Composer input and attachments | 19 | 2 |
+| #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29; v2 scope done 2026-12-01) | 9 | 0 |
 | #2226 | Checklist: dependencies, polish and agent tooling | 9 | 2 |
@@ -90,7 +90,6 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); `todo`; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
-| p0 next | #2555 | **Bug, Composer (p0, child of #1136):** the draft is cleared when you switch Sessions | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p0 next | #2559 | **UI Polish, Checklist lists (p0, child of #2226):** dependency order, step numbers and "Can run in parallel" brackets; owns the shared helper | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p0 next | #2558 | **UI Polish, Checklist graph (p0, child of #2226):** highlight the dependency chain, status on nodes, tooltips, grouped cards and layer order | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2559 |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
