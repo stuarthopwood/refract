@@ -14,6 +14,7 @@ export const OMP_SETTINGS_CATALOGUE: readonly OmpSettingInfo[] = [
     kind: 'toggle',
     description: `A second model, picked under Model roles as Advisor, quietly reviews each turn and adds notes. ${NEXT_MESSAGE}`,
     appliesNow: true,
+    adornmentId: 'advisor-model',
   },
   {
     key: 'ttsr.enabled',

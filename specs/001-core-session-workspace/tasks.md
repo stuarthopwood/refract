@@ -6934,3 +6934,11 @@ Assessment: `RoleModelPicker.tsx` lists models by name only. `parse_catalog_resp
 - [x] T1372 [US1] #2020: lane gate: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib ipc::model_roles`, `pnpm typecheck`, vitest on `modelTiers.test.ts` and `RoleRow.test.ts`, `pnpm check:parity`, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-503
 - [x] T1373 [US1] #2020: live-check on a scratch debug build (isolated data and profile, real `omp models` catalog): open the dropdown for `plan` and `commit`, see tier text on each row, "(est.)" on a provider-priced row, the Recommended mark and reason on the expected model, light and dark screenshots, and read an item through the accessibility tree for its tier and reason. Per SC-107
 - [ ] T1374 [US1] #2020: docs and verify: `pnpm ci:local` on the final head; mark #2020 in `docs/PLAN.md` after merge. Per FR-499 to FR-503
+## Phase 205: Convergence (2026-12-02, issue #475 under epic #691, Settings switch for the advisor linked to its model; RENDERER lane)
+
+Assessment: the "Second opinion" row (`advisor.enabled`) already ships in Settings > Agent features through #691. This phase records the amendment to the #917 note and links the row to the Advisor model picker under Settings > Models. No Rust is touched.
+
+- [x] T1380 [US1] #475: spec amendment (this phase and the Clarifications entry "Session 2026-12-02"). The #917 note now says the Settings switch writes the global `advisor.enabled` default and `/advisor` stays the per-Session control
+- [x] T1381 [US1] #475: `advisor-model` adornment on the `advisor.enabled` catalogue entry; `agent/agentAdornments.tsx` renders a shared link `Button` that calls `openSettings('models')`, and `SettingsScreen.tsx` passes it to `AgentSection`
+- [x] T1382 [US1] #475: tests: `agentAdornments.test.ts` (the link opens the Models section; every adornment id the catalogue names has a control)
+- [x] T1383 [US1] #475: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`; mark #475 in `docs/PLAN.md` after merge
