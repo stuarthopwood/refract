@@ -63,9 +63,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Epic | Area | Open issues | In v1 |
 |---|---|---|---|
-| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 33 | 1 |
+| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 34 | 2 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 15 | 6 |
-| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 27 | 8 |
+| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29; v2 scope done 2026-12-01) | 9 | 0 |
@@ -78,7 +78,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #2230 | Usage and cost: Usage view, token guard and cache writes (v1 scope done 2026-11-30) | 9 | 0 |
 | #1271 | Worktree lifecycle (v1 scope done 2026-11-29) | 7 | 0 |
 | #1137 | verify-script hygiene (v1 scope done 2026-11-29) | 15 | 0 |
-| #2223 | Chat readouts: status pills, banners, pause and turn timers (v1 scope done 2026-11-29) | 10 | 0 |
+| #2223 | Chat readouts: status pills, banners, pause and turn timers (v1 scope done 2026-11-29) | 11 | 1 |
 | #2093 | Extension UI support | 8 | 0 |
 | #1804 | Built-in browser | 10 | 0 |
 | #1134 | God-file splits | 7 | 0 |
@@ -91,6 +91,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
+| p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -99,6 +100,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2489 | **UI Polish, Settings (p2, `design`, child of #2229):** widen the nav so labels stop wrapping | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2497 | **Bug, Composer (p2, child of #1136):** the slash menu cuts off command names and descriptions | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2531 | **UI Polish, Issue and PR lookup (p2, child of #2227):** match partial words, several words and small typos | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2533 | **UI Polish, Agent log (p2, `design`, child of #2222):** status icons in one right-aligned column at every nesting depth | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2535 | **UI Polish, Conversations (p2, `design`, child of #2225):** merge the Conversation tree into the Conversation history dialog | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2534 |
+| p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
