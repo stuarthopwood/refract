@@ -63,7 +63,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Epic | Area | Open issues | In v1 |
 |---|---|---|---|
-| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 36 | 4 |
+| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 37 | 5 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 17 | 8 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
@@ -78,7 +78,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #2230 | Usage and cost: Usage view, token guard and cache writes (v1 scope done 2026-11-30) | 9 | 0 |
 | #1271 | Worktree lifecycle (v1 scope done 2026-11-29) | 7 | 0 |
 | #1137 | verify-script hygiene (v1 scope done 2026-11-29) | 15 | 0 |
-| #2223 | Chat readouts: status pills, banners, pause and turn timers (v1 scope done 2026-11-29) | 11 | 1 |
+| #2223 | Chat readouts: status pills, banners, pause and turn timers | 12 | 2 |
 | #2093 | Extension UI support | 8 | 0 |
 | #1804 | Built-in browser | 10 | 0 |
 | #1134 | God-file splits | 7 | 0 |
@@ -96,6 +96,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2556 | **Bug, Markdown editor (p1, child of #2222):** fenced code blocks show as raw text in the Rendered tab | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2557 | **Bug, Subagents card (p1, child of #2222):** Stage titles repeat the brief's first line instead of a summary | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -109,6 +110,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
