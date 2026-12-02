@@ -68,9 +68,9 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-async function diagramPng(svg: string, image: HTMLImageElement | null): Promise<string> {
-  const background = getComputedStyle(image ?? document.body).backgroundColor
-  return svgToPngBase64(svg, background)
+// The block is translucent on screen, so the exported PNG takes the theme's opaque diagram background instead of the block's computed fill.
+async function diagramPng(svg: string): Promise<string> {
+  return svgToPngBase64(svg, withResolvedTokens('mermaid-', (read) => read('bg')))
 }
 
 export function MermaidBlock({ code, streaming, embedded = false }: { code: string; streaming: boolean; embedded?: boolean }) {
@@ -83,7 +83,6 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
     desc: string | null
   } | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-  const imageRef = React.useRef<HTMLImageElement>(null)
   const reactId = React.useId().replace(/:/g, '-')
   const sourceId = `mermaid-source-${reactId}`
   const descId = `mermaid-desc-${reactId}`
@@ -167,7 +166,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
   const { svg } = result
   const copyImage = async (): Promise<boolean> => {
     try {
-      const reply = await window.refract.clipboard.writeImage(await diagramPng(svg, imageRef.current))
+      const reply = await window.refract.clipboard.writeImage(await diagramPng(svg))
       if (!reply.ok) notify(reply.error)
       return reply.ok
     } catch (err) {
@@ -177,7 +176,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
   }
   const saveImage = async (): Promise<void> => {
     try {
-      const reply = await window.refract.clipboard.saveImage(await diagramPng(svg, imageRef.current), 'diagram.png')
+      const reply = await window.refract.clipboard.saveImage(await diagramPng(svg), 'diagram.png')
       if (!reply.ok) notify(reply.error)
       else if (reply.value) toast.success(`Image saved to ${reply.value}`)
     } catch (err) {
@@ -205,12 +204,11 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
       )}
     >
       <img
-        ref={imageRef}
         src={dataUrl}
         role="img"
         aria-label={accessibleName}
         aria-describedby={describedBy}
-        className={cn('max-w-full rounded-lg bg-card p-2', embedded ? 'forced-colors:border' : 'border border-border')}
+        className={cn('max-w-full rounded-lg bg-chat-card-bg p-2', embedded ? 'forced-colors:border' : 'border border-border')}
       />
       {result.desc && (
         <span id={descId} className="sr-only">

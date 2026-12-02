@@ -180,7 +180,7 @@
   --color-md-code-bg: var(--md-code-bg);
   --color-md-code-fg: var(--md-code-fg);
   --color-md-table-header-fg: var(--md-table-header-fg);
-  --color-code-block: var(--code-block-bg);
+  --color-code-block: color-mix(in oklab, var(--code-block-bg) var(--chat-code-block-alpha), transparent);
   --color-command-pill-bg: var(--command-pill-bg);
   --color-command-pill-fg: var(--command-pill-fg);
   --color-composer-selection-bg: var(--composer-selection-bg);
@@ -482,6 +482,7 @@ samp {
   --notice-error-fg: var(--severity-error);
   --approval-card-bg: var(--card);
   --chat-card-bg: color-mix(in oklab, var(--card) 60%, transparent);
+  --chat-code-block-alpha: 85%;
   --approval-card-fg: var(--card-foreground);
   --approval-card-border: var(--elevated-edge);
   --composer-control-fg: var(--muted-foreground);
@@ -2730,5 +2731,17 @@ samp {
 @media (forced-colors: active) {
   [data-slot='card'][data-edge='strong'] {
     outline: 1px solid CanvasText;
+  }
+}
+
+/* Resting chat cards stay opaque where the watermark is hidden or the theme asks for solid surfaces. The tripled `:root` beats a theme's own `:root.theme-*` block whatever the import order. */
+:root.theme-dark-high-contrast,
+:root.theme-light-high-contrast {
+  --chat-code-block-alpha: 100%;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:root:root {
+    --chat-card-bg: var(--card);
+    --chat-code-block-alpha: 100%;
   }
 }
