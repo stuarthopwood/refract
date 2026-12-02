@@ -122,6 +122,7 @@ export function RoleRow({
       {changing && (
         <div id={panelId} className="flex flex-col gap-2 pl-6">
           <RoleModelPicker
+            role={role}
             label={label}
             selectId={selectId}
             describedBy={describedBy}

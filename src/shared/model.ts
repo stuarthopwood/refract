@@ -213,6 +213,10 @@ export interface ModelCatalogEntry {
   reasoning: boolean; thinking: string[] | null;
   /** OMP's reported context window; absent or null when OMP omits it. */
   contextWindow?: number | null;
+  /** OMP's per-million-token USD price; absent or null without a usable cost block, and zero means "unknown". */
+  cost?: { input: number; output: number } | null;
+  /** OMP's Copilot premium-request multiplier; absent or null when OMP omits it. */
+  premiumMultiplier?: number | null;
 }
 
 /** Holds the two Session ids shown. */

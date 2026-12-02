@@ -63,6 +63,13 @@ pub struct SetModelRoleResult {
     pub overridden_by: Option<String>,
 }
 
+/// OMP's per-million-token USD price for a row. The cache prices are not carried: the tier needs only these two.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct ModelCost {
+    pub input: f64,
+    pub output: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ModelCatalogEntry {
     pub provider: String,
@@ -76,6 +83,11 @@ pub struct ModelCatalogEntry {
     /// OMP's reported context window; `None` when the row omits it.
     #[serde(rename = "contextWindow")]
     pub context_window: Option<i64>,
+    /// OMP's price; `None` when the row has no numeric `cost.input` and `cost.output`. A zero price means "unknown", which the renderer covers.
+    pub cost: Option<ModelCost>,
+    /// OMP's Copilot premium-request multiplier; `None` when the row omits it.
+    #[serde(rename = "premiumMultiplier")]
+    pub premium_multiplier: Option<f64>,
 }
 
 // Stripped from the merge-read and `config set` so a runtime env override never becomes the persisted baseline.
@@ -278,6 +290,15 @@ async fn set_model_role_now_with(
     })
 }
 
+fn parse_cost(object: &Map<String, Value>) -> Option<ModelCost> {
+    let cost = object.get("cost")?.as_object()?;
+    let price = |key: &str| cost.get(key).and_then(Value::as_f64).filter(|n| *n >= 0.0);
+    Some(ModelCost {
+        input: price("input")?,
+        output: price("output")?,
+    })
+}
+
 /// Parses `omp models --json`, accepting a bare array or `{ models: [...] }`.
 pub fn parse_catalog_response(value: &Value) -> Result<Vec<ModelCatalogEntry>, OmpConfigError> {
     let rows: &Vec<Value> = if let Some(array) = value.as_array() {
@@ -332,6 +353,11 @@ pub fn parse_catalog_response(value: &Value) -> Result<Vec<ModelCatalogEntry>, O
                 reasoning,
                 thinking,
                 context_window: object.get("contextWindow").and_then(Value::as_i64),
+                cost: parse_cost(object),
+                premium_multiplier: object
+                    .get("premiumMultiplier")
+                    .and_then(Value::as_f64)
+                    .filter(|n| *n >= 0.0),
             });
         }
     }
