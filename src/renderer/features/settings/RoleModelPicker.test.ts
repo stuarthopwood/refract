@@ -38,15 +38,15 @@ const CATALOG: ModelCatalogEntry[] = [
   row('Mystery', { provider: 'mystery' })
 ]
 
-function render(role: ModelRoleId): string {
+function render(role: ModelRoleId, catalog: ModelCatalogEntry[] = CATALOG): string {
   return renderToStaticMarkup(
     React.createElement(RoleModelPicker, {
       role,
       label: 'Role',
       selectId: 'role-select',
       currentValue: undefined,
-      catalog: CATALOG,
-      displayCatalog: CATALOG,
+      catalog,
+      displayCatalog: catalog,
       isChat: true,
       selectedProvider: 'github-copilot',
       isPending: false,
@@ -95,5 +95,14 @@ describe('RoleModelPicker option cost tier and recommendation (#2020)', () => {
     expect(plain).not.toContain('Recommended')
     expect(plain).not.toContain('role-select-recommended-reason')
     expect(markupText(plain)).toContain('Low cost')
+  })
+
+  it('lists the recommended model right after the unset option, so a long catalog does not bury it', () => {
+    // The real Copilot catalog has 63 rows in name order and the visible part of the list is ~13.
+    const filler = Array.from({ length: 40 }, (_, i) => row(`m${String(i).padStart(2, '0')}`, { cost: { input: 5, output: 25 }, reasoning: true }))
+    const last = row('zz-cheap-reasoner', { cost: { input: 0.1, output: 0.5 }, reasoning: true, contextWindow: 228_000 })
+    const ids = [...render('plan', [...filler, last]).matchAll(/<div role="option" data-value="([^"]+)"/g)].map((m) => m[1])
+    expect(ids.slice(0, 3)).toEqual(['__inherited__', 'github-copilot/zz-cheap-reasoner', 'github-copilot/m00'])
+    expect(ids).toHaveLength(42)
   })
 })

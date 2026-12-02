@@ -55,6 +55,10 @@ export function RoleModelPicker({
   onOpenChange
 }: RoleModelPickerProps) {
   const recommendation = recommendModel(role, displayCatalog)
+  // The list is in name order and shows about a dozen of 60+ rows at once, so the recommended
+  // row is lifted to the top; left in place it sat off-screen and the role looked to have none.
+  const recommendedEntry = recommendation ? displayCatalog.find((entry) => entry.selector === recommendation.selector) : undefined
+  const listedCatalog = recommendedEntry ? [recommendedEntry, ...displayCatalog.filter((entry) => entry !== recommendedEntry)] : displayCatalog
   const reasonId = `${selectId}-recommended-reason`
   // A comma list, an `@alias`, a suffixed value or a model of another provider is not listed
   // verbatim: it is pinned as its own item so the picker never shows the wrong thing selected.
@@ -114,7 +118,7 @@ export function RoleModelPicker({
             )}
           </SelectItem>
         )}
-        {displayCatalog.map((entry) => {
+        {listedCatalog.map((entry) => {
           const tier = modelTier(entry)
           const recommended = recommendation?.selector === entry.selector
           return (

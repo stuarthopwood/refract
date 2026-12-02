@@ -144,4 +144,25 @@ describe('recommendModel', () => {
     expect(recommendModel('default', catalog)).toBeNull()
     expect(recommendModel('vision', catalog)).toBeNull()
   })
+
+  // Rows as `omp models --json` reports them for GitHub Copilot: the Haiku models are flagged
+  // reasoning, and the GPT-4 family is non-reasoning, some of it with a zero price.
+  describe('against Copilot rows shaped like the real catalog', () => {
+    const real = [
+      entry('claude-haiku-5.5', { ...priced(0.1, 0.5), contextWindow: 228_000 }),
+      entry('gpt-4.1', { ...priced(2, 8), reasoning: false, contextWindow: 128_000 }),
+      entry('gpt-4o', { ...priced(0, 0), reasoning: false, contextWindow: 128_000 }),
+      entry('gpt-5.6-luna-1m', { ...priced(0.4, 1.8), contextWindow: 1_050_000 }),
+      entry('claude-opus-5.5', { ...priced(4, 20), contextWindow: 328_000 })
+    ]
+
+    it('recommends the cheapest reasoning model for plan, the larger context winning the low tier', () => {
+      expect(recommendModel('plan', real)?.selector).toBe('github-copilot/gpt-5.6-luna-1m')
+    })
+
+    // By design (#2020 decision): light roles prefer a non-reasoning model, so a cheaper reasoning-flagged Haiku does not win.
+    it('recommends a measured non-reasoning model for commit over a cheaper reasoning-flagged one', () => {
+      expect(recommendModel('commit', real)?.selector).toBe('github-copilot/gpt-4.1')
+    })
+  })
 })
