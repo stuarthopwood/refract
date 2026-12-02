@@ -1,6 +1,7 @@
 // Spec 001 FR-400 (#453): the one collapse/expand action for the left pane (the Session list), run by Ctrl+B.
 import { createRef } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
+import { animatePanelToggle } from '@/features/right-pane/panel-toggle-motion'
 import { SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
 import { focusFrontComposer, focusRightPane } from '@/features/right-pane/toggle-chat-pane'
 import { SESSION_LIST_RESIZE_HANDLE_SELECTOR } from '@/lib/right-pane-selectors'
@@ -37,6 +38,7 @@ function moveFocusOutOfCollapsedList(): void {
 export function toggleSessionList(): void {
   const handle = sessionListRef.current
   if (!handle) return
+  animatePanelToggle()
   if (handle.isCollapsed()) {
     handle.expand()
     useAgentAnnouncementStore.getState().announce('Session list shown')

@@ -2312,6 +2312,14 @@ samp {
   }
 }
 
+/* Panel collapse/expand (#2110): the Session list, chat and right pane slide to their new width.
+ * `animatePanelToggle` sets the attribute for one transition's length around a toggle only, so a
+ * splitter drag, which moves the same `flex-grow`, never lags behind the pointer. The reduced-motion
+ * rules above make it instant. */
+[data-panel-toggling] > [data-panel] {
+  transition: flex-grow var(--motion-panel) var(--ease-out);
+}
+
 /* Issue #672 (Stuart, 2026-10-11, follow-up to #618): a slow bob on the Session start notice's
  * emoji (`SessionStartNotice.tsx`), in every sizing regime -- gate-fix (A11y round 2, WCAG
  * 2.2.2): the class applying this keyframe runs it exactly 2 times (about 4.8s, under the 5s

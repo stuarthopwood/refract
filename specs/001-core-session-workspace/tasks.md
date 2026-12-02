@@ -6992,3 +6992,14 @@ Assessment: the ChatPane status dot is the one `size-1.5` left in `ChatPane.tsx`
 - [x] T1393 [US1] #2277: `ChatPane.tsx` status dot `size-2`, `ChatWidthPicker.tsx` bars `h-1`, `ImageViewer.tsx` navigation button `size-12`. Per FR-505
 - [x] T1394 [US1] #2275 #2276 #2277: `pnpm typecheck`, vitest on the touched folders, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-504, FR-505
 - [x] T1395 [US1] #2275 #2276 #2277: live-check on a scratch debug build (director, serial): the focus rings, the picker default and the three sizes, light and dark. Per SC-108
+
+## Phase 207: Convergence (2026-12-02, issue #2110 under umbrella #566, motion polish: chat-row fade-in, panel slide and collapse motion, FR-506 to FR-509, SC-111; RENDERER lane)
+
+Assessment: the motion tokens, `motion-*` utilities, the two enter hooks and the global reduced-motion rules already exist. This phase feeds `useEnterOnAppear` the transcript store's `receivedAt` (so only a live row fades in), and adds `panel-toggle-motion.ts` so the panel group's width transitions only on a collapse or expand. No Rust is touched.
+
+- [x] T1400 [US1] #2110: spec amendment (this phase, FR-506 to FR-509, SC-111 and the Clarifications entry). Per FR-506 to FR-509
+- [x] T1401 [US1] #2110: `useEnterOnAppear` takes a numeric or ISO arrival time and a variant (`ENTER_VARIANT_CLASS` is now shared with `useEnterOnSwitch`); `TranscriptRow.tsx` wraps each row in one element that fades in from `receivedAt`, passed by `Transcript.tsx`. Per FR-506
+- [x] T1402 [US1] #2110: `panel-toggle-motion.ts` (`animatePanelToggle`, `useAnimatePanelToggleWhenSettled`), the `[data-panel-toggling] > [data-panel]` transition in `globals.css`, called from `toggleSessionList` and the right-pane and chat collapse effects in `App.tsx`. Per FR-507, FR-508
+- [x] T1403 [US1] #2110: reduced motion needs no code: the existing global rules in `globals.css` collapse the transition and the enter animation. Per FR-509
+- [ ] T1404 [US1] #2110: lane gate: `pnpm typecheck`, vitest on `src/renderer/components`, `src/renderer/features/chat` and `src/renderer/features/sessions`, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-506 to FR-509
+- [ ] T1405 [US1] #2110: live-check on a scratch debug build (isolated data and profile) by the director: a streamed reply fades in, a reopened Session does not, the right pane slides on open and close, the Session list collapse and right-pane width animate on toggle and not on drag, reduced motion makes all instant; confirm the tab underline still moves; mark #2110 in `docs/PLAN.md` after merge. Per SC-111
