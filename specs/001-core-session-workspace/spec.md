@@ -1847,6 +1847,7 @@
 - Q: Does a global write reach a running Session or a Refract launch? -> A: Yes, for both. The #691 probe (`docs/spike/FINDINGS.md` item 67) recorded `advisor.enabled` as taking effect on the next message of a running Session, and a global `advisor.enabled=true` beats the RPC protocol default on a fresh `rpc-ui` process, which is how Refract starts a Session. The row says so.
 - Q: How does the switch reach the model choice? -> A: The row carries a "Choose the second-opinion model" link that opens Settings > Models, where `AdvisorModelRow` sets the Advisor role. The link is an `adornmentId` on the catalogue entry (the row framework's existing seam), built from the shared link `Button`; the model choice still applies to new Sessions only.
 - Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
+
 ### Session 2026-12-02 (motion polish: chat-row fade-in, panel slide and collapse motion, issue #2110, umbrella #566; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: What does this amend? -> A: Nothing existing; it adds motion to surfaces that were instant, reusing the #566 motion system (tokens, `motion-*` utilities, `useEnterOnAppear`, `useEnterOnSwitch`, the global reduced-motion rules). No library and no new policy.
