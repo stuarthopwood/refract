@@ -12,10 +12,15 @@ describe('modelTier', () => {
   it.each([
     [0.1, 0.5, 'low'],
     [2, 5, 'low'],
+    [3, 4, 'low'],
+    [3, 4.01, 'medium'],
     [2, 10, 'medium'],
+    [10, 10, 'medium'],
+    [10, 10.01, 'high'],
     [4, 20, 'high'],
+    [20, 30, 'high'],
+    [20, 30.01, 'very-high'],
     [5, 25, 'high'],
-    [20, 75, 'very-high']
   ] as const)('prices %s/%s per million as %s, from the price', (input, output, tier) => {
     expect(modelTier(entry('m', priced(input, output)))).toEqual({ tier, source: 'price' })
   })
@@ -28,9 +33,13 @@ describe('modelTier', () => {
     expect(modelTier(entry('bare', { provider: 'ollama' }))).toEqual({ tier: 'low', source: 'estimate' })
   })
 
-  it('prefers the premium multiplier to the provider guess when there is no price', () => {
-    expect(modelTier(entry('m', { provider: 'anthropic', premiumMultiplier: 0.33 }))).toEqual({ tier: 'low', source: 'estimate' })
-    expect(modelTier(entry('m', { premiumMultiplier: 3 }))).toEqual({ tier: 'high', source: 'estimate' })
+  it('prefers the price to the provider guess when both apply', () => {
+    expect(modelTier(entry('m', { provider: 'anthropic', ...priced(0.1, 0.5) }))).toEqual({ tier: 'low', source: 'price' })
+    expect(modelTier(entry('m', { provider: 'ollama', ...priced(20, 75) }))).toEqual({ tier: 'very-high', source: 'price' })
+  })
+
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])('gives no tier to a provider named %s, which is not a listed provider', (provider) => {
+    expect(modelTier(entry('m', { provider }))).toBeNull()
   })
 
   it('gives no tier for an unknown provider without a price', () => {
@@ -84,6 +93,51 @@ describe('recommendModel', () => {
   it('keeps the earlier row when tier and context window tie', () => {
     const rows = [entry('a', priced(1, 2)), entry('b', priced(1, 2))]
     expect(recommendModel('slow', rows)?.selector).toBe('github-copilot/a')
+  })
+
+  it('breaks a light-role tier tie on the larger context window, wherever it sits in the list', () => {
+    const rows = [
+      entry('small', { ...priced(1, 2), reasoning: false, contextWindow: 32_000 }),
+      entry('large', { ...priced(1, 2), reasoning: false, contextWindow: 128_000 }),
+      entry('medium', { ...priced(1, 2), reasoning: false, contextWindow: 64_000 })
+    ]
+    expect(recommendModel('commit', rows)?.selector).toBe('github-copilot/large')
+  })
+
+  it('ranks a row with no reported context window below one that reports it', () => {
+    const rows = [entry('silent', { ...priced(1, 2), contextWindow: null }), entry('numbered', { ...priced(1, 2), contextWindow: 8_000 })]
+    expect(recommendModel('plan', rows)?.selector).toBe('github-copilot/numbered')
+    expect(recommendModel('plan', [...rows].reverse())?.selector).toBe('github-copilot/numbered')
+  })
+
+  it('says the context is not reported when the pick has none, and gives the size when it has one', () => {
+    expect(recommendModel('plan', [entry('silent', { ...priced(1, 2), contextWindow: null })])?.reason).toContain('context not reported')
+    expect(recommendModel('plan', [entry('absent', priced(1, 2))])?.reason).toContain('context not reported')
+    expect(recommendModel('plan', [entry('sized', { ...priced(1, 2), contextWindow: 8_000 })])?.reason).toContain('8K context')
+  })
+
+  it('still recommends from a catalog whose rows are all unpriced, marking the tier as an estimate', () => {
+    const rows = [
+      entry('old-a', { provider: 'anthropic', ...priced(0, 0), contextWindow: 100_000 }),
+      entry('old-b', { provider: 'ollama', ...priced(0, 0), contextWindow: 8_000 })
+    ]
+    const pick = recommendModel('slow', rows)
+    expect(pick?.selector).toBe('github-copilot/old-b')
+    expect(pick?.reason).toContain('Low cost (est.)')
+  })
+
+  it('breaks a tier tie in favour of a measured price over an estimate, whatever the context window or order', () => {
+    const guessed = entry('guessed', { contextWindow: 1_000_000 })
+    const measured = entry('measured', { ...priced(2, 10), contextWindow: 8_000 })
+    expect(modelTier(guessed)?.tier).toBe(modelTier(measured)?.tier)
+    expect(recommendModel('slow', [guessed, measured])?.selector).toBe('github-copilot/measured')
+    expect(recommendModel('slow', [measured, guessed])?.selector).toBe('github-copilot/measured')
+  })
+
+  it('still lets a cheaper estimate beat a dearer measured price', () => {
+    const guessed = entry('guessed', { provider: 'ollama' })
+    const measured = entry('measured', priced(2, 10))
+    expect(recommendModel('slow', [measured, guessed])?.selector).toBe('github-copilot/guessed')
   })
 
   it('gives no recommendation to roles without a rule', () => {

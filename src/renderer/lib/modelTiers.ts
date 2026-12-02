@@ -1,14 +1,13 @@
 // Relative cost tier and per-role recommendation for the Settings > Models dropdown (#2020).
 // The tier comes from OMP's reported price; a row OMP prices at zero or omits (OMP reports 0 for
-// models it has no price for) falls back to its Copilot premium multiplier, then to a coarse
-// provider guess that is labelled as an estimate.
+// models it has no price for) falls back to a coarse provider guess that is labelled as an estimate.
 import type { ModelCatalogEntry, ModelRoleId } from '../../shared/model'
 
 export type CostTier = 'low' | 'medium' | 'high' | 'very-high'
 
 export interface ModelTier {
   tier: CostTier
-  /** `estimate` means the tier is a guess from the provider or multiplier, not OMP's price. */
+  /** `estimate` means the tier is a guess from the provider, not OMP's price. */
   source: 'price' | 'estimate'
 }
 
@@ -44,20 +43,12 @@ function tierFromPrice(input: number, output: number): CostTier {
   return 'very-high'
 }
 
-function tierFromMultiplier(multiplier: number): CostTier {
-  if (multiplier <= 0.5) return 'low'
-  if (multiplier <= 1) return 'medium'
-  return 'high'
-}
-
-/** The row's cost tier, or null when neither its price, its multiplier nor its provider says. */
+/** The row's cost tier, or null when neither its price nor its provider says. */
 export function modelTier(entry: ModelCatalogEntry): ModelTier | null {
-  const { cost, premiumMultiplier } = entry
+  const { cost } = entry
   if (cost && cost.input + cost.output > 0) return { tier: tierFromPrice(cost.input, cost.output), source: 'price' }
-  if (typeof premiumMultiplier === 'number' && premiumMultiplier > 0) {
-    return { tier: tierFromMultiplier(premiumMultiplier), source: 'estimate' }
-  }
-  const fallback = PROVIDER_FALLBACK[entry.provider]
+  // Own keys only: a provider named `constructor` or `__proto__` must not resolve to an inherited value.
+  const fallback = Object.hasOwn(PROVIDER_FALLBACK, entry.provider) ? PROVIDER_FALLBACK[entry.provider] : undefined
   return fallback ? { tier: fallback, source: 'estimate' } : null
 }
 
@@ -92,7 +83,8 @@ function contextText(contextWindow: number | null | undefined): string {
 /**
  * The model to suggest for a role, or null when the role has no rule or nothing qualifies.
  * Reasoning roles need a reasoning model; light roles prefer a non-reasoning one. The lowest
- * known tier wins, and a tie goes to the larger context window (then catalog order).
+ * known tier wins; a tie goes to a measured price over an estimate, then the larger context
+ * window (then catalog order).
  */
 export function recommendModel(role: ModelRoleId, catalog: readonly ModelCatalogEntry[]): ModelRecommendation | null {
   const roleClass = ROLE_CLASS[role]
@@ -111,8 +103,9 @@ export function recommendModel(role: ModelRoleId, catalog: readonly ModelCatalog
       continue
     }
     const byTier = TIER_ORDER.indexOf(candidate.tier.tier) - TIER_ORDER.indexOf(best.tier.tier)
+    const byMeasured = Number(candidate.tier.source === 'price') - Number(best.tier.source === 'price')
     const byContext = (candidate.entry.contextWindow ?? 0) - (best.entry.contextWindow ?? 0)
-    if (byTier < 0 || (byTier === 0 && byContext > 0)) best = candidate
+    if (byTier < 0 || (byTier === 0 && (byMeasured > 0 || (byMeasured === 0 && byContext > 0)))) best = candidate
   }
   if (!best) return null
   const kind = best.entry.reasoning ? 'reasoning' : 'non-reasoning'

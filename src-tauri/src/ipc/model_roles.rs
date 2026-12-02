@@ -85,9 +85,6 @@ pub struct ModelCatalogEntry {
     pub context_window: Option<i64>,
     /// OMP's price; `None` when the row has no numeric `cost.input` and `cost.output`. A zero price means "unknown", which the renderer covers.
     pub cost: Option<ModelCost>,
-    /// OMP's Copilot premium-request multiplier; `None` when the row omits it.
-    #[serde(rename = "premiumMultiplier")]
-    pub premium_multiplier: Option<f64>,
 }
 
 // Stripped from the merge-read and `config set` so a runtime env override never becomes the persisted baseline.
@@ -354,10 +351,6 @@ pub fn parse_catalog_response(value: &Value) -> Result<Vec<ModelCatalogEntry>, O
                 thinking,
                 context_window: object.get("contextWindow").and_then(Value::as_i64),
                 cost: parse_cost(object),
-                premium_multiplier: object
-                    .get("premiumMultiplier")
-                    .and_then(Value::as_f64)
-                    .filter(|n| *n >= 0.0),
             });
         }
     }

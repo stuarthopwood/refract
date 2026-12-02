@@ -1,7 +1,7 @@
 import { StarIcon } from 'lucide-react'
 
-/** The visible recommendation cue: an icon plus text, so it never relies on the row's tint; the screen-reader text is separate. The optional reason follows inline and wraps in full; assistive tech reads it through the row's description instead. */
-export function RecommendedBadge({ reason }: { reason?: string | undefined }) {
+/** The visible recommendation cue: an icon plus text, so it never relies on the row's tint; the screen-reader text is separate. The optional reason follows inline and wraps in full; it stays out of the row's name, so a row that wants it announced points `aria-describedby` at `reasonId`. */
+export function RecommendedBadge({ reason, reasonId }: { reason?: string | undefined; reasonId?: string | undefined }) {
   return (
     <>
       <span className="sr-only">, Recommended</span>
@@ -10,7 +10,7 @@ export function RecommendedBadge({ reason }: { reason?: string | undefined }) {
         Recommended
       </span>
       {reason && (
-        <span aria-hidden data-recommended-reason className="ml-1 align-middle text-xs text-muted-foreground">
+        <span id={reasonId} aria-hidden data-recommended-reason className="ml-1 align-middle text-xs text-muted-foreground">
           · {reason}
         </span>
       )}

@@ -137,7 +137,6 @@ fn parse_catalog_response_accepts_both_shapes_and_drops_bad_rows() {
         thinking: None,
         context_window: None,
         cost: None,
-        premium_multiplier: None,
     }];
     assert_eq!(
         parse_catalog_response(&serde_json::json!([valid.clone()])).unwrap(),
@@ -190,13 +189,12 @@ fn parse_catalog_response_keeps_only_the_seven_needed_fields() {
             thinking: Some(vec!["low".into(), "high".into()]),
             context_window: Some(1_000_000),
             cost: None,
-            premium_multiplier: None,
         }]
     );
 }
 
 #[test]
-fn parse_catalog_response_carries_cost_and_premium_multiplier() {
+fn parse_catalog_response_carries_cost() {
     let row = |extra: Value| {
         let mut base = serde_json::json!({ "provider": "github-copilot", "id": "m", "selector": "github-copilot/m", "name": "M" });
         base.as_object_mut()
@@ -206,16 +204,11 @@ fn parse_catalog_response_carries_cost_and_premium_multiplier() {
     };
     let priced = row(serde_json::json!({
         "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125 },
-        "premiumMultiplier": 0.33,
     }));
     // A cost block missing a price or holding a non-number is not a price at all; a negative one is rejected too.
     let half = row(serde_json::json!({ "cost": { "input": 1.0 } }));
-    let text = row(
-        serde_json::json!({ "cost": { "input": "1", "output": "5" }, "premiumMultiplier": "x" }),
-    );
-    let negative = row(
-        serde_json::json!({ "cost": { "input": -1.0, "output": 5.0 }, "premiumMultiplier": -2 }),
-    );
+    let text = row(serde_json::json!({ "cost": { "input": "1", "output": "5" } }));
+    let negative = row(serde_json::json!({ "cost": { "input": -1.0, "output": 5.0 } }));
     let zero = row(serde_json::json!({ "cost": { "input": 0, "output": 0 } }));
     let parsed = parse_catalog_response(
         &serde_json::json!({ "models": [priced, half, text, negative, zero] }),
@@ -228,10 +221,8 @@ fn parse_catalog_response_carries_cost_and_premium_multiplier() {
             output: 0.5
         })
     );
-    assert_eq!(parsed[0].premium_multiplier, Some(0.33));
     for entry in &parsed[1..4] {
         assert_eq!(entry.cost, None);
-        assert_eq!(entry.premium_multiplier, None);
     }
     // Zero is kept as reported; the renderer treats it as "no price" and falls back.
     assert_eq!(
@@ -244,10 +235,10 @@ fn parse_catalog_response_carries_cost_and_premium_multiplier() {
 }
 
 #[test]
-fn catalog_entry_serialises_cost_and_premium_multiplier_for_the_renderer() {
+fn catalog_entry_serialises_cost_for_the_renderer() {
     let entry = parse_catalog_response(&serde_json::json!([{
         "provider": "p", "id": "i", "selector": "p/i", "name": "N",
-        "cost": { "input": 2, "output": 10 }, "premiumMultiplier": 1,
+        "cost": { "input": 2, "output": 10 },
     }]))
     .unwrap();
     let json = serde_json::to_value(&entry[0]).unwrap();
@@ -255,7 +246,6 @@ fn catalog_entry_serialises_cost_and_premium_multiplier_for_the_renderer() {
         json["cost"],
         serde_json::json!({ "input": 2.0, "output": 10.0 })
     );
-    assert_eq!(json["premiumMultiplier"], serde_json::json!(1.0));
 }
 
 #[test]

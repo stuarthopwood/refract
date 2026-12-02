@@ -55,6 +55,7 @@ export function RoleModelPicker({
   onOpenChange
 }: RoleModelPickerProps) {
   const recommendation = recommendModel(role, displayCatalog)
+  const reasonId = `${selectId}-recommended-reason`
   // A comma list, an `@alias`, a suffixed value or a model of another provider is not listed
   // verbatim: it is pinned as its own item so the picker never shows the wrong thing selected.
   const knownSelectors = new Set(displayCatalog.map((entry) => entry.selector))
@@ -117,10 +118,10 @@ export function RoleModelPicker({
           const tier = modelTier(entry)
           const recommended = recommendation?.selector === entry.selector
           return (
-            <SelectItem key={entry.selector} value={entry.selector} aria-description={recommended ? recommendation.reason : undefined}>
+            <SelectItem key={entry.selector} value={entry.selector} aria-describedby={recommended ? reasonId : undefined}>
               {isChat ? entry.name : `${entry.name} (${entry.provider})`}
               {tier && <span className="ml-2 text-xs text-muted-foreground">· {tierText(tier)}</span>}
-              {recommended && <RecommendedBadge reason={recommendation.reason} />}
+              {recommended && <RecommendedBadge reason={recommendation.reason} reasonId={reasonId} />}
             </SelectItem>
           )
         })}
