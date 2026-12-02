@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.68.0 (2026-12-02)
+
+### Features
+
+- feat(release): add the CI signing-cert creation script (#1808) (https://github.com/stuarthopwood/refract/pull/2508)
+- feat(updater): trust the CI signing cert beside the current one (#1808) (https://github.com/stuarthopwood/refract/pull/2517)
+
+### Other
+
+- docs(plan): add #2496 and #2497 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2498)
+- docs(plan): add the v2 voice epic #2505 (https://github.com/stuarthopwood/refract/pull/2506)
+- docs(release): plan CI signing and publishing (#1808) (https://github.com/stuarthopwood/refract/pull/2507)
+- docs(release): fix spec 146 tests rule, cargo target and dispatch check (#1808) (https://github.com/stuarthopwood/refract/pull/2509)
+- docs: record the Personal Agent name and character decisions (#2510, #2515) (https://github.com/stuarthopwood/refract/pull/2516)
+
 ## v0.67.0 (2026-12-01)
 
 ### Features
