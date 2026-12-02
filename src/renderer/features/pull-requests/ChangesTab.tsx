@@ -7,6 +7,7 @@ import { ExternalLinkIcon } from 'lucide-react'
 import type { ChangedFile } from '../../../shared/github'
 import { InlineStatus } from '@/components/InlineStatus'
 import { PanelSectionHeader } from '@/components/PanelSectionHeader'
+import { OUTSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { DiffViewFromPatch } from '@/features/chat/DiffView'
 import { DiffStatCounts } from '@/features/sessions/sessionDisplay'
 
@@ -68,7 +69,7 @@ export function ChangesTab({ additions, deletions, changedFilesCount, files, url
                       href={`${url}/files`}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="flex shrink-0 items-center gap-1 font-ui underline underline-offset-2"
+                      className={`inline-flex min-h-6 shrink-0 items-center gap-1 font-ui underline underline-offset-2 ${OUTSET_FOCUS_OUTLINE_CLASS}`}
                     >
                       Open in browser
                       <ExternalLinkIcon aria-hidden className="size-4" />

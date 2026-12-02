@@ -227,7 +227,7 @@ export function ThreadCard({
           </span>
         }
       />
-      <div className="divide-y divide-divider">
+      <div className="divide-y divide-divider border-t border-divider">
         {thread.comments.map((comment, index) => (
           <div key={comment.id}>
             <CardHeader
