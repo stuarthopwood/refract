@@ -6980,4 +6980,4 @@ Assessment: the display-profile audit lists TN washout, VA crush and sunlight gl
 - [x] T1454 [US1] #1380: `ci-local.yml`, `pr-fast.yml` and `test-fast-steps.mjs` run `pnpm check:display-profiles --strict`. Per FR-529
 - [x] T1455 [US1] #1380: `scripts/display-profile-allowlist.test.mjs` pins that a pair outside the allowlist is a regression. Per FR-528
 - [x] T1456 [US1] #1380: `pnpm typecheck`, `check:theme-contrast`, `check:display-profiles --strict`, `check:comment-density`, `check:file-size`, `check:literal-colours`, vitest on the touched script tests
-- [ ] T1457 [US1] #1380: live-check on a scratch debug build (SC-110): each retuned theme by eye; mark #1380 in `docs/PLAN.md` after merge
+- [x] T1457 [US1] #1380: live-check on a scratch debug build (SC-110): each retuned theme by eye; mark #1380 in `docs/PLAN.md` after merge
