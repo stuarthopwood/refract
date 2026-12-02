@@ -7,6 +7,7 @@ import type { GithubChangedPayload } from './ipc-github-changed';
 import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts';
 import type { LowMemoryWarning } from './lowMemoryWarning';
 import type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 import type {
   Alarm,
   ApprovalMode,
@@ -240,6 +241,7 @@ export type ChatAnswer = { approve: boolean; option?: string } | { value: string
 
 export type { LowMemoryWarning } from './lowMemoryWarning';
 export type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+export type { OmpSettingInfo, OmpSettingKind, OmpSettingOption, OmpSettingRow, OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 
 export interface SessionStatusEvent {
   sessionId: string;
@@ -496,6 +498,9 @@ export const IPC_REQUESTS = {
   TOKEN_GUARD_RESET_ALL: 'tokenGuard.resetAll',
   TOKEN_GUARD_DISMISS_THRESHOLDS_RESET: 'tokenGuard.dismissThresholdsReset',
   TOKEN_GUARD_HANDOFF: 'tokenGuard.handoff',
+  OMP_SETTINGS_GET: 'ompSettings.get',
+  OMP_SETTINGS_SET: 'ompSettings.set',
+  OMP_SETTINGS_RESET: 'ompSettings.reset',
   AGENT_TOOLS_RESULT: 'agentTools.result',
   AGENT_TOOLS_STARTED: 'agentTools.started',
   ADVISOR_ROSTER_DETECT: 'advisorRoster.detect',
@@ -778,6 +783,12 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     /** Marks the one-time migration backup notice as shown. */
     dismissMigrationNotice(): Promise<Result<null>>;
     handoff(sessionId: string): Promise<Result<TokenGuardHandoffResult>>;
+  };
+
+  ompSettings: {
+    get(repositoryId?: string): Promise<Result<OmpSettingsSnapshot>>;
+    set(key: string, value: OmpSettingValue, repositoryId?: string): Promise<Result<OmpSettingsSnapshot>>;
+    reset(key: string, repositoryId?: string): Promise<Result<OmpSettingsSnapshot>>;
   };
 
   copilot: { planUsage(): Promise<Result<{ percentUsed: number } | null>> }; // #1238; null = unavailable.
