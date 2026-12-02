@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.70.0 (2026-12-02)
+
+### Features
+
+- feat(profile): show the app version with a copy button (#1994) (https://github.com/stuarthopwood/refract/pull/2547)
+- feat(settings): show model cost tiers and a recommended model per role (#2020) (https://github.com/stuarthopwood/refract/pull/2549)
+- feat(settings): shared types and IPC contract for curated omp settings (#691) (https://github.com/stuarthopwood/refract/pull/2554)
+- feat(settings): Rust plumbing for curated omp settings (#691) (https://github.com/stuarthopwood/refract/pull/2566)
+- feat(settings): Agent section and curated setting rows (#691) (https://github.com/stuarthopwood/refract/pull/2568)
+- feat(settings): curated agent feature toggles (#691) (https://github.com/stuarthopwood/refract/pull/2570)
+- feat(settings): link the second opinion switch to its model (#475) (https://github.com/stuarthopwood/refract/pull/2574)
+
+### Fixes
+
+- fix(chat): show the issue icon on issue pills (#2469) (https://github.com/stuarthopwood/refract/pull/2548)
+
+### Other
+
+- docs(plan): regenerate plan.html 2026-12-02 (https://github.com/stuarthopwood/refract/pull/2572)
+- docs(release): record the first CI-signed release v0.69.0 (#1808) (https://github.com/stuarthopwood/refract/pull/2573)
+- docs(plan): epic #2228 v2 scope done (https://github.com/stuarthopwood/refract/pull/2576)
+
 ## v0.69.0 (2026-12-02)
 
 ### Features
