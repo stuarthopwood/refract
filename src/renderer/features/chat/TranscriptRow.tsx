@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useEnterOnAppear } from '@/components/useEnterOnAppear'
 import { Message, MessageContent } from '@/components/ui/message'
 import { isAskTool, type PendingRequest, type TranscriptItem } from '../../../shared/model'
 import { Markdown } from './Markdown'
@@ -42,6 +43,8 @@ export interface TranscriptRowProps {
   /** Both reuse EXISTING Transcript mechanisms (gate round 2/3): reveal -> suppressLogAnnouncements; queued -> revealedAnnouncement. */
   onAdvisoryReveal: () => void
   onQueuedAnnounce: (text: string) => void
+  /** When the store received this row live this run; absent for restored history, so only a genuinely new row fades in. */
+  receivedAt?: number
 }
 
 // Grouping rebuilds every group object on each patch, so a group is equal when its own fields are
@@ -69,6 +72,7 @@ function sameGroup(a: object, b: object): boolean {
 
 // A real transcript item that changed is a new object (the store replaces, never mutates), so
 // identity is the right test for it; only the freshly rebuilt group wrappers need a structural test.
+// `receivedAt` is read once at mount, and it only moves together with `item`, so it is not compared.
 function areRowPropsEqual(prev: TranscriptRowProps, next: TranscriptRowProps): boolean {
   return (
     prev.sessionId === next.sessionId &&
@@ -85,11 +89,23 @@ function areRowPropsEqual(prev: TranscriptRowProps, next: TranscriptRowProps): b
   )
 }
 
+// The wrapper is the one element that fades; a row restored from history has no `receivedAt`, so
+// loading a Session never animates its backlog.
+function TranscriptRowImpl({ receivedAt, ...rest }: TranscriptRowProps) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  useEnterOnAppear(ref, receivedAt, 'fade')
+  return (
+    <div ref={ref}>
+      <TranscriptRowContent {...rest} />
+    </div>
+  )
+}
+
 // Renders one grouped transcript row per its kind (data-model.md `TranscriptItem`,
 // docs/DESIGN.md "Chat"). A `request` item looks itself up in the pending-requests store: still
 // pending -> RequestCard; an answered/cancelled question is superseded by the matching `ask`
 // tool item once it resolves (T072/T073); a decided approval keeps its one-line summary.
-function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: TranscriptRowProps) {
+function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: Omit<TranscriptRowProps, 'receivedAt'>) {
   if (isAdvisoryRun(item)) return <AdvisoryRunRow group={item} sessionId={sessionId ?? undefined} onReveal={onAdvisoryReveal} onQueuedAnnounce={onQueuedAnnounce} />
   if (isStageGroup(item)) return <StageGroupRow group={item} sessionId={sessionId} />
   if (isToolGroup(item)) return isAgentSteerGroup(item) ? <AgentSteerRow item={item.items[0]!} /> : <ToolGroupRow group={item} shimmer={shimmer} />

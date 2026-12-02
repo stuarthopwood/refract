@@ -5,6 +5,7 @@ import { useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { chatPanelResizeAction, nextChatWidth } from './chat-layout'
 import { syncChatCollapsedFromDrag } from './toggle-chat-pane'
+import { useResizeAfterPanelToggle } from './panel-toggle-motion'
 
 interface ChatPanelResizeSetters {
   setChatWidthPx: Dispatch<SetStateAction<number | null>>
@@ -13,7 +14,7 @@ interface ChatPanelResizeSetters {
 
 /** The chat panel's `onResize`: tracks its width and applies `chatPanelResizeAction` to the stored state. */
 export function useChatPanelResize(chatPanelRef: RefObject<PanelImperativeHandle | null>, { setChatWidthPx, setChatPanelCollapsed }: ChatPanelResizeSetters) {
-  return useCallback(
+  const onResize = useCallback(
     (size: PanelSize, _id: string | number | undefined, prevSize: PanelSize | undefined) => {
       setChatWidthPx((prev) => nextChatWidth(prev, size.inPixels))
       setChatPanelCollapsed(size.inPixels <= 0)
@@ -32,4 +33,5 @@ export function useChatPanelResize(chatPanelRef: RefObject<PanelImperativeHandle
     },
     [chatPanelRef, setChatWidthPx, setChatPanelCollapsed]
   )
+  return useResizeAfterPanelToggle(onResize)
 }

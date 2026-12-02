@@ -404,7 +404,7 @@ export function Transcript({
                             resolvedAsk={row.kind === 'request' ? askLinks.askByRequestId.get(row.requestId) : undefined}
                             askRequestId={row.kind === 'tool' ? askLinks.requestIdByAskItemId.get(row.id) : undefined}
                             shimmer={row.id === shimmerRowId}
-                            onAdvisoryReveal={handleAdvisoryReveal} onQueuedAnnounce={setRevealedAnnouncement}
+                            onAdvisoryReveal={handleAdvisoryReveal} onQueuedAnnounce={setRevealedAnnouncement} receivedAt={receivedAt[row.id]}
                           />
                         </MessageScrollerItem>
                       )

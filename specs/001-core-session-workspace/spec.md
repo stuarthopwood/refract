@@ -1848,6 +1848,14 @@
 - Q: How does the switch reach the model choice? -> A: The row carries a "Choose the second-opinion model" link that opens Settings > Models, where `AdvisorModelRow` sets the Advisor role. The link is an `adornmentId` on the catalogue entry (the row framework's existing seam), built from the shared link `Button`; the model choice still applies to new Sessions only.
 - Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
 
+### Session 2026-12-02 (motion polish: chat-row fade-in, panel slide and collapse motion, issue #2110, umbrella #566; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What does this amend? -> A: Nothing existing; it adds motion to surfaces that were instant, reusing the #566 motion system (tokens, `motion-*` utilities, `useEnterOnAppear`, `useEnterOnSwitch`, the global reduced-motion rules). No library and no new policy.
+- Q: How does a chat row know it is new, so a loaded backlog never animates? -> A: The transcript store already stamps `receivedAt` on each row upserted live this run and clears it on a reset. `useEnterOnAppear` now takes that number (or an ISO string) and the variant, and fades the row in only when it is under 3 seconds old; a row with no stamp never animates.
+- Q: How is width animated without lagging a drag? -> A: The library moves panels through `flex-grow`. A transition rule applies only under a short-lived `data-panel-toggling` attribute that `animatePanelToggle` sets around a collapse or expand, so a drag, which sets the same property continuously, never meets a transition. A panel group that has just mounted does not animate its first sizing.
+- Q: Is the tab underline in scope? -> A: No; `PanelTabBar.tsx` already runs `useEnterOnSwitch` with the `tabs` variant.
+- Q: Numbers and tasks? -> A: Phase 207 (T1400 to T1409, used T1400 to T1405), FR-506 to FR-509 and SC-111.
+
 ### Session 2026-12-02 (consistent card transparency, issue #2055; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: Which backgrounds change? -> A: The approval card, the Mermaid block and the diff header bars move onto `--chat-card-bg`; code blocks get a derived 85% token. Menus, popovers and modals stay opaque.
@@ -3243,6 +3251,10 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-529** (new, 2026-12-02, issue #1380): `ci:local` and the PR workflow MUST run `pnpm check:display-profiles --strict`, and `pnpm check:theme-contrast` MUST keep passing.
 - **FR-504** (new, 2026-12-02, issue #2275): The skipped-projects toggle MUST use the shared `OUTSET_FOCUS_OUTLINE_CLASS`, and the Stop banner root and its details box MUST use one named inset-ring constant (`INSET_FOCUS_RING_CLASS`) from `ui/focus-classes.ts`; neither component MAY define its own focus-ring class string.
 - **FR-505** (new, 2026-12-02, issues #2276 and #2277): The Project colour popover MUST take its starting picker colour from the named constant `DEFAULT_PICKER_HEX` (value unchanged), with no raw hex in the component; and the Chat pane action status dot, the Chat width preview bars and the image viewer navigation buttons MUST use sizes that are a multiple of 4px (`size-2`, `h-1`, `size-12`).
+- **FR-506** (new, 2026-12-02, issue #2110): A chat row received live MUST fade in through the shared `useEnterOnAppear` hook (variant `fade`), which animates only when the row's arrival time is under 3 seconds old; the transcript store's `receivedAt` is that time, so a row restored from history, a remount or a loaded backlog MUST NOT animate.
+- **FR-507** (new, 2026-12-02, issue #2110): The right pane MUST slide to its new width on close as well as on open, by the panel width transition of FR-508.
+- **FR-508** (new, 2026-12-02, issue #2110): Collapsing or expanding the Session list, the chat area or the right pane MUST animate the panels' width with `--motion-panel` and `--ease-out`, switched on only for the length of a toggle (`animatePanelToggle`); a splitter drag MUST never animate, and the collapse or expand that sizes a freshly mounted panel group MUST NOT animate.
+- **FR-509** (new, 2026-12-02, issue #2110): Every motion above MUST honour `prefers-reduced-motion` and the Settings Reduce motion switch through the existing global rules, with no new policy.
 
 
 ### Key Entities
@@ -3362,6 +3374,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-109**: In the running app on a scratch build with the brand watermark on, the approval card, a Mermaid block, a diff header and a code block each let the watermark show faintly through, while a menu stays solid; in a High Contrast theme and with reduced transparency on, all of them are solid.
 - **SC-113**: In the running app, a PR timeline comment card, a review thread, the Changes tab's too-large file and a chat diff each show a tinted header with no line under it; the viewer's own comment header keeps the viewer tint; a long path truncates while the counts and the Copy button stay whole.
 - **SC-110**: `pnpm check:display-profiles --strict` exits 0 on the branch and exits 1 when a theme token is nudged so a new pair misses its threshold; `pnpm check:theme-contrast` passes; the TN washout count per theme drops to the allowlisted remainder.
+- **SC-111**: In the running app on a scratch build, a reply that streams in fades in while the same Session reopened from history shows every row at once with no fade, the right pane slides in and out on toggle rather than snapping, the Session list collapse and the right-pane width animate on toggle but follow the pointer with no lag while the splitter is dragged, and with the OS reduced-motion setting on every one of these is instant, 100% of the time (issue #2110, FR-506 to FR-509).
 
 - **SC-108**: In the running app on a scratch build, Tabbing to the skipped-projects toggle shows an outset focus outline, Tabbing to the Stop banner and its Details box shows an inset ring (an outline in forced colours), the colour popover for a Project with no colour opens with the picker on `#7c9cf0`, and the Chat pane status dot, width preview bars and image navigation buttons render at 8px, 4px and 48px, in light and dark themes (issues #2275, #2276, #2277, FR-504, FR-505).
 

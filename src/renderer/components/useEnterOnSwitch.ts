@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 // Full class names are literals so Tailwind sees them (`motion-*` utilities live in globals.css).
-const VARIANT_CLASS = {
+export const ENTER_VARIANT_CLASS = {
   view: 'motion-enter',
   fade: 'motion-enter-fade',
   panel: 'motion-enter-panel',
@@ -9,7 +9,7 @@ const VARIANT_CLASS = {
   tabs: 'motion-tab-underline'
 } as const
 
-export type EnterVariant = keyof typeof VARIANT_CLASS
+export type EnterVariant = keyof typeof ENTER_VARIANT_CLASS
 
 /** A switch sooner than this (= `--motion-base`) after the previous one skips straight to the final state. */
 const RAPID_SWITCH_MS = 150
@@ -33,7 +33,7 @@ export function useEnterOnSwitch<T extends HTMLElement = HTMLDivElement>(
     const now = performance.now()
     const rapid = now - lastSwitchAt.current < RAPID_SWITCH_MS
     lastSwitchAt.current = now
-    const className = VARIANT_CLASS[variant]
+    const className = ENTER_VARIANT_CLASS[variant]
     el.classList.remove(className)
     if (rapid || switchKey == null) return
     void el.offsetWidth // restart the animation

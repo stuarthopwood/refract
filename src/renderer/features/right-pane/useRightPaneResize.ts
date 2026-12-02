@@ -5,10 +5,11 @@ import { useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { rightPaneResizeAction } from './chat-layout'
 import { resumeHostedPanels, suspendHostedPanels } from './hosted-panel-actions'
+import { useResizeAfterPanelToggle } from './panel-toggle-motion'
 
 /** The right panel's `onResize`: applies `rightPaneResizeAction` to the store and the hosted panels. */
 export function useRightPaneResize(chatPanelRef: RefObject<PanelImperativeHandle | null>) {
-  return useCallback(
+  const onResize = useCallback(
     (size: PanelSize, _id: string | number | undefined, prevSize: PanelSize | undefined) => {
       const paneState = useRightPaneStore.getState()
       const action = rightPaneResizeAction({
@@ -41,4 +42,5 @@ export function useRightPaneResize(chatPanelRef: RefObject<PanelImperativeHandle
     },
     [chatPanelRef]
   )
+  return useResizeAfterPanelToggle(onResize)
 }

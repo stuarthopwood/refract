@@ -38,6 +38,7 @@ import { CHAT_PANEL_DOM_ID } from '@/features/right-pane/chat-panel-id'
 import { effectiveChatCollapsed } from '@/features/right-pane/toggle-chat-pane'
 import { fittingWidth, measurePaneLayout, SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
 import { sessionListRef } from '@/features/sessions/toggle-session-list'
+import { PANEL_MOTION_ROOT_ATTRIBUTE, useAnimatePanelToggleWhenSettled } from '@/features/right-pane/panel-toggle-motion'
 import { SESSION_LIST_RESIZE_LABEL } from '@/lib/right-pane-selectors'
 import { CommandPalette } from '@/features/palette/CommandPalette'
 import { StartSessionHost } from '@/features/sessions/StartSessionHost'
@@ -72,6 +73,7 @@ export function App() {
   const onChatPanelResize = useChatPanelResize(chatPanelRef, { setChatWidthPx, setChatPanelCollapsed })
   const onRightPaneResize = useRightPaneResize(chatPanelRef)
   const isSplit = paneSessionIds.length === 2
+  const animatePanelToggleWhenSettled = useAnimatePanelToggleWhenSettled(`${view}|${showReadiness}`)
   const canShowSplit = widthFitsSplit(chatWidthPx)
   const showSplit = isSplit && canShowSplit
   // Index 0 for a single pane (focusedIndex is meaningless then), the focused pane for a split.
@@ -119,9 +121,15 @@ export function App() {
       // defaultSize is the 320px reset target, not the saved width, so a pane that mounts already
       // open starts at 320: apply the persisted width here (expand() alone returns to the library's
       // remembered size, not the restored width). A no-op when the size already matches.
-      if (handle.isCollapsed()) handle.expand()
+      if (handle.isCollapsed()) {
+        animatePanelToggleWhenSettled()
+        handle.expand()
+      }
       handle.resize(fittingWidth(useRightPaneStore.getState().widthPx, measurePaneLayout()))
-    } else if (!handle.isCollapsed()) handle.collapse()
+    } else if (!handle.isCollapsed()) {
+      animatePanelToggleWhenSettled()
+      handle.collapse()
+    }
   }, [paneShown, showReadiness, view])
 
   // After the right-pane effect so a pane that mounts with chat hidden is sized before chat collapses.
@@ -130,8 +138,12 @@ export function App() {
     const chat = chatPanelRef.current
     if (!chat) return
     if (chatHidden) {
-      if (!chat.isCollapsed()) chat.collapse()
+      if (!chat.isCollapsed()) {
+        animatePanelToggleWhenSettled()
+        chat.collapse()
+      }
     } else if (chat.isCollapsed()) {
+      animatePanelToggleWhenSettled()
       chat.expand()
       if (paneShown) rightPaneRef.current?.resize(fittingWidth(useRightPaneStore.getState().widthPx, measurePaneLayout()))
     }
@@ -185,7 +197,7 @@ export function App() {
           </div>
         ) : (
           <div className="flex h-full overflow-hidden">
-          <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0">
+          <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0" {...{ [PANEL_MOTION_ROOT_ATTRIBUTE]: '' }}>
             <ResizablePanel
               id={SESSION_LIST_DOM_ID}
               panelRef={sessionListRef}
