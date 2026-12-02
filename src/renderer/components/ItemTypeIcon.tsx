@@ -1,8 +1,9 @@
 // The type icon of a chat `#123` reference (#1950): neutral until the item is looked up, then the issue
 // or pull request icon in its state colour. The hover card header reuses it, so both read the same.
-import { CircleDotIcon, GitPullRequestIcon, HashIcon, type LucideIcon } from 'lucide-react'
+import { GitPullRequestIcon, HashIcon, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PULL_REQUEST_STATE_DISPLAY } from '@/features/pull-requests/PullRequestRow'
+import { issueStateIcon } from '@/features/chat/header/IssueIcon'
 import type { ItemCard } from '../../shared/ipc-item-refs'
 
 export interface ItemTypeVisual {
@@ -25,7 +26,7 @@ export function itemTypeVisual(card: ItemCard | null | undefined): ItemTypeVisua
   if (card.kind === 'pull-request') {
     return { Icon: GitPullRequestIcon, colorClass: PULL_REQUEST_STATE_DISPLAY[itemDisplayState(card)].colorClass, label: 'Pull request' }
   }
-  return { Icon: CircleDotIcon, colorClass: card.state === 'open' ? 'text-pr-open' : 'text-pr-merged', label: 'Issue' }
+  return { Icon: issueStateIcon(card.state === 'closed' ? 'closed' : 'open'), colorClass: card.state === 'open' ? 'text-pr-open' : 'text-pr-merged', label: 'Issue' }
 }
 
 export function ItemTypeIcon({ card, className }: { card: ItemCard | null | undefined; className?: string }) {

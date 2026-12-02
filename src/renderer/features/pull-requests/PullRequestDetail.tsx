@@ -203,7 +203,7 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
               {detail.author.name ?? detail.author.login}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <StatePill state={detail.state} />
+              <StatePill state={detail.state} kind="pull-request" />
               {/* Check status carries its own severity colour (`CHECK_STATE_DISPLAY.colorClass`, shared with `PullRequestRow.tsx`) (#1121). */}
               <span className={cn('flex items-center gap-1 text-xs', check.colorClass)}>
                 <CheckIcon aria-hidden className="size-4" />

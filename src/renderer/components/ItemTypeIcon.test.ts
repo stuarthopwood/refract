@@ -1,4 +1,5 @@
 // Issue #1950: the type icon is neutral until a lookup resolved the type, then follows kind and state.
+import { CircleCheckIcon, CircleDotIcon } from 'lucide-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -37,6 +38,8 @@ describe('itemTypeVisual', () => {
   it('labels an issue and colours it by state', () => {
     expect(itemTypeVisual(CARD)).toMatchObject({ label: 'Issue', colorClass: 'text-pr-open' })
     expect(itemTypeVisual({ ...CARD, state: 'closed' }).colorClass).toBe('text-pr-merged')
+    expect(itemTypeVisual({ ...CARD, state: 'closed' }).Icon).toBe(CircleCheckIcon)
+    expect(itemTypeVisual(CARD).Icon).toBe(CircleDotIcon)
   })
 
   it('labels a pull request and colours it by state, draft included', () => {

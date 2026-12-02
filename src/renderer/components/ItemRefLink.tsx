@@ -71,7 +71,7 @@ export function ItemCardBody({ card }: { card: ItemCard }) {
         {card.title} <span className="text-muted-foreground">#{card.number}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <StatePill state={itemDisplayState(card)} />
+        <StatePill state={itemDisplayState(card)} kind={card.kind} />
         <UserAvatar name={card.authorLogin} src={card.avatarDataUrl ?? undefined} size="xs" />
         <span className="text-xs [overflow-wrap:anywhere]">{card.authorLogin}</span>
       </div>
