@@ -7008,7 +7008,7 @@ Assessment: the motion tokens, `motion-*` utilities, the two enter hooks and the
 
 Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `role="menuitem"` buttons (a copied class string three times) and the Left and Right focus code. No menubar primitive exists in `src/renderer/components/ui/`. This phase adds `MenuBar` and `MenuBarItem` there and moves all six items onto them. Radix Menubar is not adopted: each item opens a native menu by id. No Rust is touched, and `focus-classes.ts` (owned by #2275) is imported, not edited.
 
-- [x] T1430 [US1] #2279: spec amendment (this phase, FR-517 to FR-519, SC-112, acceptance scenario 48 and the Clarifications entry). Per FR-517 to FR-519
+- [x] T1430 [US1] #2279: spec amendment (this phase, FR-517 to FR-519, SC-112, acceptance scenario 49 and the Clarifications entry). Per FR-517 to FR-519
 - [x] T1431 [US1] #2279: `src/renderer/components/ui/menubar.tsx` with `MenuBar` (required `aria-label`, forwards `ref`, owns Left, Right, Home and End, ignores events from portalled content) and `MenuBarItem` (forwarded-ref `role="menuitem"` button, optional `trailing` slot, no `aria-haspopup` of its own). Per FR-517 to FR-519
 - [x] T1432 [US1] #2279: `AppMenuBar.tsx` builds the bar and all six items (File, Edit, View, Window, Right pane width, Find in chat) from the primitive; `MENU_BUTTON_CLASS`, `focusButton` and `onButtonKeyDown` are deleted; the bar keeps `aria-label="App menu"`, Alt arming, Escape and focus restore. Per FR-517, FR-518
 - [x] T1433 [US1] #2279: `menubar.test.ts` (wrap and Home and End target index, keys the bar leaves to Radix, portalled targets, handled events, modified keys and an empty bar). Per FR-518, FR-519
@@ -7017,7 +7017,7 @@ Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `rol
 - [ ] T1436 [US1] #2279: docs and verify: `pnpm ci:local` on the final head; mark #2279 done in `docs/PLAN.md` after merge. Per FR-517 to FR-519
 ## Phase 211: Convergence (2026-12-02, issue #2280 under epic #2229, one shared ListboxOption for menus and pickers, FR-520 to FR-523; RENDERER lane)
 
-- [x] T1440 [US1] #2280: spec amendment (this phase, FR-520 to FR-523, acceptance scenario 48 and the Clarifications entry). Per FR-520 to FR-523
+- [x] T1440 [US1] #2280: spec amendment (this phase, FR-520 to FR-523, acceptance scenario 50 and the Clarifications entry). Per FR-520 to FR-523
 - [x] T1441 [US1] #2280: `src/renderer/components/ui/listbox-option.tsx` with `ListboxOption` (active, selected, disabled, selectedMark, leading, trailing, onActivate, onSelect), reusing `RadioMark`. Per FR-520, FR-521, FR-522
 - [x] T1442 [US1] #2280: migrate `SlashMenu` and `HashPicker` (`ul`/`li` to `div`); select on click. Per FR-520, FR-522
 - [x] T1443 [US1] #2280: migrate `ModelCatalogGroup` (radio mark, retry and placeholder rows) and the role rows of `ModelPicker`. Per FR-520, FR-522
