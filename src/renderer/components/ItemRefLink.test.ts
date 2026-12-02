@@ -101,14 +101,24 @@ describe('ItemCardBody', () => {
   // The state pill is the only element with a solid `bg-pr-*` fill; the header icon beside it is not.
   const pillIcon = (card: ItemCard) => /bg-pr-[a-z]+[^>]*><svg[^>]*class="([^"]*)"/.exec(body(card))?.[1]
 
-  it('shows an issue icon on an issue pill and a pull-request icon on a pull-request pill (#2469)', () => {
-    expect(pillIcon(CARD)).toContain('lucide-circle-dot')
+  it.each([
+    ['an open issue', CARD, 'lucide-circle-dot'],
+    ['a closed issue', { ...CARD, state: 'closed' as const }, 'lucide-circle-check'],
+    ['an open pull request', { ...CARD, kind: 'pull-request' as const }, 'lucide-git-pull-request'],
+    ['a draft pull request', { ...CARD, kind: 'pull-request' as const, draft: true }, 'lucide-git-pull-request-draft'],
+    ['a merged pull request', { ...CARD, kind: 'pull-request' as const, state: 'merged' as const }, 'lucide-git-merge']
+  ])('shows the %s icon on its pill (#2469)', (_name, card, expected) => {
+    expect(pillIcon(card)).toContain(expected)
+  })
+
+  it('never puts a pull-request icon on an issue pill (#2469)', () => {
     expect(pillIcon(CARD)).not.toContain('git-pull-request')
-    expect(pillIcon({ ...CARD, state: 'closed' })).toContain('lucide-circle-check')
-    const pull = { ...CARD, kind: 'pull-request' as const }
-    expect(pillIcon(pull)).toContain('lucide-git-pull-request')
-    expect(pillIcon({ ...pull, draft: true })).toContain('lucide-git-pull-request-draft')
-    expect(pillIcon({ ...pull, state: 'merged' })).toContain('lucide-git-merge')
+  })
+
+  it('uses the same icon in the header and the pill for a closed issue (#2469)', () => {
+    const closed = { ...CARD, state: 'closed' as const }
+    expect(body(closed)).toContain('lucide-circle-check')
+    expect(body(closed)).not.toContain('lucide-circle-dot')
   })
 
   it('renders labels as text and omits the list for an unlabelled item', () => {
