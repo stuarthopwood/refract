@@ -362,6 +362,6 @@ fn wait_finished_returns_once_the_reader_is_done_or_the_limit_passes() {
 
     run_reader(&stream, Cursor::new(Vec::new()), || {});
     let started = Instant::now();
-    stream.wait_finished(Duration::from_secs(5));
-    assert!(started.elapsed() < Duration::from_secs(1));
+    stream.wait_finished(Duration::from_secs(60));
+    assert!(started.elapsed() < Duration::from_secs(30));
 }

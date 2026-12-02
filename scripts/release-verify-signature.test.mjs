@@ -188,6 +188,7 @@ describe('command line', () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+  // Each case cold-starts a node child; under load that can exceed vitest's 5 s default.
   const run = (extra, runnerEnvironment) => {
     const { RUNNER_ENVIRONMENT: _drop, ...env } = process.env;
     if (runnerEnvironment) env.RUNNER_ENVIRONMENT = runnerEnvironment;
@@ -198,7 +199,7 @@ describe('command line', () => {
     const result = run([]);
     expect(result.status).toBe(1);
     expect(result.stderr.split(/\r?\n/)[0]).toMatch(/^release-verify-signature: .*not in SIGNING_CERT_SHA256_PINS/);
-  });
+  }, 30_000);
 
   it('refuses --import-root outside a GitHub-hosted runner', () => {
     for (const runner of [undefined, 'self-hosted']) {
@@ -206,12 +207,12 @@ describe('command line', () => {
       expect(result.status).toBe(1);
       expect(result.stderr.split(/\r?\n/)[0]).toMatch(/^release-verify-signature: --import-root .*GitHub-hosted/);
     }
-  });
+  }, 30_000);
 
   it('lets --import-root through on a GitHub-hosted runner', () => {
     const result = run(['--import-root'], 'github-hosted');
     expect(result.stderr).toContain('not in SIGNING_CERT_SHA256_PINS');
-  });
+  }, 30_000);
 });
 
 // The signed path is covered by the release dry run; an unsigned file needs no certificate.
