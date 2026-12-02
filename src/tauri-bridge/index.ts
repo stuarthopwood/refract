@@ -37,6 +37,7 @@ import type {
   GitChangesSnapshot,
   LeftoverSummary,
   LowMemoryWarning,
+  OmpSettingsSnapshot,
   TokenGuardCalls,
   AgentToolCall,
   TokenGuardHandoffResult,
@@ -480,6 +481,12 @@ const refract: RefractApi = {
     dismissMigrationNotice: () => request<null>(IPC_REQUESTS.TOKEN_GUARD_DISMISS_THRESHOLDS_RESET),
     handoff: (sessionId) =>
       request<TokenGuardHandoffResult>(IPC_REQUESTS.TOKEN_GUARD_HANDOFF, sessionId)
+  },
+
+  ompSettings: {
+    get: (repositoryId) => request<OmpSettingsSnapshot>(IPC_REQUESTS.OMP_SETTINGS_GET, { repositoryId }),
+    set: (key, value, repositoryId) => request<OmpSettingsSnapshot>(IPC_REQUESTS.OMP_SETTINGS_SET, { key, value, repositoryId }),
+    reset: (key, repositoryId) => request<OmpSettingsSnapshot>(IPC_REQUESTS.OMP_SETTINGS_RESET, { key, repositoryId })
   },
 
   copilot: {

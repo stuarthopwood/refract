@@ -24,9 +24,9 @@ Files owned: `src-tauri/src/omp/curated/mod.rs`, `src-tauri/src/omp/curated/cata
 
 Files owned: `src/shared/ompSettings.ts` (new), `src/shared/ipc.ts`, `scripts/check-parity.mjs`, `src/renderer/tauri-bridge/index.ts`.
 
-- [ ] T007 `src/shared/ompSettings.ts`: `OmpSettingValue`, `OmpSettingsSnapshot`, `OmpSettingInfo`, `appliesNow(info)` per plan Design 6; re-export types from `ipc.ts` as `tokenGuard` types are (`ipc.ts:9`, `:242`).
-- [ ] T008 `ipc.ts`: `OMP_SETTINGS_GET|SET|RESET` request channels (`ompSettings.get|set|reset`) beside `ipc.ts:493-498`; `check-parity.mjs` entries beside `:365-370` with the token guard's group code and a `#691` comment.
-- [ ] T009 `tauri-bridge/index.ts`: `ompSettings: { get(repositoryId?), set(key, value, repositoryId?), reset(key, repositoryId?) }` beside `:477-478`, and the matching `window.refract` type. Check: `pnpm check:parity`, `pnpm typecheck` (after A's channel registration is in the stack).
+- [x] T007 `src/shared/ompSettings.ts`: `OmpSettingValue`, `OmpSettingsSnapshot`, `OmpSettingInfo`, `appliesNow(info)` per plan Design 6; re-export types from `ipc.ts` as `tokenGuard` types are (`ipc.ts:9`, `:242`).
+- [x] T008 `ipc.ts`: `OMP_SETTINGS_GET|SET|RESET` request channels (`ompSettings.get|set|reset`) beside `ipc.ts:493-498`; `check-parity.mjs` entries beside `:365-370` with the token guard's group code and a `#691` comment.
+- [x] T009 `tauri-bridge/index.ts`: `ompSettings: { get(repositoryId?), set(key, value, repositoryId?), reset(key, repositoryId?) }` beside `:477-478`, and the matching `window.refract` type. Check: `pnpm check:parity`, `pnpm typecheck` (after A's channel registration is in the stack).
 
 ## Group C: renderer row framework (one worker)
 
