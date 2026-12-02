@@ -1868,6 +1868,7 @@
 - Q: How does `--strict` stay useful? -> A: It reads a committed allowlist (`scripts/display-profile-allowlist.mjs`), so it fails only on a new regression, and `ci:local` and the PR workflow run it. The retuned tokens keep `pnpm check:theme-contrast` passing.
 - Q: What stays out? -> A: Dark high contrast (#552). If the retune grows past about 40 token edits, the worst offenders are retuned and the rest are allowlisted with a reason.
 - Q: Numbers and tasks? -> A: Phase 212, FR-524 to FR-529, SC-110, T1450 to T1459 (used T1450 to T1457). Builds after #2055 (both edit `globals.css` and the theme files).
+
 ### Session 2026-12-02 (shared focus classes, picker hex constant and on-grid sizes, issues #2275, #2276 and #2277, polish bundle from the #2229 audit; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: Which focus classes do the skipped-projects toggle and the Stop banner use? -> A: The toggle uses `OUTSET_FOCUS_OUTLINE_CLASS`. The Stop banner root and its start-failure details box share one new named inset-ring constant, `INSET_FOCUS_RING_CLASS`, in `ui/focus-classes.ts`; no inline focus string remains in either component (FR-504, issue #2275).
