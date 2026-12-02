@@ -127,10 +127,14 @@ jobs:
         with:
           cache: false
 
-      # ci:local installs dependencies itself (its first step). `scripts/ci-local.mjs` refuses a
-      # cargo target dir inside the repo (#946), so the target lives under `runner.temp`; the
-      # `runner` context is not available at job level, hence the step-level env. It needs
-      # nothing beyond what windows-latest ships (node via setup-node, pnpm, cargo, git).
+      # ci:local's own first step installs, but its runner script imports js-yaml before it runs
+      # any step, so the dependencies must already exist.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # `scripts/ci-local.mjs` refuses a cargo target dir inside the repo (#946), so the target
+      # lives under `runner.temp`; the `runner` context is not available at job level, hence the
+      # step-level env.
       - name: Run the full suite
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
