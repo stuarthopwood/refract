@@ -1844,9 +1844,9 @@
 ### Session 2026-12-02 (Settings switch for the advisor, issue #475, epic #691; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: What does this amend? -> A: The #917 note above ("No Settings toggle for now"). `/advisor on`, `/advisor off` and `/advisor status` stay the per-Session control and are not persisted. A Settings switch, "Second opinion" under Settings > Agent features, now writes the global `advisor.enabled` default, which new Sessions launch with; it is one row of the curated Agent features list (#691), so it shows the effective value, notes a Project override, and has Reset.
-- Q: Does a global write reach a running Session or a Refract launch? -> A: Yes for a running Session: the #691 probe (`docs/spike/FINDINGS.md` item 67) recorded `advisor.enabled` as taking effect on the next message, so the row says so. No new probe was run for the launch default, since a value that changes a running Session is read at launch too (`[INFERENCE]` for the launch default specifically; if a Session ever starts with the advisor off despite the switch being on, send `/advisor on` at Session start).
+- Q: Does a global write reach a running Session or a Refract launch? -> A: Yes, for both. The #691 probe (`docs/spike/FINDINGS.md` item 67) recorded `advisor.enabled` as taking effect on the next message of a running Session, and a global `advisor.enabled=true` beats the RPC protocol default on a fresh `rpc-ui` process, which is how Refract starts a Session. The row says so.
 - Q: How does the switch reach the model choice? -> A: The row carries a "Choose the second-opinion model" link that opens Settings > Models, where `AdvisorModelRow` sets the Advisor role. The link is an `adornmentId` on the catalogue entry (the row framework's existing seam), built from the shared link `Button`; the model choice still applies to new Sessions only.
-- Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1383). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
+- Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
 
 ## User Scenarios & Testing *(mandatory)*
 

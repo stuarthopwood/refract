@@ -6941,4 +6941,5 @@ Assessment: the "Second opinion" row (`advisor.enabled`) already ships in Settin
 - [x] T1380 [US1] #475: spec amendment (this phase and the Clarifications entry "Session 2026-12-02"). The #917 note now says the Settings switch writes the global `advisor.enabled` default and `/advisor` stays the per-Session control
 - [x] T1381 [US1] #475: `advisor-model` adornment on the `advisor.enabled` catalogue entry; `agent/agentAdornments.tsx` renders a shared link `Button` that calls `openSettings('models')`, and `SettingsScreen.tsx` passes it to `AgentSection`
 - [x] T1382 [US1] #475: tests: `agentAdornments.test.ts` (the link opens the Models section; every adornment id the catalogue names has a control)
-- [x] T1383 [US1] #475: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`; mark #475 in `docs/PLAN.md` after merge
+- [x] T1383 [US1] #475: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`
+- [ ] T1384 [US1] #475: Mark #475 done in docs/PLAN.md after merge
