@@ -6,14 +6,19 @@ use std::path::Path;
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 /// A matching key written in a project's `.omp/config.yml`, as a dotted path with its scalar text
-/// (quotes stripped), or `None` when the value is not a scalar. Reads only; a missing or unreadable
-/// file means no overrides.
+/// (quotes stripped), or `None` when the value is not a scalar. Reads only; a missing, unreadable
+/// or symlinked file means no overrides (a link could point the read outside the Project).
 pub async fn read(
     project_path: &Path,
     is_key: impl Fn(&str) -> bool,
 ) -> Vec<(String, Option<String>)> {
     use tokio::io::AsyncReadExt;
-    let Ok(file) = tokio::fs::File::open(project_path.join(".omp").join("config.yml")).await else {
+    let path = project_path.join(".omp").join("config.yml");
+    match tokio::fs::symlink_metadata(&path).await {
+        Ok(meta) if !meta.file_type().is_symlink() => {}
+        _ => return Vec::new(),
+    }
+    let Ok(file) = tokio::fs::File::open(&path).await else {
         return Vec::new();
     };
     let mut bytes = Vec::new();
@@ -41,6 +46,10 @@ fn scan(text: &str, is_key: impl Fn(&str) -> bool) -> Vec<(String, Option<String
             continue;
         };
         let indent = line.len() - body.len();
+        // YAML forbids tab indentation, so omp cannot read such a file either.
+        if line[..indent].contains('\t') {
+            continue;
+        }
         while stack.last().is_some_and(|(i, _)| *i >= indent) {
             stack.pop();
         }
@@ -60,18 +69,44 @@ fn scan(text: &str, is_key: impl Fn(&str) -> bool) -> Vec<(String, Option<String
 }
 
 /// The text after `key:` when it is a plain or quoted scalar; `None` for a mapping or list (an
-/// empty remainder, an inline `[`/`{`, or a block scalar marker).
+/// empty remainder, an inline `[`/`{`, or a block scalar marker) or a quote that never closes.
 fn scalar(rest: &str) -> Option<String> {
     let rest = rest.trim();
     if rest.is_empty() || rest.starts_with(['#', '[', '{', '|', '>']) {
         return None;
     }
-    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''));
-    let text = match quote {
-        Some(q) => rest[1..].split(q).next().unwrap_or_default(),
-        None => rest.split(" #").next().unwrap_or(rest).trim_end(),
-    };
-    Some(text.to_string())
+    match rest.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+        Some(quote) => unquote(&rest[1..], quote),
+        None => Some(
+            rest.split(" #")
+                .next()
+                .unwrap_or(rest)
+                .trim_end()
+                .to_string(),
+        ),
+    }
+}
+
+/// The text up to the closing quote: `\"` and `\\` unescaped inside double quotes, `''` inside
+/// single quotes. `None` when the quote never closes.
+fn unquote(body: &str, quote: char) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if quote == '"' => match chars.next()? {
+                escaped @ ('"' | '\\') => out.push(escaped),
+                other => out.extend(['\\', other]),
+            },
+            c if c == quote && quote == '\'' && chars.peek() == Some(&'\'') => {
+                chars.next();
+                out.push('\'');
+            }
+            c if c == quote => return Some(out),
+            c => out.push(c),
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -159,5 +194,105 @@ mod tests {
             .map(|(k, _)| k)
             .collect();
         assert_eq!(keys, vec!["early"]);
+    }
+
+    fn value_of(text: &str, key: &str) -> Option<Option<String>> {
+        found(text, every_key)
+            .into_iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v)
+    }
+
+    #[test]
+    fn scalar_forms_read_as_yaml_does_or_fall_back_to_no_value() {
+        let some = |s: &str| Some(Some(s.to_string()));
+        let cases: [(&str, &str, Option<Option<String>>); 11] = [
+            ("key: \"\"\n", "key", some("")),
+            ("key: \"abc\n", "key", Some(None)),
+            ("key: \"a\\\"b\"\n", "key", some("a\"b")),
+            ("key: \"a\\\\\"\n", "key", some("a\\")),
+            ("key: 'it''s'\n", "key", some("it's")),
+            ("key: ~\n", "key", some("~")),
+            ("key: null\n", "key", some("null")),
+            ("key: a#b\n", "key", some("a#b")),
+            ("key: a #b\n", "key", some("a")),
+            ("url: a:b\n", "url", some("a:b")),
+            ("a:\r\n  b: 1\r\nc: 2\r\n", "a.b", some("1")),
+        ];
+        for (text, key, expected) in cases {
+            assert_eq!(value_of(text, key), expected, "{text:?}");
+        }
+        assert_eq!(value_of("a:\r\n  b: 1\r\nc: 2\r\n", "c"), some("2"));
+    }
+
+    #[test]
+    fn a_dedent_over_several_levels_returns_to_the_right_parent() {
+        let text = "a:\n  b:\n    c: 1\n  e: 2\nd: 3\n";
+        let keys: Vec<String> = found(text, every_key).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, vec!["a", "a.b", "a.b.c", "a.e", "d"]);
+    }
+
+    #[test]
+    fn a_tab_indented_line_is_ignored_because_yaml_forbids_it() {
+        let keys: Vec<String> = found("a:\n\tb: 1\nc: 2\n", every_key)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(keys, vec!["a", "c"]);
+    }
+
+    fn write_config(dir: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(dir.join(".omp")).unwrap();
+        std::fs::write(dir.join(".omp").join("config.yml"), bytes).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_not_utf8_still_yields_its_readable_keys() {
+        let dir = crate::test_scratch::path("project-config-latin1");
+        write_config(&dir, b"name: caf\xE9\nnext: 1\n");
+        let all = read(&dir, every_key).await;
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].1.as_deref(), Some("caf\u{FFFD}"));
+        assert_eq!(all[1], ("next".to_string(), Some("1".to_string())));
+    }
+
+    #[tokio::test]
+    async fn a_config_yml_that_is_a_directory_means_no_overrides() {
+        let dir = crate::test_scratch::path("project-config-dir");
+        std::fs::create_dir_all(dir.join(".omp").join("config.yml")).unwrap();
+        assert!(read(&dir, every_key).await.is_empty());
+    }
+
+    #[cfg(windows)]
+    fn link_file(link: &Path, target: &Path) -> std::io::Result<()> {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+
+    #[cfg(unix)]
+    fn link_file(link: &Path, target: &Path) -> std::io::Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    #[tokio::test]
+    async fn a_symlinked_config_yml_is_not_followed() {
+        let root = crate::test_scratch::path("project-config-link");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.yml"), "leaked: 1\n").unwrap();
+        let project = root.join("project");
+        std::fs::create_dir_all(project.join(".omp")).unwrap();
+        let linked = link_file(
+            &project.join(".omp").join("config.yml"),
+            &outside.join("secret.yml"),
+        );
+        if linked.is_err() {
+            eprintln!("skipped: this machine cannot create symlinks");
+            return;
+        }
+        assert!(read(&project, every_key).await.is_empty());
+
+        let plain = root.join("plain");
+        write_config(&plain, b"leaked: 1\n");
+        assert_eq!(read(&plain, every_key).await.len(), 1);
     }
 }

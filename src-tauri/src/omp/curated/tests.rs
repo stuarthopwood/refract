@@ -102,6 +102,78 @@ fn a_value_of_the_wrong_kind_or_out_of_range_is_rejected() {
     assert!(validate("auth.token", &json!("x")).is_err());
 }
 
+fn text_key() -> CuratedKey {
+    CuratedKey {
+        key: "ui.label",
+        kind: Kind::Text,
+        default: DefaultValue::Str("x"),
+    }
+}
+
+#[test]
+fn a_text_value_must_be_a_non_blank_string_of_at_most_200_characters() {
+    let key = text_key();
+    for refused in [
+        json!(""),
+        json!("  "),
+        json!("\t\n"),
+        json!(5),
+        json!(null),
+        json!("a".repeat(201)),
+        json!("é".repeat(201)),
+        json!("😀".repeat(201)),
+    ] {
+        assert!(key.check(&refused).is_err(), "{refused}");
+    }
+    for accepted in [
+        json!("a"),
+        json!("a".repeat(200)),
+        json!("é".repeat(200)),
+        json!("😀".repeat(200)),
+    ] {
+        assert!(key.check(&accepted).is_ok(), "{accepted}");
+    }
+}
+
+#[test]
+fn an_int_key_honours_negative_bounds_and_the_i64_extremes() {
+    let below_zero = CuratedKey {
+        key: "task.offset",
+        kind: Kind::Int { min: -10, max: -1 },
+        default: DefaultValue::Int(-1),
+    };
+    assert!(below_zero.check(&json!(-10)).is_ok());
+    assert!(below_zero.check(&json!(-1)).is_ok());
+    assert!(below_zero.check(&json!(-11)).is_err());
+    assert!(below_zero.check(&json!(0)).is_err());
+
+    let widest = CuratedKey {
+        key: "task.any",
+        kind: Kind::Int {
+            min: i64::MIN,
+            max: i64::MAX,
+        },
+        default: DefaultValue::Int(0),
+    };
+    assert!(widest.check(&json!(i64::MIN)).is_ok());
+    assert!(widest.check(&json!(i64::MAX)).is_ok());
+    assert!(widest.check(&json!(u64::MAX)).is_err());
+    assert!(widest.check(&json!(null)).is_err());
+}
+
+#[test]
+fn a_bool_key_refuses_null_and_the_numbers_zero_and_one() {
+    let flag = CuratedKey {
+        key: "ui.flag",
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(false),
+    };
+    assert!(flag.check(&json!(true)).is_ok());
+    for refused in [json!(null), json!(0), json!(1), json!("true")] {
+        assert!(flag.check(&refused).is_err(), "{refused}");
+    }
+}
+
 #[test]
 fn an_unlisted_key_gets_no_row_and_a_bad_value_shows_the_default() {
     let list = listed(&[("lsp.enabled", json!("maybe"))]);
@@ -140,7 +212,7 @@ async fn an_invalid_or_foreign_write_is_refused_before_any_omp_call() {
     let err = check_write(&omp, "lsp.enabled", &json!("yes"))
         .await
         .unwrap_err();
-    assert!(err.contains("Invalid value"), "{err}");
+    assert!(err.to_string().contains("Invalid value"), "{err}");
     assert!(check_write(&omp, "auth.token", &json!("x")).await.is_err());
     assert!(omp.calls().is_empty());
 }

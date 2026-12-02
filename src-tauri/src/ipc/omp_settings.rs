@@ -7,11 +7,12 @@ use serde_json::{json, Value};
 
 use crate::omp::advisor_roster::agent_dir;
 use crate::omp::config::{OmpExecutor, RealOmpExecutor};
-use crate::omp::curated::{self, catalogue};
+use crate::omp::curated::{self, catalogue, SettingsError};
 use crate::omp::project_config;
 use crate::omp::token_guard::overlay;
 use crate::omp::token_guard::values;
 
+use super::model_roles::to_ipc_error as omp_ipc_error;
 use super::token_guard::{apply_change, Change};
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
@@ -27,6 +28,16 @@ fn key_arg(args: &[Value], channel: &str) -> Result<String, IpcError> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| invalid_argument(format!("{channel} expects {{ key }}")))
+}
+
+/// A rejected key or value is the caller's mistake; a failed `omp` call or token guard step keeps
+/// the error kind the rest of the omp config handlers use.
+fn to_ipc_error(err: SettingsError) -> IpcError {
+    match err {
+        SettingsError::Invalid(message) => invalid_argument(message),
+        SettingsError::Omp(err) => omp_ipc_error(&err),
+        SettingsError::Guard(message) => IpcError::new("omp-probe-failed", message),
+    }
 }
 
 /// The open Project's overrides of catalogue keys; none without a known `repositoryId`.
@@ -60,22 +71,31 @@ async fn apply(
     legacy_launched: bool,
     key: &str,
     value: Option<Value>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, SettingsError> {
     let value = match value {
         Some(v) => v,
-        None => {
-            curated::default_for(key).ok_or_else(|| format!("Not an editable setting: {key}"))?
-        }
+        None => curated::default_for(key)
+            .ok_or_else(|| SettingsError::Invalid(format!("Not an editable setting: {key}")))?,
     };
     curated::check_write(executor, key, &value).await?;
     if !values::is_key(key) {
         curated::write_plain(executor, key, &value).await?;
         return Ok(Vec::new());
     }
+    // Checked here so what the token guard path reports afterwards is never the caller's mistake.
+    values::validate(key, &value).map_err(SettingsError::Invalid)?;
     let change = Change::Set(key.to_string(), value.clone());
-    let applied = apply_change(executor, dir, config, legacy_launched, change).await?;
-    curated::note_written(key, &value);
-    Ok(applied.warnings)
+    match apply_change(executor, dir, config, legacy_launched, change).await {
+        Ok(applied) => {
+            curated::note_written(key, &value);
+            Ok(applied.warnings)
+        }
+        Err(err) => {
+            // A guarded write that fails midway may have changed omp anyway.
+            curated::forget();
+            Err(SettingsError::Guard(err))
+        }
+    }
 }
 
 async fn reply(state: &AppState, args: &[Value], list: &Value, warnings: Vec<String>) -> Value {
@@ -84,25 +104,30 @@ async fn reply(state: &AppState, args: &[Value], list: &Value, warnings: Vec<Str
     json!(snapshot)
 }
 
+async fn get(
+    state: &AppState,
+    args: &[Value],
+    executor: &dyn OmpExecutor,
+) -> Result<Value, IpcError> {
+    let list = curated::load(executor).await.map_err(to_ipc_error)?;
+    Ok(reply(state, args, &list, Vec::new()).await)
+}
+
 fn omp_settings_get(state: AppState, args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        let list = curated::load(&RealOmpExecutor)
-            .await
-            .map_err(invalid_argument)?;
-        Ok(reply(&state, &args, &list, Vec::new()).await)
-    })
+    Box::pin(async move { get(&state, &args, &RealOmpExecutor).await })
 }
 
 async fn write(
-    state: AppState,
-    args: Vec<Value>,
+    state: &AppState,
+    args: &[Value],
     channel: &str,
     value: Option<Value>,
+    executor: &dyn OmpExecutor,
 ) -> Result<Value, IpcError> {
-    let key = key_arg(&args, channel)?;
+    let key = key_arg(args, channel)?;
     let config = agent_dir().map(|d| d.join("config.yml"));
     let warnings = apply(
-        &RealOmpExecutor,
+        executor,
         &state.data_dir,
         config.as_deref(),
         overlay::legacy_session_launched(),
@@ -110,11 +135,9 @@ async fn write(
         value,
     )
     .await
-    .map_err(invalid_argument)?;
-    let list = curated::current(&RealOmpExecutor)
-        .await
-        .map_err(invalid_argument)?;
-    Ok(reply(&state, &args, &list, warnings).await)
+    .map_err(to_ipc_error)?;
+    let list = curated::current(executor).await.map_err(to_ipc_error)?;
+    Ok(reply(state, args, &list, warnings).await)
 }
 
 fn omp_settings_set(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -124,12 +147,19 @@ fn omp_settings_set(state: AppState, args: Vec<Value>) -> HandlerFuture {
             .and_then(|arg| arg.get("value"))
             .cloned()
             .ok_or_else(|| invalid_argument("ompSettings.set expects { key, value }"))?;
-        write(state, args, "ompSettings.set", Some(value)).await
+        write(
+            &state,
+            &args,
+            "ompSettings.set",
+            Some(value),
+            &RealOmpExecutor,
+        )
+        .await
     })
 }
 
 fn omp_settings_reset(state: AppState, args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move { write(state, args, "ompSettings.reset", None).await })
+    Box::pin(async move { write(&state, &args, "ompSettings.reset", None, &RealOmpExecutor).await })
 }
 
 // Tests live in a sibling file, as in `token_guard.rs`.

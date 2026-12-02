@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::omp::config::{list_config_with, set_config_with, OmpExecutor};
+use crate::omp::config::{list_config_with, set_config_with, OmpConfigError, OmpExecutor};
 use crate::omp::token_guard::values;
 
 use catalogue::find;
@@ -31,6 +31,26 @@ pub struct Snapshot {
     pub warnings: Vec<String>,
 }
 
+/// Why a settings call failed; the IPC layer maps each kind to its own error code.
+#[derive(Debug)]
+pub enum SettingsError {
+    /// The key or value is not one the catalogue allows.
+    Invalid(String),
+    /// An `omp config` call failed.
+    Omp(OmpConfigError),
+    /// The token guard path failed (migration or write); it reports plain text.
+    Guard(String),
+}
+
+impl std::fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(message) | Self::Guard(message) => f.write_str(message),
+            Self::Omp(err) => f.write_str(&err.message),
+        }
+    }
+}
+
 /// The last `omp config list`. A write patches it instead of paying for another list (about 2 s);
 /// `load` refreshes it, so an outside edit shows up the next time Settings loads.
 static LIST: Mutex<Option<Value>> = Mutex::new(None);
@@ -43,21 +63,24 @@ fn remember(list: &Value) {
     *LIST.lock().expect("poisoned") = Some(list.clone());
 }
 
-fn omp_error(err: crate::omp::config::OmpConfigError) -> String {
-    format!("Could not save the setting: {}", err.message)
+fn omp_error(prefix: &str, err: OmpConfigError) -> SettingsError {
+    SettingsError::Omp(OmpConfigError::new(
+        err.code,
+        format!("{prefix}: {}", err.message),
+    ))
 }
 
 /// Reads every setting omp lists and remembers the result.
-pub async fn load(executor: &dyn OmpExecutor) -> Result<Value, String> {
+pub async fn load(executor: &dyn OmpExecutor) -> Result<Value, SettingsError> {
     let list = list_config_with(executor, &[])
         .await
-        .map_err(|err| format!("Could not read settings: {}", err.message))?;
+        .map_err(|err| omp_error("Could not read settings", err))?;
     remember(&list);
     Ok(list)
 }
 
 /// The remembered list, or a fresh read when there is none yet.
-pub async fn current(executor: &dyn OmpExecutor) -> Result<Value, String> {
+pub async fn current(executor: &dyn OmpExecutor) -> Result<Value, SettingsError> {
     match cached() {
         Some(list) => Ok(list),
         None => load(executor).await,
@@ -120,12 +143,14 @@ pub async fn check_write(
     executor: &dyn OmpExecutor,
     key: &str,
     value: &Value,
-) -> Result<(), String> {
-    catalogue::validate(key, value)?;
+) -> Result<(), SettingsError> {
+    catalogue::validate(key, value).map_err(SettingsError::Invalid)?;
     if is_listed(&current(executor).await?, key) {
         Ok(())
     } else {
-        Err(format!("The installed agent does not list {key}"))
+        Err(SettingsError::Invalid(format!(
+            "The installed agent does not list {key}"
+        )))
     }
 }
 
@@ -134,23 +159,23 @@ pub async fn write_plain(
     executor: &dyn OmpExecutor,
     key: &str,
     value: &Value,
-) -> Result<(), String> {
+) -> Result<(), SettingsError> {
     set_config_with(executor, key, value, &[])
         .await
-        .map_err(omp_error)?;
+        .map_err(|err| omp_error("Could not save the setting", err))?;
     note_written(key, value);
     Ok(())
+}
+
+/// Drops the remembered list so the next read asks omp: a write that failed may have changed it.
+pub fn forget() {
+    *LIST.lock().expect("poisoned") = None;
 }
 
 /// The remembered list, the token guard snapshot and its migration marker are process-wide, so a
 /// test that touches any of them holds this lock.
 #[cfg(test)]
 pub(crate) static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-#[cfg(test)]
-pub(crate) fn forget() {
-    *LIST.lock().expect("poisoned") = None;
-}
 
 #[cfg(test)]
 pub(crate) fn cached_list() -> Option<Value> {
