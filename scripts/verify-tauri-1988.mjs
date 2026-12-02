@@ -2,7 +2,8 @@
 // Live CDP check for #1988: the Asked-user line that replaces a finished refract_ask card.
 // A serve-mode fake omp replays refract_ask host_tool_call frames; the developer side is real CDP input.
 // Covers s1 answered (recommended pick, note, expand, focus ring), s3 cancelled, s6 spoofed `byAway`.
-// HTML-form and relaunch scenarios are #2160: the fake omp cannot produce them yet.
+// s7 relaunches on the same data dir and replays scripts/fixtures/omp-frames/asked-line-2160-reopen.jsonl (#2160): Away Mode `byAway`,
+// a legacy native ask, an HTML-form ask and a timed-out form, each asserted as an Asked-user line rebuilt from saved history.
 // Usage: REFRACT_1988_ROOT=<task folder> REFRACT_1988_EXE=<private exe copy> node scripts/verify-tauri-1988.mjs
 
 // Set REFRACT_1988_RED=1 to run one assertion with a deliberately wrong expectation (proves the checks can fail).
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
+import { persistConversation, runReopenPhase } from './verify-tauri-1988-reopen.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -203,7 +205,12 @@ async function main() {
     check(l6.header === 'Questions from the agent · 1 answered' && !/by Away Mode/.test(l6.header), 's6b. Header reads plain "· 1 answered", never "by Away Mode"', l6.header);
     check(l6.digest.length === 1 && l6.digest[0].includes('→ Postgres'), 's6c. The digest still shows the answer', l6.digest);
     await shot('s6-spoofed-by-away.png');
+    // s7. Relaunch on the same data dir: the lines are rebuilt from saved history (Away Mode, legacy ask, HTML form, timed-out form).
+    const conversationFile = await persistConversation(cdp, session.id);
     cdp.close();
+    await stopLauncher(app.child);
+    app = undefined;
+    await runReopenPhase({ root: ROOT, exe: EXE, exeSha256, launcherExe, shimDir, dataDir, conversationFile, evidence: EVIDENCE, scriptsDir: __dirname, check, red: RED });
   } catch (err) {
     failures.push(`exception: ${err?.stack ?? err}`);
     log('exception', String(err?.stack ?? err));

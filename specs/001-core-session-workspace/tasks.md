@@ -7027,3 +7027,10 @@ Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `rol
 - [ ] T1447 [US1] #2280: lane gate: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
 - [x] T1448 [US1] #2280: live check by the director on a scratch debug build: slash menu, `#` picker, model picker and the Clone dialog list in light and dark, one highlighted look
 - [ ] T1449 [US1] #2280: mark #2280 done in docs/PLAN.md after merge
+## Phase 213: Convergence (2026-12-02, issue #2160 under epic #2224, live-verify the Asked-user line from saved history and forms, FR-530 to FR-531, SC-114; SCRIPTS lane)
+
+- [x] T1458 [US1] #2160: spec amendment (this phase, FR-530 to FR-531, SC-114, acceptance scenario 50 and the Clarifications entry). Per FR-530, FR-531
+- [x] T1459 [US1] #2160: `scripts/fixtures/omp-frames/asked-line-2160-reopen.jsonl` (reopen tape: Away Mode `byAway`, legacy native ask, HTML form, timed-out form; `messageCount` 10) and its row in the fixtures README. Per FR-530, FR-531
+- [x] T1460 [US1] #2160: `scripts/verify-tauri-1988-reopen.mjs` (relaunch phase) wired into `scripts/verify-tauri-1988.mjs` as s7. Per FR-530, FR-531
+- [x] T1461 [US1] #2160: lane gate: `node --check` on both scripts, `check:comment-density`, `check:file-size`. Per FR-531
+- [ ] T1462 [US1] #2160: live run on a scratch debug build, `node scripts/verify-tauri-1988.mjs` with `REFRACT_1988_ROOT` and `REFRACT_1988_EXE` set (SC-114); mark #2160 done in `docs/PLAN.md` after merge
