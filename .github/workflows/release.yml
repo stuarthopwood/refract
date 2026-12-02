@@ -1,23 +1,32 @@
-name: Release build verification
+name: Release
 
-# Least privilege: this job only BUILDS and VERIFIES the Tauri NSIS bundle now -- it never
-# publishes a GitHub Release (lane R11d, follow-up to #794). Stuart decided (2026-10-14) to sign
-# releases locally with a self-signed code-signing certificate whose private key lives only in
-# his own `Cert:\CurrentUser\My` store (not exportable, never present on, or copyable to, a CI
-# runner). An installer this workflow produced is unsigned; `src-tauri/src/updates/signature.rs`'s
-# updater pin would reject it on every install anyway, so publishing it here would only ship an
-# asset no client could ever accept. This workflow stays as a build-and-verify smoke check: a tag
-# push still confirms the NSIS bundle builds cleanly on a fresh Windows runner. Real releases are
-# cut locally: `pnpm release:local` (see `scripts/release-local.mjs` and the README's "Releasing"
-# section for the signing certificate's own facts and its renewal note).
+# A `v*` tag push (made by `pnpm release --finish`) runs verify -> test -> build -> publish and
+# publishes a signed GitHub release (#1808, ADR 0019, specs/146-release-ci-signing). Only
+# `publish` holds `contents: write` and the signing secrets, and it signs the installer that
+# `build` made with no secret in reach of `pnpm install` or the Rust build.
+#
+# `workflow_dispatch` is the dry run: it runs verify (the manifests must agree; the tag and
+# ancestor checks need a tag ref), test and build, and never publishes, because `publish` also
+# requires a `v*` tag ref.
+#
+# Bridge release: `release:local` published the release that first carried both updater pins.
+# `--finish` pushes the tag before that local publish, so `publish` begins with a guard that
+# skips the whole job (green, with a notice) when a signing secret is empty or a release for the
+# tag exists. Merge order is the primary guard; the step is the second.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "On a v* tag ref only: also publish the release. A branch dispatch never publishes."
+        type: boolean
+        default: false
 
 # `contents: read` (not `{}`): this repo is PRIVATE, so `actions/checkout` needs at least read
-# access to clone it at all -- gate finding, PR #837 round 1, High (`{}` made every `v*` tag
-# push fail before any build step ran). `pr-fast.yml` uses the same grant for the same reason.
+# access to clone it at all (PR #837 round 1, High). Every job restates its own grant so a
+# future top-level change cannot widen one silently.
 permissions:
   contents: read
 
@@ -26,45 +35,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-verify:
-    name: Build and verify installer (never published -- see workflow header)
+  verify:
+    name: Verify tag, manifests and branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Full history: the ancestor check below needs `origin/main` and the tagged commit's parents.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      # Runs on dispatch too, so the dry run still proves the manifests agree. Mismatched
+      # manifests would ship an installer whose `package_info().version` is not the tag's, and
+      # `install_on_quit.rs`'s `resolve_installing_state` would then report every install as failed.
+      - name: Verify package.json, tauri.conf.json, Cargo.toml and Cargo.lock agree
+        run: node scripts/check-versions.mjs
+
+      # `github.ref_name` is a branch on a dispatch, so the tag name is only compared on a tag ref.
+      # The semver shape check keeps a pre-release or channel tag out (spec 146 FR-015).
+      - name: Verify tag matches the manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAG_REF: ${{ github.ref_name }}
+        run: |
+          $tagVersion = $env:TAG_REF -replace '^v', ''
+          if ($tagVersion -notmatch '^\d+\.\d+\.\d+$') {
+            Write-Error "Pushed tag '$env:TAG_REF' is not vX.Y.Z; pre-release and channel tags are not released."
+            exit 1
+          }
+          $confVersion = (Get-Content -Raw -Path "src-tauri\tauri.conf.json" | ConvertFrom-Json).version
+          if ($tagVersion -ne $confVersion) {
+            Write-Error "Pushed tag '$env:TAG_REF' resolves to version '$tagVersion', but src-tauri/tauri.conf.json's version field is '$confVersion'. Update the manifests to match the tag (or push the correct tag) before releasing."
+            exit 1
+          }
+          Write-Host "Tag version '$tagVersion' matches the manifests."
+
+      # A stray tag on a feature branch must never publish.
+      - name: Verify tagged commit is on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          TAG_REF: ${{ github.ref_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Tag '$TAG_REF' points at a commit that is not an ancestor of origin/main."
+            exit 1
+          fi
+
+  test:
+    name: Full suite (pnpm ci:local)
+    needs: verify
     runs-on: windows-latest
-    timeout-minutes: 45
+    # INFERENCE: ci:local's Rust tests, clippy and debug Tauri build are the long steps on a
+    # cold runner; 90 minutes leaves headroom and the run happens once per tag.
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
-      # Workflow-local, NOT the shared dev machine's `C:/Users/shopwood/code-target/refract`
-      # convention (scripts/verify-tauri.mjs, CONTEXT.md) -- a CI runner has no other lane
-      # contending for the same disk, so there is nothing to coordinate here. CARGO_INCREMENTAL=0
-      # still travels with it: a one-shot build gains nothing from incremental artefacts and they
-      # only cost disk/IO on a fresh runner.
-      CARGO_TARGET_DIR: ${{ github.workspace }}\cargo-target
+      # One-shot build: incremental artefacts only cost disk and IO on a fresh runner.
       CARGO_INCREMENTAL: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # Guards against tag/manifest drift: if a tag is ever pushed whose version doesn't match
-      # tauri.conf.json, the persisted `availableVersion` (sourced from the tag Stuart's own
-      # local release publishes) would never again equal the running binary's own
-      # `package_info().version` (sourced from tauri.conf.json) --
-      # src-tauri/src/updates/install_on_quit.rs's resolve_installing_state version-match check
-      # would then report every install as failed, forever. Catching the mismatch here, before
-      # any build work happens, is cheap and final.
-      - name: Verify tag matches tauri.conf.json version
-        shell: pwsh
-        env:
-          TAG_REF: ${{ github.ref_name }}
-        run: |
-          $tagVersion = $env:TAG_REF -replace '^v', ''
-          $confVersion = (Get-Content -Raw -Path "src-tauri\tauri.conf.json" | ConvertFrom-Json).version
-          if ($tagVersion -ne $confVersion) {
-            Write-Error "Pushed tag '$env:TAG_REF' resolves to version '$tagVersion', but src-tauri/tauri.conf.json's version field is '$confVersion'. Update tauri.conf.json to match the tag (or push the correct tag) before releasing."
-            exit 1
-          }
-          Write-Host "Tag version '$tagVersion' matches src-tauri/tauri.conf.json version '$confVersion'."
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -75,26 +119,306 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # Cache off: this workflow only runs on tag refs and dispatch branches, whose caches no
+      # later tag can read, and rust-cache joins its target path onto the workspace root so it
+      # cannot reach the `runner.temp` target dir anyway.
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          cache-workspaces: "src-tauri -> target"
+          cache: false
+
+      # ci:local installs dependencies itself (its first step). `scripts/ci-local.mjs` refuses a
+      # cargo target dir inside the repo (#946), so the target lives under `runner.temp`; the
+      # `runner` context is not available at job level, hence the step-level env. It needs
+      # nothing beyond what windows-latest ships (node via setup-node, pnpm, cargo, git).
+      - name: Run the full suite
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
+        run: pnpm ci:local
+
+  build:
+    name: Build unsigned installer
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Cache off for the same reason as in `test`.
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Full bundle, NSIS only (tauri.conf.json's bundle.targets no longer lists msi -- see
-      # specs/016-tauri-rust-build/installer-probes.md's Recommended design for R11b). Never
-      # signed here (this workflow's own header comment); `scripts/release-local.mjs` signs and
-      # publishes the real release artefact from Stuart's own workstation.
+      # NSIS only (tauri.conf.json's bundle.targets does not list msi). No secret exists in this
+      # job: the `publish` job signs the installer, so a dependency's install script cannot read
+      # the key. Consequence: the `refract-tauri.exe` packed inside the installer is not
+      # Authenticode-signed under CI; the updater checks only the installer's signature.
       - name: Build Tauri release bundle
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
         run: pnpm tauri build
 
-      - name: Locate and report built installer
+      - name: Locate built installer
+        id: installer
+        shell: pwsh
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
+        run: |
+          $dir = Join-Path $env:CARGO_TARGET_DIR 'release\bundle\nsis'
+          $exes = @(Get-ChildItem -LiteralPath $dir -Filter '*-setup.exe' -File -Recurse)
+          if ($exes.Count -ne 1) {
+            throw "Expected exactly one NSIS installer under $dir, found $($exes.Count)."
+          }
+          "path=$($exes[0].FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Built (unsigned): $($exes[0].Name)"
+
+      # One day: `publish` downloads it within the same run, and an unsigned installer has no
+      # reason to outlive it.
+      - name: Upload unsigned installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: ${{ steps.installer.outputs.path }}
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Sign, verify and publish
+    needs: build
+    # A tag ref only, so a branch dispatch never publishes whatever `inputs.publish` says; a
+    # dispatch on a tag ref additionally needs `publish: true`.
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # First step on purpose (see the bridge-release note at the top). The secrets are compared
+      # to '' in the expression, so only a boolean reaches this step; the values are read in the
+      # import step alone. Any `gh release view` failure other than "not found" fails the job
+      # rather than guessing that no release exists.
+      - name: Guard against the bridge release and a missing key
+        id: guard
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          HAVE_PFX: ${{ secrets.REFRACT_SIGNING_PFX_BASE64 != '' }}
+          HAVE_PASSWORD: ${{ secrets.REFRACT_SIGNING_PFX_PASSWORD != '' }}
+        run: |
+          # A native command's stderr must not become a terminating error here.
+          $ErrorActionPreference = 'Continue'
+          $reason = $null
+          if ($env:HAVE_PFX -ne 'true' -or $env:HAVE_PASSWORD -ne 'true') {
+            $reason = 'a signing secret is empty'
+          } else {
+            $view = gh release view $env:TAG 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) {
+              $reason = "a release for $($env:TAG) already exists"
+            } elseif ($view -notmatch 'release not found') {
+              throw "gh release view failed unexpectedly: $view"
+            }
+          }
+          if ($reason) {
+            Write-Host "::notice::Skipping publish: $reason."
+            "skip=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Checkout
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The verify helper and the changelog extraction are plain Node scripts; no install needed.
+      - name: Setup Node
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Download unsigned installer
+        if: steps.guard.outputs.skip != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: ${{ runner.temp }}\installer
+
+      - name: Locate unsigned installer
+        if: steps.guard.outputs.skip != 'true'
+        id: installer
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Path "$env:CARGO_TARGET_DIR\release\bundle\nsis" -Filter "*-setup.exe" -Recurse | Select-Object -First 1
-          if (-not $exe) {
-            throw "No NSIS installer .exe found under $env:CARGO_TARGET_DIR\release\bundle\nsis"
+          $dir = Join-Path $env:RUNNER_TEMP 'installer'
+          $exes = @(Get-ChildItem -LiteralPath $dir -Filter '*-setup.exe' -File)
+          if ($exes.Count -ne 1) {
+            throw "Expected exactly one installer in the downloaded artifact, found $($exes.Count)."
           }
-          Write-Host "Built (unsigned, never published by CI): $($exe.Name)"
+          "path=$($exes[0].FullName)" >> $env:GITHUB_OUTPUT
+
+      # The only step that sees the secret values. Import-PfxCertificate without -Exportable
+      # leaves the private key non-exportable. The decoded file is removed here and again in the
+      # always() cleanup step.
+      - name: Import signing certificate
+        if: steps.guard.outputs.skip != 'true'
+        id: cert
+        shell: pwsh
+        env:
+          PFX_BASE64: ${{ secrets.REFRACT_SIGNING_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.REFRACT_SIGNING_PFX_PASSWORD }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'refract-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_BASE64))
+            $password = ConvertTo-SecureString -String $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          } finally {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+          "thumbprint=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
+          if (-not $cert.HasPrivateKey) {
+            throw 'The imported certificate has no private key.'
+          }
+          Write-Host "Imported signing certificate, thumbprint $($cert.Thumbprint)"
+
+      # signtool is located by the highest installed Windows SDK version, never by PATH, so a
+      # stale copy cannot sign a release (the rule `release-local.mjs` `locateSigntool` follows).
+      - name: Sign installer
+        if: steps.guard.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          SIGNING_THUMBPRINT: ${{ steps.cert.outputs.thumbprint }}
+          INSTALLER: ${{ steps.installer.outputs.path }}
+        run: |
+          $roots = @('C:\Program Files (x86)\Windows Kits\10\bin', 'C:\Program Files\Windows Kits\10\bin')
+          $found = foreach ($root in $roots) {
+            if (-not (Test-Path -LiteralPath $root)) { continue }
+            foreach ($dir in Get-ChildItem -LiteralPath $root -Directory) {
+              $version = $null
+              $candidate = Join-Path $dir.FullName 'x64\signtool.exe'
+              if ([version]::TryParse($dir.Name, [ref]$version) -and (Test-Path -LiteralPath $candidate)) {
+                [pscustomobject]@{ Version = $version; Path = $candidate }
+              }
+            }
+          }
+          $signtool = ($found | Sort-Object Version | Select-Object -Last 1).Path
+          if (-not $signtool) {
+            throw 'signtool.exe not found under a Windows SDK bin directory.'
+          }
+          & $signtool sign /sha1 $env:SIGNING_THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $env:INSTALLER
+          if ($LASTEXITCODE -ne 0) {
+            throw "signtool sign failed with exit code $LASTEXITCODE."
+          }
+
+      # A failure here stops the job before anything is published. The helper imports the public
+      # .cer into the runner's Root store, so a fresh runner can report `Valid` for a self-signed cert.
+      - name: Verify signature against the pins
+        if: steps.guard.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          INSTALLER: ${{ steps.installer.outputs.path }}
+        run: |
+          node scripts/release-verify-signature.mjs --installer $env:INSTALLER --cer src-tauri\certs\refract-codesign-ci.cer --pins src-tauri\src\updates\signature.rs --import-root
+
+      # The sidecar hashes the signed file, so it is written after signing. Same format as
+      # `release-local.mjs` `writeChecksum`: "<hex>  <name>", ASCII, no trailing newline.
+      - name: Prepare release assets
+        if: steps.guard.outputs.skip != 'true'
+        id: assets
+        shell: pwsh
+        env:
+          INSTALLER: ${{ steps.installer.outputs.path }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $env:INSTALLER).Hash.ToLower()
+          $name = Split-Path -Leaf $env:INSTALLER
+          $sidecar = $env:INSTALLER + '.sha256'
+          [IO.File]::WriteAllText($sidecar, "$digest  $name", [Text.Encoding]::ASCII)
+          $env:VERSION = $env:TAG -replace '^v', ''
+          $env:NOTES_FILE = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          @'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { pathToFileURL } from 'node:url';
+          const { extractChangelogSection } = await import(pathToFileURL(process.cwd() + '/scripts/release-changelog.mjs').href);
+          const section = extractChangelogSection(readFileSync('CHANGELOG.md', 'utf8'), process.env.VERSION);
+          if (!section) {
+            console.error('CHANGELOG.md has no "## v' + process.env.VERSION + '" section.');
+            process.exit(1);
+          }
+          writeFileSync(process.env.NOTES_FILE, section.replace(/^## .+\n+/, ''));
+          '@ | node --input-type=module -
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not extract the changelog section for the release notes.'
+          }
+          "notes=$($env:NOTES_FILE)" >> $env:GITHUB_OUTPUT
+
+      # `--verify-tag` refuses to create the tag implicitly; no --draft, --prerelease or channel.
+      - name: Create GitHub release
+        if: steps.guard.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          INSTALLER: ${{ steps.installer.outputs.path }}
+          NOTES_FILE: ${{ steps.assets.outputs.notes }}
+        run: |
+          $sidecar = $env:INSTALLER + '.sha256'
+          gh release create $env:TAG --verify-tag --notes-file $env:NOTES_FILE $env:INSTALLER $sidecar
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed with exit code $LASTEXITCODE."
+          }
+
+      # Runs after a failure too. Hosted runners are discarded, but a self-hosted one would keep
+      # the key. The public .cer the verify step put in the Root and TrustedPublisher stores is not a secret.
+      - name: Remove decoded key and imported certificate
+        if: always() && steps.guard.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          SIGNING_THUMBPRINT: ${{ steps.cert.outputs.thumbprint }}
+        run: |
+          Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'refract-signing.pfx') -Force -ErrorAction SilentlyContinue
+          if ($env:SIGNING_THUMBPRINT -match '^[0-9A-Fa-f]{40}$') {
+            $certPath = 'Cert:\CurrentUser\My\' + $env:SIGNING_THUMBPRINT
+            if (Test-Path -LiteralPath $certPath) {
+              Remove-Item -LiteralPath $certPath -DeleteKey -Force
+            }
+          }
+          $cerPath = 'src-tauri\certs\refract-codesign-ci.cer'
+          if (Test-Path -LiteralPath $cerPath) {
+            try {
+              $cer = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path -LiteralPath $cerPath).Path)
+              foreach ($store in 'Root', 'TrustedPublisher') {
+                $storePath = "Cert:\LocalMachine\$store\" + $cer.Thumbprint
+                if (Test-Path -LiteralPath $storePath) {
+                  Remove-Item -LiteralPath $storePath -Force
+                }
+              }
+            } catch {
+              Write-Host "::warning::Could not remove the CI certificate from the Root or TrustedPublisher store: $($_.Exception.Message)"
+            }
+          }
