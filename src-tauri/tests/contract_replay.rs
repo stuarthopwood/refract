@@ -55,22 +55,30 @@ fn repo_root() -> PathBuf {
 fn run_git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
         .args(args)
+        // Same isolation as `test_scratch::GIT_ISOLATION_ENV`; an integration test cannot reach that pub(crate) const.
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .current_dir(dir)
         .status()
         .expect("git must be on PATH for this test");
     assert!(status.success(), "git {args:?} failed in {dir:?}");
 }
 
+/// A `TempDir` that removes itself on drop, so the test leaves nothing in %TEMP%.
+fn scratch_dir(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir()
+        .expect("create scratch dir")
+}
+
 /// A fresh scratch git repository with one commit on `main`. Mirrors
 /// `git::test_support::init_repo`'s own recipe exactly, but cannot call that helper directly:
 /// it is `pub(crate)`, invisible to this external integration-test crate (`tests/` binaries only
 /// ever see the library's `pub` surface).
-fn make_scratch_repo() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "refract-contract-replay-repo-{}",
-        uuid::Uuid::new_v4()
-    ));
-    std::fs::create_dir_all(&dir).expect("create scratch repo dir");
+fn make_scratch_repo() -> tempfile::TempDir {
+    let guard = scratch_dir("refract-contract-replay-repo-");
+    let dir = guard.path().to_path_buf();
     run_git(&dir, &["init", "--initial-branch=main", "-q"]);
     run_git(
         &dir,
@@ -80,7 +88,7 @@ fn make_scratch_repo() -> PathBuf {
     std::fs::write(dir.join("README.md"), b"seed\n").expect("write seed file");
     run_git(&dir, &["add", "."]);
     run_git(&dir, &["commit", "-q", "-m", "seed"]);
-    dir
+    guard
 }
 
 /// Compiles `scripts/verify-tauri-omp-shim.rs` into `<dir>/omp.exe` with the exact bare `rustc`
@@ -305,14 +313,10 @@ fn fold_electron_events(events: &[Value]) -> Value {
 
 /// Gate-round-1/round-2/round-3 remediation (issue #795 R12b): normalizes away the cross-shell
 /// diff's documented, intentional divergences in place, identically on both sides, so the final
-/// `assert_eq!` only ever fails on a REAL, un-triaged regression. One allowlisted divergence
-/// (#835) plus `value:null`-vs-absent tolerance:
-/// - `remote.kind`: `repositories.add` always returns the Rust port's `unknown` placeholder
-///   (`repositories.rs`'s `with_unknown_remote`) vs the Electron build's eager computation --
-///   filed as issue #835 rather than fixed here (a real, pre-existing design difference, not a
-///   one-line bug: see that issue for the full citation). `details` (round-1 HIGH #3) was fixed
-///   at the source (`omp/transcript.rs`) and is deliberately NOT scrubbed here any more, so a
-///   regression back to `details: null` fails this diff instead of being silently tolerated.
+/// `assert_eq!` only ever fails on a REAL, un-triaged regression. `details` (round-1 HIGH #3) was
+/// fixed at the source (`omp/transcript.rs`) and is deliberately NOT scrubbed here any more, so a
+/// regression back to `details: null` fails this diff instead of being silently tolerated.
+/// Tolerated:
 /// - `value: null` vs an absent `value` key: `chat.answer`'s Rust envelope is
 ///   `{ok:true,value:null}` while Electron's stays `{ok:true}` (`JSON.stringify` drops an
 ///   `undefined` value) -- `Dispatcher::dispatch` always includes `value` (round-2 CRITICAL #1
@@ -323,19 +327,10 @@ fn fold_electron_events(events: &[Value]) -> Value {
 fn scrub_known_divergences(value: &mut Value) {
     match value {
         Value::Object(map) => {
-            if let Some(remote_obj) = map.get_mut("remote").and_then(Value::as_object_mut) {
-                if remote_obj.contains_key("kind") {
-                    remote_obj.insert(
-                        "kind".to_string(),
-                        json!("<ALLOWLISTED:repositories.add remote.kind, issue #835>"),
-                    );
-                }
-            }
             // Lane R5 (issue #788/#724): `readout.branch` is a brand-new, Rust-only field --
             // Electron's own frozen `readout.ts`/`SessionReadout` never had one (epic #797 rule
             // 5, "a feature that exists only in Rust is acceptable"), so it never appears on
-            // that shell's side of this diff at all. Dropped from both sides before comparing,
-            // the same pattern `remote.kind` above uses.
+            // that shell's side of this diff at all. Dropped from both sides before comparing.
             if map.contains_key("changes") && map.contains_key("contextUsage") {
                 map.remove("branch");
                 // Issue #941: `readout`'s own `todoPhases` ("Up next") is the same kind of
@@ -366,6 +361,9 @@ fn scrub_known_divergences(value: &mut Value) {
             }
             // Issue #433: `workingMode` is a Rust-only per-Session field on summaries/runtime views.
             map.remove("workingMode");
+            // Issue #1639: `collabHostAvailable` (the Remote access gate) is a Rust-only runtime
+            // view field -- Electron never had a collab surface (epic #797 rule 5 again).
+            map.remove("collabHostAvailable");
             // Issue #741: a Session's own `pinnedModel` field (the persisted pin state) is a
             // brand-new, Rust-only field -- `shared/ipc.ts`'s own doc comment already notes
             // Electron never ports this family either, so it never appears on that shell's
@@ -373,6 +371,8 @@ fn scrub_known_divergences(value: &mut Value) {
             // keys unique to a Session object shape in this trace.
             if map.contains_key("worktreePath") && map.contains_key("baseBranch") {
                 map.remove("pinnedModel");
+                // Issue #2004: Session `kind` is Rust-only.
+                map.remove("kind");
             }
             // Issue #469: a tool item's own `intent` (the model's one-line intent) is a
             // brand-new, Rust-only transcript field -- Electron never carried it. Discriminated
@@ -414,17 +414,10 @@ fn ipc_steps_of(trace: &Value) -> Vec<&Value> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn session_scenario_replays_against_the_fake_omp_tape() {
-    // Scratch directories below (`shim_dir`/`data_dir`/`repo_dir`) are created under the OS temp
-    // dir and never removed -- the same deliberate, documented choice this crate's own
-    // `git::test_support` already makes for its scratch repos (see that module's header
-    // comment): cleaning them up would need a destructive-delete guard this crate does not have
-    // yet, and leaving them behind is harmless. Matches the existing crate convention rather
-    // than inventing a new one.
+    // Scratch directories are `TempDir`s held until the test ends, so nothing is left in %TEMP%.
     // --- Fixture wiring: PATH-shim the fake `omp`, point it at the `session` scenario tape. ---
-    let shim_dir = std::env::temp_dir().join(format!(
-        "refract-contract-replay-shim-{}",
-        uuid::Uuid::new_v4()
-    ));
+    let shim_guard = scratch_dir("refract-contract-replay-shim-");
+    let shim_dir = shim_guard.path().to_path_buf();
     build_omp_shim(&shim_dir);
     let fake_omp_script = repo_root()
         .join("scripts")
@@ -449,16 +442,14 @@ async fn session_scenario_replays_against_the_fake_omp_tape() {
     }
 
     // --- AppState / Dispatcher, same construction recipe as this crate's own handler tests. ---
-    let data_dir = std::env::temp_dir().join(format!(
-        "refract-contract-replay-data-{}",
-        uuid::Uuid::new_v4()
-    ));
-    std::fs::create_dir_all(&data_dir).expect("create scratch data dir");
+    let data_guard = scratch_dir("refract-contract-replay-data-");
+    let data_dir = data_guard.path().to_path_buf();
     let state = make_state(&data_dir).await;
     let mut dispatcher = Dispatcher::new();
     register_handlers(&mut dispatcher);
 
-    let repo_dir = make_scratch_repo();
+    let repo_guard = make_scratch_repo();
+    let repo_dir = repo_guard.path().to_path_buf();
 
     let mut steps: Vec<Value> = Vec::new();
 
@@ -598,7 +589,7 @@ async fn session_scenario_replays_against_the_fake_omp_tape() {
 
     // --- Normalize and compare against the frozen golden trace. ---
     // Windows note (found via a real CI failure, 2026-10-14): `repo_dir` (built from
-    // `std::env::temp_dir()`, the literal string this test passes as `repositories.add`'s raw
+    // `tempfile::TempDir` path, the literal string this test passes as `repositories.add`'s raw
     // argument) and `repo_path` (the SAME directory, but read back from that handler's own
     // response, which canonicalizes it) are not always byte-identical strings for the identical
     // physical path -- a Windows account whose profile directory has an 8.3 short name (seen on

@@ -4,24 +4,49 @@ use serde_json::{json, Value};
 
 use crate::omp::transcript::RequestResolution;
 
+use super::ask_answers::{host_ask_reply, validate_ask_answers};
+use super::ask_frame::parse_ask_questions;
 use super::commands::string_array;
+use super::form_frame::{build_form_response, validate_form_data};
 use super::launch_support::truncate;
-use super::{AgentError, AskOption, AskQuestion, PendingRequest, SessionAgent, SessionStatus};
+use super::{AgentError, PendingRequest, SessionAgent, SessionStatus};
 
 impl SessionAgent {
-    /// Writes the `extension_ui_response` for a pending request and marks it resolved.
+    /// Writes the `extension_ui_response` for a pending request and marks it resolved. The
+    /// renderer's `chat.answer` lands here, so it can never claim an Away Mode answer.
     pub async fn answer_request(
         &self,
         request_id: String,
         answer: Value,
     ) -> Result<(), AgentError> {
-        let (request, proc) = {
-            let state = self.state.lock().await;
-            let request = state
+        self.answer_request_as(request_id, answer, false).await
+    }
+
+    /// Away Mode's answer; the only caller that sets `by_away` (FR-139).
+    pub(in crate::session) async fn answer_request_by_away(
+        &self,
+        request_id: String,
+        answer: Value,
+    ) -> Result<(), AgentError> {
+        self.answer_request_as(request_id, answer, true).await
+    }
+
+    async fn answer_request_as(
+        &self,
+        request_id: String,
+        answer: Value,
+        by_away: bool,
+    ) -> Result<(), AgentError> {
+        // A Refract-owned card (agent tool channel) completes in-process; omp never saw its id.
+        let owned = crate::agent_tools::approval::is_owned(&request_id);
+        // The request leaves `pending` in the same lock section that finds it, so concurrent answerers
+        // (Away's `on_request` and `sweep`, or the renderer) cannot both reply, log and steer.
+        let (index, request, proc) = {
+            let mut state = self.state.lock().await;
+            let index = state
                 .pending
                 .iter()
-                .find(|r| r.request_id() == request_id)
-                .cloned()
+                .position(|r| r.request_id() == request_id)
                 .ok_or_else(|| {
                     AgentError::new(
                         "not-found",
@@ -31,25 +56,36 @@ impl SessionAgent {
                         ),
                     )
                 })?;
-            let proc = state.process.clone().ok_or_else(|| {
-                AgentError::new(
+            let proc = state.process.clone();
+            // A host-call card is answered in-process, so it needs no live omp process either.
+            if proc.is_none() && !owned && !state.pending[index].is_host_ask() {
+                return Err(AgentError::new(
                     "agent-not-running",
                     format!(
                         "SessionAgent {}: cannot answer, no live process",
                         self.session_id
                     ),
-                )
-            })?;
-            (request, proc)
+                ));
+            }
+            (index, state.pending.remove(index), proc)
         };
-        let response = build_dialog_response(&request_id, &request, &answer)
-            .map_err(|err| AgentError::new("invalid-argument", err))?;
-        proc.send_raw(response)
-            .await
-            .map_err(|err| AgentError::new("prompt-failed", err.to_string()))?;
+        let delivered = self
+            .deliver_answer(&request_id, &request, &answer, by_away, owned, proc)
+            .await;
+        let late_ask = match delivered {
+            Ok(late_ask) => late_ask,
+            Err(err) => {
+                // Nothing reached omp, so the request is still waiting for an answer.
+                let mut state = self.state.lock().await;
+                let at = index.min(state.pending.len());
+                state.pending.insert(at, request);
+                return Err(err);
+            }
+        };
 
-        // `cancelled` wins, then `approve`, otherwise a question answer.
-        let resolved = if answer.get("cancelled").is_some() {
+        // `cancelled: true` wins, then `approve`, otherwise a question answer; a late answer is no answer.
+        // `{data, cancelled: false}` is an answer, so only an explicit `true` cancels.
+        let resolved = if late_ask || answer.get("cancelled") == Some(&Value::Bool(true)) {
             RequestResolution::Cancelled
         } else if let Some(approve) = answer.get("approve") {
             if approve.as_bool() == Some(true) {
@@ -62,8 +98,7 @@ impl SessionAgent {
         };
         self.upsert_request_row(&request_id, Some(resolved)).await;
         let became_working = {
-            let mut state = self.state.lock().await;
-            state.pending.retain(|r| r.request_id() != request_id);
+            let state = self.state.lock().await;
             state.pending.is_empty() && state.status == SessionStatus::NeedsYou
         };
         self.events
@@ -71,7 +106,50 @@ impl SessionAgent {
         if became_working {
             self.set_status(SessionStatus::Working, None, None).await;
         }
+        if late_ask {
+            return Err(AgentError::new(
+                "request-gone",
+                format!(
+                    "SessionAgent {}: the question is no longer waiting for an answer",
+                    self.session_id
+                ),
+            ));
+        }
         Ok(())
+    }
+
+    /// Sends the answer to whoever is waiting for it; true when a host ask's call is already gone.
+    async fn deliver_answer(
+        &self,
+        request_id: &str,
+        request: &PendingRequest,
+        answer: &Value,
+        by_away: bool,
+        owned: bool,
+        proc: Option<std::sync::Arc<crate::omp::process::OmpProcess>>,
+    ) -> Result<bool, AgentError> {
+        // A host ask whose call is gone (cancelled or settled elsewhere) reaches no one.
+        if let PendingRequest::Ask {
+            questions,
+            host_call: true,
+            ..
+        } = request
+        {
+            let reply = host_ask_reply(questions, answer, by_away)
+                .map_err(|err| AgentError::new("invalid-argument", err))?;
+            return Ok(!self.agent_tools.answer_ask(request_id, reply));
+        }
+        if owned {
+            let decision = crate::agent_tools::approval::decision(answer);
+            self.agent_tools.answer_approval(request_id, decision);
+        } else if let Some(proc) = proc {
+            let response = build_dialog_response(request_id, request, answer)
+                .map_err(|err| AgentError::new("invalid-argument", err))?;
+            proc.send_raw(response)
+                .await
+                .map_err(|err| AgentError::new("prompt-failed", err.to_string()))?;
+        }
+        Ok(false)
     }
 }
 
@@ -87,10 +165,17 @@ pub(super) enum DialogClassification {
     Malformed {
         id: String,
     },
+    /// A blocking method Refract has no card for, or a `form` frame with no `html`. `frame.rs` answers
+    /// it `{cancelled:true}` so the agent does not wait for a reply that never comes.
+    Unsupported {
+        id: String,
+        method: String,
+    },
 }
 
 const APPROVAL_PREFIX: &str = "Allow tool:";
 const MAX_TARGET_LENGTH: usize = 200;
+const MAX_METHOD_LENGTH: usize = 64;
 
 /// Caller has already checked the approval prefix, so the first line always carries it.
 fn parse_approval_title(title: &str) -> (String, Vec<String>) {
@@ -114,7 +199,11 @@ fn pick_approval_target(tool: &str, details: &[String]) -> String {
     const LABELS: &[&str] = &["Path:", "File:", "Command:"];
     if let Some(first) = details.first() {
         for label in LABELS {
-            if first.len() >= label.len() && first[..label.len()].eq_ignore_ascii_case(label) {
+            // `get` because the label length can land inside a multi-byte character of the title.
+            if first
+                .get(..label.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(label))
+            {
                 return truncate(first[label.len()..].trim(), MAX_TARGET_LENGTH);
             }
         }
@@ -205,13 +294,22 @@ pub(super) fn classify_dialog(frame: &Value) -> DialogClassification {
                 request_id: id,
                 questions,
                 // OMP's `timeout` is already in milliseconds on the wire; do not scale it.
-                deadline_at: frame
-                    .get("timeout")
-                    .and_then(Value::as_f64)
-                    .filter(|ms| ms.is_finite() && *ms >= 0.0)
-                    .map(|ms| now_ms().saturating_add(ms as i64)),
+                deadline_at: deadline_at(frame),
+                host_call: false,
             }),
             None => DialogClassification::Malformed { id },
+        },
+        // OMP v19 whole-form dialog. An id-less frame cannot be answered, so it falls through to Ignore.
+        "form" if !id.is_empty() => match frame.get("html").and_then(Value::as_str) {
+            Some(html) => DialogClassification::Request(PendingRequest::Form {
+                request_id: id,
+                html: html.to_string(),
+                deadline_at: deadline_at(frame),
+            }),
+            None => DialogClassification::Unsupported {
+                id,
+                method: "form".to_string(),
+            },
         },
         "cancel" => DialogClassification::Cancel(
             frame
@@ -232,55 +330,36 @@ pub(super) fn classify_dialog(frame: &Value) -> DialogClassification {
                 .unwrap_or("info")
                 .to_string(),
         },
-        _ => DialogClassification::Ignore,
+        // OMP's frame has no blocking flag, so every method outside this list is treated as blocking:
+        // a cancelled reply to a fire-and-forget method is harmless, a missing one to a blocking method hangs.
+        "setStatus" | "setWidget" | "setTitle" | "set_editor_text" | "open_url" => {
+            DialogClassification::Ignore
+        }
+        // A frame without an id cannot be answered.
+        _ if id.is_empty() => DialogClassification::Ignore,
+        _ => {
+            // Control characters could forge extra lines in the notice; an unnameable method reads "unknown".
+            let clean: String = method.chars().filter(|c| !c.is_control()).collect();
+            let name = truncate(&clean, MAX_METHOD_LENGTH);
+            DialogClassification::Unsupported {
+                id,
+                method: if name.is_empty() {
+                    "unknown".to_string()
+                } else {
+                    name
+                },
+            }
+        }
     }
 }
 
-/// `None` when `questions` is missing, empty, or has an entry without an `id` (#572).
-fn parse_ask_questions(frame: &Value) -> Option<Vec<AskQuestion>> {
-    let raw = frame.get("questions")?.as_array()?;
-    if raw.is_empty() {
-        return None;
-    }
-    let mut questions = Vec::with_capacity(raw.len());
-    for q in raw {
-        let qid = q.get("id").and_then(Value::as_str).unwrap_or("");
-        if qid.is_empty() {
-            return None;
-        }
-        let options = q
-            .get("options")
-            .and_then(Value::as_array)
-            .map(|list| {
-                list.iter()
-                    .map(|o| AskOption {
-                        label: o
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        description: o
-                            .get("description")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        questions.push(AskQuestion {
-            id: qid.to_string(),
-            question: q
-                .get("question")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            header: q.get("header").and_then(Value::as_str).map(str::to_string),
-            options,
-            multi: q.get("multi").and_then(Value::as_bool).unwrap_or(false),
-            recommended: q.get("recommended").and_then(Value::as_i64),
-        });
-    }
-    Some(questions)
+/// The wall-clock deadline for a frame's `timeout` (milliseconds), if it carries a usable one.
+fn deadline_at(frame: &Value) -> Option<i64> {
+    frame
+        .get("timeout")
+        .and_then(Value::as_f64)
+        .filter(|ms| ms.is_finite() && *ms >= 0.0)
+        .map(|ms| now_ms().saturating_add(ms as i64))
 }
 
 fn now_ms() -> i64 {
@@ -288,72 +367,6 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-/// Rejects answers that do not match the pending question: wrong count, order, or label.
-const MAX_ASK_CUSTOM_INPUT_LEN: usize = 4096;
-
-fn validate_ask_answers(questions: &[AskQuestion], answers: &[Value]) -> Result<(), String> {
-    if answers.len() != questions.len() {
-        return Err(format!(
-            "expected {} answers, got {}",
-            questions.len(),
-            answers.len()
-        ));
-    }
-    for (question, answer) in questions.iter().zip(answers) {
-        let obj = answer
-            .as_object()
-            .ok_or_else(|| "answer entry is not an object".to_string())?;
-        let id = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "answer entry has no id".to_string())?;
-        if id != question.id {
-            return Err(format!(
-                "answer id {id} does not match expected {}",
-                question.id
-            ));
-        }
-        let selected = obj
-            .get("selectedOptions")
-            .and_then(Value::as_array)
-            .ok_or_else(|| format!("answer {id} has no selectedOptions array"))?;
-        let mut selected_count = 0usize;
-        for label in selected {
-            let label = label
-                .as_str()
-                .ok_or_else(|| format!("answer {id} has a non-string selectedOptions entry"))?;
-            if !question.options.iter().any(|o| o.label == label) {
-                return Err(format!(
-                    "answer {id} selected an option not offered: {label}"
-                ));
-            }
-            selected_count += 1;
-        }
-        if !question.multi && selected_count > 1 {
-            return Err(format!(
-                "answer {id} is single-choice but selected {selected_count} options"
-            ));
-        }
-        match obj.get("customInput") {
-            None => {}
-            Some(Value::String(text)) => {
-                if text.chars().count() > MAX_ASK_CUSTOM_INPUT_LEN {
-                    return Err(format!(
-                        "answer {id} customInput exceeds {MAX_ASK_CUSTOM_INPUT_LEN} characters"
-                    ));
-                }
-                if !question.multi && selected_count > 0 {
-                    return Err(format!(
-                        "answer {id} is single-choice but sent both an option and customInput"
-                    ));
-                }
-            }
-            Some(_) => return Err(format!("answer {id} has a non-string customInput")),
-        }
-    }
-    Ok(())
 }
 
 /// Finds the plain approve option by position: OMP maps any unknown label to deny (#1140).
@@ -405,6 +418,9 @@ fn build_dialog_response(
     request: &PendingRequest,
     answer: &Value,
 ) -> Result<Value, String> {
+    if let PendingRequest::Form { .. } = request {
+        return build_form_response(request_id, answer);
+    }
     if answer.get("cancelled") == Some(&Value::Bool(true)) {
         return Ok(json!({ "type": "extension_ui_response", "id": request_id, "cancelled": true }));
     }
@@ -461,8 +477,12 @@ pub fn is_chat_answer(value: &Value) -> bool {
         && obj.get("option").is_none_or(Value::is_string))
         || matches!(obj.get("value"), Some(Value::String(_)))
         || matches!(obj.get("confirmed"), Some(Value::Bool(_)))
-        || obj.get("cancelled") == Some(&Value::Bool(true))
+        || (obj.get("cancelled") == Some(&Value::Bool(true))
+            && obj.get("timedOut").is_none_or(Value::is_boolean))
         || matches!(obj.get("answers"), Some(Value::Array(_)))
+        || obj
+            .get("data")
+            .is_some_and(|d| validate_form_data(d).is_ok())
 }
 
 #[cfg(test)]

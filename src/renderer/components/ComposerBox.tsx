@@ -7,7 +7,6 @@ import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ComposerContextMenu } from '@/components/ComposerContextMenu'
 import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
 import { COMPOSER_DISABLED_OPACITY_CLASS } from '@/features/chat/pickerShared'
 import { cn } from '@/lib/utils'
@@ -35,11 +34,7 @@ const COMPOSER_TEXTAREA_CLASS =
  * `icon-sm` button plus its gap is 2.5rem), so text never runs under them. */
 export function ComposerTextarea({ className, actionCount = 2, ...props }: ComponentProps<'textarea'> & { actionCount?: 0 | 1 | 2 }) {
   const reservedPadding = actionCount === 0 ? undefined : actionCount === 1 ? 'pr-10' : 'pr-20'
-  return (
-    <ComposerContextMenu>
-      <Textarea className={cn(COMPOSER_SELECTION_CLASS, COMPOSER_TEXT_CLASS, COMPOSER_TEXTAREA_CLASS, reservedPadding, className)} {...props} />
-    </ComposerContextMenu>
-  )
+  return <Textarea className={cn(COMPOSER_SELECTION_CLASS, COMPOSER_TEXT_CLASS, COMPOSER_TEXTAREA_CLASS, reservedPadding, className)} {...props} />
 }
 
 /** The box: border, radius and fill from the per-theme composer tokens. The ring shows only on the
@@ -50,7 +45,7 @@ export function ComposerBox({ children, className, onKeyDown }: { children: Reac
     <div
       onKeyDown={onKeyDown}
       className={cn(
-        'flex flex-col gap-1 rounded-lg border border-composer-border bg-composer-background pt-1 has-[textarea:focus-visible]:border-composer-focus has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-composer-ring',
+        'flex flex-col gap-1 rounded-lg border border-composer-border bg-composer-background pt-1 has-[textarea:focus-visible]:border-composer-focus has-[textarea:focus-visible]:ring-(length:--focus-ring-width) has-[textarea:focus-visible]:ring-composer-ring',
         className
       )}
     >
@@ -77,10 +72,10 @@ export function ComposerActions({ children }: { children: ReactNode }) {
   return <div className="absolute right-2 top-1/2 z-[3] flex -translate-y-1/2 items-center gap-2">{children}</div>
 }
 
-/** The bottom row inside the box. `@container` lets the pickers hide their text when narrow. */
+/** The bottom row inside the box. */
 export function ComposerFooter({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-composer-row className={cn('@container flex flex-wrap items-center gap-2 px-2 pb-2', className)}>
+    <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', className)}>
       {children}
     </div>
   )
@@ -91,6 +86,8 @@ interface ComposerSendButtonProps {
   blocked: boolean
   /** Applies the shared dimmed look while blocked; false when the field block already dims. */
   dimWhenBlocked?: boolean
+  /** Sets `aria-busy` while a send is being started or awaited. */
+  busy?: boolean
   onSend: () => void
   tooltip: ReactNode
   keyShortcuts?: string
@@ -100,7 +97,7 @@ interface ComposerSendButtonProps {
 
 /** Round icon Send. Its `--send` fill overrides the default variant's `--primary`, which is
  * near-white in Dark and would read the same as Stop's inverted fill. */
-export function ComposerSendButton({ blocked, dimWhenBlocked = true, onSend, tooltip, keyShortcuts, describedBy }: ComposerSendButtonProps) {
+export function ComposerSendButton({ blocked, busy, dimWhenBlocked = true, onSend, tooltip, keyShortcuts, describedBy }: ComposerSendButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -116,6 +113,7 @@ export function ComposerSendButton({ blocked, dimWhenBlocked = true, onSend, too
           aria-label="Send message"
           aria-keyshortcuts={keyShortcuts}
           aria-disabled={blocked}
+          aria-busy={busy || undefined}
           // Only when set: Radix wires the open tooltip into aria-describedby otherwise.
           {...(describedBy ? { 'aria-describedby': describedBy } : {})}
           onClick={() => {

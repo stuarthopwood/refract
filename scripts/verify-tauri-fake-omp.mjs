@@ -6,10 +6,21 @@
 // `--no-session` always selects `readiness`, so a per-launch SCENARIO can't redirect the probe onto a tape it wasn't scripted for.
 // Otherwise `REFRACT_FAKE_OMP_SCENARIO` names a fixture under omp-frames/, defaulting to `session`.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+// Readiness stall: the shim runs this file only when `REFRACT_FAKE_OMP_SCRIPT` (and `REFRACT_FAKE_OMP_NODE`) are in the launch env. With
+// the shim on PATH but without them, `omp --version` fails at step 2, the screen shows "Refract can't start yet" and
+// `[data-readiness-primary]` never mounts (that button also needs zero registered Projects, so a seeded registry never shows it either).
+// A probe that waits 30 s for it times out. The cause is the harness env, not a Refract defect: with both set the button mounted at ~4.4 s.
+
+// Host tools (#1193): `REFRACT_FAKE_OMP_HOST_TOOL_RECORD` (scratch file) turns on `set_host_tools` acking and appends
+// every `set_host_tools`/`host_tool_result` frame as `{pid,frame}` JSONL. `REFRACT_FAKE_OMP_HOST_TOOL_CALLS` (scratch
+// file of `host_tool_call` frames, one per line; an optional `__pid` limits a line to that fake process) is polled and each line appended after launch is emitted; the count
+// at launch seeds `seen`, so a later Session never replays earlier calls.
+
+import { readFileSync, writeFileSync, appendFileSync as appendFileSyncTop, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
+import { createServe } from './verify-tauri-fake-omp-serve.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'fixtures', 'omp-frames');
@@ -160,6 +171,8 @@ async function main() {
     histPastYearAt: parseEnvMs('REFRACT_FAKE_OMP_HIST_PAST_YEAR_AT'),
   };
   let cursor = 0;
+  // Serve mode (#1861): once a tape hits `__serve__`, `verify-tauri-fake-omp-serve.mjs` answers every command.
+  let serve = null;
   // Commands the tape isn't waiting for are logged and dropped, never hung on: this is a fixed-script replay, not a model.
   let waitingFor = null;
 
@@ -182,6 +195,14 @@ async function main() {
         process.stdin.pause();
         process.exit(process.exitCode);
       }
+      if (line && typeof line === 'object' && line.__serve__) {
+        cursor++;
+        const root = process.env.REFRACT_FAKE_OMP_SERVE_ROOT;
+        if (!root) throw new Error('__serve__ needs REFRACT_FAKE_OMP_SERVE_ROOT');
+        serve = createServe({ emit, root, cwd: process.cwd(), pid: process.pid, env: process.env });
+        waitingFor = null;
+        return;
+      }
       if (line && typeof line === 'object' && typeof line.__delay__ === 'number') {
         cursor++;
         await new Promise((resolve) => setTimeout(resolve, line.__delay__));
@@ -202,11 +223,28 @@ async function main() {
 
   async function handleCommand(cmd) {
     debugLog(`pid=${process.pid} RECV ${JSON.stringify(cmd)} (waitingFor=${JSON.stringify(waitingFor)})`);
+    if (hostToolRecord && (cmd.type === 'set_host_tools' || cmd.type === 'host_tool_result')) {
+      appendFileSyncTop(hostToolRecord, `${JSON.stringify({ pid: process.pid, frame: cmd })}\n`);
+      // Refusal is opt-in per launch by the file's existence at registration time, so one app run can hold an accepted and a refused Session (#2012).
+      const refuse = process.env.REFRACT_FAKE_OMP_HOST_TOOL_REFUSE_FILE && existsSync(process.env.REFRACT_FAKE_OMP_HOST_TOOL_REFUSE_FILE);
+      if (cmd.type === 'set_host_tools') emit({ id: cmd.id, type: 'response', command: 'set_host_tools', success: !refuse, ...(refuse ? { error: 'refused by fake omp' } : {}) });
+      return;
+    }
+    if (serve) {
+      serve.handle(cmd);
+      return;
+    }
     // The `set_ask_dialog{enabled:true}` probe (#572) is sent once per process, but most tapes never list it
     // in a `__wait__`; unanswered, Refract blocks for its 60s request timeout and stalls later steps. Only
     // intercept when the tape isn't waiting for it, or tapes that script their own reply would never advance.
     if (cmd.type === 'set_ask_dialog' && !waitingFor?.includes('set_ask_dialog')) {
       emit({ id: cmd.id, type: 'response', command: 'set_ask_dialog', success: true, data: { enabled: true } });
+      return;
+    }
+    // `set_event_filter{messageUpdates:"delta"}` (#518) follows set_ask_dialog on every launch and no tape lists it.
+    // Answering without the `messageUpdates` echo mimics an OMP that keeps sending full snapshots, so tapes stay valid.
+    if (cmd.type === 'set_event_filter' && !waitingFor?.includes('set_event_filter')) {
+      emit({ id: cmd.id, type: 'response', command: 'set_event_filter', success: true, data: { events: null } });
       return;
     }
     if (!waitingFor || !waitingFor.includes(cmd.type)) {
@@ -243,6 +281,22 @@ async function main() {
     }
     void handleCommand(cmd);
   });
+  const hostToolRecord = process.env.REFRACT_FAKE_OMP_HOST_TOOL_RECORD;
+  const hostToolCalls = process.env.REFRACT_FAKE_OMP_HOST_TOOL_CALLS;
+  const callLines = () => (hostToolCalls && existsSync(hostToolCalls) ? readFileSync(hostToolCalls, 'utf8').split('\n').filter((l) => l.trim()) : []);
+  if (hostToolCalls && !argv.noSession) {
+    let seen = callLines().length;
+    setInterval(() => {
+      const lines = callLines();
+      for (; seen < lines.length; seen++) {
+        const { __pid: target, ...frame } = JSON.parse(lines[seen]);
+        if (target === undefined || target === process.pid) {
+          if (frame.__serve_settle__) serve?.settleHeld();
+          else emit(frame);
+        }
+      }
+    }, 100);
+  }
   rl.on('close', () => process.exit(0));
 }
 

@@ -1,18 +1,23 @@
 // Spec 060 S2-08: the Usage view's filter row, built from the shared `ListToolbar`, `FilterTabs`
 // and `OptionSelect`. Every change goes through the store, which persists it and refetches.
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { FilterTabs } from '@/components/FilterTabs'
 import { ListToolbar } from '@/components/ListToolbar'
+import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DEFAULT_USAGE_FILTERS, useUsageStore } from '@/state/usage-store'
+import { projectLabels } from '@/state/usage-projects'
 import type { UsageFilters as Filters, UsageRange } from '../../../shared/ipc-usage'
 
-const RANGES: Array<{ value: UsageRange; label: string }> = [
+export const USAGE_RANGE_TABS: ReadonlyArray<{ value: UsageRange; label: string; ariaLabel?: string }> = [
   { value: 'today', label: 'Today' },
   { value: '7d', label: '7 days' },
+  { value: '14d', label: '14 days' },
   { value: '30d', label: '30 days' },
+  { value: 'mtd', label: 'MTD', ariaLabel: 'MTD, month to date' },
+  { value: 'ytd', label: 'YTD', ariaLabel: 'YTD, year to date' },
   { value: 'all', label: 'All' },
   { value: 'custom', label: 'Custom' }
 ]
@@ -47,6 +52,7 @@ function fromDateInput(value: string, endOfDay: boolean): number | undefined {
   export function UsageFilters() {
     const filters = useUsageStore((s) => s.filters)
     const options = useUsageStore((s) => s.options)
+    const projectNames = useMemo(() => projectLabels(options.projects), [options.projects])
     const setFilters = useUsageStore((s) => s.setFilters)
     const patch = (next: Partial<Filters>) => setFilters(next)
     const errorId = useId()
@@ -82,7 +88,7 @@ function fromDateInput(value: string, endOfDay: boolean): number | undefined {
     return (
       <div data-usage-filters className="max-h-[40vh] shrink-0 overflow-y-auto">
         <ListToolbar>
-          <FilterTabs ariaLabel="Date range" tabs={RANGES} value={filters.range} onValueChange={(range) => patch({ range })} />
+          <FilterTabs ariaLabel="Date range" tabs={USAGE_RANGE_TABS} value={filters.range} onValueChange={(range) => patch({ range })} />
           {filters.range === 'custom' && (
             <>
               <label className="flex items-center gap-2 text-xs">
@@ -95,7 +101,14 @@ function fromDateInput(value: string, endOfDay: boolean): number | undefined {
               </label>
             </>
           )}
-          <OptionSelect label="Project" anyLabel="All projects" value={filters.project} options={options.projects} onChange={(project) => patch({ project })} />
+          <OptionSelect
+            label="Project"
+            anyLabel="All projects"
+            value={filters.project && projectNames.has(filters.project) ? filters.project : null}
+            options={options.projects.map((p) => p.id)}
+            optionLabel={(id) => projectNames.get(id) ?? ''}
+            onChange={(project) => patch({ project })}
+          />
           <OptionSelect label="Model" anyLabel="All models" value={filters.model} options={options.models} onChange={(model) => patch({ model })} />
           <OptionSelect
             label="Reasoning level"
@@ -119,9 +132,9 @@ function fromDateInput(value: string, endOfDay: boolean): number | undefined {
           )}
         </ListToolbar>
         {rangeError && (
-          <p id={errorId} role="alert" className="px-4 pb-2 text-xs text-destructive">
+          <InlineStatus id={errorId} tone="error" density="compact" className="px-4 pt-0 pb-2">
             {rangeError}
-          </p>
+          </InlineStatus>
         )}
       </div>
     )

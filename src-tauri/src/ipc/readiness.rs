@@ -4,20 +4,23 @@
 
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex as StdMutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::git::git::git_raw;
 use crate::omp::process::{ApprovalMode, OmpProcess, OmpProcessOptions};
+use crate::scratch::ScratchDir;
 use crate::updates::dependency_install::{self, Dependency, DependencyInstallProgress};
 use crate::updates::gh_client::{self, GithubCliStatus};
+use crate::updates::gh_stack_install;
 
 use super::{AppState, Dispatcher, HandlerFuture, IpcError};
 
 pub fn register(d: &mut Dispatcher) {
     d.register("readiness.check", readiness_check);
+    d.register("readiness.checkStep", readiness_check_step);
     d.register("readiness.installDependency", readiness_install_dependency);
 }
 
@@ -35,20 +38,72 @@ struct Check {
 /// The fixed hint shown whenever the sign-in probe cannot confirm OMP's default model is usable.
 const SIGNED_IN_HINT: &str = "Run omp, complete /login, then Re-check.";
 
-/// Minimum supported OMP is 18.6.3; later 18.x passes but warns unless minor is the probed 18.8.x.
+/// Minimum supported OMP is 18.6.3; 18.x up to the tested line passes, newer minors warn.
 const OMP_MINIMUM_MAJOR: u32 = 18;
 const OMP_MINIMUM_MINOR: u32 = 6;
 const OMP_MINIMUM_PATCH: u32 = 3;
+/// Newest OMP minor Refract has been reviewed against (#689); bump it with each review.
+const OMP_TESTED_MINOR: u32 = 17;
 
 // The scratch probe needs a shorter ready-wait bound than real Sessions (#512).
 const PROBE_READY_PROMPT_AFTER_MS: u64 = 30_000;
 const PROBE_READY_CEILING_MS: u64 = 60_000;
 const PROBE_REQUEST_TIMEOUT_MS: u64 = 60_000;
+/// Whole sign-in step (spawn plus every request): a wedged scratch omp must end the step as
+/// Failed rather than leave the loading page spinning for the sum of the per-request bounds.
+const SIGNED_IN_STEP_BOUND_MS: u64 = 90_000;
 
-/// `omp --version` is bounded: a hung PATH-resolved binary must not hang `readiness.check`.
+/// `omp --version` and `git --version` are bounded: a hung PATH-resolved binary must not hang
+/// `readiness.check` or stall a loading-page step.
 const OMP_VERSION_PROBE_TIMEOUT_MS: u64 = 10_000;
 pub fn readiness_check(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move { Ok(compute_readiness().await) })
+}
+
+/// The launch checks in the order the loading page runs them; keys match `Readiness` fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Git,
+    Omp,
+    OmpSignedIn,
+}
+
+impl Step {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "git" => Some(Self::Git),
+            "omp" => Some(Self::Omp),
+            "ompSignedIn" => Some(Self::OmpSignedIn),
+            _ => None,
+        }
+    }
+}
+
+/// Reads the single step-key argument of `readiness.checkStep`.
+fn step_from_args(args: &[Value]) -> Result<Step, IpcError> {
+    args.first()
+        .and_then(Value::as_str)
+        .and_then(Step::parse)
+        .ok_or_else(|| {
+            IpcError::new(
+                "invalid-argument",
+                "readiness.checkStep expects one of 'git' | 'omp' | 'ompSignedIn'",
+            )
+        })
+}
+
+/// Runs one check so the loading page can show the three steps one at a time and stop at the
+/// first failure; resolves to a bare `Check` (same shape as a `readiness.check` field).
+fn readiness_check_step(_state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let step = step_from_args(&args)?;
+        let check = match step {
+            Step::Git => check_git().await,
+            Step::Omp => check_omp().await,
+            Step::OmpSignedIn => check_omp_signed_in().await,
+        };
+        Ok(serde_json::json!(check))
+    })
 }
 
 /// Shared by the `readiness.check` handler and the post-install re-check.
@@ -63,7 +118,12 @@ async fn compute_readiness() -> Value {
 }
 
 async fn check_git() -> Check {
-    let result = git_raw(&std::env::temp_dir(), &["--version"], None).await;
+    let result = git_raw(
+        &std::env::temp_dir(),
+        &["--version"],
+        Some(Duration::from_millis(OMP_VERSION_PROBE_TIMEOUT_MS)),
+    )
+    .await;
     if result.code != 0 {
         return Check {
             ok: false,
@@ -81,7 +141,8 @@ async fn check_git() -> Check {
 }
 
 /// Extracts the first `\d+\.\d+\.\d+` run from `stdout` by manual scan (no `regex` dependency).
-fn find_version(stdout: &str) -> Option<(String, u32, u32, u32)> {
+/// Shared with the token guard, which picks the rare-tools config key from the installed version.
+pub(crate) fn find_version(stdout: &str) -> Option<(String, u32, u32, u32)> {
     let bytes = stdout.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -110,6 +171,9 @@ fn find_version(stdout: &str) -> Option<(String, u32, u32, u32)> {
                 {
                     return Some((found.to_string(), major, minor, patch));
                 }
+                // An overflowing component must not be re-read as a shorter, passing version.
+                i = j;
+                continue;
             }
         }
         i += 1;
@@ -172,27 +236,23 @@ async fn check_omp() -> Check {
         }
     };
 
-    let Some((found, major, minor, patch)) = find_version(&stdout) else {
+    classify_omp_version(&stdout)
+}
+
+/// Pure version gate so the floor and the newer-major warning are unit-testable without spawning omp.
+fn classify_omp_version(stdout: &str) -> Check {
+    let Some((found, major, minor, patch)) = find_version(stdout) else {
         let found = stdout.trim().to_string();
         return Check {
             ok: false,
             found: Some(found.clone()),
-            hint: Some(format!("Expected omp 18.x, found {found}. Install a supported version and relaunch Refract.")),
+            hint: Some(format!("Could not read an omp version from {found:?}. Install omp 18.6.3 or newer and relaunch Refract.")),
             ..Default::default()
         };
     };
 
-    if major != OMP_MINIMUM_MAJOR {
-        return Check {
-            ok: false,
-            found: Some(found.clone()),
-            hint: Some(format!("Expected omp 18.x, found {found}. Install a supported version and relaunch Refract.")),
-            ..Default::default()
-        };
-    }
-
     let below_minimum =
-        minor < OMP_MINIMUM_MINOR || (minor == OMP_MINIMUM_MINOR && patch < OMP_MINIMUM_PATCH);
+        (major, minor, patch) < (OMP_MINIMUM_MAJOR, OMP_MINIMUM_MINOR, OMP_MINIMUM_PATCH);
     if below_minimum {
         return Check {
             ok: false,
@@ -202,7 +262,8 @@ async fn check_omp() -> Check {
         };
     }
 
-    if minor == 8 {
+    // A newer major is warned about, not blocked: Refract has not been checked against it.
+    if major == OMP_MINIMUM_MAJOR && minor <= OMP_TESTED_MINOR {
         return Check {
             ok: true,
             found: Some(found),
@@ -210,48 +271,58 @@ async fn check_omp() -> Check {
         };
     }
 
+    let hint = if major == OMP_MINIMUM_MAJOR {
+        format!("omp {found} is newer than 18.{OMP_TESTED_MINOR}.x, the newest version line Refract has been checked against. It is expected to keep working.")
+    } else {
+        format!("omp {found} is newer than 18.{OMP_TESTED_MINOR}.x, the newest version Refract has been checked against. Refract has not been checked against this version, and some features may not work correctly.")
+    };
     Check {
         ok: true,
-        found: Some(found.clone()),
+        found: Some(found),
         warning: Some(true),
-        hint: Some(format!(
-            "omp {found} is at or above the minimum supported version (18.6.3) but outside the specifically re-probed 18.8.x range; Refract has not been checked against it individually but is expected to keep working."
-        )),
+        hint: Some(hint),
     }
 }
 
 /// Spins up a scratch, non-Session `OmpProcess` to confirm the default model is available.
 /// Never panics: every probe failure resolves to a `Check`.
 async fn check_omp_signed_in() -> Check {
-    let scratch_dir = std::env::temp_dir().join(format!(
-        "refract-readiness-probe-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    if tokio::fs::create_dir_all(&scratch_dir).await.is_err() {
-        return Check {
-            ok: false,
-            hint: Some(SIGNED_IN_HINT.to_string()),
-            ..Default::default()
-        };
-    }
+    let scratch = match ScratchDir::create("readiness-probe").await {
+        Ok(scratch) => scratch,
+        Err(_) => {
+            return Check {
+                ok: false,
+                hint: Some(SIGNED_IN_HINT.to_string()),
+                ..Default::default()
+            };
+        }
+    };
+    let scratch_dir = scratch.to_path_buf();
 
     let opts = OmpProcessOptions {
-        cwd: scratch_dir.clone(),
+        cwd: scratch_dir,
         approval_mode: ApprovalMode::Ask,
         omp_path: None,
         no_session: true,
-        plan_mode: None,
+        plan_mode: false,
+        extra_config: None,
+        stacked_prs: false,
+        pass_cwd_flag: false,
         ready_prompt_after_ms: PROBE_READY_PROMPT_AFTER_MS,
         ready_ceiling_ms: PROBE_READY_CEILING_MS,
     };
 
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(SIGNED_IN_STEP_BOUND_MS);
     let result = match OmpProcess::spawn(opts).await {
         Ok(proc) => {
-            let outcome = probe_signed_in(&proc).await;
+            let outcome = match tokio::time::timeout_at(deadline, probe_signed_in(&proc)).await {
+                Ok(outcome) => outcome,
+                Err(_) => Check {
+                    ok: false,
+                    hint: Some(format!("The sign-in check timed out. {SIGNED_IN_HINT}")),
+                    ..Default::default()
+                },
+            };
             proc.stop().await;
             outcome
         }
@@ -262,7 +333,7 @@ async fn check_omp_signed_in() -> Check {
         },
     };
 
-    let _ = tokio::fs::remove_dir_all(&scratch_dir).await;
+    drop(scratch);
     result
 }
 
@@ -441,17 +512,18 @@ fn readiness_install_dependency(state: AppState, args: Vec<Value>) -> HandlerFut
         let Some(raw) = args.first().and_then(Value::as_str) else {
             return Err(IpcError::new(
                 "invalid-argument",
-                "readiness.installDependency expects one of 'git' | 'omp' | 'github-cli'",
+                "readiness.installDependency expects one of 'git' | 'omp' | 'github-cli' | 'gh-stack'",
             ));
         };
         let dependency = match raw {
             "git" => Dependency::Git,
             "omp" => Dependency::Omp,
             "github-cli" => Dependency::GithubCli,
+            "gh-stack" => Dependency::GhStack,
             _ => {
                 return Err(IpcError::new(
                     "invalid-argument",
-                    "readiness.installDependency expects one of 'git' | 'omp' | 'github-cli'",
+                    "readiness.installDependency expects one of 'git' | 'omp' | 'github-cli' | 'gh-stack'",
                 ))
             }
         };
@@ -482,6 +554,7 @@ fn readiness_install_dependency(state: AppState, args: Vec<Value>) -> HandlerFut
             Dependency::Git => dependency_install::install_git(on_progress).await,
             Dependency::Omp => dependency_install::install_omp(on_progress).await,
             Dependency::GithubCli => dependency_install::install_github_cli(on_progress).await,
+            Dependency::GhStack => gh_stack_install::install_gh_stack(on_progress).await,
         };
 
         IN_FLIGHT
@@ -498,3 +571,6 @@ fn readiness_install_dependency(state: AppState, args: Vec<Value>) -> HandlerFut
         Ok(Value::Null)
     })
 }
+
+#[cfg(test)]
+mod tests;

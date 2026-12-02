@@ -17,7 +17,7 @@ on:
 
 # `contents: read` (not `{}`): this repo is PRIVATE, so `actions/checkout` needs at least read
 # access to clone it at all -- gate finding, PR #837 round 1, High (`{}` made every `v*` tag
-# push fail before any build step ran). `ci.yml` uses the same grant for the same reason.
+# push fail before any build step ran). `pr-fast.yml` uses the same grant for the same reason.
 permissions:
   contents: read
 
@@ -67,7 +67,7 @@ jobs:
           Write-Host "Tag version '$tagVersion' matches src-tauri/tauri.conf.json version '$confVersion'."
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -76,7 +76,7 @@ jobs:
           cache: pnpm
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache-workspaces: "src-tauri -> target"
 

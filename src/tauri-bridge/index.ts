@@ -1,9 +1,6 @@
 // `window.refract`: the sole renderer-to-backend bridge for the Tauri/Rust build (FR-009), built
-// over `@tauri-apps/api`'s `invoke`/`listen` instead of Electron's `contextBridge`/`ipcRenderer`.
-// Method-for-method mirror of `src/preload/index.ts` -- same channel per method, same argument
-// order, same `Unsubscribe` semantics -- so `src/renderer` (unchanged) loads identically against
-// either backend. `entry.ts` assigns this to `window.refract` before importing the renderer's
-// own entry point.
+// over `@tauri-apps/api`'s `invoke`/`listen`. `entry.ts` assigns this to `window.refract` before
+// importing the renderer's own entry point.
 
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -12,15 +9,26 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { IPC_EVENTS, IPC_REQUESTS } from '../shared/ipc'
 import { chatPauseBridge } from './chatPause'
 import { usageBridge } from './usage'
+import { checklistBridge } from './checklist'
+import { preinstalledBridge } from './preinstalled'
+import { goalBridge } from './goal'
+import { terminalBridge } from './terminal'
+import { IPC_CONVERSATION_EVENTS } from '../shared/ipc-conversation-changed'
+import type { ConversationChangedPayload } from '../shared/ipc-conversation-changed'
 import type { AdvisorRoster, AdvisorRosterDetected } from '../shared/ipc-advisor-roster'
 import type { CloneProgressEvent, CloneStartResult, GitHubRepoListing } from '../shared/ipc-repositories-clone'
 import type { ClosedBranchesResult } from '../shared/ipc-home'
+import type { WriteFileValue } from '../shared/ipc-file-explorer'
+import type { GithubChangedPayload } from '../shared/ipc-github-changed'
+import type { GhStackState } from '../shared/ipc-github-stack'
 import type { CreatedIssue, IssueDetail, IssueLabel, IssueListResult, IssueMatch, SessionWithKickoff } from '../shared/ipc-issues'
-import type { PullRequestAcrossResult } from '../shared/ipc-pull-requests'
+import type { ItemCard, ItemSummary } from '../shared/ipc-item-refs'
+import type { PullRequestAcrossResult, StackRefsResult } from '../shared/ipc-pull-requests'
 import type { SessionActivity } from '../shared/activity'
 import type {
   IpcErrorCode,
   BranchEntry,
+  Check,
   ChatAnswer,
   DiffStat,
   FilePreview,
@@ -30,15 +38,20 @@ import type {
   LeftoverSummary,
   LowMemoryWarning,
   TokenGuardCalls,
+  AgentToolCall,
   TokenGuardHandoffResult,
   TokenGuardLaunchWarning,
   TokenGuardSnapshot,
+  ForkResult,
   MergeInput,
+  UpdateBranchInput,
   PullRequestListResult,
   RefractApi,
   Readiness,
   Result,
+  RewindResult,
   SessionSnapshot,
+  AgentsUpdatePayload,
   SessionStatusEvent,
   SessionSummary,
   SlashCommand,
@@ -47,7 +60,10 @@ import type {
   Unsubscribe
 } from '../shared/ipc'
 import type { AttachmentFileRead, AttachmentImageFile } from '../shared/ipc-attachments'
+import type { CreatePullRequestResult, GenerateCommitMessageResult, HeadCommit } from '../shared/ipc-git-changes'
+import type { ListCacheSnapshot } from '../shared/ipc-list-cache'
 import type { SpellSuggestion } from '../shared/ipc-spellcheck'
+import type { PullDefaultResult, SessionSyncStatus } from '../shared/ipc-session-sync'
 import type { StopResult } from '../shared/stop-result'
 import type { Model, RoleChangeSummary, ThinkingLevel } from '../shared/ipc-model'
 import type { WorkingMode } from '../shared/workingMode'
@@ -56,36 +72,24 @@ import type { CustomTheme, ThemeList } from '../shared/ipc-themes'
 import type { DependencyInstallProgress, UpdateState } from '../shared/updates'
 import type { GitHubAccount, GitHubAddFlowProgress, OmpProviderState } from '../shared/accounts'
 import type { ImageContent, SideChatRecord } from '../shared/frames'
+import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
-  Alarm,
-  CatalogKind,
-  ConversationInfo,
-  ModelCatalogEntry,
-  ModelRoleId,
-  PendingRequest,
-  Repository,
-  RepositoryRemote,
-  Session,
-  SessionListCollapse,
-  SessionReadout,
-  Settings,
-  SubagentSummary,
-  TranscriptItem
+  Alarm, CatalogKind, ConversationInfo, ConversationTree, RetentionPreview, RetentionRun, SessionLogsSweepPreview, SessionLogsSweepRun,
+  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, McpPolicyView, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
+  Settings, SubagentSummary, TranscriptItem
 } from '../shared/model'
 import type { PullRequestDetail } from '../shared/github'
 import type { ThemeId } from '../shared/themes'
 import type { Typography } from '../shared/typography'
 
 // Every request channel answers with a Result<T>; the Rust backend's `refract_request` command
-// is trusted to shape it correctly, so the cast below is the one place that trust is spent --
-// the same contract `src/preload/index.ts`'s own `request<T>` documents.
+// is trusted to shape it correctly, so the cast below is the one place that trust is spent.
 function request<T>(channel: string, ...args: unknown[]): Promise<Result<T>> {
   return invoke<Result<T>>('refract_request', { channel, args })
 }
 
-// Every event channel is backend-pushed, no-reply. Unlike Electron's synchronous
-// `ipcRenderer.on`/`removeListener`, Tauri's `listen` is itself async (it returns a Promise for
-// the unlisten function), so the subscription is pending for one microtask after this returns --
+// Every event channel is backend-pushed, no-reply. Tauri's `listen` is async (it returns a Promise
+// for the unlisten function), so the subscription is pending for one microtask after this returns --
 // `cancelled` below covers the (rare) case where the caller unsubscribes before that Promise
 // settles, so the listener is torn down the instant it is ready rather than leaking.
 function on<T>(channel: string, handler: (payload: T) => void): Unsubscribe {
@@ -134,6 +138,7 @@ function onFileDrop(handler: (event: { paths: string[]; position: { x: number; y
 const refract: RefractApi = {
   readiness: {
     check: () => request<Readiness>(IPC_REQUESTS.READINESS_CHECK),
+    checkStep: (step) => request<Check>(IPC_REQUESTS.READINESS_CHECK_STEP, step),
     installDependency: (dependency) => request<void>(IPC_REQUESTS.READINESS_INSTALL_DEPENDENCY, dependency)
   },
 
@@ -156,9 +161,11 @@ const refract: RefractApi = {
   sessions: {
     list: () => request<SessionSummary[]>(IPC_REQUESTS.SESSIONS_LIST),
     create: (input) => request<Session>(IPC_REQUESTS.SESSIONS_CREATE, input),
+    openPersonalAgent: () => request<Session>(IPC_REQUESTS.SESSIONS_OPEN_PERSONAL_AGENT),
     rename: (id, name) => request<void>(IPC_REQUESTS.SESSIONS_RENAME, id, name),
     open: (id, userAction) => request<SessionSnapshot>(IPC_REQUESTS.SESSIONS_OPEN, id, userAction),
-    archive: (id) => request<void>(IPC_REQUESTS.SESSIONS_ARCHIVE, id),
+    archive: (id, includeChildren) =>
+      request<void>(IPC_REQUESTS.SESSIONS_ARCHIVE, id, ...(includeChildren === undefined ? [] : [includeChildren])),
     restore: (id) => request<void>(IPC_REQUESTS.SESSIONS_RESTORE, id),
     setHidden: (id, hidden) => request<void>(IPC_REQUESTS.SESSIONS_SET_HIDDEN, id, hidden),
     deleteCheck: (id) =>
@@ -170,6 +177,9 @@ const refract: RefractApi = {
       request<LeftoverSummary>(IPC_REQUESTS.SESSIONS_DELETE_LEFTOVER_SUMMARY, id),
     delete: (id, options) => request<void>(IPC_REQUESTS.SESSIONS_DELETE, id, options),
     deleting: () => request<string[]>(IPC_REQUESTS.SESSIONS_DELETING),
+    cleanupPreview: () => request<CleanupPlan>(IPC_REQUESTS.SESSIONS_CLEANUP_PREVIEW),
+    cleanupRun: (input) => request<CleanupSummary>(IPC_REQUESTS.SESSIONS_CLEANUP_RUN, input),
+    cleanupLast: () => request<CleanupSummary | null>(IPC_REQUESTS.SESSIONS_CLEANUP_LAST),
     recreateWorktree: (id) => request<void>(IPC_REQUESTS.SESSIONS_RECREATE_WORKTREE, id),
     recover: (id) => request<SessionSnapshot>(IPC_REQUESTS.SESSIONS_RECOVER, id),
     resume: (id) => request<SessionSnapshot>(IPC_REQUESTS.SESSIONS_RESUME, id),
@@ -179,7 +189,13 @@ const refract: RefractApi = {
     setVisible: (sessionIds) => request<void>(IPC_REQUESTS.SESSIONS_SET_VISIBLE, sessionIds),
     diffStat: (id) => request<DiffStat | null>(IPC_REQUESTS.SESSIONS_DIFF_STAT, id),
     revealWorktree: (id) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_WORKTREE, id),
-    revealFile: (sessionId, path) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_FILE, sessionId, path)
+    revealFile: (sessionId, path) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_FILE, sessionId, path),
+    syncStatus: (sessionId) => request<SessionSyncStatus>(IPC_REQUESTS.SESSIONS_SYNC_STATUS, sessionId),
+    pullDefault: (sessionId) => request<PullDefaultResult>(IPC_REQUESTS.SESSIONS_PULL_DEFAULT, sessionId)
+  },
+
+  agents: {
+    snapshot: () => request<AgentsUpdatePayload>(IPC_REQUESTS.AGENTS_SNAPSHOT)
   },
 
   images: {
@@ -219,7 +235,19 @@ const refract: RefractApi = {
   conversations: {
     list: (sessionId) => request<ConversationInfo[]>(IPC_REQUESTS.CONVERSATIONS_LIST, sessionId),
     startNew: (sessionId) => request<SessionSnapshot>(IPC_REQUESTS.CONVERSATIONS_START_NEW, sessionId),
-    open: (sessionId, file) => request<SessionSnapshot>(IPC_REQUESTS.CONVERSATIONS_OPEN, sessionId, file)
+    open: (sessionId, file) => request<SessionSnapshot>(IPC_REQUESTS.CONVERSATIONS_OPEN, sessionId, file),
+    delete: (sessionId, file) => request<{ bytesFreed: number }>(IPC_REQUESTS.CONVERSATIONS_DELETE, sessionId, file),
+    tree: (sessionId) => request<ConversationTree>(IPC_REQUESTS.CONVERSATIONS_TREE, sessionId),
+    rewind: (sessionId, entryId, summarize) => request<RewindResult>(IPC_REQUESTS.CONVERSATIONS_REWIND, sessionId, entryId, summarize ?? false),
+    fork: (sessionId, entryId) => request<ForkResult>(IPC_REQUESTS.CONVERSATIONS_FORK, sessionId, entryId),
+    label: (sessionId, entryId, label) => request<null>(IPC_REQUESTS.CONVERSATIONS_LABEL, sessionId, entryId, label),
+    abortSummary: (sessionId) => request<null>(IPC_REQUESTS.CONVERSATIONS_ABORT_SUMMARY, sessionId),
+    retentionPreview: () => request<RetentionPreview>(IPC_REQUESTS.CONVERSATIONS_RETENTION_PREVIEW),
+    retentionRun: () => request<RetentionRun>(IPC_REQUESTS.CONVERSATIONS_RETENTION_RUN)
+  },
+  sessionLogs: {
+    sweepPreview: () => request<SessionLogsSweepPreview>(IPC_REQUESTS.SESSION_LOGS_SWEEP_PREVIEW),
+    sweepRun: () => request<SessionLogsSweepRun>(IPC_REQUESTS.SESSION_LOGS_SWEEP_RUN)
   },
 
   chat: {
@@ -254,6 +282,8 @@ const refract: RefractApi = {
       request<{ entries: FileTreeNode[]; truncated: number }>(IPC_REQUESTS.FILE_EXPLORER_LIST_DIRECTORY, sessionId, relativePath),
     readPreview: (sessionId, relativePath) =>
       request<{ preview: FilePreview }>(IPC_REQUESTS.FILE_EXPLORER_READ_PREVIEW, sessionId, relativePath),
+    writeFile: (sessionId, relativePath, content, expectedHash) =>
+      request<WriteFileValue>(IPC_REQUESTS.FILE_EXPLORER_WRITE_FILE, sessionId, relativePath, content, expectedHash),
     getStatus: (sessionId) => request<{ status: GitStatusMap | null }>(IPC_REQUESTS.FILE_EXPLORER_GET_STATUS, sessionId),
     openInVSCode: (sessionId, relativePath) =>
       request<{ opened: boolean }>(IPC_REQUESTS.FILE_EXPLORER_OPEN_IN_VSCODE, sessionId, relativePath),
@@ -272,10 +302,20 @@ const refract: RefractApi = {
     unstage: (sessionId, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_UNSTAGE, sessionId, paths),
     stageAll: (sessionId, group) => request<void>(IPC_REQUESTS.GIT_CHANGES_STAGE_ALL, sessionId, group),
     unstageAll: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_UNSTAGE_ALL, sessionId),
+    discard: (sessionId, group, paths) => request<void>(IPC_REQUESTS.GIT_CHANGES_DISCARD, sessionId, group, paths),
     diff: (sessionId, path, staged, untracked) => request<{ patch: string; reason: string | null }>(IPC_REQUESTS.GIT_CHANGES_DIFF, sessionId, path, staged, untracked),
-    commit: (sessionId, message) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message),
+    commit: (sessionId, message, amend) => request<void>(IPC_REQUESTS.GIT_CHANGES_COMMIT, sessionId, message, amend),
+    headCommit: (sessionId) => request<HeadCommit>(IPC_REQUESTS.GIT_CHANGES_HEAD_COMMIT, sessionId),
+    push: (sessionId, options) => request<void>(IPC_REQUESTS.GIT_CHANGES_PUSH, sessionId, options),
+    createPullRequest: (sessionId, input) => request<CreatePullRequestResult>(IPC_REQUESTS.GIT_CHANGES_CREATE_PULL_REQUEST, sessionId, input),
+    generateCommitMessage: (sessionId) => request<GenerateCommitMessageResult>(IPC_REQUESTS.GIT_CHANGES_GENERATE_COMMIT_MESSAGE, sessionId),
+    cancelCommitMessage: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_CANCEL_COMMIT_MESSAGE, sessionId),
     stopWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_STOP_WATCHING, sessionId),
     ensureWatching: (sessionId) => request<void>(IPC_REQUESTS.GIT_CHANGES_ENSURE_WATCHING, sessionId)
+  },
+  agentTools: {
+    result: (sessionId, callId, reply) => request<void>(IPC_REQUESTS.AGENT_TOOLS_RESULT, sessionId, callId, reply),
+    started: (sessionId, callId) => request<{ accepted: boolean }>(IPC_REQUESTS.AGENT_TOOLS_STARTED, sessionId, callId)
   },
 
   settings: {
@@ -286,18 +326,32 @@ const refract: RefractApi = {
     setSplit: (layout) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SPLIT, layout),
     setWatermarkEnabled: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_WATERMARK_ENABLED, enabled),
     setTranscriptDisplay: (field, visible) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TRANSCRIPT_DISPLAY, field, visible),
+    setToolTargets: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TOOL_TARGETS, value),
     setShowSampleData: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SAMPLE_DATA, enabled),
     setDetectImagePathsOnPaste: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DETECT_IMAGE_PATHS_ON_PASTE, enabled),
     setShowContextUsageBar: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_CONTEXT_USAGE_BAR, enabled),
     setShowAiCredits: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AI_CREDITS, enabled),
     setShowAgentStoppedBar: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AGENT_STOPPED_BAR, enabled),
+    setSummariseAgentCards: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SUMMARISE_AGENT_CARDS, enabled),
+    setAiCommitMessage: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AI_COMMIT_MESSAGE, enabled),
     setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled),
     setCodeLigatures: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CODE_LIGATURES, enabled),
+    setReduceMotion: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_REDUCE_MOTION, enabled),
     setShowScrollbarMap: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SCROLLBAR_MAP, enabled),
+    setStackedPullRequests: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STACKED_PULL_REQUESTS, enabled),
+    setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
+    getMcpPolicy: (repositoryId) => request<McpPolicyView>(IPC_REQUESTS.SETTINGS_GET_MCP_POLICY, ...(repositoryId === undefined ? [] : [repositoryId])),
+    setMcpPolicy: (server, switchName, value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_MCP_POLICY, server, switchName, value),
+    setMcpProjectPolicy: (repositoryId, server, switchName, value) => request<Repository>(IPC_REQUESTS.SETTINGS_SET_MCP_PROJECT_POLICY, repositoryId, server, switchName, value),
+    clearMcpProjectPolicy: (repositoryId) => request<Repository>(IPC_REQUESTS.SETTINGS_CLEAR_MCP_PROJECT_POLICY, repositoryId),
     setTypography: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TYPOGRAPHY, value),
+    setConversationRetention: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CONVERSATION_RETENTION, value),
+    setSessionCleanup: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_CLEANUP, value), setIdleStopMinutes: (minutes) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_IDLE_STOP_MINUTES, minutes),
     upsertAlarm: (alarm) => request<Settings>(IPC_REQUESTS.SETTINGS_UPSERT_ALARM, alarm),
     deleteAlarm: (id) => request<Settings>(IPC_REQUESTS.SETTINGS_DELETE_ALARM, id),
     setShowFinishedTurnTimes: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_FINISHED_TURN_TIMES, enabled),
+    setSessionNotificationSounds: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_NOTIFICATION_SOUNDS, enabled),
+    setAlarmSounds: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ALARM_SOUNDS, enabled),
     setSessionListCollapse: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SESSION_LIST_COLLAPSE, value),
     // Issue #772, lane R6: Rust-only, see `IPC_REQUESTS.SETTINGS_SET_WORD_PREDICTION_ENABLED`'s
     // own doc comment.
@@ -309,6 +363,7 @@ const refract: RefractApi = {
     setActivityText: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ACTIVITY_TEXT, value),
     setStatusStyle: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STATUS_STYLE, value),
     setChatRowDensity: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHAT_ROW_DENSITY, value),
+    setChecklistView: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHECKLIST_VIEW, value),
     setDefaultCloneFolder: (path) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DEFAULT_CLONE_FOLDER, path)
   },
 
@@ -346,7 +401,9 @@ const refract: RefractApi = {
   },
 
   window: {
-    popupMenu: (menuId, x, y) => request<void>(IPC_REQUESTS.WINDOW_POPUP_MENU, menuId, x, y)
+    popupMenu: (menuId, x, y) => request<void>(IPC_REQUESTS.WINDOW_POPUP_MENU, menuId, x, y),
+    zoom: (action) => request<void>(IPC_REQUESTS.WINDOW_ZOOM, action),
+    answerClose: (id, answer) => request<void>(IPC_REQUESTS.WINDOW_ANSWER_CLOSE, id, answer)
   },
 
   issues: {
@@ -360,7 +417,14 @@ const refract: RefractApi = {
     newSession: (repositoryId, number) =>
       request<SessionWithKickoff>(IPC_REQUESTS.ISSUES_NEW_SESSION, repositoryId, number)
   },
-
+  listCache: {
+    read: () => request<ListCacheSnapshot>(IPC_REQUESTS.LIST_CACHE_READ)
+  },
+  itemRefs: {
+    lookup: (repositoryId, owner, repo, number) => request<ItemCard>(IPC_REQUESTS.ITEM_REFS_LOOKUP, repositoryId, owner, repo, number),
+    lookupMany: (repositoryId, refs) => request<(ItemCard | null)[]>(IPC_REQUESTS.ITEM_REFS_LOOKUP_MANY, repositoryId, refs),
+    search: (repositoryId, query) => request<ItemSummary[]>(IPC_REQUESTS.ITEM_REFS_SEARCH, repositoryId, query)
+  },
   home: {
     lastMessages: (sessionIds) => request<Record<string, string | null>>(IPC_REQUESTS.HOME_LAST_MESSAGES, sessionIds),
     closedBranches: (repositoryIds) => request<ClosedBranchesResult>(IPC_REQUESTS.HOME_CLOSED_BRANCHES, repositoryIds)
@@ -369,6 +433,7 @@ const refract: RefractApi = {
     list: (repositoryId, tab, state, query) => request<PullRequestListResult>(IPC_REQUESTS.PULL_REQUESTS_LIST, repositoryId, tab, state, query),
     listAcross: (tab, state, repositoryIds, query, limit) =>
       request<PullRequestAcrossResult>(IPC_REQUESTS.PULL_REQUESTS_LIST_ACROSS, tab, state, repositoryIds, query, limit),
+    stackRefs: (repositoryId) => request<StackRefsResult>(IPC_REQUESTS.PULL_REQUESTS_STACK_REFS, repositoryId),
     detail: (repositoryId, number) => request<PullRequestDetail>(IPC_REQUESTS.PULL_REQUESTS_DETAIL, repositoryId, number),
     comment: (repositoryId, number, body) =>
       request<{ id: string }>(IPC_REQUESTS.PULL_REQUESTS_COMMENT, repositoryId, number, body),
@@ -382,10 +447,17 @@ const refract: RefractApi = {
       request<{ id: string }>(IPC_REQUESTS.PULL_REQUESTS_SUBMIT_REVIEW, repositoryId, number, input),
     merge: (repositoryId, number, input: MergeInput) =>
       request<void>(IPC_REQUESTS.PULL_REQUESTS_MERGE, repositoryId, number, input),
+    updateBranch: (repositoryId, number, input: UpdateBranchInput) =>
+      request<void>(IPC_REQUESTS.PULL_REQUESTS_UPDATE_BRANCH, repositoryId, number, input),
     close: (repositoryId, number) => request<Record<string, never>>(IPC_REQUESTS.PULL_REQUESTS_CLOSE, repositoryId, number),
     fetchImage: (url) => request<{ dataUrl: string }>(IPC_REQUESTS.PULL_REQUESTS_FETCH_IMAGE, url),
     newSessionFromPullRequest: (repositoryId, number) =>
       request<SessionWithKickoff>(IPC_REQUESTS.PULL_REQUESTS_NEW_SESSION_FROM_PULL_REQUEST, repositoryId, number)
+  },
+
+  githubStack: {
+    state: () => request<GhStackState>(IPC_REQUESTS.GITHUB_STACK_STATE),
+    install: () => request<GhStackState>(IPC_REQUESTS.GITHUB_STACK_INSTALL)
   },
 
   theme: {
@@ -401,10 +473,11 @@ const refract: RefractApi = {
   },
 
   tokenGuard: {
-    get: () => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_GET),
-    set: (key, value) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_SET, { key, value }),
-    reset: (key) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_RESET, { key }),
-    dismissThresholdsReset: () => request<null>(IPC_REQUESTS.TOKEN_GUARD_DISMISS_THRESHOLDS_RESET),
+    get: (repositoryId) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_GET, { repositoryId }),
+    set: (key, value, repositoryId) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_SET, { key, value, repositoryId }),
+    reset: (key, repositoryId) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_RESET, { key, repositoryId }),
+    resetAll: (repositoryId) => request<TokenGuardSnapshot>(IPC_REQUESTS.TOKEN_GUARD_RESET_ALL, { repositoryId }),
+    dismissMigrationNotice: () => request<null>(IPC_REQUESTS.TOKEN_GUARD_DISMISS_THRESHOLDS_RESET),
     handoff: (sessionId) =>
       request<TokenGuardHandoffResult>(IPC_REQUESTS.TOKEN_GUARD_HANDOFF, sessionId)
   },
@@ -417,8 +490,7 @@ const refract: RefractApi = {
   // first lines, before React mounts, so the renderer's single JS thread blocks until the right
   // theme class is already known. Reads `window.__REFRACT_THEME_BOOTSTRAP__`, set by an
   // initialization script `lib.rs`'s `setup` hook registers BEFORE the window ever loads a page
-  // (FR-010) -- no IPC round trip, matching the Electron preload's own synchronous
-  // `ipcRenderer.sendSync` contract exactly.
+  // (FR-010) -- no IPC round trip.
   themeBootstrap: () => window.__REFRACT_THEME_BOOTSTRAP__ ?? { theme: 'dark' },
 
   accounts: {
@@ -441,8 +513,11 @@ const refract: RefractApi = {
     openReleaseNotes: () => request<void>(IPC_REQUESTS.APP_OPEN_RELEASE_NOTES),
     getVersion: () => request<string>(IPC_REQUESTS.APP_GET_VERSION)
   },
-
   usage: usageBridge(request, on),
+  checklist: checklistBridge(request, on),
+  preinstalled: preinstalledBridge(request),
+  terminal: terminalBridge(request, on),
+  goal: goalBridge(request, on),
 
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),
@@ -454,9 +529,11 @@ const refract: RefractApi = {
   onSessionActivity: (handler) =>
     on<{ sessionId: string; activity: SessionActivity | null }>(IPC_EVENTS.SESSION_ACTIVITY, handler),
   onSessionListChanged: (handler) => on<void>(IPC_EVENTS.SESSION_LIST_CHANGED, handler),
+  onSessionConversationChanged: (handler) => on<ConversationChangedPayload>(IPC_CONVERSATION_EVENTS.SESSION_CONVERSATION_CHANGED, handler),
   onSessionDeleted: (handler) => on<{ sessionId: string }>(IPC_EVENTS.SESSION_DELETED, handler),
   onSessionDeleteFailed: (handler) =>
     on<{ sessionId: string; error: { code: IpcErrorCode; message: string } }>(IPC_EVENTS.SESSION_DELETE_FAILED, handler),
+  onSessionCleanupSummary: (handler) => on<CleanupSummary>(IPC_EVENTS.SESSION_CLEANUP_SUMMARY, handler),
   onTranscriptPatch: (handler) => on<{ sessionId: string; ops: TranscriptOp[] }>(IPC_EVENTS.TRANSCRIPT_PATCH, handler),
   onQueueUpdate: (handler) =>
     on<{ sessionId: string; followUp: string[]; steering: string[] }>(IPC_EVENTS.QUEUE_UPDATE, handler),
@@ -468,14 +545,17 @@ const refract: RefractApi = {
   onSettingsChanged: (handler) => on<Settings>(IPC_EVENTS.SETTINGS_CHANGED, handler),
   onAlarmFired: (handler) => on<Alarm>(IPC_EVENTS.ALARM_FIRED, handler),
   onUiOpenSession: (handler) => on<{ sessionId: string }>(IPC_EVENTS.UI_OPEN_SESSION, handler),
+  onCloseRequested: (handler) => on<{ id: number }>(IPC_EVENTS.WINDOW_CLOSE_REQUESTED, handler),
   onMemoryWarning: (handler) => on<LowMemoryWarning>(IPC_EVENTS.MEMORY_WARNING, handler),
   onTokenGuardLaunchWarning: (handler) =>
     on<TokenGuardLaunchWarning>(IPC_EVENTS.TOKEN_GUARD_LAUNCH_WARNING, handler),
   onTokenGuardCalls: (handler) => on<TokenGuardCalls>(IPC_EVENTS.TOKEN_GUARD_CALLS, handler),
+  onAgentToolsCall: (handler) => on<AgentToolCall>(IPC_EVENTS.AGENT_TOOLS_CALL, handler),
   onAdvisorRosterDetected: (handler) => on<AdvisorRosterDetected>(IPC_EVENTS.ADVISOR_ROSTER_DETECTED, handler),
   onReadoutUpdate: (handler) => on<{ sessionId: string; readout: SessionReadout }>(IPC_EVENTS.READOUT_UPDATE, handler),
   onSubagentsUpdate: (handler) =>
     on<{ sessionId: string; subagents: SubagentSummary[] }>(IPC_EVENTS.SUBAGENTS_UPDATE, handler),
+  onAgentsUpdate: (handler) => on<AgentsUpdatePayload>(IPC_EVENTS.AGENTS_UPDATE, handler),
   onAdvisorUpdate: (handler) => on<{ sessionId: string; advisorOn: boolean }>(IPC_EVENTS.ADVISOR_UPDATE, handler),
   onPrewalkUpdate: (handler) => on<{ sessionId: string; state: 'armed' | 'off' | 'unknown' }>(IPC_EVENTS.PREWALK_UPDATE, handler),
   onSessionHealth: (handler) => on<{ sessionId: string; rpcSlowMs: number | null; agentMemoryBytes: number | null }>(IPC_EVENTS.SESSION_HEALTH, handler),
@@ -490,6 +570,7 @@ const refract: RefractApi = {
   onFileExplorerReset: (handler) => on<{ sessionId: string }>(IPC_EVENTS.FILE_EXPLORER_RESET, handler),
   onGitChangesRefresh: (handler) => on<{ sessionId: string }>(IPC_EVENTS.GIT_CHANGES_REFRESH, handler),
   onAccountsGithubChanged: (handler) => on<GitHubAccount[]>(IPC_EVENTS.ACCOUNTS_GITHUB_CHANGED, handler),
+  onGithubChanged: (handler) => on<GithubChangedPayload>(IPC_EVENTS.GITHUB_CHANGED, handler),
   onAccountsGithubAddProgress: (handler) => on<GitHubAddFlowProgress>(IPC_EVENTS.ACCOUNTS_GITHUB_ADD_PROGRESS, handler),
   onReadinessInstallProgress: (handler) =>
     on<DependencyInstallProgress>(IPC_EVENTS.READINESS_INSTALL_PROGRESS, handler),

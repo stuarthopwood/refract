@@ -3,11 +3,13 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { TooltipProvider } from './components/ui/tooltip'
+import { QuitPrompt } from './features/documents/QuitPrompt'
 import { AppContextMenu } from './features/menus/AppContextMenu'
 import { Toaster } from './components/ui/sonner'
 import { initStores, initThemeStore, useViewStore } from './state'
 import { toast } from 'sonner'
 import { initTypographyStore } from './state/typography-store'
+import { openGateAfterFirstFrame } from './state/first-frame'
 
 const bootstrap = window.refract.themeBootstrap()
 initThemeStore(bootstrap.theme, bootstrap.customTheme)
@@ -39,7 +41,11 @@ createRoot(container).render(
       <App />
       <AppContextMenu />
       <Toaster />
+      <QuitPrompt />
       <BootstrapNotice />
     </TooltipProvider>
   </StrictMode>
 )
+
+// Non-visual startup work queued by `initStores` (remote detection, GitHub accounts and the PR count, updates) starts after this first frame. (FR-184)
+openGateAfterFirstFrame()

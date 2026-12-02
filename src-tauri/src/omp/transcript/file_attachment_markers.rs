@@ -25,6 +25,30 @@ pub struct FileAttachmentRef {
 /// The renderer's `buildFileAttachmentText` appends attachments after this marker line; it is stripped from display.
 const FILE_ATTACHMENTS_MARKER: &str = "[[refract-attachments]]";
 
+const IMAGE_LINE_PREFIX: &str = "Attached image \"";
+const IMAGE_LINE_MIDDLE: &str = "\" (saved copy, read with your own tools): ";
+
+/// The line `chat.send` adds for a pasted image saved to the blob store (#431): fixed wording that
+/// names the file and carries its path, never an instruction. The sent bubble strips it again.
+pub fn pasted_image_line(name: &str, path: &str) -> String {
+    format!("{IMAGE_LINE_PREFIX}{name}{IMAGE_LINE_MIDDLE}{path}")
+}
+
+/// Appends `lines` inside the message's attachments section, opening one when the text has none.
+pub fn append_pasted_image_lines(text: &str, lines: &[String]) -> String {
+    if lines.is_empty() {
+        return text.to_string();
+    }
+    let body = lines.join("\n");
+    if find_marker_at_line_start(text).is_some() {
+        return format!("{}\n{body}", text.trim_end_matches('\n'));
+    }
+    if text.is_empty() {
+        return format!("{FILE_ATTACHMENTS_MARKER}\n{body}");
+    }
+    format!("{text}\n\n{FILE_ATTACHMENTS_MARKER}\n{body}")
+}
+
 fn split_first_line(s: &str) -> (&str, &str) {
     match s.find('\n') {
         Some(idx) => (&s[..idx], &s[idx + 1..]),
@@ -36,6 +60,8 @@ enum ParsedFileHeader<'a> {
     Inline { name: &'a str, byte_length: u64 },
     PathFile { name: &'a str, byte_length: u64 },
     PathFolder { name: &'a str },
+    // Shown by the thumbnail from the blob (#513), so it adds no file chip.
+    PathImage,
 }
 
 // Matches exactly the header shapes `buildFileAttachmentText` emits; a fuzzy match could hide real user text.
@@ -68,6 +94,13 @@ fn parse_file_header(line: &str) -> Option<ParsedFileHeader<'_>> {
         }
         return Some(ParsedFileHeader::PathFolder { name });
     }
+    if let Some(after) = line.strip_prefix(IMAGE_LINE_PREFIX) {
+        let (_, path) = after.split_once(IMAGE_LINE_MIDDLE)?;
+        if path.is_empty() {
+            return None;
+        }
+        return Some(ParsedFileHeader::PathImage);
+    }
     None
 }
 
@@ -94,6 +127,7 @@ fn extract_file_attachments(text: &str, message_id: &str) -> (String, Vec<FileAt
     let display = text[..marker_at].trim_end_matches('\n').to_string();
     let mut remaining = text[marker_at + FILE_ATTACHMENTS_MARKER.len()..].trim_start_matches('\n');
     let mut refs = Vec::new();
+    let mut saw_image_line = false;
     while !remaining.is_empty() {
         let (line, rest) = split_first_line(remaining);
         let Some(header) = parse_file_header(line) else {
@@ -141,9 +175,13 @@ fn extract_file_attachments(text: &str, message_id: &str) -> (String, Vec<FileAt
                 });
                 remaining = rest.trim_start_matches('\n');
             }
+            ParsedFileHeader::PathImage => {
+                saw_image_line = true;
+                remaining = rest.trim_start_matches('\n');
+            }
         }
     }
-    if refs.is_empty() {
+    if refs.is_empty() && !saw_image_line {
         return (text.to_string(), Vec::new());
     }
     (display, refs)
@@ -159,6 +197,19 @@ pub(super) fn build_user_item(
     at: i64,
     parts: &[serde_json::Value],
 ) -> TranscriptItem {
+    // Session messages are matched on the whole text: their body is another Session's, so it never
+    // gets attachment or hidden-instruction parsing.
+    let images = super::user_images::extract_images(parts);
+    if let Some((source, text)) = super::message_source::from_envelope(&text) {
+        return TranscriptItem::User {
+            id,
+            text,
+            at,
+            file_attachments: Vec::new(),
+            images,
+            source: Some(source),
+        };
+    }
     let visible = text.split(HIDDEN_INSTRUCTION_OPEN).next().unwrap_or("");
     let (text, file_attachments) = extract_file_attachments(visible, &id);
     TranscriptItem::User {
@@ -166,6 +217,11 @@ pub(super) fn build_user_item(
         text,
         at,
         file_attachments,
-        images: super::user_images::extract_images(parts),
+        images,
+        source: None,
     }
 }
+
+#[cfg(test)]
+#[path = "file_attachment_markers.test.rs"]
+mod tests;

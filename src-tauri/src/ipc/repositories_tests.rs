@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 
 fn temp_dir(label: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::test_scratch::path(format!(
         "refract-repositories-rename-test-{label}-{}",
         uuid::Uuid::new_v4()
     ));
@@ -20,6 +20,7 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
 fn run_git(dir: &std::path::Path, args: &[&str]) {
     let status = std::process::Command::new("git")
         .args(args)
+        .envs(crate::test_scratch::GIT_ISOLATION_ENV)
         .current_dir(dir)
         .status()
         .expect("git must be on PATH for this test");
@@ -120,6 +121,7 @@ async fn repositories_rename_notifies_the_list_and_returns_the_updated_repositor
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
     };
     state
         .registry
@@ -169,6 +171,7 @@ async fn repositories_rename_recomputes_the_real_remote_for_a_configured_origin(
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
     };
     state
         .registry
@@ -221,6 +224,7 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
             default_branch: "main".to_string(),
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .expect("add_repository");

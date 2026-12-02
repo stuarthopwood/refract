@@ -1,63 +1,56 @@
 import { useRef } from 'react'
-import { CircleCheckIcon, CircleDotIcon, CircleHelpIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { HeaderActionButton } from '@/components/HeaderActionButton'
+import { HeaderRefBadge } from '@/components/HeaderRefBadge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { usePinnedPanelsStore } from '@/state'
-import type { LinkedIssue } from '../../../../shared/model'
+import { IssueIcon } from './IssueIcon'
+import { usePinFromMenu } from './usePinFromMenu'
+import type { LinkedIssue, Repository } from '../../../../shared/model'
 
 interface LinkedIssueControlsProps {
   sessionId: string
   repositoryId: string
+  repository: Repository | undefined
   /** Ordered: the first entry is the badge; `HeaderPrControls` puts the Session's origin issue first. */
   issues: LinkedIssue[]
 }
 
-function IssueIcon({ issue }: { issue: LinkedIssue }) {
-  const Icon = issue.state === 'closed' ? CircleCheckIcon : issue.state === 'unknown' ? CircleHelpIcon : CircleDotIcon
-  return <Icon aria-hidden className="size-4" />
-}
-
-/** The header's linked-issue badge, "+N" count and View issue button (a menu when there are several). */
-export function LinkedIssueControls({ sessionId, repositoryId, issues }: LinkedIssueControlsProps) {
+/** The header's linked-issue badge: it opens the issue, or a menu of them when there are several. */
+export function LinkedIssueControls({ sessionId, repositoryId, repository, issues }: LinkedIssueControlsProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const pinnedRef = useRef(false)
+  const { markPinned, onCloseAutoFocus } = usePinFromMenu()
   const first = issues[0]
   if (!first) return null
   const extra = issues.length - 1
   const pin = (issue: LinkedIssue) =>
     usePinnedPanelsStore.getState().pin('issue', { repositoryId, number: issue.number, sessionId, opener: triggerRef.current })
-  const badgeText = `Issue #${first.number}, ${first.state}${extra > 0 ? `, and ${extra} more` : ''}`
+  const badgeProps = {
+    ref: triggerRef,
+    icon: <IssueIcon state={first.state} />,
+    text: `#${first.number}`,
+    refScope: { repository, sessionId },
+    status: first.state,
+    extra,
+    itemTitle: first.title || undefined
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <Badge variant="outline" role="img" title={first.title} aria-label={badgeText}>
-        <IssueIcon issue={first} />
-        <span aria-hidden>#{first.number}</span>
-        {extra > 0 && <span aria-hidden>+{extra}</span>}
-      </Badge>
       {extra > 0 ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <HeaderActionButton ref={triggerRef} icon={CircleDotIcon} text="View issue" label="View issue" />
+            <HeaderRefBadge {...badgeProps} action="show linked issues" />
           </DropdownMenuTrigger>
           {/* Radix would hand focus back to the trigger and undo the move into the panel. */}
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(event) => {
-              if (pinnedRef.current) event.preventDefault()
-              pinnedRef.current = false
-            }}
-          >
+          <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
             {issues.map((issue) => (
               <DropdownMenuItem
                 key={issue.number}
                 onSelect={() => {
-                  pinnedRef.current = true
+                  markPinned()
                   pin(issue)
                 }}
               >
-                <IssueIcon issue={issue} />
+                <IssueIcon state={issue.state} />
                 <span className="sr-only">{issue.state}</span>
                 <span className="max-w-64 truncate">#{issue.number} {issue.title}</span>
               </DropdownMenuItem>
@@ -65,7 +58,7 @@ export function LinkedIssueControls({ sessionId, repositoryId, issues }: LinkedI
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <HeaderActionButton ref={triggerRef} icon={CircleDotIcon} text="View issue" label={`View issue #${first.number}`} onClick={() => pin(first)} />
+        <HeaderRefBadge {...badgeProps} action="open issue" onClick={() => pin(first)} />
       )}
     </div>
   )

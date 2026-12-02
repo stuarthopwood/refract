@@ -39,6 +39,7 @@ pub(super) async fn assert_conversation_file_exists(file: &str) -> Result<(), St
     }
     Ok(())
 }
+
 /// Windows paths compare case-insensitively; both sides are already absolute, so no canonicalisation.
 pub(super) fn verify_reattach(expected_file: &str, state: &Value) -> Result<(), String> {
     let session_file = state
@@ -189,6 +190,36 @@ pub(super) async fn send_set_ask_dialog(agent: &SessionAgent, proc: &OmpProcess)
         Err(_) => false,
     };
     agent.state.lock().await.ask_dialog_enabled = enabled;
+    enabled
+}
+
+/// Asks OMP for delta `message_update` frames (#518); the transcript builder accumulates them. Only an echoed
+/// `messageUpdates: "delta"` counts: an older OMP ignores the option and keeps sending full snapshots, which
+/// the builder also handles, so a refusal needs no notice.
+pub(super) async fn enable_message_deltas(proc: &OmpProcess) -> bool {
+    enable_message_deltas_core(proc).await
+}
+
+async fn enable_message_deltas_core<R: MessagesPageRequester>(proc: &R) -> bool {
+    let response = proc
+        .request_frame(
+            json!({ "type": "set_event_filter", "events": null, "messageUpdates": "delta" }),
+            DEFAULT_REQUEST_TIMEOUT_MS,
+        )
+        .await;
+    let enabled = response.is_ok_and(|res| {
+        res.get("success").and_then(Value::as_bool) == Some(true)
+            && res
+                .get("data")
+                .and_then(|data| data.get("messageUpdates"))
+                .and_then(Value::as_str)
+                == Some("delta")
+    });
+    if !enabled {
+        log::info!(
+            "SessionAgent: OMP did not accept delta message updates; streaming full snapshots"
+        );
+    }
     enabled
 }
 

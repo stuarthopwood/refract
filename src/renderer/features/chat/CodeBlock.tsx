@@ -21,15 +21,17 @@ interface CodeBlockHeaderProps {
   wrap: { on: boolean; onChange: (on: boolean) => void } | null
   /** The menu's items, shown by the trailing kebab; null hides it. */
   items: ((kind: MenuKind) => React.ReactNode) | null
+  /** Drops the divider under the header: an embedded block has no outline, so the header shares the body's fill. */
+  embedded: boolean
 }
 
 // Header above every code block: the language when known and highlighted, else "text", so it never
 // claims a highlight the body lacks. `copyText` is the full value to copy (a caller may show a
 // truncated body, #524); the Copy button is always visible, hidden when empty so it never clears
 // the clipboard, and its label names the language so blocks are distinguishable to a screen reader.
-function CodeBlockHeader({ label, copyText, hideCopy, wrap, items }: CodeBlockHeaderProps) {
+function CodeBlockHeader({ label, copyText, hideCopy, wrap, items, embedded }: CodeBlockHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-border bg-code-block px-2 py-1 font-code text-xs text-muted-foreground">
+    <div className={cn('flex items-center justify-between gap-2 bg-code-block px-2 py-1 font-code text-xs text-muted-foreground', !embedded && 'border-b border-border')}>
       <span className="truncate text-md-code-label">{label}</span>
       <div className="flex items-center gap-1">
         {wrap && (
@@ -85,6 +87,8 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
+  // A block nested inside a card that already draws one outline: no border of its own, only the `bg-code-block` step (#2235).
+  embedded?: boolean
 }
 
 /** The shared code-block renderer; every block's header carries Copy and Wrap controls and a context menu (#524, #471). */
@@ -97,7 +101,8 @@ export function CodeBlock({
   hideCopy = false,
   hideWrap = false,
   streaming = false,
-  expandable
+  expandable,
+  embedded = false
 }: CodeBlockProps) {
   const syntaxTheme = useSyntaxTheme()
   const [html, setHtml] = React.useState<string | null>(null)
@@ -135,9 +140,9 @@ export function CodeBlock({
   // Named and keyboard-reachable so a wide block is its own scrollable region.
   const regionLabel = `${label} code block`
   // `ring-inset` keeps the ring inside the box, where the wrapper's `overflow-hidden` can't clip it.
-  const scrollableClassName = 'overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+  const scrollableClassName = 'overflow-x-auto outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset'
   // Applies regardless of `lang`/`html`: wrap works for highlighted and plain blocks alike.
-  const wrapClassName = 'whitespace-pre-wrap break-words outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+  const wrapClassName = 'whitespace-pre-wrap break-words outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset'
   const showLineNumbers = lineNumbers && !wrapOn
   const lineCount = showLineNumbers ? code.split('\n').length : 0
 
@@ -146,7 +151,7 @@ export function CodeBlock({
   const gutter = showLineNumbers ? (
     <pre
       aria-hidden
-      className="m-0 select-none border-r border-border bg-code-block py-4 pl-4 pr-2 text-right leading-[1.6] text-muted-foreground tabular-nums"
+      className="m-0 select-none border-r border-border bg-code-block py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums"
     >
       {Array.from({ length: lineCount }, (_, i) => i + 1).join('\n')}
     </pre>
@@ -161,7 +166,8 @@ export function CodeBlock({
       className={cn(
         'min-w-0 flex-1 bg-code-block',
         wrapOn ? wrapClassName : scrollableClassName,
-        wrapOn ? '[&>pre]:m-0 [&>pre]:p-4 [&>pre]:whitespace-pre-wrap [&>pre]:break-words' : '[&>pre]:m-0 [&>pre]:p-4 [&>pre]:leading-[1.6]'
+        '[&>pre]:m-0 [&>pre]:p-4 [&>pre]:leading-chat',
+        wrapOn && '[&>pre]:whitespace-pre-wrap [&>pre]:break-words'
       )}
       dangerouslySetInnerHTML={{ __html: html }}
     />
@@ -170,7 +176,7 @@ export function CodeBlock({
       tabIndex={0}
       role="region"
       aria-label={regionLabel}
-      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, 'bg-code-block p-4 leading-[1.6]')}
+      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, 'bg-code-block p-4 leading-chat')}
     >
       <code>{code}</code>
     </pre>
@@ -194,13 +200,14 @@ export function CodeBlock({
   }
 
   return (
-    <TranscriptMenu disabled={menuDisabled} className="not-prose max-w-none overflow-hidden rounded-lg border border-border text-xs" items={items}>
+    <TranscriptMenu disabled={menuDisabled} className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', embedded ? 'forced-colors:border' : 'border border-border')} items={items}>
       <CodeBlockHeader
         label={label}
         copyText={fullText}
         hideCopy={hideCopy || streaming}
         wrap={hideWrap || streaming ? null : { on: wrapOn, onChange: setWrapOn }}
         items={menuDisabled ? null : items}
+        embedded={embedded}
       />
       <div className="flex">
         {gutter}

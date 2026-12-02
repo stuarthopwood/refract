@@ -1,4 +1,5 @@
-import { toast } from 'sonner'
+import { createElement } from 'react'
+import { toast, type ExternalToast } from 'sonner'
 import type { IpcError } from '../../shared/ipc'
 
 // A fresh id per refusal stops sonner conflating it with a toast mid-exit; dismiss callbacks clear
@@ -22,17 +23,30 @@ export function notify(error: IpcError, sessionId?: string): void {
       closeButton: true,
       onDismiss: () => {
         if (openRefusal?.id === id) openRefusal = null
-      },
-      onAutoClose: () => {
-        if (openRefusal?.id === id) openRefusal = null
       }
     })
     return
   }
-  toast.error(error.message)
+  notifyPersistentError(error.message)
 }
 
-/** Dismisses the open slash-command-refusal toast, but ONLY when one is tracked for THIS Session. */
+/**
+ * A composer-side refusal (e.g. `/new` with a slash-command prompt): persistent like any send failure, but
+ * tracked per Session so the next successful send dismisses it instead of leaving it over the new Conversation (#1827).
+ */
+export function notifyComposerRefusal(text: string, sessionId: string): void {
+  if (openRefusal) toast.dismiss(openRefusal.id)
+  const id = `composer-refusal-${++refusalCounter}`
+  openRefusal = { id, sessionId }
+  notifyPersistentError(text, {
+    id,
+    onDismiss: () => {
+      if (openRefusal?.id === id) openRefusal = null
+    }
+  })
+}
+
+/** Dismisses the open slash-command or composer refusal toast, but ONLY when one is tracked for THIS Session. */
 export function dismissSlashCommandRefusalToast(sessionId: string): void {
   if (openRefusal !== null && openRefusal.sessionId === sessionId) {
     toast.dismiss(openRefusal.id)
@@ -41,6 +55,11 @@ export function dismissSlashCommandRefusalToast(sessionId: string): void {
 }
 
 let alertRegion: HTMLElement | null = null
+let fillTimer: ReturnType<typeof setTimeout> | undefined
+let clearTimer: ReturnType<typeof setTimeout> | undefined
+
+/** How long an assertive announcement stays in the region, so a reader tabbing past it later does not hear a stale error. */
+export const ASSERTIVE_CLEAR_MS = 6000
 
 function announceAssertive(text: string): void {
   if (typeof document === 'undefined') return
@@ -53,16 +72,49 @@ function announceAssertive(text: string): void {
     document.body.appendChild(alertRegion)
   }
   const region = alertRegion
+  // Emptying first makes a repeated message a real DOM change; a pending fill/clear from the previous one must not land on this one.
+  clearTimeout(fillTimer)
+  clearTimeout(clearTimer)
   region.textContent = ''
-  setTimeout(() => {
+  fillTimer = setTimeout(() => {
     region.textContent = text
+    clearTimer = setTimeout(() => {
+      region.textContent = ''
+    }, ASSERTIVE_CLEAR_MS)
   }, 0)
 }
 
-/** A persistent error toast (no auto-dismiss, close button), also announced assertively. */
-export function notifyPersistentError(text: string): void {
-  toast.error(text, { duration: Infinity, closeButton: true })
+export type PersistentErrorOptions = Omit<ExternalToast, 'duration' | 'closeButton' | 'description'> & { description?: string }
+
+// The assertive region below is the one announcer, so sonner's polite region must not read the same words again.
+const hiddenFromAssistiveTech = (text: string) => createElement('span', { 'aria-hidden': true }, text)
+
+/**
+ * The one persistent error toast (no auto-dismiss, close button), announced assertively. The id comes
+ * from the text, so a repeat replaces the open toast in place and is announced again. The visible text is
+ * `aria-hidden`; the close button and severity label stay readable.
+ */
+export function notifyPersistentError(text: string, options: PersistentErrorOptions = {}): void {
+  const { description, ...rest } = options
+  toast.error(hiddenFromAssistiveTech(text), {
+    duration: Infinity,
+    closeButton: true,
+    ...rest,
+    ...(description ? { description: hiddenFromAssistiveTech(description) } : {}),
+    id: options.id ?? `persistent-error:${text}`
+  })
+  announceAssertive(description ? `${text}. ${description}` : text)
+}
+
+/** An informational toast that times out normally but is also announced assertively, for news a user must not miss. */
+export function notifyInfo(text: string): void {
+  toast.info(hiddenFromAssistiveTech(text), { id: `info:${text}`, closeButton: true })
   announceAssertive(text)
+}
+
+/** A neutral toast read out by sonner's own polite region and never by the assertive one: news that is welcome but must not interrupt (FR-275). */
+export function notifyQuiet(text: string): void {
+  toast(text, { id: `quiet:${text}`, closeButton: true })
 }
 
 let alarmListOpen = false
@@ -135,10 +187,7 @@ export function notifyProgress(id: string, text: string, onCancel?: () => void):
         closeButton: true,
         action: action ?? undefined
       }),
-    fail: (next) => {
-      toast.error(next, { id: toastId, duration: Infinity, dismissible: true, closeButton: true, action: undefined })
-      announceAssertive(next)
-    },
-    info: (next) => toast.message(next, { id: toastId, duration: 5000, dismissible: true, action: undefined })
+    fail: (next) => notifyPersistentError(next, { id: toastId, dismissible: true, action: undefined }),
+    info: (next) => toast.message(next, { id: toastId, duration: 5000, dismissible: true, closeButton: true, action: undefined })
   }
 }

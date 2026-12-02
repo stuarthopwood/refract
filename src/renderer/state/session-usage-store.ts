@@ -1,19 +1,20 @@
-// Per-Session usage for the right-pane Session usage panel (spec 070 FR-4). Results are keyed by
-// the Session directory so switching panes never shows another Session's figures. Separate from
-// `useUsageStore`: the dashboard's filters and results must not move when this panel does.
+// Per-Session usage for the right-pane Session usage panel (spec 070 FR-4, spec 123). Results are
+// keyed by Session directory, Conversation (when scoped to one) and range, so switching panes or
+// toggles never shows another scope's figures. Separate from `useUsageStore`: the dashboard's
+// filters and results must not move when this panel does.
 import { create } from 'zustand'
 import type {
   UsageBreakdownRow,
   UsageBudget,
   UsageCallRow,
   UsageFilters,
+  UsageSessionRange,
+  UsageSessionScope,
   UsageStatus,
   UsageSummary,
   UsageTimeBucket,
   UsageTokenMixRow
 } from '../../shared/ipc-usage'
-
-import { acquireUsageService, releaseUsageService } from './usage-service'
 
 export const SESSION_CALLS_STEP = 10
 export const MAX_CALLS = 100
@@ -33,14 +34,25 @@ export interface SessionUsageEntry {
   loaded: boolean
 }
 
+/** The focused Session; `sessionFile` is its current Conversation file, or null before the first one. */
+export interface SessionUsageTarget {
+  sessionDir: string
+  sessionFile: string | null
+}
+
 interface SessionUsageState {
   status: UsageStatus | null
   budget: UsageBudget | null
+  /** The remembered toggle choices; `scope` may read 'conversation' while no Conversation exists. */
+  scope: UsageSessionScope
+  range: UsageSessionRange
   entries: Record<string, SessionUsageEntry>
   start(): Promise<void>
   stop(): void
-  refresh(sessionDir: string): Promise<void>
-  showMore(sessionDir: string): void
+  refresh(target: SessionUsageTarget): Promise<void>
+  showMore(target: SessionUsageTarget): void
+  setScope(scope: UsageSessionScope): void
+  setRange(range: UsageSessionRange): void
 }
 
 const EMPTY: SessionUsageEntry = {
@@ -57,7 +69,25 @@ const EMPTY: SessionUsageEntry = {
   loaded: false
 }
 
-const tz = (): number => new Date().getTimezoneOffset()
+/** Conversation and Main agent scopes need a Conversation file; without one the panel falls back to the Session. */
+export function effectiveScope(scope: UsageSessionScope, target: SessionUsageTarget): UsageSessionScope {
+  return scope !== 'session' && target.sessionFile ? scope : 'session'
+}
+
+export function entryKey(target: SessionUsageTarget, scope: UsageSessionScope, range: UsageSessionRange): string {
+  const effective = effectiveScope(scope, target)
+  const file = effective === 'session' ? '' : target.sessionFile
+  return `${target.sessionDir}\n${effective}\n${file}\n${range}`
+}
+
+/** The range-free filters for a scope; Main agent adds the agent-type filter to the Conversation match. */
+export function scopeFilters(target: SessionUsageTarget, scope: UsageSessionScope): UsageFilters {
+  const effective = effectiveScope(scope, target)
+  const base: UsageFilters = { range: 'all', sessionDir: target.sessionDir }
+  if (effective !== 'session') base.sessionFile = target.sessionFile
+  if (effective === 'main') base.agentType = 'main'
+  return base
+}
 
 /** One calendar month before the reset instant, clamping a day that does not exist (31 Mar to 28 Feb). */
 export function periodStart(resetsAt: number): number {
@@ -72,15 +102,16 @@ export function periodStart(resetsAt: number): number {
 
 let sequence = 0
 let unsubscribe: (() => void) | null = null
-let watchedDir: string | null = null
+let watchedTarget: SessionUsageTarget | null = null
 let lastProgress: Pick<UsageStatus, 'running' | 'sessionsDone' | 'sessionsSeen'> | null = null
 let trailing: ReturnType<typeof setTimeout> | null = null
 let inFlight = false
 let dirty = false
+let prefsLoad: Promise<void> | null = null
 const REFRESH_THROTTLE_MS = 1500
 
 /** Trailing-throttled refresh: at most one in flight, one more queued when progress arrived meanwhile. */
-function scheduleRefresh(refresh: (dir: string) => Promise<void>): void {
+function scheduleRefresh(refresh: (target: SessionUsageTarget) => Promise<void>): void {
   if (inFlight) {
     dirty = true
     return
@@ -88,9 +119,9 @@ function scheduleRefresh(refresh: (dir: string) => Promise<void>): void {
   if (trailing) return
   trailing = setTimeout(() => {
     trailing = null
-    if (!watchedDir) return
+    if (!watchedTarget) return
     inFlight = true
-    void refresh(watchedDir).finally(() => {
+    void refresh(watchedTarget).finally(() => {
       inFlight = false
       if (dirty) {
         dirty = false
@@ -100,80 +131,112 @@ function scheduleRefresh(refresh: (dir: string) => Promise<void>): void {
   }, REFRESH_THROTTLE_MS)
 }
 
-export const useSessionUsageStore = create<SessionUsageState>((set, get) => ({
-  status: null,
-  budget: null,
-  entries: {},
-  async start() {
-    unsubscribe?.()
-    lastProgress = null
-    unsubscribe = window.refract.usage.onProgress((status) => {
-      const same =
-        lastProgress?.running === status.running &&
-        lastProgress.sessionsDone === status.sessionsDone &&
-        lastProgress.sessionsSeen === status.sessionsSeen
-      lastProgress = status
-      if (!same) set({ status })
-      if (watchedDir) scheduleRefresh(get().refresh)
+export const useSessionUsageStore = create<SessionUsageState>((set, get) => {
+  // Reads the remembered toggles once; a failed read keeps the defaults rather than blocking figures.
+  const loadPrefs = (): Promise<void> => {
+    prefsLoad ??= window.refract.usage.getPrefs().then((result) => {
+      if (result.ok) set({ scope: result.value.sessionScope, range: result.value.sessionRange })
     })
-    const started = await acquireUsageService('session-usage')
-    if (started.ok) set({ status: started.value })
-    const budget = await window.refract.usage.budget()
-    if (budget.ok) set({ budget: budget.value })
-  },
-  stop() {
-    unsubscribe?.()
-    unsubscribe = null
-    watchedDir = null
-    if (trailing) clearTimeout(trailing)
-    trailing = null
-    dirty = false
-    sequence += 1
-    releaseUsageService('session-usage')
-  },
-  async refresh(sessionDir) {
-    watchedDir = sessionDir
-    sequence += 1
-    const mine = sequence
-    const api = window.refract.usage
-    const offset = tz()
-    const filters: UsageFilters = { range: 'all', sessionDir }
-    const limit = get().entries[sessionDir]?.callsLimit ?? SESSION_CALLS_STEP
-    const resetsAt = get().budget?.copilot?.resetsAt
-    const periodFilters: UsageFilters | null = resetsAt ? { range: 'custom', from: periodStart(resetsAt), sessionDir } : null
-    const [summary, timeseries, tokenMix, byModel, byTool, calls, period] = await Promise.all([
-      api.summary(filters, offset),
-      api.timeseries(filters, 'day', offset),
-      api.tokenMix(filters, offset),
-      api.breakdown(filters, 'model', offset),
-      api.breakdown(filters, 'tool', offset),
-      api.calls(filters, { key: 'ts', dir: 'desc' }, { index: 0, size: limit }, offset),
-      periodFilters ? api.summary(periodFilters, offset) : Promise.resolve(null)
-    ])
-    if (mine !== sequence) return
-    const failure = [summary, timeseries, tokenMix, byModel, byTool, calls].find((r) => !r.ok)
-    set((state) => {
-      const prev = state.entries[sessionDir] ?? EMPTY
-      const next: SessionUsageEntry = {
-        summary: summary.ok ? summary.value : prev.summary,
-        timeseries: timeseries.ok ? timeseries.value : prev.timeseries,
-        tokenMix: tokenMix.ok ? tokenMix.value : prev.tokenMix,
-        byModel: byModel.ok ? byModel.value : prev.byModel,
-        byTool: byTool.ok ? byTool.value : prev.byTool,
-        calls: calls.ok ? calls.value.rows : prev.calls,
-        callsTotal: calls.ok ? calls.value.total : prev.callsTotal,
-        callsLimit: limit,
-        periodCredits: period && period.ok ? period.value.credits : null,
-        error: failure && !failure.ok ? failure.error.message : null,
-        loaded: true
-      }
-      return { entries: { ...state.entries, [sessionDir]: next } }
-    })
-  },
-  showMore(sessionDir) {
-    const prev = get().entries[sessionDir] ?? EMPTY
-    const callsLimit = Math.min(MAX_CALLS, prev.callsLimit + SESSION_CALLS_STEP)
-    set((state) => ({ entries: { ...state.entries, [sessionDir]: { ...prev, callsLimit } } }))
-    void get().refresh(sessionDir)
+    return prefsLoad
   }
-}))
+  const persist = (patch: { sessionScope?: UsageSessionScope; sessionRange?: UsageSessionRange }): void => {
+    void window.refract.usage.setPrefs(patch)
+    if (watchedTarget) void get().refresh(watchedTarget)
+  }
+  return {
+    status: null,
+    budget: null,
+    scope: 'session',
+    range: 'all',
+    entries: {},
+    async start() {
+      unsubscribe?.()
+      lastProgress = null
+      unsubscribe = window.refract.usage.onProgress((status) => {
+        const same =
+          lastProgress?.running === status.running &&
+          lastProgress.sessionsDone === status.sessionsDone &&
+          lastProgress.sessionsSeen === status.sessionsSeen
+        lastProgress = status
+        if (!same) set({ status })
+        if (watchedTarget) scheduleRefresh(get().refresh)
+      })
+      const started = await window.refract.usage.start()
+      if (started.ok) set({ status: started.value })
+      const budget = await window.refract.usage.budget()
+      if (budget.ok) set({ budget: budget.value })
+    },
+    stop() {
+      unsubscribe?.()
+      unsubscribe = null
+      watchedTarget = null
+      if (trailing) clearTimeout(trailing)
+      trailing = null
+      dirty = false
+      sequence += 1
+    },
+    async refresh(target) {
+      watchedTarget = target
+      await loadPrefs()
+      if (watchedTarget !== target) return
+      sequence += 1
+      const mine = sequence
+      const api = window.refract.usage
+      // Same value the Usage view sends, so "Today" lands on the same local-day boundary.
+      const offset = new Date().getTimezoneOffset()
+      const { scope, range } = get()
+      const key = entryKey(target, scope, range)
+      const base = scopeFilters(target, scope)
+      const filters: UsageFilters = { ...base, range }
+      const limit = get().entries[key]?.callsLimit ?? SESSION_CALLS_STEP
+      const resetsAt = get().budget?.copilot?.resetsAt
+      // The credit-period share ignores the range toggle: it is always this period's spend in the scope.
+      const periodFilters: UsageFilters | null = resetsAt ? { ...base, range: 'custom', from: periodStart(resetsAt) } : null
+      const [summary, timeseries, tokenMix, byModel, byTool, calls, period] = await Promise.all([
+        api.summary(filters, offset),
+        // One day is a single bar, so Today reads by hour like the Usage view's hourly chart.
+        api.timeseries(filters, range === 'today' ? 'hour' : 'day', offset),
+        api.tokenMix(filters, offset),
+        api.breakdown(filters, 'model', offset),
+        api.breakdown(filters, 'tool', offset),
+        api.calls(filters, { key: 'ts', dir: 'desc' }, { index: 0, size: limit }, offset),
+        periodFilters ? api.summary(periodFilters, offset) : Promise.resolve(null)
+      ])
+      if (mine !== sequence) return
+      const failure = [summary, timeseries, tokenMix, byModel, byTool, calls].find((r) => !r.ok)
+      set((state) => {
+        const prev = state.entries[key] ?? EMPTY
+        const next: SessionUsageEntry = {
+          summary: summary.ok ? summary.value : prev.summary,
+          timeseries: timeseries.ok ? timeseries.value : prev.timeseries,
+          tokenMix: tokenMix.ok ? tokenMix.value : prev.tokenMix,
+          byModel: byModel.ok ? byModel.value : prev.byModel,
+          byTool: byTool.ok ? byTool.value : prev.byTool,
+          calls: calls.ok ? calls.value.rows : prev.calls,
+          callsTotal: calls.ok ? calls.value.total : prev.callsTotal,
+          callsLimit: limit,
+          periodCredits: period && period.ok ? period.value.credits : null,
+          error: failure && !failure.ok ? failure.error.message : null,
+          loaded: true
+        }
+        return { entries: { ...state.entries, [key]: next } }
+      })
+    },
+    showMore(target) {
+      const { scope, range } = get()
+      const key = entryKey(target, scope, range)
+      const prev = get().entries[key] ?? EMPTY
+      const callsLimit = Math.min(MAX_CALLS, prev.callsLimit + SESSION_CALLS_STEP)
+      set((state) => ({ entries: { ...state.entries, [key]: { ...prev, callsLimit } } }))
+      void get().refresh(target)
+    },
+    setScope(scope) {
+      set({ scope })
+      persist({ sessionScope: scope })
+    },
+    setRange(range) {
+      set({ range })
+      persist({ sessionRange: range })
+    }
+  }
+})

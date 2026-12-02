@@ -3,7 +3,13 @@
 pub mod advisor;
 pub mod agent;
 mod ai_credits;
+pub(crate) mod checklist_source;
+pub mod cleanup;
+pub(crate) mod github_writes;
+pub mod goal;
+mod handoff_note;
 pub mod health;
+pub mod idle_reaper;
 pub mod last_user_message;
 pub mod manager;
 pub mod model;
@@ -16,11 +22,13 @@ pub mod saved_history_cache;
 pub mod side_chat;
 pub mod start_queue;
 pub mod subagents;
+pub mod subagents_synthesis;
+pub mod subagents_synthesis_cache;
 pub mod termination;
 pub mod thinking_level;
 pub mod token_guard;
 mod usage_nudge;
 pub mod working_mode;
 
-pub use agent::{AgentError, SessionAgent, SessionStatus};
+pub use agent::{AgentError, RewindOutcome, SessionAgent, SessionStatus};
 pub use manager::SessionManager;

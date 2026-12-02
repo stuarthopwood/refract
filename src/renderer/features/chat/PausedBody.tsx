@@ -1,18 +1,18 @@
 // Pause mode (#477): wraps the chat body (transcript, composer, banners above it). While the
 // Session is Paused the body is blurred and inert and an overlay offers Resume; Space resumes the
 // paused pane the keyboard is in. A Pausing Session (turn still running) stays interactive: new
-// messages are held, and a slim banner above the body reads "Pausing after this turn" with Cancel.
-import { useEffect, useRef, useState } from 'react'
+// messages are held, and the "Pausing after this turn" banner above the composer (`usePauseBanner.ts`) offers Cancel.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { PauseIcon, PlayIcon } from 'lucide-react'
-import { PaneBanner } from '@/components/PaneBanner'
 import { Button } from '@/components/ui/button'
 import { LoadingOverlay } from '@/components/ui/loading-overlay'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Kbd } from '@/components/ui/kbd'
 import { focusSessionPane } from '@/lib/focus'
-import { useSessionsStore, useSplitStore } from '@/state'
+import { EMPTY_TRANSCRIPT, useSessionsStore, useSplitStore, useTranscriptStore } from '@/state'
 import { setSessionPaused } from './pauseActions'
+import { pausedNoticeAnnouncement } from './pausedNotices'
 
 // Space must keep its meaning in text fields, buttons, menus, dialogs and anything focusable.
 const SPACE_OWNERS =
@@ -20,20 +20,42 @@ const SPACE_OWNERS =
 
 export function PausedBody({ sessionId, children }: { sessionId: string; children: ReactNode }) {
   const pause = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.pause)
-  const stopped = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'stopped')
   const paused = pause === 'paused'
   const resumeRef = useRef<HTMLButtonElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const previous = useRef(pause)
-  const [announcement, setAnnouncement] = useState('')
+  // Queued, not replaced: a notice and the status change land in either order and both must be
+  // spoken. One child per message, so a screen reader reads only what was added.
+  const [announcements, setAnnouncements] = useState<{ key: number; text: string }[]>([])
+  const nextKey = useRef(0)
+  const timers = useRef<number[]>([])
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
+  const announce = useCallback((text: string) => {
+    setAnnouncements((q) => [...q, { key: nextKey.current++, text }])
+    timers.current.push(window.setTimeout(() => setAnnouncements((q) => q.slice(1)), 6000))
+  }, [])
+  const items = useTranscriptStore((s) => s.bySession[sessionId]?.items ?? EMPTY_TRANSCRIPT.items)
+  const seenNotices = useRef<Set<string> | null>(null)
+
+  // Notices already in the transcript on mount are history, not news.
+  useEffect(() => {
+    const known = seenNotices.current
+    if (!known) {
+      seenNotices.current = new Set(items.filter((i) => i.kind === 'notice').map((i) => i.id))
+      return
+    }
+    const { text, ids } = pausedNoticeAnnouncement(items, known)
+    for (const id of ids) known.add(id)
+    if (text) announce(text)
+  }, [items, announce])
 
   useEffect(() => {
     if (previous.current === pause) return
     const was = previous.current
     previous.current = pause
-    if (pause === 'pausing') setAnnouncement('Pausing after the current turn')
-    else if (pause === 'paused') setAnnouncement('Session paused')
-    else if (was) setAnnouncement('Session resumed')
+    if (pause === 'pausing') announce('Pausing after the current turn')
+    else if (pause === 'paused') announce('Session paused')
+    else if (was) announce('Session resumed')
     const active = document.activeElement
     const lost = !active || active === document.body || rootRef.current?.contains(active)
     if (pause === 'paused') {
@@ -42,7 +64,7 @@ export function PausedBody({ sessionId, children }: { sessionId: string; childre
       // The overlay's Resume button unmounts; put focus back in the composer, not <body>.
       requestAnimationFrame(() => focusSessionPane(sessionId))
     }
-  }, [pause, sessionId])
+  }, [pause, sessionId, announce])
 
   useEffect(() => {
     if (!paused) return
@@ -64,27 +86,15 @@ export function PausedBody({ sessionId, children }: { sessionId: string; childre
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [paused, sessionId])
 
-  function handleStart() {
-    useSplitStore.getState().markOpened(sessionId)
-    void useSessionsStore.getState().open(sessionId, true)
-  }
-
   return (
     <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col">
-      {pause === 'pausing' && (
-        <PaneBanner role="region" aria-label="Pausing" severity="warning" title="Pausing after this turn" className="shrink-0 px-4 py-2">
-          <Button type="button" variant="ghost" size="xs" onClick={() => void setSessionPaused(sessionId, false)}>
-            Cancel pause
-          </Button>
-        </PaneBanner>
-      )}
       <LoadingOverlay
         loading={paused}
         delayMs={0}
         className="flex min-h-0 flex-1 flex-col"
         contentClassName="flex min-h-0 flex-1 flex-col"
         overlay={
-          <div role="group" aria-label="Session paused" className="rounded-md border border-border bg-background shadow-md">
+          <div role="group" aria-label="Session paused" className="rounded-md bg-background shadow-md">
             <Empty className="flex-none">
               <EmptyHeader>
                 <EmptyMedia>
@@ -96,15 +106,10 @@ export function PausedBody({ sessionId, children }: { sessionId: string; childre
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button ref={resumeRef} type="button" variant={stopped ? 'ghost' : 'default'} onClick={() => void setSessionPaused(sessionId, false)}>
+                <Button ref={resumeRef} type="button" onClick={() => void setSessionPaused(sessionId, false)}>
                   <PlayIcon aria-hidden />
                   Resume
                 </Button>
-                {stopped && (
-                  <Button type="button" onClick={handleStart}>
-                    Start agent
-                  </Button>
-                )}
               </EmptyContent>
             </Empty>
           </div>
@@ -112,8 +117,10 @@ export function PausedBody({ sessionId, children }: { sessionId: string; childre
       >
         {children}
       </LoadingOverlay>
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
+      <div aria-live="polite" aria-atomic="false" aria-relevant="additions" className="sr-only">
+        {announcements.map((a) => (
+          <span key={a.key}>{a.text}</span>
+        ))}
       </div>
     </div>
   )

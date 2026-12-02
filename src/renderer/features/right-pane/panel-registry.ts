@@ -1,8 +1,10 @@
-import { BotIcon, CircleDotIcon, FolderTreeIcon, GaugeIcon, GitBranchIcon, GitPullRequestIcon, HammerIcon, LibraryIcon, ListTreeIcon, MessageCircleIcon, type LucideIcon } from 'lucide-react'
-import { EMPTY_READOUT_ENTRY, useGitChangesStore, useReadoutStore } from '@/state'
+import { BotIcon, CircleDotIcon, FileDiffIcon, FileIcon, FolderTreeIcon, GaugeIcon, GitBranchIcon, GitPullRequestIcon, HammerIcon, LibraryIcon, ListChecksIcon, ListTreeIcon, MessageCircleIcon, SquareTerminalIcon, type LucideIcon } from 'lucide-react'
+import { useAgentsStore, useGitChangesStore, totalRunningAgents } from '@/state'
+import panelContract from '../../../../specs/124-tool-channel-1193/contracts/panel-actions.json'
+import type { TabItem } from './tab-items'
 
 export type PanelId =
-  | 'subagents' | 'fdb-knowledge' | 'agent-builder' | 'side-chat' | 'file-explorer' | 'git-changes' | 'outline' | 'session-usage'
+  | 'subagents' | 'fdb-knowledge' | 'agent-builder' | 'side-chat' | 'file-explorer' | 'git-changes' | 'outline' | 'session-usage' | 'checklist' | 'terminal'
   | PinnedPanelId
 
 export type PinnedPanelId = 'pull-request' | 'issue'
@@ -11,32 +13,77 @@ export function isPinnedPanelId(id: string): id is PinnedPanelId {
   return id === 'pull-request' || id === 'issue'
 }
 
+/** JSON Schema fragment; Rust checks the same declaration, so it stays plain data. */
+export type PanelJsonSchema = Record<string, unknown>
+
+export interface PanelActionDescriptor {
+  name: string
+  description: string
+  inputSchema: PanelJsonSchema
+  mutates: boolean
+}
+
 export interface HostedPanelDescriptor {
   id: PanelId
   name: string
   icon: LucideIcon
   hasCount: boolean
+  /** What an agent may drive here, read from the shared contract so `mutates` cannot drift from Rust's approval gate. */
+  actions: PanelActionDescriptor[]
+  openInputSchema?: PanelJsonSchema
+}
+
+interface ContractPanel {
+  id: string
+  actions: PanelActionDescriptor[]
+  openInputSchema?: PanelJsonSchema
+}
+
+const CONTRACT_PANELS = new Map<string, ContractPanel>((panelContract.panels as ContractPanel[]).map((panel) => [panel.id, panel]))
+
+function declared(id: PanelId): Pick<HostedPanelDescriptor, 'actions' | 'openInputSchema'> {
+  const panel = CONTRACT_PANELS.get(id)
+  return { actions: panel?.actions ?? [], ...(panel?.openInputSchema ? { openInputSchema: panel.openInputSchema } : {}) }
 }
 
 export const HOSTED_PANELS: HostedPanelDescriptor[] = [
-  { id: 'git-changes', name: 'Git changes', icon: GitBranchIcon, hasCount: true },
-  { id: 'file-explorer', name: 'File explorer', icon: FolderTreeIcon, hasCount: false },
-  { id: 'subagents', name: 'Subagents', icon: BotIcon, hasCount: true },
-  { id: 'side-chat', name: 'Side chat', icon: MessageCircleIcon, hasCount: false },
-  { id: 'fdb-knowledge', name: 'FDB Knowledge', icon: LibraryIcon, hasCount: false },
-  { id: 'agent-builder', name: 'Agent Builder', icon: HammerIcon, hasCount: false },
-  { id: 'outline', name: 'Outline', icon: ListTreeIcon, hasCount: false },
-  { id: 'session-usage', name: 'Session usage', icon: GaugeIcon, hasCount: false }
+  { id: 'git-changes', name: 'Git changes', icon: GitBranchIcon, hasCount: true, ...declared('git-changes') },
+  { id: 'file-explorer', name: 'File explorer', icon: FolderTreeIcon, hasCount: false, ...declared('file-explorer') },
+  { id: 'subagents', name: 'Subagents', icon: BotIcon, hasCount: true, ...declared('subagents') },
+  { id: 'side-chat', name: 'Side chat', icon: MessageCircleIcon, hasCount: false, ...declared('side-chat') },
+  { id: 'fdb-knowledge', name: 'FDB Knowledge', icon: LibraryIcon, hasCount: false, ...declared('fdb-knowledge') },
+  { id: 'agent-builder', name: 'Agent Builder', icon: HammerIcon, hasCount: false, ...declared('agent-builder') },
+  { id: 'outline', name: 'Outline', icon: ListTreeIcon, hasCount: false, ...declared('outline') },
+  { id: 'session-usage', name: 'Session usage', icon: GaugeIcon, hasCount: false, ...declared('session-usage') },
+  { id: 'checklist', name: 'Checklist', icon: ListChecksIcon, hasCount: false, ...declared('checklist') },
+  { id: 'terminal', name: 'Terminal', icon: SquareTerminalIcon, hasCount: false, ...declared('terminal') }
 ]
 
 // Opened only from the chat header, so they stay out of the rail, launcher and saved layout.
 const PINNED_PANELS: HostedPanelDescriptor[] = [
-  { id: 'pull-request', name: 'Pull request', icon: GitPullRequestIcon, hasCount: false },
-  { id: 'issue', name: 'Issue', icon: CircleDotIcon, hasCount: false }
+  { id: 'pull-request', name: 'Pull request', icon: GitPullRequestIcon, hasCount: false, ...declared('pull-request') },
+  { id: 'issue', name: 'Issue', icon: CircleDotIcon, hasCount: false, ...declared('issue') }
 ]
+
+/** Every panel an agent can see, rail panels first. */
+export const ALL_PANELS: readonly HostedPanelDescriptor[] = [...HOSTED_PANELS, ...PINNED_PANELS]
 
 export function getPanelDescriptor(id: PanelId): HostedPanelDescriptor | undefined {
   return HOSTED_PANELS.find((panel) => panel.id === id) ?? PINNED_PANELS.find((panel) => panel.id === id)
+}
+
+/** The icon a file or diff tab shows; panel tabs use their descriptor's icon. */
+export function documentTabIcon(kind: 'file' | 'diff'): LucideIcon {
+  return kind === 'file' ? FileIcon : FileDiffIcon
+}
+
+export function tabItemIcon(item: TabItem): LucideIcon | undefined {
+  return item.kind === 'panel' ? getPanelDescriptor(item.id)?.icon : documentTabIcon(item.kind)
+}
+
+/** What a tab is called: the panel name, or the document's disambiguated label with its path as the fallback. */
+export function tabItemName(item: TabItem, labels: Readonly<Record<string, string>>): string {
+  return item.kind === 'panel' ? (getPanelDescriptor(item.id)?.name ?? item.id) : (labels[item.key] ?? item.tab.path)
 }
 
 // data-model.md `PanelCount`: per-render, computed -- never stored on the descriptor itself.
@@ -65,30 +112,19 @@ export function splitPanelCount(count: PanelCount): PanelCountParts | null {
   return { number: `+${count.additions} -${count.deletions}`, word: '' }
 }
 
-/** The one figure a tab shows once the strip is too tight for the full count (#1270). */
-export function compactPanelCount(count: PanelCount): string | null {
-  const label = railCountLabel(count)
-  return label ? String(label.value) : null
-}
-
 export function formatPanelCount(count: PanelCount): string {
   const parts = splitPanelCount(count)
   if (!parts) return ''
   return parts.word ? `${parts.number} ${parts.word}` : parts.number
 }
 
-/** `getPanelCount` as a reactive hook. */
+/** `getPanelCount` as a reactive hook. The Agents panel is global, so its count sums every Session and ignores `sessionId`. */
 export function usePanelCount(id: PanelId, sessionId: string | null): PanelCount {
-  const running = useReadoutStore((s) =>
-    id === 'subagents' && sessionId ? (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.subagentCount?.running : undefined
-  )
+  const running = useAgentsStore((s) => (id === 'subagents' ? totalRunningAgents(s.groups) : 0))
   const gitChangesSnapshot = useGitChangesStore((s) =>
     id === 'git-changes' && sessionId ? (s.bySession[sessionId]?.snapshot ?? null) : null
   )
-  if (id === 'subagents') {
-    if (!sessionId) return null
-    return running !== undefined && running > 0 ? { kind: 'running', value: running } : null
-  }
+  if (id === 'subagents') return running > 0 ? { kind: 'running', value: running } : null
   if (id === 'git-changes') {
     if (!gitChangesSnapshot) return null
     let files = 0

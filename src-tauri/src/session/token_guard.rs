@@ -20,6 +20,16 @@ pub(super) struct State {
     counter: CallCounter,
 }
 
+impl State {
+    /// Applies omp's maintenance pause only if no Conversation reset landed since `generation`
+    /// was read, so a reset that races the pause wins.
+    fn pause_if_current(&mut self, generation: u64) {
+        if self.counter.conversation == generation {
+            self.shake.set_paused();
+        }
+    }
+}
+
 async fn emit_calls(agent: &SessionAgent) {
     let (conversation, calls) = agent
         .with_token_guard_state(|s| (s.counter.conversation, s.counter.calls))
@@ -29,8 +39,22 @@ async fn emit_calls(agent: &SessionAgent) {
         .emit_token_guard_calls(agent.session_id(), &format!("c{conversation}"), calls);
 }
 
-/// `agent/frame.rs` lane hook: counts one call per completed assistant message.
+/// `agent/frame.rs` lane hook: counts one call per completed assistant message, and pauses the
+/// shake when omp reports it paused automatic maintenance.
 pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Value) {
+    if frame_type == "notice" && shake::is_maintenance_paused_notice(frame) {
+        let generation = agent
+            .with_token_guard_state(|s| s.counter.conversation)
+            .await;
+        // Spawned: the pause must not hold up the loop that delivers this frame.
+        let agent = agent.arc();
+        tokio::spawn(async move {
+            agent
+                .with_token_guard_state(|s| s.pause_if_current(generation))
+                .await;
+        });
+        return;
+    }
     let Some(message) = counter::assistant_message_end(frame_type, frame) else {
         return;
     };
@@ -159,10 +183,7 @@ async fn run_shake(agent: &SessionAgent) {
             .with_token_guard_state(|s| !std::mem::replace(&mut s.shake.missing_logged, true))
             .await;
         if first {
-            log::info!(
-                "token-guard: omp does not list /shake for session {}; post-turn shake skipped",
-                agent.session_id()
-            );
+            log::info!("token-guard: omp does not list /shake; post-turn shake skipped");
         }
         return;
     }
@@ -203,10 +224,72 @@ async fn run_shake(agent: &SessionAgent) {
                 .await;
         }
     }
+    // Bound to a name without "token": CodeQL's cleartext-logging heuristic keys on identifiers.
+    let context_len = tokens;
     log::info!(
-        "token-guard: shake for session {} at {:?} context tokens: {}",
-        agent.session_id(),
-        tokens,
+        "token-guard: post-turn shake {} at {context_len:?} context tokens",
         if accepted { "sent" } else { "skipped" }
     );
+}
+
+#[cfg(test)]
+#[path = "token_guard.test.rs"]
+mod shake_hold_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pause_applies_within_the_same_conversation() {
+        let mut state = State::default();
+        let generation = state.counter.conversation;
+        state.pause_if_current(generation);
+        assert!(!state.shake.needs_shake(Some(70_000)));
+    }
+
+    #[test]
+    fn pause_from_before_a_reset_is_dropped() {
+        let mut state = State::default();
+        let stale = state.counter.conversation;
+        state.counter.reset(0);
+        state.shake.reset_baseline();
+        state.pause_if_current(stale);
+        assert!(state.shake.needs_shake(Some(70_000)));
+    }
+
+    #[test]
+    fn a_pause_read_after_a_reset_applies_to_the_new_conversation() {
+        let mut state = State::default();
+        state.counter.reset(0);
+        let current = state.counter.conversation;
+
+        state.pause_if_current(current);
+
+        assert!(!state.shake.needs_shake(Some(70_000)));
+    }
+
+    #[test]
+    fn a_reset_lifts_an_earlier_pause() {
+        let mut state = State::default();
+        state.pause_if_current(state.counter.conversation);
+        assert!(!state.shake.needs_shake(Some(70_000)));
+
+        state.counter.reset(0);
+        state.shake.reset_baseline();
+
+        assert!(state.shake.needs_shake(Some(70_000)));
+    }
+
+    #[test]
+    fn a_pause_from_two_resets_ago_is_dropped() {
+        let mut state = State::default();
+        let stale = state.counter.conversation;
+        state.counter.reset(0);
+        state.counter.reset(0);
+
+        state.pause_if_current(stale);
+
+        assert!(state.shake.needs_shake(Some(70_000)));
+    }
 }

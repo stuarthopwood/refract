@@ -3,13 +3,14 @@
 use serde_json::Value;
 
 mod list_across;
+mod stack_refs;
 
 use crate::github::gh_close::close_pull_request_mutation;
 use crate::github::images::fetch_pr_image;
 use crate::ipc::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
 use super::{
-    check_not_stale, forget_cache, map_gh_error, repo_path_for, stale_error,
+    check_not_stale, forget_cache, map_gh_error, notify_changed, repo_path_for, stale_error,
     valid_pull_request_number, STALE_ERROR,
 };
 
@@ -19,6 +20,10 @@ pub(super) fn register(d: &mut Dispatcher) {
     d.register(
         "pullRequests.listAcross",
         list_across::pull_requests_list_across,
+    );
+    d.register(
+        "pullRequests.stackRefs",
+        stack_refs::pull_requests_stack_refs,
     );
 }
 
@@ -42,6 +47,7 @@ pub(super) fn pull_requests_close(state: AppState, args: Vec<Value>) -> HandlerF
             .await
             .map_err(map_gh_error)?;
         forget_cache(repository_id, number);
+        notify_changed(&state, repository_id, number);
         Ok(serde_json::json!({}))
     })
 }

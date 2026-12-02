@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::store::settings::{
-    ActivityText, ApprovalMode, ChatWidth, HolidayTouches, SessionListCollapse, SplitLayout,
+    ActivityText, ApprovalMode, ChatWidth, HolidayTouches, SplitLayout, ToolTargets,
 };
 
 use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture};
@@ -25,6 +25,7 @@ pub fn register(d: &mut Dispatcher) {
         "settings.setTranscriptDisplay",
         settings_set_transcript_display,
     );
+    d.register("settings.setToolTargets", settings_set_tool_targets);
     d.register("settings.setShowSampleData", settings_set_show_sample_data);
     d.register(
         "settings.setDetectImagePathsOnPaste",
@@ -40,12 +41,16 @@ pub fn register(d: &mut Dispatcher) {
         settings_set_show_agent_stopped_bar,
     );
     d.register(
-        "settings.setWordPredictionEnabled",
-        settings_set_word_prediction_enabled,
+        "settings.setSummariseAgentCards",
+        settings_set_summarise_agent_cards,
     );
     d.register(
-        "settings.setSessionListCollapse",
-        settings_set_session_list_collapse,
+        "settings.setAiCommitMessage",
+        settings_set_ai_commit_message,
+    );
+    d.register(
+        "settings.setWordPredictionEnabled",
+        settings_set_word_prediction_enabled,
     );
     d.register(
         "settings.setPullRequestsListWidth",
@@ -303,15 +308,15 @@ pub fn settings_set_activity_text(state: AppState, args: Vec<Value>) -> HandlerF
     })
 }
 
-/// `field` must be one of the three known `TranscriptDisplaySettings` keys (#457, #469), else
+/// `field` must be one of the known `TranscriptDisplaySettings` keys (#457, #469, #1747), else
 /// `invalid-argument`, before reaching the store's per-field merge.
 pub fn settings_set_transcript_display(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let field = match arg_str(&args, 0) {
-            Some(field @ ("thinking" | "toolCalls" | "toolNames")) => field.to_string(),
+            Some(field @ ("thinking" | "toolCalls" | "toolNames" | "expandAnsweredAsks")) => field.to_string(),
             _ => {
                 return Err(invalid_argument(
-                    "settings.setTranscriptDisplay expects field 'thinking' | 'toolCalls' | 'toolNames'",
+                    "settings.setTranscriptDisplay expects field 'thinking' | 'toolCalls' | 'toolNames' | 'expandAnsweredAsks'",
                 ))
             }
         };
@@ -321,6 +326,29 @@ pub fn settings_set_transcript_display(state: AppState, args: Vec<Value>) -> Han
             .lock()
             .await
             .set_transcript_display(&field, visible)
+            .await
+            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
+        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
+        state.session_manager.emit_settings_changed(&value_json);
+        Ok(value_json)
+    })
+}
+
+/// `settings.setToolTargets(value)`: enum-parse-then-persist, like `settings_set_activity_text` (#1758).
+pub fn settings_set_tool_targets(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let value = args
+            .first()
+            .and_then(|v| v.as_str())
+            .and_then(|v| serde_json::from_value::<ToolTargets>(Value::String(v.to_string())).ok())
+            .ok_or_else(|| {
+                invalid_argument("settings.setToolTargets expects one of 'hide' | 'hover' | 'show'")
+            })?;
+        let value = state
+            .settings
+            .lock()
+            .await
+            .set_tool_targets(value)
             .await
             .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
@@ -374,53 +402,6 @@ pub fn settings_set_word_prediction_enabled(state: AppState, args: Vec<Value>) -
             .lock()
             .await
             .set_word_prediction_enabled(enabled)
-            .await
-            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
-        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
-        state.session_manager.emit_settings_changed(&value_json);
-        Ok(value_json)
-    })
-}
-
-/// `settings.setSessionListCollapse` (#735): `{ collapsedRepositoryIds, archivedOpen }`. Ids are
-/// de-duplicated silently; an over-cap count or id length is `invalid-argument`.
-const SESSION_LIST_COLLAPSE_SHAPE_MESSAGE: &str =
-    "settings.setSessionListCollapse expects { collapsedRepositoryIds: string[], archivedOpen: boolean }";
-
-fn parse_session_list_collapse_arg(value: &Value) -> Result<SessionListCollapse, super::IpcError> {
-    let object = value
-        .as_object()
-        .ok_or_else(|| invalid_argument(SESSION_LIST_COLLAPSE_SHAPE_MESSAGE))?;
-    let ids_value = object
-        .get("collapsedRepositoryIds")
-        .and_then(Value::as_array)
-        .ok_or_else(|| invalid_argument(SESSION_LIST_COLLAPSE_SHAPE_MESSAGE))?;
-    let collapsed_repository_ids =
-        crate::store::settings::sanitize_collapsed_repository_ids(ids_value)
-            .ok_or_else(|| invalid_argument(SESSION_LIST_COLLAPSE_SHAPE_MESSAGE))?;
-    let archived_open = object
-        .get("archivedOpen")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| invalid_argument(SESSION_LIST_COLLAPSE_SHAPE_MESSAGE))?;
-    let show_hidden = object
-        .get("showHidden")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    Ok(SessionListCollapse {
-        collapsed_repository_ids,
-        archived_open,
-        show_hidden,
-    })
-}
-
-pub fn settings_set_session_list_collapse(state: AppState, args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        let value = parse_session_list_collapse_arg(args.first().unwrap_or(&Value::Null))?;
-        let value = state
-            .settings
-            .lock()
-            .await
-            .set_session_list_collapse(value)
             .await
             .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
@@ -500,6 +481,40 @@ pub fn settings_set_show_agent_stopped_bar(state: AppState, args: Vec<Value>) ->
             .lock()
             .await
             .set_show_agent_stopped_bar(enabled)
+            .await
+            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
+        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
+        state.session_manager.emit_settings_changed(&value_json);
+        Ok(value_json)
+    })
+}
+
+/// `settings.setSummariseAgentCards(enabled)`.
+pub fn settings_set_summarise_agent_cards(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let enabled = require_bool(&args, 0, "settings.setSummariseAgentCards", "enabled")?;
+        let value = state
+            .settings
+            .lock()
+            .await
+            .set_summarise_agent_cards(enabled)
+            .await
+            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
+        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
+        state.session_manager.emit_settings_changed(&value_json);
+        Ok(value_json)
+    })
+}
+
+/// `settings.setAiCommitMessage(enabled)`.
+pub fn settings_set_ai_commit_message(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let enabled = require_bool(&args, 0, "settings.setAiCommitMessage", "enabled")?;
+        let value = state
+            .settings
+            .lock()
+            .await
+            .set_ai_commit_message(enabled)
             .await
             .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");

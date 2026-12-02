@@ -4,8 +4,10 @@
 // Conflicts gets no bulk action at all (a developer resolves a conflict per-file, matching
 // `ipc/git_changes.rs`'s own bulk handlers, which already exclude it server-side).
 import { useEffect, useRef, useState } from 'react'
-import { Loader2Icon, MinusIcon, PlusIcon, type LucideIcon } from 'lucide-react'
+import { MinusIcon, PlusIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
@@ -13,15 +15,15 @@ import { useGitChangesStore } from '@/state'
 import { GroupHeaderRow, GroupHeaderTrigger, HEADER_ACTION_BUTTON_CLASS } from '@/features/sessions/GroupHeader'
 import { cn } from '@/lib/utils'
 import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../shared/model'
-import { GitChangesFileRow } from './GitChangesFileRow'
-import { focusNearestGroupTrigger } from './focus'
-
-const GROUP_LABELS: Record<GitChangesGroupKind, string> = {
-  conflicts: 'Conflicts',
-  staged: 'Staged',
-  changes: 'Changes',
-  untracked: 'Untracked'
-}
+import type { RowActivation } from '../file-explorer/row-open'
+import { GitChangesFileRow, type SelectIntent } from './GitChangesFileRow'
+import { GitChangesFolderHeader } from './GitChangesFolderHeader'
+import { GitSelectionBar } from './GitSelectionBar'
+import { GROUP_LABELS } from './diff-group-label'
+import { focusGitRowInGroup, focusNearestGroupTrigger } from './focus'
+import { clickRow, extend, isReplacedSelection, isSelected, range, toggle, type GitSelection } from './git-selection'
+import { folderKey, groupByFolder } from './group-by-folder'
+import type { DiscardRequest } from './discard-request'
 
 const BULK_ACTION: Record<GitChangesGroupKind, { label: string; icon: LucideIcon } | null> = {
   conflicts: null,
@@ -35,15 +37,24 @@ export function GitChangesGroup({
   entries,
   sessionId,
   open,
+  folderOpen,
+  selection,
   onOpenChange,
-  onOpenDiff
+  onOpenDiff,
+  onSelectionChange,
+  onDiscard
 }: {
   kind: GitChangesGroupKind
   entries: GitChangesFileEntry[]
   sessionId: string
   open: boolean
+  /** A key absent from the map is open (see `folderKey`). */
+  folderOpen: Record<string, boolean>
+  selection: GitSelection
   onOpenChange: (open: boolean) => void
-  onOpenDiff: (entry: GitChangesFileEntry, group: GitChangesGroupKind) => void
+  onOpenDiff: (entry: GitChangesFileEntry, group: GitChangesGroupKind, activation?: RowActivation) => void
+  onSelectionChange(next: GitSelection): void
+  onDiscard(request: DiscardRequest, returnFocus: () => void): void
 }) {
   const label = GROUP_LABELS[kind]
   const bulk = BULK_ACTION[kind]
@@ -83,11 +94,77 @@ export function GitChangesGroup({
     }
   }
 
+  const discardAllRef = useRef<HTMLButtonElement>(null)
+  const buckets = groupByFolder(entries)
+  // Rows in the order they are drawn, so Shift+click and Shift+Arrow never span a collapsed folder.
+  const visiblePaths = buckets.flatMap((bucket) =>
+    bucket.folder === '' || (folderOpen[folderKey(kind, bucket.folder)] ?? true) ? bucket.entries.map((entry) => entry.path) : []
+  )
+  const visibleSet = new Set(visiblePaths)
+  // Collapsing a folder hides its rows, so they leave the count and every action but stay remembered for when it reopens.
+  const selectedHere = selection.group === kind ? selection.paths.filter((path) => visibleSet.has(path)) : []
+
+  // The Stage/Unstage that calls `clearSelection` resolves after its refresh, so by then this render's `selection` is stale.
+  const selectionRef = useRef(selection)
+  useEffect(() => {
+    selectionRef.current = selection
+  }, [selection])
+
+  function clearSelection(acted?: readonly string[]): void {
+    if (acted && isReplacedSelection(selectionRef.current, kind, acted)) return
+    const anchor = selection.group === kind ? selection.anchor : null
+    onSelectionChange({ group: null, paths: [], anchor: null })
+    // The bar unmounts with its Clear button, so focus goes to the row the selection grew from, else this group's header.
+    if (anchor === null || !visibleSet.has(anchor) || !focusGitRowInGroup(sessionId, kind, anchor)) triggerRef.current?.focus()
+  }
+
+  function handleSelect(path: string, intent: SelectIntent): void {
+    if (intent === 'click') onSelectionChange(clickRow(kind, path))
+    else if (intent === 'toggle') onSelectionChange(toggle(selection, kind, path))
+    else if (intent === 'range') onSelectionChange(range(selection, kind, path, visiblePaths))
+    else {
+      const result = extend(selection, kind, visiblePaths, path, intent === 'extend-down' ? 1 : -1)
+      onSelectionChange(result.selection)
+      if (result.target) focusGitRowInGroup(sessionId, kind, result.target)
+    }
+  }
+
+  const renderRow = (entry: GitChangesFileEntry, showFolder: boolean) => (
+    <li key={entry.path}>
+      <GitChangesFileRow
+        entry={entry}
+        group={kind}
+        sessionId={sessionId}
+        selected={isSelected(selection, kind, entry.path)}
+        showFolder={showFolder}
+        onSelect={(intent) => handleSelect(entry.path, intent)}
+        onOpenDiff={(activation) => onOpenDiff(entry, kind, activation)}
+        onDiscard={onDiscard}
+      />
+    </li>
+  )
+
   return (
     <div className="flex flex-col">
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <GroupHeaderRow>
           <GroupHeaderTrigger label={label} count={entries.length} triggerRef={triggerRef} />
+          {(kind === 'changes' || kind === 'untracked') && (
+            <IconButton
+              ref={discardAllRef}
+              size="icon-xs"
+              label={`Discard all in ${label}`}
+              className={cn('shrink-0', HEADER_ACTION_BUTTON_CLASS)}
+              onClick={() =>
+                onDiscard({ group: kind, paths: entries.map((entry) => entry.path) }, () => {
+                  if (discardAllRef.current?.isConnected) discardAllRef.current.focus()
+                  else focusNearestGroupTrigger(sessionId, kind)
+                })
+              }
+            >
+              <Trash2Icon aria-hidden />
+            </IconButton>
+          )}
           {bulk && (
             <Tooltip>
               {/* Low item (#1111): `aria-describedby={undefined}` stops Radix pointing the trigger at this tooltip's own content -- `aria-label` below already is the full accessible name, so without this a screen reader reads it twice. */}
@@ -104,7 +181,7 @@ export function GitChangesGroup({
                   className={cn('shrink-0', HEADER_ACTION_BUTTON_CLASS, 'aria-disabled:pointer-events-none aria-disabled:opacity-50', bulkPending && 'opacity-100')}
                   onClick={() => void runBulkAction()}
                 >
-                  {bulkPending ? <Loader2Icon aria-hidden className="size-4 animate-spin" /> : <bulk.icon aria-hidden className="size-4" />}
+                  {bulkPending ? <Spinner className="size-4" /> : <bulk.icon aria-hidden className="size-4" />}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{bulkAccessibleName}</TooltipContent>
@@ -112,17 +189,37 @@ export function GitChangesGroup({
           )}
         </GroupHeaderRow>
         <CollapsibleContent>
+          {selectedHere.length > 0 && (
+            <GitSelectionBar
+              sessionId={sessionId}
+              group={kind}
+              paths={selectedHere}
+              onClear={clearSelection}
+              onDiscard={onDiscard}
+            />
+          )}
           <ul data-git-group-list={kind} aria-label={`${label} files`} className="flex flex-col gap-0 py-1">
-            {entries.map((entry) => (
-              <li key={entry.path}>
-                <GitChangesFileRow
-                  entry={entry}
-                  group={kind}
-                  sessionId={sessionId}
-                  onOpenDiff={() => onOpenDiff(entry, kind)}
-                />
-              </li>
-            ))}
+            {buckets.map((bucket) =>
+              bucket.folder === '' ? (
+                bucket.entries.map((entry) => renderRow(entry, true))
+              ) : (
+                <li key={`folder:${bucket.folder}`}>
+                  <GitChangesFolderHeader
+                    sessionId={sessionId}
+                    group={kind}
+                    folder={bucket.folder}
+                    entries={bucket.entries}
+                    open={folderOpen[folderKey(kind, bucket.folder)] ?? true}
+                    onOpenChange={(next) => useGitChangesStore.getState().setFolderOpen(sessionId, folderKey(kind, bucket.folder), next)}
+                    onDiscard={onDiscard}
+                  >
+                    <ul className="flex flex-col gap-0">
+                      {bucket.entries.map((entry) => renderRow(entry, false))}
+                    </ul>
+                  </GitChangesFolderHeader>
+                </li>
+              )
+            )}
           </ul>
         </CollapsibleContent>
       </Collapsible>

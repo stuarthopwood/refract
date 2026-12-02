@@ -1,8 +1,8 @@
 // One shared hover/focus controller for the Todo and Agents readout cards. Not a Radix HoverCard/Tooltip: the
 // anchor button already has its own click behaviour and those triggers want exclusive ownership of its events.
-// The card content is inert, so there is no focus trap to manage. (#700)
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FocusEvent, RefObject } from 'react'
+// The card body has no focus trap; its one link is tabIndex -1, so keyboard focus stays on the anchor. (#700)
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { FocusEvent, PointerEvent, RefObject } from 'react'
 
 const OPEN_DELAY_MS = 400
 // Covers the small `sideOffset` gap between anchor and content without letting the card linger.
@@ -20,9 +20,16 @@ function clearTimer(ref: { current: TimerHandle | null }) {
 
 export interface ReadoutCardAnchorHandlers {
   onPointerEnter: () => void
+  onPointerMove: (event: PointerEvent<HTMLElement>) => void
   onPointerLeave: () => void
   onFocus: (event: FocusEvent<HTMLElement>) => void
   onBlur: () => void
+}
+
+/** Spread onto the anchor chip: `aria-describedby` exists only while the card is mounted, so it never dangles. */
+export interface ReadoutCardAnchorAria {
+  'aria-expanded': boolean
+  'aria-describedby': string | undefined
 }
 
 export interface ReadoutCardContentHandlers {
@@ -32,22 +39,41 @@ export interface ReadoutCardContentHandlers {
 
 export interface ReadoutCard {
   open: boolean
+  /** Id for the card content (`PopoverContent id`); the chip's `aria-describedby` points at it while open. */
+  cardId: string
+  anchorAria: ReadoutCardAnchorAria
   /** Anchor chip ref; `scheduleClose` reads it to tell a keyboard-focused anchor from a grazed one. */
   anchorRef: RefObject<HTMLButtonElement | null>
   anchorHandlers: ReadoutCardAnchorHandlers
   contentHandlers: ReadoutCardContentHandlers
+  /** Radix `collisionBoundary`: the owning session pane, so the portaled card stays inside a narrow split pane. */
+  collisionBoundary: Element[]
   /** Closes the card and cancels a pending hover-open (for outside clicks, Escape and anchor clicks). */
   close: () => void
+}
+
+function paneBoundaryOf(anchor: HTMLElement | null): Element[] {
+  const pane = anchor?.closest('[data-session-pane]')
+  return pane ? [pane] : []
 }
 
 /** `disabled` forces `open` false and ignores hover/focus without the caller returning before this hook. */
 export function useReadoutCard({ disabled = false }: { disabled?: boolean } = {}): ReadoutCard {
   const [open, setOpen] = useState(false)
+  const cardId = useId()
   const openTimerRef = useRef<TimerHandle | null>(null)
   const closeTimerRef = useRef<TimerHandle | null>(null)
   // True while the pointer is over the anchor or the content, which keeps the card hoverable.
   const hoveringRef = useRef(false)
+  // Hover opens from a real pointer move, not from enter: Chromium synthesises an enter (and a move at the
+  // same coordinates) when the chip remounts under a parked pointer, which must not reopen the card.
+  const lastMoveRef = useRef<{ x: number; y: number } | null>(null)
   const anchorRef = useRef<HTMLButtonElement | null>(null)
+  // Resolved in a layout effect (refs are not render-safe); the portaled card would otherwise collide with the window, not its pane.
+  const [collisionBoundary, setCollisionBoundary] = useState<Element[]>([])
+  useLayoutEffect(() => {
+    setCollisionBoundary(open ? paneBoundaryOf(anchorRef.current) : [])
+  }, [open])
 
   const close = useCallback(() => {
     clearTimer(openTimerRef)
@@ -59,10 +85,16 @@ export function useReadoutCard({ disabled = false }: { disabled?: boolean } = {}
     return () => {
       clearTimer(openTimerRef)
       clearTimer(closeTimerRef)
+      hoveringRef.current = false
+      lastMoveRef.current = null
     }
   }, [])
+  // A disabled chip gets no pointerleave/blur, so stale hover state would reopen the card when re-enabled.
   useEffect(() => {
-    if (disabled) close()
+    if (!disabled) return
+    hoveringRef.current = false
+    lastMoveRef.current = null
+    close()
   }, [disabled, close])
 
   // Content has no focusable element, so a window listener (capture phase) handles Escape; capture and
@@ -94,6 +126,13 @@ export function useReadoutCard({ disabled = false }: { disabled?: boolean } = {}
     if (disabled) return
     hoveringRef.current = true
     clearTimer(closeTimerRef)
+  }
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    if (disabled) return
+    const last = lastMoveRef.current
+    if (last && last.x === event.clientX && last.y === event.clientY) return
+    lastMoveRef.current = { x: event.clientX, y: event.clientY }
+    hoveringRef.current = true
     if (open || openTimerRef.current) return
     openTimerRef.current = setTimeout(() => {
       openTimerRef.current = null
@@ -101,6 +140,7 @@ export function useReadoutCard({ disabled = false }: { disabled?: boolean } = {}
     }, OPEN_DELAY_MS)
   }
   const onPointerLeave = () => {
+    lastMoveRef.current = null
     hoveringRef.current = false
     clearTimer(openTimerRef)
     scheduleClose()
@@ -126,8 +166,11 @@ export function useReadoutCard({ disabled = false }: { disabled?: boolean } = {}
 
   return {
     open,
+    cardId,
+    anchorAria: { 'aria-expanded': open, 'aria-describedby': open ? cardId : undefined },
     anchorRef,
-    anchorHandlers: { onPointerEnter, onPointerLeave, onFocus, onBlur },
+    collisionBoundary,
+    anchorHandlers: { onPointerEnter, onPointerMove, onPointerLeave, onFocus, onBlur },
     contentHandlers: { onPointerEnter: onContentPointerEnter, onPointerLeave: onContentPointerLeave },
     close
   }

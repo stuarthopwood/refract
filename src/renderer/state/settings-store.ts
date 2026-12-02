@@ -1,9 +1,10 @@
 import { create } from 'zustand'
-import { DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ReadoutKind, Settings, TranscriptDisplaySettings } from '../../shared/model'
+import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
+import { DEFAULT_CHECKLIST_VIEW, type ChecklistView } from '../../shared/checklistView'
 import { DEFAULT_RIGHT_PANE } from '../../shared/rightPane'
 import { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX } from './pull-requests-layout-store'
 import { notify } from './notify'
@@ -19,18 +20,33 @@ interface SettingsState {
   setActivityText(value: ActivityText): Promise<void>
   setStatusStyle(value: StatusStyle): Promise<void>
   setChatRowDensity(value: ChatRowDensity): Promise<void>
-  setTranscriptDisplay(field: keyof TranscriptDisplaySettings, visible: boolean): Promise<void>
+  setChecklistView(value: ChecklistView): Promise<void>
+  setTranscriptDisplay(field: TranscriptDisplayFlag, visible: boolean): Promise<void>
+  setToolTargets(value: ToolTargets): Promise<void>
   setShowSampleData(enabled: boolean): Promise<void>
   setDetectImagePathsOnPaste(enabled: boolean): Promise<void>
   setShowContextUsageBar(enabled: boolean): Promise<void>
   setWordPredictionEnabled(enabled: boolean): Promise<void>
   /** Issue #1205 (FR-107): resolves `true` on success, so **Don't show again** only toasts a real change. */
   setShowAgentStoppedBar(enabled: boolean): Promise<boolean>
+  setSummariseAgentCards(enabled: boolean): Promise<boolean>
+  setAiCommitMessage(enabled: boolean): Promise<boolean>
   setShowAiCredits(enabled: boolean): Promise<void>
   setAnimatedStatusText(enabled: boolean): Promise<boolean>
   setCodeLigatures(enabled: boolean): Promise<void>
+  setReduceMotion(enabled: boolean): Promise<void>
   setShowScrollbarMap(enabled: boolean): Promise<void>
+  setStackedPullRequests(enabled: boolean): Promise<void>
+  setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
+  /** #2161: resolves `true` on success; Rust clamps `days`. */
+  setConversationRetention(value: ConversationRetention): Promise<boolean>
+  /** #476: whole-row write; resolves `true` on success. Main rejects a period outside the allowed choices. */
+  setSessionCleanup(value: Pick<SessionCleanupSettings, 'archiveAfterDays' | 'deleteAfterDays'>): Promise<boolean>
+  /** #846: `null` is Never; resolves `true` on success. Rust rejects minutes outside 5..10080. */
+  setIdleStopMinutes(minutes: number | null): Promise<boolean>
   setShowFinishedTurnTimes(enabled: boolean): Promise<void>
+  setSessionNotificationSounds(enabled: boolean): Promise<void>
+  setAlarmSounds(enabled: boolean): Promise<void>
   /** Resolves `true` on success so the form closes only after a real save. */
   upsertAlarm(alarm: Alarm): Promise<boolean>
   deleteAlarm(id: string): Promise<boolean>
@@ -51,14 +67,22 @@ export const DEFAULT_SETTINGS: Settings = {
   transcriptDisplay: DEFAULT_TRANSCRIPT_DISPLAY,
   showSampleData: false,
   detectImagePathsOnPaste: true,
+  personalAgentOrbChat: true,
+  personalAgentOrbComposer: true,
+  personalAgentOrbRow: true,
   sessionListCollapse: DEFAULT_SESSION_LIST_COLLAPSE,
+  conversationRetention: DEFAULT_CONVERSATION_RETENTION,
+  sessionCleanup: DEFAULT_SESSION_CLEANUP,
   rightPane: DEFAULT_RIGHT_PANE,
-  pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
-  // Issue #772 (Rust build only, FINDINGS item 28): `wordPredictionEnabled` is deliberately
-  // ABSENT here (not `false`) -- `MessageInput.tsx`'s own `!== false` read treats an absent
-  // value as enabled, so this client-only placeholder never flickers ghost text off for
-  // Electron (whose real `settings.get()` never returns the field at all) during the brief
-  // window before the real Settings row arrives.
+  pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
+  checklistView: DEFAULT_CHECKLIST_VIEW,
+  // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
+  wordPredictionEnabled: true
+}
+
+/** #2155: a settings row from before the MCP policy has no field; that reads as no policy (every server on and on). */
+export function mcpPolicyOf(settings: Settings): McpPolicy {
+  return settings.mcpPolicy ?? {}
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -120,6 +144,22 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       notify(result.error)
     }
   },
+  setChecklistView: async (value) => {
+    const result = await window.refract.settings.setChecklistView(value)
+    if (result.ok) {
+      set({ settings: result.value })
+    } else {
+      notify(result.error)
+    }
+  },
+  setToolTargets: async (value) => {
+    const result = await window.refract.settings.setToolTargets(value)
+    if (result.ok) {
+      set({ settings: result.value })
+    } else {
+      notify(result.error)
+    }
+  },
   setTranscriptDisplay: async (field, visible) => {
     const result = await window.refract.settings.setTranscriptDisplay(field, visible)
     if (result.ok) {
@@ -172,6 +212,18 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     else notify(result.error)
     return result.ok
   },
+  setSummariseAgentCards: async (enabled) => {
+    const result = await window.refract.settings.setSummariseAgentCards(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setAiCommitMessage: async (enabled) => {
+    const result = await window.refract.settings.setAiCommitMessage(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
   setShowAiCredits: async (enabled) => {
     const result = await window.refract.settings.setShowAiCredits(enabled)
     if (result.ok) set({ settings: result.value })
@@ -188,13 +240,56 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },
+  setReduceMotion: async (enabled) => {
+    const result = await window.refract.settings.setReduceMotion(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
   setShowScrollbarMap: async (enabled) => {
     const result = await window.refract.settings.setShowScrollbarMap(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },
+  setStackedPullRequests: async (enabled) => {
+    const result = await window.refract.settings.setStackedPullRequests(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentOrb: async (placement, enabled) => {
+    const result = await window.refract.settings.setPersonalAgentOrb(placement, enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setConversationRetention: async (value) => {
+    const result = await window.refract.settings.setConversationRetention(value)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setSessionCleanup: async (value) => {
+    const result = await window.refract.settings.setSessionCleanup(value)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setIdleStopMinutes: async (minutes) => {
+    const result = await window.refract.settings.setIdleStopMinutes(minutes)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
   setShowFinishedTurnTimes: async (enabled) => {
     const result = await window.refract.settings.setShowFinishedTurnTimes(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setSessionNotificationSounds: async (enabled) => {
+    const result = await window.refract.settings.setSessionNotificationSounds(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setAlarmSounds: async (enabled) => {
+    const result = await window.refract.settings.setAlarmSounds(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },
@@ -218,4 +313,16 @@ function applyCodeLigatures(settings: Settings): void {
   else delete document.documentElement.dataset.codeLigatures
 }
 
+function applyReduceMotion(settings: Settings): void {
+  const root = document.documentElement
+  const next = settings.reduceMotion === true ? 'on' : undefined
+  // The subscriber runs on every settings change; skip the DOM write (and its style invalidation) when nothing moved.
+  if (root.dataset.reduceMotion === next) return
+  if (next) root.dataset.reduceMotion = next
+  else delete root.dataset.reduceMotion
+}
+
 useSettingsStore.subscribe((state) => applyCodeLigatures(state.settings))
+
+// Issue #566: globals.css and `isMotionReduced` (lib/reducedMotion.ts) read this root attribute; the OS preference is handled by the media query.
+useSettingsStore.subscribe((state) => applyReduceMotion(state.settings))

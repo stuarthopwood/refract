@@ -4,8 +4,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpenIcon, LockIcon } from 'lucide-react'
 import { FilterableGroupedListbox } from '@/components/FilterableGroupedListbox'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import type { ListboxGroup } from '@/components/FilterableGroupedListbox'
 import { Badge } from '@/components/ui/badge'
+import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_CLASS, CHECKBOX_LIST_ITEM_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -35,7 +37,7 @@ function toGroups(
   onRetry: (owner: string) => void
 ): { groups: ListboxGroup<RepoItem>[]; shown: number; total: number } {
   if (!listing) return { groups: [], shown: 0, total: 0 }
-  const needle = filter.trim().toLowerCase()
+  const needle = effectiveFilterQuery(filter).toLowerCase()
   const self = listing.owners.filter((owner) => owner.kind === 'self')
   const orgs = listing.owners.filter((owner) => owner.kind === 'org').sort((a, b) => a.owner.localeCompare(b.owner))
   let shown = 0
@@ -310,7 +312,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               )}
               empty={
                 loading ? (
-                  'Loading repositories…'
+                  <SkeletonLines announce label="Loading repositories…" widths={['w-2/3', 'w-1/2', 'w-3/4']} />
                 ) : loadError ? (
                   <div role="alert" className="flex items-center justify-between gap-2">
                     <span className="min-w-0">{loadError.message}</span>
@@ -318,14 +320,14 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                       Retry
                     </Button>
                   </div>
-                ) : filter ? (
+                ) : effectiveFilterQuery(filter) ? (
                   'No repositories match'
                 ) : (
                   'No repositories found'
                 )
               }
               countText={countText}
-              announcement={countText}
+              announceResults={!loading && !loadError}
             />
           )}
           <div role="status" className="sr-only">
@@ -340,6 +342,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               ref={pasteRef}
               value={paste}
               placeholder="owner/name or https://github.com/owner/name"
+              spellCheck={false}
               aria-invalid={pasteError ? true : undefined}
               aria-describedby={pasteError ? 'clone-paste-error' : undefined}
               onChange={(event) => {
@@ -367,6 +370,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                 ref={destinationRef}
                 value={destination}
                 placeholder="C:\Repos\my-project"
+                spellCheck={false}
                 className="flex-1"
                 aria-invalid={destinationError ? true : undefined}
                 aria-describedby={destinationError ? 'clone-destination-error' : undefined}

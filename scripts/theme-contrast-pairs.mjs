@@ -8,6 +8,8 @@
 import { clamp01, compositeOverLinear, contrastRatio, linearToHex, relativeLuminance, resolvedLinear, srgbGammaDecode, srgbGammaEncode } from './contrast-math.mjs'
 import { createHighlighter } from 'shiki'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs'
+import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs'
 
 export const PAIRS = [
   // #887: the ten Project colour presets on the Session list background.
@@ -15,6 +17,8 @@ export const PAIRS = [
   ...Array.from({ length: 10 }, (_, i) => ({ fg: `project-${i + 1}`, bg: 'sidebar-accent', min: 4.5 })),
   { fg: 'active-indicator', bg: 'sidebar-right', min: 3 }, // #1126: the pressed IconRail's ActiveIndicatorBar (non-colour cue; its muted fill alone is only ~1.3:1 against the rail)
   { fg: 'foreground', bg: 'sidebar-right', min: 4.5 }, { fg: 'muted-foreground', bg: 'sidebar-right', min: 4.5 }, { fg: 'accent-text', bg: 'sidebar-right', min: 4.5 }, // #674: the right pane and rail surface
+// Checklist panel rows on the right pane: the in-progress (working) glyph + word, the warning-coloured blocked word, the error-coloured load failure and refusal text, and the focus/flash ring. A complete item takes the muted colour (#2150), gated by the pane's muted-foreground pair above; its dependency graph node is muted-foreground on the outline button fill, gated below.
+{ fg: 'severity-success', bg: 'sidebar-right', min: 4.5 }, { fg: 'state-working', bg: 'sidebar-right', min: 4.5 }, { fg: 'severity-warning', bg: 'sidebar-right', min: 4.5 }, { fg: 'severity-error', bg: 'sidebar-right', min: 4.5 }, { fg: 'ring', bg: 'sidebar-right', min: 3 },
   { fg: 'foreground', bg: 'background', min: 4.5 },
   { fg: 'card-foreground', bg: 'card', min: 4.5 },
   { fg: 'popover-foreground', bg: 'popover', min: 4.5 },
@@ -22,13 +26,13 @@ export const PAIRS = [
   { fg: 'send-foreground', bg: 'send', min: 3 },
   { fg: 'foreground', bg: 'viewer-tint', min: 4.5 }, { fg: 'muted-foreground', bg: 'viewer-tint', min: 4.5 }, // spec 038: the viewer's own PR card header text
   { fg: 'agent-message', bg: 'background', min: 4.5 }, { fg: 'agent-message', bg: 'muted', min: 4.5 }, // #838: AgentMessageRow glyph + label, at rest and on the trigger's hover:bg-muted
-  { fg: 'send', bg: 'background', min: 3, onlyThemes: ['dark', 'obsidian', 'nordic-frost', 'cyber-amber'] },
+  { fg: 'send', bg: 'background', min: 3, onlyThemes: STANDARD_THEMES },
   // `--composer-background` is transparent except in Dark high contrast, so Send is measured against `--background` elsewhere (#927, #551).
-  { fg: 'send', bg: 'composer-background', min: 3, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'send', bg: 'composer-background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   // Hint text sits on `--composer-background` (own per-theme fill), unlike the page `--background`.
-  { fg: 'muted-foreground', bg: 'composer-background', min: 4.5, onlyThemes: ['dark-high-contrast'] },
-  { fg: 'composer-focus', bg: 'composer-background', min: 3, onlyThemes: ['dark-high-contrast'] },
-  { fg: 'composer-control-border', bg: 'composer-background', min: 3, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'muted-foreground', bg: 'composer-background', min: 4.5, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'composer-focus', bg: 'composer-background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'composer-control-border', bg: 'composer-background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'secondary-foreground', bg: 'secondary', min: 4.5 },
   { fg: 'muted-foreground', bg: 'background', min: 4.5 },
   { fg: 'accent-foreground', bg: 'accent', min: 4.5 },
@@ -42,6 +46,22 @@ export const PAIRS = [
   { fg: 'active-indicator', bg: 'background', min: 3 },
   // dropdown-menu.tsx's active-row inset shadow renders this token on bg-popover.
   { fg: 'active-indicator', bg: 'popover', min: 3 },
+  // #1950: the item type icon (`text-pr-open` / `text-pr-merged`, non-text) in the hover card (`--popover`); the user bubble is in userBubbleContrastRows.
+  { fg: 'pr-open', bg: 'popover', min: 3 },
+  { fg: 'pr-merged', bg: 'popover', min: 3 },
+  // #2173: menus, popovers, select panels and the command palette paint `--menu-surface`; items fill with `--menu-hover` (a translucent wash, hence `on`).
+  // #2229: the checked-item label reverts to `foreground` on that wash (accent text there is under 4.5:1 in Dark and Obsidian), so only the checked mark (`accent-text`, non-text) is gated at 3:1.
+  { fg: 'popover-foreground', bg: 'menu-surface', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'menu-surface', min: 4.5 },
+  { fg: 'accent-text', bg: 'menu-surface', min: 4.5 },
+  { fg: 'destructive', bg: 'menu-surface', min: 4.5 },
+  { fg: 'active-indicator', bg: 'menu-surface', min: 3 },
+  { fg: 'ring', bg: 'menu-surface', min: 3 }, // Select's focus bar and the palette row ring sit on the panel
+  { fg: 'foreground', bg: 'menu-hover', on: 'menu-surface', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'menu-hover', on: 'menu-surface', min: 4.5 },
+  { fg: 'accent-text', bg: 'menu-hover', on: 'menu-surface', min: 3 },
+  { fg: 'active-indicator', bg: 'menu-hover', on: 'menu-surface', min: 3 },
+  { fg: 'ring', bg: 'menu-hover', on: 'menu-surface', min: 3 }, // the command palette's selected row paints `ring-2 ring-ring` over the wash
   { fg: 'active-indicator', bg: 'accent', min: 3 }, // #1122: ActiveIndicatorBar now also sits on bg-accent
   { fg: 'active-indicator', bg: 'muted', min: 3 }, // #1122: SubagentPanel.tsx's `hover:bg-muted/50` row hover can paint under a selected row's bar
   { fg: 'ring', bg: 'accent', min: 3 }, // #1122: focus-visible:ring-ring now paints while focused on an accent-filled selected row
@@ -68,6 +88,8 @@ export const PAIRS = [
   // `--input` is the border of every Input/Textarea/Select/outline control.
   { fg: 'input', bg: 'background', min: 3 },
   // Control-edge tokens (`--border-strong` aliases `--border`); the 'token missing' path fires if a theme omits one.
+  // #1874 (FR-241): `border` on `background` is also the Settings group card's edge (`Card edge="strong"` is `ring-border`) on the page, and
+  // `border` on `card` below is the same edge against the card fill, so no second pair is needed.
   { fg: 'border', bg: 'background', min: 3 },
   { fg: 'border', bg: 'card', min: 3 },
   { fg: 'border', bg: 'popover', min: 3 },
@@ -83,9 +105,10 @@ export const PAIRS = [
   { fg: 'accent-text', bg: 'background', min: 4.5 },
   { fg: 'accent-text', bg: 'card', min: 4.5 },
   { fg: 'accent-text', bg: 'popover', min: 4.5 },
-  { fg: 'accent-text', bg: 'muted', min: 3 }, // #1125, #1126: also the pressed IconRail glyph on its bg-muted fill
-  // TODO(#579): `accent-text` on `surface-hover` measures 4.00:1 (Dark) / 4.28:1 (Obsidian), under the 4.5:1 floor, so it
-  // is not a PAIRS entry. Lighten `accent-text` or add the pair before migrating any link/text colour onto a hover row.
+  { fg: 'accent-text', bg: 'muted', min: 4.5 }, // #1125, #1126: also the pressed IconRail glyph on its bg-muted fill; #2114: the extension notice's Bot icon on a hovered row
+  { fg: 'foreground', bg: 'muted', min: 4.5 }, // #2114: a hovered extension notice summary and the Stepper status word (accent swaps to foreground)
+  { fg: 'accent-text', bg: 'surface-hover', min: 4.5 }, // #1873: the "+N" label chip on a hovered issue row
+  { fg: 'accent-text', bg: 'accent', min: 4.5 }, // #1873: the same chip on the selected issue row
   // The four role colours, as swatches beside the role names in Models (spec 036).
   ...['default', 'smol', 'slow', 'plan'].flatMap((role) => ['background', 'card', 'popover', 'accent'].map((bg) => ({ fg: `role-${role}`, bg, min: 3 }))),
   { fg: 'severity-success', bg: 'background', min: 3 },
@@ -109,6 +132,44 @@ export const PAIRS = [
   { fg: 'muted-foreground', bg: 'muted', min: 4.5 },
   { fg: 'muted-foreground', bg: 'accent', min: 4.5 },
   { fg: 'muted-foreground', bg: 'card', min: 4.5 },
+  // #1728: body text on the Subagents chain / Ask card fill (`--chat-card-bg`, `--card` at 60% over the page). The card edge and fill step are an accepted
+  // departure below 3:1 in non-high-contrast themes (docs/design/accessibility.md); floors are the measured ratios, so they can't regress.
+  { fg: 'muted-foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 1.39 },
+  { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'chat-card-bg', bg: 'background', min: 1.04 },
+  // #2318 (FR-179, SC-023): the redesigned Subagents card. Titles and the 78% `--chat-foreground` outcome text sit on the card fill and on
+  // the sub-card's `--surface-1` step; muted labels, the green tick and the running accent text share those two surfaces.
+  { fg: 'chat-foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'chat-foreground', bg: 'surface-1', min: 4.5 },
+  { fg: 'chat-foreground', bg: 'surface-hover', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'surface-1', min: 4.5 },
+  { fg: 'severity-success', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'severity-success', bg: 'surface-1', min: 4.5 },
+  { fg: 'severity-error', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'severity-error', bg: 'surface-1', min: 4.5 },
+  // The finished Ask card's answer text (#2303) paints on `card` (`bg-card`), gated by the `accent-text` on `card` row above; the next row is the stricter chat-card-bg stack.
+  { fg: 'accent-text', bg: 'chat-card-bg', on: 'background', min: 4.5 },
+  { fg: 'accent-text', bg: 'surface-1', min: 4.5 },
+  // The running Stage header paints `--state-working-tint` over the card fill over the page; its muted metadata, title and running duration read on that stack.
+  { fg: 'muted-foreground', bg: 'state-working-tint', on: ['background', 'chat-card-bg'], min: 4.5 },
+  { fg: 'foreground', bg: 'state-working-tint', on: ['background', 'chat-card-bg'], min: 4.5 },
+  { fg: 'chat-foreground', bg: 'state-working-tint', on: ['background', 'chat-card-bg'], min: 4.5 },
+  { fg: 'accent-text', bg: 'state-working-tint', on: ['background', 'chat-card-bg'], min: 4.5 },
+  // The Subagents drawer paints the same working tint straight onto `--sidebar-right` (no card fill beneath).
+  { fg: 'muted-foreground', bg: 'state-working-tint', on: ['sidebar-right'], min: 4.5 },
+  { fg: 'foreground', bg: 'state-working-tint', on: ['sidebar-right'], min: 4.5 },
+  { fg: 'chat-foreground', bg: 'state-working-tint', on: ['sidebar-right'], min: 4.5 },
+  { fg: 'accent-text', bg: 'state-working-tint', on: ['sidebar-right'], min: 4.5 },
+  // The sub-card text token (`text-card-foreground`) on its `--surface-1` step and hover tint.
+  { fg: 'card-foreground', bg: 'surface-1', min: 4.5 },
+  { fg: 'card-foreground', bg: 'surface-hover', min: 4.5 },
+  // Progress strip edges (non-text, 3:1) are the success, accent-text and muted-foreground rows above on the card fill, so their 4.5:1 floors subsume the 3:1 one.
+  // The sub-card button's focus ring (offset 2px, so it paints on the card fill, never on the sub-card step).
+  { fg: 'ring', bg: 'chat-card-bg', on: 'background', min: 3 },
+  // Hairline: the sub-card edge and the flat guide line are `--divider`, decorative below high contrast (accepted, docs/design/accessibility.md).
+  { fg: 'divider', bg: 'surface-1', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   // Chrome band (#682): text and icons on the shared `--titlebar` surface.
   { fg: 'foreground', bg: 'titlebar', min: 4.5 },
   { fg: 'muted-foreground', bg: 'titlebar', min: 4.5 },
@@ -130,11 +191,14 @@ export const PAIRS = [
   // A finished agent/Stage name renders `text-severity-success` as text, same precedent as `severity-error` above.
   { fg: 'severity-success', bg: 'background', min: 4.5 },
   { fg: 'severity-success', bg: 'muted', min: 4.5 },
+  // #1985: the Ask card's recommended row description (`muted-foreground`) sits on the translucent `--severity-success-bg`; label and badge text are covered by the severity loop in check-theme-contrast.mjs.
+  { fg: 'muted-foreground', bg: 'severity-success-bg', on: 'background', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'severity-success-bg', on: 'card', min: 4.5 },
   // Dark (high contrast) targets 7:1 text; `--muted` is its lightest surface, so the binding case (docs/design/accessibility.md).
-  { fg: 'severity-error', bg: 'muted', min: 7, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'severity-error', bg: 'muted', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
   // Warning and success summaries render real body text in the same role.
-  { fg: 'severity-warning', bg: 'muted', min: 7, onlyThemes: ['dark-high-contrast'] },
-  { fg: 'severity-success', bg: 'muted', min: 7, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'severity-warning', bg: 'muted', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'severity-success', bg: 'muted', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
   // `severity-warning` text passes only via its alias of `state-needs-you`; gate the rendered token.
   { fg: 'severity-warning', bg: 'background', min: 4.5 },
   { fg: 'severity-warning', bg: 'muted', min: 4.5 },
@@ -145,7 +209,7 @@ export const PAIRS = [
   { fg: 'state-needs-you', bg: 'background', min: 4.5 },
   // `--composer-placeholder` (~40% white) on `--background` is an accepted departure: below 4.5:1 text, above 3:1
   // non-text (docs/design/accessibility.md "Accepted departures"). Dark high contrast keeps `--muted-foreground`.
-  { fg: 'composer-placeholder', bg: 'background', min: 3.5, onlyThemes: ['dark', 'obsidian', 'nordic-frost', 'cyber-amber'] },
+  { fg: 'composer-placeholder', bg: 'background', min: 3.5, onlyThemes: STANDARD_THEMES },
   // Dialogs and menus sit on `--popover`/`--muted`, not the page, so control edges and rings are checked there too.
   { fg: 'input', bg: 'popover', min: 3 },
   { fg: 'input', bg: 'muted', min: 3 },
@@ -156,9 +220,9 @@ export const PAIRS = [
   // Ghost composer triggers focus with `--composer-focus` (not `--ring`, so check the token actually rendered).
   // Enforced only in Dark high contrast; Dark/Obsidian/Nordic Frost/Cyber Amber are an accepted WCAG 1.4.11
   // departure (docs/design/accessibility.md), surfaced as informational pairs against `--background` below.
-  { fg: 'composer-border', bg: 'background', min: 3, onlyThemes: ['dark-high-contrast'] },
-  { fg: 'composer-border', bg: 'background', min: 3, informationalThemes: ['dark', 'obsidian', 'nordic-frost', 'cyber-amber'] },
-  { fg: 'composer-focus', bg: 'background', min: 3, informationalThemes: ['dark', 'obsidian', 'nordic-frost', 'cyber-amber'] },
+  { fg: 'composer-border', bg: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'composer-border', bg: 'background', min: 3, informationalThemes: STANDARD_THEMES },
+  { fg: 'composer-focus', bg: 'background', min: 3, informationalThemes: STANDARD_THEMES },
   // The agent-working spinner renders on the session list, that row selected/hovered (icon is the only status cue),
   // the chat header, and the hover card (`--popover`). `--card` is kept as a cheap fourth check.
   { fg: 'agent-spinner-core', bg: 'sidebar', min: 3 },
@@ -172,7 +236,7 @@ export const PAIRS = [
   { fg: 'state-stopped', bg: 'sidebar', min: 3 },
   { fg: 'state-stopped', bg: 'sidebar-accent', min: 3 },
   // `state-stopped` copies `--destructive` here; `--sidebar-accent` is the selected/hovered row it renders on.
-  { fg: 'state-stopped', bg: 'sidebar-accent', min: 7, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'state-stopped', bg: 'sidebar-accent', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'active-indicator', bg: 'sidebar', min: 3 },
   { fg: 'active-indicator', bg: 'sidebar-accent', min: 3 },
   { fg: 'ring', bg: 'sidebar', min: 3 },
@@ -198,7 +262,7 @@ export const PAIRS = [
   { fg: 'pr-draft-foreground', bg: 'pr-draft', min: 4.5 },
   { fg: 'pr-closed-foreground', bg: 'pr-closed', min: 4.5 },
   // `pr-closed` copies `--destructive` here; `--muted` is the PR list/detail hover tint (binding surface).
-  { fg: 'pr-closed', bg: 'muted', min: 7, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'pr-closed', bg: 'muted', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'pr-merged-foreground', bg: 'pr-merged', min: 4.5 },
   // Diff-stat "+A -D" is body text (4.5:1). `diff-added`/`diff-removed` alias other tokens, but the token rendered is gated.
   // The status line sits outside the composer fill, so it is on `--background` in every theme (no onlyThemes split).
@@ -214,6 +278,7 @@ export const PAIRS = [
   { fg: 'accent-text', bg: 'sidebar', min: 3 }, // grip focus/drag beside the session list
   // #1472 per-element tokens: one pair per fg/bg token on its real surface.
   { fg: 'tool-row-fg', bg: 'background', min: 4.5 },
+  { fg: 'tool-row-fg', bg: 'md-code-bg', min: 4.5 },
   { fg: 'tool-row-error-fg', bg: 'background', min: 4.5 },
   { fg: 'thinking-row-fg', bg: 'background', min: 4.5 },
   { fg: 'thinking-row-active-fg', bg: 'background', min: 4.5 },
@@ -230,15 +295,16 @@ export const PAIRS = [
   { fg: 'button-outline-fg', bg: 'background', min: 4.5 },
   // Translucent fills are measured over the surface they paint on (`on`). `approval-card-border` and the attention pill border are decorative edges like `--divider`, so unpaired.
   { fg: 'button-secondary-fg', bg: 'button-secondary-hover-bg', on: 'background', min: 4.5 },
-  { fg: 'button-destructive-fg', bg: 'button-destructive-hover-bg', on: 'background', min: 4.5, onlyThemes: ['dark', 'obsidian', 'dark-high-contrast', 'nordic-frost'] },
+  { fg: 'button-destructive-fg', bg: 'button-destructive-hover-bg', on: 'background', min: 4.5, onlyThemes: [...STANDARD_THEMES.filter((id) => id !== 'cyber-amber'), ...HIGH_CONTRAST_THEMES] },
   // cyber-amber's hover reads 4.26:1; built-in colours stay unchanged, so the gap is recorded, not enforced (#1485).
   { fg: 'button-destructive-fg', bg: 'button-destructive-hover-bg', on: 'background', min: 4.5, informationalThemes: ['cyber-amber'] },
   { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'background', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'button-outline-fg', bg: 'button-outline-hover-bg', on: 'background', min: 4.5 },
   { fg: 'tooltip-border', bg: 'tooltip-bg', min: 3 },
   // Mermaid labels (#1491): the HC row keeps its stricter 7:1; the flowchart node uses its accent fill, covered by mermaidAccentRows.
   { fg: 'mermaid-text', bg: 'mermaid-bg', min: 4.5 },
-  { fg: 'mermaid-text', bg: 'mermaid-bg', min: 7, onlyThemes: ['dark-high-contrast'] },
+  { fg: 'mermaid-text', bg: 'mermaid-bg', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'mermaid-node-fg', bg: 'mermaid-node-fill', min: 4.5 },
   { fg: 'mermaid-cscale-label-11', bg: 'mermaid-cscale-11', min: 4.5 },
   { fg: 'status-bar-fg', bg: 'status-bar-bg', min: 4.5 },
@@ -253,7 +319,36 @@ export const PAIRS = [
   { fg: 'session-row-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-meta-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-selected-fg', bg: 'session-row-selected-bg', min: 4.5 },
+  // #2061 (FR-238): the Personal Agent orb tints its mark with these tokens; the Session row paints it on the hover and selected fills (the chat, composer and status line sit on `--background`, covered above).
+  ...['state-idle', 'state-working', 'state-needs-you', 'destructive'].flatMap((fg) => ['session-row-hover-bg', 'session-row-selected-bg'].map((bg) => ({ fg, bg, min: 3 }))),
+  // #2169 (FR-291): the composer-stack banner's detail text (`muted-foreground`) on each severity tint over the pane; the title (`foreground`) and the severity icon are gated by the severity loop in check-theme-contrast.mjs.
+  ...['warning', 'error', 'info'].map((severity) => ({ fg: 'muted-foreground', bg: `severity-${severity}-bg`, on: 'background', min: 4.5 })),
+  { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
+  // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.
+  // Its Cancel pause button hovers to `bg-background` (`--accent` equals `--muted` and would vanish into the frame): `foreground` and `muted-foreground` on `background` are gated above at 4.5.
+  ...DARK_HC_PAIRS,
 ]
+
+// A focused destructive menu item reads `text-destructive` on `bg-destructive/3` over `--menu-surface`; the tint is a class modifier, so it needs alpha math, not a PAIRS entry.
+// 10% measured 4.09-4.45:1 in eight themes once menus moved off `--popover` (#2229); 3% clears 4.5:1 everywhere. Keep in sync with `MENU_ITEM_DESTRUCTIVE_CLASS`.
+const DESTRUCTIVE_FOCUS_ALPHA = 0.03
+export function menuDestructiveFocusContrastRows(themes) {
+  const rows = []
+  const bgName = 'destructive/3 on menu-surface'
+  for (const [themeId, props] of Object.entries(themes)) {
+    const destructive = props['destructive']
+    const surface = props['menu-surface']
+    if (!destructive || !surface) {
+      rows.push({ themeId, fg: 'destructive', bg: bgName, min: 4.5, ratio: null, pass: false, note: 'token missing' })
+      continue
+    }
+    const fillLinear = resolvedLinear({ raw: 'destructive/3', alpha: destructive.alpha * DESTRUCTIVE_FOCUS_ALPHA, linear: destructive.linear }, surface)
+    const fgLinear = resolvedLinear(destructive, { raw: 'fill', alpha: 1, linear: fillLinear })
+    const ratio = contrastRatio(relativeLuminance(fgLinear), relativeLuminance(fillLinear))
+    rows.push({ themeId, fg: 'destructive', bg: bgName, min: 4.5, ratio, pass: ratio >= 4.5, fgHex: linearToHex(fgLinear), bgHex: linearToHex(fillLinear) })
+  }
+  return rows
+}
 
 // The search field's `bg-input/30` fill always renders (`.dark` is always on `<html>`), and `--input` is itself
 // translucent, so it composites at `input.alpha * 0.3` over `--sidebar`. That needs alpha math, not a PAIRS entry.
@@ -300,18 +395,22 @@ export function userBubbleContrastRows(themes) {
     }
     const bubble = { raw: 'bubble', alpha: 1, linear: resolvedLinear({ raw: 'muted/50', alpha: 0.5, linear: muted.linear }, background) }
     const bubbleLum = relativeLuminance(bubble.linear)
-    for (const [fg, entry] of [['accent-text', accentText], ['chat-foreground', chatForeground]]) {
+    for (const [fg, entry, min] of [['accent-text', accentText, 4.5], ['chat-foreground', chatForeground, 4.5], ['pr-open', props['pr-open'], 3], ['pr-merged', props['pr-merged'], 3]]) {
+      if (!entry) {
+        rows.push({ themeId, fg, bg: 'user-bubble (muted/50 on background)', min, ratio: null, pass: false, note: 'token missing' })
+        continue
+      }
       const fgLinear = resolvedLinear(entry, bubble)
       const ratio = contrastRatio(relativeLuminance(fgLinear), bubbleLum)
-      rows.push({ themeId, fg, bg: 'user-bubble (muted/50 on background)', min: 4.5, ratio, pass: ratio >= 4.5, fgHex: linearToHex(fgLinear), bgHex: linearToHex(bubble.linear) })
+      rows.push({ themeId, fg, bg: 'user-bubble (muted/50 on background)', min, ratio, pass: ratio >= min, fgHex: linearToHex(fgLinear), bgHex: linearToHex(bubble.linear) })
     }
   }
   return rows
 }
 
 // `--sidebar-border` is a real hover/expanded fill (`hover:bg-sidebar-border`) in every theme, but the alias check in
-// check-theme-contrast.mjs only covers presets where it aliases `--divider`. Informational only: Dark high contrast
-// measures ~2.50:1, a known gap tracked on #552 (others clear 4.5:1 with real alpha composited).
+// check-theme-contrast.mjs only covers presets where it aliases `--divider`. Informational only; Dark high contrast
+// enforces 7:1 text on this fill in dark-hc-contrast-pairs.mjs (#552).
 export function sidebarBorderContrastRows(themes) {
   const rows = []
   for (const [themeId, props] of Object.entries(themes)) {

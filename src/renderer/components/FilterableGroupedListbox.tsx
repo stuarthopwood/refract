@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { CheckIcon } from 'lucide-react'
 import { SearchField } from '@/components/SearchField'
+import { ListboxGroupHeading } from '@/components/ListboxGroupHeading'
 import { PICKER_OPTION_ACTIVE_CLASS, PICKER_OPTION_CLASS } from '@/features/chat/pickerShared'
 import { cn } from '@/lib/utils'
 
@@ -36,8 +37,8 @@ export interface FilterableGroupedListboxProps<T extends ListboxItem> {
   empty: ReactNode
   /** Visible line under the list (for example "Showing 5 of 12"). */
   countText?: string
-  /** Mirrored into a polite sr-only live region so a screen reader hears filter results. */
-  announcement?: string
+  /** False while the rows are still loading or failed to load, so no count is announced for a list that is not final. Defaults to true. */
+  announceResults?: boolean
   inputRef?: RefObject<HTMLInputElement | null>
   className?: string
 }
@@ -57,7 +58,7 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
   selectedId,
   empty,
   countText,
-  announcement,
+  announceResults = true,
   inputRef,
   className
 }: FilterableGroupedListboxProps<T>) {
@@ -132,6 +133,7 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
         placeholder={placeholder}
         inputRef={inputRef}
         combobox={{ listboxId, activeDescendantId: activeRow ? optionId(activeRow.key) : undefined }}
+        resultCount={announceResults ? groups.reduce((total, group) => total + group.items.length, 0) : undefined}
         onInputKeyDown={handleKeyDown}
       />
       {rows.length === 0 && (
@@ -151,13 +153,9 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
           const headingId = `${baseId}-group-${group.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
           return (
             <div key={group.id} role="group" aria-labelledby={headingId}>
-              <div
-                id={headingId}
-                role="presentation"
-                className="sticky top-0 z-10 bg-popover px-2 py-1 text-xs font-medium text-muted-foreground"
-              >
+              <ListboxGroupHeading id={headingId} className="sticky top-0 z-10 bg-popover">
                 {group.label}
-              </div>
+              </ListboxGroupHeading>
               {group.items.map((item) => {
                 const key = `${group.id}:${item.id}`
                 const active = activeRow?.key === key
@@ -206,9 +204,6 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
         })}
       </div>
       {countText && <p className="text-xs text-muted-foreground">{countText}</p>}
-      <div aria-live="polite" role="status" className="sr-only">
-        {announcement}
-      </div>
     </div>
   )
 }

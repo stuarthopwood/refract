@@ -5,6 +5,7 @@ import type { TranscriptItem } from '../../../shared/model'
 import { CollapsedLine } from './CollapsedLine'
 import { ToolCallDialog } from './ToolCallDialog'
 import { StatusIcon } from './toolStatus'
+import { ToolRowKebab, ToolRowMenu } from './ToolRowMenu'
 import { agentDisplayName, agentMessageDirection, agentSteerTarget, MAIN_AGENT_LABEL, type AgentMessageDirection } from './agentMessageDirection'
 
 type AgentMessageItem = Extract<TranscriptItem, { kind: 'agent-message' }>
@@ -50,31 +51,40 @@ export function AgentMessageRow({ item }: { item: AgentMessageItem }) {
       labelClassName={AGENT_MESSAGE_LABEL_CLASS}
       summary={item.text}
     >
-      <div className="whitespace-pre-wrap text-sm">{item.text}</div>
+      <div className="whitespace-pre-wrap text-sm leading-chat">{item.text}</div>
     </CollapsedLine>
   )
 }
 
 // Issue #838: the main agent steering a subagent (`write agent://<id>`) reads as an
-// agent-to-agent line, not a generic tool row; still a tool call underneath, so expanding it
-// keeps "View full call". State wins over category colour: running, failed, interrupted and
+// agent-to-agent line, not a generic tool row; still a tool call underneath, so its overflow
+// menu keeps "View full call". State wins over category colour: running, failed, interrupted and
 // stopped show their status glyph, and a failed write reads "failed" in the error colour.
 export function AgentSteerRow({ item }: { item: ToolItem }) {
   const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [open, setOpen] = React.useState(false)
+  const rowRef = React.useRef<HTMLElement>(null)
   const target = agentSteerTarget(item) ?? item.target
   const broadcast = target === 'all'
   const to = broadcast ? 'all agents' : target
   const content = item.write?.content ?? ''
   const failed = item.status === 'error'
+  const openDialog = () => setDialogOpen(true)
   return (
-    <CollapsedLine
-      icon={item.status === 'done' ? <DirectionGlyph direction="from-main" broadcast={broadcast} /> : <StatusIcon status={item.status} />}
-      label={<AgentLabel from={MAIN_AGENT_LABEL} to={to} suffix={failed ? ' failed' : undefined} />}
-      labelClassName={cn(failed ? 'text-severity-error' : item.status === 'done' ? 'text-agent-message' : undefined)}
-      summary={content.split('\n')[0]}
-    >
-      <div className="whitespace-pre-wrap text-sm">{content}</div>
-      <ToolCallDialog item={item} open={dialogOpen} onOpenChange={setDialogOpen} />
-    </CollapsedLine>
+    <ToolRowMenu item={item} expandable open={open} onOpenChange={setOpen} onViewFullCall={openDialog}>
+      <CollapsedLine
+        ref={rowRef}
+        icon={item.status === 'done' ? <DirectionGlyph direction="from-main" broadcast={broadcast} /> : <StatusIcon status={item.status} />}
+        label={<AgentLabel from={MAIN_AGENT_LABEL} to={to} suffix={failed ? ' failed' : undefined} />}
+        labelClassName={cn(failed ? 'text-severity-error' : item.status === 'done' ? 'text-agent-message' : undefined)}
+        summary={content.split('\n')[0]}
+        open={open}
+        onOpenChange={setOpen}
+        action={<ToolRowKebab item={item} expandable open={open} onOpenChange={setOpen} onViewFullCall={openDialog} />}
+      >
+        <div className="whitespace-pre-wrap text-sm leading-chat">{content}</div>
+      </CollapsedLine>
+      <ToolCallDialog item={item} open={dialogOpen} onOpenChange={setDialogOpen} returnFocusRef={rowRef} />
+    </ToolRowMenu>
   )
 }

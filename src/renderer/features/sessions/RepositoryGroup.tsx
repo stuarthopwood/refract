@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { EllipsisVerticalIcon, GitBranchPlusIcon, LoaderCircleIcon, PlusIcon } from 'lucide-react'
+import { EllipsisVerticalIcon, GitBranchPlusIcon, PlusIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { RemoveRepositoryDialog } from '@/features/sessions/RemoveRepositoryDialog'
+import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import { focusRepositoryGroupOrReadiness, focusSessionsNav } from '@/lib/focus'
 import { NewSessionDialog } from '@/features/sessions/NewSessionDialog'
 import { notify, useRepositoriesStore, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
@@ -20,8 +23,9 @@ import { ReportIssueDialog } from './ReportIssueDialog'
 import { useSidebarRgb } from './useSidebarRgb'
 import { projectColorCss } from '@/lib/projectColor'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { groupWaitingState } from './sessionDisplay'
-import { SessionRow } from './SessionRow'
+import { collapsedActiveSessions, groupWaitingState } from './sessionDisplay'
+import { SessionFlatList, SessionTreeList } from './SessionTreeList'
+import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
 import { buildRepositoryActions } from './repositoryActions'
 import { IconButton } from '@/components/IconButton'
@@ -36,6 +40,9 @@ export function RepositoryGroup({
   const createSession = useSessionsStore((state) => state.create)
   // Archived Sessions live in `ArchivedGroup`; the marker and bar must read only this group's listed Sessions (#527).
   const active = sessions.filter((session) => !session.archivedAt).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+  // `role="tree"` is for a group that actually nests; a flat group keeps its plain list.
+  const tree = buildSessionTree(active)
+  const nested = tree.some((node) => node.children.length > 0)
   // The marker and active bar are shown only while the group is closed (#735).
   const isOpen = useSessionListStore((state) => state.isGroupOpen(repository.id))
   const containsVisibleSession = useSplitStore((state) => active.some((session) => state.paneSessionIds.includes(session.id)))
@@ -185,7 +192,7 @@ export function RepositoryGroup({
         <GroupHeaderRow ref={headerRowRef} plain={renaming}>
           {renaming ? (
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <input
+              <Input
                 ref={renameInputRef}
                 autoFocus
                 value={draftName}
@@ -193,12 +200,14 @@ export function RepositoryGroup({
                   setDraftName(event.target.value)
                   setRenameError(null)
                 }}
-                onBlur={() => void commitRename()}
+                onBlur={(event) => {
+                  if (!blurredIntoTextFieldMenu(event)) void commitRename()
+                }}
                 onKeyDown={handleNameKeyDown}
                 aria-label="Project name"
                 aria-invalid={renameError ? true : undefined}
                 aria-describedby={renameError ? renameErrorId : undefined}
-                className="min-w-0 flex-1 rounded border border-border bg-transparent px-1 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="flex-1 px-1 text-sm"
               />
               {renameError && (
                 <p id={renameErrorId} role="alert" className="px-1 text-xs text-destructive">
@@ -216,6 +225,7 @@ export function RepositoryGroup({
               onDoubleClick={startRenaming}
               onKeyDown={handleTriggerKeyDown}
               marker={marker}
+              activeSessions={collapsedActiveSessions(active, isOpen)}
               containsOpenSession={containsOpenSession}
               color={projectColor}
             />
@@ -233,7 +243,7 @@ export function RepositoryGroup({
             data-quick-create-session
             onClick={() => void handleQuickCreate()}
           >
-            {creating ? <LoaderCircleIcon aria-hidden className="animate-spin" /> : <PlusIcon aria-hidden />}
+            {creating ? <Spinner /> : <PlusIcon aria-hidden />}
           </IconButton>
           <NewSessionDialog
             repository={repository}
@@ -283,12 +293,10 @@ export function RepositoryGroup({
             <InlineStatus density="compact" className="pl-6">
               {sessions.length === 0 ? 'No sessions yet' : 'No active sessions'}
             </InlineStatus>
+          ) : nested ? (
+            <SessionTreeList nodes={tree} repository={repository} label={`${repository.name} sessions`} />
           ) : (
-            <ul aria-label={`${repository.name} sessions`} className="flex flex-col gap-0 py-1">
-              {active.map((session) => (
-                <SessionRow key={session.id} session={session} repository={repository} />
-              ))}
-            </ul>
+            <SessionFlatList sessions={active} repository={repository} label={`${repository.name} sessions`} />
           )}
         </CollapsibleContent>
       </Collapsible>

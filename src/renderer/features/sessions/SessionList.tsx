@@ -1,4 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
+import { ListRowsSkeleton } from '@/components/LoadingSkeletons'
+import { SectionHeading } from '@/components/SectionHeading'
+import { Separator } from '@/components/ui/separator'
 import { ChevronsDownUpIcon, ChevronsUpDownIcon, SearchXIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -6,18 +9,22 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { FilterToggleButton } from '@/components/FilterToggleButton'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { SearchField } from '@/components/SearchField'
 import { AddProjectMenu } from '@/features/sessions/AddProjectMenu'
 import { ViewsNavGroup } from './ViewsNavGroup'
 import { TOOLBAR_BUTTON_CLASS } from '@/components/toolbarButtonClass'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { useRepositoriesStore, useSessionListStore, useSessionsStore } from '@/state'
+import { useFilterBarOpen } from '@/state/filter-bar-store'
+import { isProjectSession } from '../../../shared/model'
+import { PersonalAgentRow } from './PersonalAgentRow'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
 import type { SessionSummary } from '../../../shared/ipc'
 import { searchSessions, showingCountLabel } from './sessionDisplay'
-import { createdSessionAnnouncement, wasHiddenByFilter } from './createdSessionAnnouncement'
+import { createdSessionAnnouncement, newSessionAnnouncements, wasHiddenByFilter } from './createdSessionAnnouncement'
 import { SESSION_FILTER_TOGGLE_ATTR, SESSION_SEARCH_INPUT_ATTR, focusSessionSearch } from './sessionSearchSelector'
 
 /** The session list: a collapsible group per Repository, plus one cross-repository Archived group; its header is part of the merged top row. */
@@ -28,7 +35,7 @@ export function SessionList() {
   const restored = useSessionListStore((state) => state.restored)
   const query = useSessionListStore((state) => state.query)
   const setQuery = useSessionListStore((state) => state.setQuery)
-  const trimmedQuery = query.trim().toLowerCase()
+  const trimmedQuery = effectiveFilterQuery(query).toLowerCase()
   const hasQuery = trimmedQuery !== ''
   // Issue #748: Show hidden; a hidden Session is listed only while it is on (or a search matches it).
   const showHidden = useSessionListStore((state) => state.showHidden)
@@ -37,7 +44,7 @@ export function SessionList() {
   const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]))
   // Archived counts toward "all" only while shown, and is computed from the unfiltered list since a search-hidden group still counts (#735).
   const archivedSessions = sessions.filter(
-    (session) => session.archivedAt && repositoriesById.has(session.repositoryId) && (!session.hiddenAt || showHidden)
+    (session) => session.archivedAt && isProjectSession(session) && repositoriesById.has(session.repositoryId) && (!session.hiddenAt || showHidden)
   )
   const archivedVisible = archivedSessions.length > 0
   // `searchSessions` is the one place that computes query matches, shared with the debounced announcement so they cannot disagree.
@@ -102,7 +109,7 @@ export function SessionList() {
     setQuery('')
     focusSessionSearch()
   }
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useFilterBarOpen('session-list')
   const searchPanelId = useId()
   const filterToggleRef = useRef<HTMLButtonElement>(null)
   // Opening the panel puts focus in the field; it is skipped on mount, when the panel starts closed.
@@ -113,30 +120,38 @@ export function SessionList() {
     setSearchOpen(false)
     filterToggleRef.current?.focus()
   }
-  // A Session created while a query is active may land outside the filter; announce it rather than reveal the row (#559).
+  // A Session created while a query is active may land outside the filter, and a child is announced under its parent (FR-012); neither reveals the row or moves focus (#559).
   // Detected from the Session list changing, so every creation path is covered.
   const previousSessionIdsRef = useRef(new Set(sessions.map((session) => session.id)))
   useEffect(() => {
     const previousIds = previousSessionIdsRef.current
-    const currentIds = new Set(sessions.map((session) => session.id))
-    previousSessionIdsRef.current = currentIds
-    if (!hasQuery) return
-    for (const session of sessions) {
-      if (session.archivedAt || previousIds.has(session.id)) continue
+    previousSessionIdsRef.current = new Set(sessions.map((session) => session.id))
+    const messages = newSessionAnnouncements(
+      previousIds,
+      sessions,
+      (parentId) => !useSessionListStore.getState().isParentOpen(parentId),
       // `createdSessionAnnouncement` already decides the match via `searchSessions`.
-      const announcement = createdSessionAnnouncement(session)
-      if (wasHiddenByFilter(announcement)) useChatAreaAnnouncer.getState().announce(announcement)
-    }
+      (session) => hasQuery && wasHiddenByFilter(createdSessionAnnouncement(session))
+    )
+    if (messages.length > 0) useChatAreaAnnouncer.getState().announce(messages.join('. '))
   }, [sessions, hasQuery, trimmedQuery])
   return (
     <nav
       aria-label="Sessions"
       tabIndex={-1}
-      className="flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      className="flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
     >
       <ViewsNavGroup />
       {restored && (
         <>
+          {/* Pinned outside the ScrollArea and outside search and filters, which govern only the Project groups below. */}
+          <div className="mt-4 flex shrink-0 flex-col gap-2 px-2">
+            <PersonalAgentRow />
+            <div className="px-2">
+              <Separator className="bg-divider" />
+            </div>
+            <SectionHeading>Projects</SectionHeading>
+          </div>
           {/* Pinned above the ScrollArea; no border, fill or `role="toolbar"` (#567 rules out arrow-key roving). */}
           <div className="mt-4 flex shrink-0 items-center justify-end gap-1 px-4">
             <FilterToggleButton
@@ -261,6 +276,12 @@ export function SessionList() {
             </div>
           </ScrollArea>
         </>
+      )}
+      {!restored && (
+        <div role="status" data-slot="session-list-skeleton" className="mt-4 min-h-0 flex-1 px-2">
+          <span className="sr-only">Loading sessions…</span>
+          <ListRowsSkeleton rows={4} className="divide-y-0" />
+        </div>
       )}
       {/* The one persistent footer for adding a repository; its divider is inset like the Views separator (#1385). */}
       <div className="shrink-0">

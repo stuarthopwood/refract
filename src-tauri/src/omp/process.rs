@@ -64,8 +64,15 @@ pub struct OmpProcessOptions {
     pub omp_path: Option<PathBuf>,
     /// Appends `--no-session`, so omp does not persist the session (#362).
     pub no_session: bool,
-    /// Forces `plan.defaultOnStartup` for this process; `None` keeps the shared overlay (#433).
-    pub plan_mode: Option<bool>,
+    /// Launches in plan mode: write tools denied and `bash` asks, since rpc-ui has no plan toggle (#433, #2116).
+    pub plan_mode: bool,
+    /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
+    pub extra_config: Option<PathBuf>,
+    /// Adds the `gh stack` block to the Session rules (#1867).
+    pub stacked_prs: bool,
+    /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
+    /// spawn cwd is its own home folder, which is the Personal Agent's cwd.
+    pub pass_cwd_flag: bool,
     pub ready_prompt_after_ms: u64,
     pub ready_ceiling_ms: u64,
 }
@@ -77,7 +84,10 @@ impl OmpProcessOptions {
             approval_mode,
             omp_path: None,
             no_session: false,
-            plan_mode: None,
+            plan_mode: false,
+            extra_config: None,
+            stacked_prs: false,
+            pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
             ready_ceiling_ms: READY_CEILING_MS,
         }
@@ -219,18 +229,23 @@ impl OmpProcess {
             Some(path) => path.clone(),
             None => executables::resolve_omp().map_err(ProcessError::new)?,
         };
-        let (args, launch_warnings) = super::process_args::build_args(opts).await;
+        let (args, launch_warnings) = super::process_args::build_args(opts).await?;
         warnings.extend(launch_warnings);
 
         let mut command = Command::new(&omp_path);
+        command.args(&args).current_dir(&opts.cwd);
+        super::process_args::trust_system_ca(&mut command);
+        Self::from_command(command)
+    }
+
+    /// Spawns a prepared `command` with piped stdio and starts the reader tasks. Split from
+    /// `connect_with_warnings` so tests can drive a stub child without the launch arguments.
+    pub(crate) fn from_command(mut command: Command) -> Result<Self, ProcessError> {
         command
-            .args(&args)
-            .current_dir(&opts.cwd)
             .creation_flags(CREATE_NO_WINDOW.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        super::process_args::trust_system_ca(&mut command);
 
         let spawned_at = Instant::now();
         let spawned_at_system = SystemTime::now();
@@ -313,6 +328,11 @@ impl OmpProcess {
         let (tx, rx) = mpsc::unbounded_channel();
         self.inner.events_subs.lock().unwrap().push(tx);
         rx
+    }
+
+    /// Reads what the agent reported in its `ready` frame without cloning it; `None` until seen.
+    pub fn with_ready_frame<R>(&self, read: impl FnOnce(Option<&Value>) -> R) -> R {
+        read(self.inner.ready_frame.lock().unwrap().as_ref())
     }
 
     /// Sends `cmd` with a fresh `id` (overwriting any caller value) and resolves on the matching

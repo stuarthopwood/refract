@@ -216,6 +216,13 @@ field whose bottom bar shows the mode, model, and agent.
   at the 4.5:1 body-text floor; `--background` (the pinned panel's own surface) was already
   gated there by #941.
 
+### Session 2026-11-05 (Todo card self-reopen, issue #1151 PR 1 of 3; grilled by Stuart)
+
+- Q: The Todo card can reopen itself after a conversation reset clears the plan mid-hover. What
+  changes? → A: FR-031 gains one condition: the Todo card's `useReadoutCard` is also disabled while
+  the session has no todo plan (`hasTodoPlan` false), alongside the existing pinned condition. The
+  issue's other findings ship as separate PRs (Agents link focus, verify scripts).
+
 ### Session 2026-10-22 (context usage gradient, issue #1082; grilled by Stuart 2026-10-20)
 
 - Q: What is coloured? -> A: The figures text "N/M (P%)" only; the gauge icon stays muted (FR-033).
@@ -601,6 +608,7 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   still, which a literal reading of "quiet" above could otherwise be misread as). (Amended
   2026-10-21, issue #700 slice (b): the chip's own hover/focus card, FR-032, shows a one-line
   summary and elapsed time per running agent, built from this same count data.)
+  (Amended 2026-11-27, epic #1272: the wording above is superseded by spec 001 FR-201 (issue #1085): the chip shows only a running count, or the current turn's "N failed"/"N exited" until the next turn, never "N finished".)
 - **FR-008**: Every chip MUST update live as the underlying value changes, MUST retain its last
   known value when a live reading is momentarily unavailable but the readout is otherwise
   meaningful (FR-002, FR-003), and MUST NOT block typing into or sending from the message box.
@@ -623,20 +631,26 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   screen.
 - **FR-016**: The Settings screen MUST be fully operable by keyboard, with a visible focus
   indicator at every control.
-- **FR-017**: Activating the Subagents chip MUST open the Subagent panel: a `role="tree"` of the
-  Session's subagents (FR-024), each with its name or task and its state (running, finished,
-  failed, cancelled, or exited — issues #489, #563). **Amended by spec 013**: the panel opens
-  through the shared right pane shell (one permanent icon rail, one collapsible pane hosting
-  every right-hand panel) rather than a standalone right-hand region; this spec's own FR-018 to
-  FR-020 (the panel's content and behaviour) are unchanged.
-- **FR-018**: Selecting a subagent in that panel MUST show its live stream — what it is saying and
-  which tools it is running — inside the panel.
-- **FR-019**: The subagent panel MUST be closeable, and closing it MUST leave the chat pane
+- **FR-017**: Activating the Subagents chip MUST open the Agents panel at that Session's group.
+  The panel lists one group per live Session; each group holds that Session's agents, each with its
+  name or task and its state (running, finished, failed, cancelled, or exited — issues #489,
+  #563). **Amended 2026-11-27 by spec 001 FR-204 to FR-207 (issue #490)**: the panel is the
+  global Agents panel, not a per-Session panel. It is closed by default and no agent event opens or
+  closes it. Only the user's own action (the rail icon or the chip) does. A Session with no agents
+  has no group. **Amended by spec 013**: the panel opens through the shared right pane shell (one
+  permanent icon rail, one collapsible pane hosting every right-hand panel).
+- **FR-018**: Selecting an agent in the panel MUST select its Session and show the agent's live
+  stream, which is what it is saying and which tools it is running, inside the panel.
+  **Amended 2026-11-27 by spec 001 FR-205 (issue #490).**
+- **FR-019**: The Agents panel MUST be closeable, and closing it MUST leave the chat pane
   unchanged; closing it MUST return keyboard focus to whichever control opened it, if that
   control still exists, else to the Subagents chip (FR-027, issue #563; supersedes the earlier
   always-the-chip target now that spec 001's Subagent chain row, FR-068, can open the panel too).
-- **FR-020**: A subagent finishing while its stream is open in the panel MUST update that
-  subagent's shown state without closing the panel.
+  **Amended 2026-11-27 by spec 001 FR-204 (issue #490):** the panel never closes itself.
+- **FR-020**: An agent finishing while its stream is open in the panel MUST update that agent's
+  shown state without closing the panel. Within a group, successful finishes fold into one
+  "N finished" row. Failed, aborted, and exited agents stay as individual rows.
+  **Amended 2026-11-27 by spec 001 FR-206 (issue #490).**
 - **FR-021**: The Todo progress chip MUST show how many of the agent's current tasks are done out
   of the total (for example "Todo 2/5"), MUST be hidden when the agent has no task list, and MUST
   be readable by assistive technology as one phrase (for example "Todo: 2 of 5 tasks done"). It
@@ -729,13 +743,20 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   neither the readout nor the card itself is hovered or focused, stays open while the pointer
   moves between the readout and the card, and opens above the readout. The card MUST be hidden
   whenever its own readout is hidden (FR-021, FR-007); the Todo card MUST NOT open at all while
-  the todo list is pinned (FR-028), and the Agents card MUST NOT open at all while no subagent is
+  the todo list is pinned (FR-028) or while the session has no todo plan (issue #1151: a
+  conversation reset clears the plan, and a hover left pending then must not reopen the card when
+  a plan returns), and the Agents card MUST NOT open at all while no subagent is
   currently running, even if some finished, failed, or were cancelled this turn (FR-007's own
   quiet settled counts still read on the pill itself regardless). The Todo card's content is
   entirely non-focusable, non-announced inert text; the Agents card's own link to the Subagent
   panel (FR-032) is its one pointer-only exception -- a keyboard user's own equivalent route is
   the readout itself, already keyboard-operable (FR-017). Activating or keyboard-operating
-  either readout is unaffected by the card's own open state.
+  either readout is unaffected by the card's own open state. Amended 2026-11-09 (issue #1735):
+  while the card is open its readout MUST carry `aria-expanded="true"` and an `aria-describedby`
+  naming the card's own id, so a screen reader announces the card's content when keyboard focus
+  opens it; closed, the readout MUST carry `aria-expanded="false"` and no `aria-describedby`
+  (the card is only mounted while open, so the reference never dangles). The card MUST NOT be a
+  live region.
 - **FR-032** (new, 2026-10-21, issue #700 slice (b); amended same day, gate round 1 finding 6):
   The Agents card MUST show a "<n> running" header, then one row per currently running
   subagent (capped at six, with a quiet "and N more" line past that), each leading with a status

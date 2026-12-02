@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { ExtraProps } from 'react-markdown'
 import { CircleAlert, Info, Lightbulb, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
 
 // Per-render options for the shared `Markdown`, read by the module-level renderers below through
@@ -8,7 +9,15 @@ import { cn } from '@/lib/utils'
 // `StreamingContext`). Defaults reproduce the chat behaviour: no GitHub styling, never fetch images.
 export interface MarkdownOptions {
   githubStyle: boolean
+  // `chat` mutes the inline-code chip (`--chat-code-*`); `default` keeps the `--md-code-*` chip.
+  variant?: 'default' | 'chat'
   resolveImage?: (url: string) => Promise<string | null>
+  // See `inert` on Markdown's props.
+  inert?: boolean
+  // See `embedded` on Markdown's props.
+  embedded?: boolean
+  // See `repositoryId` on Markdown's props.
+  repositoryId?: string
 }
 
 export const MarkdownOptionsContext = React.createContext<MarkdownOptions>({ githubStyle: false })
@@ -71,18 +80,22 @@ export function MarkdownBlockquote({ className, children, node: _node, ...props 
   )
 }
 
+// The scroll wrapper is keyboard-focusable so a wide table can be scrolled without a pointer, which needs a role and a name
+// for the focus stop to be announced. Inert text lives inside a button, where a focus stop would nest interactive content.
 export function MarkdownTable({ className, node: _node, ...props }: React.ComponentProps<'table'> & ExtraProps) {
-  const { githubStyle } = React.useContext(MarkdownOptionsContext)
+  const { githubStyle, inert } = React.useContext(MarkdownOptionsContext)
+  const scrollRegion = inert ? {} : { tabIndex: 0, role: 'region', 'aria-label': 'Scrollable table' }
+  const focusRing = inert ? '' : INSET_FOCUS_OUTLINE_CLASS
   if (githubStyle) {
     return (
-      <div className="overflow-x-auto">
-        <table className={cn('w-max max-w-full border-collapse text-left text-sm', className)} {...props} />
+      <div className={cn('overflow-x-auto', focusRing)} {...scrollRegion}>
+        <table className={cn('w-max max-w-full border-collapse text-left', className)} {...props} />
       </div>
     )
   }
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className={cn('w-full border-collapse text-left text-sm', className)} {...props} />
+    <div className={cn('overflow-x-auto rounded-md border border-border', focusRing)} {...scrollRegion}>
+      <table className={cn('w-full border-collapse text-left', className)} {...props} />
     </div>
   )
 }
@@ -92,7 +105,7 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
   return (
     <th
       className={cn(
-        githubStyle ? 'border border-divider px-4 py-2 font-semibold' : 'border border-border bg-surface-subtle px-2 py-1 font-medium text-md-table-header-fg',
+        githubStyle ? 'border border-divider px-4 py-2 font-semibold' : 'border border-border bg-surface-subtle px-4 py-2 font-medium text-md-table-header-fg',
         className
       )}
       {...props}
@@ -102,7 +115,7 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
 
 export function MarkdownTd({ className, node: _node, ...props }: React.ComponentProps<'td'> & ExtraProps) {
   const { githubStyle } = React.useContext(MarkdownOptionsContext)
-  return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : 'border border-border px-2 py-1 align-top', className)} {...props} />
+  return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : 'border border-border px-4 py-2 align-top', className)} {...props} />
 }
 
 // Renders the resolved image; while loading, or when resolution fails, shows `fallback` (the

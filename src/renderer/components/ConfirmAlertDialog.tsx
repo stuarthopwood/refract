@@ -1,11 +1,12 @@
 // Shared confirm AlertDialog (extracted from MemoryTriageDialog.tsx for issue #883, so the
 // "Update now" confirmation reuses it instead of hand-building a second one): a title, a
-// description, Cancel, and an optional confirm action. While `busy`, Escape, the body and both buttons are inert.
+// description, Cancel, an optional confirm action and an optional secondary action between them (#1862:
+// "Archive parent only"). While `busy`, Escape, the body and every button are inert.
 // Focus on close is the caller's choice (`onCloseAutoFocus`; `false` lets Radix restore it), since these
 // dialogs open from a plain state flag with no Trigger for Radix to return focus to.
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/utils'
-import { InlineStatus } from '@/components/InlineStatus'
+import { DialogError } from '@/components/DialogError'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,8 +30,12 @@ export function ConfirmAlertDialog({
   error,
   children,
   bodyLabel,
+  secondaryLabel,
   confirmDisabled = false,
+  confirmRef,
+  cancelRef,
   onCancel,
+  onSecondary,
   onConfirm,
   onCloseAutoFocus,
   tone = 'default'
@@ -51,9 +56,16 @@ export function ConfirmAlertDialog({
   children?: ReactNode
   /** Names the body group for assistive tech; give one whenever `children` is a set of controls. */
   bodyLabel?: string
+  /** A third action (outline) between Cancel and the confirm; shown only with `confirmLabel`. */
+  secondaryLabel?: string
   /** Blocks the confirm without the busy label (a pre-check still loading). */
   confirmDisabled?: boolean
+  /** Lets the caller move focus here before content that holds it is removed. */
+  confirmRef?: Ref<HTMLButtonElement>
+  /** Lets the caller move focus to Cancel/Close when the content that held focus is replaced. */
+  cancelRef?: Ref<HTMLButtonElement>
   onCancel(): void
+  onSecondary?(): void
   onConfirm?(): void
   /** Return `false` to let Radix restore focus itself; any other result means the caller moved it. */
   onCloseAutoFocus(): boolean | void
@@ -80,13 +92,15 @@ export function ConfirmAlertDialog({
             {children}
           </div>
         )}
-        {error !== undefined && (
-          <InlineStatus tone="error" className={cn('p-0', !error && 'sr-only')}>
-            {error ?? ''}
-          </InlineStatus>
+        {error !== undefined && <DialogError message={error} />}
+        {busyLabel && (
+          <span role="status" className="sr-only">
+            {busy ? busyLabel : ''}
+          </span>
         )}
         <AlertDialogFooter className={cn(!confirmLabel && 'max-sm:items-end group-data-[size=sm]/alert-dialog-content:grid-cols-1 group-data-[size=sm]/alert-dialog-content:justify-items-end')}>
           <AlertDialogCancel
+            ref={cancelRef}
             aria-disabled={busy}
             className="aria-disabled:opacity-50"
             onClick={(event) => {
@@ -99,11 +113,25 @@ export function ConfirmAlertDialog({
           >
             {cancelLabel ?? (confirmLabel ? 'Cancel' : 'Close')}
           </AlertDialogCancel>
+          {confirmLabel && secondaryLabel && (
+            <AlertDialogAction
+              variant="outline"
+              aria-disabled={busy}
+              className="aria-disabled:opacity-50"
+              onClick={(event) => {
+                event.preventDefault()
+                if (!busy) onSecondary?.()
+              }}
+            >
+              {secondaryLabel}
+            </AlertDialogAction>
+          )}
           {confirmLabel && (
             <AlertDialogAction
+              ref={confirmRef}
               variant={tone === 'destructive' ? 'destructive' : 'default'}
               aria-disabled={busy || confirmDisabled}
-              className="aria-disabled:opacity-50"
+              className="min-w-24 aria-disabled:opacity-50"
               onClick={(event) => {
                 event.preventDefault()
                 if (!busy && !confirmDisabled) onConfirm?.()

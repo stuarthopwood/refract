@@ -1,0 +1,41 @@
+// Settings > Personal Agent (#2061, FR-237): one switch per place the state orb shows. Each
+// writes only its own field and applies at once.
+import { SettingsGroup } from '@/components/settings/SettingsGroup'
+import { SettingsPage } from '@/components/settings/SettingsPage'
+import { SettingSwitchRow } from '@/components/SettingSwitchRow'
+import { ORB_SETTING_KEY, orbPlacementEnabled } from '@/features/personal-agent/useAgentOrb'
+import { useSettingsStore } from '@/state'
+import type { PersonalAgentOrbPlacement } from '../../../shared/model'
+
+interface OrbToggleDescriptor {
+  placement: PersonalAgentOrbPlacement
+  label: string
+  description: string
+}
+
+export const ORB_TOGGLES: OrbToggleDescriptor[] = [
+  { placement: 'chat', label: 'Orb in chat', description: "The state orb above the Personal Agent's newest reply." },
+  { placement: 'composer', label: 'Orb above the composer', description: "The Personal Agent's live state, at the start of the status line above the message box." },
+  { placement: 'row', label: 'Orb in the Session list', description: "The state orb in place of the status icon on the Personal Agent's row." }
+]
+
+export function PersonalAgentSection() {
+  const settings = useSettingsStore((state) => state.settings)
+  const setPersonalAgentOrb = useSettingsStore((state) => state.setPersonalAgentOrb)
+  return (
+    <SettingsPage title="Personal Agent" intro="Choose where the Personal Agent's state orb shows. It never appears on a Project Session.">
+      <SettingsGroup title="State orb">
+        {ORB_TOGGLES.map((toggle) => (
+          <SettingSwitchRow
+            key={toggle.placement}
+            id={`orb-toggle-${ORB_SETTING_KEY[toggle.placement]}`}
+            label={toggle.label}
+            description={toggle.description}
+            checked={orbPlacementEnabled(settings, toggle.placement)}
+            onCheckedChange={(checked) => void setPersonalAgentOrb(toggle.placement, checked)}
+          />
+        ))}
+      </SettingsGroup>
+    </SettingsPage>
+  )
+}

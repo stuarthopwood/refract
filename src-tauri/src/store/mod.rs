@@ -3,10 +3,16 @@
 pub mod approval_mode;
 pub mod atomic_json;
 pub mod chat_width;
+pub mod handoff_notes;
 pub mod holiday_touches;
 pub mod import;
+pub mod last_commands;
+pub mod list_cache;
 pub mod profile_cache;
 pub mod registry;
+pub mod registry_error;
+pub mod session_kind;
+pub mod session_tree;
 pub mod settings;
 pub mod theme_files;
 pub mod theme_id;

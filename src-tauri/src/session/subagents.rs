@@ -2,12 +2,18 @@
 // A `task` end frame applies only real per-index statuses, since blanket overrides break async batches.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
 use crate::omp::process::ReadyWaitStage;
+use crate::omp::transcript::synthesis_labels::SynthesisLookup;
 
 use super::agent::SessionAgent;
+
+#[path = "subagents_heartbeat.rs"]
+mod subagents_heartbeat;
+use subagents_heartbeat::RecentStep;
 
 #[path = "subagents_progress.rs"]
 mod subagents_progress;
@@ -15,6 +21,22 @@ use subagents_progress::{
     apply_jobs, apply_progress_to_batch, apply_subagent_frame, emit_subagents_update,
     queue_patch_ops, subscribe_to_subagent_frames, summaries_to_value,
 };
+pub(in crate::session) use subagents_progress::{notify_agents_aggregate, SUMMARIES_COALESCE_MS};
+
+#[path = "subagents_synthesis_hook.rs"]
+mod subagents_synthesis_hook;
+use subagents_synthesis_hook::SynthesisState;
+
+#[path = "subagents_retention.rs"]
+mod subagents_retention;
+pub(super) use subagents_retention::subagent_count;
+use subagents_retention::{
+    drop_unavailable, note_message_start, prune_for_new_turn, stamp_new_entry,
+};
+
+#[cfg(test)]
+#[path = "subagents_test_support.rs"]
+pub(in crate::session) mod test_support;
 
 const NAME_OR_TASK_MAX_CHARS: usize = 60;
 /// Task-summary budget, separate from `NAME_OR_TASK_MAX_CHARS` (#700/#701).
@@ -57,6 +79,21 @@ pub(super) struct SummaryEntry {
     duration_ms: Option<i64>,
     /// #712: OMP reported `detached: true` (an async background job).
     background: bool,
+    /// Synthesised role label, at most 40 characters; `None` until the side call lands (#1925).
+    role: Option<String>,
+    /// Synthesised goal of the whole `task()` call, repeated on each of its agents (#1925).
+    overall_goal: Option<String>,
+    /// Synthesised one- or two-line summary of this agent: from its brief, replaced by one from its result.
+    card_summary: Option<String>,
+    /// Paths this agent wrote or edited, first-seen order; live only, never replayed (#1925).
+    files_touched: Vec<String>,
+    /// Latest heartbeat steps, newest last (#1925).
+    recent_steps: Vec<RecentStep>,
+    /// The owning assistant message id, the key the transcript groups a Stage by; the call id
+    /// stands in when no assistant message was seen (#1085).
+    stage_key: String,
+    /// Which turn (`State::turn`) created this agent; never serialized (#1085).
+    turn: u32,
 }
 
 /// Subagent runtime state held inside `AgentState`, reached via `with_subagents_state`.
@@ -73,6 +110,24 @@ pub(super) struct State {
     /// Coalesced patch ops for the visible subagent since the last flush.
     pending_patch_ops: Vec<Value>,
     patch_timer_pending: bool,
+    /// Heartbeat-only changes since the last `subagents:update`; flushed by one timer per window (#1925).
+    summaries_dirty: bool,
+    summaries_timer_pending: bool,
+    /// Executor, cache and per-call dedupe for the `tiny` labelling of each `task()` call (#1925).
+    synthesis: SynthesisState,
+    /// Id of the latest assistant message, stamped on agents created while it runs (#1085).
+    current_message_id: String,
+    /// Bumped at each `agent_start`; separates this turn's agents from retained earlier ones (#1085).
+    turn: u32,
+}
+
+impl State {
+    /// Whether any subagent of this Session is still running, so it is not idle.
+    pub(super) fn has_running(&self) -> bool {
+        self.summaries
+            .iter()
+            .any(|entry| entry.status == SummaryStatus::Running)
+    }
 }
 
 fn now_ms() -> i64 {
@@ -84,7 +139,12 @@ fn now_ms() -> i64 {
 
 pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Value) {
     match frame_type {
-        "agent_start" => prune_finished_streams(agent).await,
+        "agent_start" => prune_for_new_turn(agent).await,
+        "message_start" => {
+            agent
+                .with_subagents_state(|s| note_message_start(s, frame))
+                .await
+        }
         "tool_execution_start" => {
             if frame.get("toolName").and_then(Value::as_str) == Some("task") {
                 let tool_call_id = frame
@@ -147,6 +207,13 @@ pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Val
         }
         _ => {}
     }
+    // The transcript holds the result by now; a background agent's result arrives later, on `message_end`.
+    if matches!(
+        frame_type,
+        "tool_execution_end" | "subagent_lifecycle" | "message_end"
+    ) {
+        subagents_synthesis_hook::on_settled(agent, frame_type).await;
+    }
 }
 
 /// Settles `Running` summaries on exit: `Cancelled` for a requested stop, else `Exited`.
@@ -204,7 +271,7 @@ async fn settle_running_subagents(
                 if is_empty {
                     let notice = json!({
                         "kind": "notice",
-                        "id": format!("{id}:reattach-notice"),
+                        "id": format!("{id}{}", subagents_retention::NO_OUTPUT_NOTICE_SUFFIX),
                         "level": "info",
                         "text": notice_text,
                     });
@@ -230,15 +297,30 @@ async fn settle_running_subagents(
     }
 }
 
-/// Launch hook: settles stale `Running` summaries to `Exited`; a new process can't confirm them.
+/// Launch hook: a new process can't confirm a `Running` summary and has no output for it, so such
+/// agents leave the list at once instead of lingering as "exited" (#1085). The aggregate is pushed
+/// even when nothing dropped, so a freshly attached Session's retained agents reach the Agents
+/// panel without waiting for a frame (#490).
 pub(super) async fn on_attach_reconcile(agent: &SessionAgent) {
-    settle_running_subagents(
-        agent,
-        SummaryStatus::Exited,
-        "No live output: this subagent had already exited when Refract reattached.",
-    )
-    .await;
+    drop_unavailable(agent).await;
     subscribe_to_subagent_frames(agent).await;
+    notify_agents_aggregate(agent);
+}
+
+/// Launch hook: hands the Session's synthesis cache to its transcript before history merges in, so
+/// replayed cards carry their labels (ADR 0013 Q4).
+pub(super) async fn attach_synthesis_labels(agent: &SessionAgent) {
+    subagents_synthesis_hook::attach_to_transcript(agent).await;
+}
+
+/// The Session's synthesis cache as a read-only label source, for history shown without a live transcript.
+pub(crate) async fn synthesis_lookup(agent: &SessionAgent) -> Option<Arc<dyn SynthesisLookup>> {
+    subagents_synthesis_hook::lookup(agent).await
+}
+
+/// Session delete hook: stops the synthesis cache writing, before its folder is removed.
+pub(crate) async fn discard_synthesis_cache(agent: &SessionAgent) {
+    subagents_synthesis_hook::discard_cache(agent).await;
 }
 
 /// Conversation hook: clears the previous Conversation's subagents (#577).
@@ -250,6 +332,7 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
             s.streams.clear();
             s.stream_ids.clear();
             s.visible_id = None;
+            s.current_message_id.clear();
             s.pending_patch_ops.clear();
             had
         })
@@ -259,25 +342,6 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
     }
     super::readout::schedule_readout_update(agent).await;
     subscribe_to_subagent_frames(agent).await;
-}
-
-/// At `agent_start`, frees streams of settled, non-visible subagents to bound memory.
-async fn prune_finished_streams(agent: &SessionAgent) {
-    agent
-        .with_subagents_state(|s| {
-            let visible = s.visible_id.clone();
-            let droppable: Vec<String> = s
-                .summaries
-                .iter()
-                .filter(|e| e.status != SummaryStatus::Running && Some(&e.id) != visible.as_ref())
-                .map(|e| e.id.clone())
-                .collect();
-            for id in droppable {
-                s.streams.remove(&id);
-                s.stream_ids.remove(&id);
-            }
-        })
-        .await;
 }
 
 /// Selects which subagent's live stream is forwarded as `subagent:patch`.
@@ -306,38 +370,6 @@ pub async fn snapshot(agent: &SessionAgent, subagent_id: &str) -> Option<Vec<Val
 pub async fn current_summaries_value(agent: &SessionAgent) -> Value {
     agent
         .with_subagents_state(|s| summaries_to_value(&s.summaries))
-        .await
-}
-
-/// Counts for `SessionReadout.subagentCount`; `None` hides the chip.
-pub(super) async fn subagent_count(agent: &SessionAgent) -> Option<Value> {
-    agent
-        .with_subagents_state(|s| {
-            if s.summaries.is_empty() {
-                return None;
-            }
-            let mut running = 0u32;
-            let mut finished = 0u32;
-            let mut exited = 0u32;
-            let mut failed = 0u32;
-            let mut cancelled = 0u32;
-            for entry in &s.summaries {
-                match entry.status {
-                    SummaryStatus::Running => running += 1,
-                    SummaryStatus::Finished => finished += 1,
-                    SummaryStatus::Exited => exited += 1,
-                    SummaryStatus::Failed => failed += 1,
-                    SummaryStatus::Cancelled => cancelled += 1,
-                }
-            }
-            Some(json!({
-                "running": running,
-                "finished": finished,
-                "exited": exited,
-                "failed": failed,
-                "cancelled": cancelled,
-            }))
-        })
         .await
 }
 
@@ -452,6 +484,8 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
         created.push(SummaryEntry {
             id,
             tool_call_id: tool_call_id.to_string(),
+            stage_key: String::new(),
+            turn: 0,
             spec_index: index as u32,
             name_or_task: subagent_name_or_task(spec),
             name: subagent_name(spec),
@@ -460,12 +494,18 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
             started_at,
             duration_ms: None,
             background: false,
+            role: None,
+            overall_goal: None,
+            card_summary: None,
+            files_touched: Vec::new(),
+            recent_steps: Vec::new(),
         });
     }
 
     let summaries_value = agent
         .with_subagents_state(|s| {
-            for entry in &created {
+            for entry in &mut created {
+                stamp_new_entry(s, entry);
                 s.streams.entry(entry.id.clone()).or_default();
                 s.stream_ids.entry(entry.id.clone()).or_default();
             }
@@ -475,4 +515,5 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
         .await;
     emit_subagents_update(agent, summaries_value).await;
     super::readout::schedule_readout_update(agent).await;
+    subagents_synthesis_hook::on_task_start(agent, tool_call_id, args).await;
 }

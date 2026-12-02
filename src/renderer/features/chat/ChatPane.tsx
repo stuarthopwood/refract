@@ -7,6 +7,7 @@ import { PausedBody } from './PausedBody'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { DeleteDialog } from '@/features/sessions/DeleteDialog'
+import { useChatArchive } from './useChatArchive'
 import { cn } from '@/lib/utils'
 import { focusPaneContent, focusSessionsNav, isFocusStranded } from '@/lib/focus'
 import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
@@ -21,16 +22,18 @@ import {
   useReadoutStore,
   useSessionsStore,
   useSettingsStore,
-  useSplitStore,
-  useSubagentPanelStore
+  useSplitStore
 } from '@/state'
-import type { Result, SessionSnapshot, SessionStatusEvent } from '../../../shared/ipc'
+import type { SessionStatusEvent } from '../../../shared/ipc'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { attachResolvedPaths, remainingAttachmentSlots } from './attachDroppedPaths'
 import type { ResolvedDropItem } from './attachDroppedPaths'
+import { usePaneAction } from './usePaneAction'
+import { isPaneActionRunning, type PaneActionKind } from './paneAction'
 import { canResumeSession, resumeSession } from './resume'
 import { applySnapshot } from './applySnapshot'
 import { closeChatPane } from './closeChatPane'
-import { READY_CEILING_MS, type SessionStartProgress } from '../../../shared/model'
+import { isProjectSession, READY_CEILING_MS, type SessionStartProgress } from '../../../shared/model'
 import { describeStartProgressLabel } from '@/features/sessions/startProgressDisplay'
 import { BrandWatermark } from './BrandWatermark'
 import { useEnterOnSwitch } from '@/components/useEnterOnSwitch'
@@ -45,7 +48,14 @@ import { SessionStartNotice } from './SessionStartNotice'
 import { pickStartingMessageIndex, STARTING_MESSAGES, STARTING_MESSAGE_EMOJI } from './startingMessages'
 import { Transcript } from './Transcript'
 import { useEffectiveStartProgress } from './useEffectiveStartProgress'
+import { trackPaneFocus } from './paneFocusTracker'
 import { useTauriFileDrop } from './useTauriFileDrop'
+
+const ACTION_STATUS_TEXT: Record<PaneActionKind, string> = {
+  resuming: 'Resuming…',
+  recovering: 'Recovering…',
+  'starting-new': 'Starting new conversation…'
+}
 
 type StopReason = SessionStatusEvent['stopReason']
 
@@ -82,6 +92,7 @@ interface ChatPaneProps {
 export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSession, showWatermark, showAmbientLoop }: ChatPaneProps) {
   const session = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId))
   const deleting = useSessionsStore((s) => s.deletingIds.has(sessionId))
+  const { archive: handleArchive, dialog: archiveDialog } = useChatArchive(sessionId)
   const startSeq = useSessionsStore((s) => s.startSeq[sessionId] ?? 0)
   const queued = useQueuedMessages(sessionId)
   const isPristine = useSplitStore((s) => s.pristineIds.has(sessionId))
@@ -97,6 +108,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   const [stopInfo, setStopInfo] = useState<StopInfo>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
+  const sleepingHintId = useId()
   const startProgress = session?.startProgress
   // A Session with no `session` yet never reaches the render that reads this, so the `true` fallback never shows.
   const hasHistory = session ? session.currentConversation !== null : true
@@ -110,7 +122,9 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     !!session &&
     !startProgress &&
     session.status === 'stopped' &&
-    ((!!effectiveStopReason && effectiveStopReason !== 'not-started') || effectiveTerminatedUnexpectedly)
+    ((!!effectiveStopReason && !isWakeableStop(effectiveStopReason)) || effectiveTerminatedUnexpectedly)
+  // #846: a Session the idle reaper stopped wakes on the next message, so it gets a hint, not the stop banner.
+  const sleeping = !!session && !startProgress && session.status === 'stopped' && effectiveStopReason === 'idle-timeout'
   const effectiveStartProgress = useEffectiveStartProgress(sessionId, session?.status, startProgress)
   const [startAnnouncement, announceStart] = useClearedAnnouncement()
   const prevStartProgressKindRef = useRef<{ sessionId: string; kind: SessionStartProgress['kind'] | undefined }>({
@@ -131,9 +145,8 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   const startingMessageEmoji = startingMessageIndex !== undefined ? (startingMessagePool.emoji[startingMessageIndex] ?? STARTING_MESSAGE_EMOJI[0]) : undefined
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const cancelFocusPendingRef = useRef<{ focusedAtStart: Element | null; hadFocus: boolean } | null>(null)
-  const [recoveringId, setRecoveringId] = useState<string | null>(null)
-  const [startingNewId, setStartingNewId] = useState<string | null>(null)
-  const [resumingId, setResumingId] = useState<string | null>(null)
+  const paneAction = usePaneAction(sessionId)
+  const actionRunning = isPaneActionRunning(paneAction.state)
   const [deleteForId, setDeleteForId] = useState<string | null>(null)
   const deleteBannerButtonRef = useRef<HTMLButtonElement>(null)
   const startNewButtonRef = useRef<HTMLButtonElement>(null)
@@ -143,12 +156,12 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
   useEnterOnSwitch(sessionId, 'fade', chatPaneRef)
   const chatHadFocusRef = useRef(false)
   useEffect(() => {
-    const updateFocusFlag = () => {
-      chatHadFocusRef.current = !!chatPaneRef.current?.contains(document.activeElement)
-    }
-    updateFocusFlag()
-    document.addEventListener('focusin', updateFocusFlag)
-    return () => document.removeEventListener('focusin', updateFocusFlag)
+    const tracker = trackPaneFocus(
+      () => chatPaneRef.current,
+      { document, requestFrame: (callback) => requestAnimationFrame(callback), cancelFrame: (id) => cancelAnimationFrame(id) },
+      (focused) => { chatHadFocusRef.current = focused }
+    )
+    return tracker.dispose
   }, [])
   const prevSessionIdRef = useRef<string | null>(null)
   const autoFocusRef = useRef(false)
@@ -204,7 +217,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     } else if (session && startProgress?.kind === 'extended' && previousKind === undefined) {
       announceStart(`${session.name} is still starting. Cancel to stop waiting.`)
     } else if (session && startProgress && previousKind === undefined) {
-      if (recoveringId !== sessionId && startingNewId !== sessionId && resumingId !== sessionId) {
+      if (!actionRunning) {
         announceStart(`${describeStartProgressLabel(startProgress.kind)}: ${session.name}`)
       }
     } else if (session && (previousKind === 'prompt' || previousKind === 'extended') && startProgress?.kind === 'queued') {
@@ -215,7 +228,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       )
     }
     prevStartProgressKindRef.current = { sessionId, kind: startProgress?.kind }
-  }, [effectiveStartProgress, startProgress, session, announceStart, showBanner, recoveringId, startingNewId, resumingId, sessionId, startingMessagePool])
+  }, [effectiveStartProgress, startProgress, session, announceStart, showBanner, actionRunning, sessionId, startingMessagePool])
 
   useEffect(() => {
     setStopInfo({})
@@ -258,12 +271,6 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     })
     return () => cancelAnimationFrame(raf)
   }, [session, sessionId, paneIndex])
-
-  useEffect(() => {
-    if (session) return
-    const panelState = useSubagentPanelStore.getState()
-    if (panelState.sessionId === sessionId) panelState.closePanel({ restoreFocus: false })
-  }, [sessionId, session])
 
   function handleFocusPane(): void {
     focusPane(paneIndex)
@@ -337,14 +344,14 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     const wasShown = prev.sessionId === sessionId && prev.shown
     prevStopOrStartSurfaceRef.current = { sessionId, shown: stopOrStartSurface }
     if (!wasShown || stopOrStartSurface) return
-    if (recoveringId === sessionId || startingNewId === sessionId || resumingId === sessionId) return
+    if (actionRunning) return
     if (!chatHadFocusRef.current) return
     requestAnimationFrame(() => {
       const active = document.activeElement
       const stranded = isFocusStranded(active, chatPaneRef.current)
       if (stranded || active === chatPaneRef.current) focusPaneContent(chatPaneRef.current)
     })
-  }, [showBanner, startProgress, sessionId, recoveringId, startingNewId, resumingId])
+  }, [showBanner, startProgress, sessionId, actionRunning])
 
   if (!session) {
     return (
@@ -362,9 +369,6 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     )
   }
 
-  const recovering = recoveringId === sessionId
-  const startingNew = startingNewId === sessionId
-  const resuming = resumingId === sessionId
   const effectiveStopDetail = isPristine ? undefined : stopInfo.detail
   const startFailureDetails =
     effectiveStopReason === 'start-failed' && effectiveStopDetail ? effectiveStopDetail.split('\n').slice(1).join('\n').trim() : ''
@@ -379,7 +383,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
 
   const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const dragDepthRef = useRef(0)
-  const composerDisabled = session.status === 'stopped' && effectiveStopReason !== 'not-started' && effectiveStopReason !== undefined
+  const composerDisabled = session.status === 'stopped' && !isWakeableStop(effectiveStopReason)
   useTauriFileDrop({ sessionId, paneRef: chatPaneRef, composerDisabled, dragDepthRef, setIsDraggingFiles })
 
   function hasFilesPayload(event: ReactDragEvent): boolean {
@@ -426,11 +430,10 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
 
   async function handleRecover() {
     const recoveringFor = sessionId
+    const token = paneAction.begin(recoveringFor, 'recovering')
+    if (token === null) return
     const focusedAtStart = document.activeElement
     const hadFocus = !!chatPaneRef.current?.contains(focusedAtStart)
-    setRecoveringId(recoveringFor)
-    const result = await window.refract.sessions.recover(recoveringFor)
-    setRecoveringId(id => (id === recoveringFor ? null : id))
     const maybeRestoreFocus = () => {
       if (!hadFocus || sessionIdRef.current !== recoveringFor) return
       const active = document.activeElement
@@ -438,29 +441,37 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       if (!stranded && active !== focusedAtStart && active !== chatPaneRef.current) return
       focusPaneContent(chatPaneRef.current)
     }
-    if (!result.ok) {
-      notify(result.error)
+    try {
+      const result = await window.refract.sessions.recover(recoveringFor)
+      if (!result.ok) {
+        notify(result.error)
+        requestAnimationFrame(maybeRestoreFocus)
+        return
+      }
+      applySnapshot(recoveringFor, result.value)
+      if (sessionIdRef.current === recoveringFor) {
+        setStopInfo({
+          reason: result.value.runtime.stopReason,
+          detail: result.value.runtime.stopDetail,
+          terminatedUnexpectedly: result.value.runtime.terminatedUnexpectedly,
+          pendingToolNames: result.value.runtime.pendingToolNames
+        })
+      }
       requestAnimationFrame(maybeRestoreFocus)
-      return
+    } catch (err) {
+      notify({ code: 'reattach-failed', message: err instanceof Error ? err.message : String(err) })
+      requestAnimationFrame(maybeRestoreFocus)
+    } finally {
+      paneAction.end(recoveringFor, token)
     }
-    applySnapshot(recoveringFor, result.value)
-    if (sessionIdRef.current === recoveringFor) {
-      setStopInfo({
-        reason: result.value.runtime.stopReason,
-        detail: result.value.runtime.stopDetail,
-        terminatedUnexpectedly: result.value.runtime.terminatedUnexpectedly,
-        pendingToolNames: result.value.runtime.pendingToolNames
-      })
-    }
-    requestAnimationFrame(maybeRestoreFocus)
   }
 
   async function handleResume() {
-    if (recovering || startingNew || resuming) return
     const resumingFor = sessionId
+    const token = paneAction.begin(resumingFor, 'resuming')
+    if (token === null) return
     const focusedAtStart = document.activeElement
     const hadFocus = !!chatPaneRef.current?.contains(focusedAtStart)
-    setResumingId(resumingFor)
     const maybeRestoreFocus = () => {
       if (!hadFocus || sessionIdRef.current !== resumingFor) return
       const active = document.activeElement
@@ -488,55 +499,59 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       notify({ code: 'reattach-failed', message: err instanceof Error ? err.message : String(err) })
       requestAnimationFrame(maybeRestoreFocus)
     } finally {
-      setResumingId(id => (id === resumingFor ? null : id))
+      paneAction.end(resumingFor, token)
     }
   }
 
   async function handleStartNewConversation() {
     const startingFor = sessionId
+    const token = paneAction.begin(startingFor, 'starting-new')
+    if (token === null) return
     const focusedAtStart = document.activeElement
     const hadFocus = !!chatPaneRef.current?.contains(focusedAtStart)
-    setStartingNewId(startingFor)
     const previousScroll = useChatScrollStore.getState().bySession[startingFor]
     useChatScrollStore.getState().clear(startingFor)
     useChatScrollStore.getState().setInFlight(startingFor, true)
-    let result: Result<SessionSnapshot>
-    try {
-      result = await window.refract.conversations.startNew(startingFor)
-    } finally {
-      // Always released, even if the IPC call rejects (a handler throw rejects `invoke`): otherwise `record()` would stay a no-op for this Session for the app's lifetime.
-      useChatScrollStore.getState().setInFlight(startingFor, false)
-    }
-    setStartingNewId(id => (id === startingFor ? null : id))
     const maybeRestoreFocus = () => {
       if (!hadFocus || sessionIdRef.current !== startingFor) return
       const active = document.activeElement
       const stranded = isFocusStranded(active, chatPaneRef.current)
       if (!stranded && active !== focusedAtStart && active !== chatPaneRef.current) return
       const pressed = startNewButtonRef.current
-      if (pressed && pressed.isConnected && !pressed.disabled) {
+      if (pressed && pressed.isConnected) {
         pressed.focus()
         return
       }
       focusPaneContent(chatPaneRef.current)
     }
-    if (!result.ok) {
-      useChatScrollStore.getState().restoreIfAbsent(startingFor, previousScroll)
-      notify(result.error)
+    try {
+      const result = await window.refract.conversations.startNew(startingFor)
+      if (!result.ok) {
+        useChatScrollStore.getState().restoreIfAbsent(startingFor, previousScroll)
+        notify(result.error)
+        requestAnimationFrame(maybeRestoreFocus)
+        return
+      }
+      useChatScrollStore.getState().clear(startingFor)
+      applySnapshot(startingFor, result.value)
+      if (sessionIdRef.current === startingFor) {
+        setStopInfo({
+          reason: result.value.runtime.stopReason,
+          detail: result.value.runtime.stopDetail,
+          terminatedUnexpectedly: result.value.runtime.terminatedUnexpectedly,
+          pendingToolNames: result.value.runtime.pendingToolNames
+        })
+      }
       requestAnimationFrame(maybeRestoreFocus)
-      return
+    } catch (err) {
+      useChatScrollStore.getState().restoreIfAbsent(startingFor, previousScroll)
+      notify({ code: 'start-failed', message: err instanceof Error ? err.message : String(err) })
+      requestAnimationFrame(maybeRestoreFocus)
+    } finally {
+      // Always released, even if the IPC call rejects (a handler throw rejects `invoke`): otherwise `record()` would stay a no-op for this Session for the app's lifetime.
+      useChatScrollStore.getState().setInFlight(startingFor, false)
+      paneAction.end(startingFor, token)
     }
-    useChatScrollStore.getState().clear(startingFor)
-    applySnapshot(startingFor, result.value)
-    if (sessionIdRef.current === startingFor) {
-      setStopInfo({
-        reason: result.value.runtime.stopReason,
-        detail: result.value.runtime.stopDetail,
-        terminatedUnexpectedly: result.value.runtime.terminatedUnexpectedly,
-        pendingToolNames: result.value.runtime.pendingToolNames
-      })
-    }
-    requestAnimationFrame(maybeRestoreFocus)
   }
 
   async function handleRecreateWorktree() {
@@ -581,11 +596,6 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
     }
   }
 
-  async function handleArchive() {
-    const result = await window.refract.sessions.archive(sessionId)
-    if (!result.ok) notify(result.error)
-  }
-
   return (
     <div
       ref={chatPaneRef}
@@ -623,25 +633,13 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
         role="status"
         className={cn(
           'flex shrink-0 items-center gap-2 px-4 py-2 text-xs text-muted-foreground',
-          !recovering && !startingNew && !resuming && 'sr-only'
+          !actionRunning && 'sr-only'
         )}
       >
-        {resuming && (
+        {isPaneActionRunning(paneAction.state) && (
           <>
             <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-state-working" />
-            Resuming…
-          </>
-        )}
-        {!resuming && recovering && (
-          <>
-            <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-state-working" />
-            Retrying…
-          </>
-        )}
-        {!resuming && !recovering && startingNew && (
-          <>
-            <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-state-working" />
-            Starting new conversation…
+            {ACTION_STATUS_TEXT[paneAction.state]}
           </>
         )}
       </div>
@@ -655,7 +653,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           showTerminatedTitle={showTerminatedTitle}
           pendingToolNames={effectivePendingToolNames}
           canResume={canResumeSession(session.status, effectiveStopReason, effectiveTerminatedUnexpectedly, !!session.archivedAt)}
-          busy={{ recovering, startingNew, resuming }}
+          action={paneAction.state}
           startFailureDetails={startFailureDetails}
           detailsOpen={detailsOpen}
           detailsId={detailsId}
@@ -663,7 +661,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           onRecover={() => void handleRecover()}
           onResume={() => void handleResume()}
           onStartNew={() => void handleStartNewConversation()}
-          onRecreateWorktree={() => void handleRecreateWorktree()}
+          onRecreateWorktree={isProjectSession(session) ? () => void handleRecreateWorktree() : undefined}
           onArchive={() => void handleArchive()}
           onDelete={() => setDeleteForId(sessionId)}
           startNewButtonRef={startNewButtonRef} deleteButtonRef={deleteBannerButtonRef} deleting={deleting}
@@ -682,9 +680,10 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           else focusSessionsNav()
         }}
       />
+      {archiveDialog}
       <PausedBody sessionId={sessionId}>
       <div className="relative isolate min-h-0 flex-1 overflow-hidden [container-type:size]">
-        {showWatermark && <BrandWatermark variant="live" allowHoliday={false} />}
+        {showWatermark && <BrandWatermark variant="live" />}
         {showAmbientLoop && <HolidayAmbientLoop avoidTextColumn />}
         <Transcript
           sessionId={sessionId}
@@ -706,9 +705,15 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           }
         />
       </div>
-      <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress} queued={queued} />
+      {sleeping && (
+        <p id={sleepingHintId} data-testid="sleeping-hint" className="px-4 pb-1 text-xs text-muted-foreground">
+          Agent stopped while idle. Send a message to wake this Session.
+        </p>
+      )}
+      <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress && !sleeping} queued={queued} />
       <MessageInput key={`composer-${sessionId}`} queued={queued} sessionId={sessionId}
         stopReason={effectiveStopReason} stopDetail={effectiveStopDetail}
+        extraDescribedById={sleeping ? sleepingHintId : undefined}
         autoFocusOnMount={autoFocusRef.current} />
       </PausedBody>
     </div>

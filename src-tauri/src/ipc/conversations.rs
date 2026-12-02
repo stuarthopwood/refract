@@ -4,24 +4,31 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use super::conversations_core::{start_new_core, switch_core};
+use super::conversations_delete::conversations_delete;
+use super::conversations_size::conversation_size_bytes;
 use super::{invalid_argument, not_found, AppState, Dispatcher, HandlerFuture};
 
 pub fn register(d: &mut Dispatcher) {
     d.register("conversations.list", conversations_list);
     d.register("conversations.startNew", conversations_start_new);
     d.register("conversations.open", conversations_open);
+    d.register("conversations.delete", conversations_delete);
+    super::conversations_retention::register(d);
 }
 
 /// Conversation metadata returned by `conversations.list`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConversationInfo {
-    file: String,
-    id: String,
-    created_at: String,
-    title: String,
-    preview: String,
-    is_current: bool,
+    pub(crate) file: String,
+    pub(crate) id: String,
+    pub(crate) created_at: String,
+    pub(crate) title: String,
+    pub(crate) preview: String,
+    pub(crate) is_current: bool,
+    /// The `.jsonl` plus its artifact folder on disk.
+    pub(crate) size_bytes: u64,
 }
 
 /// Builds the `SessionSnapshot` shared by `sessions.open`, `.recover`, `.resume`, and conversation switches.
@@ -51,10 +58,12 @@ pub(crate) async fn build_snapshot(
             obj.remove("pendingToolNames");
         }
     }
-    inject_saved_history(&mut runtime, session).await;
+    inject_saved_history(&mut runtime, session, agent).await;
     let conversations = list_conversations(
         session.session_dir.as_deref(),
         session.current_conversation.as_deref(),
+        None,
+        false,
     )
     .await;
     serde_json::json!({
@@ -69,9 +78,14 @@ pub(crate) async fn build_snapshot(
 
 /// A `stopped` agent with no transcript of its own shows its Conversation's saved history, read from file.
 /// A missing or empty file shows a plain notice instead.
-async fn inject_saved_history(runtime: &mut Value, session: &crate::store::registry::Session) {
+async fn inject_saved_history(
+    runtime: &mut Value,
+    session: &crate::store::registry::Session,
+    agent: &crate::session::SessionAgent,
+) {
     use crate::session::saved_history::{notice_for, SavedHistory};
     use crate::session::saved_history_cache::load_saved_history;
+    use crate::session::subagents::synthesis_lookup;
     let stopped = runtime.get("status").and_then(Value::as_str) == Some("stopped");
     let has_live = runtime
         .get("transcript")
@@ -80,20 +94,39 @@ async fn inject_saved_history(runtime: &mut Value, session: &crate::store::regis
     if !stopped || has_live {
         return;
     }
+    let records = agent.checklist_send_records().await;
     let history = load_saved_history(
         session.session_dir.as_deref(),
         session.current_conversation.as_deref(),
+        &records,
     )
     .await;
     let transcript = match notice_for(&history) {
         Some(notice) => serde_json::json!([notice]),
         None => match history {
-            SavedHistory::Items(items) => serde_json::json!(items),
+            SavedHistory::Items(items) => {
+                let lookup = synthesis_lookup(agent).await;
+                saved_items_transcript(&items, lookup.as_deref())
+            }
             _ => return,
         },
     };
     if let Some(obj) = runtime.as_object_mut() {
         obj.insert("transcript".to_string(), transcript);
+    }
+}
+
+/// The saved rows as JSON, labelled from `lookup` when there is one.
+/// A labelled copy, so the shared cached history never carries a label a later synthesis writes.
+fn saved_items_transcript(
+    items: &[std::sync::Arc<crate::omp::transcript::TranscriptItem>],
+    lookup: Option<&dyn crate::omp::transcript::synthesis_labels::SynthesisLookup>,
+) -> Value {
+    match lookup {
+        Some(lookup) => serde_json::json!(crate::omp::transcript::synthesis_labels::labelled_copy(
+            items, lookup
+        )),
+        None => serde_json::json!(items),
     }
 }
 
@@ -117,8 +150,13 @@ pub fn conversations_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 session.current_conversation.clone(),
             )
         };
-        let conversations =
-            list_conversations(session_dir.as_deref(), current_conversation.as_deref()).await;
+        let conversations = list_conversations(
+            session_dir.as_deref(),
+            current_conversation.as_deref(),
+            None,
+            true,
+        )
+        .await;
         Ok(serde_json::to_value(conversations)
             .expect("ConversationInfo is always JSON-serialisable"))
     })
@@ -126,7 +164,7 @@ pub fn conversations_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
 
 // File names are `<timestamp>_<uuid>.jsonl`, with the timestamp's `:` and `.` replaced by `-`.
 // The timestamp prefix is a fixed 25 characters, so it is parsed by position, not by regex.
-fn parse_file_name(file_name: &str) -> Option<(String, String)> {
+pub(crate) fn parse_file_name(file_name: &str) -> Option<(String, String)> {
     const SUFFIX: &str = ".jsonl";
     const PREFIX_LEN: usize = 25;
     if !file_name.ends_with(SUFFIX) || file_name.len() <= PREFIX_LEN + SUFFIX.len() {
@@ -173,6 +211,18 @@ fn parse_file_name(file_name: &str) -> Option<(String, String)> {
 
 const PREVIEW_SCAN_HARD_CAP_BYTES: usize = 64 * 1024;
 const PREVIEW_MAX_LENGTH: usize = 120;
+const TITLE_MAX_LENGTH: usize = 60;
+
+/// A one-line title cut from the first user message (#440, FR-191): whitespace runs, line breaks
+/// included, collapse to one space, and a cut text ends in an ellipsis. Empty when the message has no text.
+fn title_from_message(text: &str) -> String {
+    let single_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if single_line.chars().count() <= TITLE_MAX_LENGTH {
+        return single_line;
+    }
+    let cut: String = single_line.chars().take(TITLE_MAX_LENGTH).collect();
+    format!("{}…", cut.trim_end())
+}
 
 /// Plain text of a stored user message, from a string or from `text` parts.
 fn extract_user_text(content: &Value) -> String {
@@ -244,6 +294,9 @@ async fn read_conversation_file(
                                     .get("content")
                                     .map(extract_user_text)
                                     .unwrap_or_default();
+                                if title.is_empty() {
+                                    title = title_from_message(&text);
+                                }
                                 preview = Some(text.chars().take(PREVIEW_MAX_LENGTH).collect());
                             }
                         }
@@ -261,7 +314,7 @@ async fn read_conversation_file(
     Ok(Some((title, preview)))
 }
 
-fn same_file(a: &str, b: &str) -> bool {
+pub(crate) fn same_file(a: &str, b: &str) -> bool {
     let resolve = |p: &str| {
         std::path::absolute(p)
             .map(|resolved| resolved.to_string_lossy().to_lowercase())
@@ -270,11 +323,15 @@ fn same_file(a: &str, b: &str) -> bool {
     resolve(a) == resolve(b)
 }
 
-/// Lists every Conversation in `session_dir`, newest first. `session_dir == None` (no Conversation
-/// has ever been started) and an unreadable directory both yield an empty list, never a failure.
+/// Lists the Conversations in `session_dir`, newest first; `limit` stops the scan once that many are
+/// listed. `session_dir == None` (no Conversation has ever been started) and an unreadable directory
+/// both yield an empty list, never a failure. `size_bytes` is measured only when `with_sizes`, since
+/// it walks each artifact folder and only the Conversations list shows it.
 pub(crate) async fn list_conversations(
     session_dir: Option<&str>,
     current_conversation: Option<&str>,
+    limit: Option<usize>,
+    with_sizes: bool,
 ) -> Vec<ConversationInfo> {
     let Some(session_dir) = session_dir else {
         return Vec::new();
@@ -284,7 +341,8 @@ pub(crate) async fn list_conversations(
         Err(_) => return Vec::new(),
     };
 
-    let mut results = Vec::new();
+    // The file name carries the timestamp, so ordering needs no file read.
+    let mut candidates = Vec::new();
     loop {
         let entry = match entries.next_entry().await {
             Ok(Some(entry)) => entry,
@@ -297,7 +355,16 @@ pub(crate) async fn list_conversations(
         let Some((created_at, id)) = parse_file_name(&entry_name) else {
             continue;
         };
-        let file_path = entry.path();
+        candidates.push((created_at, id, entry.path()));
+    }
+    candidates.sort_by(|a, b| b.0.cmp(&a.0));
+
+    // Empty and title-only files are skipped, so the cut is made on listed items, not candidates.
+    let mut results = Vec::new();
+    for (created_at, id, file_path) in candidates {
+        if limit.is_some_and(|limit| results.len() >= limit) {
+            break;
+        }
         let Ok(metadata) = tokio::fs::metadata(&file_path).await else {
             continue;
         };
@@ -309,6 +376,14 @@ pub(crate) async fn list_conversations(
         };
         let file = file_path.to_string_lossy().into_owned();
         let is_current = current_conversation.is_some_and(|current| same_file(&file, current));
+        let size_bytes = if with_sizes {
+            let sized = file_path.clone();
+            tokio::task::spawn_blocking(move || conversation_size_bytes(&sized))
+                .await
+                .unwrap_or(0)
+        } else {
+            0
+        };
         results.push(ConversationInfo {
             file,
             id,
@@ -316,47 +391,22 @@ pub(crate) async fn list_conversations(
             title,
             preview: preview.unwrap_or_default(),
             is_current,
+            size_bytes,
         });
     }
-    results.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     results
 }
 
 /// `conversations.startNew`. A `stopped` Session starts on a new Conversation; a live one starts it in place.
 pub fn conversations_start_new(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let Some(session_id) = args.first().and_then(Value::as_str).map(str::to_string) else {
+        let Some(session_id) = args.first().and_then(Value::as_str) else {
             return Err(invalid_argument(
                 "conversations.startNew expects a string sessionId",
             ));
         };
-        super::sessions_lifecycle::delete_in_flight::refuse_if_deleting(&session_id)?;
-        if state
-            .registry
-            .lock()
-            .await
-            .get_session(&session_id)
-            .is_none()
-        {
-            return Err(not_found(format!("Session not found: {session_id}")));
-        }
-        let agent = state.session_manager.get_or_create_agent(&session_id);
-        let result = if agent.status().await == crate::session::SessionStatus::Stopped {
-            agent.start_with_conversation(None).await
-        } else {
-            agent.start_new_conversation().await
-        };
-        if let Err(err) = result {
-            return Err(super::map_agent_error(err));
-        }
-        let session = state
-            .registry
-            .lock()
-            .await
-            .get_session(&session_id)
-            .cloned()
-            .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
-        Ok(build_snapshot(&session, &agent, None).await)
+        start_new_core(&state, session_id).await?;
+        snapshot_of(&state, session_id).await
     })
 }
 
@@ -364,58 +414,31 @@ pub fn conversations_start_new(state: AppState, args: Vec<Value>) -> HandlerFutu
 pub fn conversations_open(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let (Some(session_id), Some(file)) = (
-            args.first().and_then(Value::as_str).map(str::to_string),
-            args.get(1).and_then(Value::as_str).map(str::to_string),
+            args.first().and_then(Value::as_str),
+            args.get(1).and_then(Value::as_str),
         ) else {
             return Err(invalid_argument(
                 "conversations.open expects (sessionId, file) strings",
             ));
         };
-        super::sessions_lifecycle::delete_in_flight::refuse_if_deleting(&session_id)?;
-        let session = state
-            .registry
-            .lock()
-            .await
-            .get_session(&session_id)
-            .cloned()
-            .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
-        let own_conversations = list_conversations(
-            session.session_dir.as_deref(),
-            session.current_conversation.as_deref(),
-        )
-        .await;
-        let resolved_file = std::path::absolute(&file)
-            .map(|p| p.to_string_lossy().to_lowercase())
-            .unwrap_or_else(|_| file.to_lowercase());
-        let matched = own_conversations.into_iter().find(|c| {
-            std::path::absolute(&c.file)
-                .map(|p| p.to_string_lossy().to_lowercase())
-                .unwrap_or_else(|_| c.file.to_lowercase())
-                == resolved_file
-        });
-        let Some(matched) = matched else {
-            return Err(invalid_argument(
-                "conversations.open file must be one of this Session's own Conversations",
-            ));
-        };
-        let agent = state.session_manager.get_or_create_agent(&session_id);
-        let result = if agent.status().await == crate::session::SessionStatus::Stopped {
-            agent
-                .start_with_conversation(Some(matched.file.clone()))
-                .await
-        } else {
-            agent.open_conversation(matched.file.clone()).await
-        };
-        if let Err(err) = result {
-            return Err(super::map_agent_error(err));
-        }
-        let session = state
-            .registry
-            .lock()
-            .await
-            .get_session(&session_id)
-            .cloned()
-            .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
-        Ok(build_snapshot(&session, &agent, None).await)
+        switch_core(&state, session_id, file).await?;
+        snapshot_of(&state, session_id).await
     })
 }
+
+/// The snapshot the renderer reloads from after a start or switch.
+pub(super) async fn snapshot_of(state: &AppState, session_id: &str) -> super::HandlerResult {
+    let session = state
+        .registry
+        .lock()
+        .await
+        .get_session(session_id)
+        .cloned()
+        .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
+    let agent = state.session_manager.get_or_create_agent(session_id);
+    Ok(build_snapshot(&session, &agent, None).await)
+}
+
+#[cfg(test)]
+#[path = "conversations.test.rs"]
+mod tests;

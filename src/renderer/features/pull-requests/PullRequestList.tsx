@@ -2,11 +2,14 @@
 // pull request tabs, paging and rows. Cross-Project, like the Issues list.
 import { useEffect } from 'react'
 import { ProjectListPane } from '@/components/ProjectListPane'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { MAX_ROWS, sharesActiveCountSearch } from '@/state/pull-requests-store'
 import { useAccountsStore, usePullRequestsStore, useRepositoriesStore } from '@/state'
 import type { FilterTab } from '../../../shared/github'
 import { NewSessionRowMenu } from '@/components/NewSessionRowMenu'
 import { PullRequestRow } from './PullRequestRow'
+import { stackKey } from './stack-view'
+import { useStackMap } from './useStack'
 
 const TABS: Array<{ value: FilterTab; label: string }> = [
   { value: 'all', label: 'All' },
@@ -25,27 +28,29 @@ export function PullRequestList() {
   const query = usePullRequestsStore((s) => s.query)
   const appliedQuery = usePullRequestsStore((s) => s.appliedQuery)
   const items = usePullRequestsStore((s) => s.items)
+  const stackMap = useStackMap(items)
   const skipped = usePullRequestsStore((s) => s.skipped)
   const hasMore = usePullRequestsStore((s) => s.hasMore)
   const limit = usePullRequestsStore((s) => s.limit)
   const fetchedAt = usePullRequestsStore((s) => s.fetchedAt)
   const loading = usePullRequestsStore((s) => s.loading)
+  const stale = usePullRequestsStore((s) => s.stale)
   const error = usePullRequestsStore((s) => s.error)
   const selected = usePullRequestsStore((s) => s.selected)
   // Store actions are stable, so reading them once never subscribes the list to the store.
-  const { refresh, loadMore, setTab, setState, setRepositoryIds, setQuery, clearFilters, select, refreshActiveCount } =
+  const { refresh, refreshIfStale, loadMore, setTab, setState, setRepositoryIds, setQuery, clearFilters, select, refreshActiveCount } =
     usePullRequestsStore.getState()
 
   const allIds = repositories.map((repo) => repo.id)
   const allIdsKey = allIds.join('|')
 
-  // Fetches on open and on every filter change; never polled. A search applies on Enter, which
-  // calls the Refresh below.
+  // Fetches on open and on every filter change, unless the held rows are fresh for these filters
+  // (FR-180); never polled. A search applies on Enter, which calls the Refresh below.
   useEffect(() => {
-    void refresh(allIds)
+    void refreshIfStale(allIds)
     // `allIds` is covered by `allIdsKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, state, repositoryIds, allIdsKey, refresh])
+  }, [tab, state, repositoryIds, allIdsKey, refreshIfStale])
 
   return (
     <ProjectListPane
@@ -65,12 +70,14 @@ export function PullRequestList() {
       onRefresh={() => {
         void refresh(allIds)
         // An explicit Refresh also refreshes the sidebar count, unless this search already feeds it.
-        if (githubStatus === 'ready' && !sharesActiveCountSearch({ tab, state, repositoryIds, query, limit }, allIds)) {
+        if (githubStatus === 'ready' && !sharesActiveCountSearch({ tab, state, repositoryIds, query: effectiveFilterQuery(query), limit }, allIds)) {
           void refreshActiveCount(allIds)
         }
       }}
       onClearFilters={clearFilters}
+      blurWhileLoading
       loading={loading}
+      stale={stale}
       fetchedAt={fetchedAt}
       error={error}
       skipped={skipped}
@@ -93,6 +100,7 @@ export function PullRequestList() {
           <PullRequestRow
             pullRequest={pr}
             selected={selected?.repositoryId === pr.repositoryId && selected.number === pr.number}
+            stack={stackMap.get(stackKey(pr.repositoryId, pr.number))}
             onSelect={() => select({ repositoryId: pr.repositoryId, number: pr.number })}
           />
         </NewSessionRowMenu>

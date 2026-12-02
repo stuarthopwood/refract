@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { toast } from 'sonner'
-import { notify, useSessionsStore, useSplitStore } from '@/state'
+import { notify, notifyPersistentError, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
 import type { Repository } from '../../../shared/model'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
@@ -14,12 +13,23 @@ import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmou
 import { createdSessionAnnouncement } from './createdSessionAnnouncement'
 import { useHideSession } from './useHideSession'
 import { useSurfaceArchiveActions } from './sessionRowSurface'
+import { useArchiveSession } from './useArchiveSession'
+import { flattenVisible } from './sessionTree'
+import { decideSessionConversationKey, decideTreeKey } from './treeKeyDecision'
+import { conversationEntries, focusFirstConversationEntry, hasConversationList } from './conversationTreeFocus'
+import { hasTreeChildren } from './SessionRowTree'
+import type { SessionRowTreeProps } from './SessionRowTree'
 import type { SessionRowSurface } from './sessionRowSurface'
 import { setSessionPaused } from '@/features/chat/pauseActions'
 import { setPrewalk } from './prewalkActions'
 import { usePrewalkStore } from '@/state/prewalk-store'
 
-export function useSessionRowActions(session: SessionSummary, repository: Repository | undefined, surface?: SessionRowSurface) {
+export function useSessionRowActions(
+  session: SessionSummary,
+  repository: Repository | undefined,
+  surface?: SessionRowSurface,
+  tree?: SessionRowTreeProps
+) {
   const isVisible = useSplitStore((state) => state.paneSessionIds.includes(session.id))
   const isFocusedPane = useSplitStore((state) => {
     const index = state.paneSessionIds.indexOf(session.id)
@@ -127,10 +137,42 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
   }
 
   function handleOpenButtonKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
+    if (handleConversationKey(event)) return
+    if (handleTreeKeyDown(event)) return
     // Only F2 is claimed; every other key (Tab, arrows) must keep navigating while the row is deleting.
     if (event.key !== 'F2') return
     event.preventDefault()
     if (!deleting) startRenaming()
+  }
+
+  // Right, Left and Down reach the nested Conversation list before the Session tree takes the key.
+  function handleConversationKey(event: KeyboardEvent<HTMLElement>): boolean {
+    if (!hasConversationList(session)) return false
+    const listState = useSessionListStore.getState()
+    const decision = decideSessionConversationKey(event, {
+      hasChildSessions: tree ? hasTreeChildren(tree) : false,
+      listOpen: listState.isConversationListOpen(session.id),
+      entryCount: conversationEntries(session.id).length
+    })
+    if (!decision.prevent) return false
+    event.preventDefault()
+    if (decision.setOpen !== null) listState.toggleConversationList(session.id)
+    if (decision.focusFirstEntry) focusFirstConversationEntry(session.id)
+    return true
+  }
+
+  // Down, Up, Home, End, Right and Left in a tree group (FR-009). Bound to the open button and the toggle
+  // only, not the `<li>`: the Radix menus portal but React events bubble, so a row-level handler would take
+  // submenu arrows. Returns whether the key was handled.
+  function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>): boolean {
+    if (!tree) return false
+    const listState = useSessionListStore.getState()
+    const decision = decideTreeKey(flattenVisible(tree.roots, listState.isParentOpen), session.id, event, listState.isParentOpen)
+    if (!decision.prevent) return false
+    event.preventDefault()
+    if (decision.toggleId) listState.toggleParent(decision.toggleId)
+    if (decision.focusId) document.querySelector<HTMLElement>(`[data-session-id="${CSS.escape(decision.focusId)}"] .session-open-button`)?.focus()
+    return true
   }
 
   // The row's actions unmount when it starts deleting. Subscribing (not an effect on `deleting`) lets
@@ -203,7 +245,7 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
     function restoreAfterCreateFailure(message: string): void {
       pendingCreateAnnouncementRef.current = null
       const finish = () => {
-        toast.error(message, { duration: Infinity, closeButton: true })
+        notifyPersistentError(message)
         if (isStillHere()) focusOrigin()
       }
       if (createRequestedRef.current) settledCreateRef.current = finish
@@ -240,7 +282,36 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
     focusRow: () => menuTriggerRef.current?.focus(),
     ...(surface ? { onAnnounce: surface.announce, focusAfterUnhide: () => openButtonRef.current?.focus() } : {})
   })
-  const surfaceArchive = useSurfaceArchiveActions(session, surface, captureFocusFallback)
+  // Where the archive dialog was opened from, so Escape and Cancel can return focus there (`null`: the
+  // always-visible quick action, whose button Radix restores itself).
+  const archiveOriginRef = useRef<'dropdown' | 'context' | null>(null)
+  const archiveParent = useArchiveSession(session.id, {
+    announce: surface ? surface.announce : (message) => useChatAreaAnnouncer.getState().announce(message),
+    onClosed: (archived) => {
+      if (archived) {
+        const active = document.activeElement
+        if (!active || active === document.body || !active.isConnected || rowRef.current?.contains(active)) focusListContainer()
+        return true
+      }
+      const origin =
+        archiveOriginRef.current === 'context'
+          ? (contextMenuOpenerRef.current ?? openButtonRef.current)
+          : archiveOriginRef.current === 'dropdown'
+            ? menuTriggerRef.current
+            : null
+      if (!origin) return false
+      if (origin.isConnected) origin.focus()
+      else if (openButtonRef.current?.isConnected) openButtonRef.current.focus()
+      else focusListContainer()
+      return true
+    }
+  })
+  // Opens the dialog when the Session has live descendants; false means archive it directly, as before.
+  function requestParentArchive(viaMenu: boolean): boolean {
+    archiveOriginRef.current = viaMenu ? createOriginRef.current : null
+    return archiveParent.request()
+  }
+  const surfaceArchive = useSurfaceArchiveActions(session, surface, captureFocusFallback, requestParentArchive)
   const actions: SessionRowAction[] = buildSessionRowActions(
     session,
     {
@@ -254,8 +325,10 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
       onReveal: () => void reveal(),
       // Focus moves to the list only on archive success: a refused archive keeps the row, and
       // `archive()` can take seconds, so only move focus if it is stranded or still inside this row.
+      // A parent with live descendants opens the confirm dialog instead (#1862).
       onArchive: surface ? surfaceArchive.onArchive : () => {
         captureFocusFallback()
+        if (requestParentArchive(true)) return
         const row = rowRef.current
         void archive(session.id)
           .then((ok) => {
@@ -305,7 +378,7 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
                 // The restored row's group may be collapsed: fall back to its header trigger,
                 // then the generic fallback, and announce since nothing visibly got focus.
                 const groupTrigger = document.querySelector<HTMLElement>(
-                  `[data-repository-id="${CSS.escape(session.repositoryId)}"] [data-slot="collapsible-trigger"]`
+                  `[data-repository-id="${CSS.escape(session.repositoryId ?? '')}"] [data-slot="collapsible-trigger"]`
                 )
                 if (groupTrigger?.isConnected) groupTrigger.focus()
                 else focusListContainer()
@@ -335,6 +408,11 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
       onHide: hideSession.hide,
       onUnhide: hideSession.unhide,
       onStopAgent: () => void stopAgent(session.id),
+      // Starts in place like the Agent stopped bar; the shown Session and focus stay put.
+      onStartAgent: () => {
+        useSplitStore.getState().markOpened(session.id)
+        void useSessionsStore.getState().open(session.id, true)
+      },
       onTogglePause: () => void setSessionPaused(session.id, !session.pause),
       prewalk: { state: prewalkState, onToggle: () => void setPrewalk(session.id, prewalkState !== 'armed') },
       onDelete: () => {
@@ -413,8 +491,9 @@ export function useSessionRowActions(session: SessionSummary, repository: Reposi
     createRequestedRef, createOriginRef, contextMenuOpenerRef,
     settledCreateRef, settledRestoreRef, restoreRequestedRef,
     focusListContainer, startRenaming, canResume, handleResume,
-    commitRename, handleNameKeyDown, handleOpenButtonKeyDown,
+    commitRename, handleNameKeyDown, handleOpenButtonKeyDown, handleTreeKeyDown,
     actions, handleMenuCloseAutoFocus,
+    archiveDialog: archiveParent.controls,
     quickActionPending: surfaceArchive.quickActionPending, runQuickAction: surfaceArchive.runQuickAction
   }
 }

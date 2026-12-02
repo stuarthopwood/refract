@@ -263,7 +263,7 @@ async fn make_test_agent(
     label: &str,
     initial_conversation: Option<&str>,
 ) -> std::sync::Arc<SessionAgent> {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::test_scratch::path(format!(
         "refract-side-chat-test-agent-{label}-{}",
         uuid::Uuid::new_v4()
     ));
@@ -272,11 +272,12 @@ async fn make_test_agent(
     let now = "2026-01-01T00:00:00.000Z".to_string();
     let session = crate::store::registry::Session {
         id: session_id.clone(),
-        repository_id: "repo-1".to_string(),
+        kind: crate::store::session_kind::SessionKind::Project,
+        repository_id: Some("repo-1".to_string()),
         name: "Test Session".to_string(),
-        branch: "test-branch".to_string(),
-        base_branch: "main".to_string(),
-        worktree_path: dir.to_string_lossy().into_owned(),
+        branch: Some("test-branch".to_string()),
+        base_branch: Some("main".to_string()),
+        worktree_path: Some(dir.to_string_lossy().into_owned()),
         session_dir: None,
         current_conversation: initial_conversation.map(str::to_string),
         last_message_count: None,
@@ -285,6 +286,7 @@ async fn make_test_agent(
         created_at: now.clone(),
         last_activity_at: now,
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -292,6 +294,7 @@ async fn make_test_agent(
         stopped_on_request_at_size: None,
         pinned_model: false,
         origin_issue: None,
+        parent_session_id: None,
     };
     let mut registry_store = crate::store::registry::RegistryStore::open(&dir)
         .await
@@ -304,6 +307,7 @@ async fn make_test_agent(
             default_branch: "main".to_string(),
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .unwrap();

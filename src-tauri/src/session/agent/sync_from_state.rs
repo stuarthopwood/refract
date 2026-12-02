@@ -86,5 +86,6 @@ impl SessionAgent {
             self.events.emit_session_list_changed();
         }
         crate::session::readout::on_sync_from_state(self, state).await; // lane R5 (#788)
+        crate::session::goal::on_sync_from_state(self, state).await;
     }
 }

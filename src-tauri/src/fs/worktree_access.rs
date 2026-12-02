@@ -1,6 +1,7 @@
 // Per-Session read/write lock so a delete waits for in-flight worktree readers (git children
 // with the worktree as cwd) to finish before removing anything.
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -23,7 +24,8 @@ fn lock_for(session_id: &str) -> Arc<RwLock<()>> {
         .clone()
 }
 
-/// Read guard held by a worktree reader for its whole duration.
+/// Read guard for ONE git/gh call. Never nest guards or wrap a composition: a queued writer
+/// blocks a second read taken under a held one until the timeout (#1157).
 pub async fn read_guard(session_id: &str) -> OwnedRwLockReadGuard<()> {
     lock_for(session_id).read_owned().await
 }
@@ -69,4 +71,13 @@ pub async fn read_guard_bounded(session_id: &str) -> Result<OwnedRwLockReadGuard
     tokio::time::timeout(READER_TIMEOUT, read_guard(session_id))
         .await
         .map_err(|_| GitError::new(GitErrorCode::WorktreeBusy, STILL_CHECKING_READ_MESSAGE))
+}
+
+/// Runs ONE git/gh call under its own bounded read guard, released the moment it finishes.
+pub async fn with_read_guard<T>(
+    session_id: &str,
+    work: impl Future<Output = T>,
+) -> Result<T, GitError> {
+    let _guard = read_guard_bounded(session_id).await?;
+    Ok(work.await)
 }

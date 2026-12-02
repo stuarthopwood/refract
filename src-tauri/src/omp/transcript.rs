@@ -19,15 +19,26 @@ use subagent_items::{
     try_apply_async_result, upsert_subagent_items,
 };
 mod notice_prefixes;
+pub mod synthesis_labels;
 use notice_prefixes::{COMMAND_OUTPUT_NOTICE_PREFIX, STARTUP_NOTICE_PREFIX};
+mod warning_collapse;
+use warning_collapse::collapse_repeated_warning;
 pub mod file_attachment_markers;
 use file_attachment_markers::FileAttachmentRef;
 mod user_images;
 use user_images::ImageRef;
+mod message_source;
+pub use message_source::MessageSource;
 mod agent_message;
 use agent_message::try_build_agent_message;
+mod skill_prompt;
+use skill_prompt::try_build_skill_prompt;
 mod turn_error;
 use turn_error::{build_turn_error_item, current_turn_has_error};
+mod stream_delta;
+use stream_delta::DeltaStream;
+#[cfg(test)]
+mod notice_source_tests;
 
 /// One renderer-facing transcript row, wire-identical to `model.ts`'s `TranscriptItem`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -47,6 +58,9 @@ pub enum TranscriptItem {
         // Image ids only, never bytes (#513).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         images: Vec<ImageRef>,
+        // Set when another Session sent the turn (#1858).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<MessageSource>,
     },
     #[serde(rename_all = "camelCase")]
     AssistantText {
@@ -112,6 +126,11 @@ pub enum TranscriptItem {
         result: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         job_id: Option<String>,
+        /// Read from the Session's synthesis cache and never computed here (ADR 0013 Q4).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        role: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        overall_goal: Option<String>,
         /// The owning assistant message's id; the renderer groups Stage membership by it (#563).
         /// Empty briefly between `tool_execution_start` and the message snapshot echoing the call.
         #[serde(default)]
@@ -133,6 +152,19 @@ pub enum TranscriptItem {
         from_parent: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply_to: Option<String>,
+    },
+    /// #1817: a `/skill:<name>` prompt (`skill_prompt.rs`); `text` is the untrusted injected skill text.
+    #[serde(rename = "skill-prompt", rename_all = "camelCase")]
+    SkillPrompt {
+        id: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        args: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_count: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        text: String,
     },
     #[serde(rename_all = "camelCase")]
     Advisory {
@@ -157,6 +189,9 @@ pub enum TranscriptItem {
         id: String,
         level: NoticeLevel,
         text: String,
+        /// Set when the notice came from somewhere other than Refract itself (#2114).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<NoticeSource>,
     },
     /// #1284: the end-of-turn model error (`turn_error.rs`); `text` is OMP's untrusted `errorMessage`.
     TurnError { id: String, text: String },
@@ -172,12 +207,21 @@ impl TranscriptItem {
             | TranscriptItem::Tool { id, .. }
             | TranscriptItem::Subagent { id, .. }
             | TranscriptItem::AgentMessage { id, .. }
+            | TranscriptItem::SkillPrompt { id, .. }
             | TranscriptItem::Advisory { id, .. }
             | TranscriptItem::Request { id, .. }
             | TranscriptItem::Notice { id, .. }
             | TranscriptItem::TurnError { id, .. } => id,
         }
     }
+}
+
+/// Where a notice came from when Refract did not write it (#2114). Wire-identical to `model.ts`'s `NoticeSource`.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NoticeSource {
+    /// An OMP extension's `ctx.ui.notify` request.
+    Extension,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -206,6 +250,17 @@ pub enum NoticeLevel {
     Info,
     Warning,
     Error,
+}
+
+impl NoticeLevel {
+    /// Maps an OMP level string; anything but `warning` and `error` reads as `info`.
+    pub fn from_wire(level: &str) -> Self {
+        match level {
+            "warning" => Self::Warning,
+            "error" => Self::Error,
+            _ => Self::Info,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -738,6 +793,7 @@ fn try_build_advisory_items(
         id: message_id.to_string(),
         level: NoticeLevel::Info,
         text: content.to_string(),
+        source: None,
     }])
 }
 
@@ -1013,6 +1069,9 @@ fn apply_message_snapshot(
             if let Some(agent_message) = try_build_agent_message(message_id, custom_type, message) {
                 return replace_message_items(items, message_id, vec![Arc::new(agent_message)]);
             }
+            if let Some(skill_prompt) = try_build_skill_prompt(message_id, custom_type, message) {
+                return replace_message_items(items, message_id, vec![Arc::new(skill_prompt)]);
+            }
             if message.get("display").and_then(Value::as_bool) == Some(true) {
                 return replace_message_items(
                     items,
@@ -1021,6 +1080,7 @@ fn apply_message_snapshot(
                         id: message_id.to_string(),
                         level: NoticeLevel::Info,
                         text: content.to_string(),
+                        source: None,
                     })],
                 );
             }
@@ -1242,20 +1302,22 @@ fn apply_prompt_result_notice(
                     .to_string(),
                 None => "Prompt failed.".to_string(),
             };
-            let id = format!("notice-{}", items.len());
+            let id = unused_notice_id(&items, "notice-");
             items.push(Arc::new(TranscriptItem::Notice {
                 id,
                 level: NoticeLevel::Error,
                 text,
+                source: None,
             }));
             items
         }
         "aborted" => {
-            let id = format!("notice-{}", items.len());
+            let id = unused_notice_id(&items, "notice-");
             items.push(Arc::new(TranscriptItem::Notice {
                 id,
                 level: NoticeLevel::Info,
                 text: "Turn stopped.".to_string(),
+                source: None,
             }));
             items
         }
@@ -1270,30 +1332,49 @@ fn apply_frame_items(
     frame: &Value,
     has_user_acted: bool,
     turn_abort_requested: bool,
+    delta: &mut DeltaStream,
 ) -> Vec<Arc<TranscriptItem>> {
     let frame_type = frame.get("type").and_then(Value::as_str).unwrap_or("");
     match frame_type {
         "message_start" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
-            match frame.get("message") {
+            let message = frame.get("message");
+            delta.begin(message_id, message);
+            match message {
                 Some(message) => apply_message_snapshot(items, message_id, message, true),
                 None => items,
             }
         }
         "message_update" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
-            let partial = frame
-                .get("assistantMessageEvent")
-                .and_then(|e| e.get("partial"));
-            match partial {
+            let event = frame.get("assistantMessageEvent");
+            match event.and_then(|e| e.get("partial")) {
                 Some(partial) if !partial.is_null() => {
+                    delta.finish(message_id);
                     apply_message_snapshot(items, message_id, partial, true)
                 }
-                _ => items,
+                // Delta projection (#518): no `partial`, so the message is accumulated from the events.
+                _ => {
+                    let role = frame
+                        .get("message")
+                        .and_then(|m| m.get("role"))
+                        .and_then(Value::as_str);
+                    let rebuilt = match (event, role) {
+                        (Some(event), None | Some("assistant")) if !message_id.is_empty() => {
+                            delta.apply(message_id, event)
+                        }
+                        _ => None,
+                    };
+                    match rebuilt {
+                        Some(message) => apply_message_snapshot(items, message_id, message, true),
+                        None => items,
+                    }
+                }
             }
         }
         "message_end" => {
             let message_id = frame.get("messageId").and_then(Value::as_str).unwrap_or("");
+            delta.finish(message_id);
             match frame.get("message") {
                 Some(message) => apply_message_snapshot(items, message_id, message, false),
                 None => items,
@@ -1312,45 +1393,75 @@ fn apply_frame_items(
                 return items;
             }
             let mut items = items;
-            let id = if has_user_acted {
-                format!("{COMMAND_OUTPUT_NOTICE_PREFIX}{}", items.len())
+            let prefix = if has_user_acted {
+                COMMAND_OUTPUT_NOTICE_PREFIX
             } else {
-                format!("{STARTUP_NOTICE_PREFIX}{}", items.len())
+                STARTUP_NOTICE_PREFIX
             };
+            let id = unused_notice_id(&items, prefix);
             items.push(Arc::new(TranscriptItem::Notice {
                 id,
                 level: NoticeLevel::Info,
                 text: text.to_string(),
+                source: None,
             }));
             items
         }
         "notice" => {
-            let level_str = frame.get("level").and_then(Value::as_str).unwrap_or("info");
-            let level = match level_str {
-                "warning" => NoticeLevel::Warning,
-                "error" => NoticeLevel::Error,
-                _ => NoticeLevel::Info,
-            };
+            let level = NoticeLevel::from_wire(
+                frame.get("level").and_then(Value::as_str).unwrap_or("info"),
+            );
             let message = frame
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            let mut items = items;
-            let id = if has_user_acted {
-                format!("notice-{}", items.len())
-            } else {
-                format!("{STARTUP_NOTICE_PREFIX}{}", items.len())
-            };
-            items.push(Arc::new(TranscriptItem::Notice {
-                id,
-                level,
-                text: message,
-            }));
-            items
+            push_notice(items, has_user_acted, level, message, None)
         }
         _ => items,
     }
+}
+
+/// First `{prefix}{n}` id, counting up from `items.len()`, that no item uses. A notice kept across
+/// the history merge keeps its old index, so `len()` alone can collide with it.
+fn unused_notice_id(items: &[Arc<TranscriptItem>], prefix: &str) -> String {
+    let mut index = items.len();
+    loop {
+        let candidate = format!("{prefix}{index}");
+        if !items.iter().any(|item| item.id() == candidate) {
+            return candidate;
+        }
+        index += 1;
+    }
+}
+
+/// Appends a notice row, or bumps an identical earlier warning's `×N`. Only Refract's own code
+/// passes a `source`; no inbound OMP frame field can set it (#2114).
+fn push_notice(
+    mut items: Vec<Arc<TranscriptItem>>,
+    has_user_acted: bool,
+    level: NoticeLevel,
+    message: String,
+    source: Option<NoticeSource>,
+) -> Vec<Arc<TranscriptItem>> {
+    if level == NoticeLevel::Warning && collapse_repeated_warning(&mut items, &message) {
+        return items;
+    }
+    let id = unused_notice_id(
+        &items,
+        if has_user_acted {
+            "notice-"
+        } else {
+            STARTUP_NOTICE_PREFIX
+        },
+    );
+    items.push(Arc::new(TranscriptItem::Notice {
+        id,
+        level,
+        text: message,
+        source,
+    }));
+    items
 }
 
 fn attach_tool_result(
@@ -1449,13 +1560,13 @@ fn attach_tool_result(
         .collect()
 }
 
-/// Settles a `running` tool row to `'interrupted'` when the process died or a later `user` item
-/// follows it (#510). Returns `true` when any row changed.
+/// Settles leftover history subagents to Done, and a `running` tool row to `'interrupted'` when the
+/// process died or a later `user` item follows it (#510). Returns `true` when any item changed.
 fn settle_interrupted_tool_rows_items(
     mut items: Vec<Arc<TranscriptItem>>,
     terminated_unexpectedly: bool,
 ) -> (Vec<Arc<TranscriptItem>>, bool) {
-    let mut changed = false;
+    let mut changed = subagent_items::settle_unsettled_history_subagents(&mut items);
     let mut saw_later_user = false;
     for item in items.iter_mut().rev() {
         if matches!(item.as_ref(), TranscriptItem::User { .. }) {
@@ -1519,11 +1630,18 @@ fn items_from_history(messages: &[Value]) -> Vec<Arc<TranscriptItem>> {
                     items.push(Arc::new(agent_message));
                     continue;
                 }
+                if let Some(skill_prompt) =
+                    try_build_skill_prompt(&message_id, custom_type, message)
+                {
+                    items.push(Arc::new(skill_prompt));
+                    continue;
+                }
                 if message.get("display").and_then(Value::as_bool) == Some(true) {
                     items.push(Arc::new(TranscriptItem::Notice {
                         id: message_id,
                         level: NoticeLevel::Info,
                         text: content.to_string(),
+                        source: None,
                     }));
                 }
             }
@@ -1539,27 +1657,25 @@ fn items_from_history(messages: &[Value]) -> Vec<Arc<TranscriptItem>> {
 
 /// One Session's current `TranscriptItem[]`; items sit behind `Arc` so only changed ones get a
 /// fresh pointer and `diff_transcript` can use `Arc::ptr_eq`.
+#[derive(Default)]
 pub struct TranscriptState {
     items: Vec<Arc<TranscriptItem>>,
     has_user_acted: bool,
     terminated_unexpectedly: bool,
+    synthesis: Option<Arc<dyn synthesis_labels::SynthesisLookup>>,
+    delta: DeltaStream,
 }
 
 impl TranscriptState {
     pub fn new() -> Self {
-        Self {
-            items: Vec::new(),
-            has_user_acted: false,
-            terminated_unexpectedly: false,
-        }
+        Self::default()
     }
 
     /// Converts `get_messages` history (the trailing settle pass is not run here).
     pub fn from_history(messages: &[Value]) -> Self {
         Self {
             items: items_from_history(messages),
-            has_user_acted: false,
-            terminated_unexpectedly: false,
+            ..Self::default()
         }
     }
 
@@ -1576,13 +1692,34 @@ impl TranscriptState {
         let (settled, _) =
             settle_interrupted_tool_rows_items(history_items, terminated_unexpectedly);
         self.items = merge_history_with_live(&settled, &self.items);
+        self.relabel_subagents();
+    }
+
+    /// Appends a notice an OMP extension raised through `ctx.ui.notify` (#2114). The source is set here,
+    /// never read from a wire frame, so only Refract's own code path can mark a notice as an extension's.
+    pub fn apply_extension_notice(&mut self, level: NoticeLevel, text: String) {
+        let items = std::mem::take(&mut self.items);
+        self.items = push_notice(
+            items,
+            self.has_user_acted,
+            level,
+            text,
+            Some(NoticeSource::Extension),
+        );
     }
 
     /// Applies one live frame in place; only touched items get a new `Arc`.
     /// `turn_abort_requested` is `session::agent`'s per-turn flag (#911).
     pub fn apply_frame(&mut self, frame: &Value, turn_abort_requested: bool) {
         let items = std::mem::take(&mut self.items);
-        self.items = apply_frame_items(items, frame, self.has_user_acted, turn_abort_requested);
+        self.items = apply_frame_items(
+            items,
+            frame,
+            self.has_user_acted,
+            turn_abort_requested,
+            &mut self.delta,
+        );
+        self.relabel_subagents();
     }
 
     pub fn items(&self) -> &[Arc<TranscriptItem>] {
@@ -1625,11 +1762,5 @@ impl TranscriptState {
             settle_interrupted_tool_rows_items(self.items.clone(), self.terminated_unexpectedly);
         self.items = next;
         changed
-    }
-}
-
-impl Default for TranscriptState {
-    fn default() -> Self {
-        Self::new()
     }
 }

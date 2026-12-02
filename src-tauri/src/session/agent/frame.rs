@@ -8,26 +8,33 @@ use crate::omp::diff::{diff_transcript, SubagentFinalizeCause};
 use crate::omp::process::OmpProcess;
 use crate::omp::transcript::RequestResolution;
 
-use super::commands::{filter_supported_commands, string_array};
+use super::commands::string_array;
 use super::requests::{classify_dialog, DialogClassification};
 use super::{PendingRequest, SessionAgent, SessionStatus, DEFAULT_REQUEST_TIMEOUT_MS};
 
 impl SessionAgent {
-    pub(super) async fn handle_frame(&self, frame: Value) {
+    /// Starts a turn: the generation goes odd and the status goes `Working` in one lock section, so
+    /// `queue_handoff` never sees a running turn that still reads idle (#1861).
+    pub(in crate::session::agent) fn begin_turn(&self, state: &mut super::AgentState) {
+        // Parity counter: odd is mid-turn, even is settled. Bumped only from even.
+        // A settle reply landing after this turn starts is dropped by sync_from_state.
+        if state.turn_generation.is_multiple_of(2) {
+            state.turn_generation = state.turn_generation.wrapping_add(1);
+        }
+        // Every new turn starts clean, including a queued follow-up after a stop. (#911)
+        state.turn_abort_requested = false;
+        self.write_status(state, SessionStatus::Working, None, None);
+    }
+
+    pub(in crate::session) async fn handle_frame(&self, frame: Value) {
         let frame_type = frame.get("type").and_then(Value::as_str).unwrap_or("");
         match frame_type {
             "agent_start" => {
                 {
                     let mut state = self.state.lock().await;
-                    // Parity counter: odd is mid-turn, even is settled. Bumped only from even.
-                    // A settle reply landing after this turn starts is dropped by sync_from_state.
-                    if state.turn_generation % 2 == 0 {
-                        state.turn_generation = state.turn_generation.wrapping_add(1);
-                    }
-                    // Every new turn starts clean, including a queued follow-up after a stop. (#911)
-                    state.turn_abort_requested = false;
+                    self.begin_turn(&mut state);
                 }
-                self.set_status(SessionStatus::Working, None, None).await;
+                self.emit_status().await;
             }
             "session_settled" => {
                 self.handle_turn_settled().await;
@@ -46,24 +53,52 @@ impl SessionAgent {
                 let steering = string_array(frame.get("steering"));
                 self.set_queue(follow_up, steering).await;
             }
+            // The process records `ready` before it broadcasts it, so the gate already reads this
+            // frame. The status event may have gone out first, and a closed gate is already what it
+            // carried, so only an open gate is re-sent.
+            "ready" => {
+                let gate_open = Self::collab_gate_open(&*self.state.lock().await);
+                if gate_open {
+                    self.emit_status().await;
+                }
+            }
             "available_commands_update" => {
                 let raw = frame
                     .get("commands")
                     .and_then(Value::as_array)
                     .cloned()
                     .unwrap_or_default();
-                let filtered = filter_supported_commands(&raw);
-                {
+                let data_dir = self.registry.lock().await.data_dir().to_path_buf();
+                let filtered = crate::preinstalled::filtered_commands(&data_dir, &raw).await;
+                let gate_flipped = {
                     let mut state = self.state.lock().await;
+                    let was_open = Self::collab_gate_open(&state);
                     state.commands = filtered.clone();
+                    state.raw_commands = raw.clone();
+                    was_open != Self::collab_gate_open(&state)
+                };
+                // The status event carries the gate and the list arrives after it, so a flip is re-sent.
+                if gate_flipped {
+                    self.emit_status().await;
                 }
+                // After the store write, so a waiter that wakes reads this life's own list.
+                self.commands_reported.notify_waiters();
                 let commands_value = Value::Array(filtered);
                 self.events
                     .emit_commands_update(&self.session_id, &commands_value);
+                // Kept for Sessions that have not started, as reported: it is filtered again on load, so a
+                // later macro edit applies. An empty report would erase a usable list. (#1812)
+                // After the emit, so the fsync never delays the UI event.
+                if !raw.is_empty() {
+                    crate::store::last_commands::save(&raw).await;
+                }
             }
             "extension_ui_request" => self.handle_extension_ui_request(&frame).await,
             "message_start" | "message_update" | "message_end" => {
                 self.apply_transcript_frame(&frame).await;
+                if frame_type == "message_start" {
+                    self.start_from_frame(&frame).await;
+                }
             }
             // The advisor module decides whether a command_output is a silent probe reply to swallow. (#937)
             "command_output" => {
@@ -82,6 +117,13 @@ impl SessionAgent {
             "tool_execution_start" | "tool_execution_end" => {
                 self.apply_transcript_frame(&frame).await;
             }
+            "host_tool_call" => self.agent_tools.handle_call(&self.arc(), &frame),
+            "host_tool_cancel" => self.agent_tools.handle_cancel(&frame),
+            "subagent_lifecycle" => {
+                if let Some(payload) = frame.get("payload") {
+                    self.on_subagent_started(payload).await;
+                }
+            }
             // tool_execution_update is ignored: only subagent progress uses it, and that is not ported.
             // Other frames, including agent_end and side-chat deltas, are no-ops here.
             _ => {}
@@ -90,6 +132,7 @@ impl SessionAgent {
         // Extension point for lanes not yet landed. Each on_frame is a cheap no-op today.
         crate::session::model::on_frame(self, frame_type, &frame).await;
         crate::session::prewalk::on_frame(self, frame_type, &frame).await;
+        crate::session::goal::on_frame(self, frame_type, &frame).await;
         crate::session::readout::on_frame(self, frame_type, &frame).await;
         crate::session::side_chat::on_frame(self, frame_type, &frame).await;
         crate::session::start_queue::on_frame(self, frame_type, &frame).await;
@@ -114,7 +157,7 @@ impl SessionAgent {
         match classify_dialog(frame) {
             DialogClassification::Ignore => {}
             DialogClassification::Notify { message, level } => {
-                self.append_notice(message, &level).await
+                self.append_extension_notice(message, &level).await
             }
             DialogClassification::Cancel(target) => {
                 let (became_working, cancelled_request) = {
@@ -149,23 +192,39 @@ impl SessionAgent {
                 }
             }
             DialogClassification::Malformed { id } => {
-                // No PendingRequest exists for this frame, so reply cancelled on the wire directly. (#572)
-                let proc = self.state.lock().await.process.clone();
-                if let Some(proc) = proc {
-                    let _ = proc
-                        .send_raw(
-                            json!({ "type": "extension_ui_response", "id": id, "cancelled": true }),
-                        )
+                self.reply_cancelled(id).await;
+                let what = "the agent's question".to_string();
+                if !crate::session::working_mode::away::on_unanswerable(self, what).await {
+                    self.append_notice("Couldn't show the agent's question.".to_string(), "error")
                         .await;
                 }
-                self.append_notice("Couldn't show the agent's question.".to_string(), "error")
+            }
+            DialogClassification::Unsupported { id, method } => {
+                self.reply_cancelled(id).await;
+                let what = format!("the agent's \"{method}\" dialog");
+                if !crate::session::working_mode::away::on_unanswerable(self, what).await {
+                    self.append_notice(
+                        format!("Refract can't show the agent's \"{method}\" dialog yet, so it was cancelled."),
+                        "warning",
+                    )
                     .await;
+                }
             }
             DialogClassification::Request(request) => {
                 // push_pending_request handles the row, NeedsYou, and the emit in one call.
                 self.push_pending_request(request.clone()).await;
                 crate::session::working_mode::away::on_request(self, request).await;
             }
+        }
+    }
+
+    /// No PendingRequest exists for these frames, so the cancelled reply goes straight onto the wire.
+    async fn reply_cancelled(&self, id: String) {
+        let proc = self.state.lock().await.process.clone();
+        if let Some(proc) = proc {
+            let _ = proc
+                .send_raw(json!({ "type": "extension_ui_response", "id": id, "cancelled": true }))
+                .await;
         }
     }
 
@@ -177,15 +236,28 @@ impl SessionAgent {
             if state.turn_generation % 2 == 0 {
                 return;
             }
+            // The generation goes even and the status goes `Idle` in one lock section, mirroring
+            // `begin_turn`, so `queue_handoff` never sees an idle Session at an odd generation. (#1861)
             state.turn_generation = state.turn_generation.wrapping_add(1);
+            // A stopped turn cancels its deferred handoff. The flag is read here because it is cleared
+            // just below, before the Session goes idle. (#1861)
+            if state.turn_abort_requested {
+                super::handoff_queue::clear(&mut state);
+            }
             // Clears the abort flag for this turn. A no-op if stop() was never called for it. (#911)
             state.turn_abort_requested = false;
+            self.write_status(&mut state, SessionStatus::Idle, None, None);
             (state.turn_generation, state.shutdown_generation)
         };
         self.settle_turn_pending().await;
-        self.set_status(SessionStatus::Idle, None, None).await;
+        self.settle_checklist_turn().await;
+        self.emit_status().await;
         crate::session::token_guard::on_turn_settled(self, generation).await;
         crate::session::working_mode::on_turn_settled(self).await;
+        // Spawned like the re-sync below: the run sends prompts whose replies this frame loop must keep
+        // reading, so awaiting it here would deadlock. Runs after idle, so the new Conversation can start.
+        let agent = self.arc();
+        tokio::spawn(async move { agent.run_settled_handoff(generation).await });
         // Spawned so the get_state round trip does not block the frame loop. Tagged with generation counters.
         // sync_from_state re-checks both counters before writing, so stale replies are dropped.
         let agent = self.arc();
@@ -266,6 +338,10 @@ impl SessionAgent {
                 state.process = None;
                 // Clears the abort flag so it cannot leak into a later launch. (#911)
                 state.turn_abort_requested = false;
+                // A dead process runs no turn, so its deferred handoff cannot fire. (#1861)
+                super::handoff_queue::clear(&mut state);
+                // Cancelled ids name subagents of the dead process; a later Resume must not report them.
+                state.pause.cancelled.clear();
             }
             (
                 is_current,
@@ -278,6 +354,7 @@ impl SessionAgent {
             )
         };
         if is_current {
+            self.agent_tools.drop_all();
             // Awaited so this write lands after the matching spawn record, avoiding a phantom orphan.
             if let Some(pid) = exited_pid {
                 crate::process::pid_records::remove_process_record(pid).await;
@@ -313,8 +390,15 @@ impl SessionAgent {
                     epoch_at_exit,
                 );
             }
-            self.set_status(SessionStatus::Stopped, Some("not-started"), None)
-                .await;
+            // An idle stop writes its own reason; a late exit event must not rewrite it.
+            let idle_stop_owns_status = {
+                let state = self.state.lock().await;
+                state.idle_stop.owns_status(state.stop_reason)
+            };
+            if !idle_stop_owns_status {
+                self.set_status(SessionStatus::Stopped, Some("not-started"), None)
+                    .await;
+            }
             return (
                 is_current,
                 stop_requested,
@@ -336,3 +420,23 @@ impl SessionAgent {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "frame.test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "frame_notice.test.rs"]
+mod notice_tests;
+
+#[cfg(test)]
+#[path = "frame_dialog.test.rs"]
+mod dialog_tests;
+
+#[cfg(test)]
+#[path = "frame_away.test.rs"]
+mod away_tests;
+
+#[cfg(test)]
+#[path = "frame_commands.test.rs"]
+mod commands_tests;

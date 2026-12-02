@@ -2,6 +2,8 @@
 
 use serde_json::{json, Value};
 
+use crate::preinstalled::commands::EffectiveCommand;
+
 pub(super) fn string_array(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -40,15 +42,16 @@ fn supported_omp_subcommands(name: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-/// Only `file` and `skill` sources are non-builtin. Any other value, or none, fails closed as builtin.
-/// Trusting an unknown source would allow free-form arguments on it.
-fn is_builtin_source(source: Option<&str>) -> bool {
-    !matches!(source, Some("file") | Some("skill"))
+/// Only `file`, `skill`, `extension` and `custom` sources are non-builtin.
+/// Any other value, or none, fails closed as builtin: trusting an unknown source would allow free-form arguments.
+pub(in crate::session::agent) fn is_builtin_source(source: Option<&str>) -> bool {
+    !matches!(source, Some("file" | "skill" | "extension" | "custom"))
 }
 
 /// Refract's native command names, refused locally and never forwarded as a prompt.
 /// `ipc::chat` shares this list for both the send refusal and the menu exclusion.
 pub const NATIVE_RESERVED_COMMANDS: &[&str] = &[
+    // Never forwarded to OMP: bare `/new` and `/new <prompt>` are both handled in `ipc::chat`.
     "new",
     "resume",
     "plan",
@@ -63,39 +66,65 @@ pub const NATIVE_RESERVED_COMMANDS: &[&str] = &[
     "models",
     // `/role` alone is handled in the renderer; `/role <role>` is special-cased in `ipc::chat`.
     "role",
+    // Handled natively in `ipc::chat`: `/goal <objective>` starts a goal; omp never sees the text.
+    "goal",
+    // Remote access (#1639): omp's `/collab`, `/join` and `/leave` are TUI-only, so over RPC they would
+    // reach the model as plain text; they are never offered, sent or taken by a macro.
+    "collab",
+    "join",
+    "leave",
 ];
+
+/// Names a pre-installed command may not take: Refract's own, and `switch`, which `ipc::chat`
+/// handles natively and a custom command must not shadow.
+pub fn is_refract_reserved(name: &str) -> bool {
+    NATIVE_RESERVED_COMMANDS.contains(&name) || name == "switch"
+}
 
 /// Refract's native commands. `/btw` is listed for menu parity but is refused before classification.
 /// Tagged `source: "native"` so the menu can tell them apart from OMP's commands.
 const NATIVE_BUILT_COMMANDS: &[(&str, &str)] = &[
-    ("new", "Start a new Conversation in this Session"),
+    (
+        "new",
+        "Start a new Conversation in this Session; a message after /new is sent first",
+    ),
     ("btw", "Ask the agent a side question"),
     // Handled in the renderer; still reserved so `chat.send` refuses it if it arrives.
     ("models", "Open model role settings"),
+    ("goal", "Start a goal the agent works toward across turns"),
 ];
 
-/// Filters the raw command list. Non-builtin (`file`/`skill`) commands are listed unpruned.
-/// Builtins are shown only when verified, and then only with their verified subcommands.
-pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
-    // Collected before pruning, so a file/skill command cannot shadow a dropped builtin.
-    // Reserved names are seeded too, so a command that can never run is not listed.
-    let mut builtin_claimed: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    builtin_claimed.extend(NATIVE_RESERVED_COMMANDS.iter().copied());
-    // `switch` is always seeded, so a custom command cannot take its name.
-    builtin_claimed.insert("switch");
+/// Names and aliases the agent reports on builtin sources, including builtins `filter_supported_commands`
+/// later drops, so a pre-installed command cannot take a name a builtin holds.
+pub fn builtin_claimed_names(raw: &[Value]) -> std::collections::HashSet<&str> {
+    let mut claimed = std::collections::HashSet::new();
     for command in raw {
         if !is_builtin_source(command.get("source").and_then(Value::as_str)) {
             continue;
         }
         if let Some(name) = command.get("name").and_then(Value::as_str) {
-            builtin_claimed.insert(name);
+            claimed.insert(name);
         }
         if let Some(aliases) = command.get("aliases").and_then(Value::as_array) {
-            for alias in aliases.iter().filter_map(Value::as_str) {
-                builtin_claimed.insert(alias);
-            }
+            claimed.extend(aliases.iter().filter_map(Value::as_str));
         }
     }
+    claimed
+}
+
+/// Filters the raw command list. Non-builtin commands are listed unpruned.
+/// Builtins are shown only when verified, and then only with their verified subcommands.
+/// Offered pre-installed commands (`macros`) are appended with `source: "preinstalled"`, unless a
+/// builtin holds the name; a file or skill command of the same name is dropped in their favour.
+pub fn filter_supported_commands(raw: &[Value], macros: &[EffectiveCommand]) -> Vec<Value> {
+    // Collected before pruning, so a non-builtin command cannot shadow a dropped builtin.
+    // Refract's reserved names count too, so a command that can never run is not listed.
+    let builtin_claimed = builtin_claimed_names(raw);
+    let is_claimed = |name: &str| builtin_claimed.contains(name) || is_refract_reserved(name);
+    let macros: Vec<&EffectiveCommand> = macros
+        .iter()
+        .filter(|m| m.is_offered() && !is_claimed(m.name.as_str()))
+        .collect();
     let mut out: Vec<Value> = NATIVE_BUILT_COMMANDS
         .iter()
         .map(|(name, description)| {
@@ -108,18 +137,14 @@ pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
         };
         let source = command.get("source").and_then(Value::as_str);
         if !is_builtin_source(source) {
-            // A file/skill command sharing a name with any builtin is dropped entirely.
-            let shadows_a_builtin = builtin_claimed.contains(name)
+            // A non-builtin command sharing a name with any builtin is dropped entirely.
+            let shadows_a_builtin = is_claimed(name)
                 || command
                     .get("aliases")
                     .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(Value::as_str)
-                            .any(|alias| builtin_claimed.contains(alias))
-                    })
+                    .map(|a| a.iter().filter_map(Value::as_str).any(is_claimed))
                     .unwrap_or(false);
-            if shadows_a_builtin {
+            if shadows_a_builtin || macros.iter().any(|m| m.name == name) {
                 continue;
             }
             out.push(command.clone());
@@ -156,6 +181,9 @@ pub(super) fn filter_supported_commands(raw: &[Value]) -> Vec<Value> {
         }
         out.push(pruned);
     }
+    out.extend(macros.iter().map(
+        |m| json!({ "name": m.name, "description": m.description, "source": "preinstalled" }),
+    ));
     out
 }
 

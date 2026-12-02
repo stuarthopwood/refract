@@ -4,7 +4,7 @@ use std::sync::Mutex as StdMutex;
 
 #[tokio::test]
 async fn assert_conversation_file_exists_resolves_for_a_file_that_exists() {
-    let file = std::env::temp_dir().join(format!(
+    let file = crate::test_scratch::path(format!(
         "refract-assert-conv-exists-test-{}.jsonl",
         uuid::Uuid::new_v4()
     ));
@@ -16,7 +16,7 @@ async fn assert_conversation_file_exists_resolves_for_a_file_that_exists() {
 
 #[tokio::test]
 async fn assert_conversation_file_exists_throws_naming_the_path_for_a_missing_file() {
-    let file = std::env::temp_dir().join(format!(
+    let file = crate::test_scratch::path(format!(
         "refract-assert-conv-missing-test-{}.jsonl",
         uuid::Uuid::new_v4()
     ));
@@ -63,11 +63,12 @@ fn verify_reattach_fails_on_a_zero_message_count() {
 fn make_session_for_notice(last_message_count: Option<i64>) -> crate::store::registry::Session {
     crate::store::registry::Session {
         id: "session-1".to_string(),
-        repository_id: "repo-1".to_string(),
+        kind: crate::store::session_kind::SessionKind::Project,
+        repository_id: Some("repo-1".to_string()),
         name: "test".to_string(),
-        branch: "feat/test".to_string(),
-        base_branch: "main".to_string(),
-        worktree_path: "C:/repos/x".to_string(),
+        branch: Some("feat/test".to_string()),
+        base_branch: Some("main".to_string()),
+        worktree_path: Some("C:/repos/x".to_string()),
         session_dir: None,
         current_conversation: Some("C:/sessions/swift-otter/conv.jsonl".to_string()),
         last_message_count,
@@ -76,6 +77,7 @@ fn make_session_for_notice(last_message_count: Option<i64>) -> crate::store::reg
         created_at: "2026-10-14T00:00:00.000Z".to_string(),
         last_activity_at: "2026-10-14T00:00:00.000Z".to_string(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -83,6 +85,7 @@ fn make_session_for_notice(last_message_count: Option<i64>) -> crate::store::reg
         stopped_on_request_at_size: None,
         pinned_model: false,
         origin_issue: None,
+        parent_session_id: None,
     }
 }
 
@@ -616,4 +619,79 @@ async fn gives_up_after_the_safety_cap_when_a_server_keeps_genuinely_paginating_
     let (_result_messages, complete) = fetch_all_messages_core(&never_ending).await;
     assert!(!complete);
     assert_eq!(*never_ending.calls.lock().unwrap(), MAX_MESSAGE_PAGES);
+}
+
+/// Records the `set_event_filter` command and answers with a canned response.
+struct FilterSpy {
+    reply: Result<Value, String>,
+    sent: StdMutex<Vec<Value>>,
+}
+
+impl MessagesPageRequester for FilterSpy {
+    async fn request_frame(&self, cmd: Value, _timeout_ms: u64) -> Result<Value, String> {
+        self.sent.lock().unwrap().push(cmd);
+        self.reply.clone()
+    }
+}
+
+fn filter_spy(reply: Result<Value, String>) -> FilterSpy {
+    FilterSpy {
+        reply,
+        sent: StdMutex::new(Vec::new()),
+    }
+}
+
+#[tokio::test]
+async fn enable_message_deltas_requests_the_delta_projection_and_accepts_the_echo() {
+    let spy = filter_spy(Ok(json!({
+        "type": "response", "command": "set_event_filter", "success": true,
+        "data": { "events": null, "messageUpdates": "delta" },
+    })));
+    assert!(enable_message_deltas_core(&spy).await);
+    assert_eq!(
+        spy.sent.lock().unwrap().as_slice(),
+        [json!({ "type": "set_event_filter", "events": null, "messageUpdates": "delta" })]
+    );
+}
+
+#[tokio::test]
+async fn enable_message_deltas_reports_false_when_an_older_omp_ignores_the_option() {
+    // An older server ignores `messageUpdates` and does not echo it.
+    let spy = filter_spy(Ok(json!({
+        "type": "response", "command": "set_event_filter", "success": true,
+        "data": { "events": null },
+    })));
+    assert!(!enable_message_deltas_core(&spy).await);
+}
+
+#[tokio::test]
+async fn enable_message_deltas_reports_false_when_a_successful_reply_echoes_another_mode() {
+    for (name, data) in [
+        (
+            "full mode",
+            json!({ "events": null, "messageUpdates": "full" }),
+        ),
+        (
+            "unknown mode",
+            json!({ "events": null, "messageUpdates": "snapshot" }),
+        ),
+        (
+            "non-string mode",
+            json!({ "events": null, "messageUpdates": true }),
+        ),
+        ("no data", Value::Null),
+    ] {
+        let spy = filter_spy(Ok(json!({
+            "type": "response", "command": "set_event_filter", "success": true, "data": data,
+        })));
+        assert!(!enable_message_deltas_core(&spy).await, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn enable_message_deltas_reports_false_on_an_error_response_or_a_failed_request() {
+    let refused = filter_spy(Ok(json!({ "type": "response", "success": false })));
+    assert!(!enable_message_deltas_core(&refused).await);
+    let failed = filter_spy(Err("timed out".to_string()));
+    assert!(!enable_message_deltas_core(&failed).await);
 }

@@ -4,10 +4,13 @@ pub mod checksum;
 pub mod dependency_install;
 mod dependency_install_http;
 pub mod gh_client;
+pub mod gh_stack_install;
 pub mod install_on_quit;
 pub mod installer;
 pub mod signature;
 pub mod state;
+#[cfg(test)]
+mod test_support;
 
 use std::path::Path;
 
@@ -114,6 +117,11 @@ static QUIT_IN_PROGRESS: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 /// True only for the first caller; every later one is a repeat and must do nothing.
 pub fn begin_quit() -> bool {
     !QUIT_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// True once the app is quitting, so background schedulers stop starting new work.
+pub fn is_quitting() -> bool {
+    QUIT_IN_PROGRESS.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Pre-flight for `updates.installNow`: fails over IPC before quitting, so the app stays open.
@@ -292,3 +300,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "cycle.test.rs"]
+mod cycle_tests;

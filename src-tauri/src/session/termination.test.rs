@@ -8,7 +8,7 @@ static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 async fn write_scratch(content: &str) -> String {
     let n = SCRATCH_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let file = std::env::temp_dir().join(format!(
+    let file = crate::test_scratch::path(format!(
         "refract-termination-test-{}-{n}-{}.jsonl",
         std::process::id(),
         uuid::Uuid::new_v4()
@@ -64,7 +64,7 @@ async fn reports_clean_for_a_null_file() {
 
 #[tokio::test]
 async fn reports_clean_for_a_missing_file() {
-    let missing = std::env::temp_dir().join("refract-termination-test-does-not-exist.jsonl");
+    let missing = crate::test_scratch::path("refract-termination-test-does-not-exist.jsonl");
     let result = detect_unexpected_termination(Some(&missing.to_string_lossy())).await;
     assert!(is_clean(&result));
 }
@@ -389,11 +389,12 @@ fn make_session(
 ) -> Session {
     Session {
         id: "session-1".to_string(),
-        repository_id: "repo-1".to_string(),
+        kind: crate::store::session_kind::SessionKind::Project,
+        repository_id: Some("repo-1".to_string()),
         name: "test".to_string(),
-        branch: "feat/test".to_string(),
-        base_branch: "main".to_string(),
-        worktree_path: "C:/repos/x".to_string(),
+        branch: Some("feat/test".to_string()),
+        base_branch: Some("main".to_string()),
+        worktree_path: Some("C:/repos/x".to_string()),
         session_dir: None,
         current_conversation: current_conversation.map(str::to_string),
         last_message_count: None,
@@ -402,6 +403,7 @@ fn make_session(
         created_at: "2026-10-14T00:00:00.000Z".to_string(),
         last_activity_at: "2026-10-14T00:00:00.000Z".to_string(),
         archived_at: None,
+        archived_by: None,
         hidden_at: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -409,6 +411,7 @@ fn make_session(
         stopped_on_request_at_size: marker_size,
         pinned_model: false,
         origin_issue: None,
+        parent_session_id: None,
     }
 }
 
@@ -422,7 +425,7 @@ async fn marker_valid_when_conversation_and_size_both_match() {
 
 #[tokio::test]
 async fn marker_invalid_when_the_conversation_file_no_longer_exists() {
-    let file = std::env::temp_dir().join(format!(
+    let file = crate::test_scratch::path(format!(
         "refract-marker-gone-{}.jsonl",
         uuid::Uuid::new_v4()
     ));
@@ -509,7 +512,7 @@ async fn make_marker_test_agent(
     marker_conversation: Option<&str>,
     marker_size: Option<i64>,
 ) -> std::sync::Arc<SessionAgent> {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::test_scratch::path(format!(
         "refract-termination-marker-agent-{label}-{}",
         uuid::Uuid::new_v4()
     ));
@@ -528,6 +531,7 @@ async fn make_marker_test_agent(
             default_branch: "main".to_string(),
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
         })
         .await
         .unwrap();
@@ -625,7 +629,7 @@ async fn record_marker_records_nothing_when_conversation_is_none() {
 #[tokio::test]
 async fn record_marker_never_panics_when_the_conversation_file_is_missing() {
     let agent = make_marker_test_agent("missing-file", None, None).await;
-    let missing = std::env::temp_dir().join(format!(
+    let missing = crate::test_scratch::path(format!(
         "refract-termination-marker-missing-{}.jsonl",
         uuid::Uuid::new_v4()
     ));

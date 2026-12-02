@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
@@ -23,6 +22,8 @@ export function AppearanceSection() {
   const setActivityText = useSettingsStore((state) => state.setActivityText)
   const animatedStatusText = useSettingsStore((state) => state.settings.animatedStatusText !== false)
   const setAnimatedStatusText = useSettingsStore((state) => state.setAnimatedStatusText)
+  const reduceMotion = useSettingsStore((state) => state.settings.reduceMotion === true)
+  const setReduceMotion = useSettingsStore((state) => state.setReduceMotion)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   // SettingsPage focuses this heading (shared via headingRef) on mount, which covers every
@@ -30,7 +31,7 @@ export function AppearanceSection() {
 
   return (
     <div>
-      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." headingRef={headingRef}>
+      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." width="wide" headingRef={headingRef}>
         {/* Issue #554 gate round 2 (L1): each group has its own heading and hint, wired via
             aria-labelledby/aria-describedby on the picker -- the intro above is the shared lead-in
             for the whole section, not Theme's own. */}
@@ -50,7 +51,6 @@ export function AppearanceSection() {
         <TextSizeGroup />
         <ChatRowSpacingGroup />
         {/* Spec 012 (research.md decisions 9, 14) and #1048: these apply live. */}
-        <Separator className="mb-6 bg-divider" />
         <SettingsGroup title="Decoration">
           <div>
             <SettingSwitchRow
@@ -61,7 +61,7 @@ export function AppearanceSection() {
               onCheckedChange={(checked) => void setWatermarkEnabled(checked)}
             />
             <div className="mb-4 flex size-28 items-center justify-center rounded-md border border-border">
-              <BrandWatermark variant="preview" allowHoliday={false} />
+              <BrandWatermark variant="preview" />
             </div>
           </div>
           <SettingRow
@@ -130,6 +130,16 @@ export function AppearanceSection() {
             description="A moving highlight on the banner above the composer while the agent is working. Always still when you have reduced motion on."
             checked={animatedStatusText}
             onCheckedChange={(checked) => void setAnimatedStatusText(checked)}
+          />
+        </SettingsGroup>
+        {/* Issue #566: the user-reachable pause path (WCAG 2.2.2). Off follows the OS setting. */}
+        <SettingsGroup title="Motion">
+          <SettingSwitchRow
+            id="reduce-motion"
+            label="Reduce motion"
+            description="Stops every looping animation and shows a still icon with its words instead. When off, the app follows your system's reduced-motion setting."
+            checked={reduceMotion}
+            onCheckedChange={(checked) => void setReduceMotion(checked)}
           />
         </SettingsGroup>
       </SettingsPage>

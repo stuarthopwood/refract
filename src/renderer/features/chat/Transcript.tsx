@@ -1,7 +1,6 @@
 import * as React from 'react'
-import { ArrowDownToLineIcon } from 'lucide-react'
+import { ArrowDownToLineIcon, ArrowUpToLineIcon } from 'lucide-react'
 import {
-  FLOATING_ICON_BUTTON_CLASS,
   MessageScroller,
   MessageScrollerContent,
   MessageScrollerItem,
@@ -9,19 +8,23 @@ import {
   MessageScrollerViewport
 } from '@/components/ui/message-scroller'
 import { Button } from '@/components/ui/button'
+import { BLUR_TRANSITION_CLASS, BLURRED_CONTENT_CLASS } from '@/components/ui/blur-content'
 import { cn } from '@/lib/utils'
-import { EMPTY_TRANSCRIPT, useActiveChatWidth, useChatScrollStore, usePendingRequestsStore, useSessionsStore, useSettingsStore, useStageToggleStore, useTranscriptStore } from '@/state'
-import { type TranscriptDisplaySettings, type TranscriptItem } from '../../../shared/model'
+import { EMPTY_READOUT_ENTRY, EMPTY_TRANSCRIPT, useActiveChatWidth, usePendingRequestsStore, useReadoutStore, useSessionsStore, useSettingsStore, useStageToggleStore, useTranscriptStore } from '@/state'
+import { type TranscriptDisplaySettings } from '../../../shared/model'
 import { FadeCollapse } from '@/components/FadeCollapse'
 import { computeTurnEnd, hasNewerRealActivity } from './turnTiming'
 import { isConversationStarted } from './isConversationStarted'
-import { isAtScrollEnd, resolveLandingScrollTop, runScrollSettleLoop, useScrollGestureTracking } from './scrollLanding'
+import { useTranscriptScroll } from './useTranscriptScroll'
 import { LinkContext } from './Markdown'
-import { groupAdvisoryItems, isAdvisoryRun, type AdvisoryGroupedTranscriptItem } from './groupAdvisoryItems'
-import { groupToolItems, isToolGroup } from './groupToolItems'
-import { groupThoughtItems } from './groupThoughtItems'
-import { groupMidTurnProse } from './groupMidTurnProse'
-import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
+import type { AdvisoryGroupedTranscriptItem } from './groupAdvisoryItems'
+import { isToolGroup } from './groupToolItems'
+import { reuseUnchangedTurns, splitIntoTurns, type Turn } from './splitIntoTurns'
+import { groupTurnStages } from './groupTurnStages'
+import { isStageGroup } from './groupSubagentStages'
+import { useSessionStageNumbers } from './useSessionStageNumbers'
+import { useStageSettleAnnouncement } from './useStageSettleAnnouncement'
+import { useApprovalAnnouncement } from './useApprovalAnnouncement'
 import { SubagentChainRow } from './SubagentChainRow'
 import { UpNextList } from './UpNextList'
 import { formatElapsed } from './formatElapsed'
@@ -33,15 +36,18 @@ import { toolRunningAnnouncement, toolVerb } from './toolVerbs'
 import { resolveToolDisplay } from './toolDisplay'
 import { NO_PENDING, TranscriptRow, type ToolItem } from './TranscriptRow'
 import { newestRunningRowId } from './newestRunningRow'
+import { findPrecedingAskItem } from './findPrecedingAskItem'
 import { type UserItem } from './UserMessageRow'
 import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
-import { useStageSettleAnnouncement } from './useStageSettleAnnouncement'
 import { loadEarlierAnnouncement, restoreScrollTop, windowTranscriptTurns } from './windowTranscriptTurns'
 import { JumpToStageContext, stageRowDomId } from './stageJump'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
 import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
-import { startRowJumpLoop, type JumpControl } from '../chat-nav/rowJumpLoop'
-import { IconButton } from '@/components/IconButton'
+import { startRowJumpLoop } from '../chat-nav/rowJumpLoop'
+import { jumpToMessage } from '../chat-nav/jumpToMessage'
+import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
+import { EMPTY_CHAT_FIND, useChatFindStore } from '@/state/chat-find-store'
+import { FloatingScrollButton } from '@/components/FloatingScrollButton'
 
 const ANNOUNCEMENT_MAX_CHARS = 80
 function clampAnnouncement(text: string | undefined): string | undefined {
@@ -76,41 +82,6 @@ function useRepositoryUserName(repositoryId: string | null): string | undefined 
     }
   }, [repositoryId])
   return name
-}
-
-/**
- * The nearest preceding `ask` tool item for a `request` item at `requestIndex`, scanning backward
- * only until an earlier `request` item (a different question) is hit.
- */
-function findPrecedingAskItem(items: TranscriptItem[], requestIndex: number): ToolItem | undefined {
-  for (let i = requestIndex - 1; i >= 0; i--) {
-    const candidate = items[i]!
-    if (candidate.kind === 'request') break
-    if (candidate.kind === 'tool' && candidate.tool === 'ask') return candidate
-  }
-  return undefined
-}
-
-interface Turn {
-  userItem: UserItem | null
-  items: TranscriptItem[]
-}
-
-// Any items ahead of the first `user` item (should not normally occur) form a leading turn with no
-// total-time line (`userItem: null`).
-function splitIntoTurns(items: TranscriptItem[]): Turn[] {
-  const turns: Turn[] = []
-  let current: Turn = { userItem: null, items: [] }
-  for (const item of items) {
-    if (item.kind === 'user') {
-      if (current.items.length > 0) turns.push(current)
-      current = { userItem: item, items: [item] }
-    } else {
-      current.items.push(item)
-    }
-  }
-  turns.push(current)
-  return turns
 }
 
 interface TurnTotalLineProps {
@@ -220,7 +191,12 @@ export function Transcript({
   }, [items])
   const handleAdvisoryReveal = React.useCallback(() => setSuppressLogAnnouncements(true), [])
 
-  const turns = React.useMemo(() => splitIntoTurns(items), [items])
+  const previousTurnsRef = React.useRef<Turn[]>([])
+  const turns = React.useMemo(() => {
+    const next = reuseUnchangedTurns(previousTurnsRef.current, splitIntoTurns(items))
+    previousTurnsRef.current = next
+    return next
+  }, [items])
 
   const [revealedEarlier, setRevealedEarlier] = React.useState(false)
   const [revealedAnnouncement, setRevealedAnnouncement] = React.useState('')
@@ -231,73 +207,37 @@ export function Transcript({
     [turns, revealedEarlier]
   )
 
+  const subagentSummaries = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents)
+  const stageNumbers = useSessionStageNumbers(items, subagentSummaries)
   const turnsWithStages = React.useMemo(
-    () =>
-      visibleTurns.map((turn) => {
-        const viewItems = transcriptDisplay.thinking ? turn.items : turn.items.filter((item) => item.kind !== 'thinking')
-        const groupedWithStages = groupMidTurnProse(groupAdvisoryItems(groupSubagentStages(groupThoughtItems(groupToolItems(viewItems)))))
-        return { turn, groupedWithStages, stages: groupedWithStages.filter(isStageGroup) }
-      }),
-    [visibleTurns, transcriptDisplay.thinking]
+    () => visibleTurns.map((turn) => ({ turn, ...groupTurnStages(turn.items, transcriptDisplay.thinking, subagentSummaries, stageNumbers) })),
+    [visibleTurns, transcriptDisplay.thinking, subagentSummaries, stageNumbers]
   )
+  // Unfiltered Stages across the visible turns, so a Stage hidden by "Show tool calls" off still announces its settling.
+  const allStages = React.useMemo(() => turnsWithStages.flatMap((entry) => entry.stages), [turnsWithStages])
+  const stageAnnouncement = useStageSettleAnnouncement(allStages)
+  const approvalAnnouncement = useApprovalAnnouncement(sessionId, pending)
 
-  const stageAnnouncement = useStageSettleAnnouncement(turnsWithStages)
   let isFirstRow = true
 
-  const viewportRef = React.useRef<HTMLDivElement>(null)
-  const scrollerRootRef = React.useRef<HTMLDivElement>(null)
-  const buttonRef = React.useRef<HTMLButtonElement>(null)
-  const contentRef = React.useRef<HTMLDivElement>(null)
-  const { isRecentGesture, resetGesture, gestureProps } = useScrollGestureTracking()
-  const lastScrollTopRef = React.useRef(0)
-  const landingInProgressRef = React.useRef(false)
-
-  const jumpCancelRef = React.useRef<(() => void) | null>(null)
-  const jumpTokenRef = React.useRef(0)
-
-  const [autoScrollSuppressed, setAutoScrollSuppressed] = React.useState(false)
-  const [isAtEnd, setIsAtEnd] = React.useState(true)
+  const { viewportRef, scrollerRootRef, contentRef, gestureProps, follow, jumpControl, followState, handleScrollToEnd } =
+    useTranscriptScroll({ sessionId, generation: transcript.generation, items })
+  const { suppressed: autoScrollSuppressed, isAtEnd, newContent } = followState
+  const scrollableStart = useChatNavStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_NAV).view.scrollable.start)
+  const findOpen = useChatFindStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_FIND).open)
+  // The first navigable message is the top of the Session: jumpToMessage reveals it even when the window hid it.
+  const firstMessageId = useChatNavStore((state) => state.bySession[sessionId]?.index[0]?.id)
+  const handleScrollToTop = () => {
+    if (firstMessageId) jumpToMessage(sessionId, firstMessageId)
+  }
 
   const landingKey = `${sessionId}:${transcript.generation}`
   const [prevLandingKey, setPrevLandingKey] = React.useState(landingKey)
   if (prevLandingKey !== landingKey) {
     setPrevLandingKey(landingKey)
-    landingInProgressRef.current = true; resetGesture()
-    if (!autoScrollSuppressed) setAutoScrollSuppressed(true)
-    const targetMemory = useChatScrollStore.getState().bySession[sessionId]
-    setIsAtEnd(targetMemory === undefined || targetMemory.atEnd)
     if (revealedEarlier) setRevealedEarlier(false)
     if (revealedAnnouncement) setRevealedAnnouncement('')
     if (suppressLogAnnouncements) setSuppressLogAnnouncements(false)
-  }
-
-  // Also the only place that lifts a persisted detached-restore suppression (see
-  // `autoScrollSuppressed` above): once the developer scrolls back to the end themselves, the
-  // vendored scroller's own follow-the-bottom behaviour is safe to re-enable.
-  function handleViewportScroll(event: React.UIEvent<HTMLDivElement>) {
-    if (landingInProgressRef.current) return
-    const viewport = event.currentTarget
-    const atEnd = isAtScrollEnd({
-      scrollTop: viewport.scrollTop,
-      scrollHeight: viewport.scrollHeight,
-      clientHeight: viewport.clientHeight
-    })
-    useChatScrollStore.getState().record(sessionId, { atEnd, scrollTop: viewport.scrollTop })
-    const movedUp = viewport.scrollTop < lastScrollTopRef.current; lastScrollTopRef.current = viewport.scrollTop
-    if (atEnd !== !autoScrollSuppressed && (atEnd || (movedUp && isRecentGesture()))) setAutoScrollSuppressed(!atEnd)
-    setIsAtEnd(atEnd)
-  }
-
-  function handleScrollToEnd() {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    jumpCancelRef.current?.()
-    landingInProgressRef.current = false
-    const target = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
-    viewport.scrollTop = target
-    useChatScrollStore.getState().record(sessionId, { atEnd: true, scrollTop: target })
-    setAutoScrollSuppressed(false)
-    setIsAtEnd(true)
   }
 
   function handleLoadEarlier() {
@@ -325,51 +265,6 @@ export function Transcript({
     return () => cancelAnimationFrame(frame)
   }, [suppressLogAnnouncements])
 
-  React.useLayoutEffect(() => {
-    if (!isAtEnd) return
-    if (document.activeElement !== buttonRef.current) return
-    viewportRef.current?.focus({ preventScroll: true })
-  }, [isAtEnd])
-
-  React.useLayoutEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) {
-      landingInProgressRef.current = false
-      setAutoScrollSuppressed(false)
-      return
-    }
-    // Falls back to the viewport itself only if the root ref somehow is not attached yet (it is
-    // always rendered as the viewport's own parent below, so this is defensive, not expected).
-    const root = scrollerRootRef.current ?? viewport
-    jumpCancelRef.current?.()
-    jumpTokenRef.current += 1
-    landingInProgressRef.current = true; resetGesture()
-    const cancel = runScrollSettleLoop(root, viewport, {
-      computeTarget: ({ scrollHeight, clientHeight }) => {
-        const memory = useChatScrollStore.getState().bySession[sessionId]
-        return resolveLandingScrollTop(memory, scrollHeight, clientHeight)
-      },
-      onSettled: (landedAtEnd) => {
-        landingInProgressRef.current = false
-        setAutoScrollSuppressed(!landedAtEnd)
-        setIsAtEnd(landedAtEnd)
-      },
-      // Resumes `autoScroll` only when that position is at the end; clearing it unconditionally re-engaged it mid-collapse.
-      onInterrupted: (atEnd) => {
-        useChatScrollStore.getState().record(sessionId, { atEnd, scrollTop: viewport.scrollTop })
-        landingInProgressRef.current = false
-        setAutoScrollSuppressed(!atEnd)
-        setIsAtEnd(atEnd)
-      },
-      onAborted: () => {}
-    })
-    return () => {
-      cancel()
-      landingInProgressRef.current = false
-    }
-  }, [sessionId, transcript.generation])
-
-  const jumpControl: JumpControl = { jumpCancelRef, jumpTokenRef, landingInProgressRef, resetGesture, setAutoScrollSuppressed, setIsAtEnd }
   // `jumpToMessage` reveals windowed-out turns without "Load earlier"'s anchor restore (it would
   // fight the jump).
   const revealEarlierForJump = () => {
@@ -390,27 +285,6 @@ export function Transcript({
     [sessionId]
   )
 
-  React.useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    const observer = new ResizeObserver(() => {
-      if (landingInProgressRef.current) return
-      setIsAtEnd(
-        isAtScrollEnd({
-          scrollTop: viewport.scrollTop,
-          scrollHeight: viewport.scrollHeight,
-          clientHeight: viewport.clientHeight
-        })
-      )
-    })
-    observer.observe(viewport)
-    if (contentRef.current) observer.observe(contentRef.current)
-    return () => {
-      observer.disconnect()
-      jumpCancelRef.current?.()
-    }
-  }, [])
-
   return (
     <JumpToStageContext.Provider value={jumpToStageRow}>
     <LinkContext.Provider value={sessionId}>
@@ -427,15 +301,17 @@ export function Transcript({
       <MessageScroller ref={scrollerRootRef} className="h-full flex-1">
         <MessageScrollerViewport
           ref={viewportRef}
-          onScroll={handleViewportScroll}
+          onScroll={follow.handleScroll}
           {...gestureProps}
           role="region"
           tabIndex={0}
           aria-label="Transcript"
           // `ring-inset` so the focus ring is not clipped by `overflow-y-auto` and the root's `overflow-hidden`.
+          // Blur, not opacity, so the history behind the Starting agent notice stays out of the way in every theme (#1892).
           className={cn(
-            'peer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-            dimTranscript && 'opacity-40 focus-within:opacity-100'
+            'peer outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset',
+            BLUR_TRANSITION_CLASS,
+            dimTranscript && cn(BLURRED_CONTENT_CLASS, 'focus-within:blur-none')
           )}
         >
           <MessageScrollerContent
@@ -551,7 +427,7 @@ export function Transcript({
           <div
             data-start-overlay
             className={cn(
-              'pointer-events-none absolute inset-0 flex items-center-safe justify-center overflow-y-auto p-2 transition-opacity duration-150',
+              'pointer-events-none absolute inset-0 flex items-center-safe justify-center overflow-y-auto p-2 transition-opacity duration-150 motion-reduce:transition-none',
               // Over visible history the transcript's own bar owns this edge; a second one here would sit beside it.
               dimTranscript && 'no-scrollbar peer-focus-within:opacity-0'
             )}
@@ -569,25 +445,35 @@ export function Transcript({
           {revealedAnnouncement}
         </span>
         <span role="status" aria-live="polite" className="sr-only">
+          {!isAtEnd && newContent ? 'New messages' : ''}
+        </span>
+        <span role="status" aria-live="polite" className="sr-only">
           {stageAnnouncement}
         </span>
+        <span role="status" aria-live="polite" className="sr-only">
+          {approvalAnnouncement}
+        </span>
         <ChatNavOverlays sessionId={sessionId} />
-        <IconButton
-          ref={buttonRef}
-          variant="ghost"
-          label="Scroll to end"
-          inert={isAtEnd}
+        {/* Rendered after the transcript so it adds no Tab stop ahead of it; hidden under the Find bar, which covers it. */}
+        <FloatingScrollButton
+          edge="start"
+          label="Scroll to top"
+          hidden={!(scrollableStart || hiddenCount > 0) || findOpen}
+          returnFocusTo={viewportRef}
+          onClick={handleScrollToTop}
+        >
+          <ArrowUpToLineIcon />
+        </FloatingScrollButton>
+        <FloatingScrollButton
+          edge="end"
+          label={newContent ? 'Scroll to end, new messages' : 'Scroll to end'}
+          hidden={isAtEnd}
+          returnFocusTo={viewportRef}
           onClick={handleScrollToEnd}
-          className={cn(
-            FLOATING_ICON_BUTTON_CLASS,
-            "absolute inset-e-6 bottom-4 transition-[translate,scale,opacity] duration-200",
-            isAtEnd
-              ? "pointer-events-none translate-y-full scale-95 opacity-0 duration-400 ease-[cubic-bezier(0.7,0,0.84,0)]"
-              : "translate-y-0 scale-100 opacity-100 ease-[cubic-bezier(0.23,1,0.32,1)]"
-          )}
         >
           <ArrowDownToLineIcon />
-        </IconButton>
+          {!isAtEnd && newContent && <span data-new-content aria-hidden className="absolute end-1 top-1 size-2 rounded-full bg-primary ring-2 ring-surface-1" />}
+        </FloatingScrollButton>
       </MessageScroller>
     </MessageScrollerProvider>
     </LinkContext.Provider>

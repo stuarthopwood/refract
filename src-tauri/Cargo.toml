@@ -1,6 +1,6 @@
 [package]
 name = "refract-tauri"
-version = "0.26.0"
+version = "0.68.0"
 description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the architecture spec\nsince the parity gate and cutover, issue #796). The only desktop shell: the Electron build\n(src/main, src/preload) was deleted at the cutover."
 edition = "2021"
 rust-version = "1.90"
@@ -79,10 +79,28 @@ notify = { version = "8.1.0", default-features = false }
 # its published `.sha256` asset (research.md decision 4, spec 006).
 sha2 = "0.10.8"
 
+# Away Mode (#2031): folds a fullwidth or compatibility-form option label ("Ｎｏ") to plain text
+# before the safe-answer match.
+unicode-normalization = "0.1.24"
+
 # Spec 060 (#1331, ADR 0006): Refract's own `usage.db`. `bundled` only (no `backup`, `serde_json`,
 # `chrono` or `vtab`); the ingest worker is a plain `std::thread`, so the blocking API never
 # runs on the IPC thread or the tokio pool.
 rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+
+# Spec 144 (#3, ADR 0016): the Terminal panel's ConPTY shells. `terminal/pty.rs` is the only spawn
+# site. Pinned exactly; no extra `windows` feature or Tauri plugin is needed.
+portable-pty = "=0.9.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+serde_norway = "0.9"
+tokio = { version = "1.53.2", features = ["test-util"] }
+
+# Line tables keep file and line numbers in backtraces while dropping variable-level debug info,
+# which is most of a dev build's size (shared target growth, #1736). `[profile.test]` inherits it.
+[profile.dev]
+debug = "line-tables-only"
 
 # `windows-rs`: the Windows Job Object kill-on-close replacement for the Electron build's `koffi`
 # FFI (`src/main/process/jobObject.ts`). Scoped to the Windows target only -- this crate is
@@ -136,3 +154,6 @@ windows = { version = "0.62.2", features = [
   "Win32_Globalization",
   "Win32_System_Com",
 ] }
+# Issue #1666: the alarm toast needs the alarm scenario and a looping sound (`shell::alarm_toast`),
+# which the notification plugin's string API cannot request. Same version the plugin already uses.
+tauri-winrt-notification = "0.8.1"

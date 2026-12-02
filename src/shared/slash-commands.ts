@@ -1,5 +1,6 @@
 
 import type { SlashCommandDescriptor } from './frames';
+import type { PreinstalledCommand } from './ipc-preinstalled';
 
 // Free-form args stay refused until a fresh probe verifies them (`/add-dir <path>` would widen file-system access).
 /** Allowlist of OMP slash commands verified by probe; the bare name is always allowed, an empty list means bare only. */
@@ -30,7 +31,7 @@ export const SUPPORTED_OMP_COMMANDS: Readonly<Record<string, readonly string[]>>
   'forget-approvals': [],
 };
 
-/** Command names Refract handles natively; refused locally even if OMP later offers the same name. */
+/** Command names Refract handles natively; refused locally even if OMP later offers the same name. `/fork` is typed-refused: Fork is a Conversation-tree action on an entry (`conversations.fork`, #696), not a slash command. */
 export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   new: true,
   resume: true,
@@ -40,17 +41,30 @@ export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   pause: true,
   'plan-review': true,
   btw: true,
+  model: true,
+  models: true,
+  role: true,
+  goal: true,
+  // Remote access (#1639): TUI-only in omp, so over RPC they would reach the model as plain text.
+  collab: true,
+  join: true,
+  leave: true,
 };
 
 /** Listed here, not just handled in `chat.send`, so the menu shows both. */
 export const NATIVE_BUILT_COMMANDS: readonly SlashCommandDescriptor[] = [
-  { name: 'new', description: 'Start a new Conversation in this Session', source: 'native' },
+  {
+    name: 'new',
+    description: 'Start a new Conversation in this Session; a message after /new is sent first',
+    source: 'native',
+  },
   { name: 'btw', description: 'Ask the agent a side question', source: 'native' },
+  { name: 'goal', description: 'Start a goal the agent works toward across turns', source: 'native' },
 ];
 
-// OMP reports `source` as 'builtin', 'file' (project/user command) or 'skill' (#760).
+// OMP reports `source` as 'builtin', 'file', 'skill', 'extension' or 'custom'; the last four are non-builtin (#760, #2088).
 function isBuiltinSource(source: string | undefined): boolean {
-  return source !== 'file' && source !== 'skill';
+  return source !== 'file' && source !== 'skill' && source !== 'extension' && source !== 'custom';
 }
 
 // Drops unverified subcommands (e.g. `/todo copy`) so neither the menu nor `chat.send` can see them (#129).
@@ -60,26 +74,37 @@ function pruneSubcommands(command: SlashCommandDescriptor): SlashCommandDescript
   return { ...command, subcommands: command.subcommands.filter((sub) => allowed.includes(sub.name)) };
 }
 
-/** Keeps verified builtin commands; non-builtin (user-written file or skill) commands pass through unpruned (#760). */
-export function filterSupportedCommands(commands: readonly SlashCommandDescriptor[]): SlashCommandDescriptor[] {
-  const builtinClaimed = new Set<string>(Object.keys(NATIVE_RESERVED_COMMANDS));
+/**
+ * Keeps verified builtin commands; non-builtin (`file`, `skill`, `extension`, `custom`) commands pass through unpruned (#760, #2088).
+ * Offered pre-installed commands (`macros`) are appended with `source: 'preinstalled'` unless a builtin holds the name; a
+ * non-builtin command of the same name is dropped in their favour (#2046). Mirrors `filter_supported_commands` in Rust.
+ */
+export function filterSupportedCommands(
+  commands: readonly SlashCommandDescriptor[],
+  macros: readonly PreinstalledCommand[] = []
+): SlashCommandDescriptor[] {
+  // `switch` is seeded so a macro cannot take the name of the command `/model` is rewritten to.
+  const builtinClaimed = new Set<string>([...Object.keys(NATIVE_RESERVED_COMMANDS), 'switch']);
   for (const command of commands) {
     if (!isBuiltinSource(command.source)) continue;
     builtinClaimed.add(command.name);
     for (const alias of command.aliases ?? []) builtinClaimed.add(alias);
   }
+  const offered = macros.filter((macro) => macro.enabled && macro.hiddenReason === null && !builtinClaimed.has(macro.name));
+  const offeredNames = new Set(offered.map((macro) => macro.name));
   return [
     ...NATIVE_BUILT_COMMANDS,
     ...commands.flatMap((command) => {
       if (!isBuiltinSource(command.source)) {
         const shadowsABuiltin =
           builtinClaimed.has(command.name) || (command.aliases ?? []).some((alias) => builtinClaimed.has(alias));
-        return shadowsABuiltin ? [] : [command];
+        return shadowsABuiltin || offeredNames.has(command.name) ? [] : [command];
       }
       return Object.prototype.hasOwnProperty.call(SUPPORTED_OMP_COMMANDS, command.name)
         ? [pruneSubcommands(command)]
         : [];
     }),
+    ...offered.map((macro): SlashCommandDescriptor => ({ name: macro.name, description: macro.description, source: 'preinstalled' })),
   ];
 }
 
@@ -98,6 +123,11 @@ export function parseSlashCommand(text: string): ParsedSlashCommand | undefined 
   if (name === '') return undefined;
   const rest = spaceIdx === -1 ? '' : body.slice(spaceIdx + 1).trim();
   return { name, rest };
+}
+
+/** Refract-native commands `chat.send` handles itself, so they need no running agent (#1812). `/new <prompt>` starts its own Conversation (#1827); `/pause` takes no text. */
+export function isLocalNativeCommand({ name, rest }: ParsedSlashCommand): boolean {
+  return name === 'new' || (name === 'pause' && rest === '');
 }
 
 export type SlashInvocationClassification = 'supported' | 'unknown-command' | 'unsupported-arguments';

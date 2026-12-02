@@ -6,14 +6,20 @@ import remarkGfm from 'remark-gfm'
 import rehypeSanitize from 'rehype-sanitize'
 import { cn } from '@/lib/utils'
 import { safeUrl } from '@/lib/safe-url'
-import { parseFileReference, looksWithinWorktree } from '@/lib/linkify'
-import { toast } from 'sonner'
-import { useSessionsStore } from '@/state'
+import { parseFileReference, looksWithinWorktree, isLinkableFilePath } from '@/lib/linkify'
+import { notifyPersistentError, useSessionsStore } from '@/state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { InlineCode } from '@/components/ui/inline-code'
 import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { linkClassName, mutedLinkClassName } from './linkStyles'
 import { LinkActions } from './LinkActions'
+import { ItemRefLink } from '@/components/ItemRefLink'
+import { ITEM_REF_TAG, rehypeItemRefs } from '@/components/itemRefs'
+import { InferenceMark } from './InferenceMark'
+import { INFERENCE_TAG, rehypeInferenceTags } from './inferenceTags'
+import { useSessionRepository } from '@/components/useSessionRepository'
+import { useItemRefPrefetch } from '@/components/useItemRefPrefetch'
 import {
   MarkdownBlockquote,
   MarkdownOptionsContext,
@@ -151,11 +157,13 @@ interface FileLinkButtonProps {
 export function FileLinkButton({ path, display, muted = false, streaming = false, className, wrapperClassName, wrapLink }: FileLinkButtonProps) {
   const sessionId = React.useContext(LinkContext)
   const worktreePath = useSessionsStore((state) =>
-    sessionId ? state.sessions.find((session) => session.id === sessionId)?.worktreePath : undefined
+    sessionId ? state.sessions.find((session) => session.id === sessionId)?.worktreePath ?? undefined : undefined
   )
   const label = display ?? path
-  // String-only early-out, not the security boundary (`resolveInWorktree` checks on click).
-  const withinWorktree = worktreePath === undefined || looksWithinWorktree(path, worktreePath)
+  // String-only early-out, not the security boundary (`resolveInWorktree` checks on click). Virtual and
+  // home/UNC targets are refused here so every caller gets the guard, not only the Markdown route.
+  const withinWorktree =
+    isLinkableFilePath(path) && (worktreePath === undefined || looksWithinWorktree(path, worktreePath))
 
   // Outside a Session or the worktree: plain text, never a link-styled span that does nothing.
   if (!sessionId || !withinWorktree) {
@@ -180,7 +188,7 @@ export function FileLinkButton({ path, display, muted = false, streaming = false
   const reveal = (): void => {
     void window.refract.sessions.revealFile(sessionId, path).then((result) => {
       // Dismiss-until-cleared: a stale/wrong file reference needs a moment to read (round 3).
-      if (!result.ok) toast.error(result.error.message, { duration: Infinity, closeButton: true })
+      if (!result.ok) notifyPersistentError(result.error.message)
     })
   }
   return (
@@ -213,7 +221,12 @@ export function FileLinkButton({ path, display, muted = false, streaming = false
   )
 }
 
-const components: Components = {
+/** Reads the streaming flag so a live message gets an inert mark. */
+function InferenceTag() {
+  return <InferenceMark inert={React.useContext(StreamingContext)} />
+}
+
+const components: Components & Record<typeof ITEM_REF_TAG | typeof INFERENCE_TAG, (props: { children?: React.ReactNode }) => React.ReactNode> = {
   // `markdownUrlTransform` has already reduced `href` to an absolute http(s) URL, a footnote
   // fragment or `''` (blocked: relative/`file:`/`javascript:` hrefs must never reach `openExternal`).
   a: ({ node: _node, href, children, className, ...props }) => {
@@ -221,6 +234,8 @@ const components: Components = {
     const streaming = React.useContext(StreamingContext)
     const isFootnoteAnchor = 'data-footnote-ref' in props || 'data-footnote-backref' in props
     if (isFootnoteAnchor) {
+      // Inert like any other link while streaming or inside a control: a same-page anchor there is a focus stop that nests in a button.
+      if (streaming) return <span className={cn('underline underline-offset-2', className)}>{children}</span>
       return (
         <a {...props} href={href} className={cn('underline underline-offset-2', className)}>
           {children}
@@ -248,13 +263,28 @@ const components: Components = {
     const { resolveImage } = React.useContext(MarkdownOptionsContext)
     const safe = safeUrl(typeof src === 'string' ? src : undefined)
     if (!safe) return <>{alt || 'image'}</>
-    if (insideLink) return <>{alt || safe}</>
+    // Only the Pull requests caller resolves images: render the picture inside the outer link so a click still opens it,
+    // with the alt text (never a second anchor) as the loading/failure fallback.
+    if (insideLink) {
+      const text = alt || safe
+      if (resolveImage && !streaming) return <ResolvedImage src={safe} alt={text} resolveImage={resolveImage} fallback={text} />
+      return <>{text}</>
+    }
     if (streaming) return <span className={inertLinkClassName}>{alt || safe}</span>
     const link = <ExternalLink href={safe} className={linkClassName}>{alt || safe}</ExternalLink>
     // Only a caller that passes `resolveImage` (the Pull requests view) ever fetches an image; the link above is also its loading/failure fallback.
     if (resolveImage) return <ResolvedImage src={safe} alt={alt ?? ''} resolveImage={resolveImage} fallback={link} />
     return link
   },
+  [ITEM_REF_TAG]: ({ children }) => {
+    const streaming = React.useContext(StreamingContext)
+    const sessionId = React.useContext(LinkContext)
+    const { repositoryId: viewRepositoryId } = React.useContext(MarkdownOptionsContext)
+    // The Pull requests and Issues views have no Session, so their `repositoryId` prop gives `#123` its Project (FR-254).
+    const { repository } = useSessionRepository(sessionId, viewRepositoryId)
+    return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
+  },
+  [INFERENCE_TAG]: InferenceTag,
   p: Paragraph,
   ul: UnorderedList,
   ol: OrderedList,
@@ -301,6 +331,8 @@ const components: Components = {
   // Unwrapped: `code` owns block rendering, avoiding nested <pre>.
   pre: ({ children }) => <>{children}</>,
   code({ className, children, node: _node, ...props }) {
+    const { variant, embedded } = React.useContext(MarkdownOptionsContext)
+    const chipClass = variant === 'chat' ? 'bg-chat-code-bg text-chat-code-fg' : undefined
     const streaming = React.useContext(StreamingContext)
     const insideLink = React.useContext(InsideLinkContext)
     const sessionId = React.useContext(LinkContext)
@@ -316,11 +348,7 @@ const components: Components = {
         const trimmed = text.trim()
         // Linked only when the whole span is one URL/path (#610); whitespace would be percent-encoded by `new URL`.
         const safe = trimmed && !/\s/.test(trimmed) ? safeUrl(trimmed) : undefined
-        const chip = (inner: React.ReactNode): React.ReactNode => (
-          <code className="rounded bg-md-code-bg px-1 py-1 font-code text-code-inline text-md-code-fg" {...props}>
-            {inner}
-          </code>
-        )
+        const chip = (inner: React.ReactNode): React.ReactNode => <InlineCode {...props} className={chipClass}>{inner}</InlineCode>
         if (safe) {
           return streaming ? (
             chip(<span className={mutedInertLinkClassName}>{text}</span>)
@@ -335,16 +363,12 @@ const components: Components = {
           return <FileLinkButton path={fileRef.path} display={text} muted streaming={streaming} wrapLink={chip} />
         }
       }
-      return (
-        <code className="rounded bg-md-code-bg px-1 py-1 font-code text-code-inline text-md-code-fg" {...props}>
-          {children}
-        </code>
-      )
+      return <InlineCode {...props} className={chipClass}>{children}</InlineCode>
     }
     // The advisor's quoted note wraps instead of scrolling (#558).
-    if (lang === 'advisor-note') return <CodeBlock code={text} lang={null} wrap streaming={streaming} />
-    if (lang === 'mermaid') return <MermaidBlock code={text} streaming={streaming} />
-    return <CodeBlock code={text} lang={lang} streaming={streaming} />
+    if (lang === 'advisor-note') return <CodeBlock code={text} lang={null} wrap streaming={streaming} embedded={embedded} />
+    if (lang === 'mermaid') return <MermaidBlock code={text} streaming={streaming} embedded={embedded} />
+    return <CodeBlock code={text} lang={lang} streaming={streaming} embedded={embedded} />
   }
 }
 
@@ -354,35 +378,61 @@ interface MarkdownProps {
   id: string
   // True only for the live assistant-text/thinking rows.
   streaming?: boolean
+  // Set when the text sits inside an interactive control (an Ask option button): links render inert like a streaming message and the
+  // table scroll region is not focusable, so no interactive content nests inside the control.
+  inert?: boolean
   // Overrides the inherited text colour.
   className?: string
   // Pull requests view only: GitHub-style tables.
   githubStyle?: boolean
+  // Chat transcript messages pass `chat` to mute inline-code chips; omitted keeps the shared chip.
+  variant?: 'default' | 'chat'
+  // Text inside a card that already draws its own outline: fenced code blocks drop their border and keep only the fill step.
+  embedded?: boolean
   // Pull requests view only: resolves an image URL to a `data:` URL; omitted means images stay alt-text links.
   resolveImage?: (url: string) => Promise<string | null>
+  // Pull requests and Issues views: the Project whose `#123` references this text holds; chat gets it from the Session instead.
+  repositoryId?: string
+}
+
+// Unmounts its store subscription once the message is prefetched, so a finished message keeps no listener on the Project store.
+function ItemRefPrefetch({ containerRef, repositoryId, messageId }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string; messageId: string }) {
+  const [done, setDone] = React.useState(false)
+  const onDone = React.useCallback(() => setDone(true), [])
+  return done ? null : <ItemRefPrefetchRun containerRef={containerRef} repositoryId={repositoryId} messageId={messageId} onDone={onDone} />
+}
+
+function ItemRefPrefetchRun({ containerRef, repositoryId, messageId, onDone }: { containerRef: React.RefObject<HTMLElement | null>; repositoryId?: string; messageId: string; onDone: () => void }) {
+  const { repository } = useSessionRepository(React.useContext(LinkContext), repositoryId)
+  useItemRefPrefetch(containerRef, true, repository, messageId, onDone)
+  return null
 }
 
 // Agent/tool text is untrusted: react-markdown yields a hast tree (never raw HTML) and
 // rehype-sanitize strips anything outside its default schema. `streaming` goes via context so
 // `components` stays static.
-function MarkdownImpl({ text, id, streaming = false, className, githubStyle = false, resolveImage }: MarkdownProps) {
+function MarkdownImpl({ text, id, streaming = false, inert = false, className, githubStyle = false, variant = 'default', embedded = false, resolveImage, repositoryId }: MarkdownProps) {
   // Replaces (not extends) mdast's default `clobberPrefix`: rehype-sanitize already adds `user-content-`.
   const footnotePrefix = React.useMemo(() => `${id.replace(/[^a-zA-Z0-9_-]/g, '-')}-`, [id])
   const remarkRehypeOptions = React.useMemo(() => ({ clobberPrefix: footnotePrefix }), [footnotePrefix])
-  const options = React.useMemo(() => ({ githubStyle, resolveImage }), [githubStyle, resolveImage])
+  const options = React.useMemo(() => ({ githubStyle, variant, resolveImage, inert, embedded, repositoryId }), [githubStyle, variant, resolveImage, inert, embedded, repositoryId])
+  const containerRef = React.useRef<HTMLDivElement>(null)
+  // Chat transcript text only; the Pull requests and Issues views keep hover-only lookup. Text with no `#<number>` mounts nothing, so no store is read for it.
+  const prefetches = variant === 'chat' && !streaming && !inert && /#\d/.test(text)
   return (
-    <StreamingContext.Provider value={streaming}>
+    <StreamingContext.Provider value={streaming || inert}>
       <MarkdownOptionsContext.Provider value={options}>
-        <div className={cn('space-y-2 text-sm leading-relaxed break-words', className)}>
+        <div ref={containerRef} className={cn('space-y-2 text-sm leading-chat break-words', className)}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             remarkRehypeOptions={remarkRehypeOptions}
-            rehypePlugins={[rehypeSanitize]}
+            rehypePlugins={[rehypeSanitize, rehypeItemRefs, rehypeInferenceTags]}
             components={components}
             urlTransform={markdownUrlTransform}
           >
             {text}
           </ReactMarkdown>
+          {prefetches ? <ItemRefPrefetch containerRef={containerRef} repositoryId={repositoryId} messageId={id} /> : null}
         </div>
       </MarkdownOptionsContext.Provider>
     </StreamingContext.Provider>

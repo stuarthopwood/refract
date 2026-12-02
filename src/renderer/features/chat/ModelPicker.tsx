@@ -6,19 +6,21 @@
 // Earlier gate-round history for this component lives in git (`git log -- ModelPicker.tsx`).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { CpuIcon, Loader2Icon } from 'lucide-react'
+import { CpuIcon } from 'lucide-react'
+import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Input } from '@/components/ui/input'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
+import { SearchField } from '@/components/SearchField'
 import { cn } from '@/lib/utils'
 import { notify, useModelRolesStore, useSessionsStore } from '@/state'
 import { ROLE_ICON, ROLE_LABEL, roleTone, type RoleChipRoleId } from '@/lib/modelRoles'
 import type { ModelCatalogEntry } from '../../../shared/model'
 import { ModelCatalogGroup } from './ModelCatalogGroup'
 import { RoleOption } from './RoleOption'
-import { RoleModelPill, shownText, useRoleModelDisplay } from './RoleModelPill'
+import { RoleModelPill, useRoleModelDisplay } from './RoleModelPill'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { cancelCycle, useCyclingRole, useRoleCycleStore, useSessionRoles } from './roleCycleStore'
-import { friendlyRoleModel, resolveRoleModelName, shortModelName } from './roleModelText'
+import { friendlyRoleModel, resolveRoleModelName, shortModelName, shownText } from './roleModelText'
 import { OPEN_ROLE_SWITCHER_EVENT, useRoleCycleShortcut } from './useRoleCycleShortcut'
 import { PICKER_OPTION_ACTIVE_CLASS, PICKER_OPTION_CLASS, usePickerOpenState } from './pickerShared'
 
@@ -83,7 +85,7 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
   )
 
   const filteredCatalog = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
+    const needle = effectiveFilterQuery(filter).toLowerCase()
     const entries = catalog ?? []
     return needle ? entries.filter((entry) => `${entry.provider} ${entry.name}`.toLowerCase().includes(needle)) : entries
   }, [catalog, filter])
@@ -92,7 +94,7 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
   const keepAvailable = hasPendingChoice && Boolean(session?.lastModel || session?.currentRole)
   const followRole = session?.pinned ? (session.currentRole ?? 'default') : null
   const followModel = followRole ? resolveRoleModelName(followRole, roles, catalog) : null
-  const specials: Array<'keep' | 'follow'> = filter.trim() ? [] : [...(keepAvailable ? (['keep'] as const) : []), ...(followRole ? (['follow'] as const) : [])]
+  const specials: Array<'keep' | 'follow'> = effectiveFilterQuery(filter) ? [] : [...(keepAvailable ? (['keep'] as const) : []), ...(followRole ? (['follow'] as const) : [])]
   const specialCount = specials.length
   const totalModelRows = specialCount + (catalogError ? 1 : filteredCatalog.length)
   const activeModel = totalModelRows === 0 ? null : Math.min(modelActive, totalModelRows - 1)
@@ -143,7 +145,7 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
     }
   }
 
-  const selectRole = (role: string) => apply(roleLabelOf(role), () => window.refract.model.applyRole(sessionId, role))
+  const selectRole = (role: string) => apply(`${roleLabelOf(role)} role`, () => window.refract.model.applyRole(sessionId, role))
   const selectModel = (entry: Pick<ModelCatalogEntry, 'provider' | 'id' | 'name'>) =>
     apply(entry.name, () => window.refract.model.setModel(sessionId, entry.provider, entry.id))
   const keepCurrent = () => {
@@ -253,14 +255,9 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
           aria-orientation="horizontal"
           aria-activedescendant={activeRoleItem ? roleOptionId(activeRoleItem.role) : undefined}
           onKeyDown={handleRoleKeyDown}
-          className="flex shrink-0 flex-wrap gap-1 p-1 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-composer-focus"
+          className="flex shrink-0 flex-wrap gap-1 p-1 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-composer-focus"
         >
-          {roleItems.length === 0 && (
-            <span className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
-              <Loader2Icon aria-hidden className="size-4 animate-spin" />
-              Loading roles…
-            </span>
-          )}
+          {roleItems.length === 0 && <SkeletonLines announce label="Loading roles…" widths={['w-32']} className="px-2 py-1" />}
           {roleItems.map((item, index) => (
             <RoleOption
               key={item.role}
@@ -279,19 +276,16 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
           ))}
         </div>
         <div className="shrink-0 p-1">
-          <Input
-            ref={filterInputRef}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded
-            aria-controls={listboxId}
-            aria-activedescendant={activeModelDomId}
+          <SearchField
+            inputRef={filterInputRef}
+            combobox={{ listboxId, activeDescendantId: activeModelDomId }}
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            onKeyDown={handleFilterKeyDown}
+            onValueChange={setFilter}
+            onInputKeyDown={handleFilterKeyDown}
             placeholder="Filter models…"
-            aria-label="Filter models"
-            className="h-6 rounded-[max(0px,calc(var(--radius-lg)-0.25rem))]"
+            label="Filter models"
+            resultCount={catalog && !catalogError ? filteredCatalog.length : undefined}
+            escapeClears={false}
           />
         </div>
         <div ref={listRef} id={listboxId} role="listbox" aria-label="Models" className="min-h-0 flex-1 overflow-y-auto" onMouseDown={(event) => event.preventDefault()}>

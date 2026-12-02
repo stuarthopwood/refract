@@ -57,8 +57,7 @@ Five written-down channels (agenda item 7; `status` added by #865, 2026-10-29), 
 | Channel | Scope | Dismissal |
 |---|---|---|
 | Banner | A problem scoped to one Session or pane | Stays until the problem is fixed. |
-| Status | Work still running for one Session, such as background agents (`StatusBanner`, `src/renderer/components/StatusBanner.tsx`, mounted above the composer) | Non-modal and never dismissed by hand: each line leaves when its work settles. Icon plus word, never colour alone; zero-box; `aria-live="off"`, with one polite announcement per settle. No counters of pool limits. |
-| Status (Retrying) | OMP is auto-retrying a failed model call (`RetryLine`, `src/renderer/features/chat/RetryLine.tsx`) | Same `StatusBanner`, with an amber "Retrying" status (warning triangle plus word, `text-severity-warning`), "Attempt N of M" text and a `text` Stop button (`aria-label` "Stop retrying"). Announces politely at retry start and once when it ends; focus inside the line moves to the composer when it ends. |
+| Banner (composer slot) | Hand off failed, Retrying, Agent stopped, Pausing, Long conversation for one Session (`ComposerBannerSlot`, `src/renderer/features/chat/ComposerBannerSlot.tsx`, directly above the composer) | `PaneBanner` with `framed`, one tone each (`error`, `warning`, `paused`, `info`; see `components.md` Banners). The most severe shows and the rest sit behind a `+N more` toggle. A banner leaves when its condition ends; Hand off failed and Long conversation also have a Dismiss button. Icon plus word, never colour alone. Retrying announces politely at start and once at the end (chat-area announcer); focus inside a banner that goes away moves to the toggle, the next banner or the composer, never `<body>`. |
 | Toast | A transient, app-level result | Auto-dismisses after about 5s, paused on hover and focus. **Errors never auto-dismiss.** Exception: a slash-command refusal warning stays until its own close button is used, a successful send from the same Session, or a newer refusal replaces it (#997). |
 | Inline text | Form fields | Clears with the field's own validation. |
 | Transcript notice | Agent-originated news | Renders as a normal transcript row; never dropped. |
@@ -68,6 +67,8 @@ Five written-down channels (agenda item 7; `status` added by #865, 2026-10-29), 
 Session display statuses keep five icons, never colour alone: the animating brand mark for working, a check in a circle for idle, a bell for needs-you, a square for stopped, and a speech bubble with a tail for Unread response (issue #731, idle with an unseen reply, drawn in place of the idle icon) (`StateIcon`, `src/renderer/features/sessions/sessionDisplay.tsx`).
 
 Notices and toasts share one severity set, also never colour alone: info circle, success check, warning triangle, error octagon, each paired with the severity word. Colour only reinforces the icon and the word. See "Toasts and notices" in [components.md](components.md).
+
+An info notice from an OMP extension reads differently from Refract's own: `Bot` icon, accent colour, the word "Extension:" (#2114).
 
 ## Empty-state shape
 

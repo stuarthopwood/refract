@@ -48,6 +48,18 @@ export interface ChangedFile {
 /** `view.mergeable`'s three real states (`gh pr view --json mergeable` is a string enum, never just a boolean): `'unknown'` means GitHub is still computing mergeability in the background, not that the pull request has conflicts -- it gets its own "still checking" treatment rather than being folded into "not mergeable". */
 export type MergeableState = 'mergeable' | 'conflicting' | 'unknown';
 
+/** GitHub's `reviewDecision`, normalised; `null` when the repository requires no review (or GitHub sends none). */
+export type ReviewDecision = 'approved' | 'changes-requested' | 'review-required';
+
+/** `'pending'` is a requested reviewer with no standing verdict; `'commented'` a review that neither approved nor requested changes. */
+export type ReviewerVerdictKind = 'approved' | 'changes-requested' | 'commented' | 'pending';
+
+/** One row of the merge card's Approvals column: a reviewer and the verdict that currently stands for them. */
+export interface ReviewerVerdict {
+  reviewer: PullRequestActor;
+  verdict: ReviewerVerdictKind;
+}
+
 /** The Overview tab's content plus everything the detail view's header actions need to decide what's offered. */
 export interface PullRequestDetail {
   number: number;
@@ -57,6 +69,10 @@ export interface PullRequestDetail {
   headBranch: string;
   author: PullRequestActor;
   reviewers: PullRequestActor[];
+  /** Every reviewer with a standing verdict or a pending request; `reviewers` stays the requested-review list. */
+  reviewerVerdicts: ReviewerVerdict[];
+  reviewDecision: ReviewDecision | null; // normalised `reviewDecision`; null when no review is required
+  behindBase: boolean; // `mergeStateStatus` BEHIND: the head is behind its base, so Update branch is offered
   assignees: PullRequestActor[];
   labels: string[];
   description: string; // markdown; rendered through Markdown.tsx, never raw HTML (FR-023)
@@ -69,6 +85,7 @@ export interface PullRequestDetail {
   mergeDisabledReason: string | null; // adds "This pull request has merge conflicts.", a blocked
   // state's own reason, etc. on top of reviewDisabledReason; null when Merge is available
   allowedMergeMethods: MergeMethod[]; // only the methods this repository allows for this pull request
+  viewerDefaultMergeMethod: MergeMethod | null; // GitHub's last-used or repository default method; null when unknown
   additions: number;
   deletions: number;
   changedFilesCount: number;

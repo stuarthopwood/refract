@@ -5,14 +5,16 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PAIRS, MARKDOWN_PAIRS, mermaidAccentRows, searchFieldContrastRows, userBubbleContrastRows, sidebarBorderContrastRows, shikiTokenContrastRows } from './theme-contrast-pairs.mjs'
+import { PAIRS, MARKDOWN_PAIRS, mermaidAccentRows, searchFieldContrastRows, menuDestructiveFocusContrastRows, userBubbleContrastRows, sidebarBorderContrastRows, shikiTokenContrastRows } from './theme-contrast-pairs.mjs'
 import { swatchMetadataDriftCheck } from './theme-swatch-drift.mjs'
 import { switchTrackContrastRows } from './switch-track-contrast.mjs'
 import { composerSelectionContrastRows, COMMAND_PILL_PAIRS } from './composer-selection-contrast.mjs'
 import { focusedBadgeContrastRows } from './focused-badge-contrast.mjs'
-import { contextUsageContrastRows } from './context-usage-contrast.mjs'; import { findNavContrastRows } from './find-nav-contrast.mjs'
+import { contextUsageContrastRows } from './context-usage-contrast.mjs'; import { findNavContrastRows } from './find-nav-contrast.mjs'; import { recommendedHoverContrastRows } from './recommended-hover-contrast.mjs'; import { optionStateContrastRows } from './option-state-contrast.mjs'
 import { contrastRatio, linearToHex, relativeLuminance, resolvedLinear } from './contrast-math.mjs'
+import { isLightThemeId } from './theme-groups.mjs'
 import { css, cssPath, repoRoot, themes, sidebarBorderAliasesDivider } from './theme-tokens.mjs'
+import { DARK_HIGH_CONTRAST_THEMES } from './theme-groups.mjs'
 
 // A ThemeId declared in themes.ts with no `.theme-<id>` block would silently drop out of the table and still
 // exit 0, so parse the union and fail loudly for any missing block. The union may wrap lines (no trailing `;`);
@@ -65,7 +67,7 @@ const themeWatermarkOpacity = (themeId) => {
 
 // Soft decorative dividers (`--divider`, never `--border`) carry no WCAG 1.4.11 floor, so presence only --
 // except where a preset's `--sidebar-border` aliases `--divider` (a real hover fill), which a check below floors.
-// Dark (high contrast)'s stricter divider treatment is deferred to #552.
+// Dark (high contrast) is exempt: its dividers are enforced at 4.5:1 in dark-hc-contrast-pairs.mjs (#552).
 const DIVIDER_PAIRS = [
   { fg: 'divider', bg: 'background' },
   { fg: 'divider', bg: 'card' },
@@ -126,16 +128,23 @@ for (const [themeId, props] of Object.entries(themes)) {
       rows.push({ themeId, fg, bg, min, ratio: null, pass: false, note: 'token missing' })
       continue
     }
-    // `on` names the opaque surface a translucent `bg` actually paints over.
-    const onEntry = on ? props[on] : bgEntry
-    if (!onEntry) {
+    // `on` names the opaque surface a translucent `bg` actually paints over; an array lists stacked translucent surfaces bottom-first
+    // (e.g. ['background', 'chat-card-bg'] for a tint over the card fill over the page), each composited onto the one below.
+    const onNames = on === undefined ? [] : Array.isArray(on) ? on : [on]
+    const missingOn = onNames.find((name) => !props[name])
+    if (missingOn !== undefined) {
       checkedCount++
       failCount++
-      rows.push({ themeId, fg, bg: `${bg} on ${on}`, min, ratio: null, pass: false, note: 'token missing' })
+      rows.push({ themeId, fg, bg: `${bg} on ${onNames.join(' on ')}`, min, ratio: null, pass: false, note: 'token missing' })
       continue
     }
+    let onEntry = bgEntry
+    if (onNames.length > 0) {
+      onEntry = props[onNames[0]]
+      for (const name of onNames.slice(1)) onEntry = { raw: 'composite', alpha: 1, linear: resolvedLinear(props[name], onEntry) }
+    }
     const bgLinear = resolvedLinear(bgEntry, onEntry)
-    const fgLinear = resolvedLinear(fgEntry, on ? { raw: 'composite', alpha: 1, linear: bgLinear } : bgEntry)
+    const fgLinear = resolvedLinear(fgEntry, onNames.length > 0 ? { raw: 'composite', alpha: 1, linear: bgLinear } : bgEntry)
     const ratio = contrastRatio(relativeLuminance(fgLinear), relativeLuminance(bgLinear))
     const pass = ratio >= min
     if (informational) {
@@ -168,8 +177,10 @@ for (const [themeId, props] of Object.entries(themes)) {
   }
 }
 
-// Decorative-divider pairs: no floor in any theme, but still fail if the token is missing.
+// Decorative-divider pairs: no floor in any theme but Dark (high contrast), but still fail if the token is missing.
 for (const [themeId, props] of Object.entries(themes)) {
+  // Dark (high contrast) has soft dividers off: DARK_HC_PAIRS holds `--divider` to 4.5:1 instead.
+  if (DARK_HIGH_CONTRAST_THEMES.includes(themeId)) continue
   for (const { fg, bg } of DIVIDER_PAIRS) {
     const fgEntry = props[fg]
     const bgEntry = props[bg]
@@ -244,7 +255,7 @@ for (const [themeId, props] of Object.entries(themes)) {
     const lum = relativeLuminance(linear)
     if (prevName !== undefined) {
       checkedCount++
-      const pass = lum >= prevLum - 1e-9
+      const pass = isLightThemeId(themeId) ? lum <= prevLum + 1e-9 : lum >= prevLum - 1e-9
       if (!pass) failCount++
       rows.push({
         themeId,
@@ -255,7 +266,7 @@ for (const [themeId, props] of Object.entries(themes)) {
         pass,
         fgHex: linearToHex(linear),
         bgHex: linearToHex(resolvedLinear(props[prevName], props[prevName])),
-        note: pass ? undefined : `'--${name}' is darker than '--${prevName}' -- the surface ladder must not get darker`,
+        note: pass ? undefined : `'--${name}' is darker than '--${prevName}' -- the surface ladder must keep its direction (lighter for dark presets, darker for light)`,
       })
     }
     prevName = name
@@ -444,9 +455,9 @@ for (const [themeId, props] of Object.entries(themes)) {
 
 // These composited checks live in theme-contrast-pairs.mjs to keep this file at its #806 size baseline; merged into one loop.
 // The OKLCH blend, composer-selection, focused-badge and context-usage rows each live in their own module, merged here too.
-for (const row of [...searchFieldContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
-  checkedCount++
-  if (!row.pass) failCount++
+for (const row of [...searchFieldContrastRows(themes), ...menuDestructiveFocusContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...recommendedHoverContrastRows(themes), ...optionStateContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
+  if (!row.informational) checkedCount++
+  if (!row.pass && !row.informational) failCount++
   rows.push(row)
 }
 

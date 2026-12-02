@@ -58,7 +58,7 @@ mod tests {
     use crate::store::settings::SettingsStore;
 
     async fn open_scratch_store() -> SettingsStore {
-        let dir = std::env::temp_dir().join(format!("refract-theme-test-{}", uuid::Uuid::new_v4()));
+        let dir = crate::test_scratch::path(format!("refract-theme-test-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&dir).await.unwrap();
         SettingsStore::open(&dir).await.unwrap()
     }
@@ -68,6 +68,7 @@ mod tests {
         assert!(parse_theme_id("dark").is_some());
         assert!(parse_theme_id("dark-high-contrast").is_some());
         assert!(parse_theme_id("obsidian").is_some());
+        assert!(parse_theme_id("amber-obsidian").is_some());
         assert!(parse_theme_id("not-a-theme").is_none());
     }
 

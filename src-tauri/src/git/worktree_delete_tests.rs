@@ -16,7 +16,7 @@ async fn assert_within_worktrees_root_accepts_a_path_inside_the_root() {
 #[tokio::test]
 async fn assert_within_worktrees_root_reports_outside_missing_for_a_gone_path_elsewhere() {
     let repo = init_repo().await;
-    let elsewhere = std::env::temp_dir().join(format!("refract-outside-{}", uuid::Uuid::new_v4()));
+    let elsewhere = crate::test_scratch::path(format!("refract-outside-{}", uuid::Uuid::new_v4()));
     let result = assert_within_worktrees_root(&repo, &elsewhere).await;
     assert!(matches!(result, Ok(RootContainment::OutsideMissing)));
 }
@@ -26,7 +26,7 @@ async fn assert_within_worktrees_root_reports_outside_missing_for_a_gone_path_el
 async fn assert_within_worktrees_root_refuses_a_path_outside_the_root_that_exists() {
     let repo = init_repo().await;
     let elsewhere =
-        std::env::temp_dir().join(format!("refract-outside-exists-{}", uuid::Uuid::new_v4()));
+        crate::test_scratch::path(format!("refract-outside-exists-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&elsewhere).await.unwrap();
     let result = assert_within_worktrees_root(&repo, &elsewhere).await;
     assert!(
@@ -64,7 +64,7 @@ async fn remove_session_worktree_removes_an_unregistered_empty_orphan_folder() {
 async fn remove_session_worktree_refuses_a_path_outside_the_worktrees_root_that_exists() {
     let repo = init_repo().await;
     let elsewhere =
-        std::env::temp_dir().join(format!("refract-outside-delete-{}", uuid::Uuid::new_v4()));
+        crate::test_scratch::path(format!("refract-outside-delete-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&elsewhere).await.unwrap();
     tokio::fs::write(elsewhere.join("keep-me.txt"), b"do not delete")
         .await
@@ -113,7 +113,7 @@ async fn remove_session_worktree_leaves_a_marker_outside_a_junction_planted_insi
     let root = worktrees_root(&repo);
     tokio::fs::create_dir_all(&root).await.unwrap();
     let outside_target =
-        std::env::temp_dir().join(format!("refract-junction-outside-{}", uuid::Uuid::new_v4()));
+        crate::test_scratch::path(format!("refract-junction-outside-{}", uuid::Uuid::new_v4()));
     let outside_session = outside_target.join("session");
     tokio::fs::create_dir_all(&outside_session).await.unwrap();
     let marker = outside_session.join("marker.txt");
@@ -221,7 +221,7 @@ async fn assert_within_worktrees_root_is_unaffected_by_a_junction_above_it() {
     let root = worktrees_root(&repo);
     tokio::fs::create_dir_all(&root).await.unwrap();
     let junction_target =
-        std::env::temp_dir().join(format!("refract-junction-target-{}", uuid::Uuid::new_v4()));
+        crate::test_scratch::path(format!("refract-junction-target-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&junction_target).await.unwrap();
     let junction = root
         .parent()
@@ -258,4 +258,27 @@ fn comparable_path_is_case_insensitive_for_a_differently_cased_drive_letter() {
         comparable_path("C:/Repos/example/worktree"),
         comparable_path("c:/repos/EXAMPLE/Worktree")
     );
+}
+
+#[test]
+fn path_changed_on_retry_maps_to_a_refusal_naming_the_pinned_path() {
+    let err = map_remove_tree_error(
+        RemoveTreeError::PathChanged {
+            path: std::path::PathBuf::from("C:/w/pinned"),
+        },
+        Path::new("C:/w/s1"),
+    );
+    assert!(
+        err.message.contains("resolved to a different folder"),
+        "{}",
+        err.message
+    );
+    assert!(err.message.contains("choose Retry"), "{}", err.message);
+}
+
+#[test]
+fn registration_unknown_message_says_git_did_not_answer_and_nothing_was_touched() {
+    let msg = registration_unknown_message(Path::new("C:/w/s1"));
+    assert!(msg.contains("Git did not answer in time"), "{msg}");
+    assert!(msg.contains("Nothing was touched"), "{msg}");
 }

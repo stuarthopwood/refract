@@ -3,6 +3,7 @@ import { SettingsPage } from '@/components/settings/SettingsPage'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useUsageStore } from '@/state/usage-store'
+import { ToolTargetsRow } from './ToolTargetsRow'
 import { useEffect } from 'react'
 
 export function ChatDisplaySection() {
@@ -34,7 +35,7 @@ export function ChatDisplaySection() {
       intro={
         <>
           Choose what the chat transcript shows, how pasted content is handled, and how context usage is drawn
-          {wordPredictionEnabled !== undefined && ', and whether word suggestions appear while you type'}.
+          , and whether word suggestions appear while you type.
         </>
       }
     >
@@ -59,6 +60,14 @@ export function ChatDisplaySection() {
           description="The raw tool name, shown muted after each tool row's label."
           checked={transcriptDisplay.toolNames}
           onCheckedChange={(checked) => void setTranscriptDisplay('toolNames', checked)}
+        />
+        <ToolTargetsRow />
+        <SettingSwitchRow
+          id="transcript-display-expand-answered-asks"
+          label="Expand answered questions"
+          description="Show each answered Ask question with its options and your answer. Off shows a one-line summary you can open."
+          checked={transcriptDisplay.expandAnsweredAsks}
+          onCheckedChange={(checked) => void setTranscriptDisplay('expandAnsweredAsks', checked)}
         />
         <SettingSwitchRow
           id="show-finished-turn-times"
@@ -90,15 +99,13 @@ export function ChatDisplaySection() {
           checked={detectImagePathsOnPaste}
           onCheckedChange={(checked) => void setDetectImagePathsOnPaste(checked)}
         />
-        {wordPredictionEnabled !== undefined && (
-          <SettingSwitchRow
-            id="word-prediction-enabled"
-            label="Word prediction (ghost text)"
-            description="Suggests how to finish the word you're typing in the message box. Off by default: the shared prediction engine can use several hundred MB of memory once started."
-            checked={wordPredictionEnabled}
-            onCheckedChange={(checked) => void setWordPredictionEnabled(checked)}
-          />
-        )}
+        <SettingSwitchRow
+          id="word-prediction-enabled"
+          label="Word prediction (ghost text)"
+          description="Suggests how to finish the word you're typing in the message box. Off by default: the shared prediction engine can use several hundred MB of memory once started."
+          checked={wordPredictionEnabled}
+          onCheckedChange={(checked) => void setWordPredictionEnabled(checked)}
+        />
       </SettingsGroup>
       <SettingsGroup title="Context usage">
         <SettingSwitchRow

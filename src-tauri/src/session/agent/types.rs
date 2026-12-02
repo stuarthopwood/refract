@@ -74,6 +74,11 @@ pub struct AskOption {
     pub label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The agent's pick, from `refract_ask`; native `ask` options never carry it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub recommended: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// One question of a `PendingRequest::Ask`.
@@ -122,6 +127,18 @@ pub enum PendingRequest {
         questions: Vec<AskQuestion>,
         #[serde(skip_serializing_if = "Option::is_none")]
         deadline_at: Option<i64>,
+        /// True for a `refract_ask` card: the host-call id keys it and Rust answers it in-process.
+        /// Sent as `hostCall` so the card offers option notes, which only `refract_ask` carries.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        host_call: bool,
+    },
+    /// OMP v19 whole-form dialog: one HTML document answered at once with `data` or `cancelled`.
+    #[serde(rename = "form")]
+    Form {
+        request_id: String,
+        html: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        deadline_at: Option<i64>,
     },
 }
 
@@ -131,7 +148,19 @@ impl PendingRequest {
         match self {
             Self::Approval { request_id, .. }
             | Self::Question { request_id, .. }
-            | Self::Ask { request_id, .. } => request_id,
+            | Self::Ask { request_id, .. }
+            | Self::Form { request_id, .. } => request_id,
         }
+    }
+
+    /// A `refract_ask` card, answered through the router instead of an `extension_ui_response`.
+    pub(super) fn is_host_ask(&self) -> bool {
+        matches!(
+            self,
+            Self::Ask {
+                host_call: true,
+                ..
+            }
+        )
     }
 }

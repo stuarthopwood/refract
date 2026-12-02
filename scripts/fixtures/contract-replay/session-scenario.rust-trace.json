@@ -12,7 +12,7 @@
         "name": "<REPO_NAME>",
         "path": "<REPO_DIR>",
         "remote": {
-          "kind": "unknown"
+          "kind": "none"
         }
       }
     }
@@ -35,6 +35,7 @@
         "createdAt": "<TIMESTAMP>",
         "currentConversation": null,
         "id": "<SESSION_ID>",
+        "kind": "project",
         "lastActivityAt": "<TIMESTAMP>",
         "lastMessageCount": null,
         "name": "<BRANCH_NAME>",
@@ -72,6 +73,7 @@
           "turnTime": null
         },
         "runtime": {
+          "collabHostAvailable": false,
           "launchedMode": "ask",
           "pending": [],
           "pendingMode": null,
@@ -93,6 +95,7 @@
     "kind": "transcript_snapshot",
     "label": "after_sessions_open",
     "runtimeView": {
+      "collabHostAvailable": false,
       "launchedMode": "ask",
       "pending": [],
       "pendingMode": null,
@@ -125,6 +128,7 @@
     "kind": "transcript_snapshot",
     "label": "after_approval_request",
     "runtimeView": {
+      "collabHostAvailable": false,
       "launchedMode": "ask",
       "pending": [
         {
@@ -204,6 +208,7 @@
     "kind": "transcript_snapshot",
     "label": "after_turn_settled",
     "runtimeView": {
+      "collabHostAvailable": false,
       "launchedMode": "ask",
       "pending": [],
       "pendingMode": null,

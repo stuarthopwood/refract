@@ -38,9 +38,12 @@ interface Session {
   createdAt: string;
   lastActivityAt: string;
   archivedAt: string | null;   // non-null = archived
+  archivedBy?: 'cleanup';      // issue #476: set only when cleanup archived it; absent = archived by hand or not archived
   currentTurnSubagents?: string[]; // issue #489 durable turn marker, 2026-10-07: toolCallId:specIndex keys for the current turn's subagents; absent = none (no migration needed)
 }
 ```
+
+`archivedBy` (issue #476, FR-273): `'cleanup'` only when Session cleanup archived this Session, never set by a hand archive. It is cleared on unarchive, and only a Session carrying it is ever auto-deleted. A row with any other value reads as absent.
 
 Rules:
 
@@ -65,6 +68,8 @@ interface Settings {
 }
 ```
 
+`sessionCleanup` (issue #476) is described in its own section below.
+
 `showAgentStoppedBar` only hides the "Agent stopped" bar; a stopped Session always opens history-only whatever its value (FR-103). A `settings.json` written before issue #1205 has no such field and reads as `true`. A `settings.json` written before issue #526 has no `activityText` and reads as `'plain'`.
 
 Mapping to OMP's `--approval-mode`: `ask` = `always-ask`, `edit-freely` = `write`, `auto` = `yolo`.
@@ -88,6 +93,20 @@ has happened), persists every later toggle debounced by about 300ms (flushed on
 `settings:changed` broadcast. `collapsedRepositoryIds` is pruned to existing Repository ids only
 after a successful `repositories.list` load or a successful `repositories.remove`.
 
+### `sessionCleanup` and `sessionCleanupLast` (issue #476, FR-268 to FR-278)
+
+```ts
+interface SessionCleanupSettings {
+  archiveAfterDays: 1 | 3 | 7 | 14 | 30 | null;   // null = Never; default 7
+  deleteAfterDays: 7 | 14 | 30 | 60 | 90 | null;  // null = Never; default null
+  deleteListed: boolean;                            // default false
+}
+```
+
+`Settings.sessionCleanup` is set whole through `settings.setSessionCleanup`, which rejects any value outside those lists with `invalid-argument` and clears `deleteListed` whenever `deleteAfterDays` changes. `deleteListed` is written only by main: `sessions.cleanupPreview` sets it to `true` when a delete period is set, and a scheduled run deletes only while it is `true` (FR-274); the renderer cannot set it. A missing key reads as the defaults, an explicit `null` as Never, and an out-of-range value as the default.
+
+`sessionCleanupLast` is the `CleanupSummary` JSON of the latest run that archived, deleted or failed something. It has no `Settings` field: it rides in the settings file's unknown keys, so every save keeps it. A run that did nothing never replaces it, and `sessions.cleanupLast` returns `null` before the first one.
+
 ### `processes.json`
 
 ```ts
@@ -95,6 +114,27 @@ interface ProcessRecord { pid: number; startTime: string; sessionId: string }
 ```
 
 One record per running `omp` root process, written when it starts and removed when it exits. `startTime` is the process creation time as read from Windows. At app start, every record whose pid is still running with the same creation time and an `omp` image name is stopped (`taskkill /T /F`); every other record is discarded. This is the fallback for a run where job-object assignment failed (see research.md decision 4).
+
+### `sessions/<sessionId>/subagent-synthesis.json` (issue #1925)
+
+```ts
+type SubagentSynthesisCache = Record<string /* toolCallId */, { overallGoal?: string; roles: (string | null)[] /* by spec index */ }>;
+```
+
+The model-written labels of each live `task()` call, so a restart or replay shows them with no new model call. Written atomically (temp file then rename) once per `toolCallId` when the `tiny`-role call returns; an absent or corrupt file is read as empty, and a history item with no entry stays unlabelled. Lives under the data folder, not the worktree. `role` and `overallGoal` are mirrored on the in-memory `SubagentSummary`; `filesTouched` and `recentSteps` are held only in memory.
+
+### `checklists/<sessionId>.json` (epic #2015, issue #2167, FR-330)
+
+```ts
+interface ChecklistFile { version: 2; active: Checklist | null; /* archived checklists */ }
+interface ChecklistItem { id: string; text: string; status: ItemStatus; /* ... */ dependsOn?: string[]; waitingOn?: string[] }
+```
+
+One file per Session, in the checklist folder of the data folder. `version` is 2. Refract loads versions 1 and 2 and refuses 3 and above, leaving the file untouched; a version 1 file loads with empty `dependsOn` on every item and is saved as version 2 on the next write.
+
+`dependsOn` lists the ids of the items an item must wait for. It holds at most 10 ids, has no duplicates, never names the item itself, and has no loop through other items. It is omitted from the file when empty. Item ids are never reused, so a stored id is stable. Removing an item removes its id from every `dependsOn` that listed it.
+
+`waitingOn` is derived: Rust recomputes it as the incomplete subset of `dependsOn` (empty once the item is complete) after every change and every load, so a stored value never goes stale. The renderer reads it and never writes it.
 
 ## Derived from OMP (not stored by Refract)
 
@@ -167,15 +207,17 @@ Built in the main process from OMP frames (see [contracts/omp-usage.md](contract
 type PendingRequest =
   | { kind: 'approval'; requestId: string; tool: string; target: string; details: string[] }
   | { kind: 'question'; requestId: string; title: string; message?: string; options: string[]; optionDetails?: (string | undefined)[]; inputKind: 'choice' | 'text' | 'confirm' }
-  | { kind: 'ask'; requestId: string; questions: AskQuestion[]; deadlineAt?: number };
+  | { kind: 'ask'; requestId: string; questions: AskQuestion[]; deadlineAt?: number; hostCallId?: string };  // hostCallId (FR-133, #1989): set when the ask came from the `refract_ask` host tool, `requestId` is then that call's id; never a deadlineAt
 
 interface AskQuestion {
   id: string; question: string; header?: string;
-  options: { label: string; description?: string }[]; multi: boolean; recommended?: number;
+  options: { label: string; description?: string; recommended?: boolean; reason?: string }[]; multi: boolean; recommended?: number;   // per-option recommended/reason come only from refract_ask; recommended (index) only from a native ask (FR-131)
 }
 ```
 
 `requestId` is the `id` of the OMP `extension_ui_request`. Requests do not survive a process restart: on a restart they are dropped and the Session shows a notice. `kind:'ask'` (issue #572) is the structured multi-question dialog, built only once `set_ask_dialog` is confirmed enabled for this OMP process (contracts/omp-usage.md "Start-up sequence"); `kind:'question'` (`inputKind` tells `choice`/`text`/`confirm` apart) stays the one-question-at-a-time fallback, built the same way whether the dialog was never enabled or a given `select`/`input`/`editor`/`confirm` frame simply arrived outside an `ask` dialog (for example an extension's own prompt). `deadlineAt` is an epoch-ms value computed once, when the frame arrives, from OMP's own `timeout` (already milliseconds, not seconds -- `rpc.md`'s own example shows `"timeout": 30000`; gate-fix, round 1 High, a prior `secs * 1000` conversion made every deadline about 1000x too late); Refract never counts it down itself, only renders it as a static line.
+
+A `refract_ask` request is never persisted (FR-135): it dies with the process like every other pending request. It does not depend on `set_ask_dialog`: it arrives as a `host_tool_call`, not as an `extension_ui_request`, and works whether or not the native dialog is enabled.
 
 ## State transitions
 

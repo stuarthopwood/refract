@@ -1,11 +1,19 @@
 import * as React from 'react'
+import { GitForkIcon, MessageSquareIcon } from 'lucide-react'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
 import type { TranscriptItem } from '../../../shared/model'
 import { UserAvatar } from '@/components/UserAvatar'
-import { Markdown } from './Markdown'
+import { LinkContext, Markdown } from './Markdown'
 import { FileAttachmentChip } from './FileAttachmentChip'
 import { MessageImageGrid } from '@/components/MessageImageGrid'
 import { MessageMenu } from './MessageMenu'
+import { SessionSourceLine, useParentChipShown } from './SessionSourceLine'
+import { HandoffNoteLine } from './HandoffNoteLine'
+import { ChecklistItemSourceLine } from './ChecklistItemSourceLine'
+import { userTurnText } from './userTurnText'
+import { splitContextLines } from '../../../shared/contextLines'
+import { ContextLineStrip } from './ContextLineStrip'
+import { NoticeRow } from './NoticeRow'
 
 export type UserItem = Extract<TranscriptItem, { kind: 'user' }>
 
@@ -16,6 +24,8 @@ interface UserMessageRowProps {
   userAvatarUrl?: string
   /** True when a `TimeGapDivider` directly above already shows the time. */
   hideTime?: boolean
+  /** The Session whose transcript holds this turn; its own, which in a split is not always the focused one. */
+  sessionId: string | null
 }
 
 // `numeric: 'auto'` yields the localised word ("yesterday") instead of "1 day ago".
@@ -52,19 +62,43 @@ function UserMessageTime({ at, hide }: { at: number; hide: boolean | undefined }
   )
 }
 
+/** The bubble of a parent-sent turn: named by the parent chip only while that chip renders. */
+function ParentLabelledContent({ parentId, sessionId, lineId, ...props }: React.ComponentProps<typeof MessageContent> & { parentId: string; sessionId: string | null; lineId: string }) {
+  const shown = useParentChipShown(parentId, sessionId)
+  return <MessageContent {...props} {...(shown ? { role: 'group', 'aria-labelledby': lineId } : {})} />
+}
+
+const BUBBLE_CLASS = 'w-fit max-w-[85%] rounded-lg bg-chat-user-bubble-bg px-4 py-2 outline-1 -outline-offset-1 outline-chat-user-bubble-border forced-colors:outline-2'
+
 /** Right-aligned user bubble; the timestamp is a sibling above the whole `Message`. */
-export function UserMessageRow({ item, userName, userAvatarUrl, hideTime }: UserMessageRowProps) {
-  const name = userName ?? 'You'
-  return (
+export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideTime }: UserMessageRowProps) {
+  const source = item.source
+  const sender = source?.kind === 'session' ? source : undefined
+  const fromParent = source?.kind === 'parent'
+  // A Session-sent turn is authored by that Session, not the user: no user avatar or name. A child's
+  // first turn is authored by its parent, whose name is on the chip above, not repeated here.
+  const author = sender ? sender.name : fromParent ? 'Parent Session' : (userName ?? 'You')
+  const sourceLineId = React.useId()
+  const bodyText = userTurnText(item)
+  // Only a turn the user typed (no source) can carry Refract's own lines; the copy text below stays the original.
+  const { lines: contextLines, body } = source ? { lines: [], body: bodyText } : splitContextLines(bodyText)
+  const hasAttachments = Boolean(item.fileAttachments?.length || item.images?.length)
+  if (contextLines.length > 0 && body.trim() === '' && !hasAttachments) {
+    return (
+      <>
+        <UserMessageTime at={item.at} hide={hideTime} />
+        <MessageMenu id={item.id} text={bodyText} align="end">
+          {contextLines.map((line, index) => (
+            <NoticeRow key={index} level="info" text={line.text} context={line.kind} />
+          ))}
+        </MessageMenu>
+      </>
+    )
+  }
+  const bubbleBody = (
     <>
-      <UserMessageTime at={item.at} hide={hideTime} />
-      <MessageMenu id={item.id} text={item.text} align="end">
-      <Message align="end">
-        <MessageAvatar aria-hidden>
-          <UserAvatar name={name} src={userAvatarUrl} />
-        </MessageAvatar>
-        <MessageContent className="w-fit max-w-[85%] rounded-lg bg-chat-user-bubble-bg px-4 py-2 outline-1 -outline-offset-1 outline-chat-user-bubble-border forced-colors:outline-2">
-          <MessageHeader className="px-0 text-muted-foreground">{name}</MessageHeader>
+          <MessageHeader className="px-0 text-muted-foreground">{author}</MessageHeader>
+          {contextLines.length > 0 && <ContextLineStrip lines={contextLines} />}
           {/* Chips instead of the raw inlined file text, which could flood the transcript (#926). */}
           {item.fileAttachments && item.fileAttachments.length > 0 && (
             <div role="group" aria-label="Attached files" className="mb-1 flex flex-wrap items-center gap-2">
@@ -74,10 +108,44 @@ export function UserMessageRow({ item, userName, userAvatarUrl, hideTime }: User
             </div>
           )}
           {item.images && item.images.length > 0 && <MessageImageGrid images={item.images} className="mb-2" />}
-          {item.text.trim() !== '' && <Markdown id={item.id} text={item.text} className="text-chat-user-bubble-fg" />}
+          {/* The row's own Session, so a reference in the sent text resolves against that Session's Project and pins in its pane (FR-255); the composer's field stays plain (FR-256). */}
+          {body.trim() !== '' && (
+            <LinkContext.Provider value={sessionId}>
+              <Markdown id={item.id} text={body} variant="chat" className="text-chat-user-bubble-fg" />
+            </LinkContext.Provider>
+          )}
           {/* An image-only message whose images are missing still says so (#744). */}
-          {item.text.trim() === '' && !item.fileAttachments?.length && !item.images?.length && <p className="text-sm text-muted-foreground">Image attached</p>}
-        </MessageContent>
+          {body.trim() === '' && contextLines.length === 0 && !hasAttachments && <p className="text-sm text-muted-foreground">Image attached</p>}
+    </>
+  )
+  return (
+    <>
+      <UserMessageTime at={item.at} hide={hideTime} />
+      {(source?.kind === 'session' || source?.kind === 'parent') && (
+        <SessionSourceLine source={source} id={sourceLineId} sessionId={sessionId} />
+      )}
+      {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
+      {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
+      <MessageMenu id={item.id} text={bodyText} align="end">
+      <Message align="end">
+        <MessageAvatar aria-hidden>
+          {sender ? (
+            <UserAvatar name={sender.name} fallback={<MessageSquareIcon aria-hidden className="size-4" />} />
+          ) : fromParent ? (
+            <UserAvatar name={author} fallback={<GitForkIcon aria-hidden className="size-4" />} />
+          ) : (
+            <UserAvatar name={author} src={userAvatarUrl} />
+          )}
+        </MessageAvatar>
+        {source?.kind === 'parent' ? (
+          <ParentLabelledContent parentId={source.sessionId} sessionId={sessionId} lineId={sourceLineId} className={BUBBLE_CLASS}>
+            {bubbleBody}
+          </ParentLabelledContent>
+        ) : (
+          <MessageContent {...(source ? { role: 'group', 'aria-labelledby': sourceLineId } : {})} className={BUBBLE_CLASS}>
+            {bubbleBody}
+          </MessageContent>
+        )}
       </Message>
       </MessageMenu>
     </>

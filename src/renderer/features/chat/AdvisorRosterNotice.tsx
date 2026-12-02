@@ -57,6 +57,7 @@ export function AdvisorRosterNotice({ sessionId }: { sessionId: string }) {
         type="button"
         variant="text"
         size="xs"
+        aria-label="Dismiss advisor roster notice"
         onClick={() => {
           useAdvisorRosterStore.getState().dismiss(sessionId)
           focusSessionPane(sessionId)

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Message, MessageContent } from '@/components/ui/message'
-import { type PendingRequest, type TranscriptItem } from '../../../shared/model'
+import { isAskTool, type PendingRequest, type TranscriptItem } from '../../../shared/model'
 import { Markdown } from './Markdown'
 import { AgentMessageRow, AgentSteerRow } from './AgentMessageRow'
 import { AdvisoryRow, AdvisoryRunRow } from './AdvisoryRow'
@@ -12,12 +12,14 @@ import { isMidTurnProse } from './groupMidTurnProse'
 import { isStageGroup } from './groupSubagentStages'
 import { StageGroupRow } from './SubagentChainRow'
 import { ToolGroupRow } from './ToolRow'
-import { AskQuestionRow, RequestCard, ResolvedRequestSummary } from './RequestCard'
+import { AskToolRow, RequestItemRow } from './AskFormRows'
 import { UserMessageRow } from './UserMessageRow'
 import { MessageMenu } from './MessageMenu'
 import { NoticeRow } from './NoticeRow'
+import { COMMAND_OUTPUT_NOTICE_PREFIX } from '../../../shared/commandOutputNotice'
 import { TurnErrorRow } from './TurnErrorRow'
 import { SkillPromptRow } from './SkillPromptRow'
+import { AssistantMessageOrb } from './AssistantMessageOrb'
 
 export type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 
@@ -89,7 +91,7 @@ function areRowPropsEqual(prev: TranscriptRowProps, next: TranscriptRowProps): b
 // tool item once it resolves (T072/T073); a decided approval keeps its one-line summary.
 function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: TranscriptRowProps) {
   if (isAdvisoryRun(item)) return <AdvisoryRunRow group={item} sessionId={sessionId ?? undefined} onReveal={onAdvisoryReveal} onQueuedAnnounce={onQueuedAnnounce} />
-  if (isStageGroup(item)) return <StageGroupRow group={item} sessionId={sessionId} shimmer={shimmer} />
+  if (isStageGroup(item)) return <StageGroupRow group={item} sessionId={sessionId} />
   if (isToolGroup(item)) return isAgentSteerGroup(item) ? <AgentSteerRow item={item.items[0]!} /> : <ToolGroupRow group={item} shimmer={shimmer} />
   if (isThoughtRun(item)) return <ThoughtRunRow group={item} shimmer={shimmer} />
   if (isMidTurnProse(item)) return <MidTurnProseRow group={item} />
@@ -97,14 +99,15 @@ function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, 
   switch (item.kind) {
     case 'user':
       // Rendering (including the per-message timestamp, issue #555) lives in `UserMessageRow` (split out to keep Transcript.tsx within its `check:file-size` baseline).
-      return <UserMessageRow item={item} userName={userName} userAvatarUrl={userAvatarUrl} hideTime={hideTime} />
+      return <UserMessageRow item={item} sessionId={sessionId} userName={userName} userAvatarUrl={userAvatarUrl} hideTime={hideTime} />
 
     case 'assistant-text':
       return (
         <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId}>
           <Message>
             <MessageContent className="w-full">
-              <Markdown id={item.id} text={item.text} streaming={item.streaming} className="text-chat-foreground" />
+              <AssistantMessageOrb itemId={item.id} sessionId={sessionId} />
+              <Markdown id={item.id} text={item.text} streaming={item.streaming} variant="chat" className="text-chat-foreground" />
               {item.streaming && (
                 <span aria-hidden className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-foreground/50 align-middle" />
               )}
@@ -124,9 +127,8 @@ function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, 
       return <ThoughtRunRow group={{ kind: 'thought-run', id: item.id, items: [item] }} />
 
     case 'tool':
-      if (item.tool === 'ask') {
-        if (item.status === 'running') return null // the live question is the `request` item/RequestCard below.
-        return <AskQuestionRow item={item} userName={userName} userAvatarUrl={userAvatarUrl} requestId={askRequestId} sessionId={sessionId ?? undefined} />
+      if (isAskTool(item.tool)) {
+        return <AskToolRow item={item} sessionId={sessionId} askRequestId={askRequestId} />
       }
       // Defensive fallback for a non-ask `tool` item that reaches here ungrouped (should not
       // normally occur: `groupToolItems` wraps every run, including a run of one, in a
@@ -140,22 +142,11 @@ function TranscriptRowImpl({ item, sessionId, pending, userName, userAvatarUrl, 
     case 'advisory':
       return <AdvisoryRow item={item} sessionId={sessionId ?? undefined} onQueuedAnnounce={onQueuedAnnounce} />
 
-    case 'request': {
-      const live = sessionId ? pending.find((request) => request.requestId === item.requestId) : undefined
-      if (live && !item.resolved) {
-        return <RequestCard sessionId={sessionId as string} request={live} />
-      }
-      if (item.resolved === 'answered' || item.resolved === 'cancelled') {
-        // Superseded by the matching `ask` tool item once it resolves (T072); until then (a brief
-        // race between the answer landing and that item's own `tool_execution_end`), fall back to
-        // the plain one-line summary so the question is never shown as still pending.
-        if (resolvedAsk && resolvedAsk.status !== 'running') return null
-      }
-      return <ResolvedRequestSummary resolved={item.resolved} requestId={item.requestId} sessionId={sessionId ?? undefined} />
-    }
+    case 'request':
+      return <RequestItemRow item={item} sessionId={sessionId} pending={pending} resolvedAsk={resolvedAsk} />
 
     case 'notice':
-      return <NoticeRow level={item.level} text={item.text} />
+      return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} />
 
     case 'turn-error':
       return <TurnErrorRow item={item} sessionId={sessionId} />

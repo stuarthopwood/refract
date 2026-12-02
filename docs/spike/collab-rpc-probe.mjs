@@ -1,17 +1,24 @@
-// OMP /collab over rpc-ui probe (#1638).
+// OMP bump self-test for two Refract gates, plus the #1638 /collab exploration.
 //
-// Question: can a Session driven by `omp --mode rpc-ui` host OMP `/collab`, and what
-// do the frames look like? Findings are in docs/spike/collab-rpc-spike.md.
+// Self-test (default), run on every omp version bump by the `review-omp-release-for-refract` pass:
+//   1. Collab gate (#1639, FR-341, FR-346): does omp report an RPC collab host surface? Prints
+//      "GATE CLOSED", or "GATE OPEN: <command or frame found>" and exits 2.
+//   2. Idle canary (#1701, FR-348): does omp start idle maintenance in an RPC Session? Prints
+//      "IDLE OFF" or "IDLE ON" (exits 2) after a 75 s idle wait past a 60 s idle timeout.
+// Verdicts come from the pure helpers in collab-gate.mjs (tested in collab-gate.test.mjs).
+//
+// `--explore` instead runs the original #1638 spike: drives /collab as RPC prompts and reads
+// the registry. Findings are in docs/spike/collab-rpc-spike.md.
 //
 // ISOLATION: brand-new profile (pinion-probe-collab) with an unreachable keyless fake
-// model, scratch cwd and session dir, credential-shaped env vars stripped. The room it
-// opens is an empty session on the real default relay; no model prompt is ever sent
-// (a guest prompt, if exercised, goes to the unreachable fake model).
+// model, scratch cwd and session dir, credential-shaped env vars stripped. No live room is
+// joined and the self-test never sends `/collab`. Prompts go only to the unreachable fake model,
+// so no model request is ever made to a real provider.
 //
 // SECRETS: join links carry the room id and key. This script keeps them in memory only,
-// never writes raw frames to disk, and prints every URL redacted.
+// never writes raw frames to disk, and prints every URL redacted; the verdicts print names only.
 //
-// Run:  node docs/spike/collab-rpc-probe.mjs
+// Run:  node docs/spike/collab-rpc-probe.mjs [--gate-only | --idle-only | --explore]
 // Env:  PINION_OMP  omp executable (default "omp" from PATH)
 //       PINION_RPC_MODE  rpc-ui (default, what Refract spawns) or rpc
 
@@ -19,6 +26,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { classifyGate, countIdleStarts, sanitizedEnv } from "./collab-gate.mjs";
 
 const OMP = process.env.PINION_OMP || "omp";
 const MODE = process.env.PINION_RPC_MODE || "rpc-ui";
@@ -49,13 +57,6 @@ function redact(text) {
   return out;
 }
 const show = (v) => redact(typeof v === "string" ? v : JSON.stringify(v));
-
-function sanitizedEnv() {
-  const pat = /API_KEY|OAUTH|TOKEN|SECRET|CREDENTIAL|PASSWORD|_PAT\b|AUTH|_KEY\b/i;
-  const out = { ...process.env };
-  for (const k of Object.keys(out)) if (pat.test(k)) delete out[k];
-  return out;
-}
 
 // Keyless unreachable fake model: lets the process reach `ready` with no credentials.
 function seedProfile(extraConfig) {
@@ -185,17 +186,21 @@ function registryHosts() {
 }
 const hostCount = (h) => (Array.isArray(h) ? h.length : JSON.stringify(h));
 
-// One prompt, then abort so the fake model's retry loop cannot block the next prompt.
-async function promptThenSettle(o, title, message) {
-  const r = await o.request({ type: "prompt", message }, 1500);
-  summarise(`${ts()} prompt ${title}`, r);
-  await o.request({ type: "abort" }, 300);
+async function settle(o) {
   const end = Date.now() + 20000;
   while (Date.now() < end) {
     const s = await o.request({ type: "get_state" }, 50);
     if (s.frames.find((f) => f.id === s.id)?.data?.isSettled) return;
     await new Promise((x) => setTimeout(x, 500));
   }
+}
+
+// One prompt, then abort so the fake model's retry loop cannot block the next prompt.
+async function promptThenSettle(o, title, message) {
+  const r = await o.request({ type: "prompt", message }, 1500);
+  summarise(`${ts()} prompt ${title}`, r);
+  await o.request({ type: "abort" }, 300);
+  await settle(o);
 }
 
 async function start(label, config) {
@@ -209,7 +214,7 @@ async function start(label, config) {
   return { o, ready };
 }
 
-async function main() {
+async function explore() {
   console.log(`omp ${execFileSync(OMP, ["--version"], { encoding: "utf8" }).trim()} | profile ${PROFILE} | scratch ${ROOT}`);
   console.log(`registry hosts before: ${hostCount(registryHosts())}`);
 
@@ -253,4 +258,64 @@ async function main() {
   console.log(`\n${ts()} children killed; registry hosts after: ${hostCount(registryHosts())}`);
 }
 
-main().catch((e) => { console.error(redact(e.stack || e.message)); process.exit(1); });
+// omp's minimum idle timeout is 60 s, so the idle wait outlasts it by a margin.
+const IDLE_WAIT_MS = 75_000;
+const IDLE_CONFIG = ["compaction:", "  idleEnabled: true", "  idleThresholdTokens: 100", "  idleTimeoutSeconds: 60", ""].join("\n");
+// Why: a user message above the low idle threshold must sit in context; the fake model never answers.
+const IDLE_PROMPT = "idle canary filler text ".repeat(40);
+
+// FR-341: advertised slash commands, then one read-only probe of a hypothetical RPC command.
+async function gateCheck() {
+  let g;
+  try {
+    g = await start("gate", "");
+    const cmds = await g.o.request({ type: "get_available_commands" }, 50);
+    const list = cmds.frames.find((f) => f.id === cmds.id)?.data?.commands ?? [];
+    await g.o.request({ type: "collab_status" }, 300);
+    const verdict = classifyGate(g.o.frames);
+    console.log(`${ts()} ${list.length} commands advertised; ready keys: ${Object.keys(g.ready).filter((k) => k !== "__t").join(",")}`);
+    console.log(verdict.open ? `GATE OPEN: ${verdict.found}` : "GATE CLOSED");
+    return verdict.open;
+  } finally {
+    g?.o.kill();
+    if (g) await Promise.race([g.o.exited, new Promise((r) => setTimeout(r, 10000))]);
+  }
+}
+
+// FR-348: idle maintenance must not start in an RPC Session; any idle start flips it to ON.
+async function idleCanary() {
+  let c;
+  try {
+    c = await start("idle", IDLE_CONFIG);
+    await c.o.request({ type: "prompt", message: IDLE_PROMPT }, 1500);
+    await c.o.request({ type: "abort" }, 300);
+    await settle(c.o);
+    const mark = c.o.frames.length;
+    console.log(`${ts()} idle wait ${IDLE_WAIT_MS / 1000}s`);
+    await new Promise((r) => setTimeout(r, IDLE_WAIT_MS));
+    const frames = c.o.frames.slice(mark);
+    const idle = countIdleStarts(frames);
+    const other = frames.filter((f) => f.type === "auto_compaction_start").length - idle;
+    console.log(`${ts()} auto_compaction_start frames during the wait: ${idle} idle, ${other} other`);
+    console.log(idle > 0 ? `IDLE ON: ${idle} idle auto_compaction_start frame(s)` : "IDLE OFF");
+    return idle > 0;
+  } finally {
+    c?.o.kill();
+    if (c) await Promise.race([c.o.exited, new Promise((r) => setTimeout(r, 10000))]);
+    seedProfile("");
+  }
+}
+
+async function selfTest(args) {
+  console.log(`omp ${execFileSync(OMP, ["--version"], { encoding: "utf8" }).trim()} | profile ${PROFILE} | scratch ${ROOT}`);
+  const tripped = [];
+  if (!args.includes("--idle-only") && (await gateCheck())) tripped.push("collab gate");
+  if (!args.includes("--gate-only") && (await idleCanary())) tripped.push("idle canary");
+  if (tripped.length) {
+    console.log(`SELF-TEST TRIPPED: ${tripped.join(", ")}`);
+    process.exitCode = 2;
+  }
+}
+
+const args = process.argv.slice(2);
+(args.includes("--explore") ? explore() : selfTest(args)).catch((e) => { console.error(redact(e.stack || e.message)); process.exit(1); });

@@ -2,16 +2,37 @@
 
 use serde_json::{json, Value};
 
+use crate::omp::blob_store::save_blob;
 use crate::omp::images::{
-    validate_image_attachment_decoded, validate_image_attachment_shape, ImageValidationError,
+    base64_decode, validate_image_attachment_decoded, validate_image_attachment_shape,
+    ImageValidationError,
 };
+use crate::omp::transcript::file_attachment_markers::{
+    append_pasted_image_lines, pasted_image_line,
+};
+use crate::preinstalled::commands::resolve_macro;
 use crate::session::agent::{
     classify_slash_invocation, classify_unsupported_arguments, is_chat_answer, parse_slash_command,
-    SlashInvocationClassification, SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
+    FirstMessage, SessionAgent, SlashInvocationClassification, StartStage, StartThenSendError,
+    SubcommandRefusal, NATIVE_RESERVED_COMMANDS,
 };
 use crate::session::{model, SessionManager};
 
 use super::{invalid_argument, not_found, AppState, Dispatcher, HandlerFuture, IpcError};
+
+const UNKNOWN_COMMAND_HINT: &str = "Type / to see the available commands.";
+
+fn unknown_command_error(original_name: &str, rest: &str) -> IpcError {
+    let suffix = if rest.is_empty() {
+        String::new()
+    } else {
+        format!(" {rest}")
+    };
+    IpcError::new(
+        "unknown-command",
+        format!("Unknown command: /{original_name}{suffix}. {UNKNOWN_COMMAND_HINT}"),
+    )
+}
 
 pub fn register(d: &mut Dispatcher) {
     d.register("chat.send", chat_send);
@@ -58,6 +79,66 @@ fn manager(state: &AppState) -> &std::sync::Arc<SessionManager> {
 /// Maps a chat agent error straight through to its IPC error code.
 fn map_chat_error(err: crate::session::AgentError) -> IpcError {
     IpcError::new(err.code, err.message)
+}
+
+const NEW_PROMPT_ATTACHMENT_REFUSAL: &str =
+    "Slash commands can't carry attached files. Remove them and try again.";
+
+/// A first message starting with `/` would be run by omp as a command in the fresh Conversation, past
+/// every check `chat.send` makes on slash commands, so it is refused instead (mirrored in the composer).
+const NEW_PROMPT_SLASH_REFUSAL: &str =
+    "A slash command can't be the first message of /new. Send the command on its own after /new.";
+
+/// Refused before any Conversation starts, so the Session is untouched and the draft survives.
+fn refuse_unsendable_new_prompt(prompt: &str, images: Option<&[Value]>) -> Result<(), IpcError> {
+    if images.is_some_and(|attached| !attached.is_empty()) {
+        return Err(IpcError::new(
+            "unsupported-arguments",
+            NEW_PROMPT_ATTACHMENT_REFUSAL,
+        ));
+    }
+    if prompt
+        .trim_start_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}')
+        .starts_with('/')
+    {
+        return Err(IpcError::new(
+            "unsupported-arguments",
+            NEW_PROMPT_SLASH_REFUSAL,
+        ));
+    }
+    Ok(())
+}
+
+/// `BeforeNew` leaves the Session as it was. `AfterNew` gets its own code: the old Conversation is
+/// gone, so the composer must retry the send only, never start another Conversation.
+fn map_new_prompt_error(failed: StartThenSendError) -> IpcError {
+    match failed.stage {
+        StartStage::BeforeNew => map_chat_error(failed.error),
+        StartStage::AfterNew => IpcError::new(
+            "new-prompt-send-failed",
+            format!(
+                "The new Conversation was started but your message was not sent: {}. Press Enter to send it again.",
+                failed.error.message
+            ),
+        ),
+    }
+}
+
+/// `/new <prompt>` (#1827): the prompt is the new Conversation's first message, sent as given.
+/// `queued` follows `send`, so a paused Session reports its held message honestly.
+async fn start_new_with_prompt(
+    agent: &SessionAgent,
+    prompt: String,
+    images: Option<&[Value]>,
+) -> Result<Value, IpcError> {
+    refuse_unsendable_new_prompt(&prompt, images)?;
+    agent
+        .start_conversation_and_send(FirstMessage {
+            text: prompt,
+            handoff_note: false,
+        })
+        .await
+        .map_err(map_new_prompt_error)
 }
 
 /// Maps an image validation reason to its user-facing IPC error.
@@ -137,6 +218,44 @@ async fn parse_images_argument(images: Option<&Value>) -> Result<Option<Vec<Valu
     Ok(Some(parsed))
 }
 
+/// One `Attached image` line per validated image that `save` stored; an image whose save fails is left
+/// out (it still reaches OMP as base64) and logged, so a full disk never blocks a send. (#431)
+fn saved_image_lines(
+    images: &[Value],
+    save: impl Fn(&[u8]) -> Option<std::path::PathBuf>,
+) -> Vec<String> {
+    let mut lines = Vec::with_capacity(images.len());
+    for image in images {
+        let bytes = image
+            .get("data")
+            .and_then(Value::as_str)
+            .and_then(base64_decode);
+        let Some(path) = bytes.as_deref().and_then(&save) else {
+            log::warn!("chat.send: a pasted image could not be saved to the blob store; sending it as base64 only");
+            continue;
+        };
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            log::warn!("chat.send: a saved pasted image has a non-UTF-8 file name; sending it as base64 only");
+            continue;
+        };
+        lines.push(pasted_image_line(name, &path.to_string_lossy()));
+    }
+    lines
+}
+
+/// `text` with the saved images' paths appended to its attachments section. The write happens here, at
+/// send and after validation, never from a paste, so a discarded draft leaves no file behind. (#431)
+async fn text_with_saved_image_paths(text: &str, images: Option<&[Value]>) -> String {
+    let Some(images) = images.filter(|attached| !attached.is_empty()) else {
+        return text.to_string();
+    };
+    let owned = images.to_vec();
+    let lines = tokio::task::spawn_blocking(move || saved_image_lines(&owned, save_blob))
+        .await
+        .unwrap_or_default();
+    append_pasted_image_lines(text, &lines)
+}
+
 pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let Some((session_id, text)) = parse_session_id_and_text(&args) else {
@@ -165,10 +284,18 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
                     .map_err(map_chat_error)?;
                 return Ok(serde_json::json!({ "queued": false }));
             }
+            // Before the reserved-command refusal below: `new` is reserved, but only bare `/new` was native.
+            if name == "new" && !rest.is_empty() {
+                return start_new_with_prompt(&agent, rest, parsed_images.as_deref()).await;
+            }
             // `/pause` toggles here; `/resume` stays OMP's own.
             if name == "pause" && rest.is_empty() {
                 agent.toggle_pause().await.map_err(map_chat_error)?;
                 return Ok(serde_json::json!({ "queued": false }));
+            }
+            // Refract-native: `/goal <objective>` starts a goal through the same path as the pill.
+            if name == "goal" {
+                return super::goal::send_goal_text(&agent, &rest).await;
             }
             // `/model` is a Refract-side rewrite to `/switch`; OMP's `model` opens its own role hub.
             let (name, rest, original_name) = rewrite_model_to_switch(name, rest);
@@ -184,30 +311,34 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
                     .map_err(map_chat_error)?;
                 return Ok(serde_json::json!({ "queued": false }));
             }
+            // After the Refract-native commands, before the reserved refusal: a reserved name is never an
+            // offered macro, and a macro's prompt goes to the agent as the user's turn.
+            let raw = crate::preinstalled::reported_commands(agent.raw_commands().await).await;
+            let macros = crate::preinstalled::load_effective(&state.data_dir, &raw).await;
+            if let Some(prompt) = resolve_macro(&name, &rest, &macros) {
+                let prompt = text_with_saved_image_paths(&prompt, parsed_images.as_deref()).await;
+                return agent
+                    .send(prompt, parsed_images)
+                    .await
+                    .map_err(map_chat_error);
+            }
             // Refused locally, never forwarded to OMP, even if OMP later adds one of these.
             if is_native_reserved(name.as_str()) {
-                let suffix = if rest.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {rest}")
-                };
+                return Err(unknown_command_error(&original_name, &rest));
+            }
+            // Waits for the first report after a start, so a queued command is checked against OMP's real list. (#1812)
+            let commands = agent
+                .wait_for_commands(crate::session::agent::COMMANDS_WAIT)
+                .await;
+            if commands.is_empty() {
                 return Err(IpcError::new(
-                    "unknown-command",
-                    format!("Unknown command: /{original_name}{suffix}"),
+                    "commands-unavailable",
+                    format!("The agent has not reported its commands yet, so /{original_name} was not sent. Try again in a moment."),
                 ));
             }
-            let commands = agent.available_commands().await;
             match classify_slash_invocation(&name, &rest, &commands) {
                 SlashInvocationClassification::UnknownCommand => {
-                    let suffix = if rest.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" {rest}")
-                    };
-                    return Err(IpcError::new(
-                        "unknown-command",
-                        format!("Unknown command: /{original_name}{suffix}"),
-                    ));
+                    return Err(unknown_command_error(&original_name, &rest));
                 }
                 SlashInvocationClassification::UnsupportedArguments => {
                     let message = match classify_unsupported_arguments(&name, &rest, &commands) {
@@ -241,8 +372,9 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
             }
         }
 
+        let text = text_with_saved_image_paths(text, parsed_images.as_deref()).await;
         let result = agent
-            .send(text.to_string(), parsed_images)
+            .send(text, parsed_images)
             .await
             .map_err(map_chat_error)?;
         Ok(result)
@@ -301,6 +433,16 @@ pub fn chat_remove_queued(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
+/// A late answer must reach the renderer as itself, so it can say the question closed; every
+/// other failure stays `not-found`.
+fn map_answer_error(err: crate::session::AgentError) -> IpcError {
+    if err.code == "request-gone" {
+        map_chat_error(err)
+    } else {
+        not_found(err.message)
+    }
+}
+
 pub fn chat_answer(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let Some(session_id) = args.first().and_then(Value::as_str) else {
@@ -336,7 +478,7 @@ pub fn chat_answer(state: AppState, args: Vec<Value>) -> HandlerFuture {
             .get_or_create_agent(session_id)
             .answer_request(request_id.to_string(), answer.clone())
             .await
-            .map_err(|err| not_found(err.message))?;
+            .map_err(map_answer_error)?;
         Ok(Value::Null)
     })
 }
@@ -355,10 +497,14 @@ pub fn chat_commands(state: AppState, args: Vec<Value>) -> HandlerFuture {
         {
             return Err(not_found(format!("Session not found: {session_id}")));
         }
-        let commands = manager(&state)
-            .get_or_create_agent(session_id)
-            .available_commands()
-            .await;
+        let agent = manager(&state).get_or_create_agent(session_id);
+        let mut commands = agent.available_commands().await;
+        // A Session whose agent has not reported yet serves the last list OMP reported, filtered again
+        // so a macro that exists now is listed before any start. (#1812)
+        if commands.is_empty() {
+            let raw = crate::preinstalled::reported_commands(agent.raw_commands().await).await;
+            commands = crate::preinstalled::filtered_commands(&state.data_dir, &raw).await;
+        }
         Ok(Value::Array(commands))
     })
 }
@@ -392,3 +538,7 @@ pub fn chat_send_now(state: AppState, args: Vec<Value>) -> HandlerFuture {
 #[cfg(test)]
 #[path = "chat.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chat_new_prompt.test.rs"]
+mod new_prompt_tests;

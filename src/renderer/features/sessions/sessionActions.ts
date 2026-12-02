@@ -15,13 +15,24 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { SessionSummary } from '../../../shared/ipc'
+import { isProjectSession } from '../../../shared/model'
 import { REVEAL_ACTION_LABEL, RevealActionIcon } from '@/components/revealAction'
 import { canTogglePause } from '../chat/pauseActions'
 
 /** A session row menu entry: a separator or an item. */
 export type SessionRowAction =
   | { kind: 'separator' }
-  | { kind: 'item'; key: string; label: string; icon: LucideIcon; variant?: 'destructive'; disabled?: boolean; onSelect: () => void }
+  | {
+      kind: 'item'
+      key: string
+      label: string
+      icon: LucideIcon
+      variant?: 'destructive'
+      disabled?: boolean
+      /** Why the item is disabled; shown as a tooltip and exposed as its accessible description. */
+      reason?: string
+      onSelect: () => void
+    }
 
 /** Callbacks behind each session row menu item. */
 export interface SessionRowActionHandlers {
@@ -34,12 +45,15 @@ export interface SessionRowActionHandlers {
   onHide(): void
   onUnhide(): void
   onStopAgent(): void
+  onStartAgent(): void
   onTogglePause(): void
   onDelete(): void
   onNewSession?(): void
   /** Present only where the menu can drive OMP; `state` is OMP's last report. */
   prewalk?: { state: 'armed' | 'off' | 'unknown'; onToggle(): void }
 }
+
+export const PERSONAL_AGENT_PROTECTED_REASON = 'The Personal Agent cannot be archived or deleted.'
 
 /** Builds the ordered action list for a session row; a Session being deleted in the background has none. */
 export function buildSessionRowActions(
@@ -50,6 +64,10 @@ export function buildSessionRowActions(
 ): SessionRowAction[] {
   if (deleting) return []
   const isArchived = !!session.archivedAt
+  const protectedSession = isProjectSession(session) ? {} : { disabled: true, reason: PERSONAL_AGENT_PROTECTED_REASON }
+  const visibilityAction: SessionRowAction = session.hiddenAt
+    ? { kind: 'item', key: 'unhide', icon: EyeIcon, label: 'Unhide', onSelect: handlers.onUnhide }
+    : { kind: 'item', key: 'hide', icon: EyeOffIcon, label: 'Hide', onSelect: handlers.onHide }
   return [
     ...(newSession
       ? ([
@@ -66,14 +84,16 @@ export function buildSessionRowActions(
       : []),
     { kind: 'item', key: 'rename', icon: PencilIcon, label: 'Rename', onSelect: handlers.onRename },
     { kind: 'item', key: 'open-in-split', icon: Columns2Icon, label: 'Open in split', onSelect: handlers.onOpenInSplit },
-    { kind: 'item', key: 'copy-path', icon: CopyIcon, label: 'Copy worktree path', onSelect: handlers.onCopyPath },
-    { kind: 'item', key: 'reveal', icon: RevealActionIcon, label: REVEAL_ACTION_LABEL, onSelect: handlers.onReveal },
-    session.hiddenAt
-      ? { kind: 'item', key: 'unhide', icon: EyeIcon, label: 'Unhide', onSelect: handlers.onUnhide }
-      : { kind: 'item', key: 'hide', icon: EyeOffIcon, label: 'Hide', onSelect: handlers.onHide },
+    ...(isProjectSession(session)
+      ? ([
+          { kind: 'item', key: 'copy-path', icon: CopyIcon, label: 'Copy worktree path', onSelect: handlers.onCopyPath },
+          { kind: 'item', key: 'reveal', icon: RevealActionIcon, label: REVEAL_ACTION_LABEL, onSelect: handlers.onReveal }
+        ] as const)
+      : []),
+    ...(isProjectSession(session) ? [visibilityAction] : []),
     isArchived
       ? { kind: 'item', key: 'restore', icon: ArchiveRestoreIcon, label: 'Restore', onSelect: handlers.onRestore }
-      : { kind: 'item', key: 'archive', icon: ArchiveIcon, label: 'Archive', onSelect: handlers.onArchive },
+      : { kind: 'item', key: 'archive', icon: ArchiveIcon, label: 'Archive', ...protectedSession, onSelect: handlers.onArchive },
     ...(canTogglePause(session)
       ? ([
           { kind: 'separator' },
@@ -99,7 +119,9 @@ export function buildSessionRowActions(
       : []),
     ...(session.status !== 'stopped'
       ? ([{ kind: 'item', key: 'stop', icon: SquareIcon, label: 'Stop agent', onSelect: handlers.onStopAgent }] as const)
-      : []),
+      : isArchived
+        ? []
+        : ([{ kind: 'item', key: 'start', icon: PlayIcon, label: 'Start agent', onSelect: handlers.onStartAgent }] as const)),
     { kind: 'separator' },
     {
       kind: 'item',
@@ -107,6 +129,7 @@ export function buildSessionRowActions(
       icon: Trash2Icon,
       label: 'Delete…',
       variant: 'destructive',
+      ...protectedSession,
       onSelect: handlers.onDelete
     }
   ]

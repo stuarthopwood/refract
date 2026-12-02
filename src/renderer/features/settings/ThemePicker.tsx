@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { AlertTriangleIcon, ChevronDownIcon, DownloadIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { AlertTriangleIcon, ChevronDownIcon, DownloadIcon, FileJsonIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { REVEAL_ACTION_LABEL, RevealActionIcon } from '@/components/revealAction'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -13,13 +13,16 @@ import { ThemeSwatchChip } from '@/components/ui/theme-swatch-chip'
 import { checkThemeContrast, describeWarning } from '@/lib/themeContrast'
 import { cn } from '@/lib/utils'
 import { useThemeEntries } from '@/lib/useThemeEntries'
-import type { ThemeEntry } from '@/lib/useThemeEntries'
+import { groupStartOffsets, rowIndex, themeNavTarget } from '@/lib/themeGroups'
+import type { ThemeEntry } from '@/lib/themeGroups'
 import { useThemeStore } from '@/state'
 import { useThemeFileActions } from './useThemeFileActions'
+import { ThemeColumn, THEME_GRID_CLASS } from './ThemeColumn'
+import { ThemeFormatDialog } from './ThemeFormatDialog'
 
 // Hand-rolled radiogroup (roving tabindex): arrows and Home/End both move focus and save the choice.
 // Not migrated to ui/radio-group.tsx, whose Home/End only move focus (#498).
-const ROW_CLASS = 'group/radio-item flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-2 pl-2 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-glow'
+const ROW_CLASS = 'group/radio-item flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-2 pl-2 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-focus-glow'
 
 interface ThemePickerProps {
   /** Ids of the heading and hint rendered in AppearanceSection. */
@@ -28,14 +31,18 @@ interface ThemePickerProps {
 }
 
 export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
-  const { builtins, customs, all, customThemes, customId, isActive, choose: chooseEntry } = useThemeEntries()
+  const { builtins, builtinGroups, customs, all, customThemes, customId, isActive, choose: chooseEntry } = useThemeEntries()
   const rejected = useThemeStore((s) => s.rejected)
   const actions = useThemeFileActions()
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([])
   const pendingIndex = useRef(0)
   const [open, setOpen] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpRef = useRef<HTMLButtonElement>(null)
   const refresh = useThemeStore((s) => s.refreshCustomThemes)
   const contrast = useMemo(() => new Map(customThemes.map((t) => [t.id, checkThemeContrast(t)])), [customThemes])
+  const groupStarts = useMemo(() => groupStartOffsets(builtinGroups), [builtinGroups])
+  const columnLengths = useMemo(() => [...builtinGroups.map((g) => g.entries.length), ...(customs.length > 0 ? [customs.length] : [])], [builtinGroups, customs])
 
   useEffect(() => {
     void refresh()
@@ -43,11 +50,7 @@ export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
   const choose = (e: ThemeEntry) => void chooseEntry(e)
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next: number | null = null
-    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = Math.min(index + 1, all.length - 1)
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = Math.max(index - 1, 0)
-    else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = all.length - 1
+    const next = themeNavTarget(event.key, index, columnLengths)
     const target = next === null ? undefined : all[next]
     if (next === null || !target) return
     event.preventDefault()
@@ -118,25 +121,36 @@ export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
   }
 
   return (
-    <div className="max-w-sm">
-      <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className="flex flex-col gap-1">
-        <p className="px-2 pt-1 text-xs text-muted-foreground">Built-in themes</p>
-        {builtins.map((e, i) => renderRow(e, i))}
-        {customs.length > 0 && <p className="px-2 pt-2 text-xs text-muted-foreground">Custom</p>}
-        {customs.map((e, i) => renderRow(e, builtins.length + i))}
+    <div className="max-w-3xl">
+      {/* ARIA 1.2 radiogroup owns only radios, so it cannot hold a labelled `group` per section: each column is the radiogroup and this grid is the group that carries the overall label. Arrow keys walk the columns. */}
+      <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className={THEME_GRID_CLASS}>
+        {builtinGroups.map((group, g) => (
+          <ThemeColumn key={group.label} headingId={`theme-group-${group.label.toLowerCase()}`} heading={group.label}>
+            {group.entries.map((e, i) => renderRow(e, rowIndex(g, i, groupStarts, builtins.length)))}
+          </ThemeColumn>
+        ))}
+        {customs.length > 0 && (
+          <ThemeColumn headingId="theme-group-custom" heading="Custom">
+            {customs.map((e, i) => renderRow(e, rowIndex(null, i, groupStarts, builtins.length)))}
+          </ThemeColumn>
+        )}
       </div>
       {rejected.map((r) => (
         <InlineStatus key={r.file} tone="error" density="compact" className="mt-2">Couldn&apos;t load {r.file}: {r.error}</InlineStatus>
       ))}
       {actions.importError && <InlineStatus tone="error" density="compact" className="mt-2">{actions.importError}</InlineStatus>}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button type="button" variant="ghost" size="sm" className="aria-disabled:opacity-50" aria-disabled={actions.importing} onClick={() => { if (!actions.importing) void actions.importTheme() }}>
           <UploadIcon aria-hidden /> {actions.importing ? 'Importing…' : 'Import theme…'}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => void actions.showInFolder()}>
           <RevealActionIcon aria-hidden /> Show themes folder
         </Button>
+        <Button ref={helpRef} type="button" variant="ghost" size="sm" onClick={() => setHelpOpen(true)}>
+          <FileJsonIcon aria-hidden /> Theme file format
+        </Button>
       </div>
+      <ThemeFormatDialog open={helpOpen} onOpenChange={setHelpOpen} onCloseFocus={() => helpRef.current?.focus()} />
       <ConfirmAlertDialog
         open={actions.pendingRemove !== null}
         busy={actions.busy}

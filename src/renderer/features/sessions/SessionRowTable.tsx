@@ -3,28 +3,35 @@
 // Project, flags, last active) and an always-visible Archive/Restore quick action. The primary open
 // button covers only the info area; the quick action and "..." menu are its siblings, never nested
 // inside it (a button must never contain another button).
-import { ArchiveIcon, ArchiveRestoreIcon, EllipsisVerticalIcon, FolderGit2Icon, GitBranchIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, EllipsisVerticalIcon, FolderGit2Icon, GitBranchIcon, TriangleAlertIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DeleteDialog } from '@/features/sessions/DeleteDialog'
+import { ArchiveParentDialog } from './ArchiveParentDialog'
 import { cn } from '@/lib/utils'
 import type { SessionSummary } from '../../../shared/ipc'
+import type { Repository } from '../../../shared/model'
 import { HiddenMarker } from './HiddenMarker'
+import { GoalMarker } from './GoalMarker'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTime } from './sessionDisplay'
-import { ContextActionItems, DropdownActionItems, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
+import { ContextActionItems, DropdownActionItems, RowBranchText, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
+import { isRowContextMenuDisabled } from './rowContextMenu'
 import type { SessionRowSurface } from './sessionRowSurface'
 import type { useSessionRowActions } from './useSessionRowActions'
 
 export function SessionRowTable({
   session,
+  repository,
   projectName,
   surface,
   row
 }: {
   session: SessionSummary
+  repository: Repository | undefined
   projectName: string
   surface: SessionRowSurface
   row: ReturnType<typeof useSessionRowActions>
@@ -42,7 +49,7 @@ export function SessionRowTable({
     >
       {row.isVisible && <ActiveIndicatorBar />}
       <ContextMenu onOpenChange={(open) => onContextMenuOpenChange(row, open)}>
-        <ContextMenuTrigger asChild disabled={deleting}>
+        <ContextMenuTrigger asChild disabled={isRowContextMenuDisabled({ deleting, renaming: row.renaming })}>
           <div className="flex min-w-0 items-center gap-2 pr-2">
             {row.renaming ? (
               <SessionRenameInput row={row} />
@@ -58,13 +65,13 @@ export function SessionRowTable({
                 data-choice-item
                 // A fixed grid, not a natural-width flex row, so the columns line up across every row.
                 // The padding sits on this button so the whole hover fill is clickable.
-                className="manage-session-open-button grid min-w-0 flex-1 grid-cols-[8rem_minmax(8rem,24rem)_minmax(0,10rem)_minmax(0,9rem)_minmax(5rem,1fr)] items-center gap-2 rounded-md py-2 pl-4 pr-1 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="manage-session-open-button grid min-w-0 flex-1 grid-cols-[8rem_minmax(8rem,24rem)_minmax(0,10rem)_minmax(0,9rem)_minmax(5rem,1fr)] items-center gap-2 rounded-md py-2 pl-4 pr-1 text-left text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {/* No aria-label (WCAG 2.5.3, 4.1.2): one would replace the visible content and hide
                     status, branch, Archived, Worktree missing and last activity from screen readers.
                     The accessible name comes from this content, in reading order. */}
                 <span className="flex min-w-0 items-center gap-2">
-                  {deleting ? <LoaderCircleIcon aria-hidden className="size-4 shrink-0 animate-spin" /> : <StateIcon status={displayStatus(session)} />}
+                  {deleting ? <Spinner className="size-4 shrink-0" /> : <StateIcon status={displayStatus(session)} />}
                   <span className="truncate text-xs text-muted-foreground">{deleting ? 'Deleting…' : displayLabel(session)}</span>
                 </span>
                 {row.isVisible && <span className="sr-only">Shown in chat</span>}
@@ -75,7 +82,7 @@ export function SessionRowTable({
                   </span>
                   <span className="flex min-w-0 items-center gap-1 font-code text-xs text-muted-foreground">
                     <GitBranchIcon aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">{session.branch}</span>
+                    <span className="truncate">{session.branch && <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />}</span>
                   </span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
@@ -96,6 +103,7 @@ export function SessionRowTable({
                     </Badge>
                   )}
                   {session.hiddenAt && <HiddenMarker />}
+                  <GoalMarker sessionId={session.id} />
                 </span>
                 <span className="text-right text-xs text-muted-foreground">{formatRelativeTime(session.lastActivityAt)}</span>
               </button>
@@ -147,6 +155,7 @@ export function SessionRowTable({
           else surface.fallbackFocus()
         }}
       />
+      <ArchiveParentDialog controls={row.archiveDialog} />
     </li>
   )
 }

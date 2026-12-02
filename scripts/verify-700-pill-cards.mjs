@@ -92,14 +92,20 @@ async function assertNoStrayOverlay(cdp, label) {
 }
 
 /** Compares a completed row's icon/text colour with a throwaway `text-severity-success` span; the raw
- * CSS custom property may be an unresolved `oklch(...)` that never matches a computed RGB. */
+ * CSS custom property may be an unresolved `oklch(...)` that never matches a computed RGB. `distinct`
+ * guards against the reference colour collapsing into the neutral text colour, which would pass vacuously. */
 async function completedRowMatchesSeveritySuccess(cdp, cardSelector, rowTextIncludes) {
-  return cdp.evaluate(`(() => {
-    const ref = document.createElement('span');
-    ref.className = 'text-severity-success';
-    document.body.appendChild(ref);
-    const refColor = getComputedStyle(ref).color;
-    ref.remove();
+  const read = await cdp.evaluate(`(() => {
+    const colorOf = (cls) => {
+      const probe = document.createElement('span');
+      probe.className = cls;
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const refColor = colorOf('text-severity-success');
+    const neutralColor = colorOf('text-foreground');
     const card = ${cardSelector};
     const row = Array.from(card.querySelectorAll('li')).find((li) => li.textContent.includes(${JSON.stringify(rowTextIncludes)}));
     const icon = row?.querySelector('svg') ?? null;
@@ -107,10 +113,12 @@ async function completedRowMatchesSeveritySuccess(cdp, cardSelector, rowTextIncl
     return {
       found: !!row,
       refColor,
+      neutralColor,
       iconColor: icon ? getComputedStyle(icon).color : null,
       textColor: text ? getComputedStyle(text).color : null
     };
   })()`);
+  return { ...read, matches: read.found && read.refColor !== read.neutralColor && read.iconColor === read.refColor && read.textColor === read.refColor };
 }
 
 async function hoverElement(cdp, selector) {
@@ -136,11 +144,47 @@ async function hoverPathBetween(cdp, fromSelector, toSelector, { steps = 8 } = {
   }
 }
 
+/** Parks the pointer on a non-interactive spot: a fixed corner can sit on a toolbar button whose tooltip then never closes. */
 async function moveToNeutralPoint(cdp) {
-  const { width } = await cdp.evaluate(`({ width: window.innerWidth })`);
+  const point = await cdp.evaluate(`(() => {
+    const interactive = 'button, a, input, select, textarea, [role="button"], [role="tab"], [role="menuitem"], [tabindex]';
+    for (let y = 8; y < window.innerHeight; y += 24) {
+      for (let x = window.innerWidth - 8; x > 0; x -= 24) {
+        const el = document.elementFromPoint(x, y);
+        if (el && !el.closest(interactive)) return { x, y };
+      }
+    }
+    return { x: 0, y: 0 };
+  })()`);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
   await sleep(50);
-  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width - 20, y: 20 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
+}
+
+const PANE_TARGET_PX = 360;
+
+/** Card rect plus the owning pane's rect, so clipping is judged against the pane rather than the window. */
+const PANE_RECTS_EXPR = (cardSelector, paneId) => `(() => {
+  const r = (${cardSelector}).getBoundingClientRect();
+  const p = document.querySelector('[data-session-pane="${paneId}"]').getBoundingClientRect();
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, pane: { left: p.left, right: p.right, top: p.top, bottom: p.bottom } };
+})()`;
+
+function isInsidePane(rects) {
+  return rects.left >= rects.pane.left && rects.right <= rects.pane.right && rects.top >= rects.pane.top && rects.bottom <= rects.pane.bottom;
+}
+
+/** Both readout pills (looked up inside pane A only) must render with a real box wholly inside it, unclipped at narrow width. */
+async function pillsLegibleInPane(cdp, paneId) {
+  return cdp.evaluate(`(() => {
+    const pane = document.querySelector('[data-session-pane="${paneId}"]');
+    const p = pane.getBoundingClientRect();
+    const chip = (match) => Array.from(pane.querySelectorAll('[data-slot="readout-chip"]')).find(match);
+    return [(el) => (el.querySelector('span.sr-only')?.textContent ?? '').startsWith('Todo:'), (el) => (el.getAttribute('aria-label') ?? '').startsWith('Open subagents panel')].map(chip).every((el) => {
+      const r = el?.getBoundingClientRect();
+      return !!r && r.width > 0 && r.height > 0 && r.left >= p.left && r.right <= p.right && (el.textContent ?? '').trim().length + (el.getAttribute('aria-label') ?? '').length > 0;
+    });
+  })()`);
 }
 
 /** Real Tab key, not `.focus()`: Chromium suppresses `:focus-visible` after mouse-driven focus. */
@@ -154,16 +198,50 @@ async function pressEscape(cdp) {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: 27, key: 'Escape', code: 'Escape' });
 }
 
-/** Tabs (bounded) until `selector` is focused, independent of how many stops precede it. */
-async function tabUntilFocused(cdp, selector, { maxTabs = 40 } = {}) {
-  await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+/** Tabs (bounded) until `selector` is focused, independent of how many stops precede it. Focusing the body first
+ * resets Chromium's sequential-focus starting point, which a prior click would otherwise leave on that element. */
+async function tabUntilFocused(cdp, selector, { maxTabs = 120 } = {}) {
+  await cdp.evaluate(`(() => { const b = document.body; b.setAttribute('tabindex', '-1'); b.focus(); b.removeAttribute('tabindex'); })()`);
   for (let i = 0; i < maxTabs; i++) {
     await pressTab(cdp);
     await waitTwoFrames(cdp);
     const isTarget = await cdp.evaluate(`document.activeElement === (${selector})`);
     if (isTarget) return;
   }
-  throw new Error(`tabUntilFocused: never reached ${selector} within ${maxTabs} Tab presses`);
+  const active = await cdp.evaluate(`document.activeElement ? document.activeElement.tagName + ' ' + (document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent ?? '').slice(0, 60) : null`);
+  throw new Error(`tabUntilFocused: never reached ${selector} within ${maxTabs} Tab presses (focus ended on ${active})`);
+}
+
+/** The card must be fully unmounted (exit animation finished) before a keyboard-open check, or a card still fading out from an earlier hover satisfies "opens" without the focus handler having run. */
+const waitForCardGone = (cdp, cardSelector, label) => cdp.waitFor(`!(${cardSelector})`, { timeoutMs: 3_000, label: `${label} fully unmounted before the keyboard-open check` });
+/** After a real Tab onto `pillSelector`: the card reaches data-state=open, the chip reports aria-expanded=true, and aria-describedby is the card's own id. */
+async function assertKeyboardOpened(cdp, { pillSelector, cardSelector, label }) {
+  await cdp.waitFor(`(${cardSelector})?.getAttribute('data-state') === 'open'`, { timeoutMs: 2_000, label: `${label} reaches data-state=open on keyboard focus-visible (no hover delay)` });
+  const read = await cdp.evaluate(`({ expanded: (${pillSelector})?.getAttribute('aria-expanded') ?? null, describedBy: (${pillSelector})?.getAttribute('aria-describedby') ?? null, cardId: (${cardSelector})?.id ?? '' })`);
+  assertEqual(read.expanded, 'true', `${label} chip reports aria-expanded=true once the card is open`);
+  assertTrue(read.cardId.length > 0 && read.describedBy === read.cardId, `${label} chip's aria-describedby is the open card's id`, read);
+}
+/** The chip stops claiming a card: aria-expanded=false and no aria-describedby, which must not dangle at a card that is gone. */
+async function assertKeyboardClosed(cdp, { pillSelector, cardSelector, label, how }) {
+  await cdp.waitFor(`(() => { const p = ${pillSelector}; return p?.getAttribute('aria-expanded') === 'false' && !p.hasAttribute('aria-describedby'); })()`, { timeoutMs: 2_000, label: `${label} chip drops aria-expanded and aria-describedby after ${how}` });
+  await waitForCardGone(cdp, cardSelector, `${label} after ${how}`);
+}
+
+/** Real keyboard path onto a chip, then away again with a real Tab: the card opens on focus and closes on blur. */
+async function assertKeyboardFocusCardLifecycle(cdp, { pillSelector, cardSelector, label }) {
+  await waitForCardGone(cdp, cardSelector, label);
+  await tabUntilFocused(cdp, pillSelector);
+  assertTrue(await cdp.evaluate(`document.activeElement.matches(':focus-visible')`), `Tab-focused ${label} chip genuinely matches :focus-visible`);
+  await assertKeyboardOpened(cdp, { pillSelector, cardSelector, label });
+  await pressEscape(cdp);
+  await assertKeyboardClosed(cdp, { pillSelector, cardSelector, label, how: 'Escape' });
+  assertTrue(await cdp.evaluate(`document.activeElement === (${pillSelector})`), `Focus stays on the ${label} chip after Escape closes the card`);
+  await tabUntilFocused(cdp, pillSelector);
+  await assertKeyboardOpened(cdp, { pillSelector, cardSelector, label: `${label} (reopened)` });
+  await pressTab(cdp);
+  await waitTwoFrames(cdp);
+  assertTrue(await cdp.evaluate(`document.activeElement !== (${pillSelector})`), `A further Tab moves focus off the ${label} chip`);
+  await assertKeyboardClosed(cdp, { pillSelector, cardSelector, label, how: 'blur' });
 }
 
 /** Structural proxy for "inert text": no non-off `aria-live` and no implicit live-region role. */
@@ -181,6 +259,8 @@ async function assertCardIsInert(cdp, selector, label) {
 
 async function settleCardScreenshot(cdp, { anchorSelector }) {
   await moveToNeutralPoint(cdp);
+  // A tooltip opened by the preceding menu/resize interaction needs a moment to close.
+  await cdp.waitFor(`!document.querySelector('[role="tooltip"], [data-slot="tooltip-content"], [data-slot="hover-card-content"]')`, { timeoutMs: 5_000, label: 'tooltips settle before the themed card screenshot' });
   await assertNoStrayOverlay(cdp, 'the themed card screenshot');
   await hoverElement(cdp, anchorSelector);
   await sleep(550); // past the 400ms open delay with margin
@@ -251,11 +331,10 @@ async function main() {
 
     await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]')`, { timeoutMs: 30_000, label: 'Readiness screen mounted' });
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green (fake omp)' });
-    await cdp.click(`document.querySelector('[data-readiness-primary]')`);
-    await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
+    await cdp.openLocalFolderDialog();
     await cdp.click(`document.querySelector('[role="dialog"] input')`);
     await cdp.send('Input.insertText', { text: repoDir });
-    await cdp.clickByText('Add repository', { inDialog: true });
+    await cdp.clickByText('Add project', { inDialog: true });
     await cdp.waitFor(`!!Array.from(document.querySelectorAll('[aria-label]')).find((el) => el.getAttribute('aria-label').startsWith('New session from a branch in '))`, { timeoutMs: 30_000, label: 'Scratch repository added' });
     await cdp.clickByLabel('New session from a branch in ', { prefix: true });
     await cdp.waitFor(`(() => { const b = Array.from(document.querySelectorAll('[role="dialog"] button')).find((el) => el.textContent.trim() === 'Create session'); return !!b && !b.disabled; })()`, { timeoutMs: 15_000, label: 'New session dialog open' });
@@ -271,6 +350,10 @@ async function main() {
     // `get_state` reconciliation runs as a separate task after the composer re-enables; poll the pill.
     await cdp.waitFor(`(() => { const p = ${TODO_PILL_SELECTOR}; return !!p && (p.querySelector('span[aria-hidden]')?.textContent ?? '').trim() === 'Todo 5/7'; })()`, { timeoutMs: 10_000, label: 'Todo pill reads the settled "Todo 5/7" figure' });
 
+    // Fresh keyboard path: nothing has hovered either chip yet, so no earlier pointer interaction can mask a focus handler that fails to open its card.
+    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: TODO_PILL_SELECTOR, cardSelector: TODO_CARD_SELECTOR, label: 'Todo (fresh, no prior hover)' });
+    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+    await waitForCardGone(cdp, AGENTS_CARD_SELECTOR, 'Agents card');
     await assertNoStrayOverlay(cdp, 'the Todo card hover test');
     await hoverElement(cdp, TODO_PILL_SELECTOR);
     assertTrue(!!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)) === false, 'Todo card is not yet open the instant the pointer arrives (the ~400ms delay has not elapsed)');
@@ -301,7 +384,7 @@ async function main() {
     const finalizeRow = todoCardRead.rows.find((r) => r.text.includes('Finalize'));
     assertTrue(!!finalizeRow && /In progress/.test(finalizeRow.text), 'Todo card shows the in-progress task\'s visible "In progress" word', finalizeRow);
     const scaffoldColorInCard = await completedRowMatchesSeveritySuccess(cdp, TODO_CARD_SELECTOR, 'Scaffold');
-    assertTrue(scaffoldColorInCard.found && scaffoldColorInCard.iconColor === scaffoldColorInCard.refColor && scaffoldColorInCard.textColor === scaffoldColorInCard.refColor, 'Todo card\'s completed "Scaffold" row -- icon AND text -- renders in text-severity-success, not neutral grey', scaffoldColorInCard);
+    assertTrue(scaffoldColorInCard.matches, 'Todo card\'s completed "Scaffold" row -- icon AND text -- renders in text-severity-success, distinct from neutral text', scaffoldColorInCard);
     await cdp.screenshot(path.join(SHOTS_DIR, 'todo-card-completed-green.png'));
     await assertCardIsInert(cdp, TODO_CARD_SELECTOR, 'Todo card');
 
@@ -311,19 +394,16 @@ async function main() {
     await moveToNeutralPoint(cdp);
     await cdp.waitFor(`!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card closes once the pointer leaves both the pill and the card' });
 
-    await tabUntilFocused(cdp, TODO_PILL_SELECTOR);
-    assertTrue(await cdp.evaluate(`document.activeElement.matches(':focus-visible')`), 'Tab-focused Todo pill genuinely matches :focus-visible');
-    await cdp.waitFor(`!!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card opens immediately on keyboard focus-visible (no hover delay)' });
-    await pressEscape(cdp);
-    await cdp.waitFor(`!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Escape closes the Todo card' });
-    assertTrue(await cdp.evaluate(`document.activeElement === (${TODO_PILL_SELECTOR})`), 'Focus stays on the Todo pill after Escape closes the card');
-
+    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: TODO_PILL_SELECTOR, cardSelector: TODO_CARD_SELECTOR, label: 'Todo' });
+    // A real Tab off the Todo chip lands on its sibling chip, whose card opens in turn; blur it so the pinning steps start clean.
+    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+    await waitForCardGone(cdp, AGENTS_CARD_SELECTOR, 'Agents card');
     await clickTodoPill(cdp);
     assertEqual((await readPill(cdp)).ariaPressed, 'true', 'Todo pill is pinned');
     await cdp.waitFor(`!!document.querySelector('[data-slot="pinned-todo-panel"]')`, { timeoutMs: 2_000, label: 'Pinned todo panel mounts once pinned' });
     // "Scaffold" sits in the fully completed Setup phase, which the pinned panel folds away; "Write tests" is in the open Work phase.
     const writeTestsColorInPanel = await completedRowMatchesSeveritySuccess(cdp, `document.querySelector('[data-slot="pinned-todo-panel"]')`, 'Write tests');
-    assertTrue(writeTestsColorInPanel.found && writeTestsColorInPanel.iconColor === writeTestsColorInPanel.refColor && writeTestsColorInPanel.textColor === writeTestsColorInPanel.refColor, 'Pinned todo panel\'s completed "Write tests" row -- icon AND text -- renders in text-severity-success, not neutral grey', writeTestsColorInPanel);
+    assertTrue(writeTestsColorInPanel.matches, 'Pinned todo panel\'s completed "Write tests" row -- icon AND text -- renders in text-severity-success, distinct from neutral text', writeTestsColorInPanel);
     await cdp.screenshot(path.join(SHOTS_DIR, 'pinned-panel-completed-green.png'));
     await assertNoStrayOverlay(cdp, 'the pinned-Todo-card-never-opens test');
     await hoverElement(cdp, TODO_PILL_SELECTOR);
@@ -331,11 +411,17 @@ async function main() {
     assertTrue(!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)), 'Todo card does not open on hover while the todo list is pinned');
     await moveToNeutralPoint(cdp);
     await tabUntilFocused(cdp, TODO_PILL_SELECTOR);
+    assertTrue(await cdp.evaluate(`document.activeElement === (${TODO_PILL_SELECTOR}) && document.activeElement.matches(':focus-visible')`), 'Tab-focused pinned Todo pill genuinely matches :focus-visible before the no-open check');
     await sleep(100);
     assertTrue(!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)), 'Todo card does not open on keyboard focus-visible while the todo list is pinned');
     await moveToNeutralPoint(cdp);
     await clickTodoPill(cdp);
     assertEqual((await readPill(cdp)).ariaPressed, 'false', 'Todo pill unpinned again, restoring the hover/focus card for the remaining checks');
+    // The preceding Tab press leaves keyboard modality on, so the re-enabled pill would open its own card on focus; drop focus first.
+    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
+    await cdp.waitFor(`!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card closed after unpin and blur' });
+    await moveToNeutralPoint(cdp);
+    await cdp.waitFor(`!document.querySelector('[role="tooltip"], [data-slot="tooltip-content"], [data-slot="hover-card-content"]')`, { timeoutMs: 3_000, label: 'tooltips settle after the pointer leaves the Todo pill' });
 
     await assertNoStrayOverlay(cdp, 'the Agents card hover test');
     await hoverElement(cdp, AGENTS_PILL_SELECTOR);
@@ -374,6 +460,7 @@ async function main() {
     assertTrue(!(await cdp.evaluate(`!!(${SUBAGENTS_PANEL_SELECTOR})`)), 'Subagents panel is not open yet');
     await cdp.click(`(${AGENTS_CARD_SELECTOR}).querySelector('button, a')`);
     await cdp.waitFor(`!!(${SUBAGENTS_PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'The Agents card\'s own link opens the Subagents panel' });
+    assertTrue(await cdp.evaluate(`document.activeElement !== document.body && document.activeElement !== null`), 'Focus is not stranded on <body> after the card link opens the Subagents panel');
     const subagentRows = await cdp.evaluate(`Array.from((${SUBAGENTS_PANEL_SELECTOR}).querySelectorAll('[role="treeitem"]')).map((el) => el.textContent.trim())`);
     assertTrue(subagentRows.length >= 3, 'Subagents panel lists all three subagents (alpha, beta, gamma)', subagentRows);
     notExercised.push('gamma\'s own taskSummary (no sentence-ending punctuation at all in its `task` text, so Rust falls back to the whole string) has no live DOM surface to assert against once it is `failed`: the Agents card only ever renders a row for a RUNNING agent, and the Subagents panel shows `nameOrTask`, never `taskSummary`.');
@@ -381,17 +468,13 @@ async function main() {
     // The pill only opens/re-focuses the panel (never toggles), so close it via its Close control.
     await cdp.click(`document.querySelector('[data-panel-close]')`);
     await cdp.waitFor(`!(${SUBAGENTS_PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'Subagents panel closes via its own Close control' });
+    assertTrue(await cdp.evaluate(`document.activeElement === (${AGENTS_PILL_SELECTOR})`), 'Closing the Subagents panel returns focus to the Agents pill');
 
     await cdp.click(AGENTS_PILL_SELECTOR);
     await cdp.waitFor(`!!(${SUBAGENTS_PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'Clicking the Agents pill itself still opens the Subagents panel' });
 
     await moveToNeutralPoint(cdp);
-    await tabUntilFocused(cdp, AGENTS_PILL_SELECTOR);
-    assertTrue(await cdp.evaluate(`document.activeElement.matches(':focus-visible')`), 'Tab-focused Agents pill genuinely matches :focus-visible');
-    await cdp.waitFor(`!!(${AGENTS_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Agents card opens immediately on keyboard focus-visible' });
-    await pressEscape(cdp);
-    await cdp.waitFor(`!(${AGENTS_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Escape closes the Agents card' });
-    assertTrue(await cdp.evaluate(`document.activeElement === (${AGENTS_PILL_SELECTOR})`), 'Focus stays on the Agents pill after Escape closes the card');
+    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: AGENTS_PILL_SELECTOR, cardSelector: AGENTS_CARD_SELECTOR, label: 'Agents' });
 
     // The panels are percentage-sized siblings, so close the Subagents panel to free width for the split maths below.
     if (await cdp.evaluate(`!!(${SUBAGENTS_PANEL_SELECTOR})`)) { await cdp.click(`document.querySelector('[data-panel-close]')`); await cdp.waitFor(`!(${SUBAGENTS_PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'Subagents panel closed before the split-view section' }); }
@@ -414,26 +497,35 @@ async function main() {
     const sessionToSplit = currentPaneId === sessionIdA ? sessionIdB : sessionIdA;
     await openSessionInSplitViaMenu(cdp, sessionToSplit);
     await cdp.waitFor(`document.querySelectorAll('[data-session-pane]').length === 2`, { timeoutMs: 15_000, label: 'Split view open: both panes rendered' });
-    // Sidebar share is percentage-based, so step the width down and re-confirm the split stays open at each step.
-    let paneWidth = await cdp.evaluate(`document.querySelector('[data-session-pane="${sessionIdA}"]').getBoundingClientRect().width`); let targetWindowWidth = 1800;
-    for (const candidateWidth of [1600, 1450, 1300, 1150, 1050]) {
-      if (paneWidth <= 420) break;
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: candidateWidth, height: 900, deviceScaleFactor: 1, mobile: false });
-      await sleep(300);
-      if ((await cdp.evaluate(`document.querySelectorAll('[data-session-pane]').length`)) !== 2) break;
-      targetWindowWidth = candidateWidth;
-      paneWidth = await cdp.evaluate(`document.querySelector('[data-session-pane="${sessionIdA}"]').getBoundingClientRect().width`);
+    // Sidebar share is percentage-based, so step the window width down until the pane reaches the 360px the AC names.
+    const paneWidthOf = () => cdp.evaluate(`document.querySelector('[data-session-pane="${sessionIdA}"]').getBoundingClientRect().width`);
+    let paneWidth = await paneWidthOf();
+    let targetWindowWidth = 1800;
+    // 20px steps can overshoot the second pane's mount threshold, so finish with 1px steps.
+    for (const stepPx of [20, 1]) {
+      for (let candidateWidth = targetWindowWidth === 1800 ? 1700 : targetWindowWidth - stepPx; candidateWidth >= 900 && paneWidth > PANE_TARGET_PX; candidateWidth -= stepPx) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: candidateWidth, height: 900, deviceScaleFactor: 1, mobile: false });
+        await sleep(250);
+        if ((await cdp.evaluate(`document.querySelectorAll('[data-session-pane]').length`)) !== 2) break;
+        targetWindowWidth = candidateWidth;
+        paneWidth = await paneWidthOf();
+      }
     }
-    assertTrue(paneWidth <= 420, `Session A's own split pane is narrowed to roughly 360px (actual ${Math.round(paneWidth)}px)`, { paneWidth, targetWindowWidth });
+    assertTrue(paneWidth <= PANE_TARGET_PX && paneWidth >= PANE_TARGET_PX - 20, `Session A's own split pane is narrowed to 360px (actual ${Math.round(paneWidth)}px)`, { paneWidth, targetWindowWidth });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: targetWindowWidth, height: 900, deviceScaleFactor: 1, mobile: false });
+    await cdp.waitFor(`Math.abs(document.querySelector('[data-session-pane="${sessionIdA}"]').getBoundingClientRect().width - ${paneWidth}) < 0.5`, { timeoutMs: 5_000, label: 'Split pane settles at its narrowed width' });
 
+    // The split menu returns focus to its row trigger, which keeps that button's tooltip open.
+    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
     await settleCardScreenshot(cdp, { anchorSelector: TODO_PILL_SELECTOR });
-    const todoCardRectInSplit = await cdp.evaluate(`(() => { const r = (${TODO_CARD_SELECTOR}).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, innerWidth: window.innerWidth, innerHeight: window.innerHeight }; })()`);
-    assertTrue(todoCardRectInSplit.left >= 0 && todoCardRectInSplit.right <= todoCardRectInSplit.innerWidth && todoCardRectInSplit.top >= 0 && todoCardRectInSplit.bottom <= todoCardRectInSplit.innerHeight, 'Todo card stays fully inside the window at a 360px split pane width, never clipped', todoCardRectInSplit);
+    const todoCardRectInSplit = await cdp.evaluate(PANE_RECTS_EXPR(TODO_CARD_SELECTOR, sessionIdA));
+    assertTrue(isInsidePane(todoCardRectInSplit), 'Todo card stays fully inside the 360px split pane, never clipped', todoCardRectInSplit);
+    assertTrue(await pillsLegibleInPane(cdp, sessionIdA), 'Todo and Agents pills stay visible, non-empty and inside the 360px split pane');
     await cdp.screenshot(path.join(SHOTS_DIR, 'todo-card-split-360.png'));
     await moveToNeutralPoint(cdp);
     await settleCardScreenshot(cdp, { anchorSelector: AGENTS_PILL_SELECTOR });
-    const agentsCardRectInSplit = await cdp.evaluate(`(() => { const r = (${AGENTS_CARD_SELECTOR}).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, innerWidth: window.innerWidth, innerHeight: window.innerHeight }; })()`);
-    assertTrue(agentsCardRectInSplit.left >= 0 && agentsCardRectInSplit.right <= agentsCardRectInSplit.innerWidth && agentsCardRectInSplit.top >= 0 && agentsCardRectInSplit.bottom <= agentsCardRectInSplit.innerHeight, 'Agents card stays fully inside the window at a 360px split pane width, never clipped', agentsCardRectInSplit);
+    const agentsCardRectInSplit = await cdp.evaluate(PANE_RECTS_EXPR(AGENTS_CARD_SELECTOR, sessionIdA));
+    assertTrue(isInsidePane(agentsCardRectInSplit), 'Agents card stays fully inside the 360px split pane, never clipped', agentsCardRectInSplit);
     await cdp.screenshot(path.join(SHOTS_DIR, 'agents-card-split-360.png'));
     await moveToNeutralPoint(cdp);
     await cdp.send('Emulation.clearDeviceMetricsOverride', {});
@@ -467,7 +559,8 @@ async function main() {
     assertTrue(!(await cdp.evaluate(`!!(${AGENTS_CARD_SELECTOR})`)), 'Agents card does not open on hover once no subagent is running, even with finished/failed counts non-zero');
     await moveToNeutralPoint(cdp);
     // Session B still in the list adds tab stops (needs 44, past the default 40).
-    await tabUntilFocused(cdp, AGENTS_PILL_SELECTOR, { maxTabs: 60 });
+    await tabUntilFocused(cdp, AGENTS_PILL_SELECTOR, { maxTabs: 120 });
+    assertTrue(await cdp.evaluate(`document.activeElement === (${AGENTS_PILL_SELECTOR}) && document.activeElement.matches(':focus-visible')`), 'Tab-focused zero-running Agents pill genuinely matches :focus-visible before the no-open check');
     await sleep(100);
     assertTrue(!(await cdp.evaluate(`!!(${AGENTS_CARD_SELECTOR})`)), 'Agents card does not open on keyboard focus-visible once no subagent is running');
     await moveToNeutralPoint(cdp);

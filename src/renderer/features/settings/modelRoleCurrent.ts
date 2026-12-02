@@ -1,9 +1,9 @@
 // Spec 036 T7: turns a role's stored selector into the text Settings > Models shows at rest.
 // Pure (no React), mirroring Refract's own role map in `model_support.rs`
 // (`resolve_role_selector`): `@<role>` and `*` (= `@default`) expand one hop through `modelRoles`,
-// and an unset `smol` or `slow` inherits `default`. Those two are the only inheritance links
-// confirmed by the probe (specs/036-settings-wave2/omp-probe.md); every other unset role is
-// reported as `unset` so the UI says OMP picks one automatically.
+// and an unset `smol`, `slow` or `commit` inherits `default`. Those are the only inheritance links
+// confirmed by the probe (specs/036-settings-wave2/omp-probe.md) and by the commit-message run;
+// every other unset role is reported as `unset` so the UI says OMP picks one automatically.
 import type { ModelCatalogEntry, ModelRoleId } from '../../../shared/model'
 import { splitThinkingSuffix } from './modelRoleSuffix'
 
@@ -24,7 +24,7 @@ export interface RoleCurrent {
   via: string | null
 }
 
-const INHERITS_DEFAULT: ReadonlySet<string> = new Set(['smol', 'slow'])
+const INHERITS_DEFAULT: ReadonlySet<string> = new Set(['smol', 'slow', 'commit'])
 
 function directWithFallback(roles: RoleValues, role: string, own?: string): string | undefined {
   const value = own ?? roles[role]

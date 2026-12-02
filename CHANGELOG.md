@@ -1,5 +1,905 @@
 # Changelog
 
+## v0.68.0 (2026-12-02)
+
+### Features
+
+- feat(release): add the CI signing-cert creation script (#1808) (https://github.com/stuarthopwood/refract/pull/2508)
+- feat(updater): trust the CI signing cert beside the current one (#1808) (https://github.com/stuarthopwood/refract/pull/2517)
+
+### Other
+
+- docs(plan): add #2496 and #2497 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2498)
+- docs(plan): add the v2 voice epic #2505 (https://github.com/stuarthopwood/refract/pull/2506)
+- docs(release): plan CI signing and publishing (#1808) (https://github.com/stuarthopwood/refract/pull/2507)
+- docs(release): fix spec 146 tests rule, cargo target and dispatch check (#1808) (https://github.com/stuarthopwood/refract/pull/2509)
+- docs: record the Personal Agent name and character decisions (#2510, #2515) (https://github.com/stuarthopwood/refract/pull/2516)
+
+## v0.67.0 (2026-12-01)
+
+### Features
+
+- feat(git-changes): amend, push and open-PR controls (#1061) (https://github.com/stuarthopwood/refract/pull/2491)
+
+### Other
+
+- docs(plan): add #2483, #2484 and #2485 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2486)
+- docs(plan): add #2487, #2488 and #2489 to the v1 queue (https://github.com/stuarthopwood/refract/pull/2490)
+- docs(plan): mark #1061 done and epic #1135's v2 scope done (https://github.com/stuarthopwood/refract/pull/2492)
+
+## v0.66.0 (2026-12-01)
+
+### Features
+
+- feat(profile): hide low-memory Triage when nothing can be stopped (https://github.com/stuarthopwood/refract/pull/2478)
+- feat(git-changes): AI commit message from staged changes (https://github.com/stuarthopwood/refract/pull/2479)
+
+### Fixes
+
+- perf(github): overlap Home refresh gh calls and measure startup paths (https://github.com/stuarthopwood/refract/pull/2480)
+
+### Other
+
+- docs(plan): mark #1954, #1060 and #2341 done (https://github.com/stuarthopwood/refract/pull/2481)
+
+## v0.65.0 (2026-12-01)
+
+### Features
+
+- feat(shortcuts): Ctrl+B toggles the Session list (#453) (https://github.com/stuarthopwood/refract/pull/2470)
+- feat(chat): group the slash menu by source (#760) (https://github.com/stuarthopwood/refract/pull/2471)
+- feat(right-pane): compact scrolling tab strip (#2106) (https://github.com/stuarthopwood/refract/pull/2472)
+- feat(chat): prefetch reference hover cards (#1947) (https://github.com/stuarthopwood/refract/pull/2473)
+
+### Other
+
+- test(sessions): cover idle stop and parent envelope (#846, #2062) (https://github.com/stuarthopwood/refract/pull/2467)
+- docs(plan): mark #453, #760, #2106, #1947 done (https://github.com/stuarthopwood/refract/pull/2476)
+
+## v0.64.0 (2026-11-30)
+
+### Features
+
+- feat(sessions): parent Session envelope and From parent chip (#2062) (https://github.com/stuarthopwood/refract/pull/2464)
+- feat(sessions): stop idle agents after a set time, wake on send (#846) (https://github.com/stuarthopwood/refract/pull/2465)
+
+### Other
+
+- docs(plan): mark epic 1272 v2 done (https://github.com/stuarthopwood/refract/pull/2466)
+
+## v0.63.0 (2026-11-30)
+
+### Features
+
+- feat(chat): tool row overflow View full call and derived result counts (https://github.com/stuarthopwood/refract/pull/2461)
+- feat(chat): ref links drop the doubled hash and INFERENCE tags render as an icon (https://github.com/stuarthopwood/refract/pull/2460)
+- feat(chat): one action state per chat pane and a Scroll to top button (https://github.com/stuarthopwood/refract/pull/2462)
+
+### Other
+
+- docs(plan): refresh plan.html from live GitHub data (https://github.com/stuarthopwood/refract/pull/2454)
+- docs(plan): v1 cleared, v2 epic order (https://github.com/stuarthopwood/refract/pull/2455)
+
+## v0.62.0 (2026-11-30)
+
+### Features
+
+- feat(transport): collab capability gate and idle canary, Part A (#1639, #1701) (https://github.com/stuarthopwood/refract/pull/2452)
+
+## v0.61.0 (2026-11-30)
+
+### Features
+
+- feat(chat): Goal and Pre-walk composer modes (#1865) (https://github.com/stuarthopwood/refract/pull/2449)
+
+### Other
+
+- docs(plan): mark epic 1136 done (https://github.com/stuarthopwood/refract/pull/2450)
+
+## v0.60.0 (2026-11-30)
+
+### Features
+
+- feat(usage): auto-repair unambiguous Refract tool-argument slips and count them (#2053) (https://github.com/stuarthopwood/refract/pull/2445)
+
+### Other
+
+- docs(plan): mark epic 2230 done (https://github.com/stuarthopwood/refract/pull/2446)
+- refactor(settings): require the agent dir for the pre-installed skills overlay (https://github.com/stuarthopwood/refract/pull/2447)
+
+## v0.59.0 (2026-11-30)
+
+### Features
+
+- feat(chat): save pasted images to the blob store and give the agent the path (#431) (https://github.com/stuarthopwood/refract/pull/2442)
+- feat(settings,chat): theme picker columns and Ask card accent answers (#2311, #2303) (https://github.com/stuarthopwood/refract/pull/2441)
+
+## v0.58.0 (2026-11-30)
+
+### Features
+
+- feat(git-panel): Git changes panel polish, sync and Explorer git actions (#1135) (https://github.com/stuarthopwood/refract/pull/2436)
+
+### Other
+
+- docs(plan): mark epic 1135 done (https://github.com/stuarthopwood/refract/pull/2437)
+
+## v0.57.0 (2026-11-29)
+
+### Features
+
+- feat(preinstalled): bundled prompt macros and /readme (#2046) (https://github.com/stuarthopwood/refract/pull/2426)
+- feat(preinstalled): bundled refract-handoff skill, config overlay and items IPC (#2047) (https://github.com/stuarthopwood/refract/pull/2428)
+- feat(preinstalled): refract-safe-delete hook (#2048) (https://github.com/stuarthopwood/refract/pull/2430)
+- feat(settings): Commands, skills and hooks section (#2049) (https://github.com/stuarthopwood/refract/pull/2431)
+
+### Other
+
+- docs(plan): mark epic 2050 done (https://github.com/stuarthopwood/refract/pull/2433)
+
+## v0.56.0 (2026-11-29)
+
+### Features
+
+- feat(chat): one shared pane banner above the composer (#2169) (https://github.com/stuarthopwood/refract/pull/2416)
+- feat(scratch): one %TEMP%/refract-scratch folder with mandatory cleanup (#1972) (https://github.com/stuarthopwood/refract/pull/2418)
+- feat(session-cleanup): archive Sessions whose pull request merged and delete after a period (#476) (https://github.com/stuarthopwood/refract/pull/2420)
+
+### Fixes
+
+- fix(scratch): drop the shebang so vitest can import check-scratch-folder (https://github.com/stuarthopwood/refract/pull/2423)
+- fix(tests): isolate parallel Rust tests that flake on Windows (#2368) (https://github.com/stuarthopwood/refract/pull/2424)
+
+### Other
+
+- docs/plan epic 2223 done (https://github.com/stuarthopwood/refract/pull/2417)
+- docs/plan 2026 11 29 1271 (https://github.com/stuarthopwood/refract/pull/2422)
+
+## v0.55.0 (2026-11-29)
+
+### Features
+
+- feat(chat): item references with hover cards and the merge card (#1864, #1880) (https://github.com/stuarthopwood/refract/pull/2413)
+
+### Other
+
+- docs/plan 2026 11 29 html (https://github.com/stuarthopwood/refract/pull/2412)
+- docs/plan 2026 11 29 1273 (https://github.com/stuarthopwood/refract/pull/2414)
+
+## v0.54.0 (2026-11-29)
+
+### Features
+
+- feat(pull-requests): preselect the repository's default merge method (https://github.com/stuarthopwood/refract/pull/2403)
+- feat(settings): group settings as cards (https://github.com/stuarthopwood/refract/pull/2405)
+- feat(settings): per-Project MCP server policy (https://github.com/stuarthopwood/refract/pull/2406)
+
+### Other
+
+- docs(plan): mark #498 done (https://github.com/stuarthopwood/refract/pull/2404)
+- chore(indent): fix odd indentation and remove the allow-list (https://github.com/stuarthopwood/refract/pull/2408)
+- docs(plan): mark epic 2228 done (https://github.com/stuarthopwood/refract/pull/2409)
+- docs(plan): mark epic 1918 done (https://github.com/stuarthopwood/refract/pull/2410)
+
+## v0.53.0 (2026-11-29)
+
+### Features
+
+- feat(sessions): Personal Agent reaches Sessions in every Project (https://github.com/stuarthopwood/refract/pull/2398)
+- feat(personal-agent): animated orb with Settings toggles and a one-line idle row (https://github.com/stuarthopwood/refract/pull/2399)
+
+### Other
+
+- docs(spec): Personal Agent reach, orb and one-line row (epic 2060) (https://github.com/stuarthopwood/refract/pull/2397)
+- docs(plan): mark epic 2060 done (https://github.com/stuarthopwood/refract/pull/2401)
+
+## v0.52.2 (2026-11-29)
+
+### Fixes
+
+- fix(composer): readable ghost text and spell-check menu in every text field (https://github.com/stuarthopwood/refract/pull/2392)
+- fix(a11y): announce persistent errors and Session status changes once (https://github.com/stuarthopwood/refract/pull/2393)
+- fix(a11y): close the remaining WCAG items (https://github.com/stuarthopwood/refract/pull/2394)
+
+## v0.52.1 (2026-11-28)
+
+### Fixes
+
+- fix(omp): bound omp config calls by one deadline after the lock (https://github.com/stuarthopwood/refract/pull/2388)
+- perf(omp): stream assistant messages from OMP delta frames (https://github.com/stuarthopwood/refract/pull/2389)
+
+## v0.52.0 (2026-11-28)
+
+### Features
+
+- feat(terminal): add a Terminal panel to the right pane (#3) (https://github.com/stuarthopwood/refract/pull/2379)
+- feat(right-pane): edit Markdown file tabs in Rendered and Source views (https://github.com/stuarthopwood/refract/pull/2385)
+
+### Fixes
+
+- fix(right-pane): rail toggles show the action glyph and Show or Hide tooltips (https://github.com/stuarthopwood/refract/pull/2382)
+- fix(file-explorer): land keyboard focus on the target row after long jumps (https://github.com/stuarthopwood/refract/pull/2383)
+- fix(scripts): drop the shebang so the startup-chunk test can import the check (https://github.com/stuarthopwood/refract/pull/2386)
+
+### Other
+
+- docs(right-pane): spec the editable Markdown tabs on CodeMirror 6 (#878) (https://github.com/stuarthopwood/refract/pull/2381)
+
+## v0.51.0 (2026-11-28)
+
+### Features
+
+- feat(composer): turn pasted code snippets into fenced code blocks (#525) (https://github.com/stuarthopwood/refract/pull/2372)
+- feat(composer): start a new Conversation with /new <prompt> (#1827) (https://github.com/stuarthopwood/refract/pull/2373)
+- feat(chat): style Away Mode replies and Refract context lines apart (#2320) (https://github.com/stuarthopwood/refract/pull/2376)
+
+### Fixes
+
+- fix(sessions): count distinct files in the Changes pill (#2111) (https://github.com/stuarthopwood/refract/pull/2371)
+- fix(dialogs): keep dialog content inside the panel (#2322) (https://github.com/stuarthopwood/refract/pull/2374)
+- fix(chat): one line height for chat text and Markdown Advisor text (#360) (https://github.com/stuarthopwood/refract/pull/2375)
+
+### Other
+
+- docs(composer): converge epic #1136 specs (https://github.com/stuarthopwood/refract/pull/2367)
+- docs/plan 2026 11 28 html (https://github.com/stuarthopwood/refract/pull/2370)
+
+## v0.50.0 (2026-11-28)
+
+### Features
+
+- feat(agents): keep only running and current Stages in the agent list (https://github.com/stuarthopwood/refract/pull/2358)
+- feat(agents): global Agents panel with one group per Session (https://github.com/stuarthopwood/refract/pull/2359)
+- feat(subagents): background agents in the Subagents card, Session-wide Stage numbers and per-agent Show (https://github.com/stuarthopwood/refract/pull/2361)
+- feat(subagents): full Stage titles, failed Stages stay open, per-segment tooltips (https://github.com/stuarthopwood/refract/pull/2362)
+- feat(agents): Agents panel tints, one scroll bar per region and truncated-text tooltips (https://github.com/stuarthopwood/refract/pull/2363)
+- feat(subagents): tiny model writes a summary line for each agent card (https://github.com/stuarthopwood/refract/pull/2364)
+
+### Fixes
+
+- fix(sessions): steer peer Session messages into a running turn (https://github.com/stuarthopwood/refract/pull/2365)
+
+### Other
+
+- docs(spec): converge epic #1272 Subagents follow-ups (https://github.com/stuarthopwood/refract/pull/2360)
+
+## v0.49.0 (2026-11-28)
+
+### Features
+
+- feat(conversations): delete Conversations, show sizes, retention and log cleanup (https://github.com/stuarthopwood/refract/pull/2344)
+- feat(sessions): delay the Session hover card and badge collapsed Project headers (https://github.com/stuarthopwood/refract/pull/2346)
+- feat(sessions): show each Session's Conversations in the session list (https://github.com/stuarthopwood/refract/pull/2347)
+- feat(plan): mute closed issue rows in plan.html (https://github.com/stuarthopwood/refract/pull/2349)
+- feat(chat): Conversation tree with Rewind, Fork and labels (https://github.com/stuarthopwood/refract/pull/2354)
+
+### Fixes
+
+- fix(checklist): count a plain get as seen so the change hint clears (https://github.com/stuarthopwood/refract/pull/2352)
+
+### Other
+
+- docs(plan): mark #2161 and #440 done (https://github.com/stuarthopwood/refract/pull/2345)
+- docs/plan 2026 11 27 html refresh (https://github.com/stuarthopwood/refract/pull/2348)
+- docs(plan): queue #2350 Checklist hint fix after #2318 (https://github.com/stuarthopwood/refract/pull/2351)
+- docs/plan 2026 11 27 2350 done (https://github.com/stuarthopwood/refract/pull/2353)
+- docs(plan): mark epic #2225 and #2350 done (https://github.com/stuarthopwood/refract/pull/2355)
+- docs(conversations): document delete, retention and tree commands (https://github.com/stuarthopwood/refract/pull/2356)
+
+## v0.48.1 (2026-11-27)
+
+### Fixes
+
+- fix(scripts): token-guard-probe CLI tests pass on Linux (#2330) (https://github.com/stuarthopwood/refract/pull/2331)
+- perf(lists): cached and fresher PR and issue lists (#1894, #1895) (https://github.com/stuarthopwood/refract/pull/2337)
+- perf(github): cache the gh rate-limit probe (#1896) (https://github.com/stuarthopwood/refract/pull/2338)
+- perf(startup): show the window before deferred startup work (#1897, #1898) (https://github.com/stuarthopwood/refract/pull/2339)
+
+### Other
+
+- docs(spec): epic #1272 agents panel and subagent retention FRs and convergence tasks (https://github.com/stuarthopwood/refract/pull/2332)
+- docs(spec): epic #1136 /new prompt and pasted-image path FRs and convergence tasks (https://github.com/stuarthopwood/refract/pull/2334)
+- docs(spec): goal and prewalk composer modes (#1865) (https://github.com/stuarthopwood/refract/pull/2335)
+- docs(spec): typed code snippet preview in the composer (#525) (https://github.com/stuarthopwood/refract/pull/2336)
+- docs/1901 plan done (https://github.com/stuarthopwood/refract/pull/2342)
+
+## v0.48.0 (2026-11-27)
+
+### Features
+
+- feat(installer): install gh-stack at a pinned tag (https://github.com/stuarthopwood/refract/pull/2306)
+- feat(plan): v1 build order, later releases and no weekly schedule (https://github.com/stuarthopwood/refract/pull/2314)
+- feat(subagents): Stage rows, flat single-agent Stage and one-button sub-cards in the chat card and drawer (https://github.com/stuarthopwood/refract/pull/2326)
+
+### Fixes
+
+- fix(tests): bound the delete-check test and isolate test git (https://github.com/stuarthopwood/refract/pull/2310)
+
+### Other
+
+- docs(plan): add #2296 and regenerate plan.html (https://github.com/stuarthopwood/refract/pull/2297)
+- feat/2128 release pr route (https://github.com/stuarthopwood/refract/pull/2298)
+- docs/plan 2026 11 27 stages (https://github.com/stuarthopwood/refract/pull/2301)
+- ci(tests): fast tier on pull requests and test strategy (https://github.com/stuarthopwood/refract/pull/2302)
+- docs/plan 2026 11 27 ask digest (https://github.com/stuarthopwood/refract/pull/2304)
+- docs/plan 2026 11 27 agent summary (https://github.com/stuarthopwood/refract/pull/2309)
+- docs(plan): add #2311 theme picker columns (https://github.com/stuarthopwood/refract/pull/2312)
+- test(away): backfill Away Mode and approval policy tests (https://github.com/stuarthopwood/refract/pull/2313)
+- test(updates): backfill updater and install tests (https://github.com/stuarthopwood/refract/pull/2315)
+- test(git): backfill worktree and Session lifecycle tests (https://github.com/stuarthopwood/refract/pull/2316)
+- docs/plan 2026 11 27 1810 closeout (https://github.com/stuarthopwood/refract/pull/2317)
+- docs/plan 2026 11 27 card redesign (https://github.com/stuarthopwood/refract/pull/2319)
+- docs(plan): add #2320 Away Mode and Refract context line styling (https://github.com/stuarthopwood/refract/pull/2321)
+- docs(plan): pull #360 into v1 and add #2322 theme dialog overflow (https://github.com/stuarthopwood/refract/pull/2323)
+- docs(plan): record #2318 token refinement (https://github.com/stuarthopwood/refract/pull/2324)
+- docs(spec): epic #1901 performance FRs and convergence tasks (https://github.com/stuarthopwood/refract/pull/2327)
+
+## v0.47.0 (2026-11-27)
+
+### Features
+
+- feat(controls): M3 slider, chart tooltips and in-memory filters (https://github.com/stuarthopwood/refract/pull/2282)
+- feat(shell): remove the status bar and add skeleton loading on Usage (https://github.com/stuarthopwood/refract/pull/2283)
+- feat(motion): honour reduce motion across animations (https://github.com/stuarthopwood/refract/pull/2285)
+- feat(themes): theme-id parity and Dark (high contrast) focus and contrast (https://github.com/stuarthopwood/refract/pull/2286)
+- feat(themes): add 13 light and dark themes (https://github.com/stuarthopwood/refract/pull/2287)
+- feat(design-system): skeleton loading, one shared spinner and blurred reload overlay (https://github.com/stuarthopwood/refract/pull/2290)
+- feat(settings): theme file JSON Schema and format help (https://github.com/stuarthopwood/refract/pull/2291)
+- feat(design-system): lighter menu surfaces and divider separators (https://github.com/stuarthopwood/refract/pull/2292)
+
+### Other
+
+- docs(plan): add #2272 to #2280 under epic #2229 (https://github.com/stuarthopwood/refract/pull/2281)
+- refactor(design-system): model picker filter and inline status use shared components (https://github.com/stuarthopwood/refract/pull/2289)
+- docs(plan): epic #2229 v1 scope done (https://github.com/stuarthopwood/refract/pull/2294)
+
+## v0.46.0 (2026-11-27)
+
+### Features
+
+- feat(chat): tool targets setting, fixed status column and no-op chevrons (https://github.com/stuarthopwood/refract/pull/2263)
+- feat(chat): size message images to their pixels and polish the viewer (https://github.com/stuarthopwood/refract/pull/2265)
+- feat(chat): follow the end of the transcript consistently (https://github.com/stuarthopwood/refract/pull/2267)
+- feat(subagents): tint the card instead of nesting borders, render results as Markdown (https://github.com/stuarthopwood/refract/pull/2268)
+- feat(chat): show bash Truncated/Minimized badges and a static Pseudo view (https://github.com/stuarthopwood/refract/pull/2269)
+
+### Fixes
+
+- fix(chat): clickable header badges and Geist Mono ligature advances (https://github.com/stuarthopwood/refract/pull/2264)
+
+## v0.45.0 (2026-11-27)
+
+### Features
+
+- feat(usage): add 14 day, month-to-date and year-to-date ranges (https://github.com/stuarthopwood/refract/pull/2256)
+- feat(token-guard): default cache retention to long (https://github.com/stuarthopwood/refract/pull/2258)
+- feat(usage): categorise tool-call errors (https://github.com/stuarthopwood/refract/pull/2260)
+
+### Fixes
+
+- fix(usage): use the gauge icon for Usage (https://github.com/stuarthopwood/refract/pull/2254)
+- fix(usage): keep the view interactive under the refresh overlay (https://github.com/stuarthopwood/refract/pull/2255)
+- fix(usage): attribute spend by stable project id (https://github.com/stuarthopwood/refract/pull/2259)
+
+## v0.44.0 (2026-11-26)
+
+### Features
+
+- feat(chat): expand answered Ask questions by default (https://github.com/stuarthopwood/refract/pull/2248)
+
+### Fixes
+
+- fix(chat): even out the Ask card option note bar (https://github.com/stuarthopwood/refract/pull/2245)
+- fix(chat): drop the border and fill from the Ask card hover note hint (https://github.com/stuarthopwood/refract/pull/2246)
+- fix(chat): render Ask card questions and option descriptions as Markdown (https://github.com/stuarthopwood/refract/pull/2247)
+- fix(away): answer every dialog safely and tell the agent why (https://github.com/stuarthopwood/refract/pull/2250)
+- fix(plan): enforce plan mode under rpc-ui and switch to the Plan role (https://github.com/stuarthopwood/refract/pull/2251)
+
+### Other
+
+- docs/plan 2026 11 25 peer steer (https://github.com/stuarthopwood/refract/pull/2220)
+- docs(plan): place #2218 and #2219 (https://github.com/stuarthopwood/refract/pull/2221)
+- docs(plan): record the v1 scope, 25 epics and #2209 (https://github.com/stuarthopwood/refract/pull/2234)
+- chore(plan): add pnpm plan:html to build the v1 plan page (https://github.com/stuarthopwood/refract/pull/2233)
+- docs(plan): put the Away Mode fixes first and add #2235 (https://github.com/stuarthopwood/refract/pull/2237)
+- docs(plan): add #2240 Subagents panel polish (https://github.com/stuarthopwood/refract/pull/2241)
+- docs(plan): add #2242 Subagents card polish and recount v1 (https://github.com/stuarthopwood/refract/pull/2243)
+- docs(plan): regenerate plan.html for 113 v1 issues (https://github.com/stuarthopwood/refract/pull/2244)
+
+## v0.43.0 (2026-11-26)
+
+### Features
+
+- feat(subagents): tiny-role synthesis and summary fields for the Subagents card (#1925) (https://github.com/stuarthopwood/refract/pull/2210)
+- feat(subagents): shared Subagents view-model for card and panel (#1925) (https://github.com/stuarthopwood/refract/pull/2211)
+- feat(chat): redesigned Subagents chat card (#1926, #1927, #1928, #1929) (https://github.com/stuarthopwood/refract/pull/2212)
+- feat(subagents): right-pane Subagents panel on the shared view-model (#1930) (https://github.com/stuarthopwood/refract/pull/2213)
+
+### Fixes
+
+- fix(subagents): stop real-clock and lock races in the lib suite (https://github.com/stuarthopwood/refract/pull/2216)
+
+### Other
+
+- docs(subagents): spec, ADR 0013 and grill record for the shared view-model (#1925) (https://github.com/stuarthopwood/refract/pull/2207)
+- docs(subagents): spec and convergence phases for the card redesign children (#1926-#1930) (https://github.com/stuarthopwood/refract/pull/2208)
+- docs(plan): mark DD-3 Subagents card redesign done (#1931) (https://github.com/stuarthopwood/refract/pull/2215)
+
+## v0.42.1 (2026-11-25)
+
+### Fixes
+
+- fix(ask): shared Ask form shell and footer, stable notice role, footer error clears on edit (https://github.com/stuarthopwood/refract/pull/2203)
+- fix(ask): reject quote and bidi labels, share the invisible-character table, info toast for closed asks (https://github.com/stuarthopwood/refract/pull/2205)
+
+### Other
+
+- docs(ask): tick T510-T512 and record T517 as not run (#2140) (https://github.com/stuarthopwood/refract/pull/2200)
+- docs(ask): record the #2140 live check on OMP 19.1.1 (T517) (https://github.com/stuarthopwood/refract/pull/2201)
+- docs(ask): record the OMP 19.1.1 native ask tool-list probe (https://github.com/stuarthopwood/refract/pull/2204)
+
+## v0.42.0 (2026-11-25)
+
+### Features
+
+- feat(chat): keep tool-call intent on OMP v19 and show its brief label (https://github.com/stuarthopwood/refract/pull/2187)
+- feat(tools): write tools.commands on OMP 19 and show tool commands as tool rows (https://github.com/stuarthopwood/refract/pull/2193)
+- feat(ask): render OMP v19 whole-form requests in the Ask card (#2140) (https://github.com/stuarthopwood/refract/pull/2196)
+
+### Fixes
+
+- fix(readiness): let newer OMP majors start with an unverified-version warning (https://github.com/stuarthopwood/refract/pull/2182)
+- fix(session): cancel unknown blocking extension requests instead of hanging (https://github.com/stuarthopwood/refract/pull/2183)
+
+### Other
+
+- docs(plan): add #2180 Ask card note hint polish (https://github.com/stuarthopwood/refract/pull/2181)
+- docs(plan): add #2184 Ask card note bar polish (https://github.com/stuarthopwood/refract/pull/2185)
+- docs(plan): add #2189 transcript status icon alignment (https://github.com/stuarthopwood/refract/pull/2190)
+- docs(chat): spec the tool intent label and v19 intent tracing (https://github.com/stuarthopwood/refract/pull/2186)
+- docs(tools): spec OMP v19 tool commands and the tools.commands key (https://github.com/stuarthopwood/refract/pull/2192)
+- docs(ask): spec the whole-form form request (#2140) (https://github.com/stuarthopwood/refract/pull/2191)
+
+## v0.41.0 (2026-11-24)
+
+### Features
+
+- feat(chat): show recommendation reasons and several recommended options (https://github.com/stuarthopwood/refract/pull/2138)
+- feat(chat): add option notes to the Question card (https://github.com/stuarthopwood/refract/pull/2157)
+- feat(chat): one Asked-user line for every finished ask (https://github.com/stuarthopwood/refract/pull/2164)
+
+### Fixes
+
+- fix(session): make the handoff gate tests independent of process latency (https://github.com/stuarthopwood/refract/pull/2175)
+
+### Other
+
+- docs(plan): OMP v19.1.1 review ledger, Ask v19 bump row, Phase E items (https://github.com/stuarthopwood/refract/pull/2143)
+- docs(plan): rescope #2140 and add #2144 (https://github.com/stuarthopwood/refract/pull/2145)
+- docs(plan): record #2127 reproduction on main (https://github.com/stuarthopwood/refract/pull/2146)
+- docs(plan): correct the #2127 cause (https://github.com/stuarthopwood/refract/pull/2147)
+- docs(chat): spec reasons and several recommended options on the Question card (https://github.com/stuarthopwood/refract/pull/2137)
+- docs(plan): mark #1985 rest done (https://github.com/stuarthopwood/refract/pull/2148)
+- docs/plan 2026 11 23 polish (https://github.com/stuarthopwood/refract/pull/2153)
+- docs(plan): place #2149 to #2152 in the Queue and record decisions (https://github.com/stuarthopwood/refract/pull/2154)
+- docs(chat): spec option notes on the Question card (https://github.com/stuarthopwood/refract/pull/2156)
+- docs(plan): mark #1987 done (https://github.com/stuarthopwood/refract/pull/2159)
+- docs/plan 2026 11 23 conv storage (https://github.com/stuarthopwood/refract/pull/2162)
+- docs(chat): spec the Asked-user line (FR-139) (https://github.com/stuarthopwood/refract/pull/2163)
+- docs(plan): mark epic #1990 done (https://github.com/stuarthopwood/refract/pull/2166)
+- docs(plan): add #2167 checklist item dependencies (https://github.com/stuarthopwood/refract/pull/2168)
+- docs(plan): add #2169 chat banner consolidation (https://github.com/stuarthopwood/refract/pull/2170)
+- docs/plan 2026 11 24 themes (https://github.com/stuarthopwood/refract/pull/2174)
+- docs(plan): add #2176 checklist upkeep in the tool description (https://github.com/stuarthopwood/refract/pull/2177)
+
+## v0.40.0 (2026-11-22)
+
+### Features
+
+- feat(chat): multi-select keys and selected counter on the Question card (https://github.com/stuarthopwood/refract/pull/2133)
+- feat(chat): add the refract_ask host tool that replaces native ask (https://github.com/stuarthopwood/refract/pull/2134)
+
+### Fixes
+
+- fix(chat): make the selected Ask card option visually distinct (https://github.com/stuarthopwood/refract/pull/2132)
+
+### Other
+
+- docs(plan): place #2127 and #2128 (https://github.com/stuarthopwood/refract/pull/2129)
+- docs(chat): Refract owns the ask tool, #1990 grill outcome (ADR 0012) (https://github.com/stuarthopwood/refract/pull/2130)
+- docs(chat): specify the refract_ask host tool (https://github.com/stuarthopwood/refract/pull/2131)
+
+## v0.39.0 (2026-11-21)
+
+### Features
+
+- feat(checklist-store): Checklist data model and per-Session store (https://github.com/stuarthopwood/refract/pull/2118)
+- feat(checklist-panel): bespoke right-pane Checklist panel (https://github.com/stuarthopwood/refract/pull/2121)
+- feat(checklist-controls): per-item controls and send path (https://github.com/stuarthopwood/refract/pull/2122)
+- feat(checklist-card): checklist item source line in chat (https://github.com/stuarthopwood/refract/pull/2123)
+
+### Other
+
+- docs/plan 2026 11 20 polish (https://github.com/stuarthopwood/refract/pull/2112)
+- docs(checklist): rename interactive plan to Checklist and record #2011 grill (https://github.com/stuarthopwood/refract/pull/2113)
+- UI Polish: Chat: extension notify notices use the accent colour and a Bot icon (#2114) (https://github.com/stuarthopwood/refract/pull/2115)
+- docs(plan): add #2116 plan-mode enforcement bug row (https://github.com/stuarthopwood/refract/pull/2117)
+- docs(plan): add #2119 checklist store follow-ups row (https://github.com/stuarthopwood/refract/pull/2120)
+- docs(plan): close epic #2015 (Checklist) (https://github.com/stuarthopwood/refract/pull/2124)
+- test(checklist-card): keep the session-file entry type out of the drift scan (https://github.com/stuarthopwood/refract/pull/2125)
+
+## v0.38.0 (2026-11-19)
+
+### Features
+
+- feat(sessions): agent tools to archive, stop, pause, resume and delete Sessions (#1860) (https://github.com/stuarthopwood/refract/pull/2057)
+- feat(themes): add Amber Obsidian theme (#fcc527 accents on the Obsidian palette) (https://github.com/stuarthopwood/refract/pull/2086)
+- feat(sessions): show nested Sessions as a collapsible tree in the Session list (https://github.com/stuarthopwood/refract/pull/2084)
+- feat(agent-tools): list, start and switch Conversations with a handoff (#1861) (https://github.com/stuarthopwood/refract/pull/2102)
+- feat(right-pane): open files and diffs as tabs, collapsible chat, wider pane (https://github.com/stuarthopwood/refract/pull/2107)
+
+### Fixes
+
+- fix(scripts): skip docs/design mockup bundles in check:indent (https://github.com/stuarthopwood/refract/pull/2077)
+- fix(settings): show real save status on Settings rows and while the migration holds the lock (https://github.com/stuarthopwood/refract/pull/2080)
+- fix(usage): count a Conversation's subagent and advisor spend in its total (#2070) (https://github.com/stuarthopwood/refract/pull/2103)
+
+### Other
+
+- docs(plan): add #2041 spellcheck, #2042 watermark upload, #2043 ref-link hash, #2044 inference icon (https://github.com/stuarthopwood/refract/pull/2045)
+- docs(plan): add pre-installed commands/skills/hooks epic #2050 and children #2046-#2049 (https://github.com/stuarthopwood/refract/pull/2051)
+- docs(plan): add #2053 tool-call error categorisation and refract_* auto-repair (https://github.com/stuarthopwood/refract/pull/2054)
+- docs(plan): add #2055 consistent chat card transparency for watermark (https://github.com/stuarthopwood/refract/pull/2056)
+- docs(plan): add #2058 fix code-snippet ligature overlap (https://github.com/stuarthopwood/refract/pull/2059)
+- docs(plan): add #2062 restyle child-Session preamble as chip and trim tokens (https://github.com/stuarthopwood/refract/pull/2063)
+- docs(sessions): spec for #1861 conversation handoff tools (https://github.com/stuarthopwood/refract/pull/2064)
+- docs/plan 2026 11 18 reprioritise (https://github.com/stuarthopwood/refract/pull/2065)
+- docs(settings): spec for #2002 #1940 #1765 save status on Settings rows (https://github.com/stuarthopwood/refract/pull/2066)
+- docs: add Ask redesign design reference bundle (https://github.com/stuarthopwood/refract/pull/2067)
+- docs(sessions): spec for #1862 session list tree for nested Sessions (https://github.com/stuarthopwood/refract/pull/2068)
+- docs(design): add subagents chat card redesign reference bundle for #1931 (https://github.com/stuarthopwood/refract/pull/2069)
+- docs/plan 2026 11 18 usage bug (https://github.com/stuarthopwood/refract/pull/2071)
+- docs(plan): close #706 as superseded and add #2072 (https://github.com/stuarthopwood/refract/pull/2073)
+- docs(plan): bump #2070 above DD themes (daily-driver usage bug) (https://github.com/stuarthopwood/refract/pull/2074)
+- docs(plan): add #2075 right-pane file/diff tabs; supersede #1102 and #732 (https://github.com/stuarthopwood/refract/pull/2076)
+- docs/plan 2026 11 18 personas (https://github.com/stuarthopwood/refract/pull/2079)
+- docs(context): tighten CONTEXT.md wording (maintenance sweep, every entry preserved) (https://github.com/stuarthopwood/refract/pull/2081)
+- docs(plan): add #2082 Forbid guard test follow-up (https://github.com/stuarthopwood/refract/pull/2083)
+- docs(plan): add #2085 Session tree review follow-ups (https://github.com/stuarthopwood/refract/pull/2087)
+- docs(plan): add #2088 extension and custom slash commands refused (https://github.com/stuarthopwood/refract/pull/2089)
+- fix/2088 extension slash commands (https://github.com/stuarthopwood/refract/pull/2090)
+- docs: file OMP v19.0.0 review outcomes and fix stale artifact:// comment (https://github.com/stuarthopwood/refract/pull/2092)
+- docs(plan): file extension UI epic #2093 with slices, glossary, and ADR (https://github.com/stuarthopwood/refract/pull/2100)
+- docs(plan-protocol): design the interactive plan protocol (#2010) (https://github.com/stuarthopwood/refract/pull/2104)
+- docs(plan-store): plan the interactive plan store (#2011) (https://github.com/stuarthopwood/refract/pull/2105)
+- docs(plan): add #2106 right pane tab strip follow-ups (https://github.com/stuarthopwood/refract/pull/2108)
+
+## v0.37.0 (2026-11-17)
+
+### Features
+
+- feat(sessions): Personal Agent data model (#2004) (https://github.com/stuarthopwood/refract/pull/2017)
+- feat(sessions): Personal Agent repo-only features show an empty state (#2007) (https://github.com/stuarthopwood/refract/pull/2022)
+- feat(sessions): create and launch the Personal Agent in the home folder (#2005) (https://github.com/stuarthopwood/refract/pull/2023)
+- feat(sessions): Personal Agent launcher row above the projects list (#2006) (https://github.com/stuarthopwood/refract/pull/2030)
+
+### Other
+
+- docs(plan): add Personal Agent epic #2008 and children #2004-#2007 (https://github.com/stuarthopwood/refract/pull/2009)
+- docs(plan): add interactive plan epic #2015 and children #2010-#2014 (https://github.com/stuarthopwood/refract/pull/2016)
+- docs(spec): #2005 and #2007 grill decisions (#2008) (https://github.com/stuarthopwood/refract/pull/2019)
+- docs(plan): add #2020 model cost tier + recommendation row (https://github.com/stuarthopwood/refract/pull/2021)
+- Add Contributor Covenant Code of Conduct (https://github.com/stuarthopwood/refract/pull/1956)
+- Add MIT License to the project (https://github.com/stuarthopwood/refract/pull/1957)
+- chore(deps): bump pnpm/action-setup from 6.1.0 to 6.1.1 (https://github.com/stuarthopwood/refract/pull/1963)
+- docs(plan): mark #2005 and #2007 done (#2008) (https://github.com/stuarthopwood/refract/pull/2024)
+- docs(plan): add #2025 OMP /commit opportunity (18.21.0 review) (https://github.com/stuarthopwood/refract/pull/2026)
+- docs(plan): add #2027 ask-card selection visibility bug (https://github.com/stuarthopwood/refract/pull/2028)
+- docs(plan): record OMP 18.21.0 review ledger row (https://github.com/stuarthopwood/refract/pull/2029)
+- docs(plan): add #2031 away-mode ask-tool bug (https://github.com/stuarthopwood/refract/pull/2032)
+- docs(plan): add #2033 ask-card markdown rendering bug (https://github.com/stuarthopwood/refract/pull/2034)
+- docs(plan): add usage items #2035 (filter bug), #2036 (pie), #2037 (trend) (https://github.com/stuarthopwood/refract/pull/2038)
+
+## v0.36.0 (2026-11-14)
+
+### Features
+
+- feat(issues): borderless accent-text label overflow chip (#1873) (https://github.com/stuarthopwood/refract/pull/1999)
+
+### Fixes
+
+- fix(settings): label the task model role Task, not Subagent (#1879) (https://github.com/stuarthopwood/refract/pull/1998)
+- fix(chat): blur the history behind the Starting agent notice (#1892) (https://github.com/stuarthopwood/refract/pull/2000)
+- fix(chat): Ask card recommended option is visible, preselected and one key from accepted (#1985) (https://github.com/stuarthopwood/refract/pull/1997)
+
+## v0.35.0 (2026-11-13)
+
+### Features
+
+- feat(chat): ref links open the right pane (#1950) (https://github.com/stuarthopwood/refract/pull/1969)
+- feat(pull-requests): stacked pull requests via gh stack (#1867) (https://github.com/stuarthopwood/refract/pull/1968)
+- feat(#1859): agents create and nest Sessions (https://github.com/stuarthopwood/refract/pull/1967)
+
+### Fixes
+
+- fix(chat): name the live ask card and tighten its live check (#1941) (https://github.com/stuarthopwood/refract/pull/1970)
+- fix(composer): chip shows the role from start and resume (#1878) (https://github.com/stuarthopwood/refract/pull/1996)
+
+### Other
+
+- docs(plan): queue #1980 flaky worktree delete-check test (https://github.com/stuarthopwood/refract/pull/1981)
+- docs(plan): add #1982 chat/status-line preview and #1983 percent sliders (https://github.com/stuarthopwood/refract/pull/1984)
+- docs(plan): add ask-card redesign epic #1990 and children #1985-#1989 (https://github.com/stuarthopwood/refract/pull/1991)
+- docs(plan): add #1992 first-install ghost button row (https://github.com/stuarthopwood/refract/pull/1993)
+- docs(plan): add #1994 app version in profile menu row (https://github.com/stuarthopwood/refract/pull/1995)
+
+## v0.34.0 (2026-11-13)
+
+### Features
+
+- feat(sessions): agent Session read tools and messaging (#1858) (https://github.com/stuarthopwood/refract/pull/1953)
+
+### Fixes
+
+- fix(chat): advisory stripe beside body only and accent agent rows (#1876, #1877) (https://github.com/stuarthopwood/refract/pull/1960)
+- fix(settings): state where compaction starts once (#1872) (https://github.com/stuarthopwood/refract/pull/1958)
+- fix(session): resume starts a stopped paused Session (#1890) (https://github.com/stuarthopwood/refract/pull/1959)
+
+### Other
+
+- docs(plan): file #1946 plan-mode role and #1947 ref tooltip prefetch (https://github.com/stuarthopwood/refract/pull/1948)
+- docs(plan): add Queue rows for filed issues and set Wave 2 (https://github.com/stuarthopwood/refract/pull/1949)
+- docs(plan): add #1950 chat ref-link right-pane row (https://github.com/stuarthopwood/refract/pull/1952)
+- docs(context): add Session message term and ADR 0008 (#1858) (https://github.com/stuarthopwood/refract/pull/1951)
+- docs(plan): add #1954 low-memory triage-button row (https://github.com/stuarthopwood/refract/pull/1955)
+- docs(plan): add #1961 tool-call view-full-call menu row (https://github.com/stuarthopwood/refract/pull/1962)
+- chore(settings): live-verify token-guard keys (#1935) (https://github.com/stuarthopwood/refract/pull/1964)
+- docs(plan): add #1972 central scratch-folder feature row (https://github.com/stuarthopwood/refract/pull/1973)
+- docs(agents): put all scratch under C:/Scratch and always tidy it (https://github.com/stuarthopwood/refract/pull/1971)
+- docs(plan): record OMP 18.20.0 review ledger row (#1976, #1977) (https://github.com/stuarthopwood/refract/pull/1978)
+- docs(plan): queue #1974 dev scripts scratch under %TEMP%\scratch (https://github.com/stuarthopwood/refract/pull/1975)
+
+## v0.33.0 (2026-11-12)
+
+### Features
+
+- feat(composer): slash commands before the agent starts (https://github.com/stuarthopwood/refract/pull/1837)
+- feat(composer): # picker to search and insert issue and PR references (https://github.com/stuarthopwood/refract/pull/1844)
+- feat(chat): combined card for HTML-form asks (https://github.com/stuarthopwood/refract/pull/1938)
+- feat(session): pause cancels running subagents (https://github.com/stuarthopwood/refract/pull/1939)
+
+### Fixes
+
+- fix(chat): show the Skill invoked row for skill prompts with a summary tooltip (https://github.com/stuarthopwood/refract/pull/1838)
+- fix(tool-channel): report unknown outcome and allow 30 s for agent panel mutations (https://github.com/stuarthopwood/refract/pull/1936)
+- fix(profile): Keyboard shortcuts list scrolls inside its dialog (https://github.com/stuarthopwood/refract/pull/1934)
+- fix(settings): token guard changes reach running Sessions (https://github.com/stuarthopwood/refract/pull/1937)
+- fix(security): clear open CodeQL alerts (https://github.com/stuarthopwood/refract/pull/1943)
+- fix(usage): tool Cost share shows a percentage (#1845) (https://github.com/stuarthopwood/refract/pull/1933)
+
+### Other
+
+- chore(composer): trim comments in the #1812 live check (https://github.com/stuarthopwood/refract/pull/1923)
+- test(chat): prove the Skill invoked row after a relaunch (#1817) (https://github.com/stuarthopwood/refract/pull/1924)
+- docs(plan): file #1931 subagents card redesign epic (https://github.com/stuarthopwood/refract/pull/1932)
+- docs(plan): mark Wave 1 and the CodeQL cleanup done (https://github.com/stuarthopwood/refract/pull/1944)
+
+## v0.32.0 (2026-11-11)
+
+### Features
+
+- feat(chat): link GitHub issue and PR references with a hover card (https://github.com/stuarthopwood/refract/pull/1826)
+- feat(usage): scope and range toggles in the Session usage panel (https://github.com/stuarthopwood/refract/pull/1786)
+- feat(agent-sessions): OMP host tool channel and panel tools (https://github.com/stuarthopwood/refract/pull/1871)
+
+### Fixes
+
+- fix(token-guard): guard maintenance pause against resets and collapse warnings in place (https://github.com/stuarthopwood/refract/pull/1787)
+- fix(sessions): refuse agent start while its worktree is being deleted (https://github.com/stuarthopwood/refract/pull/1785)
+- fix(deps): bump vulnerable dependencies for Dependabot alerts (https://github.com/stuarthopwood/refract/pull/1902)
+- fix(worktree): harden the worktree delete flow (https://github.com/stuarthopwood/refract/pull/1788)
+- fix(sessions): route persistent error toasts through one assertive helper (https://github.com/stuarthopwood/refract/pull/1773)
+
+### Other
+
+- docs(plan): add #1839 and #1840 git panel issues (https://github.com/stuarthopwood/refract/pull/1841)
+- docs(plan): add #1842 file explorer git actions (https://github.com/stuarthopwood/refract/pull/1843)
+- docs(plan): add #1845 usage cost share bug (https://github.com/stuarthopwood/refract/pull/1846)
+- docs(plan): add #1847 to #1852 usage and app-wide polish (https://github.com/stuarthopwood/refract/pull/1853)
+- docs(plan): add #1854 to #1856 session list, chat image, and shortcuts fixes (https://github.com/stuarthopwood/refract/pull/1857)
+- chore(readout): resolve card collision boundary in a layout effect; harden verify-700 script (https://github.com/stuarthopwood/refract/pull/1821)
+- docs(plan): split #1304 into child issues (https://github.com/stuarthopwood/refract/pull/1863)
+- docs(plan): add #1864 and #1865, fold #698 and #479 (https://github.com/stuarthopwood/refract/pull/1866)
+- docs(agents): open and merge every PR through gh stack (https://github.com/stuarthopwood/refract/pull/1869)
+- docs(plan): file #1867 stacked pull requests setting (https://github.com/stuarthopwood/refract/pull/1870)
+- chore(deps-dev): bump vite from 7.3.6 to 7.3.7 in the npm_and_yarn group across 1 directory (https://github.com/stuarthopwood/refract/pull/1868)
+- docs(plan): file #1872 to #1880 UI feedback (https://github.com/stuarthopwood/refract/pull/1881)
+- docs(plan): file #1882 chart tooltips (https://github.com/stuarthopwood/refract/pull/1883)
+- docs(agents): run git switch -c before gh stack init in a detached worktree (https://github.com/stuarthopwood/refract/pull/1884)
+- docs(plan): file #1885 theme file schema (https://github.com/stuarthopwood/refract/pull/1886)
+- docs(agent-sessions): record the real omp check for #1193 (https://github.com/stuarthopwood/refract/pull/1887)
+- docs(plan): mark #1193 done and add #1888 (https://github.com/stuarthopwood/refract/pull/1889)
+- docs(plan): file #1890 pause and stopped Sessions (https://github.com/stuarthopwood/refract/pull/1891)
+- docs(plan): file #1892 starting notice blur (https://github.com/stuarthopwood/refract/pull/1893)
+- docs(plan): file #1901 performance epic and children (https://github.com/stuarthopwood/refract/pull/1903)
+- docs(plan): file #1918 Road to V1 epic (https://github.com/stuarthopwood/refract/pull/1919)
+- docs(agents): lift the no-new-tests prototyping rule for V1 (https://github.com/stuarthopwood/refract/pull/1920)
+
+## v0.31.0 (2026-11-09)
+
+### Features
+
+- feat(issues): focusable label overflow chip with tooltip (https://github.com/stuarthopwood/refract/pull/1772)
+- feat(readiness): three-step stepper on launch failure and a larger logo (https://github.com/stuarthopwood/refract/pull/1825)
+- feat(session-list): start list filters after three characters (https://github.com/stuarthopwood/refract/pull/1824)
+- feat(readiness): horizontal three-step stepper on every launch (https://github.com/stuarthopwood/refract/pull/1830)
+
+### Fixes
+
+- fix(worktree): guard git readers against worktree deletion (https://github.com/stuarthopwood/refract/pull/1763)
+- fix(pull-requests): make Merge the filled primary action in the PR header (https://github.com/stuarthopwood/refract/pull/1771)
+- fix(worktree): match reaper process paths on a name boundary at both ends (https://github.com/stuarthopwood/refract/pull/1783)
+- fix(chat): announce readout hover cards on keyboard focus (https://github.com/stuarthopwood/refract/pull/1782)
+- fix(a11y): guard the chat card background contrast pair (https://github.com/stuarthopwood/refract/pull/1820)
+- fix(pull-requests): render linked images in PR descriptions (https://github.com/stuarthopwood/refract/pull/1784)
+- fix(chat): drop the card footer band so actions sit on the card (https://github.com/stuarthopwood/refract/pull/1823)
+
+### Other
+
+- docs(plan): add the built-in browser epic, API tool, and loading page polish (https://github.com/stuarthopwood/refract/pull/1805)
+- refactor(ipc): extract repository lookup, remote and required-arg helpers (https://github.com/stuarthopwood/refract/pull/1770)
+- chore(build): prune stale file-size baseline entries (https://github.com/stuarthopwood/refract/pull/1781)
+- docs(plan): add filters, slash commands, prompt templates, hooks, docs site, and tests epic (https://github.com/stuarthopwood/refract/pull/1816)
+- docs(plan): add #1817 and #1818 (https://github.com/stuarthopwood/refract/pull/1819)
+- docs(plan): remove stray conflict marker (https://github.com/stuarthopwood/refract/pull/1822)
+- docs(plan): add #1827 (https://github.com/stuarthopwood/refract/pull/1828)
+- docs(plan): add the OMP 18.18 review row, #1831 and #1832 (https://github.com/stuarthopwood/refract/pull/1833)
+- docs(plan): raise #1254 to p1 (https://github.com/stuarthopwood/refract/pull/1834)
+- docs(plan): add #1835 pause subagents bug (https://github.com/stuarthopwood/refract/pull/1836)
+
+## v0.30.0 (2026-11-09)
+
+### Features
+
+- feat(triage): four-level p0-p3 priority scheme (https://github.com/stuarthopwood/refract/pull/1720)
+- feat(cache): add pnpm cache:sweep and warn on a large shared cargo target (https://github.com/stuarthopwood/refract/pull/1754)
+
+### Fixes
+
+- fix(triage): cap keyword fallback priority at p1 (https://github.com/stuarthopwood/refract/pull/1738)
+- fix(readiness): warn only on OMP newer than the tested 18.17.x line (https://github.com/stuarthopwood/refract/pull/1755)
+- fix(sessions): refuse resume and attach for archived sessions (https://github.com/stuarthopwood/refract/pull/1764)
+- fix(settings): write token guard settings to OMP global config (https://github.com/stuarthopwood/refract/pull/1780)
+
+### Other
+
+- docs(plan): add 2026-11-06 follow-up issues (https://github.com/stuarthopwood/refract/pull/1737)
+- chore(deps): bump actions-rust-lang/setup-rust-toolchain from 2.0.0 to 2.0.1 (https://github.com/stuarthopwood/refract/pull/1704)
+- docs(plan): raise #3 built-in terminal to P0 (https://github.com/stuarthopwood/refract/pull/1739)
+- docs(plan): add #1740-#1743 UI polish filings (https://github.com/stuarthopwood/refract/pull/1744)
+- docs(plan): add #1745 header badge filing (https://github.com/stuarthopwood/refract/pull/1746)
+- docs(plan): add #1747 expanded Ask answers filing (https://github.com/stuarthopwood/refract/pull/1748)
+- docs(plan): add OMP 18.17.0 review row and #1749, #1750 (https://github.com/stuarthopwood/refract/pull/1751)
+- docs(tokens): converge spec 121 with OMP 18.17.0 subagent budget (https://github.com/stuarthopwood/refract/pull/1752)
+- docs(context): add batch glossary terms (https://github.com/stuarthopwood/refract/pull/1753)
+- docs(plan): add #1756 Subagents card Stage collapse and title width (https://github.com/stuarthopwood/refract/pull/1757)
+- docs(plan): add #1758 Tool targets setting (https://github.com/stuarthopwood/refract/pull/1759)
+- docs(plan): add #1760 Session details card delay and click suppression (https://github.com/stuarthopwood/refract/pull/1761)
+- docs(context): add Sweep term (https://github.com/stuarthopwood/refract/pull/1762)
+- docs(plan): add #1765 live-apply token guard settings (https://github.com/stuarthopwood/refract/pull/1766)
+- docs(plan): add #1767 token guard writes global config (https://github.com/stuarthopwood/refract/pull/1768)
+- docs(design): Refract is the driver, OMP the engine (https://github.com/stuarthopwood/refract/pull/1769)
+- docs(plan): add #1774 (https://github.com/stuarthopwood/refract/pull/1775)
+- docs(plan): add #1776 (https://github.com/stuarthopwood/refract/pull/1777)
+- docs(plan): add #1778 and raise #1169 to p1 (https://github.com/stuarthopwood/refract/pull/1779)
+- docs(plan): raise #1155 to p1 and add #1789 (https://github.com/stuarthopwood/refract/pull/1790)
+- docs(agents): allow new Rust tests while prototyping (https://github.com/stuarthopwood/refract/pull/1791)
+- build(tauri): disable incremental and trim dev debug info to shrink the shared cargo cache (https://github.com/stuarthopwood/refract/pull/1792)
+
+## v0.29.0 (2026-11-06)
+
+### Features
+
+- feat(usage): ingest Copilot CLI credits per session (https://github.com/stuarthopwood/refract/pull/1707)
+- feat(notifications): sounds for session notifications and alarms (https://github.com/stuarthopwood/refract/pull/1710)
+- feat(shell): zoom in, out and reset with Ctrl+=, Ctrl+- and Ctrl+0 (https://github.com/stuarthopwood/refract/pull/1718)
+- feat(renderer): clearer, dismissible toasts with severity icons (https://github.com/stuarthopwood/refract/pull/1719)
+
+### Fixes
+
+- fix(chat): only short mid-turn narration collapses to a Note row (https://github.com/stuarthopwood/refract/pull/1695)
+- fix(usage): show Loading until the first scan completes (https://github.com/stuarthopwood/refract/pull/1697)
+- fix(sessions): add Start agent to the Session row menu (https://github.com/stuarthopwood/refract/pull/1696)
+- fix(settings): say each call costs AI credits in the file-read limit tip (https://github.com/stuarthopwood/refract/pull/1699)
+- fix(token-guard): collapse repeated warnings and pause shake after omp pauses maintenance (https://github.com/stuarthopwood/refract/pull/1698)
+- fix(repositories): compute remote kind eagerly in repositories.add (https://github.com/stuarthopwood/refract/pull/1705)
+- fix(chat): share a translucent card background for subagent and ask cards (https://github.com/stuarthopwood/refract/pull/1706)
+- fix(readout): treat gh api fields, query strings and repo placeholders as PR writes (https://github.com/stuarthopwood/refract/pull/1708)
+- fix(chat): do not draw virtual, ~ and UNC write targets as file links (https://github.com/stuarthopwood/refract/pull/1709)
+- fix(sessions): refuse agent start while Session delete is in flight (https://github.com/stuarthopwood/refract/pull/1712)
+- fix(chat): keep the Todo card closed while the session has no plan (https://github.com/stuarthopwood/refract/pull/1711)
+- fix(readout): keep the subagents panel link out of the tab order (https://github.com/stuarthopwood/refract/pull/1713)
+- fix(readout): finish the readout chip verify scripts and card refs (https://github.com/stuarthopwood/refract/pull/1714)
+- fix(installer): brand NSIS header, sidebar and uninstaller icon (https://github.com/stuarthopwood/refract/pull/1717)
+
+### Other
+
+- docs(plan): mark the 2026-11-05 batch done (https://github.com/stuarthopwood/refract/pull/1694)
+- docs(plan): mark #1658, #1663, #1678, #1680 done (https://github.com/stuarthopwood/refract/pull/1700)
+- docs(plan): mark #1669 done, add #1701 and #1702 (https://github.com/stuarthopwood/refract/pull/1703)
+- chore(tests): clean up Rust test temp dirs with tempfile (https://github.com/stuarthopwood/refract/pull/1715)
+- chore(renderer): remove Electron-only leftovers (https://github.com/stuarthopwood/refract/pull/1716)
+
+## v0.28.0 (2026-11-05)
+
+### Features
+
+- feat(token-guard): cut prompt cache writes (https://github.com/stuarthopwood/refract/pull/1684)
+- feat(chat): mute inline code chips in chat messages (https://github.com/stuarthopwood/refract/pull/1688)
+- feat(1646): NumberField muted chevron step buttons with an 8px gap (https://github.com/stuarthopwood/refract/pull/1685)
+- feat(ui): fainter brand watermark with holiday glyph in transcripts (https://github.com/stuarthopwood/refract/pull/1689)
+- feat(chat): render OMP command output as Markdown with a usage card (https://github.com/stuarthopwood/refract/pull/1690)
+- feat(chat): subagents card tree rail with elbows (https://github.com/stuarthopwood/refract/pull/1692)
+
+### Fixes
+
+- fix(1651): remove the border from the Paused card (https://github.com/stuarthopwood/refract/pull/1686)
+- fix(usage): start ingest at app launch (https://github.com/stuarthopwood/refract/pull/1687)
+- fix(chat): keep async task subagents running after spawn (https://github.com/stuarthopwood/refract/pull/1691)
+- fix(usage): re-ingest session files rewritten past the first 256 bytes (https://github.com/stuarthopwood/refract/pull/1693)
+
+### Other
+
+- docs(plan): mark batch of 10 done (https://github.com/stuarthopwood/refract/pull/1677)
+- docs(plan): add #1678 (https://github.com/stuarthopwood/refract/pull/1679)
+- docs(plan): add #1680 (https://github.com/stuarthopwood/refract/pull/1681)
+- docs(plan): add #1682 (https://github.com/stuarthopwood/refract/pull/1683)
+
+## v0.27.0 (2026-11-04)
+
+### Features
+
+- feat(chat): render tool row targets as shared inline-code chips (https://github.com/stuarthopwood/refract/pull/1645)
+- feat(usage): averages section (https://github.com/stuarthopwood/refract/pull/1643)
+- feat(settings): optimise token usage button (https://github.com/stuarthopwood/refract/pull/1661)
+- feat(chat): header badge tracks Session-written PRs and issues (https://github.com/stuarthopwood/refract/pull/1644)
+- feat(themes): six new themes (https://github.com/stuarthopwood/refract/pull/1653)
+- feat(lists): refresh PR and issue lists after a merge, close or Session write (https://github.com/stuarthopwood/refract/pull/1675)
+
+### Fixes
+
+- fix(chat): line up transcript row chevrons with an in-row action gutter (https://github.com/stuarthopwood/refract/pull/1674)
+- fix(usage): show Project for worktree and scratch cwds (https://github.com/stuarthopwood/refract/pull/1676)
+
+### Other
+
+- docs(plan): file #1641 (stale verify scripts) (https://github.com/stuarthopwood/refract/pull/1642)
+- docs(remote): spike OMP /collab over RPC and security assessment (https://github.com/stuarthopwood/refract/pull/1649)
+- docs(plan): file #1646, #1647 and #1648 (number field, watermark, command output) (https://github.com/stuarthopwood/refract/pull/1650)
+- docs(plan): file #1651 (pause card border) (https://github.com/stuarthopwood/refract/pull/1652)
+- docs(plan): block #1639 on OMP RPC collab (#18079) (https://github.com/stuarthopwood/refract/pull/1654)
+- docs(plan): add usage credit gap issues #1655 to #1658 (https://github.com/stuarthopwood/refract/pull/1659)
+- chore(config): hide off-topic skills in Refract sessions (https://github.com/stuarthopwood/refract/pull/1660)
+- docs(plan): add #1663 and #1664 (https://github.com/stuarthopwood/refract/pull/1665)
+- docs(plan): add #1666 (https://github.com/stuarthopwood/refract/pull/1667)
+- docs(plan): promote #1304 to P0 (https://github.com/stuarthopwood/refract/pull/1668)
+- docs(plan): add #1669 (https://github.com/stuarthopwood/refract/pull/1670)
+- chore(verify): repair stale verify scripts after batch 2 polish (https://github.com/stuarthopwood/refract/pull/1662)
+- docs(plan): add #1672 (https://github.com/stuarthopwood/refract/pull/1673)
+
+## Unreleased
+
+### Features
+
+- feat(lists): PR list, Issues list and Home counts refresh quietly after a merge or close in the app or by a Session agent, through a `github:changed` event (#1589)
+- fix(chat): every transcript row's chevron lines up in one column: the action gutter now sits inside each expandable row's hover surface, so tool rows no longer end 28px short of thought, note and asked-user rows, and the hover fill covers the full row (#1612, https://github.com/stuarthopwood/refract/pull/1674)
+- feat(themes): six new themes, the first light ones: Light, Light (warm paper), Light (high contrast), Lagoon, Amethyst and Hearth (#1590, https://github.com/stuarthopwood/refract/pull/1653)
+- feat(cache): `pnpm cache:sweep` prunes shared cargo target artefacts unused for 7+ days (pinned cargo-sweep, refuses while a build holds the lock); `pnpm ci:local` warns when the target passes 10 GB and defaults `CARGO_INCREMENTAL=0` (#1736, https://github.com/stuarthopwood/refract/pull/1754)
+
+### Bug Fixes
+
+- fix(usage): worktree and scratch cwds show their Project (or one **Other** row) in every Usage section and the Project filter, and session folders without a cwd are matched too; stored rows are relabelled in place (#1571)
+
 ## v0.26.0 (2026-11-03)
 
 ### Features

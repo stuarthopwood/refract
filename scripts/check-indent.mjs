@@ -13,11 +13,10 @@ const checkNesting = process.argv.includes('--check-nesting');
 const root = path.resolve(process.cwd(), args[0] ?? repoRoot);
 const EXCLUDED_DIRS = new Set(['node_modules', 'out', 'dist', '.git']);
 
-// Known pre-existing odd-indent damage; allowed so new instances still fail. Remove when fixed (#593).
-const ALLOWED_FILES = new Set([
-  'src/renderer/state/theme-store.ts',
-  'src/renderer/lib/use-cleared-announcement.ts'
-]);
+// docs/design/<bundle>/ holds vendored design mockups, not product source.
+export function isVendoredDesignDir(relPosix) {
+  return /^docs\/design\/[^/]+$/.test(relPosix);
+}
 
 function* walk(dir) {
   let entries;
@@ -30,6 +29,7 @@ function* walk(dir) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (EXCLUDED_DIRS.has(entry.name)) continue;
+      if (isVendoredDesignDir(path.relative(repoRoot, full).split(path.sep).join('/'))) continue;
       yield* walk(full);
     } else if (entry.isFile() && /\.(ts|tsx|js|mjs)$/.test(entry.name)) {
       yield full;
@@ -106,18 +106,16 @@ if (isMain) {
     const content = readFileSync(file, 'utf-8');
     const lines = content.split(/\r\n|\n/);
 
-    if (!ALLOWED_FILES.has(relative)) {
-      const bad = findOddIndentLines(lines);
+    const bad = findOddIndentLines(lines);
 
-      if (bad.length > 0) {
-        damagedFileCount++;
-        lineCount += bad.length;
-        console.log(`${relative}: ${bad.length} odd-indent line${bad.length === 1 ? '' : 's'}`);
-        for (const { lineNo, indent, text } of bad.slice(0, 5)) {
-          console.log(`  ${relative}:${lineNo} (indent ${indent}) ${text}`);
-        }
-        if (bad.length > 5) console.log(`  ... and ${bad.length - 5} more`);
+    if (bad.length > 0) {
+      damagedFileCount++;
+      lineCount += bad.length;
+      console.log(`${relative}: ${bad.length} odd-indent line${bad.length === 1 ? '' : 's'}`);
+      for (const { lineNo, indent, text } of bad.slice(0, 5)) {
+        console.log(`  ${relative}:${lineNo} (indent ${indent}) ${text}`);
       }
+      if (bad.length > 5) console.log(`  ... and ${bad.length - 5} more`);
     }
 
     if (checkNesting) {
@@ -138,13 +136,13 @@ if (isMain) {
     console.log(`no matching .ts/.tsx/.js/.mjs files found under ${root}`);
     process.exit(2);
   } else if (damagedFileCount > 0) {
-    console.log(`${lineCount} odd-indent line${lineCount === 1 ? '' : 's'} across ${damagedFileCount} file${damagedFileCount === 1 ? '' : 's'} (${fileCount} scanned, ${ALLOWED_FILES.size} allow-listed)`);
+    console.log(`${lineCount} odd-indent line${lineCount === 1 ? '' : 's'} across ${damagedFileCount} file${damagedFileCount === 1 ? '' : 's'} (${fileCount} scanned)`);
     process.exit(1);
   } else {
     if (checkNesting && nestingFileCount > 0) {
-      console.log(`0 odd-indent lines across ${fileCount} files scanned (${ALLOWED_FILES.size} allow-listed); ${nestingLineCount} possible nesting inversion${nestingLineCount === 1 ? '' : 's'} across ${nestingFileCount} file${nestingFileCount === 1 ? '' : 's'} (heuristic, not a failure -- review manually)`);
+      console.log(`0 odd-indent lines across ${fileCount} files scanned; ${nestingLineCount} possible nesting inversion${nestingLineCount === 1 ? '' : 's'} across ${nestingFileCount} file${nestingFileCount === 1 ? '' : 's'} (heuristic, not a failure -- review manually)`);
     } else {
-      console.log(`0 odd-indent lines across ${fileCount} files scanned (${ALLOWED_FILES.size} allow-listed)`);
+      console.log(`0 odd-indent lines across ${fileCount} files scanned`);
     }
     process.exit(0);
   }

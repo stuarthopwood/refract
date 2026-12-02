@@ -1,5 +1,5 @@
-// The Overview's Checks section (spec 038 FR-011, FR-012): the overall state, then the checks
-// grouped by outcome -- only Action required and Failing expanded; Pending, Successful, Neutral
+// The checks list the merge card's Checks column expands to (spec 038 FR-011, FR-012; spec 001 FR-264):
+// the checks grouped by outcome -- only Action required and Failing expanded; Pending, Successful, Neutral
 // and Skipped collapsed. Every row pairs its status icon with the outcome word (never colour
 // alone) and offers "Open details" through an https ExternalLink, as ChangesTab does (no IPC).
 import { ChevronRightIcon, CircleAlertIcon, MinusCircleIcon, SkipForwardIcon } from 'lucide-react'
@@ -58,7 +58,7 @@ function CheckRow({ check }: { check: PullRequestCheck }) {
   const summary = (
     <div className={cn('flex min-w-0 flex-1 items-center gap-2', ROW_KEBAB_INSET_CLASS)}>
       <span className={cn('flex shrink-0 items-center gap-1 text-xs', display.colorClass)}>
-        <Icon aria-hidden className={cn('size-4', check.outcome === 'pending' && 'animate-spin')} />
+        <Icon aria-hidden className="size-4" />
         {display.label}
       </span>
       <span className="min-w-0 flex-1 truncate">{check.name}</span>
@@ -84,22 +84,16 @@ function CheckRow({ check }: { check: PullRequestCheck }) {
   )
 }
 
-export function ChecksSection({ checks, checkState }: { checks: PullRequestDetail['checks']; checkState: PullRequestDetail['checkState'] }) {
-  if (checks.length === 0) return null
-  const overall = CHECK_STATE_DISPLAY[checkState]
-  const OverallIcon = overall.icon
+/** The grouped list only: the roll-up state and the passing count are the column's summary line (`checksColumn`). */
+export function ChecksList({ checks }: { checks: PullRequestDetail['checks'] }) {
   return (
-    <section aria-label="Checks" className="px-4 pt-2 pb-4">
-      <h3 className={cn('mb-2 flex items-center gap-2 text-base font-semibold', overall.colorClass)}>
-        <OverallIcon aria-hidden className={cn('size-4', checkState === 'pending' && 'animate-spin')} />
-        {overall.label}
-      </h3>
+    <div role="group" aria-label="Checks">
       {GROUPS.map(({ outcome, defaultOpen }) => {
         const rows = checks.filter((check) => check.outcome === outcome)
         if (rows.length === 0) return null
         return (
           <Collapsible key={outcome} defaultOpen={defaultOpen}>
-            <CollapsibleTrigger className="group flex w-full items-center gap-1 rounded-sm py-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+            <CollapsibleTrigger className="group flex w-full items-center gap-1 rounded-sm py-1 text-left text-sm font-medium focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-ring">
               <ChevronRightIcon aria-hidden className="size-4 transition-transform group-data-[state=open]:rotate-90" />
               {CHECK_OUTCOME_DISPLAY[outcome].label} ({rows.length})
             </CollapsibleTrigger>
@@ -113,6 +107,6 @@ export function ChecksSection({ checks, checkState }: { checks: PullRequestDetai
           </Collapsible>
         )
       })}
-    </section>
+    </div>
   )
 }

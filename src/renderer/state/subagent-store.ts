@@ -41,16 +41,24 @@ interface SubagentPanelState {
   pendingFocusSubagentKey: string | null
   /** Resets the one-shot focus request once consumed, so a remount doesn't misread it as fresh. */
   clearPendingFocus(): void
+  /** The Session whose group the panel should open and scroll into view once it shows; the panel consumes it via `clearGroupScroll()`. Global, not per Session: the panel lists every Session (#490). */
+  scrollToGroupSessionId: string | null
+  requestGroupScroll(sessionId: string): void
+  clearGroupScroll(): void
   /** Binds the panel to `sessionId`; `options.selectSubagentId`/`Key` pre-select an agent like a row click, and `opener` is refocused on close (#563). */
   openPanel(sessionId: string, options?: { selectSubagentId?: string; selectSubagentKey?: string; opener?: HTMLElement | null }): void
   /** Closes the panel; `restoreFocus` (default true) refocuses the opener (else the Subagents chip) only if focus was inside, so non-user closes pass `false`. */
   closePanel(options?: { restoreFocus?: boolean }): void
-  /** Selects a subagent; `key` is its row instance, and omitting it keeps the existing `selectedKey` (`null` clears it). */
-  selectSubagent(subagentId: string, key?: string | null): Promise<void>
+  /** Selects a subagent; `key` is its row instance, and omitting it keeps the existing `selectedKey` (`null` clears it). Resolves to an error message only when `options.silent` suppressed the toast, so a tool call can return it as a tool error. */
+  selectSubagent(subagentId: string, key?: string | null, options?: { silent?: boolean }): Promise<string | null>
   applyPatch(sessionId: string, subagentId: string, ops: TranscriptOp[]): void
   reset(): void
-  /** Closes the panel when a new turn starts for its Session, so a reused subagent name never inherits the previous turn's cached stream. No-op for other Sessions. */
-  resetForNewTurn(sessionId: string): void
+  /** Clears the selection and cached streams when the Session's Conversation is reset, so a reused subagent name never inherits the previous Conversation's stream. Never closes the global panel (FR-204). No-op for other Sessions. */
+  resetForNewConversation(sessionId: string): void
+  /** Clears the selection and its cached stream when a Stage prune removed the selected agent, keeping the panel open (#1085). No-op for other Sessions or a kept selection. */
+  dropPrunedSelection(sessionId: string, remaining: readonly { id: string }[]): void
+  /** Clears the selection and its cached streams when the selected agent's Session is deleted, keeping the global panel open (#490). No-op when the selection belongs to another Session. */
+  clearSelectionForSession(sessionId: string): void
   /** Stops main's live stream when the pane is dragged shut, keeping the binding: collapsing is not closing. */
   suspend(): void
   /** Re-subscribes and re-fetches the selected stream after `suspend()`; no-op if not suspended, so callers may call it freely. */
@@ -66,7 +74,10 @@ export const useSubagentPanelStore = create<SubagentPanelState>((set, get) => ({
   openerEl: null,
   pendingFocusSubagentId: null,
   pendingFocusSubagentKey: null,
+  scrollToGroupSessionId: null,
   clearPendingFocus: () => set({ pendingFocusSubagentId: null, pendingFocusSubagentKey: null }),
+  requestGroupScroll: (sessionId) => set({ scrollToGroupSessionId: sessionId }),
+  clearGroupScroll: () => set({ scrollToGroupSessionId: null }),
   openPanel: (sessionId, options) => {
     const { sessionId: prevSessionId } = get()
     const openerEl = options?.opener ?? null
@@ -104,7 +115,7 @@ export const useSubagentPanelStore = create<SubagentPanelState>((set, get) => ({
         .catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
     }
     // Clearing `sessionId` unmounts the panel content; a collapsed Panel is never inert, so stale controls would stay in the Tab order.
-    set({ sessionId: null, selectedId: null, selectedKey: null, streams: {}, suspended: false, openerEl: null, pendingFocusSubagentId: null, pendingFocusSubagentKey: null })
+    set({ sessionId: null, selectedId: null, selectedKey: null, streams: {}, suspended: false, openerEl: null, pendingFocusSubagentId: null, pendingFocusSubagentKey: null, scrollToGroupSessionId: null })
     useRightPaneStore.getState().closePanel('subagents')
     // Refocus only when focus was inside the panel, so non-user closes (new turn, archive) never steal it.
     if (options?.restoreFocus ?? true) {
@@ -116,9 +127,9 @@ export const useSubagentPanelStore = create<SubagentPanelState>((set, get) => ({
       }
     }
   },
-  selectSubagent: async (subagentId, key) => {
+  selectSubagent: async (subagentId, key, options) => {
     const { sessionId } = get()
-    if (!sessionId) return
+    if (!sessionId) return null
     const seq = fetchSeq
     // Captured before the await: a patch racing ahead can create a partial entry that would otherwise look already fetched.
     const alreadyFetched = Boolean(get().streams[subagentId])
@@ -126,18 +137,23 @@ export const useSubagentPanelStore = create<SubagentPanelState>((set, get) => ({
     set((state) => ({ selectedId: subagentId, selectedKey: key !== undefined ? key : state.selectedKey }))
     try {
       await window.refract.chat.setVisibleSubagent(sessionId, subagentId)
-      if (alreadyFetched) return
+      if (alreadyFetched) return null
       const result = await window.refract.chat.subagentSnapshot(sessionId, subagentId)
       if (!result.ok) {
+        if (options?.silent) return result.error.message
         notify(result.error)
-        return
+        return null
       }
       // Drop a stale snapshot if a rebind, close or new turn happened mid-fetch.
-      if (fetchSeq !== seq || get().sessionId !== sessionId || get().selectedId !== subagentId) return
+      if (fetchSeq !== seq || get().sessionId !== sessionId || get().selectedId !== subagentId) return null
       set((state) => ({ streams: { ...state.streams, [subagentId]: result.value } }))
+      return null
     } catch (err) {
       // Callers fire this with `void`, so a rejected IPC call must surface here.
-      toast.error(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      if (options?.silent) return message
+      toast.error(message)
+      return null
     }
   },
   applyPatch: (sessionId, subagentId, ops) => {
@@ -155,18 +171,27 @@ export const useSubagentPanelStore = create<SubagentPanelState>((set, get) => ({
         .setVisibleSubagent(sessionId, null)
         .catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
     }
-    set({ sessionId: null, selectedId: null, selectedKey: null, streams: {}, suspended: false, openerEl: null, pendingFocusSubagentId: null, pendingFocusSubagentKey: null })
+    set({ sessionId: null, selectedId: null, selectedKey: null, streams: {}, suspended: false, openerEl: null, pendingFocusSubagentId: null, pendingFocusSubagentKey: null, scrollToGroupSessionId: null })
     useRightPaneStore.getState().closePanel('subagents')
   },
-  resetForNewTurn: (sessionId) => {
-    const state = get()
-    if (state.sessionId !== sessionId) return
-    if (useRightPaneStore.getState().openPanelIds.includes('subagents')) {
-      state.closePanel({ restoreFocus: false })
-      return
-    }
+  resetForNewConversation: (sessionId) => {
+    if (get().sessionId !== sessionId) return
     fetchSeq += 1
     set({ selectedId: null, selectedKey: null, streams: {}, suspended: false })
+  },
+  clearSelectionForSession: (sessionId) => {
+    const { sessionId: boundId, selectedId } = get()
+    if (boundId !== sessionId || selectedId === null) return
+    fetchSeq += 1
+    set({ selectedId: null, selectedKey: null, streams: {} })
+  },
+  dropPrunedSelection: (sessionId, remaining) => {
+    const { sessionId: boundId, selectedId, streams } = get()
+    if (boundId !== sessionId || selectedId === null || remaining.some((entry) => entry.id === selectedId)) return
+    // Main already stopped forwarding the removed agent, so only the local view needs rebinding.
+    fetchSeq += 1
+    const { [selectedId]: _removed, ...rest } = streams
+    set({ selectedId: null, selectedKey: null, streams: rest })
   },
   suspend: () => {
     const { sessionId } = get()

@@ -4,7 +4,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::atomic_json::{read_json_file, write_json_file};
+use super::atomic_json::{quarantine, read_json_file, write_json_file};
+pub use super::registry_error::{
+    RegistryError, RegistryErrorCode, RegistryStoreError, REPOSITORY_HAS_SESSIONS_MESSAGE,
+};
+use super::session_kind::{
+    check_new_session, check_session_patch, personal_agent_protected, warn_duplicate_personal,
+};
+pub use super::session_kind::{ProjectBinding, SessionKind};
 
 /// A persisted Repository; `remote` is computed on demand and never stored in `registry.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,6 +25,9 @@ pub struct Repository {
     /// Project colour for its Session list header (#887); absent until chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ProjectColor>,
+    /// Per-Project MCP policy override (#2155); absent means the global default applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_policy: Option<crate::mcp_policy::McpPolicy>,
 }
 
 /// A Project colour: a named preset or a custom hex stored as typed (#887).
@@ -34,11 +44,18 @@ pub enum ProjectColor {
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,
-    pub repository_id: String,
+    #[serde(default)]
+    pub kind: SessionKind,
+    /// The four Project fields are `None` (serialised `null`) only for a `personal` Session.
+    #[serde(default)]
+    pub repository_id: Option<String>,
     pub name: String,
-    pub branch: String,
-    pub base_branch: String,
-    pub worktree_path: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub base_branch: Option<String>,
+    #[serde(default)]
+    pub worktree_path: Option<String>,
     pub session_dir: Option<String>,
     pub current_conversation: Option<String>,
     pub last_message_count: Option<i64>,
@@ -49,6 +66,14 @@ pub struct Session {
     pub created_at: String,
     pub last_activity_at: String,
     pub archived_at: Option<String>,
+    /// `"cleanup"` when auto-cleanup archived this Session; absent for a hand archive (#476).
+    /// Anything else in the file reads as absent, so only cleanup can ever be what is trusted.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_archived_by"
+    )]
+    pub archived_by: Option<String>,
     /// Hide-from-list flag, independent of `archived_at` (#748).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden_at: Option<String>,
@@ -68,6 +93,9 @@ pub struct Session {
     /// The issue this Session was started from; absent for every other Session (#1310).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_issue: Option<OriginIssue>,
+    /// The parent Session when this is a Child Session; absent for a root Session (#1859).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +115,21 @@ pub struct LastModel {
     pub name: Option<String>,
 }
 
+/// Only the value cleanup writes is read back; a hand-edited or future value reads as none.
+fn read_archived_by<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .filter(|v| *v == ARCHIVED_BY_CLEANUP)
+        .map(str::to_string))
+}
+
+/// The `archived_by` value for a Session archived by auto-cleanup.
+pub const ARCHIVED_BY_CLEANUP: &str = "cleanup";
+
 /// A partial update to one `Session`. Tri-state fields: `None` = unchanged, `Some(None)` = clear,
 /// `Some(Some(v))` = set; other fields are only ever set, so `None` = unchanged.
 #[derive(Debug, Clone, Default)]
@@ -101,12 +144,16 @@ pub struct SessionPatch {
     pub stopped_on_request_conversation: Option<Option<String>>,
     pub stopped_on_request_at_size: Option<Option<i64>>,
     pub archived_at: Option<Option<String>>,
+    /// Tri-state (`Some(None)` = clear), written in the same update as `archived_at` (#476).
+    pub archived_by: Option<Option<String>>,
     /// Tri-state (`Some(None)` = unhide) (#748).
     pub hidden_at: Option<Option<String>>,
     /// Set on every model pin and role un-pin (#741).
     pub pinned_model: Option<bool>,
     /// Tri-state (`Some(None)` = resume) (#477).
     pub paused_held: Option<Option<Vec<String>>>,
+    /// Tri-state (`Some(None)` = un-nest) (#1859).
+    pub parent_session_id: Option<Option<String>>,
 }
 
 /// The full contents of `registry.json`.
@@ -127,70 +174,6 @@ fn default_registry() -> Registry {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RegistryErrorCode {
-    Duplicate,
-    NotFound,
-    HasSessions,
-}
-
-impl RegistryErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Duplicate => "duplicate",
-            Self::NotFound => "not-found",
-            Self::HasSessions => "has-sessions",
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct RegistryError {
-    pub code: RegistryErrorCode,
-    pub message: String,
-}
-
-impl RegistryError {
-    pub fn new(code: RegistryErrorCode, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for RegistryError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl std::error::Error for RegistryError {}
-
-/// Single source of truth for the `has-sessions` refusal text.
-pub const REPOSITORY_HAS_SESSIONS_MESSAGE: &str =
-    "Delete this project's Sessions before removing it.";
-
-/// Any error a `RegistryStore` method can produce: a business-rule `RegistryError` or an I/O
-/// failure writing `registry.json`.
-#[derive(Debug)]
-pub enum RegistryStoreError {
-    Registry(RegistryError),
-    Io(std::io::Error),
-}
-
-impl From<RegistryError> for RegistryStoreError {
-    fn from(err: RegistryError) -> Self {
-        Self::Registry(err)
-    }
-}
-
-impl From<std::io::Error> for RegistryStoreError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Io(err)
-    }
-}
-
 pub struct RegistryStore {
     file: PathBuf,
     data: Registry,
@@ -199,8 +182,23 @@ pub struct RegistryStore {
 impl RegistryStore {
     pub async fn open(dir: &Path) -> std::io::Result<Self> {
         let file = dir.join("registry.json");
-        let data = read_json_file(&file, default_registry).await?;
+        let mut data = read_json_file(&file, default_registry).await?;
+        // A `project` row missing a field is a malformed file, never a `personal` Session.
+        if data.sessions.iter().any(|s| !s.is_well_formed()) {
+            quarantine(&file).await;
+            data = default_registry();
+        }
         Ok(Self { file, data })
+    }
+
+    /// The directory holding `registry.json`, where the other stores keep their files too.
+    pub fn data_dir(&self) -> &Path {
+        self.file.parent().unwrap_or(Path::new("."))
+    }
+
+    /// Separate from `open`, which runs before the logger plugin and would drop the line.
+    pub fn warn_duplicate_personal(&self) {
+        warn_duplicate_personal(&self.data);
     }
 
     pub fn snapshot(&self) -> Registry {
@@ -286,6 +284,32 @@ impl RegistryStore {
         Ok(self.data.repositories[index].clone())
     }
 
+    /// Sets or clears a Project's MCP policy override; rolls back on a failed write (#2155).
+    pub async fn update_repository_mcp_policy(
+        &mut self,
+        id: &str,
+        policy: Option<crate::mcp_policy::McpPolicy>,
+    ) -> Result<Repository, RegistryStoreError> {
+        let index = self
+            .data
+            .repositories
+            .iter()
+            .position(|r| r.id == id)
+            .ok_or_else(|| {
+                RegistryError::new(
+                    RegistryErrorCode::NotFound,
+                    format!("Project not found: {id}"),
+                )
+            })?;
+        let previous = std::mem::replace(&mut self.data.repositories[index].mcp_policy, policy);
+        if let Err(err) = self.persist().await {
+            self.data.repositories[index].mcp_policy = previous;
+            let _ = self.persist().await;
+            return Err(err.into());
+        }
+        Ok(self.data.repositories[index].clone())
+    }
+
     pub async fn remove_repository(&mut self, id: &str) -> Result<(), RegistryStoreError> {
         let index = self
             .data
@@ -298,7 +322,12 @@ impl RegistryStore {
                     format!("Project not found: {id}"),
                 )
             })?;
-        if self.data.sessions.iter().any(|s| s.repository_id == id) {
+        if self
+            .data
+            .sessions
+            .iter()
+            .any(|s| s.repository_id.as_deref() == Some(id))
+        {
             return Err(RegistryError::new(
                 RegistryErrorCode::HasSessions,
                 REPOSITORY_HAS_SESSIONS_MESSAGE,
@@ -320,40 +349,7 @@ impl RegistryStore {
     }
 
     pub async fn add_session(&mut self, s: Session) -> Result<(), RegistryStoreError> {
-        if self
-            .data
-            .sessions
-            .iter()
-            .any(|existing| same_path(&existing.worktree_path, &s.worktree_path))
-        {
-            return Err(RegistryError::new(
-                RegistryErrorCode::Duplicate,
-                format!("Worktree already registered: {}", s.worktree_path),
-            )
-            .into());
-        }
-        if self.data.sessions.iter().any(|existing| {
-            existing.repository_id == s.repository_id && existing.branch == s.branch
-        }) {
-            return Err(RegistryError::new(
-                RegistryErrorCode::Duplicate,
-                format!("Branch already used in this project: {}", s.branch),
-            )
-            .into());
-        }
-        // Closes the race where the Repository is removed while worktree creation is in flight.
-        if !self
-            .data
-            .repositories
-            .iter()
-            .any(|r| r.id == s.repository_id)
-        {
-            return Err(RegistryError::new(
-                RegistryErrorCode::NotFound,
-                format!("Project not found: {}", s.repository_id),
-            )
-            .into());
-        }
+        check_new_session(&self.data, &s)?;
         let id = s.id.clone();
         self.data.sessions.push(s);
         if let Err(err) = self.persist().await {
@@ -409,6 +405,7 @@ impl RegistryStore {
                     format!("Session not found: {id}"),
                 )
             })?;
+        check_session_patch(&self.data, index, &patch)?;
         let previous = self.data.sessions[index].clone();
         {
             let session = &mut self.data.sessions[index];
@@ -436,6 +433,9 @@ impl RegistryStore {
             if let Some(value) = patch.stopped_on_request_at_size {
                 session.stopped_on_request_at_size = value;
             }
+            if let Some(value) = patch.archived_by {
+                session.archived_by = value;
+            }
             if let Some(value) = patch.archived_at {
                 session.archived_at = value;
             }
@@ -448,6 +448,9 @@ impl RegistryStore {
             if let Some(value) = patch.paused_held {
                 session.paused_held = value;
             }
+            if let Some(value) = patch.parent_session_id {
+                session.parent_session_id = value;
+            }
         }
         if let Err(err) = self.persist().await {
             self.data.sessions[index] = previous;
@@ -458,7 +461,8 @@ impl RegistryStore {
     }
 
     /// Removes the Session and returns it (callers still need `session_dir`); rolls back on a
-    /// failed write.
+    /// failed write. Live children are re-rooted in the same persist so no write ever leaves a
+    /// link to a Session that is gone (#1859); archived children keep their link.
     pub async fn remove_session(&mut self, id: &str) -> Result<Session, RegistryStoreError> {
         let index = self
             .data
@@ -471,13 +475,29 @@ impl RegistryStore {
                     format!("Session not found: {id}"),
                 )
             })?;
+        if self.data.sessions[index].is_personal() {
+            return Err(personal_agent_protected().into());
+        }
         let removed = self.data.sessions.remove(index);
+        let mut rerooted = Vec::new();
+        for child in &mut self.data.sessions {
+            if child.archived_at.is_none() && child.parent_session_id.as_deref() == Some(id) {
+                child.parent_session_id = None;
+                rerooted.push(child.id.clone());
+            }
+        }
         if let Err(err) = self.persist().await {
             // Restore unless a concurrent call removed it; best-effort save, as an earlier
             // queued write may already have persisted the removal.
             if !self.data.sessions.iter().any(|s| s.id == removed.id) {
                 let insert_at = index.min(self.data.sessions.len());
                 self.data.sessions.insert(insert_at, removed.clone());
+                // Links go back with the Session, unless the child was re-parented meanwhile.
+                for child in &mut self.data.sessions {
+                    if child.parent_session_id.is_none() && rerooted.contains(&child.id) {
+                        child.parent_session_id = Some(id.to_string());
+                    }
+                }
             }
             let _ = self.persist().await;
             return Err(err.into());
@@ -487,6 +507,10 @@ impl RegistryStore {
 
     pub fn get_session(&self, id: &str) -> Option<&Session> {
         self.data.sessions.iter().find(|s| s.id == id)
+    }
+
+    pub fn personal_session(&self) -> Option<&Session> {
+        self.data.sessions.iter().find(|s| s.is_personal())
     }
 
     pub fn get_repository(&self, id: &str) -> Option<&Repository> {

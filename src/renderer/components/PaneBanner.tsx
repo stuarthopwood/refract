@@ -1,14 +1,30 @@
 import * as React from 'react'
-import { OctagonAlertIcon, TriangleAlertIcon } from 'lucide-react'
+import { InfoIcon, OctagonAlertIcon, PauseIcon, TriangleAlertIcon, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+export type PaneBannerSeverity = 'error' | 'warning' | 'paused' | 'info'
+
+// Error and warning default to `alert`, paused and info to `status`; a banner whose own announcer already speaks passes its `role`.
+// `framed` is the tinted, bordered box of the composer stack (#2169), using tint tokens `check:theme-contrast` gates.
+export const PANE_BANNER_TONES: Record<PaneBannerSeverity, { Icon: LucideIcon; icon: string; framed: string; role: 'alert' | 'status' }> = {
+  error: { Icon: OctagonAlertIcon, icon: 'text-destructive', framed: 'border-severity-error bg-severity-error-bg', role: 'alert' },
+  warning: { Icon: TriangleAlertIcon, icon: 'text-severity-warning', framed: 'border-severity-warning bg-severity-warning-bg', role: 'alert' },
+  paused: { Icon: PauseIcon, icon: 'text-state-paused', framed: 'border-border bg-muted', role: 'status' },
+  info: { Icon: InfoIcon, icon: 'text-severity-info', framed: 'border-severity-info bg-severity-info-bg', role: 'status' }
+}
+
 interface PaneBannerProps extends Omit<React.ComponentProps<'div'>, 'title'> {
-  severity?: 'error' | 'warning'
+  severity?: PaneBannerSeverity
   title: React.ReactNode
   /** Id on the title node, for a wrapper's `aria-labelledby`. */
   titleId?: string
   detail?: React.ReactNode
+  /** Roles for the title and detail nodes, for a banner whose wrapper is `role="none"` so its buttons stay out of the alert. */
+  titleRole?: React.AriaRole
+  detailRole?: React.AriaRole
   detailMono?: boolean
+  /** Tinted background and border in the tone's colour, for the banner stack above the composer. */
+  framed?: boolean
 }
 
 function PaneBanner({
@@ -17,26 +33,30 @@ function PaneBanner({
   titleId,
   detail,
   detailMono = true,
-  role = 'alert',
+  framed = false,
+  role = PANE_BANNER_TONES[severity].role,
+  titleRole,
+  detailRole,
   className,
   children,
   ...props
 }: PaneBannerProps) {
-  const Icon = severity === 'warning' ? TriangleAlertIcon : OctagonAlertIcon
+  const tone = PANE_BANNER_TONES[severity]
   return (
     <div
       data-slot="pane-banner"
       role={role}
-      className={cn('grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-left text-sm', className)}
+      className={cn('grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-left text-sm', framed && cn('rounded-md border px-4 py-2', tone.framed), className)}
       {...props}
     >
       <span className="flex h-5 items-center">
-        <Icon aria-hidden className={cn('size-4', severity === 'warning' ? 'text-severity-warning' : 'text-destructive')} />
+        <tone.Icon aria-hidden className={cn('size-4', tone.icon)} />
       </span>
-      <div id={titleId} className="font-medium text-foreground">{title}</div>
+      <div id={titleId} role={titleRole} className="font-medium text-foreground">{title}</div>
       {detail != null && detail !== '' && (
         <div
           data-slot="pane-banner-detail"
+          role={detailRole}
           className={cn(
             'col-start-2 text-xs text-muted-foreground [overflow-wrap:anywhere] select-text',
             detailMono && 'font-code'

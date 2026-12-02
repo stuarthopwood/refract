@@ -10,7 +10,6 @@ export function usageBridge(
   const tz = (tzOffsetMinutes: number | undefined): unknown[] => (tzOffsetMinutes === undefined ? [] : [tzOffsetMinutes])
   return {
     start: () => request<UsageStatus>(IPC_USAGE_REQUESTS.USAGE_START),
-    stop: () => request<null>(IPC_USAGE_REQUESTS.USAGE_STOP),
     status: () => request<UsageStatus>(IPC_USAGE_REQUESTS.USAGE_STATUS),
     summary: (filters, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_SUMMARY, filters, ...tz(tzOffsetMinutes)),
@@ -20,6 +19,8 @@ export function usageBridge(
       request(IPC_USAGE_REQUESTS.USAGE_TOKEN_MIX, filters, ...tz(tzOffsetMinutes)),
     breakdown: (filters, by, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_BREAKDOWN, filters, by, ...tz(tzOffsetMinutes)),
+    errorCategories: (filters, tzOffsetMinutes) =>
+      request(IPC_USAGE_REQUESTS.USAGE_ERROR_CATEGORIES, filters, ...tz(tzOffsetMinutes)),
     topSessions: (filters, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_TOP_SESSIONS, filters, ...tz(tzOffsetMinutes)),
     calls: (filters, sort, page, tzOffsetMinutes) =>
@@ -27,6 +28,7 @@ export function usageBridge(
     frustration: (filters, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_FRUSTRATION, filters, ...tz(tzOffsetMinutes)),
     budget: () => request(IPC_USAGE_REQUESTS.USAGE_BUDGET),
+    projects: () => request(IPC_USAGE_REQUESTS.USAGE_PROJECTS),
     getPrefs: () => request(IPC_USAGE_REQUESTS.USAGE_GET_PREFS),
     setPrefs: (patch) => request(IPC_USAGE_REQUESTS.USAGE_SET_PREFS, patch),
     onProgress: (handler) => on<UsageStatus>(IPC_USAGE_EVENTS.USAGE_PROGRESS, handler)

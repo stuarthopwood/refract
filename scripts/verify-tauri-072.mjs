@@ -47,13 +47,22 @@ async function setTime(cdp, value) {
   })()`);
 }
 
+/** Clicks the label field and waits until it actually holds focus; the form's own focus handling can land after the click, and text typed before that is dropped. */
+async function focusLabelInput(cdp) {
+  const input = `${DIALOG}.querySelector('input:not([data-slot="time-field"] input)')`;
+  await cdp.click(input);
+  await cdp.waitFor(`document.activeElement === (${input})`, { timeoutMs: 5_000, label: 'alarm label input focused' });
+}
+
 async function addAlarm(cdp, value, label) {
   if (!(await cdp.evaluate(`!!${DIALOG}`))) await cdp.click(clockButton);
   await cdp.click(`Array.from(${DIALOG}.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add alarm')`);
   await cdp.waitFor(`!!${DIALOG}.querySelector('[data-slot="time-field"] input')`, { timeoutMs: 10_000, label: 'alarm form open' });
   await setTime(cdp, value);
-  await cdp.click(`${DIALOG}.querySelector('input:not([data-slot="time-field"] input)')`);
-  if (label) await cdp.send('Input.insertText', { text: label });
+  if (label) {
+    await focusLabelInput(cdp);
+    await cdp.send('Input.insertText', { text: label });
+  }
 }
 const saveAlarm = (cdp) => cdp.click(`Array.from(${DIALOG}.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Save')`);
 const rowLabels = (cdp) => cdp.evaluate(`Array.from(${DIALOG}.querySelectorAll('button[aria-label^="Edit alarm"]')).map((el) => el.getAttribute('aria-label'))`);
@@ -64,7 +73,7 @@ async function enableClock(cdp) {
   await sleep(600);
   await cdp.click(`Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Models')`);
   await sleep(800);
-  const subagentFinder = `Array.from(document.querySelectorAll('body *')).find((e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim() === 'Subagent'))`;
+  const subagentFinder = `Array.from(document.querySelectorAll('body *')).find((e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim() === 'Task'))`;
   await cdp.waitFor(`!!(${subagentFinder})`, { timeoutMs: 10_000, label: 'Models section rendered' }).catch(() => {});
   const roleLabel = await cdp.evaluate(`(() => {
     const el = ${subagentFinder};
@@ -72,12 +81,8 @@ async function enableClock(cdp) {
     return !!el;
   })()`);
   await sleep(300);
-  await shot(cdp, '01-settings-subagent-role.png');
-  assert(roleLabel, '#1432: Settings model roles list a "Subagent" row');
-  assert(
-    await cdp.evaluate(`!Array.from(document.querySelectorAll('*')).some((e) => e.children.length === 0 && e.textContent.trim() === 'Task')`),
-    '#1432: no Settings row is still labelled "Task"'
-  );
+  await shot(cdp, '01-settings-task-role.png');
+  assert(roleLabel, '#1879: Settings model roles list a "Task" row (supersedes #1432 "Subagent")');
   await cdp.click(`Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Status line')`);
   await sleep(600);
   await cdp.evaluate(`(() => {
@@ -143,7 +148,7 @@ async function runChecks(cdp, { repoDir }) {
   // Edit the label.
   await cdp.click(`${DIALOG}.querySelector('button[aria-label^="Edit alarm"]')`);
   await cdp.waitFor(`!!${DIALOG}.querySelector('[data-slot="time-field"] input')`, { timeoutMs: 10_000, label: 'edit form open' });
-  await cdp.click(`${DIALOG}.querySelector('input:not([data-slot="time-field"] input)')`);
+  await focusLabelInput(cdp);
   await cdp.send('Input.insertText', { text: ' edited' });
   await saveAlarm(cdp);
   await cdp.waitFor(`${DIALOG}.querySelector('button[aria-label^="Edit alarm"]')?.getAttribute('aria-label').includes('edited')`, { timeoutMs: 10_000, label: 'edit saved' });

@@ -1,13 +1,22 @@
 // Plain-replace setters of `SettingsStore`; child module of `settings.rs` for the size cap (#806).
 use super::{
     clamp_pull_requests_list_width_px, ChatWidth, HolidayTouches, SessionListCollapse, Settings,
-    SettingsStore,
+    SettingsStore, SplitLayout, ToolTargets,
 };
 
 impl SettingsStore {
     pub async fn set_custom_theme(&mut self, id: Option<String>) -> std::io::Result<Settings> {
         let next = Settings {
             custom_theme: id,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Persists the whole Split layout (`None` for no split).
+    pub async fn set_split(&mut self, layout: Option<SplitLayout>) -> std::io::Result<Settings> {
+        let next = Settings {
+            split: layout,
             ..self.data.clone()
         };
         self.persist_whole(next).await
@@ -76,6 +85,60 @@ impl SettingsStore {
     ) -> std::io::Result<Settings> {
         let next = Settings {
             pull_requests_list_width_px: clamp_pull_requests_list_width_px(width_px),
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Merges ONE field into `transcript_display`, so a quick second toggle cannot revert the
+    /// first (#457).
+    pub async fn set_transcript_display(
+        &mut self,
+        field: &str,
+        visible: bool,
+    ) -> std::io::Result<Settings> {
+        let mut transcript_display = self.data.transcript_display.clone();
+        match field {
+            "thinking" => transcript_display.thinking = visible,
+            "toolCalls" => transcript_display.tool_calls = visible,
+            "toolNames" => transcript_display.tool_names = visible,
+            "expandAnsweredAsks" => transcript_display.expand_answered_asks = visible,
+            _ => return Ok(self.data.clone()),
+        }
+        let next = Settings {
+            transcript_display,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// Sets only `transcript_display.tool_targets`; a separate setter because the value is a
+    /// three-way enum, not a flag (#1758).
+    pub async fn set_tool_targets(&mut self, value: ToolTargets) -> std::io::Result<Settings> {
+        let mut transcript_display = self.data.transcript_display.clone();
+        transcript_display.tool_targets = value;
+        let next = Settings {
+            transcript_display,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// The only place allowed to turn `raw_watermark_enabled` into a developer-saved value.
+    pub async fn set_watermark_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        self.raw_watermark_enabled = Some(enabled);
+        let next = Settings {
+            watermark_enabled: enabled,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// The only place allowed to turn `raw_show_sample_data` into a developer-saved value.
+    pub async fn set_show_sample_data(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        self.raw_show_sample_data = Some(enabled);
+        let next = Settings {
+            show_sample_data: enabled,
             ..self.data.clone()
         };
         self.persist_whole(next).await

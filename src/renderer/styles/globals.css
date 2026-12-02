@@ -1,12 +1,33 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./themes/light.css";
+@import "./themes/light-warm-paper.css";
+@import "./themes/light-high-contrast.css";
+@import "./themes/lagoon.css";
+@import "./themes/amethyst.css";
+@import "./themes/amber-obsidian.css";
+@import "./themes/hearth.css";
+@import "./themes/solarized-light.css";
+@import "./themes/github-light.css";
+@import "./themes/catppuccin-latte.css";
+@import "./themes/one-light.css";
+@import "./themes/gruvbox-light.css";
+@import "./themes/rose-pine-dawn.css";
+@import "./themes/dracula.css";
+@import "./themes/nord.css";
+@import "./themes/tokyo-night.css";
+@import "./themes/catppuccin-mocha.css";
+@import "./themes/gruvbox-dark.css";
+@import "./themes/solarized-dark.css";
+@import "./themes/one-dark.css";
 
 /* Geist (SIL OFL-1.1, see src/renderer/assets/fonts/OFL.txt) is the default UI font and the
  * brand display font; Geist Mono (same licence) is the default code font (issue #1246). Both are
  * variable fonts (100-900), so one file each covers every step of the weight scale below. The
  * Geist Mono file comes from vercel/geist-font `fonts/GeistMono/webfonts`, not the npm `geist`
- * package, whose copy has no `liga` feature. */
+ * package, whose copy has no `liga` feature. Upstream's ligature glyphs keep a one-cell advance
+ * and paint over the previous token, so the bundled copy has them widened (fonts/PROVENANCE.md, #2058). */
 @font-face {
   font-family: 'Geist';
   src: url('../assets/fonts/Geist-Variable.woff2') format('woff2-variations');
@@ -40,11 +61,14 @@
   --color-destructive-tint-bg: var(--destructive-tint-bg);
   --color-destructive-tint-strong-bg: var(--destructive-tint-strong-bg);
   --color-switch-off-dark-bg: var(--switch-off-dark-bg);
+  --color-locked-block-bg: var(--locked-block-bg);
   --color-preview-bar-bg: var(--preview-bar-bg);
   --color-tab-close-hover-bg: var(--tab-close-hover-bg);
+  --color-chart-cursor-bg: var(--chart-cursor-bg);
   --color-chat-user-bubble-bg: var(--chat-user-bubble-bg);
   --color-chat-user-bubble-fg: var(--chat-user-bubble-fg);
   --color-chat-user-bubble-border: var(--chat-user-bubble-border);
+  --color-chat-card-bg: var(--chat-card-bg);
   --color-tool-row-fg: var(--tool-row-fg);
   --color-tool-row-error-fg: var(--tool-row-error-fg);
   --color-thinking-row-fg: var(--thinking-row-fg);
@@ -132,13 +156,15 @@
    * in this story, including a strong `--border` (unlike the mock's own soft literal) so
    * every un-migrated `border-border` call site still reads correctly; its own soft/decorative
    * aesthetic lives on the new `--divider` token, used by the panel-separator call sites
-   * (resize handle line, PR list/detail divider, status-bar and composer top borders; #606). */
+   * (resize handle line, PR list/detail divider and composer top border; #606). */
   --color-surface-1: var(--surface-1);
   --color-pane-focused: var(--pane-focused);
   --color-focused-badge-bg: var(--focused-badge-bg);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-surface-hover: var(--surface-hover);
+  --color-menu-surface: var(--menu-surface);
+  --color-menu-hover: var(--menu-hover);
   --color-divider: var(--divider);
   --color-field-border: var(--field-border);
   --color-ghost-edge: var(--ghost-edge);
@@ -149,6 +175,8 @@
   --color-md-marker: var(--md-marker);
   --color-md-quote-bar: var(--md-quote-bar);
   --color-md-code-label: var(--md-code-label);
+  --color-chat-code-bg: var(--chat-code-bg);
+  --color-chat-code-fg: var(--chat-code-fg);
   --color-md-code-bg: var(--md-code-bg);
   --color-md-code-fg: var(--md-code-fg);
   --color-md-table-header-fg: var(--md-table-header-fg);
@@ -163,9 +191,13 @@
   --color-severity-error: var(--severity-error);
   --color-severity-info: var(--severity-info);
   --color-severity-success-bg: var(--severity-success-bg);
+  --color-severity-success-hover-bg: color-mix(in oklch, var(--severity-success-bg), var(--foreground) 5%);
+  --color-severity-success-fill: color-mix(in oklab, var(--severity-success) 65%, transparent);
   --color-severity-warning-bg: var(--severity-warning-bg);
   --color-severity-error-bg: var(--severity-error-bg);
   --color-severity-info-bg: var(--severity-info-bg);
+  --color-option-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 5%);
+  --color-option-selected-bg: color-mix(in oklch, var(--muted), var(--primary) 12%);
   --color-alert-note: var(--alert-note);
   --color-alert-tip: var(--alert-tip);
   --color-alert-important: var(--alert-important);
@@ -213,6 +245,8 @@
   --color-git-staged: var(--git-staged);
   --color-state-working: var(--state-working);
   --color-state-working-foreground: var(--state-working-foreground);
+  --color-state-working-border: var(--state-working-border);
+  --color-state-working-tint: var(--state-working-tint);
   --color-state-idle: var(--state-idle);
   --color-state-unread-response: var(--state-unread-response);
   --color-state-paused: var(--muted-foreground);
@@ -263,6 +297,10 @@
   --font-weight-semibold: 500;
   --font-weight-bold: 600;
   --text-readout: 13px;
+  /* #360: the one chat body line height (FR-222). Markdown prose, tables, code blocks, tool-call
+   * output and Advisor blocks all use the generated `leading-chat` utility instead of a per-component
+   * leading, so a message mixing prose, a table and a code block reads at one rhythm. */
+  --leading-chat: 1.625;
   /* Spec 036 (#842): named steps replacing former arbitrary `text-[...]` sizes. */
   --text-compact: 0.8rem;
   --text-micro: 0.7rem;
@@ -318,6 +356,7 @@ samp {
   --scale-chat: 1;
   --scale-code: 1;
   --field-ring-width: 0px;
+  --focus-ring-width: 2px;
   --ghost-edge: transparent;
   --text-scale: var(--scale-app);
   /* The one scrollbar width for the whole app: the native bars below, the Radix `ScrollArea` bar and the chat navigation map all read it. */
@@ -334,12 +373,32 @@ samp {
      unused "light theme" block (research.md decision 1: Refract ships dark-only presets, never a
      light theme) now lives only inside each `.theme-<id>` block below. */
   --radius: 0.25rem;
-  /* Spec 012 FR-004, #1369: the one home of the mark's opacity (about 1.6:1 over the Dark
-     background). A theme overrides it only where its own background needs a different value. */
-  --watermark-opacity: 0.30;
-  /* #1233, #1298: safe default for the Halloween artwork (bats and glyph); every `.theme-*` block
-     overrides it with the value that gives about 1.6:1 against its own background. */
-  --holiday-artwork-opacity: 0.30;
+  /* About 1.3:1 over the Dark background (#1647); a theme overrides it where its background
+     needs another value. */
+  --watermark-opacity: 0.26;
+  /* #1233, #1298, #1647: the holiday glyph and bats, about 1.3:1 over the Dark background (1.31:1,
+     muted foreground at 60% alpha times this). Every `.theme-*` block sets its own value. */
+  --holiday-artwork-opacity: 0.19;
+  /* Facet greys: each brand colour of `refract-hero.svg` at chroma 0, keyed by its hex, so the
+     mark keeps its 3D shape without hue (#1647). BrandMark.tsx reads them by name. */
+  --watermark-tone-3eac9e: oklch(0.678 0 0);
+  --watermark-tone-1c8f8f: oklch(0.591 0 0);
+  --watermark-tone-199d95: oklch(0.629 0 0);
+  --watermark-tone-f8a740: oklch(0.791 0 0);
+  --watermark-tone-d9811c: oklch(0.683 0 0);
+  --watermark-tone-eca231: oklch(0.767 0 0);
+  --watermark-tone-a877e0: oklch(0.662 0 0);
+  --watermark-tone-7544c9: oklch(0.517 0 0);
+  --watermark-tone-4b278a: oklch(0.380 0 0);
+  --watermark-tone-7844cd: oklch(0.523 0 0);
+  --watermark-tone-52208e: oklch(0.383 0 0);
+  --watermark-tone-8041b5: oklch(0.510 0 0);
+  --watermark-tone-4d1f8e: oklch(0.376 0 0);
+  --watermark-tone-45187a: oklch(0.340 0 0);
+  --watermark-tone-32ac9e: oklch(0.675 0 0);
+  --watermark-tone-f09b29: oklch(0.758 0 0);
+  --watermark-tone-492484: oklch(0.369 0 0);
+  --watermark-tone-864dd6: oklch(0.556 0 0);
   /* #579: translucent surfaces as tokens instead of Tailwind opacity modifiers; same element as the theme class, so they follow each preset's base colours. */
   --row-hover-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   /* Resting (non-interactive) fills: same value as the hover fill today, but a theme can now split them. */
@@ -353,8 +412,16 @@ samp {
   --switch-off-dark-bg: color-mix(in oklab, var(--foreground) 40%, transparent);
   --preview-bar-bg: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
   --tab-close-hover-bg: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --chart-cursor-bg: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --locked-block-bg: color-mix(in oklab, var(--muted) 40%, transparent);
+  --editor-selection-bg: color-mix(in oklab, var(--ring) 30%, transparent);
+  --editor-active-line-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   --focus-glow: color-mix(in oklab, var(--ring) 50%, transparent);
   --elevated-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* #2173: menus and popovers sit one surface step above the page (`--surface-3`); `--surface-hover` equals
+   * `--surface-3` in most presets so it would vanish there, hence a foreground wash for the item fill. */
+  --menu-surface: var(--surface-3);
+  --menu-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
   --scrim-bg: color-mix(in oklab, black 10%, transparent);
   --invalid-ring: color-mix(in oklab, var(--destructive) 40%, transparent);
   --primary-hover-bg: color-mix(in oklab, var(--primary) 80%, transparent);
@@ -368,7 +435,7 @@ samp {
 }
 
 /* #1472 per-element tokens default to a role; #1474 `--mermaid-*` hold each built-in theme's literal colours (palette-N feeds cScale(N-1)). Declared per theme class so the contrast probe resolves them. */
-:is(:root, .theme-dark, .theme-obsidian, .theme-dark-high-contrast, .theme-nordic-frost, .theme-cyber-amber) {
+:is(:root, .theme-dark, .theme-obsidian, .theme-amber-obsidian, .theme-dark-high-contrast, .theme-nordic-frost, .theme-cyber-amber) {
   --mermaid-bg: #0a0a0a;
   --mermaid-node-fill: #1f1f1f;
   --mermaid-node-fg: #e8e8e8;
@@ -384,7 +451,7 @@ samp {
   --mermaid-crit: #db0000;
   --mermaid-cscale-11: #a85400;
   --mermaid-cscale-label-11: #fafafa;
-  --mermaid-accent: #7375f2;
+  --mermaid-accent: #8082f4;
   --mermaid-accent-fill: #2d2e52;
   --mermaid-palette-1: #76a9ff;
   --mermaid-palette-2: #21df9b;
@@ -414,6 +481,7 @@ samp {
   --notice-warning-fg: var(--severity-warning);
   --notice-error-fg: var(--severity-error);
   --approval-card-bg: var(--card);
+  --chat-card-bg: color-mix(in oklab, var(--card) 60%, transparent);
   --approval-card-fg: var(--card-foreground);
   --approval-card-border: var(--elevated-edge);
   --composer-control-fg: var(--muted-foreground);
@@ -437,6 +505,8 @@ samp {
   --status-pill-attention-fg: var(--state-needs-you);
   --status-pill-attention-border: color-mix(in oklab, var(--state-needs-you) 50%, transparent);
   --status-pill-attention-hover-bg: color-mix(in oklab, var(--state-needs-you) 20%, transparent);
+  --state-working-border: color-mix(in oklab, var(--state-working) 50%, transparent);
+  --state-working-tint: color-mix(in oklab, var(--state-working) 10%, transparent);
   --tooltip-bg: var(--popover);
   --tooltip-fg: var(--popover-foreground);
   --tooltip-border: var(--border);
@@ -560,11 +630,11 @@ samp {
   /* #1074: white at 60% alpha over this theme's own `--background` -- 7.30:1, the dimmest of
    * the three text tiers, reserved for low-emphasis/meta text. */
   --muted-foreground: oklch(1 0 0 / 60%);
-  /* #1233, #1298: plain watermark, Halloween bats and glyph opacity, tuned per theme so the artwork
-   * reads at about 1.6:1 against `--background` (this value times the 60% muted alpha; measured
-   * 1.64:1 at 0.30). Was about 3:1 (0.58) for the Halloween artwork and 1.06:1 (0.06) for the plain
-   * mark. The plain mark uses the `:root` `--watermark-opacity`, which is this value. */
-  --holiday-artwork-opacity: 0.30;
+  /* #1233, #1298, #1647: Halloween bats and glyph opacity, tuned per theme so the artwork
+   * reads at about 1.3:1 against `--background` (this value times the 60% muted alpha; measured
+   * 1.31:1 at 0.19). Was about 3:1 (0.58) at #1233 and 1.6:1 (0.30) at #1298. The plain mark
+   * uses `--watermark-opacity` instead (the `:root` default is tuned for this theme). */
+  --holiday-artwork-opacity: 0.19;
   --accent: oklch(0.269 0 0);
   --accent-foreground: var(--foreground);
   /* A card header for the signed-in viewer's own entries (PR timeline); a solid fill, never an opacity modifier. */
@@ -585,7 +655,8 @@ samp {
    * Input/Textarea/Select/outline-Toggle/outline-Button in this theme). */
   --border: oklch(0.56 0 0);
   --input: oklch(1 0 0 / 36%);
-  --ring: oklch(0.556 0 0);
+  /* #2229: 0.556 measured 2.87:1 on the command palette's selected row (`ring-2 ring-ring` over `--menu-hover` on `--menu-surface`); 0.58 clears 3:1 there. */
+  --ring: oklch(0.58 0 0);
   --active-indicator: oklch(0.58 0.22 264.376);
   /* Gate round 3 fix (Main, #1074 follow-up, item 4): the "Focused" badge's own
    * `bg-active-indicator/20` tint is a coloured, non-neutral fill -- FR-023's "stays solid"
@@ -617,7 +688,7 @@ samp {
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-ring: oklch(0.58 0 0);
 
   --state-working: oklch(0.696 0.17 162.48);
   --state-working-foreground: oklch(0.145 0 0);
@@ -662,8 +733,8 @@ samp {
    * (tinted slate surfaces for Dark) is separate, not-yet-built work; this story does not ship
    * it for Dark. Every token below is new; most are still read by no component (#579
    * migrates call sites later), except `--divider`, used ahead of that by #606's panel
-   * separators (resize handle line, PR list/detail divider, status-bar and composer top
-   * borders), so none of the rest can regress anything live today.
+   * separators (resize handle line, PR list/detail divider and composer top
+   * border), so none of the rest can regress anything live today.
    *
    * Surface ladder: `--surface-1`/`--surface-2` alias the existing `--card`/`--popover` (both
    * 0.205 today -- this preset's ladder genuinely has only two distinct tiers, not three,
@@ -699,16 +770,18 @@ samp {
    * its existing near-white fill above (the indigo "#550 item 4" fill is Obsidian-only; folding
    * it into Dark here would be a second value change to an existing, live token, which this
    * remediation's whole point is to avoid). `--accent-text` is still added as a new, read-by-
-   * nothing token: a lighter indigo step that clears 4.5:1 against both this theme's existing
-   * `--background` (5.24:1) and `--card`/`--popover` (4.74:1). */
-  --accent-text: #7375F2;
-  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue because --accent-text itself does not clear 4.5:1 on --muted. */
+   * nothing token: a lighter indigo step that clears the 4.5:1 floor on every surface pair in
+   * `scripts/theme-contrast-pairs.mjs` (see `node scripts/check-theme-contrast.mjs` for current ratios). */
+  --accent-text: #8082F4;
+  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);
   --md-code-label: var(--accent-text);
   --md-code-bg: var(--muted);
   --md-code-fg: oklch(0.85 0.09 279);
+  --chat-code-bg: color-mix(in oklab, var(--muted) 50%, transparent);
+  --chat-code-fg: var(--muted-foreground);
   --md-table-header-fg: var(--md-code-fg);
   --code-block-bg: var(--card);
   --code-block-fg: oklch(0.93 0 0);
@@ -727,7 +800,7 @@ samp {
    * tokens. `--command-pill-bg` is a plain neutral step, lighter than `--card`/`--muted`,
    * chosen ONLY to clear 1.4:1 against `--background` (1.50:1, comfortable margin) -- no accent-
    * text constraint on it at all now. `--command-pill-fg` is the SAME hue as `--accent-text`
-   * (279, measured from its own hex `#7375F2` -- gate round 3 fix: round 2's hue 264 was a
+   * (279, the hue of `--accent-text` -- gate round 3 fix: round 2's hue 264 was a
    * transcription drift, 15 degrees off the real accent hue, which read as a visibly different
    * blue), lightened and desaturated only as far as needed to clear 4.5:1 on THIS fill (4.65:1,
    * measured) -- a visibly lighter step of the same accent family, not a different colour. */
@@ -781,8 +854,8 @@ samp {
   --severity-warning: var(--state-needs-you);
   --severity-error: var(--destructive);
   --severity-info: #38BDF8;
-  /* #838: agent-to-agent message identity (glyph + label only); violet, a hue no other meaning uses. */
-  --agent-message: oklch(0.78 0.12 295);
+  /* #838/#1877: agent-to-agent message identity (glyph + label only); the accent text lightened a step so it keeps headroom on `--muted` (the trigger's hover fill). */
+  --agent-message: color-mix(in srgb, var(--accent-text) 91%, white);
   /* #925: diff-stat "+A -D" colouring (composer status line, Session details card, PR Changes
    * tab and its own per-file header #919, and the chat transcript's own expanded DiffView
    * header, gate round 1 M1) -- aliases the SAME `--state-working`/`--destructive` values
@@ -798,8 +871,8 @@ samp {
    * checked two ways by `scripts/check-theme-contrast.mjs`: the severity colour read as text
    * directly on its own tint, and plain `--foreground` read on that same tint -- both >=4.5:1
    * (WCAG AA body text), composited over `--background`, `--card` AND `--popover` (dialog,
-   * alert-dialog, sheet, dropdown-menu, popover and select all render on `bg-popover`, not
-   * `--card`). 12% is the highest alpha that still clears 4.5:1 for every severity against every
+   * alert-dialog and sheet render on `bg-popover`; dropdown-menu, popover and select moved to
+   * `--menu-surface` in #2173, so they are not covered by this popover check). 12% is the highest alpha that still clears 4.5:1 for every severity against every
    * one of those three surfaces, in every theme, with margin; the binding case across all three
    * themes is Obsidian's `--severity-error` on its own `--popover` (4.58:1 for error-on-tint,
    * comfortably more for `--foreground`-on-tint everywhere). This theme's own tightest case is
@@ -852,7 +925,7 @@ samp {
  * `--ring`) is tuned to meet the SAME floors those components already rely on in Dark/HC, not
  * the mock's own softer literals -- the mock's soft aesthetic lives entirely on the new
  * `--divider` token, used by #606's panel separators (resize handle line, PR list/detail
- * divider, status-bar and composer top borders). Registered in src/shared/themes.ts; #551
+ * divider and composer top border). Registered in src/shared/themes.ts; #551
  * covers Nordic Frost/Cyber Amber, not this issue. */
 .theme-obsidian {
   --mermaid-bg: #0f1014;
@@ -865,7 +938,7 @@ samp {
   --mermaid-note-bg: #242834;
   --mermaid-note-fg: #cfd0d2;
   --mermaid-task-text: #f8fafc;
-  --mermaid-accent: #8588f4;
+  --mermaid-accent: #8c8ff5;
   --mermaid-accent-fill: #303255;
   --role-default: oklch(0.78 0.11 197);
   --role-smol: oklch(0.78 0.12 340);
@@ -900,8 +973,8 @@ samp {
    * `.theme-dark`'s own comment explains in full. */
   --foreground: oklch(1 0 0 / 90%);
   --muted-foreground: oklch(1 0 0 / 60%);
-  --watermark-opacity: 0.28;
-  --holiday-artwork-opacity: 0.28; /* #1298: about 1.6:1 over #0F1014 (1.63:1) */
+  --watermark-opacity: 0.24; /* #1647: about 1.3:1 over #0F1014 (1.29:1, mean facet grey) */
+  --holiday-artwork-opacity: 0.17; /* #1647: 1.30:1 over #0F1014 */
   --sidebar: #14161E;
   /* Project colour presets (#887): 4.5:1 against --sidebar, the Session list background. */
   --project-1: oklch(0.76 0.11 125);
@@ -940,17 +1013,19 @@ samp {
    * the 4.5:1 AA floor, so the fill is nudged to `#5A5EEE` (4.92:1 for white text, verified by
    * check-theme-contrast.mjs's `primary-foreground`/`primary` pair). `--accent-text` is the
    * separate, lighter indigo step for text/links (never the fill), retuned with margin so it
-   * clears 4.5:1 against `--background` (6.18:1), `--surface-1` (5.35:1) AND `--surface-2`/
-   * popover (4.78:1, the binding constraint -- the earlier `#7A7DF3` cleared only 4.24:1
-   * there). */
-  --accent-text: #8588F4;
-  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue because --accent-text itself does not clear 4.5:1 on --muted. */
+   * clears 4.5:1 on every surface pair listed for it in `scripts/theme-contrast-pairs.mjs`
+   * (binding constraint: `--surface-hover`/`--accent` at 4.62:1; run
+   * `node scripts/check-theme-contrast.mjs` for current ratios). */
+  --accent-text: #8C8FF5;
+  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);
   --md-code-label: var(--accent-text);
   --md-code-bg: var(--muted);
   --md-code-fg: oklch(0.85 0.09 279);
+  --chat-code-bg: color-mix(in oklab, var(--muted) 50%, transparent);
+  --chat-code-fg: var(--muted-foreground);
   --md-table-header-fg: var(--md-code-fg);
   --code-block-bg: var(--card);
   --code-block-fg: oklch(0.93 0 0);
@@ -964,7 +1039,7 @@ samp {
   /* Issue #1050 (gate round 2 remediation, see Dark's own comment for the full reasoning): two
    * independent tokens. `--command-pill-bg` is a plain blue-grey neutral step clearing 1.4:1
    * against `--background` (1.50:1). `--command-pill-fg` is the same hue as `--accent-text`
-   * (280, measured from its own hex `#8588F4` -- gate round 3 fix: round 2's hue 255 was a
+   * (280, the hue of `--accent-text` -- gate round 3 fix: round 2's hue 255 was a
    * transcription drift, 25 degrees off the real accent hue, which read as a visibly different
    * blue), lightened/desaturated only as far as needed to clear 4.5:1 on this fill. Gate round 5
    * fix (test review): the round-3 chroma (0.166) put the computed oklch candidate outside the
@@ -1004,8 +1079,8 @@ samp {
   --severity-warning: oklch(0.769 0.188 70.08);
   --severity-error: oklch(0.74 0.191 22.216);
   --severity-info: #38BDF8;
-  /* #838: agent-to-agent message identity (glyph + label only); violet, a hue no other meaning uses. */
-  --agent-message: oklch(0.78 0.12 295);
+  /* #838/#1877: agent-to-agent message identity (glyph + label only); the accent text lightened a step so it keeps headroom on `--muted` (the trigger's hover fill). */
+  --agent-message: color-mix(in srgb, var(--accent-text) 94%, white);
   /* #925: diff-stat colouring -- same alias as `.theme-dark`'s own comment above. */
   --diff-added: var(--state-working);
   --diff-removed: var(--destructive);
@@ -1140,6 +1215,7 @@ samp {
  * `dark-high-contrast` swatch comment, so every other token's margin is measured against the
  * starkest possible background this design system can express. */
 .theme-dark-high-contrast {
+  --chat-card-bg: var(--card);
   --mermaid-bg: #000000;
   --mermaid-node-fill: #090909;
   --mermaid-node-fg: #ffffff;
@@ -1200,10 +1276,12 @@ samp {
    * changes. */
   --composer-border: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
   --field-border: var(--border);
-  --field-ring-width: 2px;
+  --field-ring-width: 3px;
+  --focus-ring-width: 3px;
   --ghost-edge: var(--border);
   --composer-focus: var(--ring);
-  --composer-ring: color-mix(in oklab, var(--ring) 50%, transparent);
+  /* 60%, not the 50% the literal used: 50% of `--ring` measured 4.17:1 against `--background`, under this theme's 4.5:1 edge floor (#552). */
+  --composer-ring: color-mix(in oklab, var(--ring) 60%, transparent);
   /* U1 (High, gate951UI/A11y): the Approval/Model/Reasoning triggers must keep a visible,
    * enforced >=3:1 resting border in this theme (decision 3) -- `var(--border)` is already
    * >=3:1 against `--composer-background` (see `scripts/theme-contrast-pairs.mjs`'s own new
@@ -1226,8 +1304,8 @@ samp {
   --secondary-foreground: oklch(1 0 0);
   --muted: oklch(0.26 0 0);
   --muted-foreground: oklch(0.85 0 0);
-  --watermark-opacity: 0.24;
-  --holiday-artwork-opacity: 0.24; /* #1298: about 1.6:1 over pure black (opaque muted grey) */
+  --watermark-opacity: 0.28; /* #1647: 1.30:1 over pure black (mean facet grey) */
+  --holiday-artwork-opacity: 0.16; /* #1647: 1.30:1 over pure black (opaque muted grey) */
   --accent: oklch(0.26 0 0);
   --accent-foreground: oklch(1 0 0);
   /* A card header for the signed-in viewer's own entries (PR timeline); a solid fill, never an opacity modifier. */
@@ -1243,11 +1321,11 @@ samp {
    * fill. */
   --destructive: oklch(0.82 0.17 22);
   --destructive-foreground: oklch(0 0 0);
-  /* Quality-gate remediation (round 2): `--input` at 30% measured 2.46:1 against this
-   * theme's `--background` -- under the 3:1 floor, same real component-boundary token as the
-   * `dark` theme's fix above. Raised to 38% alpha: 3.39:1. */
-  --border: oklch(0.6 0 0);
-  --input: oklch(1 0 0 / 38%);
+  /* #552 edge floor: every edge reaches 4.5:1 on every surface it sits on. `--border` 0.65 measures
+   * 4.80:1 on `--muted` (the lightest surface; 0.6 was 3.94:1); `--input` at 55% alpha clears 4.5:1
+   * on background, card, popover and muted (it was 38% / 3.39:1). */
+  --border: oklch(0.65 0 0);
+  --input: oklch(1 0 0 / 55%);
   --ring: oklch(0.9 0 0);
   --active-indicator: oklch(0.75 0.17 264);
   /* Gate round 3 fix (Main, #1074 follow-up, item 4): see `.theme-dark`'s own comment on this
@@ -1277,7 +1355,9 @@ samp {
   --sidebar-primary-foreground: oklch(0 0 0);
   --sidebar-accent: oklch(0.26 0 0);
   --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.6 0 0);
+  /* Only ever a hover/expanded FILL (`hover:bg-sidebar-border`, text on top), never an edge: held to
+   * the 7:1 text floor, so it sits at the `--muted` fill (#242424) instead of the edge grey. */
+  --sidebar-border: oklch(0.26 0 0);
   --sidebar-ring: oklch(0.9 0 0);
 
   --state-working: oklch(0.8 0.17 162);
@@ -1321,15 +1401,11 @@ samp {
    * `bg-surface-hover` migration render weaker than the hovers this preset already has today;
    * aliasing to the real existing value fixes that and costs nothing.
    *
-   * This preset's own "soft dividers switched off, every edge/text reaches a stricter floor"
-   * design intent (foundations-tokens-theming.md "High contrast preset") is NOT delivered here:
-   * raising `--input`/`--ring`/`--muted`/`--accent` to a 4.5:1-edge/7:1-text floor would mean
-   * changing values this preset's live components already render with today, exactly what this
-   * remediated cut exists to avoid. `--divider` and `--border-strong` below are therefore plain
-   * aliases of the existing `--border` (one edge strength, same value, same margin this preset
-   * has always had: 5.32:1 on background, 5.04:1 on card/popover, 3.94:1 on muted -- all still
-   * only held to the ordinary 3:1 non-text floor here, not a stricter one). The stricter
-   * high-contrast-specific floor is deferred to #552, which owns this preset's actual design. */
+   * This preset's "soft dividers switched off, every edge/text reaches a stricter floor" design
+   * intent (#552, option a) is delivered by the values above: 7:1 text and 4.5:1 edges, enforced
+   * for this preset alone by `scripts/dark-hc-contrast-pairs.mjs`. `--divider` and
+   * `--border-strong` stay plain aliases of `--border` (one edge strength, no soft dividers), so
+   * borders rather than tone carry depth. */
   --surface-1: var(--card);
   --surface-2: var(--popover);
   --surface-3: var(--muted);
@@ -1347,13 +1423,15 @@ samp {
    * ordinary 4.5:1 text floor (the enhanced 7:1 this preset's own design intent calls for is
    * also cleared, incidentally, but is not the floor this story enforces -- see above). */
   --accent-text: oklch(0.75 0.17 264);
-  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue because --accent-text itself does not clear 4.5:1 on --muted. */
+  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);
   --md-code-label: var(--accent-text);
   --md-code-bg: var(--muted);
   --md-code-fg: oklch(0.93 0.06 264);
+  --chat-code-bg: color-mix(in oklab, var(--muted) 50%, transparent);
+  --chat-code-fg: var(--muted-foreground);
   --md-table-header-fg: var(--md-code-fg);
   --code-block-bg: var(--card);
   /* github-dark-high-contrast values; built-in HC keeps the bundled Shiki theme, a custom theme overriding any of these switches to css-variables. */
@@ -1399,8 +1477,8 @@ samp {
   --alert-important: var(--accent-text);
   --alert-warning: var(--severity-warning);
   --alert-caution: var(--severity-error);
-  /* #838: agent-to-agent message identity (glyph + label only); violet, a hue no other meaning uses. */
-  --agent-message: oklch(0.85 0.1 295);
+  /* #838/#1877: agent-to-agent message identity (glyph + label only); the theme's own accent text. */
+  --agent-message: var(--accent-text);
   /* #925: diff-stat colouring -- same alias as `.theme-dark`'s own comment above. */
   --diff-added: var(--state-working);
   --diff-removed: var(--destructive);
@@ -1493,8 +1571,8 @@ samp {
    * `.theme-dark`'s own comment explains in full. */
   --foreground: oklch(1 0 0 / 90%);
   --muted-foreground: oklch(1 0 0 / 60%);
-  --watermark-opacity: 0.28;
-  --holiday-artwork-opacity: 0.28; /* #1298: about 1.6:1 over #060f1e (1.61:1) */
+  --watermark-opacity: 0.25; /* #1647: 1.30:1 over #060f1e (mean facet grey) */
+  --holiday-artwork-opacity: 0.18; /* #1647: 1.31:1 over #060f1e */
   --sidebar: #0c1626;
   /* Project colour presets (#887): 4.5:1 against --sidebar, the Session list background. */
   --project-1: oklch(0.78 0.11 125);
@@ -1588,13 +1666,15 @@ samp {
   /* ---- Layer 2 continued: surface ladder, severity, accent-text ------------------------- */
   --surface-hover: var(--surface-3);
   --accent-text: #1ad1d1;
-  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue because --accent-text itself does not clear 4.5:1 on --muted. */
+  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);
   --md-code-label: var(--accent-text);
   --md-code-bg: var(--muted);
   --md-code-fg: oklch(0.87 0.09 195);
+  --chat-code-bg: color-mix(in oklab, var(--muted) 50%, transparent);
+  --chat-code-fg: var(--muted-foreground);
   --md-table-header-fg: var(--md-code-fg);
   --code-block-bg: var(--card);
   --code-block-fg: oklch(0.93 0 0);
@@ -1643,8 +1723,8 @@ samp {
   --alert-important: var(--accent-text);
   --alert-warning: var(--severity-warning);
   --alert-caution: var(--severity-error);
-  /* #838: agent-to-agent message identity (glyph + label only); violet, a hue no other meaning uses. */
-  --agent-message: oklch(0.78 0.12 295);
+  /* #838/#1877: agent-to-agent message identity (glyph + label only); the theme's own accent text. */
+  --agent-message: var(--accent-text);
   --severity-success-bg: color-mix(in oklab, var(--severity-success) 12%, transparent);
   --severity-warning-bg: color-mix(in oklab, var(--severity-warning) 12%, transparent);
   --severity-error-bg: color-mix(in oklab, var(--severity-error) 12%, transparent);
@@ -1786,7 +1866,7 @@ samp {
    * popover are themselves byte-identical to Dark's own. */
   --foreground: oklch(1 0 0 / 90%);
   --muted-foreground: oklch(1 0 0 / 60%);
-  --holiday-artwork-opacity: 0.30; /* #1298: same as Dark (identical background) */
+  --holiday-artwork-opacity: 0.19; /* #1647: same as Dark (identical background) */
   --sidebar: oklch(0.205 0 0);
   /* Project colour presets (#887): 4.5:1 against --sidebar, the Session list background. */
   --project-1: oklch(0.78 0.11 125);
@@ -1833,7 +1913,7 @@ samp {
    * achromatic focus ring" (the existing 2026-10-09 rule), not merely "a different lightness,
    * same family" as an earlier draft of this comment claimed. `--sidebar-ring` already aliases
    * `--ring` via `var()`, so it follows automatically. */
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.58 0 0);
   --active-indicator: var(--accent-text);
   /* Gate round 3 fix (Main, #1074 follow-up, item 4): see `.theme-dark`'s own comment on this
    * key for the full reasoning. */
@@ -1874,13 +1954,15 @@ samp {
 
   --surface-hover: var(--surface-3);
   --accent-text: #fb923c;
-  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue because --accent-text itself does not clear 4.5:1 on --muted. */
+  /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);
   --md-code-label: var(--accent-text);
   --md-code-bg: var(--muted);
   --md-code-fg: oklch(0.87 0.10 60);
+  --chat-code-bg: color-mix(in oklab, var(--muted) 50%, transparent);
+  --chat-code-fg: var(--muted-foreground);
   --md-table-header-fg: var(--md-code-fg);
   --code-block-bg: var(--card);
   --code-block-fg: oklch(0.93 0 0);
@@ -1940,8 +2022,8 @@ samp {
   --alert-important: var(--accent-text);
   --alert-warning: var(--severity-warning);
   --alert-caution: var(--severity-error);
-  /* #838: agent-to-agent message identity (glyph + label only); violet, a hue no other meaning uses. */
-  --agent-message: oklch(0.78 0.12 295);
+  /* #838/#1877: agent-to-agent message identity (glyph + label only); the theme's own accent text. */
+  --agent-message: var(--accent-text);
   --severity-success-bg: color-mix(in oklab, var(--severity-success) 12%, transparent);
   --severity-warning-bg: color-mix(in oklab, var(--severity-warning) 12%, transparent);
   --severity-error-bg: color-mix(in oklab, var(--severity-error) 12%, transparent);
@@ -1968,21 +2050,9 @@ samp {
   --agent-spinner-core: #9A68E4;
 }
 
-/* ===== Spec 012: Brand watermark (research.md decisions 1-11) ===========================
- * A faint, single-colour silhouette of the Refract mark, anchored to the bottom-right corner
- * of the active chat pane's reading area (BrandWatermark.tsx). `.watermark-mark` carries the
- * shared mask-image/colour/opacity every variant renders with; `.watermark-mark--live` adds
- * the responsive clamp and corner anchor the 'live' variant uses (decisions 5-7) -- the
- * 'preview' variant (AppearanceSection.tsx) uses a plain Tailwind size utility instead, since
- * it needs no corner anchor. Hidden outright under Windows High Contrast or with "Show
- * transparency in Windows" off (decision 11) -- both media features confirmed real, supported,
- * and correctly recognised at this app's pinned Electron/Chromium (44.5.1 / Chromium 152). */
+/* Brand watermark (spec 012). Hidden under Windows High Contrast or with transparency off,
+ * where a faint mark would be invisible or opaque. */
 .watermark-mark {
-  mask-image: url('../assets/brand/refract-hero.svg');
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  background-color: var(--muted-foreground);
   opacity: var(--watermark-opacity);
 }
 
@@ -2033,7 +2103,7 @@ samp {
  * `Element.animate()` call in `HolidayAmbientLoop.tsx` itself -- genuinely NO animation,
  * CSS or JS, running between flights, so `document.getAnimations()` is empty almost all the
  * time. Single colour (`--muted-foreground`, the same token the watermark itself uses) at the
- * per-theme `--holiday-artwork-opacity` (#1233, #1298: about 1.6:1 against the theme background). */
+ * per-theme `--holiday-artwork-opacity` (#1233, #1298, #1647: about 1.3:1 against the theme background). */
 .holiday-ambient-loop-bat {
   color: var(--muted-foreground);
   opacity: var(--holiday-artwork-opacity);
@@ -2071,6 +2141,9 @@ samp {
   .holiday-ambient-loop {
     display: none;
   }
+}
+:root[data-reduce-motion='on'] .holiday-ambient-loop {
+  display: none;
 }
 
 /* The agent-working spinner's holiday glyph (`AgentSpinner.tsx`): a themed icon in place of the
@@ -2185,6 +2258,19 @@ samp {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Settings > Appearance > Reduce motion (#566, WCAG 2.2.2 pause path): the same collapse as the OS
+ * setting above, switched by the root attribute settings-store sets. Every looping animation rests
+ * on its final frame (the static glyph) while the word stays; one iteration also ends enter-only
+ * utilities in their final state. */
+:root[data-reduce-motion='on'] *,
+:root[data-reduce-motion='on'] *::before,
+:root[data-reduce-motion='on'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* Switching motion (#678, spec 058): enter-only utilities built on tw-animate-css, animating
@@ -2413,6 +2499,33 @@ samp {
   }
 }
 
+/* Personal Agent orb (#2061, FR-238): the marks differ by shape, so motion is only extra. It runs while
+ * a turn runs (`data-animated`), and rests on a static frame under reduced motion (the global rules above
+ * collapse it) and forced colours. Slow, one pulse about every 1.6s, far under three flashes a second. */
+@keyframes agent-orb-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes agent-orb-pulse {
+  50% { transform: scale(0.6); }
+}
+.agent-orb-spin,
+.agent-orb-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-orb[data-animated='true'] .agent-orb-spin {
+  animation: agent-orb-spin 2.4s linear infinite;
+}
+.agent-orb[data-animated='true'] .agent-orb-pulse {
+  animation: agent-orb-pulse 1.6s ease-in-out infinite;
+}
+@media (forced-colors: active) {
+  .agent-orb-spin,
+  .agent-orb-pulse {
+    animation: none !important;
+  }
+}
+
 *::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
 *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
 *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: calc(var(--scrollbar-size) / 2); }
@@ -2453,27 +2566,22 @@ samp {
 .drag-region { -webkit-app-region: drag; }
 .no-drag-region { -webkit-app-region: no-drag; }
 
-/* Issue #499 gate-fix (M1, caught live 2026-10-18): the Pull requests Filter tab row's own edge
- * fade (`PullRequestList.tsx`'s `tabsWrapRef`). A STATIC mask used to fade both edges always,
- * even the start edge while already scrolled fully to the start -- nothing is clipped there to
- * fade. `data-fade-left`/`data-fade-right` are toggled by that component's own effect, from real
- * `scrollLeft`/`scrollWidth`/`clientWidth` measurements (on mount, every scroll, and every
- * `ResizeObserver` tick), so only an edge with content actually clipped past it ever fades. `24px`
- * here MUST match `PullRequestList.tsx`'s own `TABS_FADE_PX` constant -- the scroll-into-view
- * margin that constant also drives assumes the fade is exactly this wide. */
-.pr-tabs-fade {
-  --pr-tabs-fade-mask: none;
-  mask-image: var(--pr-tabs-fade-mask);
-  -webkit-mask-image: var(--pr-tabs-fade-mask);
+/* Edge fade for a hidden-scrollbar row. `data-fade-left`/`data-fade-right` are set by `useHorizontalScrollCues` from real
+ * scroll measurements, so only an edge with content actually clipped past it fades. `24px` here MUST match its
+ * `SCROLL_FADE_PX`, which the scroll-into-view margins assume. */
+.scroll-fade-x {
+  --scroll-fade-mask: none;
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-image: var(--scroll-fade-mask);
 }
-.pr-tabs-fade[data-fade-left] {
-  --pr-tabs-fade-mask: linear-gradient(to right, transparent, black 24px);
+.scroll-fade-x[data-fade-left] {
+  --scroll-fade-mask: linear-gradient(to right, transparent, black 24px);
 }
-.pr-tabs-fade[data-fade-right] {
-  --pr-tabs-fade-mask: linear-gradient(to right, black calc(100% - 24px), transparent);
+.scroll-fade-x[data-fade-right] {
+  --scroll-fade-mask: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
-.pr-tabs-fade[data-fade-left][data-fade-right] {
-  --pr-tabs-fade-mask: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+.scroll-fade-x[data-fade-left][data-fade-right] {
+  --scroll-fade-mask: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
 }
 
 /* #1184 gate: sonner paints a near-black box-shadow (outline:none) on a focused action/close button,
@@ -2481,9 +2589,16 @@ samp {
  * level out-ranks sonner's own rule regardless of stylesheet order. */
 [data-sonner-toaster] [data-sonner-toast] [data-button]:focus-visible,
 [data-sonner-toaster] [data-sonner-toast] [data-close-button]:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--focus-ring-width) solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
+}
+
+/* Close button at 24px (WCAG 2.5.8 minimum target). Sonner's rule is [data-sonner-toast][data-styled=true] [data-close-button] and
+ * is injected after this sheet, so an equal-specificity override would lose; [data-styled="true"] here out-ranks it. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  width: 24px;
+  height: 24px;
 }
 
 /* Issue #1242 (spec 004 FR-042): the one shared status-text shimmer (#1210 reuses it). A band
@@ -2525,6 +2640,12 @@ samp {
     animation: none;
   }
 }
+/* Settings > Appearance > Reduce motion (#566): the same still shimmer as the OS setting. */
+:root[data-reduce-motion='on'] .text-shimmer {
+  -webkit-text-fill-color: currentColor;
+  background-image: none;
+  animation: none;
+}
 
 /* Issue #887: forced-colors drops the Project colour; the header uses the system text colour. */
 @media (forced-colors: active) {
@@ -2533,15 +2654,20 @@ samp {
   }
 }
 
-/* Chat navigation (spec 041): the row a jump landed on shows a ring outline for about 800 ms. The
- * outline is a shape, so it does not rely on colour; it fades out unless motion is reduced, where
- * it simply appears and is removed (highlightRow.ts removes the attribute). */
-[data-slot='message-scroller-item'][data-nav-highlight] {
+/* Row landing highlight (chat navigation and the Checklist panel reveal): the row a jump landed on shows a ring
+ * outline for about 800 ms. The outline is a shape, so it does not rely on colour; it fades out unless motion is
+ * reduced (OS setting or Settings > Appearance > Reduce motion, #566), where it simply appears and is removed
+ * (highlightRow.ts removes the attribute). */
+[data-nav-highlight] {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+/* The panel scroller clips overflow, so a checklist row draws its outline inside its own box. */
+[data-slot='checklist-row'][data-nav-highlight] {
+  outline-offset: -2px;
+}
 @media (prefers-reduced-motion: no-preference) {
-  [data-slot='message-scroller-item'][data-nav-highlight] {
+  :root:not([data-reduce-motion='on']) [data-nav-highlight] {
     animation: nav-highlight-fade 800ms ease-out forwards;
   }
 }
@@ -2598,5 +2724,11 @@ samp {
     background-color: Highlight;
     color: HighlightText;
     text-decoration: underline 2px solid;
+  }
+}
+/* #1874 (FR-241): the card edge is a `ring` box-shadow, which forced colors removes; a strong-edged Card (the Settings group) keeps an outline. */
+@media (forced-colors: active) {
+  [data-slot='card'][data-edge='strong'] {
+    outline: 1px solid CanvasText;
   }
 }

@@ -7,6 +7,40 @@ use super::{
     AgentError, SessionAgent, SessionStatus, ABORT_SETTLE_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS,
 };
 
+/// How a Session message reached its target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageDelivery {
+    Sent,
+    Queued,
+    Held,
+}
+
+/// Paused wins over busy; a busy target queues; an idle one takes the message at once.
+fn delivery_of(held: bool, response: &Value) -> MessageDelivery {
+    if held {
+        MessageDelivery::Held
+    } else if response.get("queued").and_then(Value::as_bool) == Some(true) {
+        MessageDelivery::Queued
+    } else {
+        MessageDelivery::Sent
+    }
+}
+
+/// The wire name of a delivery, shared by the agent tool and `checklist.itemMessage`.
+pub fn outcome_name(delivery: MessageDelivery) -> &'static str {
+    match delivery {
+        MessageDelivery::Sent => "sent",
+        MessageDelivery::Queued => "queued",
+        MessageDelivery::Held => "held",
+    }
+}
+
+/// Only an idle prompt that is not a drain follow-up gets the working-mode wrapper, and Session
+/// messages opt out so the envelope reaches the target verbatim.
+fn should_decorate(working: bool, force_follow_up: bool, decorate: bool) -> bool {
+    decorate && !working && !force_follow_up
+}
+
 impl SessionAgent {
     /// Sends a prompt, or holds it while the session is paused.
     /// OMP expects `message`, not `text`.
@@ -21,6 +55,33 @@ impl SessionAgent {
         self.send_unheld(text, images, false).await
     }
 
+    /// Delivers another Session's envelope: held while paused, steered into the turn in
+    /// progress while busy, never decorated, since the envelope text must reach the target verbatim.
+    pub async fn send_session_message(&self, text: String) -> Result<MessageDelivery, AgentError> {
+        self.deliver_verbatim(text, true).await
+    }
+
+    /// Delivers a checklist item turn the same way: its text is an envelope the agent must see
+    /// byte for byte, and it must not eat the notice meant for the developer's next prompt.
+    pub async fn send_checklist_item(&self, text: String) -> Result<MessageDelivery, AgentError> {
+        self.deliver_verbatim(text, false).await
+    }
+
+    /// `steer` interrupts a busy target; without it a busy target queues the text as a follow-up.
+    async fn deliver_verbatim(
+        &self,
+        text: String,
+        steer: bool,
+    ) -> Result<MessageDelivery, AgentError> {
+        if self.hold_if_paused(&text, &None).await?.is_some() {
+            return Ok(delivery_of(true, &Value::Null));
+        }
+        let res = self
+            .send_unheld_with(text, None, false, false, steer)
+            .await?;
+        Ok(delivery_of(false, &res))
+    }
+
     /// Sends without the pause gate, so `resume` can drain held messages.
     /// `force_follow_up` avoids racing the status update of the first message in a drain.
     pub(super) async fn send_unheld(
@@ -29,8 +90,23 @@ impl SessionAgent {
         images: Option<Vec<Value>>,
         force_follow_up: bool,
     ) -> Result<Value, AgentError> {
+        self.send_unheld_with(text, images, force_follow_up, true, false)
+            .await
+    }
+
+    /// `decorate` adds the working-mode wrapper to an idle send; Session messages pass `false`.
+    /// `steer` sends to a busy target as a steer rather than a follow-up.
+    pub(super) async fn send_unheld_with(
+        &self,
+        text: String,
+        images: Option<Vec<Value>>,
+        force_follow_up: bool,
+        decorate: bool,
+        steer: bool,
+    ) -> Result<Value, AgentError> {
+        self.wake_after_idle_stop().await?;
         crate::session::token_guard::await_shake(self).await;
-        let (proc, working) = {
+        let (proc, working, mut notices, line_due) = {
             let idle_with_process = {
                 let state = self.state.lock().await;
                 state.status == SessionStatus::Idle && state.process.is_some()
@@ -42,6 +118,7 @@ impl SessionAgent {
             let mut state = self.state.lock().await;
             // Marks the user as having acted first, so startup notices stay visible.
             state.transcript.mark_user_acted();
+            state.idle_stop.note_send();
             let proc = state.process.clone().ok_or_else(|| {
                 AgentError::new(
                     "agent-not-running",
@@ -55,27 +132,55 @@ impl SessionAgent {
                 state.status,
                 SessionStatus::Working | SessionStatus::NeedsYou
             );
-            (proc, working)
+            // Only the user's own prompts carry it; a Session envelope reaches its target verbatim.
+            let notices = if decorate {
+                super::handoff_queue::take_pending_notice(&mut state)
+            } else {
+                Vec::new()
+            };
+            (proc, working, notices, decorate && state.checklist_line_due)
         };
-        let text = if working || force_follow_up {
-            text
-        } else {
+        let handoff_count = notices.len();
+        let mut consumed_due = false;
+        if decorate {
+            if let Some(line) = self.checklist_line(line_due).await {
+                notices.push(line);
+                consumed_due = line_due;
+                if line_due {
+                    self.state.lock().await.checklist_line_due = false;
+                }
+            }
+        }
+        let text = if should_decorate(working, force_follow_up, decorate) {
             crate::session::working_mode::decorate_prompt(self, text).await
+        } else {
+            text
         };
+        let text = super::handoff_queue::with_notice(&notices, &text);
         let mut cmd = json!({ "type": "prompt", "message": text });
         if let Some(images) = images {
             if !images.is_empty() {
                 cmd["images"] = Value::Array(images);
             }
         }
-        if working || force_follow_up {
+        if working && steer {
+            cmd["streamingBehavior"] = Value::String("steer".to_string());
+        } else if working || force_follow_up {
             cmd["streamingBehavior"] = Value::String("followUp".to_string());
         }
-        let res = proc
-            .request(cmd, DEFAULT_REQUEST_TIMEOUT_MS)
-            .await
-            .map_err(|err| AgentError::new("prompt-failed", err.to_string()))?;
-        if res.get("success").and_then(Value::as_bool) != Some(true) {
+        let sent = proc.request(cmd, DEFAULT_REQUEST_TIMEOUT_MS).await;
+        let accepted =
+            matches!(&sent, Ok(res) if res.get("success").and_then(Value::as_bool) == Some(true));
+        if !accepted {
+            // The agent never saw them: the handoff lines go back ahead of any newer one, and the
+            // checklist line is built again from the store next time.
+            let mut state = self.state.lock().await;
+            notices.truncate(handoff_count);
+            state.pending_agent_notice.splice(0..0, notices);
+            state.checklist_line_due |= consumed_due;
+        }
+        let res = sent.map_err(|err| AgentError::new("prompt-failed", err.to_string()))?;
+        if !accepted {
             let err_message = res
                 .get("error")
                 .and_then(Value::as_str)
@@ -101,6 +206,8 @@ impl SessionAgent {
             if proc.is_some() && turn_in_flight {
                 state.turn_abort_requested = true;
             }
+            // Stop cancels a handoff deferred to this turn's end, even if the abort RPC then fails. (#1861)
+            super::handoff_queue::clear(&mut state);
             (proc, status)
         };
         let Some(proc) = proc else {
@@ -111,6 +218,8 @@ impl SessionAgent {
         }
         // Older runtimes reject this command, so fall back to a plain `abort`.
         let mut restored = empty_restored_queue();
+        // Only `abort_and_restore_queue` withdraws queued turns; a plain `abort` leaves them to run.
+        let mut withdrawn = false;
         let abort_result = match proc
             .request(
                 json!({ "type": "abort_and_restore_queue" }),
@@ -120,6 +229,7 @@ impl SessionAgent {
         {
             Ok(res) if res.get("success").and_then(Value::as_bool) == Some(true) => {
                 restored = parse_restored_queue(res.get("data").unwrap_or(&Value::Null));
+                withdrawn = true;
                 Ok(res)
             }
             // Any rejection falls back to plain `abort`, so the turn still stops.
@@ -146,6 +256,9 @@ impl SessionAgent {
                 // Timeout or transport error: clear the flag, as above.
                 self.state.lock().await.turn_abort_requested = false;
             }
+        }
+        if withdrawn {
+            self.settle_checklist_unstarted().await;
         }
         let mut rx = self.status_tx.subscribe();
         if matches!(*rx.borrow(), SessionStatus::Idle | SessionStatus::Stopped) {
@@ -225,6 +338,7 @@ impl SessionAgent {
     /// Removes a queued message. OMP only matches within the queue named by `queue`.
     pub async fn remove_queued(&self, text: String, queue: &str) -> Result<Value, AgentError> {
         if self.remove_held(&text).await {
+            self.settle_removed_turn(&text).await;
             return Ok(json!({ "removed": true }));
         }
         let data = self
@@ -238,6 +352,9 @@ impl SessionAgent {
             .get("removed")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        if removed {
+            self.settle_removed_turn(&text).await;
+        }
         Ok(json!({ "removed": removed }))
     }
 
@@ -258,3 +375,7 @@ impl SessionAgent {
         Ok(json!({ "promoted": promoted }))
     }
 }
+
+#[cfg(test)]
+#[path = "chat.test.rs"]
+mod tests;

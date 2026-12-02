@@ -11,9 +11,13 @@ import { AppearanceSection } from './AppearanceSection'
 import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
 import { AdvancedSection } from './AdvancedSection'
+import { McpPolicySection } from './McpPolicySection'
+import { PreinstalledSection } from './PreinstalledSection'
 import { RightPaneSection } from './RightPaneSection'
 import { SessionsSection } from './SessionsSection'
+import { NotificationsSection } from './NotificationsSection'
 import { ProjectsSection } from './ProjectsSection'
+import { PersonalAgentSection } from './PersonalAgentSection'
 import { SettingsNav } from './SettingsNav'
 import { StatusLineSection } from './StatusLineSection'
 import { IconButton } from '@/components/IconButton'
@@ -51,14 +55,22 @@ export function SettingsScreen() {
             <ChatDisplaySection />
           ) : settingsSection === 'models' ? (
             <ModelRolesSection />
+          ) : settingsSection === 'mcp-servers' ? (
+            <McpPolicySection />
           ) : settingsSection === 'advanced' ? (
             <AdvancedSection />
           ) : settingsSection === 'sessions' ? (
             <SessionsSection />
+          ) : settingsSection === 'notifications' ? (
+            <NotificationsSection />
           ) : settingsSection === 'projects' ? (
             <ProjectsSection />
+          ) : settingsSection === 'personal-agent' ? (
+            <PersonalAgentSection />
           ) : settingsSection === 'panels' ? (
             <RightPaneSection />
+          ) : settingsSection === 'preinstalled' ? (
+            <PreinstalledSection />
           ) : (
             <StatusLineSection />
           )}

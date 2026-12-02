@@ -1,5 +1,5 @@
-import { toast } from 'sonner'
-import { useRepositoriesStore, useSessionsStore, useSplitStore } from '@/state'
+import { notifyPersistentError, useRepositoriesStore, useSessionsStore, useSplitStore } from '@/state'
+import { frontSessionIdOf } from '@/state/split-store'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { focusSessionPane } from '@/lib/focus'
 import { announceQuickCreateFallback } from './quickCreateFallback'
@@ -7,9 +7,7 @@ import { createdSessionAnnouncement } from './createdSessionAnnouncement'
 
 /** Id of the Session in the focused pane (the only pane when not split), or null with no panes. */
 export function focusedPaneSessionId(): string | null {
-  const { paneSessionIds, focusedIndex } = useSplitStore.getState()
-  if (paneSessionIds.length === 0) return null
-  return paneSessionIds[Math.min(focusedIndex, paneSessionIds.length - 1)] ?? null
+  return frontSessionIdOf(useSplitStore.getState())
 }
 
 /** The focused pane's Project, or the only Project; undefined when ambiguous. */
@@ -52,7 +50,7 @@ export function newSessionInFocusedPane(): void {
     .create(repository.id, repository.defaultBranch)
     .then((result) => {
       if (!result.ok) {
-        toast.error(result.error.message, { duration: Infinity, closeButton: true })
+        notifyPersistentError(result.error.message)
         return
       }
       requestAnimationFrame(() => {
@@ -67,6 +65,6 @@ export function newSessionInFocusedPane(): void {
       })
     })
     .catch((err: unknown) => {
-      toast.error(err instanceof Error ? err.message : String(err), { duration: Infinity, closeButton: true })
+      notifyPersistentError(err instanceof Error ? err.message : String(err))
     })
 }

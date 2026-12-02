@@ -6,13 +6,23 @@ use tauri::{AppHandle, Emitter};
 use crate::omp::diff::TranscriptOp;
 use crate::store::registry::RegistryStore;
 
+// The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
+pub(crate) mod goal;
+
 pub const SESSION_STATUS: &str = "session:status";
 pub const SESSION_ACTIVITY: &str = "session:activity";
 pub const SESSION_LIST_CHANGED: &str = "session:list-changed";
+/// A tool moved a Session to another Conversation (#1861): `{ sessionId }`, no transcript.
+pub const SESSION_CONVERSATION_CHANGED: &str = "session:conversation-changed";
 /// Background `sessions.delete` finished: `{ sessionId }`.
 pub const SESSION_DELETED: &str = "sessions:deleted";
+/// The Session's checklist changed: `{ sessionId, checklist, by, opened? }`; carries item text.
+pub const CHECKLIST_UPDATE: &str = "checklist:update";
 /// Background `sessions.delete` failed: `{ sessionId, error: { code, message } }`.
 pub const SESSION_DELETE_FAILED: &str = "sessions:delete-failed";
+/// A Session cleanup run (#476) archived, deleted or failed something, or found Sessions ready to
+/// delete: the `CleanupSummary`.
+pub const SESSION_CLEANUP_SUMMARY: &str = "sessions:cleanup-summary";
 pub const TRANSCRIPT_PATCH: &str = "transcript:patch";
 pub const QUEUE_UPDATE: &str = "queue:update";
 pub const REQUEST_PENDING: &str = "request:pending";
@@ -28,9 +38,13 @@ pub const ADVISOR_ROSTER_DETECTED: &str = "advisor-roster:detected";
 pub const READOUT_UPDATE: &str = "readout:update";
 pub const ADVISOR_UPDATE: &str = "advisor:update";
 pub const PREWALK_UPDATE: &str = "prewalk:update";
+pub const GOAL_UPDATE: &str = "goal:update";
+pub const PREWALK_FAILED: &str = "prewalk:failed";
 pub const SESSION_HEALTH: &str = "session:health";
 pub const SUBAGENTS_UPDATE: &str = "subagents:update";
+pub const AGENTS_UPDATE: &str = "agents:update";
 pub const SUBAGENT_PATCH: &str = "subagent:patch";
+pub const AGENT_TOOLS_CALL: &str = "agent-tools:call";
 pub const SIDE_CHAT_PATCH: &str = "side-chat:patch";
 pub const SIDE_CHAT_INTERRUPTED: &str = "side-chat:interrupted";
 pub const SIDE_CHAT_CONVERSATION_CHANGED: &str = "side-chat:conversation-changed";
@@ -39,12 +53,18 @@ pub const FILE_EXPLORER_RESET: &str = "file-explorer:reset";
 // Payload-free ping; the renderer re-lists changes itself.
 pub const GIT_CHANGES_REFRESH: &str = "git-changes:refresh";
 pub const ACCOUNTS_GITHUB_CHANGED: &str = "accounts:github-changed";
+/// A PR or issue was merged, closed, created or edited: `{ repositoryId?, kind: 'pr' | 'issue', number }`.
+pub const GITHUB_CHANGED: &str = "github:changed";
 pub const ACCOUNTS_GITHUB_ADD_PROGRESS: &str = "accounts:github-add-progress";
 pub const READINESS_INSTALL_PROGRESS: &str = "readiness:install-progress";
 pub const READINESS_CHANGED: &str = "readiness:changed";
 pub const UPDATES_STATE_CHANGED: &str = "updates:state-changed";
 /// `usage:progress`, emitted by `ipc::usage`.
 pub const USAGE_PROGRESS: &str = "usage:progress";
+/// A terminal tab changed state or name: `{ sessionId, tab: TabInfo }`; carries no terminal output.
+pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
+/// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
+pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";
@@ -57,6 +77,15 @@ struct TranscriptPatchPayload<'a> {
     ops: &'a [TranscriptOp],
 }
 
+/// Shared across clones, so a probe set on the agent's sink is seen by every holder.
+#[cfg(test)]
+type StatusProbe = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>>>;
+/// Sees every `subagents:update` or `agents:update` payload, so a test can count and inspect the emits.
+#[cfg(test)]
+type SubagentsProbe = std::sync::Arc<
+    std::sync::Mutex<Option<std::sync::Arc<dyn Fn(&serde_json::Value) + Send + Sync>>>,
+>;
+
 /// One typed emit method per event this build fires. Cheap to clone, so each holder keeps its own
 /// copy. Emits no-op until `lib.rs`'s `setup` fills `app_handle`.
 #[derive(Clone)]
@@ -64,6 +93,18 @@ pub struct EventSink {
     app_handle: std::sync::Arc<std::sync::Mutex<Option<AppHandle>>>,
     // OS notifications resolve a Session's display name from the registry.
     registry: std::sync::Arc<tokio::sync::Mutex<RegistryStore>>,
+    #[cfg(test)]
+    status_probe: StatusProbe,
+    #[cfg(test)]
+    conversation_probe: StatusProbe,
+    #[cfg(test)]
+    subagents_probe: SubagentsProbe,
+    #[cfg(test)]
+    agents_probe: SubagentsProbe,
+    #[cfg(test)]
+    settings_probe: SubagentsProbe,
+    #[cfg(test)]
+    cleanup_probe: SubagentsProbe,
 }
 
 impl EventSink {
@@ -74,7 +115,72 @@ impl EventSink {
         Self {
             app_handle,
             registry,
+            #[cfg(test)]
+            status_probe: Default::default(),
+            #[cfg(test)]
+            conversation_probe: Default::default(),
+            #[cfg(test)]
+            subagents_probe: Default::default(),
+            #[cfg(test)]
+            agents_probe: Default::default(),
+            #[cfg(test)]
+            settings_probe: Default::default(),
+            #[cfg(test)]
+            cleanup_probe: Default::default(),
         }
+    }
+
+    /// The shared handle slot, so a caller outside IPC can build an `AppState` over the same app.
+    pub(crate) fn app_handle_slot(&self) -> std::sync::Arc<std::sync::Mutex<Option<AppHandle>>> {
+        self.app_handle.clone()
+    }
+
+    /// Test seam: runs at every `session:status` emit, so a test can observe the emitter's lock state.
+    #[cfg(test)]
+    pub(crate) fn set_status_probe(&self, probe: impl Fn() + Send + Sync + 'static) {
+        *self.status_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `session:conversation-changed` emit, to pin its order against RPCs.
+    #[cfg(test)]
+    pub(crate) fn set_conversation_probe(&self, probe: impl Fn() + Send + Sync + 'static) {
+        *self.conversation_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `subagents:update` emit with its `subagents` array.
+    #[cfg(test)]
+    pub(crate) fn set_subagents_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.subagents_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `agents:update` emit with its `groups` array.
+    #[cfg(test)]
+    pub(crate) fn set_agents_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.agents_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `settings:changed` emit with the whole settings row.
+    #[cfg(test)]
+    pub(crate) fn set_settings_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.settings_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
+    }
+
+    /// Test seam: runs at every `sessions:cleanup-summary` emit, to count and inspect them.
+    #[cfg(test)]
+    pub(crate) fn set_cleanup_probe(
+        &self,
+        probe: impl Fn(&serde_json::Value) + Send + Sync + 'static,
+    ) {
+        *self.cleanup_probe.lock().unwrap() = Some(std::sync::Arc::new(probe));
     }
 
     pub(crate) fn send<P: Serialize + Clone>(&self, event: &str, payload: P) {
@@ -91,6 +197,10 @@ impl EventSink {
     /// `session:status`. Also the OS-notification hook; `payload` is pre-serialised to avoid a
     /// module cycle with `session`.
     pub fn emit_session_status(&self, payload: &serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.status_probe.lock().unwrap().as_ref() {
+            probe();
+        }
         self.send(SESSION_STATUS, payload.clone());
         crate::shell::notifications::on_session_status(
             self.app_handle.clone(),
@@ -113,11 +223,36 @@ impl EventSink {
         crate::shell::notifications::prune_deleted_sessions(self.registry.clone());
     }
 
+    /// `session:conversation-changed`. Sent for hidden Sessions too; the transcript rides `emit_patch_reset`.
+    pub fn emit_session_conversation_changed(&self, session_id: &str) {
+        #[cfg(test)]
+        if let Some(probe) = self.conversation_probe.lock().unwrap().as_ref() {
+            probe();
+        }
+        self.send(
+            SESSION_CONVERSATION_CHANGED,
+            conversation_changed_payload(session_id),
+        );
+    }
+
     /// `sessions:deleted`: the background removal finished and the registry entry is gone.
     pub fn emit_session_deleted(&self, session_id: &str) {
         self.send(
             SESSION_DELETED,
             serde_json::json!({ "sessionId": session_id }),
+        );
+    }
+
+    /// `checklist:update`: a write reached disk; the renderer refetches through `checklist.get`.
+    pub fn emit_checklist_update(&self, payload: serde_json::Value) {
+        self.send(CHECKLIST_UPDATE, payload);
+    }
+
+    /// `github:changed`: the renderer refreshes its PR and issue lists in the background.
+    pub fn emit_github_changed(&self, repository_id: Option<&str>, kind: &str, number: u64) {
+        self.send(
+            GITHUB_CHANGED,
+            github_changed_payload(repository_id, kind, number),
         );
     }
 
@@ -130,6 +265,15 @@ impl EventSink {
                 "error": { "code": code, "message": message },
             }),
         );
+    }
+
+    /// `sessions:cleanup-summary`: the finished run's summary, also kept as `sessionCleanupLast`.
+    pub fn emit_session_cleanup_summary(&self, summary: &serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.cleanup_probe.lock().unwrap().as_ref() {
+            probe(summary);
+        }
+        self.send(SESSION_CLEANUP_SUMMARY, summary.clone());
     }
 
     /// Serialises `ops` from a borrowed payload, avoiding a `serde_json::Value` copy.
@@ -164,6 +308,10 @@ impl EventSink {
 
     /// `settings:changed`: the whole serialised `Settings` row.
     pub fn emit_settings_changed(&self, settings: &serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.settings_probe.lock().unwrap().as_ref() {
+            probe(settings);
+        }
         self.send(SETTINGS_CHANGED, settings.clone());
     }
 
@@ -177,7 +325,7 @@ impl EventSink {
         self.send(READINESS_CHANGED, readiness.clone());
     }
 
-    /// `updates:state-changed`: drives the status-bar update badge. The caller strips `installerPath`.
+    /// `updates:state-changed`: drives the profile avatar's update dot and the profile menu's update item. The caller strips `installerPath`.
     pub fn emit_updates_state_changed(&self, state: &serde_json::Value) {
         self.send(UPDATES_STATE_CHANGED, state.clone());
     }
@@ -238,14 +386,6 @@ impl EventSink {
         );
     }
 
-    /// `prewalk:update`: `armed`, `off` or `unknown`, only ever from OMP's own prewalk replies.
-    pub fn emit_prewalk_update(&self, session_id: &str, state: &str) {
-        self.send(
-            PREWALK_UPDATE,
-            serde_json::json!({ "sessionId": session_id, "state": state }),
-        );
-    }
-
     /// `session:health`: degraded-only readouts; a `null` field is healthy.
     pub fn emit_session_health(
         &self,
@@ -265,10 +405,24 @@ impl EventSink {
 
     /// `subagents:update`: the Session's `SubagentSummary[]`, kept until a new Conversation starts.
     pub fn emit_subagents_update(&self, session_id: &str, subagents: serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.subagents_probe.lock().unwrap().as_ref() {
+            probe(&subagents);
+        }
         self.send(
             SUBAGENTS_UPDATE,
             serde_json::json!({ "sessionId": session_id, "subagents": subagents }),
         );
+    }
+
+    /// `agents:update`: every live Session's group, `{ sessionId, name, repositoryId,
+    /// repositoryName, status, subagents }[]`, sent whether or not any Session is on screen.
+    pub fn emit_agents_update(&self, groups: serde_json::Value) {
+        #[cfg(test)]
+        if let Some(probe) = self.agents_probe.lock().unwrap().as_ref() {
+            probe(&groups);
+        }
+        self.send(AGENTS_UPDATE, serde_json::json!({ "groups": groups }));
     }
 
     /// `subagent:patch`: live `TranscriptOp[]` for the one visible subagent.
@@ -318,6 +472,28 @@ impl EventSink {
             serde_json::json!({ "sessionId": session_id }),
         );
     }
+
+    /// `agent-tools:call`; false when there is no window to receive it.
+    pub fn emit_agent_tools_call(
+        &self,
+        session_id: &str,
+        call_id: &str,
+        tool: &str,
+        args: &serde_json::Value,
+    ) -> bool {
+        let has_window = self
+            .app_handle
+            .lock()
+            .expect("app_handle mutex poisoned")
+            .is_some();
+        if has_window {
+            self.send(
+                AGENT_TOOLS_CALL,
+                serde_json::json!({ "sessionId": session_id, "callId": call_id, "tool": tool, "args": args }),
+            );
+        }
+        has_window
+    }
 }
 
 /// Emits to every window. Logs rather than panics, so a dropped event never crashes the backend.
@@ -325,6 +501,47 @@ pub fn emit<P: Serialize + Clone>(app: &AppHandle, event: &str, payload: P) {
     if let Err(err) = app.emit(event, payload) {
         log::warn!("refract-tauri: failed to emit {event}: {err}");
     }
+}
+
+fn github_changed_payload(
+    repository_id: Option<&str>,
+    kind: &str,
+    number: u64,
+) -> serde_json::Value {
+    serde_json::json!({ "repositoryId": repository_id, "kind": kind, "number": number })
+}
+
+fn conversation_changed_payload(session_id: &str) -> serde_json::Value {
+    serde_json::json!({ "sessionId": session_id })
+}
+
+/// The `checklist:update` body: the whole checklist, so the renderer never merges. Writers race, so
+/// payloads can arrive out of order: a consumer drops one whose `checklist.rev` is not above the
+/// rev it already holds for that `checklistId`.
+pub fn checklist_update_payload(
+    session_id: &str,
+    checklist: &crate::checklist::model::Checklist,
+    by: crate::checklist::model::Actor,
+    opened: bool,
+) -> serde_json::Value {
+    let mut payload = serde_json::json!({
+        "sessionId": session_id,
+        "checklist": checklist,
+        "by": by,
+    });
+    if opened {
+        payload["opened"] = serde_json::json!(true);
+    }
+    payload
+}
+
+/// Same event for IPC handlers, which hold an `AppHandle` and no `EventSink`.
+pub fn emit_github_changed(app: &AppHandle, repository_id: Option<&str>, kind: &str, number: u64) {
+    emit(
+        app,
+        GITHUB_CHANGED,
+        github_changed_payload(repository_id, kind, number),
+    );
 }
 
 #[cfg(test)]
@@ -335,7 +552,7 @@ mod tests {
     #[tokio::test]
     async fn emit_settings_changed_does_not_panic_before_a_window_exists() {
         let dir =
-            std::env::temp_dir().join(format!("refract-events-test-{}", uuid::Uuid::new_v4()));
+            crate::test_scratch::path(format!("refract-events-test-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&dir).await.unwrap();
         let registry = RegistryStore::open(&dir).await.unwrap();
         let sink = EventSink::new(
@@ -344,5 +561,32 @@ mod tests {
         );
         let payload = serde_json::json!({ "theme": "obsidian" });
         sink.emit_settings_changed(&payload);
+    }
+
+    #[test]
+    fn conversation_changed_event_name_and_payload_are_exact() {
+        assert_eq!(SESSION_CONVERSATION_CHANGED, "session:conversation-changed");
+        assert_eq!(
+            conversation_changed_payload("s-1").to_string(),
+            r#"{"sessionId":"s-1"}"#
+        );
+    }
+
+    #[test]
+    fn checklist_update_payload_has_whole_checklist_by_and_opened_only_when_true() {
+        use crate::checklist::model::{Actor, Checklist};
+        let list = Checklist::empty("p1".into(), "plan".into(), "now".into());
+        let quiet = checklist_update_payload("s1", &list, Actor::Developer, false);
+        let opened = checklist_update_payload("s1", &list, Actor::Agent, true);
+        assert_eq!(quiet["checklist"], serde_json::json!(list));
+        assert_eq!(
+            (&quiet["sessionId"], &quiet["by"]),
+            (&"s1".into(), &"developer".into())
+        );
+        assert!(quiet.get("opened").is_none());
+        assert_eq!(
+            (&opened["by"], &opened["opened"]),
+            (&"agent".into(), &true.into())
+        );
     }
 }

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Issue #510 (PLAN.md row A0): the repo had no TypeScript test runner before this story (noted
@@ -7,8 +8,34 @@ import { defineConfig } from 'vitest/config';
 // renderer/shared logic (`src/renderer/**`, `src/shared/**`) -- no jsdom/browser environment
 // needed either way.
 export default defineConfig({
+  // Mirrors the `@/*` path in tsconfig.web.json so renderer modules that import `@/state` resolve.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src/renderer', import.meta.url)) } },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // The `scripts/` entries are the script helpers' vitest suites; other scripts/*.test.mjs use node:test.
+    include: [
+      'src/**/*.test.ts',
+      'docs/spike/collab-gate.test.mjs',
+      'scripts/cargo-cache-helpers.test.mjs',
+      'scripts/check-parity.test.mjs',
+      'scripts/check-drag-regions.test.mjs',
+      'scripts/check-scratch-folder.test.mjs',
+      'scripts/check-startup-chunk.test.mjs',
+      'scripts/release-changelog.test.mjs',
+      'scripts/release-finish.test.mjs',
+      'scripts/release-pr.test.mjs',
+      'scripts/theme-tokens.test.mjs',
+      'scripts/theme-schema.test.mjs',
+      'scripts/theme-contrast-pairs.test.mjs',
+      'scripts/theme-id-parity.test.mjs',
+      'scripts/theme-groups.test.mjs',
+      'scripts/token-guard-probe/ab.test.mjs',
+      'scripts/token-guard-probe/cli.test.mjs',
+      'scripts/token-guard-probe/host.test.mjs',
+      'scripts/token-guard-probe/groups/helpers.test.mjs',
+      'scripts/token-guard-probe/observe.test.mjs',
+      'scripts/ci-local.test.mjs',
+      'scripts/test-fast.test.mjs',
+    ],
   },
 });

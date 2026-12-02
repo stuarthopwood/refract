@@ -1,8 +1,10 @@
 import type { Repository } from '../../shared/model'
 import type { Result, SessionSummary } from '../../shared/ipc'
 import type { GitHubAccount } from '../../shared/accounts'
+import { onGithubChanged } from './github-changed-refresh'
 import { useAccountsStore } from './accounts'
 import { useAdvisorRosterStore } from './advisor-roster-store'
+import { initAgentsSubscription } from './agents-subscription'
 import { useCommandsStore } from './commands-store'
 import { useMemoryStore } from './memory-store'
 import { showTokenGuardWarning } from './token-guard-store'
@@ -11,23 +13,33 @@ import { usePendingRequestsStore } from './pending-requests-store'
 import { useQueueStore } from './queue-store'
 import { useAskPicksStore } from './ask-picks-store'
 import { usePullRequestsStore } from './pull-requests-store'
+import { useIssuesStore } from './issues-store'
+import { startListPrefetch } from './list-prefetch'
+import { hydrateListsFromCache } from './list-cache-hydration'
 import { useRepositoriesStore } from './repositories-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { initHolidayOverrides } from './holiday-store'
-import { notifyAlarm } from './notify'
+import { afterFirstFrame } from './first-frame'
+import { notifyAlarm, notifyPersistentError } from './notify'
+import { handleSessionCleanupSummary } from './session-cleanup-events'
 import { useAlarmFiredStore } from './alarm-fired-store'
-import { useSessionsStore } from './sessions-store'
+import { liveParentIds, useSessionsStore } from './sessions-store'
+import { handleConversationChanged } from './conversation-changed'
 import { useTranscriptStore } from './transcript-store'
 import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
+import { useGoalStore } from './goal-store'
 import { useSessionHealthStore } from './session-health-store'
 import { useSubagentPanelStore } from './subagent-store'
 import { useSideChatStore } from './side-chat-store'
 import { useFileExplorerStore } from './file-explorer-store'
+import { useDocumentTabsStore } from './document-tabs-store'
 import { useGitChangesStore } from './git-changes-store'
 import { useSplitStore } from './split-store'
 import { usePullRequestsLayoutStore } from './pull-requests-layout-store'
+import { initChecklistSubscription } from './checklist-subscription'
+import { useTerminalStore } from './terminal-store'
 import { restoreRightPane, startRightPanePersistence } from '../features/right-pane/right-pane-persistence'
 import { useSessionListStore } from './session-list-store'
 import { useThemeStore } from './theme-store'
@@ -69,6 +81,9 @@ async function loadInitialGithubAccounts(): Promise<
 // Subscribes every store to its `window.refract` event once, and loads initial data
 // (`sessions.list`, `settings.get`, `repositories.list`). Call once from main.tsx.
 export function initStores(): void {
+  initChecklistSubscription()
+  // A tab that ends, restarts or is renamed reaches the panel only through this event (spec 144).
+  window.refract.terminal.onTabState((event) => useTerminalStore.getState().applyTabState(event))
   window.refract.onSessionStatus((event) => {
     useSessionsStore.getState().applyStatus(event)
     // The agent process exited, so a `running` side-chat record can never settle and must not block Send/Retry.
@@ -81,6 +96,7 @@ export function initStores(): void {
   window.refract.onSessionListChanged(() => {
     void useSessionsStore.getState().refresh()
   })
+  window.refract.onSessionConversationChanged(({ sessionId }) => handleConversationChanged(sessionId))
   window.refract.onSessionDeleted(({ sessionId }) => {
     const store = useSessionsStore.getState()
     // Read the name before the refresh drops the Session from the list.
@@ -94,9 +110,10 @@ export function initStores(): void {
     const name = store.sessions.find((s) => s.id === sessionId)?.name ?? 'Session'
     store.clearDeleting(sessionId)
     void store.refresh()
-    useChatAreaAnnouncer.getState().announce(`Could not delete ${name}. ${error.message}`)
     showDeleteFailureToast({ id: sessionId, name }, error)
   })
+  // #476 (FR-275): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
+  window.refract.onSessionCleanupSummary(handleSessionCleanupSummary)
   window.refract.onSessionActivity(({ sessionId, activity }) => {
     useSessionsStore.getState().applyActivity(sessionId, activity)
   })
@@ -142,11 +159,19 @@ export function initStores(): void {
   window.refract.onSubagentsUpdate(({ sessionId, subagents }) => {
     useReadoutStore.getState().applySubagents(sessionId, subagents)
   })
+  initAgentsSubscription()
   window.refract.onAdvisorUpdate(({ sessionId, advisorOn }) => {
     useAdvisorStore.getState().applyAdvisorOn(sessionId, advisorOn)
   })
   window.refract.onPrewalkUpdate(({ sessionId, state }) => {
     usePrewalkStore.getState().apply(sessionId, state)
+  })
+  window.refract.goal.onUpdate(({ sessionId, goal }) => {
+    useGoalStore.getState().apply(sessionId, goal)
+  })
+  // OMP answers an unknown prewalk model with `success: true`, so the pill state alone would never say why it did not arm (FR-009).
+  window.refract.goal.onPrewalkFailed(({ message }) => {
+    notifyPersistentError(message)
   })
   window.refract.onSessionHealth((health) => {
     useSessionHealthStore.getState().apply(health)
@@ -168,6 +193,7 @@ export function initStores(): void {
   // The watcher ping carries only the Session id; the store refetches wholesale. (#464)
   window.refract.onGitChangesRefresh(({ sessionId }) => {
     void useGitChangesStore.getState().load(sessionId)
+    useFileExplorerStore.getState().refreshGitStatus(sessionId)
   })
   // Covers the approval-mode-restart exit that never reaches 'stopped'; the onSessionStatus reconcile stays as an idempotent second trigger.
   window.refract.onSideChatInterrupted(({ sessionId }) => {
@@ -187,7 +213,7 @@ export function initStores(): void {
   window.refract.onMemoryWarning((warning) => {
     useMemoryStore.getState().setWarning(warning)
   })
-  // Drives the status bar's update badge; the initial `updates.getState()` load below covers the gap before the first event. (#794)
+  // Drives the profile avatar's update dot and the menu's update item; the initial `updates.getState()` load below covers the gap before the first event. (#794)
   window.refract.onUpdatesStateChanged((state) => {
     useUpdateStore.getState().setState(state)
   })
@@ -197,6 +223,8 @@ export function initStores(): void {
     githubBroadcastReceived = true
     useAccountsStore.getState().setGithub(accounts)
   })
+  // A merge, close or Session write changed a PR or issue: refresh the loaded lists quietly. (#1589)
+  window.refract.onGithubChanged(onGithubChanged)
   window.refract.onAccountsGithubAddProgress((progress) => {
     const current = useAccountsStore.getState().addFlow
     // A progress event for a different flowId is stale; ignore it rather than clobber the flow on screen.
@@ -204,15 +232,18 @@ export function initStores(): void {
     useAccountsStore.getState().setAddFlow(progress)
   })
 
-  void loadInitialGithubAccounts().then((githubAccountsLoad) => {
-    if (githubBroadcastReceived) return
-    if (githubAccountsLoad.kind === 'missing-cli') {
-      useAccountsStore.getState().setGithubMissingCli()
-    } else if (githubAccountsLoad.kind === 'error') {
-      useAccountsStore.getState().setGithubError()
-    } else {
-      useAccountsStore.getState().setGithub(githubAccountsLoad.accounts)
-    }
+  // Deferred past the first frame: it spawns `gh`, and its result is what lets the sidebar PR count start. (FR-184)
+  afterFirstFrame(() => {
+    void loadInitialGithubAccounts().then((githubAccountsLoad) => {
+      if (githubBroadcastReceived) return
+      if (githubAccountsLoad.kind === 'missing-cli') {
+        useAccountsStore.getState().setGithubMissingCli()
+      } else if (githubAccountsLoad.kind === 'error') {
+        useAccountsStore.getState().setGithubError()
+      } else {
+        useAccountsStore.getState().setGithub(githubAccountsLoad.accounts)
+      }
+    })
   })
 
   // `gh auth` run in an external terminal never broadcasts, so refresh on focus (throttled 5 s); skip while an add flow waits, since it would race the completion.
@@ -257,6 +288,9 @@ export function initStores(): void {
     if (identity === lastActiveAccountIdentity) return
     lastActiveAccountIdentity = identity
     usePullRequestsStore.getState().clearActiveCounts()
+    // The held list rows belong to the old account (`@me`), so the next mount must fetch. (FR-180)
+    usePullRequestsStore.getState().invalidateFreshness()
+    useIssuesStore.getState().invalidateFreshness()
     // Refetch immediately for the new account so the sidebar isn't blank until the next focus.
     if (identity !== null && state.githubStatus === 'ready') {
       const repositoryIds = useRepositoriesStore.getState().repositories.map((repo) => repo.id)
@@ -311,7 +345,13 @@ export function initStores(): void {
     usePullRequestsLayoutStore.getState().restoreFromSettings(settingsLoad.value.pullRequestsListWidthPx)
     restoreRightPane(settingsLoad.value.rightPane)
     startRightPanePersistence()
+    // Only on a real load: the `[]` fallback would wipe every Session's saved tabs.
+    if (sessionsLoad.ok) useDocumentTabsStore.getState().pruneSessions(new Set(sessionsLoad.value.map((session) => session.id)))
     resolveRestored()
+    // Only on a real load: the `[]` fallback would wipe the saved parent collapse.
+    if (sessionsLoad.ok) useSessionListStore.getState().pruneParents(liveParentIds(sessionsLoad.value))
+    // Same reason for a deleted Session's remembered Conversation list state (#472).
+    if (sessionsLoad.ok) useSessionListStore.getState().pruneConversationLists(new Set(sessionsLoad.value.map((session) => session.id)))
     // Restoring against the `[]` fallback would make panes see a deleted session and erase a valid persisted split.
     if (sessionsLoad.ok) {
       useSplitStore.getState().restoreFromSettings(settingsLoad.value.split)
@@ -326,15 +366,18 @@ export function initStores(): void {
       await restoredPromise
       useSessionListStore.getState().pruneRepositories(new Set(repositoriesLoad.value.map((repository) => repository.id)))
     }
-    if (repositoriesLoad.value.length > 0) refreshRepositoriesRemotes(true)
+    if (repositoriesLoad.value.length > 0) afterFirstFrame(() => refreshRepositoriesRemotes(true))
   })()
 
-  void (async () => {
-    const result = await window.refract.updates.getState()
-    if (result.ok) useUpdateStore.getState().setState(result.value)
-  })()
+  afterFirstFrame(() => {
+    void (async () => {
+      const result = await window.refract.updates.getState()
+      if (result.ok) useUpdateStore.getState().setState(result.value)
+    })()
+    void initHolidayOverrides()
+  })
 
-  void (async () => {
-    await initHolidayOverrides()
-  })()
+  // Show the on-disk default lists marked stale at once, then warm them fresh on idle. (#1895)
+  void hydrateListsFromCache()
+  afterFirstFrame(startListPrefetch)
 }

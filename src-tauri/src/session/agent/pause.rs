@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use crate::store::registry::SessionPatch;
+use crate::store::registry::{RegistryStoreError, SessionPatch};
 
 use super::{AgentError, AgentState, SessionAgent, SessionStatus};
 
@@ -19,6 +19,33 @@ pub(super) struct State {
     resuming: bool,
     seq: u64,
     written: Arc<AtomicU64>,
+    /// Ids Pause cancelled; cleared on Resume and never persisted, since a restart loses the subagents anyway.
+    pub(super) cancelled: Vec<String>,
+}
+
+impl State {
+    /// The texts Pause is holding, oldest first.
+    pub(super) fn held_texts(&self) -> impl Iterator<Item = &str> {
+        self.held.iter().flatten().map(String::as_str)
+    }
+
+    /// True while Pause holds sends and cancels subagents. A resuming Session has stopped gating,
+    /// so what its drain spawns runs and a Pause RPC still in flight is stale.
+    pub(super) fn is_gating(&self) -> bool {
+        self.held.is_some() && !self.resuming
+    }
+}
+
+/// Seams for tests in sibling modules: `held` and `resuming` stay private so only this file changes them.
+#[cfg(test)]
+impl State {
+    pub(super) fn hold_for_test(&mut self, texts: Vec<String>) {
+        self.held = Some(texts);
+    }
+
+    pub(super) fn mark_resuming_for_test(&mut self) {
+        self.resuming = true;
+    }
 }
 
 /// Derived from status, never stored, so `pausing` vs `paused` cannot drift.
@@ -42,6 +69,15 @@ pub fn mark_stopped(object: &mut serde_json::Map<String, Value>, held: &Option<V
     }
 }
 
+/// A Session message, checklist item or parent-session turn: the text the agent must see byte for
+/// byte. Read from the text itself, so the answer survives the held list being persisted across a
+/// restart.
+pub(super) fn is_envelope(text: &str) -> bool {
+    crate::agent_tools::envelope::parse(text).is_some()
+        || crate::agent_tools::checklist_envelope::parse(text).is_some()
+        || crate::agent_tools::parent_envelope::parse(text).is_some()
+}
+
 /// OMP's queued messages come first, then the held ones.
 pub(super) fn queue_view(
     state: &AgentState,
@@ -53,6 +89,35 @@ pub(super) fn queue_view(
         merged.extend(held.iter().cloned());
     }
     (merged, steering.to_vec())
+}
+
+/// Resumes every paused, unarchived Session and returns `(resumed, failed)`. A Resume already in
+/// flight answers `paused: true`; it is neither, since that Resume owns the outcome.
+pub async fn resume_all(
+    registry: &super::SharedRegistry,
+    manager: &crate::session::manager::SessionManager,
+) -> (u32, u32) {
+    let ids: Vec<String> = registry
+        .lock()
+        .await
+        .snapshot()
+        .sessions
+        .into_iter()
+        .filter(|s| s.paused_held.is_some() && s.archived_at.is_none())
+        .map(|s| s.id)
+        .collect();
+    let (mut resumed, mut failed) = (0, 0);
+    for id in ids {
+        match manager.get_or_create_agent(&id).resume().await {
+            Ok(value) if value["paused"] == false => resumed += 1,
+            Ok(_) => {}
+            Err(err) => {
+                log::warn!("resume all: a Session did not start: {} ({})", id, err.code);
+                failed += 1;
+            }
+        }
+    }
+    (resumed, failed)
 }
 
 impl SessionAgent {
@@ -102,7 +167,18 @@ impl SessionAgent {
             .await;
         written.store(seq, Ordering::SeqCst);
         if let Err(err) = result {
-            log::warn!("pause: could not persist for {}: {err:?}", self.session_id);
+            // Log only the code/kind: the registry message can embed the session id.
+            match err {
+                RegistryStoreError::Registry(e) => {
+                    log::warn!(
+                        "pause: could not persist the held queue: {}",
+                        e.code.as_str()
+                    );
+                }
+                RegistryStoreError::Io(e) => {
+                    log::warn!("pause: could not persist the held queue: io {:?}", e.kind());
+                }
+            }
         }
     }
 
@@ -158,37 +234,62 @@ impl SessionAgent {
                 }
             }
         }
+        self.cancel_running_subagents().await;
         self.emit_status().await;
         self.emit_pause_queue().await;
         Ok(json!({ "paused": true }))
     }
 
-    /// `chat.resume`: drains held messages in order, then clears the pause. A failed send leaves the rest held.
+    /// `chat.resume`: starts a stopped Session's agent, drains held messages in order, then clears the pause.
+    /// A failed start or send leaves the Session paused with the unsent messages still held.
     pub async fn resume(&self) -> Result<Value, AgentError> {
         self.ensure_pause_loaded().await;
-        {
+        let needs_start = {
             let mut state = self.state.lock().await;
-            let Some(held) = state.pause.held.as_ref() else {
+            if state.pause.held.is_none() {
                 return Ok(json!({ "paused": false }));
-            };
+            }
             if state.pause.resuming {
                 return Ok(json!({ "paused": true }));
             }
-            if state.process.is_none() && !held.is_empty() {
-                return Err(AgentError::new(
-                    "agent-not-running",
-                    "Start the agent before resuming: held messages are waiting.",
-                ));
-            }
+            // Set before the start, so a second Resume (Space twice, Resume all) cannot start or drain again.
             state.pause.resuming = true;
-        }
-        let outcome = self.drain_held().await;
-        self.state.lock().await.pause.resuming = false;
+            state.process.is_none()
+        };
+        let outcome = self.start_then_drain(needs_start).await;
+        // The list is taken only once the drain succeeded: a failed drain leaves the Session paused and the list intact.
+        let cancelled = {
+            let mut state = self.state.lock().await;
+            state.pause.resuming = false;
+            if outcome.is_ok() {
+                std::mem::take(&mut state.pause.cancelled)
+            } else {
+                Vec::new()
+            }
+        };
         self.persist_pause().await;
         self.emit_status().await;
         self.emit_pause_queue().await;
+        if outcome.is_ok() {
+            // After the status event: the transcript is inert while paused, so an earlier notice is never announced.
+            self.notify_resumed(cancelled).await;
+        }
         outcome?;
         Ok(json!({ "paused": false }))
+    }
+
+    /// An archived Session never starts here: Resume only clears a pause, it must not revive a hidden agent.
+    async fn start_then_drain(&self, needs_start: bool) -> Result<(), AgentError> {
+        if needs_start {
+            if self.require_session().await?.archived_at.is_some() {
+                return Err(AgentError::new(
+                    "session-archived",
+                    "Restore this Session before resuming it.",
+                ));
+            }
+            self.start().await?;
+        }
+        self.drain_held().await
     }
 
     async fn drain_held(&self) -> Result<(), AgentError> {
@@ -204,7 +305,10 @@ impl SessionAgent {
                     }
                 }
             };
-            self.send_unheld(next.clone(), None, sent > 0).await?;
+            // An envelope turn reached the hold through `deliver_verbatim`; it leaves the same way.
+            let decorate = !is_envelope(&next);
+            self.send_unheld_with(next.clone(), None, sent > 0, decorate, false)
+                .await?;
             sent += 1;
             let mut state = self.state.lock().await;
             if let Some(held) = state.pause.held.as_mut() {
@@ -277,3 +381,7 @@ impl SessionAgent {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "pause.test.rs"]
+mod tests;

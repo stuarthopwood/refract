@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { TranscriptItem } from '../../../shared/model'
 import { formatDuration } from './toolStatus'
+import { toolResultCountText } from './toolResultCount'
 import { diffStat } from '@/lib/diff'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -41,15 +42,16 @@ export function diffStatAriaText(stat: { added: number; removed: number } | unde
   if (!stat) return undefined
   return `${stat.added} ${stat.added === 1 ? 'line' : 'lines'} added, ${stat.removed} ${stat.removed === 1 ? 'line' : 'lines'} removed`
 }
-export function callMeta(item: ToolItem): React.ReactNode | undefined {
+// The text left of the status icon (an edit's "+N -M", a finished search's or read's count); the duration has its own fixed column (#2189).
+export function callLead(item: ToolItem): React.ReactNode | undefined {
   const stat = editStatForItem(item)
-  const duration = item.status !== 'running' && item.durationMs != null ? formatDuration(item.durationMs) : undefined
-  return joinMetaParts([
-    stat ? (
-      <span aria-hidden="true" className="tabular-nums">
-        +{stat.added} -{stat.removed}
-      </span>
-    ) : undefined,
-    duration
-  ])
+  const text = stat ? `+${stat.added} -${stat.removed}` : toolResultCountText(item)
+  return text ? (
+    <span aria-hidden="true" className="tabular-nums">
+      {text}
+    </span>
+  ) : undefined
+}
+export function callDuration(item: ToolItem): string | undefined {
+  return item.status !== 'running' && item.durationMs != null ? formatDuration(item.durationMs) : undefined
 }

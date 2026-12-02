@@ -2,10 +2,11 @@
 // the count/summary wording, kept tiny and exported as plain functions for a future test
 // (matching this spec's own small-renderer-helper convention, e.g.
 // src/renderer/lib/account-format.ts).
-import type { SessionSummary } from '../../../shared/ipc'
+import type { ProjectSessionSummary, SessionSummary } from '../../../shared/ipc'
 import type { Repository } from '../../../shared/model'
 import type { SessionFilters } from '@/state/view-store'
 import { displayStatus, matchesNameOrBranch } from '@/features/sessions/sessionDisplay'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import type { SessionDisplayStatus } from '@/features/sessions/sessionDisplay'
 
 // Issue #731 decision 8: Manage sessions' own Status sort order -- needs-you, Unread response,
@@ -18,19 +19,20 @@ const STATUS_ORDER: Record<SessionDisplayStatus, number> = {
   working: 2,
   paused: 3,
   idle: 4,
-  stopped: 5
+  stopped: 5,
+  sleeping: 6
 }
 
 /** Filters, then sorts, `sessions` per `filters` -- never mutates the input array. Search matches
  *  the session's name OR branch, case-insensitive substring (FR-025's own "filters name and
  *  branch" requirement). */
 export function filterAndSortSessions(
-  sessions: SessionSummary[],
+  sessions: ProjectSessionSummary[],
   repositories: Repository[],
   filters: SessionFilters
-): SessionSummary[] {
+): ProjectSessionSummary[] {
   const repoNameById = new Map(repositories.map((repository) => [repository.id, repository.name]))
-  const query = filters.search.trim().toLowerCase()
+  const query = effectiveFilterQuery(filters.search).toLowerCase()
   const filtered = sessions.filter((session) => {
     if (filters.repositoryId !== 'all' && session.repositoryId !== filters.repositoryId) return false
     if (filters.archiveFilter === 'active' && session.archivedAt) return false

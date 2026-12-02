@@ -2,7 +2,7 @@
 
 **Input**: Design documents from `specs/021-token-guard/` (plan.md, spec.md, research.md, data-model.md, contracts/ipc.md, quickstart.md)
 
-**Tests**: Rust unit tests inside `src-tauri/src/omp/token_guard/` only, kept minimal. No new tests in `src/renderer` or `src/shared` (prototyping rule). Existing gates plus a live check verify the work.
+**Tests**: Rust unit tests inside `src-tauri/src/omp/token_guard/` only, kept minimal. No new tests in `src/renderer` or `src/shared` (prototyping rule). Existing gates plus a live check verify the work. **Superseded from Phase 7**: every changed module gets a co-located unit test (FR-045).
 
 **Lanes**: two sequential implementation lanes. Lane A merges before Lane B starts. Each task is tagged `[A]` or `[B]`; the "Owns" line lists the files that lane may edit. Shared files (`src/shared/ipc.ts`, `src-tauri/src/session/agent/frame.rs`, `scripts/check-parity.mjs`) get small edits from both lanes, always A first.
 
@@ -88,4 +88,70 @@ FR-001..005 T001, T002, T005; FR-006..008, FR-022 T008; FR-009 T009; FR-010 T003
 
 ### Final
 
-- [ ] T041 Live verification per `quickstart.md` step 8 with `scripts/verify-tauri.mjs`, a scratch `REFRACT_DATA_DIR` and a seeded version 1 store: percent rows and "≈" hints, overlay `thresholdPercent: 70`/`thresholdTokens: -1`, one-time migration note, NumberField stepping/blocked keys/wheel, new wording and hints, no warnings at defaults and a warning when costlier (including per-model above global); capture screenshots for Stuart's wording approval per US2/AC7-10, SC-007 (missing)
+- [X] T041 Live verification per `quickstart.md` step 8 with `scripts/verify-tauri.mjs`, a scratch `REFRACT_DATA_DIR` and a seeded version 1 store: percent rows and "≈" hints, overlay `thresholdPercent: 70`/`thresholdTokens: -1`, one-time migration note, NumberField stepping/blocked keys/wheel, new wording and hints, no warnings at defaults and a warning when costlier (including per-model above global); capture screenshots for Stuart's wording approval per US2/AC7-10, SC-007 (missing)
+
+## Phase 3: Convergence
+
+**Scope**: #1581 Optimise token usage, spec 2026-11-04 Clarifications (FR-030..032, US2/AC11, SC-008). One PR; commits in order: defaults spike, backend, UI. No new tests (prototyping rule); update existing tests only where a change breaks them. T041 stays open and also covers #1581 (see T049).
+
+### Defaults spike (first, per FR-031)
+
+- [X] T042 Review each key in `TOKEN_GUARD_KEYS` (`src/shared/tokenGuard.ts`) against the Usage database (calls per session, read calls per file, tokens per call before and after compaction, subagent calls against `task.softRequestBudget`, advisor calls by review mode) and the OMP settings docs; write one row per key (current, proposed or unchanged, evidence, expected effect) into the PR body per FR-031 (missing)
+- [X] T043 Apply each proposed default to `default_for` in `src-tauri/src/omp/token_guard/values.rs` and to the mirrored default and description in `TOKEN_GUARD_ROWS` in `src/shared/tokenGuard.ts`; add a one-time migration in `values.rs` for each moved default (modelled on the #1545 `read_limit_migrated` flag in `Stored`, bumping nothing a user-set value would lose) so users on the old default move and user-set values stay; update `values.rs` unit tests only where they pin a moved default; commit per FR-031 (missing)
+
+### Backend: reset every key (after T043)
+
+- [X] T044 Add `reset_all` in `src-tauri/src/omp/token_guard/values.rs` clearing every override in one locked store write, and register `tokenGuard.resetAll` in `src-tauri/src/ipc/token_guard.rs` returning the same snapshot as `tokenGuard.reset` per FR-030 (missing)
+- [X] T045 Add `TOKEN_GUARD_RESET_ALL: 'tokenGuard.resetAll'` and the `tokenGuard.resetAll()` signature to `src/shared/ipc.ts`, the request in `src/tauri-bridge/index.ts`, the channel in `scripts/check-parity.mjs` and `specs/021-token-guard/contracts/ipc.md`, and `resetAll(): Promise<void>` in `src/renderer/state/token-guard-store.ts` using the same `apply` path as `reset` per FR-030 (missing)
+
+### UI: Optimise token usage button and dialog (after T045)
+
+- [X] T046 Add a pure helper in `src/shared/tokenGuard.ts` (or beside `AdvancedSection.tsx`) returning the rows whose value differs from its default (label, current value text, default text, including `modelRoles.advisor` and `compaction.modelThresholds`) so the button state and the dialog list share one source per FR-030, SC-008 (missing)
+- [X] T047 Add the button to the page header in `src/renderer/features/settings/AdvancedSection.tsx`: shared `Button` (`src/renderer/components/ui/button.tsx`, `variant="default"`), label "Optimise token usage", disabled with the tooltip "Already optimised" when T046 returns no rows; do not add a second primary action to the page per FR-030, US2/AC11 (missing)
+- [X] T048 Add the confirm dialog on `src/renderer/components/ConfirmAlertDialog.tsx`: title "Optimise token usage?", description "These settings go back to their defaults. New Sessions use them; running Sessions are unchanged.", a real list of "label: from → to" rows, confirm "Optimise", cancel "Cancel", `busy` while `resetAll` runs, error shown in its live region and dialog kept open on failure, focus returned to the button on close; call `useTokenGuardStore.resetAll` only on confirm per FR-032, US2/AC11 (missing)
+- [X] T049 Update existing tests broken by the change; run `pnpm check:file-size` (keep `AdvancedSection.tsx` and `values.rs` under 600 lines or extract, never raise baselines), `pnpm check:comment-density`, `pnpm check:theme-contrast`; extend T041's live verification with: button enabled after changing a row, dialog lists exactly the changed rows, cancel writes nothing, confirm resets all rows and clears warnings, disabled with "Already optimised" at defaults; screenshots for Stuart per US2/AC11, SC-008 (missing)
+
+## Phase 4: Convergence
+
+**Scope**: #1646 NumberField chevrons, spec 2026-11-05 Clarifications (FR-027, FR-033, SC-009). One PR, no new renderer tests (prototyping rule).
+
+- [x] T050 Hide the native spinner in `src/renderer/components/ui/NumberField.tsx` and draw two stacked muted `ChevronUpIcon`/`ChevronDownIcon` `Button`s (ghost, `tabIndex={-1}`, `aria-hidden`) at the right edge with an 8px gap after the value; click calls `stepUp()`/`stepDown()` then dispatches an `input` event; disabled when the field is disabled/read-only or at `max`/`min` per FR-033 (missing)
+- [x] T051 Update the Number fields paragraph in `docs/design/components.md` to describe the chevrons per FR-027 (partial)
+- [x] T052 Live verification with `scripts/verify-tauri-1646.mjs`: NumberField in Settings > Advanced in a dark and a light theme, zoomed on the chevrons and the gap; click steps and fires onChange; screenshots per SC-009 (missing)
+
+## Phase 5: Convergence
+
+**Scope**: #1767 global config as the token guard store, spec FR-034..FR-039. Backend in `e45c4daa`; no new renderer tests (prototyping rule).
+
+- [x] T053 `src/shared/tokenGuard.ts`: `TokenGuardMigration`, `TokenGuardTrigger`, snapshot `migration`/`effectiveTriggers`/`projectOverrides`, `live` flag per key, `parseThresholdInput` per FR-035..FR-039
+- [x] T054 `token-guard-store.ts`, bridge and `ipc.ts`: pass `repositoryId`, expose migration, triggers, overrides, `dismissMigrationNotice`; drop the thresholds-reset notice
+- [x] T055 `AdvancedSection.tsx`, `AdvancedRow.tsx`, `PerModelThresholdTable.tsx`: migration notice and error, trigger list, "Applies to new Conversations", project override note, three-form threshold field
+- [x] T056 Live verification on a scratch `REFRACT_DATA_DIR` and scratch `~/.omp` home: backup file, retry on failure, probe of live keys, override note (`scripts/verify-tauri-1767.mjs`, all steps pass)
+
+## Phase 6: Convergence
+
+**Scope**: #1765 apply token guard changes to running Sessions, spec FR-036 amended. Probes in research.md sections 9 and 10.
+
+- [x] T057 Probe the token guard keys against a running omp 18.17.0 with the scripted provider; record per-key results and unverified keys in research.md section 10
+- [x] T058 Amend FR-036, plan.md and quickstart.md for live apply
+- [x] T059 Legacy overlays: `ipc/token_guard.rs` set/reset/resetAll call `overlay::refresh_legacy`, which rewrites the legacy overlay and full legacy plan variants a Session launched before the migration still reads; the one-key plan variant and `working_mode/mod.rs` `default_mode` need no change (startup-only key, read at Session load); `overlay.rs:1` comment fixed
+- [x] T060 Change the label to "Applies to new Sessions" in `AdvancedRow.tsx` and `AdvancedSection.tsx`; no restart button
+- [x] T061 Co-located tests for the new logic, `pnpm ci:local`
+- [x] T062 Live check saving a value in Settings while a Session runs (`scripts/verify-tauri-1765.mjs`). Scenario A (main path: global config.yml holds the new value, 'Applies to new Sessions' label, reworded Optimise dialog) and scenario B (legacy overlay: seeded token-guard.json, migration made to fail at launch by a directory at `token-guard-migration-backup.json`, overlay rewritten after the Settings write) both pass against a debug build at the branch head; evidence in `C:/Users/shopwood/refract-live-check-1765/`
+- [x] T063 Reword the Optimise token usage confirm dialog (`OptimiseTokenUsage.tsx`) and mark FR-008 superseded by FR-036; the live check screenshots the dialog
+
+## Phase 7: Convergence
+
+**Scope**: #2002 Advisor row shows "Saving..." with no change, #1940 saving state while a write waits on the first-open migration, #1765 closes with this PR (spec 2026-11-18 Wave 5 clarifications, FR-040..FR-045, SC-010, SC-011). One implementation PR after the docs-only spec PR. Tests: `AGENTS.md` on `origin/main` requires a co-located unit test for every changed module; this supersedes the prototyping rule in the Tests line above for this phase. Vitest runs `environment: 'node'`, so renderer tests cover pure functions and stores, not a DOM.
+
+- [x] T064 Root cause of the Advisor row "Saving..." (FR-041), before any fix: reproduce on the fake omp with a scratch `REFRACT_DATA_DIR` and a scratch `PI_CODING_AGENT_DIR` (without it the migration is skipped, FR-035), then on the real omp (scratch config home); record in `research.md` section 12 whether `isPending={pending || !loaded}` (`AdvisorModelRow.tsx:81`) and the migration start in `tokenGuard.get` (`token_guard.rs:238`) are each confirmed or ruled out, with the observable (first-paint text, fake omp call log, `config.yml` hash). Code-read verdict recorded 2026-11-18; the live observables come with T069.
+- [x] T065 Shared save-status component (FR-043): extend `src/renderer/components/InlineStatus.tsx` with Saving..., Saved (3 s, polite) and error (alert) states plus a pure state-to-text-and-tone function; replace the inline spans in `RoleRow.tsx:118-123` and `RoleReasoningRadios.tsx:237-243`; add a co-located pure test for the mapping and the 3 s timeout rule (FR-045). Built as `SaveStatus.tsx` over `InlineStatus`, with the pure mapping in `saveStatusView.ts`; "Saved" is a polite `notice` tone with a check icon.
+- [x] T066 Per-key save state in `src/renderer/state/token-guard-store.ts` (`set`, `reset`, `resetAll`): pending value, `saving`, `saved`, error, cleared on success or failure; add `token-guard-store.test.ts` cases for saving, saved, error with the stored value kept, and a second key staying editable (FR-042, FR-044, FR-045). Depends on T064 only for naming
+- [x] T067 Use the component and the store state in `AdvisorModelRow.tsx` and the Advanced rows (`AdvancedRow.tsx`): show the new value while saving, disable only the pending row, restore the stored value on error; drop `!loaded` from `isPending` if T064 confirms it (FR-040, FR-042, FR-043); extend `model-roles-store.test.ts` only if `pendingRoles` or `saveErrors` change (FR-045). `!loaded` still disables the Advisor row but no longer feeds the "Saving..." text (`saveState` does); `model-roles-store` unchanged.
+- [x] T068 Rust, no write on open (FR-040): if T064 confirms the migration start, remove the `migrate::start` call from `token_guard_get` (`token_guard.rs:238`) so it only reports `pending`; add a test in `token_guard_tests.rs` that `get` writes no file, and migration tests in `migrate.rs` that a save still waits on `RUN_LOCK`, that launch runs the migration, and that a failed launch migration retries on the first save (`token_guard.rs:178`). `cargo test --lib -- token_guard migrate` passes (56 tests) and `cargo clippy --all-targets -- -D warnings` is clean; launch-runs-the-migration is `lib.rs:252` and has no unit test, the failed-launch retry on the first save is the existing `a_pending_migration_is_retried_inside_the_write_and_then_succeeds`.
+- [x] T069 Live check with `scripts/verify-tauri-fake-omp.mjs`, a scratch `REFRACT_DATA_DIR` and a scratch `PI_CODING_AGENT_DIR`: opening Settings > Models and Settings > Advanced shows no "Saving..." and leaves `config.yml` and the fake omp call log byte-identical (SC-010); with the migration held, one row shows the new value, "Saving..." and a disabled control, a second row stays editable, and both end in Saved or error (SC-011); screenshots in the PR body. Run as `scripts/verify-tauri-2002.mjs` against the real `omp` with a forwarding shim (`verify-tauri-2002-omp-delay.mjs`) and a scratch agent dir: SC-010, SC-011, "Saved" clearing after about 3 s (2992 ms) and FR-040 (reopening Settings leaves `config.yml` byte-identical) all pass against a debug build; evidence `refract-2002/evidence/` (report.json, sha256.json, 3 screenshots)
+- [x] T070 Run `pnpm ci:local` (typecheck, `pnpm test`, the check scripts, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`); keep every file under 600 lines and baselines unchanged; mark T064 to T069 done; the PR body says `Closes #2002`, `Closes #1940`, `Closes #1765`. Passed 23 of 23 steps on the branch merged with `origin/main` 121bb371: Vitest 642 tests in 62 files, `cargo test` 1274 passed in the lib suite, file-size and comment-density baselines unchanged. The first run failed `check:comment-density` on `scripts/verify-tauri-2002.mjs` (a 10-line header block), fixed by shortening it; the next run hit one timing failure in `fs::watch` (`a_burst_of_writes_in_the_same_directory_produces_one_callback`, untouched by this lane), which passed alone and in the full rerun.
+
+Dependencies (Phase 7): T064 -> T067 and T068 (the fix depends on the cause); T065 and T066 -> T067; T067 and T068 -> T069; T069 -> T070. T065 and T066 are independent of each other and may run in parallel.
+
+Coverage (Phase 7): FR-040 T067, T068, T069; FR-041 T064; FR-042 T066, T067, T069; FR-043 T065, T067; FR-044 T066; FR-045 T065, T066, T067, T068; SC-010 T069; SC-011 T069.

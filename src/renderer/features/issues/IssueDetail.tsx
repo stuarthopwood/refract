@@ -3,19 +3,37 @@
 // untrusted GitHub text and renders as text or sanitised Markdown only.
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheckIcon, CircleDotIcon } from 'lucide-react'
+import { DetailPaneSkeleton } from '@/components/LoadingSkeletons'
 import { ColourDot } from '@/components/ColourDot'
+import { InlineStatus } from '@/components/InlineStatus'
 import { OpenOnGitHubButton } from '@/components/OpenOnGitHubButton'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { requestSessionFromItem } from '@/features/sessions/startSessionRequest'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { Markdown } from '@/features/chat/Markdown'
 import { RefreshButton } from '@/features/pull-requests/RefreshButton'
 import { resolvePullRequestImage } from '@/features/pull-requests/prImages'
+import { issueDetailGate } from './issueDetailGate'
 import type { IssueDetail as IssueDetailData } from '../../../shared/ipc-issues'
 
 interface IssueDetailProps {
   repositoryId: string
   number: number
+}
+
+/** The detail title: GitHub text with `#123` references as links; the issue's own number stays plain. */
+export function IssueTitle({ repositoryId, title, number }: { repositoryId: string; title: string; number: number }) {
+  return (
+    <h2 className="line-clamp-2 text-lg font-semibold">
+      <RepositoryRefText text={title} repositoryId={repositoryId} /> <span className="font-normal text-muted-foreground">#{number}</span>
+    </h2>
+  )
+}
+
+/** The issue description: GitHub Markdown whose `#123` references resolve against the repository (no Session here, FR-254). */
+export function IssueBody({ id, body, repositoryId }: { id: string; body: string; repositoryId: string }) {
+  return <Markdown id={id} text={body || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
 }
 
 export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
@@ -50,21 +68,16 @@ export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
   }, [repositoryId, number])
 
   if (!detail) {
+    if (issueDetailGate(false, failed) === 'skeleton') return <DetailPaneSkeleton />
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
-        {failed ? (
-          <>
-            {error && (
-              <div role="alert" className="text-destructive">
-                {error}
-              </div>
-            )}
-            {/* Stays mounted while retrying so keyboard focus is not lost. */}
-            <RefreshButton loading={loading} onClick={() => void load()} label="Retry loading this issue" />
-          </>
-        ) : (
-          loading && 'Loading…'
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
+        {error && (
+          <div role="alert" className="text-destructive">
+            {error}
+          </div>
         )}
+        {/* Stays mounted while retrying so keyboard focus is not lost. */}
+        <RefreshButton loading={loading} onClick={() => void load()} label="Retry loading this issue" />
       </div>
     )
   }
@@ -77,9 +90,7 @@ export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
       <div className="shrink-0 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-[200px] flex-1">
-            <h2 className="line-clamp-2 text-lg font-semibold">
-              {detail.title} <span className="font-normal text-muted-foreground">#{detail.number}</span>
-            </h2>
+            <IssueTitle repositoryId={repositoryId} title={detail.title} number={detail.number} />
             <p className="text-xs text-muted-foreground">
               <span className="font-code">{detail.ownerRepo}</span> opened by {detail.author}
             </p>
@@ -98,9 +109,9 @@ export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
           </div>
         </div>
         {error && (
-          <p role="alert" className="mt-1 text-xs text-destructive">
+          <InlineStatus tone="error" density="compact" className="mt-1 p-0">
             {error}
-          </p>
+          </InlineStatus>
         )}
         {detail.labels.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -117,12 +128,7 @@ export function IssueDetail({ repositoryId, number }: IssueDetailProps) {
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-4">
-        <Markdown
-          id={`issue-${detail.ownerRepo}-${detail.number}-body`}
-          text={detail.body || '_No description._'}
-          githubStyle
-          resolveImage={resolvePullRequestImage}
-        />
+        <IssueBody id={`issue-${detail.ownerRepo}-${detail.number}-body`} body={detail.body} repositoryId={repositoryId} />
       </div>
     </div>
   )

@@ -12,13 +12,18 @@ import type { PullRequestState } from '../../../shared/github'
 import type { PullRequestAcrossItem } from '../../../shared/ipc-pull-requests'
 import type { CheckDisplay } from './check-display'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
+import { StackBadge } from '@/components/StackBadge'
+import type { StackPosition } from '../../../shared/stack-chain'
 import { RelativeTime, formatFullDateTime } from '@/components/relative-time'
+import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { ROW_KEBAB_INSET_CLASS } from '@/components/RowKebabMenu'
 import { cn } from '@/lib/utils'
 
 interface PullRequestRowProps {
   pullRequest: PullRequestAcrossItem
   selected: boolean
+  /** Where this pull request sits in a stack; `undefined` when it is not stacked or the feature is off. */
+  stack?: StackPosition
   onSelect(): void
 }
 
@@ -35,7 +40,7 @@ export const PULL_REQUEST_STATE_DISPLAY: Record<PullRequestState, CheckStateDisp
   merged: { icon: GitMergeIcon, label: 'Merged', colorClass: 'text-pr-merged' }
 }
 
-export function PullRequestRow({ pullRequest, selected, onSelect }: PullRequestRowProps) {
+export function PullRequestRow({ pullRequest, selected, stack, onSelect }: PullRequestRowProps) {
   const state = PULL_REQUEST_STATE_DISPLAY[pullRequest.state]
   const StateIcon = state.icon
   const authorLabel = pullRequest.author.name ?? pullRequest.author.login
@@ -58,7 +63,7 @@ export function PullRequestRow({ pullRequest, selected, onSelect }: PullRequestR
       // Issue #1122: the PR list row gains the same accent fill every other persistent selected
       // row already has (it previously had the bar below but no fill at all).
       className={cn(
-        'relative flex w-full flex-col gap-1 py-2 pl-4 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
+        'relative flex w-full flex-col gap-1 py-2 pl-4 text-left text-sm focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
         ROW_KEBAB_INSET_CLASS,
         selected ? 'bg-accent text-accent-foreground' : 'group-hover/row:bg-surface-hover'
       )}
@@ -67,8 +72,8 @@ export function PullRequestRow({ pullRequest, selected, onSelect }: PullRequestR
           this row's own hand-copied rounded-pill/inset span. */}
       {selected && <ActiveIndicatorBar />}
       <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate">{pullRequest.title}</span>
-        <span className="shrink-0 text-xs font-normal text-muted-foreground">#{pullRequest.number}</span>
+        <span className="min-w-0 flex-1 truncate"><RepositoryRefText text={pullRequest.title} repositoryId={pullRequest.repositoryId} nested /></span>
+        <span className="shrink-0 text-xs font-normal text-muted-foreground"><RepositoryRefText text={`#${pullRequest.number}`} repositoryId={pullRequest.repositoryId} nested /></span>
       </span>
       <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
@@ -80,7 +85,10 @@ export function PullRequestRow({ pullRequest, selected, onSelect }: PullRequestR
         <span aria-hidden="true">{'\u00b7'}</span>
         <span className="tabular-nums"><RelativeTime value={pullRequest.updatedAt} focusable={false} /></span>
       </span>
-      <span className="truncate text-xs text-muted-foreground">{authorLabel}</span>
+      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <span className="truncate">{authorLabel}</span>
+        {stack && <StackBadge position={stack.position} total={stack.total} className="shrink-0" />}
+      </span>
       <span id={updatedId} className="sr-only">Updated {formatFullDateTime(pullRequest.updatedAt)}</span>
     </button>
   )

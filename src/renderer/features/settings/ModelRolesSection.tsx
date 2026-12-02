@@ -5,7 +5,8 @@
 // Catalog status renders once per kind per group (not per role) and keeps the error mounted
 // while retrying; a successful catalog retry moves focus to that kind's first role trigger.
 import { useEffect, useRef, useState } from 'react'
-import { Loader2Icon, OctagonXIcon } from 'lucide-react'
+import { OctagonXIcon } from 'lucide-react'
+import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
@@ -40,7 +41,7 @@ export const CHAT_ROLE_DESCRIPTORS: RoleDescriptor[] = [
   { role: 'tiny', label: 'Tiny', description: 'Lightweight background work such as session titles; falls back to Smol.' },
   { role: 'widget', label: 'Widget', description: 'Designs background job charts; uses Smol until set.' },
   { role: 'memory', label: 'Memory', description: 'Recall and memory work; falls back to Tiny.' },
-  { role: 'task', label: 'Subagent', description: 'Subagents started by the task tool.' },
+  { role: 'task', label: 'Task', description: 'Subagents started by the task tool.' },
   { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on); falls back to Slow." }
 ]
 
@@ -234,7 +235,6 @@ export function ModelRolesSection() {
           catalogError={common.catalogError}
           selectedProvider={selectedProvider}
           announcePolite={announcePolite}
-          announceAssertive={announceAssertive}
         />
       )
     }
@@ -244,6 +244,7 @@ export function ModelRolesSection() {
         {...common}
         value={roles[role]}
         isPending={pendingRoles.has(role)}
+        saveState={pendingRoles.has(role) ? 'saving' : 'idle'}
         saveError={saveErrors[role]}
         overrideNote={overrideNotes[role]}
         unsetLabel={unsetLabelFor(role)}
@@ -277,10 +278,7 @@ export function ModelRolesSection() {
         {assertive}
       </div>
       {!loaded ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2Icon aria-hidden className="size-4 animate-spin" />
-          Loading model roles…
-        </p>
+        <SkeletonLines announce label="Loading model roles…" widths={['w-full', 'w-full', 'w-3/4', 'w-full', 'w-2/3']} />
       ) : loadError ? (
         <Alert variant="destructive">
           <OctagonXIcon aria-hidden />

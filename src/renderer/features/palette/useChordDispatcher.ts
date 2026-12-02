@@ -26,6 +26,7 @@ export function useChordDispatcher(enabled: boolean): void {
         }
         if (!isActionEnabled(action)) continue
         if (document.querySelector(OVERLAY_OPEN_SELECTOR)) continue
+        if (action.yieldsToHandledKey && event.defaultPrevented) continue
         event.preventDefault()
         action.run()
         return

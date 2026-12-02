@@ -31,6 +31,11 @@
 // direction glyph, the violet label, the grouping boundary and the failed state. Synthesized from the
 // wire shape read from local OMP session files (field names only); every earlier consumer reads
 // first-match NoticeRow/Mermaid elements and is unaffected.
+// EXTENDED AGAIN (#1648): two `command_output` frames (a Markdown reply, then a `/usage` reply) after the notices, so
+// `scripts/verify-tauri-1648.mjs` can assert Markdown rendering and the usage card. Synthesized; earlier consumers are unaffected.
+// EXTENDED AGAIN (#758): four `write` calls (a relative path, `xd://`, `~/` and a UNC path) after the steers, so
+// `scripts/verify-tauri-758.mjs` can assert only the relative one is drawn as a file link. Synthesized.
+// EXTENDED AGAIN (#1702): three identical warning `notice` frames after the first warning, so `scripts/verify-tauri-1702.mjs` can assert they collapse into one row with a `×3` count. Synthesized.
 {"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1,2],"maxFrameBytes":1048576,"maxReassembledFrameBytes":67108864}
 {"__wait__":["negotiate_protocol"]}
 {"id":"$lastId","type":"response","command":"negotiate_protocol","success":true,"data":{"protocolVersion":2}}
@@ -50,7 +55,12 @@
 {"type":"message_update","messageId":"msg-a1","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"partial":{"role":"assistant","content":[{"type":"text","text":"Here is a diagram:\n\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n\nAnd a journey:\n\n```mermaid\njourney\n  title My day\n  section Go to work\n    Make tea: 5: Me\n    Go upstairs: 3: Me\n  section Go home\n    Go downstairs: 5: Me\n```\n"}],"timestamp":0}}}
 {"type":"message_end","messageId":"msg-a1","message":{"role":"assistant","content":[{"type":"text","text":"Here is a diagram:\n\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n\nAnd a journey:\n\n```mermaid\njourney\n  title My day\n  section Go to work\n    Make tea: 5: Me\n    Go upstairs: 3: Me\n  section Go home\n    Go downstairs: 5: Me\n```\n"}],"timestamp":0}}
 {"type":"notice","level":"warning","message":"Issue #997 live check: short warning notice (NoticeRow colour)."}
+{"type":"notice","level":"warning","message":"Issue #1702 live check: repeated token-guard warning with a deliberately long message so the notice renders as an expandable long row and the count must stay visible beside its ellipsis."}
+{"type":"notice","level":"warning","message":"Issue #1702 live check: repeated token-guard warning with a deliberately long message so the notice renders as an expandable long row and the count must stay visible beside its ellipsis."}
+{"type":"notice","level":"warning","message":"Issue #1702 live check: repeated token-guard warning with a deliberately long message so the notice renders as an expandable long row and the count must stay visible beside its ellipsis."}
 {"type":"notice","level":"error","message":"Issue #997 live check: short error notice (NoticeRow colour)."}
+{"type":"command_output","text":"## Tools report 1648\n\nIssue #1648 live check: commands render as Markdown.\n\n- first item\n- second item\n\n| Tool | State |\n| --- | --- |\n| read | ready |\n| write | ready |\n\n```bash\necho hello-1648\n```\n"}
+{"type":"command_output","text":"Usage (4m ago)\nGitHub Copilot - Premium Requests (business) - Monthly\n  alpha-1648: 120 requests used (60.0% left)\n  beta-1648: 270 requests used (10.0% left)\n  gamma-1648: 300 requests used (0.0% left)\n"}
 {"type":"message_end","messageId":"msg-irc-838-1","message":{"role":"custom","customType":"irc:incoming","content":"R1_Worker: gate round 1 done.","display":true,"details":{"id":"irc-838-1","from":"R1_Worker","message":"Issue #838 live check: gate round 1 done, PR opened."},"timestamp":0}}
 {"type":"message_end","messageId":"msg-irc-838-2","message":{"role":"custom","customType":"irc:incoming","content":"Main: rebase first.","display":true,"details":{"id":"irc-838-2","from":"Main","message":"Issue #838 live check: rebase on main first.","fromParent":true,"replyTo":"irc-838-1"},"timestamp":0}}
 {"type":"message_end","messageId":"msg-irc-838-3","message":{"role":"custom","customType":"irc:incoming","content":"R2_Reviewer: two issues.","display":true,"details":{"id":"irc-838-3","from":"R2_Reviewer","to":"R1_Worker","message":"Issue #838 live check: found two issues in your diff."},"timestamp":0}}
@@ -62,5 +72,13 @@
 {"type":"tool_execution_end","toolCallId":"call-838-read-b","toolName":"read","result":{"content":[{"type":"text","text":"issue-838 fixture readme content"}]},"isError":false}
 {"type":"tool_execution_start","toolCallId":"call-838-steer-fail","toolName":"write","args":{"path":"agent://Nobody","content":"Issue #838 live check: this agent does not exist."},"intent":"Steering Nobody"}
 {"type":"tool_execution_end","toolCallId":"call-838-steer-fail","toolName":"write","result":{"content":[{"type":"text","text":"Agent not found: Nobody"}]},"isError":true}
+{"type":"tool_execution_start","toolCallId":"call-758-rel","toolName":"write","args":{"path":"notes-758.txt","content":"relative"},"intent":"Writing notes-758.txt"}
+{"type":"tool_execution_end","toolCallId":"call-758-rel","toolName":"write","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}
+{"type":"tool_execution_start","toolCallId":"call-758-xd","toolName":"write","args":{"path":"xd://mcp__skippy_brain_save_memory","content":"virtual"},"intent":"Saving a memory"}
+{"type":"tool_execution_end","toolCallId":"call-758-xd","toolName":"write","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}
+{"type":"tool_execution_start","toolCallId":"call-758-home","toolName":"write","args":{"path":"~/notes-758.md","content":"home"},"intent":"Writing ~/notes-758.md"}
+{"type":"tool_execution_end","toolCallId":"call-758-home","toolName":"write","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}
+{"type":"tool_execution_start","toolCallId":"call-758-unc","toolName":"write","args":{"path":"\\\\server\\share\\notes-758.md","content":"unc"},"intent":"Writing a UNC file"}
+{"type":"tool_execution_end","toolCallId":"call-758-unc","toolName":"write","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}
 {"id":"$turnId","type":"prompt_result","agentInvoked":true,"status":"completed","sessionSettled":true}
 {"type":"session_settled"}

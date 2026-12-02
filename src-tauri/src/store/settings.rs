@@ -10,7 +10,6 @@ pub use super::chat_width::ChatWidth;
 pub use super::holiday_touches::HolidayTouches;
 
 pub use super::approval_mode::ApprovalMode;
-
 // `ThemeId` lives in `theme_id.rs` (#806); re-exported so callers keep their import path.
 pub use super::theme_id::ThemeId;
 
@@ -39,7 +38,8 @@ pub struct SplitLayout {
 }
 
 /// Stores only the difference from the default: an id absent from `collapsed_repository_ids` is
-/// open; `archived_open` defaults `false` (#735).
+/// open; `archived_open` defaults `false` (#735). `collapsed_parent_ids` does the same for parent
+/// Sessions in the tree (#1862): absent means expanded.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListCollapse {
@@ -48,6 +48,13 @@ pub struct SessionListCollapse {
     /// #748: the "Show hidden" toggle; absent in a pre-#748 file reads as `false`.
     #[serde(default)]
     pub show_hidden: bool,
+    /// Absent in a pre-#1862 file reads as empty, so every parent starts expanded.
+    #[serde(default)]
+    pub collapsed_parent_ids: Vec<String>,
+    /// Sessions whose nested Conversation list is open (#472). Absent in an older file reads as
+    /// empty, so every Session starts collapsed.
+    #[serde(default)]
+    pub expanded_conversation_session_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +75,8 @@ pub struct Settings {
     pub status_style: StatusStyle,
     /// Gap between bookkeeping rows; default `Compact` (#1300).
     pub chat_row_density: ChatRowDensity,
+    /// Checklist panel tab; default `Todo` (#2150).
+    pub checklist_view: ChecklistView,
     /// Session row Activity line wording; default `Plain` (#526).
     pub activity_text: ActivityText,
     pub transcript_display: TranscriptDisplaySettings,
@@ -77,16 +86,29 @@ pub struct Settings {
     pub show_context_usage_bar: bool,
     /// The "Agent stopped" bar; default on (#1205).
     pub show_agent_stopped_bar: bool,
+    /// Tiny-model summaries on the Subagents card; default on.
+    pub summarise_agent_cards: bool,
+    /// AI-written commit messages in the Git changes panel; unset until chosen, and unset is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_commit_message: Option<bool>,
     /// AI credits chip beside the Context usage chip; default on, independent of it (#1238).
     pub show_ai_credits: bool,
     /// Status-text shimmer switch; default on (#1242).
     pub animated_status_text: bool,
     /// Code ligatures on the Code font; default on (#1246).
     pub code_ligatures: bool,
+    /// App-wide Reduce motion switch; default off, meaning follow the OS setting (#566).
+    pub reduce_motion: bool,
     /// Chat scrollbar map; default on (#754).
     pub show_scrollbar_map: bool,
     /// Settled turn total under each turn; default off (#1250).
     pub show_finished_turn_times: bool,
+    /// Stacked pull requests via `gh stack`; default on (#1867).
+    pub stacked_pull_requests: bool,
+    /// Personal Agent orb per placement: chat message, composer, Session row; default on (#2061).
+    pub personal_agent_orb_chat: bool,
+    pub personal_agent_orb_composer: bool,
+    pub personal_agent_orb_row: bool,
     /// Text size scales (`typography.rs`).
     pub typography: Typography,
     /// Collapsed/expanded state of session list groups; the renderer is the sole writer (#735).
@@ -94,13 +116,24 @@ pub struct Settings {
     pub pull_requests_list_width_px: i64,
     /// Right pane open/width/panels/active tab (`right_pane.rs`, #538).
     pub right_pane: RightPaneState,
-    /// Word-prediction ghost-text switch; default `false` because the prediction daemon cost
-    /// 463 MB with two Sessions (#772).
+    /// Word-prediction ghost-text switch; default `false`: the daemon cost 463 MB (#772).
     pub word_prediction_enabled: bool,
     /// Default Clone from GitHub folder; `None` when unset (`default_clone_folder.rs`, #867).
     pub default_clone_folder: Option<String>,
     /// One-shot Alarms from the composer clock (`alarms.rs`, #1426).
     pub alarms: Vec<Alarm>,
+    /// Sound on Session needs-you and finished OS notifications; default on (#1666).
+    pub session_notification_sounds: bool,
+    /// Looping sound on the alarm OS notification; default on (#1666).
+    pub alarm_sounds: bool,
+    /// Opt-in Conversation retention; default off (`conversation_retention.rs`, #2161).
+    pub conversation_retention: ConversationRetention,
+    /// Session cleanup periods (`session_cleanup.rs`, #476); the last-run summary rides in `extra`.
+    pub session_cleanup: SessionCleanup,
+    /// Minutes an idle Session may sit before its agent is stopped; `None` is Never (`idle_stop.rs`, #846).
+    pub idle_stop_minutes: Option<u32>,
+    /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
+    pub mcp_policy: crate::mcp_policy::McpPolicy,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -109,7 +142,7 @@ pub struct Settings {
 // Per-setting modules (#806); parse helpers are in `settings_parse.rs`.
 #[path = "settings_parse.rs"]
 mod settings_parse;
-pub(crate) use settings_parse::sanitize_collapsed_repository_ids;
+pub(crate) use settings_parse::sanitize_collapsed_ids;
 use settings_parse::{
     clamp_pull_requests_list_width_px, default_session_list_collapse, parse_session_list_collapse,
     parse_session_readout, parse_split_layout, PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT,
@@ -121,8 +154,12 @@ mod alarms;
 pub use alarms::Alarm;
 #[path = "agent_stopped_bar.rs"]
 mod agent_stopped_bar;
+#[path = "ai_commit_message.rs"]
+mod ai_commit_message;
 #[path = "ai_credits.rs"]
 mod ai_credits;
+#[path = "summarise_agent_cards.rs"]
+mod summarise_agent_cards;
 pub use activity_text::ActivityText;
 #[path = "status_style.rs"]
 mod status_style;
@@ -130,22 +167,43 @@ pub use status_style::StatusStyle;
 #[path = "chat_row_density.rs"]
 mod chat_row_density;
 pub use chat_row_density::ChatRowDensity;
+#[path = "checklist_view.rs"]
+mod checklist_view;
+pub use checklist_view::ChecklistView;
 #[path = "animated_status_text.rs"]
 mod animated_status_text;
 #[path = "code_ligatures.rs"]
 mod code_ligatures;
+#[path = "conversation_retention.rs"]
+mod conversation_retention;
+pub use conversation_retention::ConversationRetention;
+#[path = "session_cleanup.rs"]
+pub mod session_cleanup;
+pub use session_cleanup::SessionCleanup;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
+#[path = "idle_stop.rs"]
+pub mod idle_stop;
+#[path = "mcp_policy.rs"]
+pub mod mcp_policy;
+#[path = "notification_sounds.rs"]
+mod notification_sounds;
+#[path = "personal_agent_orb.rs"]
+pub mod personal_agent_orb;
+#[path = "reduce_motion.rs"]
+mod reduce_motion;
 #[path = "scrollbar_map.rs"]
 mod scrollbar_map;
+#[path = "stacked_pull_requests.rs"]
+mod stacked_pull_requests;
 #[path = "typography.rs"]
 mod typography;
 pub use typography::Typography;
 #[path = "transcript_display.rs"]
 mod transcript_display;
-pub use transcript_display::TranscriptDisplaySettings;
+pub use transcript_display::{ToolTargets, TranscriptDisplaySettings};
 #[path = "right_pane.rs"]
 pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
@@ -199,6 +257,7 @@ impl SettingsStore {
         let holiday_touches = super::holiday_touches::parse(&object);
         let status_style = status_style::parse(&object);
         let chat_row_density = chat_row_density::parse(&object);
+        let checklist_view = checklist_view::parse(&object);
         let activity_text = activity_text::parse(&object);
         let transcript_display = transcript_display::parse(&object);
 
@@ -217,10 +276,24 @@ impl SettingsStore {
         let show_ai_credits = ai_credits::parse(&object);
         let animated_status_text = animated_status_text::parse(&object);
         let code_ligatures = code_ligatures::parse(&object);
+        let reduce_motion = reduce_motion::parse(&object);
         let default_clone_folder = default_clone_folder::parse(&object);
         let alarms = alarms::parse(&object);
         let show_scrollbar_map = scrollbar_map::parse(&object);
+        let session_notification_sounds = notification_sounds::parse_session(&object);
+        let alarm_sounds = notification_sounds::parse_alarm(&object);
+        let conversation_retention = conversation_retention::parse(&object);
+        let session_cleanup = session_cleanup::parse(&object);
+        let idle_stop_minutes = idle_stop::parse(&object);
+        let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
+        let stacked_pull_requests = stacked_pull_requests::parse(&object);
+        let personal_agent_orb_chat =
+            personal_agent_orb::parse(&object, personal_agent_orb::CHAT_KEY);
+        let personal_agent_orb_composer =
+            personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
+        let personal_agent_orb_row =
+            personal_agent_orb::parse(&object, personal_agent_orb::ROW_KEY);
         let typography = typography::parse(&object);
 
         // Default `false`; see `Settings::word_prediction_enabled` for why (#772).
@@ -250,7 +323,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 29] = [
+        const KNOWN_FIELDS: [&str; 43] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -262,17 +335,25 @@ impl SettingsStore {
             super::holiday_touches::KEY,
             status_style::KEY,
             chat_row_density::KEY,
+            checklist_view::KEY,
             activity_text::KEY,
             "transcriptDisplay",
             "showSampleData",
             "detectImagePathsOnPaste",
             "showContextUsageBar",
             agent_stopped_bar::KEY,
+            summarise_agent_cards::KEY,
+            ai_commit_message::KEY,
             ai_credits::KEY,
             animated_status_text::KEY,
             code_ligatures::KEY,
+            reduce_motion::KEY,
             scrollbar_map::KEY,
             finished_turn_times::KEY,
+            stacked_pull_requests::KEY,
+            personal_agent_orb::CHAT_KEY,
+            personal_agent_orb::COMPOSER_KEY,
+            personal_agent_orb::ROW_KEY,
             typography::KEY,
             "wordPredictionEnabled",
             "sessionListCollapse",
@@ -280,6 +361,12 @@ impl SettingsStore {
             right_pane::KEY,
             default_clone_folder::KEY,
             alarms::KEY,
+            notification_sounds::SESSION_KEY,
+            notification_sounds::ALARM_KEY,
+            conversation_retention::KEY,
+            session_cleanup::KEY,
+            idle_stop::KEY,
+            mcp_policy::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -299,17 +386,25 @@ impl SettingsStore {
             holiday_touches,
             status_style,
             chat_row_density,
+            checklist_view,
             activity_text,
             transcript_display,
             show_sample_data,
             detect_image_paths_on_paste,
             show_context_usage_bar,
             show_agent_stopped_bar,
+            summarise_agent_cards: summarise_agent_cards::parse(&object),
+            ai_commit_message: ai_commit_message::parse(&object),
             show_ai_credits,
             animated_status_text,
             code_ligatures,
+            reduce_motion,
             show_scrollbar_map,
             show_finished_turn_times,
+            stacked_pull_requests,
+            personal_agent_orb_chat,
+            personal_agent_orb_composer,
+            personal_agent_orb_row,
             typography,
             word_prediction_enabled,
             session_list_collapse,
@@ -317,6 +412,12 @@ impl SettingsStore {
             right_pane,
             default_clone_folder,
             alarms,
+            session_notification_sounds,
+            alarm_sounds,
+            conversation_retention,
+            session_cleanup,
+            idle_stop_minutes,
+            mcp_policy,
             extra,
         };
 
@@ -366,6 +467,7 @@ impl SettingsStore {
         super::holiday_touches::write(&mut map, self.data.holiday_touches);
         status_style::write(&mut map, self.data.status_style);
         chat_row_density::write(&mut map, self.data.chat_row_density);
+        checklist_view::write(&mut map, self.data.checklist_view);
         let activity_text = self.data.activity_text;
         map.insert(activity_text::KEY.to_string(), json!(activity_text));
         map.insert(
@@ -385,15 +487,24 @@ impl SettingsStore {
         );
         let show_bar = self.data.show_agent_stopped_bar;
         map.insert(agent_stopped_bar::KEY.to_string(), json!(show_bar));
+        summarise_agent_cards::write(&mut map, self.data.summarise_agent_cards);
+        ai_commit_message::write(&mut map, self.data.ai_commit_message);
         ai_credits::write(&mut map, self.data.show_ai_credits);
         let animated = self.data.animated_status_text;
         map.insert(animated_status_text::KEY.to_string(), json!(animated));
+        let reduce_motion = self.data.reduce_motion;
+        map.insert(reduce_motion::KEY.to_string(), json!(reduce_motion));
         let ligatures = self.data.code_ligatures;
         map.insert(code_ligatures::KEY.to_string(), json!(ligatures));
         let scrollbar_map = self.data.show_scrollbar_map;
         map.insert(scrollbar_map::KEY.to_string(), json!(scrollbar_map));
         let turn_times = self.data.show_finished_turn_times;
         map.insert(finished_turn_times::KEY.to_string(), json!(turn_times));
+        map.insert(
+            stacked_pull_requests::KEY.to_string(),
+            json!(self.data.stacked_pull_requests),
+        );
+        personal_agent_orb::write(&mut map, &self.data);
         typography::write(&mut map, self.data.typography);
         map.insert(
             "wordPredictionEnabled".to_string(),
@@ -410,6 +521,15 @@ impl SettingsStore {
         map.insert(right_pane::KEY.to_string(), json!(self.data.right_pane));
         default_clone_folder::write(&mut map, &self.data.default_clone_folder);
         alarms::write(&mut map, &self.data.alarms);
+        conversation_retention::write(&mut map, self.data.conversation_retention);
+        session_cleanup::write(&mut map, self.data.session_cleanup);
+        idle_stop::write(&mut map, self.data.idle_stop_minutes);
+        mcp_policy::write(&mut map, &self.data);
+        notification_sounds::write(
+            &mut map,
+            self.data.session_notification_sounds,
+            self.data.alarm_sounds,
+        );
         // Re-inserts keys captured at `open()` with no slot here, never overwriting a known key,
         // so unported settings survive every save and reach the wire.
         for (key, value) in &self.data.extra {
@@ -457,15 +577,6 @@ impl SettingsStore {
         self.persist_whole(next).await
     }
 
-    /// Persists the whole Split layout (`None` for no split).
-    pub async fn set_split(&mut self, layout: Option<SplitLayout>) -> std::io::Result<Settings> {
-        let next = Settings {
-            split: layout,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
     /// The only place allowed to turn `raw_theme` into a developer-saved value.
     pub async fn set_theme(&mut self, theme: ThemeId) -> std::io::Result<Settings> {
         let next = Settings {
@@ -476,47 +587,6 @@ impl SettingsStore {
         self.raw_theme = Some(theme);
         write_json_file(&self.file, &self.serialize_for_disk()).await?;
         Ok(self.data.clone())
-    }
-
-    /// The only place allowed to turn `raw_watermark_enabled` into a developer-saved value.
-    pub async fn set_watermark_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
-        self.raw_watermark_enabled = Some(enabled);
-        let next = Settings {
-            watermark_enabled: enabled,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// Merges ONE field into `transcript_display`, so a quick second toggle cannot revert the
-    /// first (#457).
-    pub async fn set_transcript_display(
-        &mut self,
-        field: &str,
-        visible: bool,
-    ) -> std::io::Result<Settings> {
-        let mut transcript_display = self.data.transcript_display.clone();
-        match field {
-            "thinking" => transcript_display.thinking = visible,
-            "toolCalls" => transcript_display.tool_calls = visible,
-            "toolNames" => transcript_display.tool_names = visible,
-            _ => return Ok(self.data.clone()),
-        }
-        let next = Settings {
-            transcript_display,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// The only place allowed to turn `raw_show_sample_data` into a developer-saved value.
-    pub async fn set_show_sample_data(&mut self, enabled: bool) -> std::io::Result<Settings> {
-        self.raw_show_sample_data = Some(enabled);
-        let next = Settings {
-            show_sample_data: enabled,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
     }
 }
 

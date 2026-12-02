@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, HandlerResult, IpcError};
 use crate::usage::project_label::{normalise_path, ProjectIndex};
 use crate::usage::queries::{self, Filters, QueryCtx, QueryError, MAX_TZ_MINUTES};
+use crate::usage::queries_errors;
+use crate::usage::queries_summary;
 use crate::usage::queries_tables::{self, BreakdownBy, Page, Sort, MAX_PAGE_SIZE};
 use crate::usage::{budget, UsageService, UsageStatus};
 
@@ -19,20 +21,21 @@ static SERVICE: OnceLock<Arc<UsageService>> = OnceLock::new();
 
 pub fn register(d: &mut Dispatcher) {
     d.register("usage.start", usage_start);
-    d.register("usage.stop", usage_stop);
     d.register("usage.status", usage_status);
     d.register("usage.summary", usage_summary);
     d.register("usage.timeseries", usage_timeseries);
     d.register("usage.tokenMix", usage_token_mix);
     d.register("usage.breakdown", usage_breakdown);
+    d.register("usage.errorCategories", usage_error_categories);
     d.register("usage.topSessions", usage_top_sessions);
     d.register("usage.calls", usage_calls);
     d.register("usage.frustration", usage_frustration);
     d.register("usage.budget", usage_budget);
+    d.register("usage.projects", usage_projects);
     super::usage_prefs::register(d);
 }
 
-/// Nothing to nudge until the Usage view starts the worker.
+/// The one service for the app's lifetime; `start_at_launch` and `usage.start` share it.
 fn service(state: &AppState) -> Arc<UsageService> {
     SERVICE
         .get_or_init(|| {
@@ -53,7 +56,7 @@ fn service(state: &AppState) -> Arc<UsageService> {
         .clone()
 }
 
-/// Called on each finished message. A no-op until the Usage worker starts.
+/// Called on each finished message. A no-op until the service exists (created at launch).
 pub fn nudge(path: &std::path::Path) {
     if let Some(service) = SERVICE.get() {
         service.nudge(path);
@@ -75,20 +78,19 @@ fn to_json<T: Serialize>(value: &T) -> HandlerResult {
     serde_json::to_value(value).map_err(|e| IpcError::new("usage-db-unavailable", e.to_string()))
 }
 
+/// Starts ingest during app setup so session files are read before the Usage view ever opens.
+pub fn start_at_launch(state: &AppState) {
+    service(state).start();
+    log::info!("usage: ingest started at launch");
+}
+
+/// Idempotent: the launch start owns the worker, so this only queues a scan, which also retries a
+/// launch start that failed (for example, an unopenable `usage.db`).
 fn usage_start(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let service = service(&state);
         service.start();
         to_json(&service.status())
-    })
-}
-
-fn usage_stop(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        if let Some(service) = SERVICE.get() {
-            service.stop();
-        }
-        Ok(Value::Null)
     })
 }
 
@@ -156,7 +158,7 @@ fn usage_summary(_state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let filters = parse_filters(args.first())?;
         let ctx = query_ctx(args.get(1))?;
-        to_json(&read(move |c| queries::summary(c, &filters, &ctx)).await?)
+        to_json(&read(move |c| queries_summary::summary(c, &filters, &ctx)).await?)
     })
 }
 
@@ -192,6 +194,14 @@ fn usage_breakdown(_state: AppState, args: Vec<Value>) -> HandlerFuture {
             .map_err(query_error)?;
         let ctx = query_ctx(args.get(2))?;
         to_json(&read(move |c| queries_tables::breakdown(c, &filters, by, &ctx)).await?)
+    })
+}
+
+fn usage_error_categories(_state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let filters = parse_filters(args.first())?;
+        let ctx = query_ctx(args.get(1))?;
+        to_json(&read(move |c| queries_errors::error_categories(c, &filters, &ctx)).await?)
     })
 }
 
@@ -245,6 +255,25 @@ fn usage_calls(_state: AppState, args: Vec<Value>) -> HandlerFuture {
         }
         let ctx = query_ctx(args.get(3))?;
         to_json(&read(move |c| queries_tables::calls(c, &filters, &sort, page, &ctx)).await?)
+    })
+}
+
+/// Every named Project; `removed` marks one no longer in the registry, so the picker can tell
+/// two Projects of the same name apart.
+fn usage_projects(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let options = read(queries_tables::project_options).await?;
+        let known: std::collections::HashSet<String> =
+            ProjectIndex::from_registry(&state.registry.lock().await.snapshot())
+                .known()
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+        let rows = options
+            .iter()
+            .map(|o| json!({ "id": o.id, "name": o.name, "removed": !known.contains(&o.id) }))
+            .collect::<Vec<_>>();
+        Ok(Value::Array(rows))
     })
 }
 

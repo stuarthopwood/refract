@@ -184,6 +184,17 @@ existed for `chat.send`'s own re-validation (FR-018) and are reused as-is by `re
   key, no raw/lazy-correction split needed). Persisted in `settings.json` like every other
   `Settings` field; everything else in this spec stays entirely in-memory (see below).
 
+## Persisted by Refract (new, 2026-11-27, issue #431)
+
+The earlier "Nothing here is persisted" no longer holds for one case. A pasted image sent with a
+message is saved at send, never at paste, as `~/.omp/agent/blobs/<sha256><ext>`
+(`src-tauri/src/omp/blob_store.rs`, the store OMP also writes). The file is the only thing
+persisted: Refract keeps no per-Session record of saved hashes and deletes no blob when a Session is
+deleted (#362), because the store is shared by hash across Sessions and with OMP's own copy
+(amended 2026-11-28, away-mode grill on #431; FR-045, which supersedes the 2026-11-27
+`SavedPastedImages` record). The renderer sees neither the path nor the hash (FR-044).
+`PendingImageAttachment` is unchanged.
+
 ## No change to existing entities
 
 - `Session`, `Repository`, `SessionRuntime`, `TranscriptItem`, `PendingRequest`,

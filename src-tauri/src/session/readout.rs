@@ -8,15 +8,22 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::git::diff_stat::diff_stat;
+use crate::git::changes_status::{changes_summary, read_changes_status};
+use crate::git::diff_stat::DiffStatResult;
 use crate::git::git::git_raw;
 use crate::omp::process::ReadyWaitStage;
 
 use super::agent::SessionAgent;
+use crate::fs::worktree_access::read_guard_bounded;
 
 #[path = "readout_pr.rs"]
 mod readout_pr;
-use readout_pr::{pull_request_for_branch, PullRequestLookup, PullRequestState};
+use readout_pr::{
+    pull_request_for_branch, pull_request_for_link, PullRequestLookup, PullRequestState,
+};
+
+#[path = "readout_touched.rs"]
+mod readout_touched;
 
 #[path = "readout_todo.rs"]
 mod readout_todo;
@@ -60,6 +67,8 @@ pub(super) struct State {
     pr_poll_generation: u64,
     /// Latest intent, tool, retry and compaction state for the current-work banner.
     activity: ActivityState,
+    /// PRs and issues this Conversation wrote to through `gh`.
+    touched: readout_touched::TouchedState,
 }
 
 fn now_ms() -> i64 {
@@ -81,6 +90,7 @@ fn jitter_ms(cap_ms: u64) -> u64 {
 }
 
 pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Value) {
+    readout_touched::on_frame(agent, frame_type, frame).await;
     readout_activity::on_frame(agent, frame_type, frame).await;
     match frame_type {
         "agent_start" => {
@@ -171,14 +181,19 @@ pub(super) async fn on_launch(agent: &SessionAgent) {
             else {
                 return;
             };
+            let Some(binding) = session.project_binding() else {
+                return;
+            };
             if first {
                 // Seed the branch first so this lookup isn't discarded as stale.
                 agent
-                    .with_readout_state(|s| s.pull_request_branch = Some(session.branch.clone()))
+                    .with_readout_state(|s| {
+                        s.pull_request_branch = Some(binding.branch.to_string())
+                    })
                     .await;
-                super::readout_head_watch::start(&agent, &session.worktree_path).await;
+                super::readout_head_watch::start(&agent, binding.worktree_path).await;
             }
-            refresh_pull_request(&agent, &session.worktree_path, &session.branch).await;
+            refresh_pull_request(&agent, binding.worktree_path, binding.branch).await;
             schedule_readout_update(&agent).await;
             // Jitter only the first sleep.
             let sleep_ms = if first {
@@ -225,8 +240,15 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
             s.ai_credits = None;
             s.todo_phases = None;
             s.activity.reset();
+            s.touched.reset();
         })
         .await;
+    schedule_readout_update(agent).await;
+}
+
+/// Rebuilds the touched list from the loaded Conversation history.
+pub(super) async fn on_history_loaded(agent: &SessionAgent, history: &[Value]) {
+    readout_touched::rebuild_from_history(agent, history).await;
     schedule_readout_update(agent).await;
 }
 
@@ -236,6 +258,50 @@ pub async fn current_readout_value(agent: &SessionAgent) -> Value {
         .with_readout_state(|s| s.last_readout.clone())
         .await
         .unwrap_or_else(empty_readout)
+}
+
+/// Where a Session's PR value comes from: the readout the agent already holds, else a lookup.
+#[derive(Debug, PartialEq)]
+enum PrSource {
+    Cached(Value),
+    Lookup,
+}
+
+fn pr_source(cached: Value) -> PrSource {
+    if cached.is_null() {
+        PrSource::Lookup
+    } else {
+        PrSource::Cached(cached)
+    }
+}
+
+/// Only the number and the url leave the readout; anything else reads as no PR.
+fn link_of(pr: &Value) -> Value {
+    match (pr.get("number"), pr.get("url")) {
+        (Some(number), Some(url)) => json!({ "number": number, "url": url }),
+        _ => Value::Null,
+    }
+}
+
+/// `{ number, url }` of the Session's PR for the Session tools (#1858): the readout cache when the
+/// agent already has one, else one backed-off lookup. `Null` for no PR or an unavailable lookup.
+pub async fn pull_request_link(
+    agent: Option<&SessionAgent>,
+    session_id: &str,
+    worktree_path: &str,
+    branch: &str,
+) -> Value {
+    let cached = match agent {
+        Some(agent) => current_readout_value(agent).await["pullRequest"].clone(),
+        None => Value::Null,
+    };
+    let pr = match pr_source(cached) {
+        PrSource::Cached(pr) => pr,
+        PrSource::Lookup => pull_request_for_link(session_id, Path::new(worktree_path), branch)
+            .await
+            .into_json(),
+    };
+    link_of(&pr)
 }
 
 fn empty_readout() -> Value {
@@ -259,6 +325,14 @@ fn parse_context_usage(value: &Value) -> Option<ContextUsageState> {
         window_tokens: value.get("contextWindow").and_then(Value::as_i64)?,
         percent: value.get("percent").and_then(Value::as_f64)?,
     })
+}
+
+/// Forces the next readout to look the PR up again; the poll alone would show a PR opened from the
+/// panel up to a minute late.
+pub(crate) async fn invalidate_pull_request(agent: &SessionAgent) {
+    agent
+        .with_readout_state(|s| s.pull_request_branch = None)
+        .await;
 }
 
 /// Debounced and single-flight; `pub(crate)` so git and fs watchers can trigger it.
@@ -335,10 +409,15 @@ async fn compute_readout(agent: &Arc<SessionAgent>) {
         return;
     };
 
+    // A Personal Agent has no worktree to read.
+    let Some(binding) = session.project_binding() else {
+        return;
+    };
+
     let branch_changed = agent
         .with_readout_state(|s| {
-            if s.pull_request_branch.as_deref() != Some(session.branch.as_str()) {
-                s.pull_request_branch = Some(session.branch.clone());
+            if s.pull_request_branch.as_deref() != Some(binding.branch) {
+                s.pull_request_branch = Some(binding.branch.to_string());
                 true
             } else {
                 false
@@ -347,18 +426,23 @@ async fn compute_readout(agent: &Arc<SessionAgent>) {
         .await;
     if branch_changed {
         let spawned = agent.clone();
-        let worktree_path = session.worktree_path.clone();
-        let branch = session.branch.clone();
+        let worktree_path = binding.worktree_path.to_string();
+        let branch = binding.branch.to_string();
         tokio::spawn(async move {
             refresh_pull_request(&spawned, &worktree_path, &branch).await;
             schedule_readout_update(&spawned).await;
         });
     }
 
+    readout_touched::refresh(agent, binding.worktree_path).await;
     // Independent reads, so run them concurrently.
     let (diff_result, branch) = tokio::join!(
-        diff_stat(Path::new(&session.worktree_path), &session.base_branch),
-        compute_branch(&session.worktree_path)
+        async {
+            // One guard per read: `join!` branches must not share or nest a guard (#1157).
+            let _guard = read_guard_bounded(agent.session_id()).await.ok()?;
+            working_tree_stat(Path::new(binding.worktree_path), binding.base_branch).await
+        },
+        compute_branch(agent.session_id(), binding.worktree_path)
     );
     let changes = match diff_result {
         Some(stat) => {
@@ -383,9 +467,18 @@ async fn compute_readout(agent: &Arc<SessionAgent>) {
     }
 }
 
+/// The Changes pill reads the working tree, not branch-vs-base (#2111): a committed change must
+/// drop out of the count. The Session details card keeps its own `diff_stat` read.
+async fn working_tree_stat(worktree: &Path, base_branch: &str) -> Option<DiffStatResult> {
+    read_changes_status(worktree, base_branch)
+        .await
+        .map(|snapshot| changes_summary(&snapshot))
+}
+
 /// Looks up the PR for the branch; drops the result if the branch changed meanwhile.
 async fn refresh_pull_request(agent: &SessionAgent, worktree_path: &str, branch: &str) {
-    let lookup = pull_request_for_branch(Path::new(worktree_path), branch).await;
+    let lookup =
+        pull_request_for_branch(agent.session_id(), Path::new(worktree_path), branch).await;
     let still_current = agent
         .with_readout_state(|s| s.pull_request_branch.as_deref() == Some(branch))
         .await;
@@ -405,20 +498,27 @@ async fn refresh_pull_request(agent: &SessionAgent, worktree_path: &str, branch:
 }
 
 /// Live checked-out branch, or the short HEAD when detached; null when unreadable (not retained).
-pub(super) async fn compute_branch(worktree_path: &str) -> Value {
+pub(super) async fn compute_branch(session_id: &str, worktree_path: &str) -> Value {
     let path = Path::new(worktree_path);
+    let Ok(guard) = read_guard_bounded(session_id).await else {
+        return Value::Null;
+    };
     let symbolic = git_raw(
         path,
         &["symbolic-ref", "--short", "-q", "HEAD"],
         Some(GIT_READ_TIMEOUT),
     )
     .await;
+    drop(guard);
     if symbolic.code == 0 {
         let name = symbolic.stdout.trim();
         if !name.is_empty() {
             return json!({ "name": name, "detached": false });
         }
     }
+    let Ok(_guard) = read_guard_bounded(session_id).await else {
+        return Value::Null;
+    };
     let rev = git_raw(
         path,
         &["rev-parse", "--short", "HEAD"],
@@ -468,6 +568,13 @@ fn build_readout_value(
         "todoPhases": todo_phases_up_next,
         "branch": branch,
     });
+    if let Some(touched) = s.touched.json() {
+        readout["touched"] = touched;
+    }
     s.activity.write_into(&mut readout);
     readout
 }
+
+#[cfg(test)]
+#[path = "readout.test.rs"]
+mod tests;

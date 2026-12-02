@@ -2,13 +2,10 @@
 // Roving tabindex (vertical toolbar): only the active button has `tabIndex={0}`, so Tab passes the toolbar in one stop.
 import { useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
+import { RailIconButton } from '@/components/RailIconButton'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { CountBadge } from '@/components/ui/count-badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useRightPaneStore } from '@/state'
 import { RAIL_WIDTH_PX } from '../../../shared/layout'
 import { REORDER_MARKER_CLASS, useReorderable, type ReorderItemProps } from '@/components/reorder/use-reorderable'
@@ -16,7 +13,10 @@ import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
 import { railCountLabel, usePanelCount, type HostedPanelDescriptor, type PanelId } from './panel-registry'
 import { savePanelOrder, useOrderedPanels } from './panel-order'
 import { toggleHostedPanelFromRail } from './hosted-panel-actions'
+import { useActiveSessionGitWatch } from './git-changes/useActiveSessionGitWatch'
 import { toggleRightPane } from './toggle-right-pane'
+import { RightPaneToggleButton } from './RightPaneToggle'
+import { ChatPaneToggle } from './ChatPaneToggle'
 
 interface IconRailProps {
   /** The focused chat pane's Session: the default target a rail click binds a per-Session panel to. */
@@ -24,6 +24,8 @@ interface IconRailProps {
 }
 
 export function IconRail({ sessionId }: IconRailProps) {
+  // The Git badge needs a snapshot and a watch even when the Git panel was never opened (#1840).
+  useActiveSessionGitWatch(sessionId)
   const rightPaneOpen = useRightPaneStore((s) => s.open)
   const openPanelIds = useRightPaneStore((s) => s.openPanelIds)
   const panels = useOrderedPanels()
@@ -61,26 +63,8 @@ export function IconRail({ sessionId }: IconRailProps) {
       className="flex shrink-0 flex-col items-center border-l border-divider bg-sidebar-right"
       style={{ width: RAIL_WIDTH_PX }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xl"
-            data-rail-toggle
-            className="text-muted-foreground"
-            aria-label="Right pane"
-            aria-expanded={rightPaneOpen}
-            aria-keyshortcuts="Control+Shift+B"
-            onClick={() => toggleRightPane()}
-          >
-            {rightPaneOpen ? <PanelRightCloseIcon aria-hidden /> : <PanelRightOpenIcon aria-hidden />}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="left">
-          Right pane <Kbd>Ctrl+Shift+B</Kbd>
-        </TooltipContent>
-      </Tooltip>
+      <RightPaneToggleButton open={rightPaneOpen} onToggle={() => toggleRightPane()} />
+      <ChatPaneToggle />
       <div
         ref={(el) => {
           containerRef.current = el
@@ -130,35 +114,24 @@ function RailButton({ panel, sessionId, reorderProps, pressed, tabIndex, buttonR
   // in the name so it is announced while the pane is collapsed.
   const label = `${panel.name} panel${count ? `, ${count.phrase}` : ''}`
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          ref={buttonRef}
-          type="button"
-          variant="ghost"
-          size="icon-xl"
-          data-rail-button={panel.id}
-          aria-pressed={pressed}
-          aria-label={label}
-          tabIndex={tabIndex}
-          className={cn(
-            'relative text-muted-foreground aria-pressed:bg-muted aria-pressed:text-accent-text forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight] data-[reorder-dragging]:opacity-50',
-            REORDER_MARKER_CLASS
-          )}
-          onClick={(event) => toggleHostedPanelFromRail(panel.id, sessionId, event.currentTarget)}
-          onFocus={onFocus}
-          {...reorderProps}
-          onKeyDown={(event) => {
-            reorderProps.onKeyDown(event)
-            if (!event.defaultPrevented) onKeyDown(event)
-          }}
-        >
-          <Icon aria-hidden />
-          {pressed && <ActiveIndicatorBar />}
-          {count && <CountBadge value={count.value} tone={panel.id === 'subagents' ? 'accent' : 'neutral'} />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="left">{label}</TooltipContent>
-    </Tooltip>
+    <RailIconButton
+      ref={buttonRef}
+      label={label}
+      data-rail-button={panel.id}
+      aria-pressed={pressed}
+      tabIndex={tabIndex}
+      className={cn('relative data-[reorder-dragging]:opacity-50', REORDER_MARKER_CLASS)}
+      onClick={(event) => toggleHostedPanelFromRail(panel.id, sessionId, event.currentTarget)}
+      onFocus={onFocus}
+      {...reorderProps}
+      onKeyDown={(event) => {
+        reorderProps.onKeyDown(event)
+        if (!event.defaultPrevented) onKeyDown(event)
+      }}
+    >
+      <Icon aria-hidden />
+      {pressed && <ActiveIndicatorBar />}
+      {count && <CountBadge value={count.value} tone={panel.id === 'subagents' ? 'accent' : 'neutral'} />}
+    </RailIconButton>
   )
 }

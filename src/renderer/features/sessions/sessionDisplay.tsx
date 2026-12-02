@@ -1,26 +1,29 @@
 
-import { BellRingIcon, CircleCheckIcon, CircleStopIcon, MessageSquareTextIcon, PauseIcon } from 'lucide-react'
-import type { Repository } from '../../../shared/model'
+import { BellRingIcon, CircleCheckIcon, CircleStopIcon, MessageSquareTextIcon, MoonIcon, PauseIcon } from 'lucide-react'
+import { isProjectSession, type Repository } from '../../../shared/model'
 import { AgentSpinner } from '@/components/brand/AgentSpinner'
 import { compactNumber } from '@/lib/compactNumber'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { cn } from '@/lib/utils'
 import { useSettingsStore } from '@/state'
 import { StatusDot } from './StatusDot'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
+import { deriveActivity } from '../../../shared/activity'
 import type { SessionStatus } from '../../../shared/model'
 import type { StatusStyle } from '../../../shared/statusStyle'
 
-/** Issue #731: a display-only status, never stored -- `idle` plus an unseen reply (`unread`) reads as **Unread response** instead of Idle. */
-export type SessionDisplayStatus = SessionStatus | 'unread-response' | 'paused'
+/** Issue #731: a display-only status, never stored -- `idle` plus an unseen reply (`unread`) reads as **Unread response** instead of Idle. `sleeping` (#846) is a `stopped` Session whose agent the idle reaper stopped. */
+export type SessionDisplayStatus = SessionStatus | 'unread-response' | 'paused' | 'sleeping'
 
-/** `#735` (collapsed group header), `#748` (Show hidden badge) and `#846` (sleeping) will all read this, not the raw fields. */
-export function displayStatus(s: Pick<SessionSummary, 'status' | 'unread' | 'pause'>): SessionDisplayStatus {
+/** `#735` (collapsed group header) and `#748` (Show hidden badge) will also read this, not the raw fields. */
+export function displayStatus(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): SessionDisplayStatus {
   if (s.pause === 'paused') return 'paused'
+  if (s.status === 'stopped' && s.stopReason === 'idle-timeout') return 'sleeping'
   return s.status === 'idle' && s.unread ? 'unread-response' : s.status
 }
 
 /** The word for a Session's displayed status: "Pausing…" while a pause waits on a running turn. */
-export function displayLabel(s: Pick<SessionSummary, 'status' | 'unread' | 'pause'>): string {
+export function displayLabel(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): string {
   return s.pause === 'pausing' && s.status !== 'needs-you' ? 'Pausing…' : STATUS_LABEL[displayStatus(s)]
 }
 
@@ -29,19 +32,30 @@ export function isNeedsYouSession(s: Pick<SessionSummary, 'status' | 'archivedAt
   return s.status === 'needs-you' && !s.archivedAt && !s.hiddenAt
 }
 
+/** A Session whose agent process is alive (anything but `stopped`): the ones archive-with-children stops, so the dialog names them (#1862). */
+export function isRunning(s: Pick<SessionSummary, 'status'>): boolean {
+  return s.status !== 'stopped'
+}
+
+/** A Session Home lists: a project Session that is neither archived nor hidden. */
+export function isHomeLiveSession(s: SessionSummary): boolean {
+  return isProjectSession(s) && !s.archivedAt && !s.hiddenAt
+}
+
 export const STATUS_LABEL: Record<SessionDisplayStatus, string> = {
   working: 'Working',
   idle: 'Idle',
   'needs-you': 'Needs you',
   stopped: 'Stopped',
   'unread-response': 'Unread response',
-  paused: 'Paused'
+  paused: 'Paused',
+  sleeping: 'Sleeping'
 }
 
 /** Issue #559 decision 12 (reused by `manageSessionsHelpers.ts`'s `filterAndSortSessions`, spec 008 so neither file has its own copy of this substring check): does `session`'s name OR branch contain `query`, case-insensitively? */
 export function matchesNameOrBranch(session: Pick<SessionSummary, 'name' | 'branch'>, query: string): boolean {
   if (!query) return true
-  return session.name.toLowerCase().includes(query) || session.branch.toLowerCase().includes(query)
+  return session.name.toLowerCase().includes(query) || (session.branch ?? '').toLowerCase().includes(query)
 }
 
 /** Issue #559 decision 12: the session list's own, strictly broader search -- name OR branch (above) OR the Session's own Project name. */
@@ -68,9 +82,9 @@ export interface SearchedSessions {
 /** `query` is raw (not yet trimmed/lower-cased) -- this does that once, internally. */
 export function searchSessions(sessions: SessionSummary[], repositories: Repository[], query: string, showHidden = false): SearchedSessions {
   const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]))
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = effectiveFilterQuery(query).toLowerCase()
   const matches = (session: SessionSummary): boolean =>
-    matchesSessionSearch(session, repositoriesById.get(session.repositoryId)?.name ?? '', trimmed)
+    matchesSessionSearch(session, (session.repositoryId ? repositoriesById.get(session.repositoryId)?.name : undefined) ?? '', trimmed)
   // Issue #748: a hidden Session is listed while Show hidden is on, and ALWAYS matches a search.
   const listed = (session: SessionSummary): boolean => !session.hiddenAt || showHidden || trimmed !== ''
   const matchingByRepository = new Map<string, SessionSummary[]>()
@@ -81,9 +95,9 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
     )
   }
   const matchingArchived = sessions.filter(
-    (session) => session.archivedAt && repositoriesById.has(session.repositoryId) && listed(session) && matches(session)
+    (session) => session.archivedAt && isProjectSession(session) && repositoriesById.has(session.repositoryId) && listed(session) && matches(session)
   )
-  const totalCount = sessions.filter((session) => repositoriesById.has(session.repositoryId) && listed(session)).length
+  const totalCount = sessions.filter((session) => isProjectSession(session) && repositoriesById.has(session.repositoryId) && listed(session)).length
   const shownCount = trimmed
     ? [...matchingByRepository.values()].reduce((sum, list) => sum + list.length, 0) + matchingArchived.length
     : totalCount
@@ -165,6 +179,53 @@ export function hiddenSummary(sessions: SessionSummary[]): { hidden: number; att
   }
 }
 
+/** Issue #1854: a Session that has started and is not idle -- working, waiting on the user or its subagents, or paused (stopped Sessions are not running). */
+export function isActiveSession(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'stopReason'>): boolean {
+  const status = displayStatus(s)
+  return status !== 'idle' && status !== 'unread-response' && status !== 'stopped' && status !== 'sleeping'
+}
+
+/** One active Session's status line as its row shows it. The row's own held and playful text needs live hooks; this is the plain derive, and a pause reads as its label. */
+export function activeSessionLine(s: Pick<SessionSummary, 'status' | 'unread' | 'pause' | 'activity'>): string {
+  if (s.pause !== undefined) return displayLabel(s)
+  const readout = s.activity ?? null
+  return deriveActivity({
+    needsYou: s.status === 'needs-you',
+    todo: readout?.todo ?? null,
+    latestIntent: readout?.latestIntent,
+    latestTool: readout?.latestTool,
+    retry: readout?.retry,
+    compacting: readout?.compacting
+  }).text
+}
+
+export interface ActiveSessionEntry {
+  id: string
+  name: string
+  line: string
+}
+
+/** Issue #1854: the collapsed Project header's badge count and tooltip list; empty when no Session is active. */
+export function activeSessionEntries(sessions: readonly SessionSummary[]): ActiveSessionEntry[] {
+  return sessions.filter(isActiveSession).map((session) => ({ id: session.id, name: session.name, line: activeSessionLine(session) }))
+}
+
+/** Issue #1854: what the Project header shows -- the active Sessions while the group is collapsed, nothing while it is expanded. */
+export function collapsedActiveSessions(sessions: readonly SessionSummary[], open: boolean): ActiveSessionEntry[] {
+  return open ? [] : activeSessionEntries(sessions)
+}
+
+/** Issue #1854: one tooltip line, as in "Refract Dev Team: Waiting for 2 subagents". */
+export function activeSessionText(entry: ActiveSessionEntry): string {
+  return `${entry.name}: ${entry.line}`
+}
+
+/** Issue #1854: the badge's share of the trigger's accessible name; `null` when nothing is active. */
+export function activeSessionsAccessibleText(entries: readonly ActiveSessionEntry[]): string | null {
+  if (entries.length === 0) return null
+  return `${entries.length} active ${entries.length === 1 ? 'Session' : 'Sessions'}: ${entries.map(activeSessionText).join('; ')}`
+}
+
 // A distinct icon per Session state, never colour alone (docs/design/product-look-and-feel.md "Look
 // and feel").
 export function StateIcon({ status, style, tone }: { status: SessionDisplayStatus; style?: StatusStyle; tone?: 'accent' }) {
@@ -189,6 +250,9 @@ export function StateIcon({ status, style, tone }: { status: SessionDisplayStatu
       return <MessageSquareTextIcon aria-hidden className={cn(className, 'text-state-unread-response')} />
     case 'paused':
       return <PauseIcon aria-hidden className={cn(className, 'text-state-paused')} />
+    case 'sleeping':
+      // Muted, not a state colour: a sleeping Session is neither an error nor attention.
+      return <MoonIcon aria-hidden className={cn(className, 'text-muted-foreground')} />
   }
 }
 
@@ -223,15 +287,22 @@ export function DiffStatCounts({
   )
 }
 
-/** `"N files changed +A -D"` (singular "file" for exactly one), each figure abbreviated past 1,000 by the shared `compactNumber` formatter (issue #437, 2026-10-15 grill: one shared lower-case k/m/b formatter for this, the Changes Readout and the Context usage Readout, so the Session details card and the status line never show the same figure two ways), with a trailing " (partial)" when the diff stat's caps stopped counting before the real total. */
+/** The main process stops counting files at this many (`MAX_FILES` in `git/changes_status.rs` and `git/diff_stat.rs`), so a partial stat means "more than this". */
+const DIFF_STAT_FILE_CAP = 200
+
+/** `"N files changed"`, singular for exactly one; `"200+ files changed"` once the cap stopped the count (#2111), where the raw count is a floor, not a total. */
+export function formatDiffStatFiles(stat: DiffStat): string {
+  if (stat.partial) return `${DIFF_STAT_FILE_CAP}+ files changed`
+  return `${compactNumber(stat.files)} ${stat.files === 1 ? 'file' : 'files'} changed`
+}
+
+/** `"N files changed +A -D"` (see `formatDiffStatFiles`), each figure abbreviated past 1,000 by the shared `compactNumber` formatter (issue #437, 2026-10-15 grill: one shared lower-case k/m/b formatter for this, the Changes Readout and the Context usage Readout, so the Session details card and the status line never show the same figure two ways). */
 export function DiffStatLine({ stat }: { stat: DiffStat }) {
-  const noun = stat.files === 1 ? 'file' : 'files'
   return (
     <>
       <span className="sr-only">{formatDiffStatAccessible(stat)}</span>
       <span aria-hidden>
-        {compactNumber(stat.files)} {noun} changed <DiffStatCounts added={stat.additions} removed={stat.deletions} compact />
-        {stat.partial ? ' (partial)' : ''}
+        {formatDiffStatFiles(stat)} <DiffStatCounts added={stat.additions} removed={stat.deletions} compact />
       </span>
     </>
   )
@@ -241,11 +312,15 @@ const FULL_NUMBER_FORMAT = new Intl.NumberFormat()
 
 export function formatDiffStatAccessible(stat: DiffStat): string {
   const noun = stat.files === 1 ? 'file' : 'files'
-  const partialSuffix = stat.partial ? ' (partial)' : ''
-  const filesFull = FULL_NUMBER_FORMAT.format(stat.files)
+  const filesPhrase = stat.partial
+    ? `more than ${FULL_NUMBER_FORMAT.format(DIFF_STAT_FILE_CAP)} files changed`
+    : `${FULL_NUMBER_FORMAT.format(stat.files)} ${noun} changed`
   const additionsFull = FULL_NUMBER_FORMAT.format(stat.additions)
   const deletionsFull = FULL_NUMBER_FORMAT.format(stat.deletions)
   const additionsNoun = stat.additions === 1 ? 'addition' : 'additions'
   const deletionsNoun = stat.deletions === 1 ? 'deletion' : 'deletions'
-  return `${filesFull} ${noun} changed${partialSuffix}: ${additionsFull} ${additionsNoun}, ${deletionsFull} ${deletionsNoun}`
+  // Lines past the file cap were never counted, so a capped total is a floor.
+  const floor = stat.partial ? 'at least ' : ''
+  const separator = stat.partial ? ' and ' : ', '
+  return `${filesPhrase}: ${floor}${additionsFull} ${additionsNoun}${separator}${floor}${deletionsFull} ${deletionsNoun}`
 }
