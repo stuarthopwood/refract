@@ -251,6 +251,8 @@ jobs:
           } else {
             "skip=false" >> $env:GITHUB_OUTPUT
           }
+          # pwsh -command exits with the last native command's code; a "release not found" view leaves 1.
+          exit 0
 
       - name: Checkout
         if: steps.guard.outputs.skip != 'true'
