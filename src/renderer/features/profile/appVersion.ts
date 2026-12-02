@@ -1,4 +1,4 @@
-// The running app's version for the profile menu's version row. Read once per renderer run: a new version only arrives with a restart.
+// The running app's version for the profile menu's version row. Once a lookup succeeds it is cached for the renderer run (a new version only arrives with a restart), so later mounts skip the fetch; a failed lookup is retried on the next mount.
 import { useEffect, useState } from 'react'
 import type { Result } from '../../../shared/ipc'
 

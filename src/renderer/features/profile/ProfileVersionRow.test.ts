@@ -15,8 +15,9 @@ describe('ProfileVersionRow', () => {
   })
 
   it('swaps_the_copy_glyph_for_a_check_once_copied', () => {
-    expect(render(false)).toContain('lucide-copy')
-    expect(render(true)).not.toContain('lucide-copy')
-    expect(render(true)).toContain('lucide-check')
+    expect(render(false)).toContain('data-testid="version-copy-icon"')
+    expect(render(false)).not.toContain('data-testid="version-copied-icon"')
+    expect(render(true)).not.toContain('data-testid="version-copy-icon"')
+    expect(render(true)).toContain('data-testid="version-copied-icon"')
   })
 })

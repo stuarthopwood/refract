@@ -9,7 +9,7 @@ export function ProfileVersionRow({ version, copied }: { version: string; copied
         Version {version}
         <span className="sr-only">, copy to clipboard</span>
       </span>
-      {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden className="text-muted-foreground" />}
+      {copied ? <CheckIcon aria-hidden data-testid="version-copied-icon" /> : <CopyIcon aria-hidden data-testid="version-copy-icon" className="text-muted-foreground" />}
     </>
   )
 }

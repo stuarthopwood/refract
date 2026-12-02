@@ -19,12 +19,14 @@ export function ProfileVersionItem() {
       >
         <ProfileVersionRow version={version} copied={copied} />
       </DropdownMenuItem>
-      <span aria-live="polite" aria-atomic="true" className="sr-only">
-        {polite}
-      </span>
-      <span aria-live="assertive" aria-atomic="true" className="sr-only">
-        {assertive}
-      </span>
+      <div role="none" className="sr-only">
+        <span aria-live="polite" aria-atomic="true">
+          {polite}
+        </span>
+        <span aria-live="assertive" aria-atomic="true">
+          {assertive}
+        </span>
+      </div>
     </>
   )
 }
