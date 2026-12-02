@@ -66,7 +66,7 @@ export function DiffView({ path, oldText, newText, capped = false }: DiffViewPro
   return (
     <div className="diff-view overflow-hidden rounded-md border border-border">
       {/* drag-regions-allow: a diff box's own header, nested inside an expanded `ToolRow` call in the chat transcript, always well below that screen's own real drag-region header (ChatHeader.tsx) -- it never touches App.tsx's permanent strip despite the `border-b` shape, same pattern as PullRequestDetail.tsx/ManageSessionsToolbar.tsx below. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted px-2 py-1 font-code text-xs text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-chat-card-bg px-2 py-1 font-code text-xs text-muted-foreground">
         {/* `min-w-0 flex` lets the button size and truncate itself instead; `FileLinkButton`'s own `className` now carries `block max-w-full truncate` plus an inset focus ring so it is never drawn outside the header's own clipped bounds. */}
         <span className="min-w-0 flex">
           <FileLinkButton path={path} muted wrapperClassName="flex max-w-full min-w-0" className="block max-w-full truncate focus-visible:outline-offset-[-2px]" />
@@ -163,7 +163,7 @@ ${patch}`
 
   return (
     <div className="diff-view overflow-hidden rounded-md border border-border">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted px-2 py-1 font-code text-xs text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-chat-card-bg px-2 py-1 font-code text-xs text-muted-foreground">
         {!hideFileName && (
           <span className="min-w-0 truncate" title={path}>
             {path}

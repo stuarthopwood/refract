@@ -6943,3 +6943,14 @@ Assessment: the "Second opinion" row (`advisor.enabled`) already ships in Settin
 - [x] T1382 [US1] #475: tests: `agentAdornments.test.ts` (the link opens the Models section; every adornment id the catalogue names has a control)
 - [x] T1383 [US1] #475: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`
 - [x] T1384 [US1] #475: Mark #475 done in docs/PLAN.md after merge
+
+## Phase 208: Convergence (2026-12-02, issue #2055, consistent card transparency so the watermark shows through, FR-510 to FR-513, SC-109; RENDERER lane)
+
+Assessment: `--chat-card-bg` already makes the question card and the Subagents chain card translucent; the approval card, the Mermaid block and the diff headers are opaque. This phase routes them through that token and adds a higher-alpha code-block token in `globals.css`. No Rust, no theme files.
+
+- [x] T1410 [US1] #2055: spec amendment (this phase, FR-510 to FR-513, SC-109 and the Clarifications entry "Session 2026-12-02 (consistent card transparency)")
+- [x] T1411 [US1] #2055: `RequestCard.tsx` approval card and `DiffView.tsx` header bar use `bg-chat-card-bg`; `MermaidBlock.tsx` block uses it and exports its PNG on the opaque `--mermaid-bg`. Per FR-510 and FR-513
+- [x] T1412 [US1] #2055: `globals.css`: `--chat-code-block-alpha` and the derived `--color-code-block`; High Contrast themes and `prefers-reduced-transparency` set solid. Per FR-511 and FR-512
+- [ ] T1413 [US1] #2055: `pnpm check:display-profiles` before and after; report any new offender (approval card border and text on the translucent fill). Per FR-513
+- [ ] T1414 [US1] #2055: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
+- [x] T1415 [US1] #2055: live-check on a scratch debug build (SC-109); mark #2055 in `docs/PLAN.md` after merge

@@ -1848,6 +1848,13 @@
 - Q: How does the switch reach the model choice? -> A: The row carries a "Choose the second-opinion model" link that opens Settings > Models, where `AdvisorModelRow` sets the Advisor role. The link is an `adornmentId` on the catalogue entry (the row framework's existing seam), built from the shared link `Button`; the model choice still applies to new Sessions only.
 - Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
 
+### Session 2026-12-02 (consistent card transparency, issue #2055; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Which backgrounds change? -> A: The approval card, the Mermaid block and the diff header bars move onto `--chat-card-bg`; code blocks get a derived 85% token. Menus, popovers and modals stay opaque.
+- Q: Why a derived code-block token? -> A: Code is read at length, so it needs more cover than a card. The token lives in `globals.css` so the 26 theme files and the markdown editor's `--code-block-bg` stay untouched.
+- Q: What stays opaque? -> A: Both High Contrast themes and `prefers-reduced-transparency: reduce` (the watermark is hidden under the same query), and the exported Mermaid PNG.
+- Q: Numbers and tasks? -> A: Phase 208, FR-510 to FR-513, SC-109, T1410 to T1419 (used T1410 to T1415).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3199,6 +3206,10 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-501** (new, 2026-12-02, issue #2020): For `slow`, `plan`, `advisor`, `task`, `smol`, `tiny`, `commit` and `memory` the dropdown MUST mark one listed model **Recommended** by the rule: reasoning roles need a reasoning model, light roles take any model, the lowest known tier wins for every role, a light role then prefers a non-reasoning model within that tier, and a tie goes to a measured price over an estimate, then to the larger context window.
 - **FR-502** (new, 2026-12-02, issue #2020): The Recommended mark MUST carry a one-line reason as text, through the shared `RecommendedBadge`, and the reason MUST also reach assistive technology as the item's description; neither tier nor recommendation may rely on colour.
 - **FR-503** (new, 2026-12-02, issue #2020): The tier mapping, the fallbacks and the recommendation per role class (including the tie-break) MUST have co-located unit tests, and the Rust parse of `cost` MUST have co-located tests.
+- **FR-510** (new, 2026-12-02, issue #2055): Resting chat cards MUST be translucent so the brand watermark shows through: the approval card (`RequestCard.tsx`), the Mermaid diagram block and the diff header bar use the existing `--chat-card-bg` token (the card colour at 60%), the same one the question card and the Subagents chain card use.
+- **FR-511** (new, 2026-12-02, issue #2055): Code blocks (`bg-code-block`) MUST use a derived higher-alpha token, `--color-code-block` as `--code-block-bg` mixed at `--chat-code-block-alpha` (85%), defined in `globals.css` only; the theme files and the markdown editor's `--code-block-bg` MUST stay untouched, and syntax-highlight contrast is measured on the composited result.
+- **FR-512** (new, 2026-12-02, issue #2055): Menus, popovers and modals MUST stay opaque. The Dark High Contrast and Light High Contrast themes and `prefers-reduced-transparency: reduce` MUST render the cards and code blocks opaque (the same media query already hides the watermark).
+- **FR-513** (new, 2026-12-02, issue #2055): The Mermaid image exported by Copy image and Save image MUST keep an opaque background (the theme's `--mermaid-bg`), not the block's translucent on-screen fill; `pnpm check:display-profiles` MUST report no new offender for the approval card's tinted border and text on the translucent fill.
 
 
 ### Key Entities
@@ -3315,6 +3326,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 
 - **SC-106**: In the running app on a scratch build, opening the profile menu shows **Version X.Y.Z** beside **What's new** with X.Y.Z equal to the version the app reports, Arrow keys reach the row and Enter copies exactly X.Y.Z (pasting it elsewhere gives the bare version), the row shows a check and a screen reader announces "Version copied" while the menu stays open, and the row looks right in light and dark themes, 100% of the time (issue #1994, FR-495 to FR-498).
 - **SC-107**: In the running app on a scratch build against a real or recorded catalog, opening a role's model dropdown lists a tier beside each priced model, shows "(est.)" for a model priced only by provider, and for `plan` marks the cheapest reasoning model and for `commit` the cheapest model (non-reasoning first within a tier) **Recommended** with its reason, in light and dark themes, and a screen reader reads the item with its tier and reason (issue #2020, FR-499 to FR-503).
+- **SC-109**: In the running app on a scratch build with the brand watermark on, the approval card, a Mermaid block, a diff header and a code block each let the watermark show faintly through, while a menu stays solid; in a High Contrast theme and with reduced transparency on, all of them are solid.
 
 
 ## Assumptions
