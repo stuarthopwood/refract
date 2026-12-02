@@ -10,6 +10,7 @@ import { useViewStore } from '@/state'
 import { AppearanceSection } from './AppearanceSection'
 import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
+import { AgentSection } from './AgentSection'
 import { AdvancedSection } from './AdvancedSection'
 import { McpPolicySection } from './McpPolicySection'
 import { PreinstalledSection } from './PreinstalledSection'
@@ -55,6 +56,8 @@ export function SettingsScreen() {
             <ChatDisplaySection />
           ) : settingsSection === 'models' ? (
             <ModelRolesSection />
+          ) : settingsSection === 'agent' ? (
+            <AgentSection />
           ) : settingsSection === 'mcp-servers' ? (
             <McpPolicySection />
           ) : settingsSection === 'advanced' ? (
