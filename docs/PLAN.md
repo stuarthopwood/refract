@@ -63,8 +63,8 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Epic | Area | Open issues | In v1 |
 |---|---|---|---|
-| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 34 | 2 |
-| #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 13 | 4 |
+| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 33 | 1 |
+| #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 15 | 6 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 27 | 8 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
@@ -88,6 +88,8 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | Order | Issue | Work | Why here |
 |---|---|---|---|
 | p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); `todo`; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
+| p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
+| p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -96,6 +98,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2488 | **UI Polish, Settings (p2, `design`, child of #2229):** borderless groups and nav on a lower surface, with even padding | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2489 | **UI Polish, Settings (p2, `design`, child of #2229):** widen the nav so labels stop wrapping | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2497 | **Bug, Composer (p2, child of #1136):** the slash menu cuts off command names and descriptions | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2531 | **UI Polish, Issue and PR lookup (p2, child of #2227):** match partial words, several words and small typos | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
@@ -204,7 +207,7 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 15. #1137: 650
 16. #2223: 434, 435, 1335
 17. #2505: Voice, speech in and spoken replies (p2, new 2026-12-01): 2499 (runtime spike), then 2500 (push-to-talk in the composer, needs 2499); 2501 (TTS bake-off spike), then 2502 (spoken replies for the Personal Agent, needs 2499 and 2501; was #2060 slice 6); 2503 (live turn-taking spike), then 2504 (live conversation mode, needs 2502 and 2503)
-18. #2515: Personal Agent character, an animated Rive character with emotions (p2, new 2026-12-01, last in the order; [ADR 0020](adr/0020-personal-agent-character-uses-rive.md)): 2511 (Rive runtime spike: CSP, idle cost, licensed default), then 2512 (Rive character in the chat corner with rest poses, needs 2511); 2513 (local emotion model and reactions, needs 2512 and 2499, the voice runtime spike); 2514 (user character packs and picker, needs 2512)
+18. #2515: Personal Agent character, an animated SVG character with emotions (p2 epic, new 2026-12-01, last in the order; Rive dropped for an inline SVG rig 2026-12-02, so [ADR 0020](adr/0020-personal-agent-character-uses-rive.md) is superseded and the CSP is unchanged): its p0 slices #2511 (spike: 10x10 grid of generated SVG avatars in all 14 emotions) and #2512 (SVG character in the chat corner with rest poses, needs 2511) moved to the v1 queue; the v2 slices are 2513 (local emotion model and reactions, needs 2512 and 2499, the voice runtime spike) and 2514 (user SVG character packs and picker, needs 2512)
 
 Epic #1136 has only #2333, which is blocked on omp.
 | Order | Issue | Work | Why here |

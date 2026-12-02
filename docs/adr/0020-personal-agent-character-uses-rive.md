@@ -1,6 +1,6 @@
 # The Personal Agent character renders with Rive and a WASM-enabled CSP
 
-Status: Accepted. Date: 2026-12-01. Decider: Stuart (epic #2515 grill).
+Status: Superseded (2026-12-02): Rive dropped for an inline SVG rig; the CSP is unchanged. Date: 2026-12-01. Decider: Stuart (epic #2515 grill).
 
 Epic #2515 gives the **Personal Agent** an animated **Character** in the bottom-right of its chat pane, showing one of 14 emotions. The renderer decides the shape of the CSP, the pack format and the security review, so this record is written before the spike (#2511) starts.
 
