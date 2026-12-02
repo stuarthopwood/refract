@@ -26,9 +26,9 @@
   --composer-ring: transparent;
   --composer-control-border: transparent;
   --composer-placeholder: oklch(0 0 0 / 58%);
-  --card: #eeeeef;
+  --card: #e8e8e9;
   --card-foreground: var(--foreground);
-  --popover: #eeeeef;
+  --popover: #e8e8e9;
   --popover-foreground: var(--foreground);
   --primary: #2f62d9;
   --primary-foreground: #ffffff;

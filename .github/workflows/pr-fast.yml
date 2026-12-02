@@ -50,6 +50,9 @@ jobs:
       - name: Check theme contrast
         run: pnpm check:theme-contrast
 
+      - name: Check display profiles
+        run: pnpm check:display-profiles --strict
+
       - name: Check theme ids
         run: pnpm check:theme-ids
 

@@ -8,6 +8,7 @@ export const STEPS = [
   'pnpm exec vitest run --changed origin/main --passWithNoTests',
   'pnpm check:indent',
   'pnpm check:theme-contrast',
+  'pnpm check:display-profiles --strict',
   'pnpm check:theme-ids',
   'pnpm check:drag-regions',
   'pnpm check:parity -- --gate',

@@ -59,7 +59,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     syntaxTheme: 'css-variables',
     // setTitleBarOverlay takes opaque hex, so `symbolColor` is `--foreground` (white at 90%) composited over `--titlebar`
     // (#1074, #682); `check-theme-contrast.mjs` verifies the drift.
-    titleBarOverlay: { color: '#171717', symbolColor: '#e8e8e8' }
+    titleBarOverlay: { color: '#191919', symbolColor: '#e8e8e8' }
   },
   'dark-high-contrast': {
     id: 'dark-high-contrast',
@@ -75,7 +75,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#0F1014',
     swatchPrimary: '#5A5EEE',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#1c1f28', symbolColor: '#e8e9e9' }
+    titleBarOverlay: { color: '#21242d', symbolColor: '#e9e9ea' }
   },
   'amber-obsidian': {
     id: 'amber-obsidian',
@@ -83,7 +83,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#0F1014',
     swatchPrimary: '#fcc527',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#1c1f28', symbolColor: '#e8e9e9' }
+    titleBarOverlay: { color: '#21242d', symbolColor: '#e9e9ea' }
   },
   // Code-block backgrounds follow each preset's `--card` (via Shiki `colorReplacements`), and `css-variables` keeps
   // token colours clearing the 4.5:1 floor, which `github-dark`'s comment colour cannot (#975).
@@ -93,7 +93,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#060f1e',
     swatchPrimary: '#007a7c',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#101b2b', symbolColor: '#e7e8ea' }
+    titleBarOverlay: { color: '#182435', symbolColor: '#e8e9eb' }
   },
   'cyber-amber': {
     id: 'cyber-amber',
@@ -102,7 +102,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#0a0a0a',
     swatchPrimary: '#c2410c',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#171717', symbolColor: '#e8e8e8' }
+    titleBarOverlay: { color: '#191919', symbolColor: '#e8e8e8' }
   },
   light: {
     id: 'light',
@@ -158,7 +158,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#fdf6e3',
     swatchPrimary: '#1b6aa5',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#eeead9', symbolColor: '#073642' }
+    titleBarOverlay: { color: '#e8e4d3', symbolColor: '#073642' }
   },
   'github-light': {
     id: 'github-light',
@@ -166,7 +166,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#ffffff',
     swatchPrimary: '#0969da',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#f2f2f2', symbolColor: '#1f2328' }
+    titleBarOverlay: { color: '#eaeaea', symbolColor: '#1f2328' }
   },
   'catppuccin-latte': {
     id: 'catppuccin-latte',
@@ -174,7 +174,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#eff1f5',
     swatchPrimary: '#8839ef',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#e5e7ed', symbolColor: '#4c4f69' }
+    titleBarOverlay: { color: '#dddfe5', symbolColor: '#4c4f69' }
   },
   'one-light': {
     id: 'one-light',
@@ -182,7 +182,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#fafafa',
     swatchPrimary: '#2f62d9',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#eeeeef', symbolColor: '#383a42' }
+    titleBarOverlay: { color: '#e8e8e9', symbolColor: '#383a42' }
   },
   'gruvbox-light': {
     id: 'gruvbox-light',
@@ -190,15 +190,15 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#fbf1c7',
     swatchPrimary: '#af3a03',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#f0e6be', symbolColor: '#3c3836' }
+    titleBarOverlay: { color: '#e8deb7', symbolColor: '#3c3836' }
   },
   'rose-pine-dawn': {
     id: 'rose-pine-dawn',
     name: 'Rose Pine Dawn',
-    swatch: '#faf4ed',
+    swatch: '#fcf6ef',
     swatchPrimary: '#286983',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#f0eae6', symbolColor: '#575279' }
+    titleBarOverlay: { color: '#eae4e0', symbolColor: '#575279' }
   },
   dracula: {
     id: 'dracula',
@@ -206,15 +206,15 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#282a36',
     swatchPrimary: '#bd93f9',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#32333f', symbolColor: '#fcfcf9' }
+    titleBarOverlay: { color: '#363744', symbolColor: '#fcfcf9' }
   },
   nord: {
     id: 'nord',
     name: 'Nord',
-    swatch: '#2e3440',
+    swatch: '#2d323e',
     swatchPrimary: '#81a1c1',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#343a46', symbolColor: '#f9fafc' }
+    titleBarOverlay: { color: '#39404c', symbolColor: '#f9fafc' }
   },
   'tokyo-night': {
     id: 'tokyo-night',
@@ -222,7 +222,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#1a1b26',
     swatchPrimary: '#7aa2f7',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#232430', symbolColor: '#e0e5fa' }
+    titleBarOverlay: { color: '#282936', symbolColor: '#e0e5fa' }
   },
   'catppuccin-mocha': {
     id: 'catppuccin-mocha',
@@ -230,7 +230,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#1e1e2e',
     swatchPrimary: '#cba6f7',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#272737', symbolColor: '#e6eaf9' }
+    titleBarOverlay: { color: '#2c2c3d', symbolColor: '#e6eaf9' }
   },
   'gruvbox-dark': {
     id: 'gruvbox-dark',
@@ -238,7 +238,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#282828',
     swatchPrimary: '#d79921',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#313131', symbolColor: '#f9f5e9' }
+    titleBarOverlay: { color: '#363636', symbolColor: '#f9f5e9' }
   },
   'solarized-dark': {
     id: 'solarized-dark',
@@ -246,15 +246,15 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#002b36',
     swatchPrimary: '#1f77b8',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#0b343e', symbolColor: '#f8f5ed' }
+    titleBarOverlay: { color: '#0d3943', symbolColor: '#f8f5ed' }
   },
   'one-dark': {
     id: 'one-dark',
     name: 'One Dark',
-    swatch: '#282c34',
+    swatch: '#252931',
     swatchPrimary: '#61afef',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#30343c', symbolColor: '#f2f3f5' }
+    titleBarOverlay: { color: '#33373f', symbolColor: '#f2f3f5' }
   }
 }
 

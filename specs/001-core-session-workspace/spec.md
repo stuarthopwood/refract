@@ -1862,6 +1862,13 @@
 - Q: What changes for the user? -> A: The PR timeline's comment, review and thread headers gain the muted tint (the viewer's own keeps the viewer tint), and the file path in a thread header and the Changes tab keeps its code font. The diff headers keep the translucent `--chat-card-bg` from #2055 as the card tone. Each view's header content is unchanged.
 - Q: Numbers and tasks? -> A: Phase 209, FR-514 to FR-516, SC-113, T1420 to T1429 (used T1420 to T1428). The `CardHeader` of `ui/card.tsx` is a title, description and action grid, not this row, and stays as it is.
 
+### Session 2026-12-02 (theme luminance offenders and the display-profile gate, issue #1380 under epic #549; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What is fixed? -> A: The counts in the issue are stale (`main` reported 299 pair/profile offenders: TN washout 56, VA crush 67, sunlight glare 176, because themes were added). TN washout and every no-profile failure are fixed by retuning tokens; sunlight glare is accepted wholesale as a harsh profile and documented in `docs/design/foundations-tokens-theming.md`; VA crush offenders are fixed where a token tweak does it and accepted otherwise, each listed.
+- Q: How does `--strict` stay useful? -> A: It reads a committed allowlist (`scripts/display-profile-allowlist.mjs`), so it fails only on a new regression, and `ci:local` and the PR workflow run it. The retuned tokens keep `pnpm check:theme-contrast` passing.
+- Q: What stays out? -> A: Dark high contrast (#552). If the retune grows past about 40 token edits, the worst offenders are retuned and the rest are allowlisted with a reason.
+- Q: Numbers and tasks? -> A: Phase 212, FR-524 to FR-529, SC-110, T1450 to T1459 (used T1450 to T1457). Builds after #2055 (both edit `globals.css` and the theme files).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3220,6 +3227,12 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-514** (new, 2026-12-02, issue #2278): The PR timeline's comment, review and thread headers, the Changes tab's too-large-file header and both diff header bars (`DiffView` and `DiffViewFromPatch`) MUST render through one shared `PanelSectionHeader` with a start slot, an end slot, a default and a compact density, and the tones muted, viewer and card; none of them hand-builds the row.
 - **FR-515** (new, 2026-12-02, issue #2278): The header MUST be separated from its body by its tint and whitespace, not a bottom border; the wrapper owns the rounded corners with `overflow-hidden`. A viewer's own comment header keeps the viewer tint and the diff headers keep the translucent `--chat-card-bg` (FR-510).
 - **FR-516** (new, 2026-12-02, issue #2278): Each view's header content MUST be unchanged: the start slot truncates a long path and the end slot (stats, Copy, Expand, Open in browser, time) never shrinks; the Changes tab's link no longer needs a fixed-height workaround. `start` is optional (null) because `DiffViewFromPatch` with `hideFileName` passes no start.
+- **FR-524** (new, 2026-12-02, issue #1380): Theme tokens MUST be retuned so no theme misses a `check:display-profiles` threshold with no profile applied, except Dark High Contrast (#552) and the sidebar-darker-than-canvas pairs recorded in the allowlist.
+- **FR-525** (new, 2026-12-02, issue #1380): TN washout offenders MUST be fixed by a token retune where a small step clears the pair without breaking another `check:theme-contrast` pair; the remainder is allowlisted with a reason.
+- **FR-526** (new, 2026-12-02, issue #1380): Sunlight glare offenders MUST be accepted wholesale as a deliberately harsh profile and documented in `docs/design/foundations-tokens-theming.md`.
+- **FR-527** (new, 2026-12-02, issue #1380): VA black crush offenders MUST be fixed where a token tweak does it and otherwise accepted in the allowlist, each with a reason.
+- **FR-528** (new, 2026-12-02, issue #1380): `check:display-profiles --strict` MUST fail only on an offender missing from the committed allowlist, `scripts/display-profile-allowlist.mjs`.
+- **FR-529** (new, 2026-12-02, issue #1380): `ci:local` and the PR workflow MUST run `pnpm check:display-profiles --strict`, and `pnpm check:theme-contrast` MUST keep passing.
 
 
 ### Key Entities
@@ -3338,6 +3351,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-107**: In the running app on a scratch build against a real or recorded catalog, opening a role's model dropdown lists a tier beside each priced model, shows "(est.)" for a model priced only by provider, and for `plan` marks the cheapest reasoning model and for `commit` the cheapest model (non-reasoning first within a tier) **Recommended** with its reason, in light and dark themes, and a screen reader reads the item with its tier and reason (issue #2020, FR-499 to FR-503).
 - **SC-109**: In the running app on a scratch build with the brand watermark on, the approval card, a Mermaid block, a diff header and a code block each let the watermark show faintly through, while a menu stays solid; in a High Contrast theme and with reduced transparency on, all of them are solid.
 - **SC-113**: In the running app, a PR timeline comment card, a review thread, the Changes tab's too-large file and a chat diff each show a tinted header with no line under it; the viewer's own comment header keeps the viewer tint; a long path truncates while the counts and the Copy button stay whole.
+- **SC-110**: `pnpm check:display-profiles --strict` exits 0 on the branch and exits 1 when a theme token is nudged so a new pair misses its threshold; `pnpm check:theme-contrast` passes; the TN washout count per theme drops to the allowlisted remainder.
 
 
 ## Assumptions

@@ -10,11 +10,12 @@ export const RATIO = 'ratio'
 
 // A step pair needs `a` at least `min` L* above `b` on a dark theme and `min` L* below it on a light one (the surface
 // ladder runs lighter for dark presets, darker for light); a ratio pair needs a WCAG contrast of at least `min`.
+// `eitherWay` counts the gap in either direction: a sidebar is painted darker than the canvas by design in many palettes, and what matters is that it stays separable.
 // A translucent `a` is composited over `b`, the surface it sits on.
 export const PAIRS = [
   { name: 'card vs canvas', kind: STEP, a: 'card', b: 'background', min: 5 },
   { name: 'popover vs canvas', kind: STEP, a: 'popover', b: 'background', min: 5 },
-  { name: 'sidebar vs canvas', kind: STEP, a: 'sidebar', b: 'background', min: 2.3 },
+  { name: 'sidebar vs canvas', kind: STEP, a: 'sidebar', b: 'background', min: 2.3, eitherWay: true },
   { name: 'divider vs canvas', kind: RATIO, a: 'divider', b: 'background', min: 1.5 },
   { name: 'divider vs card', kind: RATIO, a: 'divider', b: 'card', min: 1.5 },
   { name: 'control edge vs canvas', kind: RATIO, a: 'border', b: 'background', min: 3 },
@@ -38,6 +39,7 @@ export function measure(pair, themeId, props, profile) {
   }
   if (pair.kind !== STEP) return contrastRatio(lumA, lumB)
   const step = lightness(lumA) - lightness(lumB)
+  if (pair.eitherWay) return Math.abs(step)
   return isLightThemeId(themeId) ? -step : step
 }
 

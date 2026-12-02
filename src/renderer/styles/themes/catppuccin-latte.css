@@ -26,9 +26,9 @@
   --composer-ring: transparent;
   --composer-control-border: transparent;
   --composer-placeholder: oklch(0 0 0 / 58%);
-  --card: #e5e7ed;
+  --card: #dddfe5;
   --card-foreground: var(--foreground);
-  --popover: #e5e7ed;
+  --popover: #dddfe5;
   --popover-foreground: var(--foreground);
   --primary: #8839ef;
   --primary-foreground: #ffffff;
@@ -45,7 +45,7 @@
   --viewer-tint: #f3f4f7;
   --destructive: #810a1e;
   --destructive-foreground: oklch(0.985 0 0);
-  --border: #6c6f85;
+  --border: #676a80;
   --input: oklch(0 0 0 / 52%);
   --ring: oklch(0.45 0 0);
   --active-indicator: #6e27c8;
@@ -55,7 +55,7 @@
   --chart-3: oklch(0.429 0.188 70.08);
   --chart-4: oklch(0.287 0.265 303.9);
   --chart-5: oklch(0.305 0.246 16.439);
-  --sidebar: #e6e9ef;
+  --sidebar: #e4e7ed;
   --project-1: oklch(0.44 0.11 125);
   --project-2: oklch(0.44 0.11 195);
   --project-3: oklch(0.44 0.11 225);
@@ -92,7 +92,7 @@
   --pr-merged-foreground: oklch(0.985 0 0);
   --surface-1: #e5e7ed;
   --surface-2: #e5e7ed;
-  --surface-3: #e0e2e8;
+  --surface-3: #dcdee4;
   --surface-hover: var(--surface-3);
   --divider: oklch(0 0 0 / 26%);
   --titlebar: var(--card);
