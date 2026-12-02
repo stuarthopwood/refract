@@ -157,6 +157,12 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
           <CardDescription className="truncate" title={request.target}>
             {request.target}
           </CardDescription>
+          {restrictedFolder !== null && (
+            <p className="text-xs break-all">
+              {restrictedFolder === '' ? 'This Project always asks before using this folder.' : 'Restricted folder: '}
+              {restrictedFolder !== '' && <span className="font-mono">{restrictedFolder}</span>}
+            </p>
+          )}
         </CardHeader>
         {request.details.length > 0 && (
           <CardContent>

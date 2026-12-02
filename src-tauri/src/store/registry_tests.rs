@@ -452,6 +452,8 @@ async fn archiving_a_parent_keeps_every_link() {
 
 #[path = "registry_archived_by.test.rs"]
 mod archived_by;
+#[path = "registry_restricted.test.rs"]
+mod restricted;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {
     let mut policy = crate::mcp_policy::McpPolicy::default();
     policy.servers.insert(

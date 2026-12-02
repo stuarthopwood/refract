@@ -3,6 +3,7 @@
 // overlay, so a change reaches Sessions launched afterwards, never one already running.
 import { useState } from 'react'
 import { FolderListEditor } from '@/components/FolderListEditor'
+import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
@@ -26,18 +27,22 @@ export function RestrictedFoldersGroup() {
 
   return (
     <SettingsGroup title="Restricted folders" description={`Refract asks before any tool touches these folders, whatever the approval mode. ${RESTRICTED_APPLIES_LINE}`}>
-      <SettingRow id="restricted-folders-project" label="Project" description="Each Project keeps its own list." labelAsText>
-        <div role="group" aria-labelledby="restricted-folders-project-label" className="flex min-w-0 items-center gap-2">
-          <OptionSelect
-            label="Project"
-            anyLabel="Choose a Project"
-            value={repository?.id ?? null}
-            options={repositories.map((candidate) => candidate.id)}
-            optionLabel={(id) => repositories.find((candidate) => candidate.id === id)?.name ?? ''}
-            onChange={setPicked}
-          />
-        </div>
-      </SettingRow>
+      {repositories.length === 0 ? (
+        <InlineStatus density="compact">Add a Project to restrict folders.</InlineStatus>
+      ) : (
+        <SettingRow id="restricted-folders-project" label="Project" description="Each Project keeps its own list." labelAsText>
+          <div role="group" aria-labelledby="restricted-folders-project-label" className="flex min-w-0 items-center gap-2">
+            <OptionSelect
+              label="Project"
+              anyLabel="Choose a Project"
+              value={repository?.id ?? null}
+              options={repositories.map((candidate) => candidate.id)}
+              optionLabel={(id) => repositories.find((candidate) => candidate.id === id)?.name ?? ''}
+              onChange={setPicked}
+            />
+          </div>
+        </SettingRow>
+      )}
       {repository !== null && (
         <div className="py-4">
           <FolderListEditor

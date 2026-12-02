@@ -262,14 +262,19 @@ impl SessionAgent {
             let repositories = self.registry.lock().await.snapshot().repositories;
             session.repository_id.as_deref().and_then(|id| {
                 let repository = repositories.iter().find(|r| r.id == id)?;
-                Some((id.to_string(), repository.restricted_folders.clone()))
+                Some((
+                    id.to_string(),
+                    repository.restricted_folders.clone(),
+                    PathBuf::from(&repository.path),
+                ))
             })
         };
-        if let Some((repository_id, folders)) = restricted {
-            match crate::omp::restricted_overlay::write(&crate::data_dir(), &repository_id, &folders).await {
+        if let Some((repository_id, folders, checkout)) = restricted {
+            let cwds = [work_dir.as_path(), checkout.as_path()];
+            match crate::omp::restricted_overlay::write(&crate::data_dir(), &repository_id, &folders, &cwds).await {
                 Ok(file) => opts.restricted_config = file,
                 Err(err) => {
-                    let detail = format!("{failure_prefix}Could not write this Project's restricted folders ({err}); not launching without them.");
+                    let detail = format!("{failure_prefix}Could not set this Project's restricted folders ({err}); not launching without them.");
                     self.record_start_failure(&detail).await;
                     return Err(AgentError::new("start-failed", detail));
                 }

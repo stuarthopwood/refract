@@ -32,7 +32,38 @@ fn a_trailing_separator_does_not_make_a_second_entry() {
             None,
         ))
         .unwrap();
-    assert_eq!(list, vec![dir.to_string_lossy().into_owned()]);
+    let canonical = dunce::canonicalize(&dir).unwrap().to_string_lossy().into_owned();
+    assert_eq!(list, vec![canonical]);
+}
+
+#[test]
+fn a_dotted_path_is_stored_canonical_without_the_verbatim_prefix() {
+    let dir = temp_folder("dotted");
+    std::fs::create_dir_all(dir.join("inner")).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let typed = format!("{}/inner/../inner", dir.display());
+    let list = rt.block_on(validate(&[typed], None)).unwrap();
+    let stored = &list[0];
+    assert!(!stored.starts_with(r"\\?\"), "{stored}");
+    assert_eq!(
+        Path::new(stored),
+        dunce::canonicalize(dir.join("inner")).unwrap()
+    );
+}
+
+#[test]
+fn network_paths_are_refused_before_the_filesystem_is_touched() {
+    for unc in [
+        r"\\host\share\folder",
+        "//host/share/folder",
+        r"\\?\UNC\host\share",
+        r"\\.\pipe\x",
+    ] {
+        let err = expand(unc, None).unwrap_err();
+        assert!(err.contains("network path"), "{unc}: {err}");
+    }
+    assert!(!is_network_path(r"C:\local"));
+    assert!(!is_network_path(r"\\?\C:\local"));
 }
 
 #[test]
