@@ -1826,6 +1826,12 @@
 - Q: Where does focus go when the focused Triage button disappears? -> A: The row's dismiss button, the nearest control left in the same row (FR-493). The existing `redirectFocusFrom('memory')` fallback (the other row's action, then the profile item name) is for a row that is gone, so it would strand a keyboard user on a distant control while the row is still there. The row's `focusout` handler already catches the loss a frame after the node detaches.
 - Q: Is the dialog affected when the last idle Session stops while it is open? -> A: No. It keeps its own empty state and Done; only the row's button follows the count, and closing the dialog moves focus by the FR-493 rule.
 
+### Session 2026-12-02 (show the app version in the profile menu with a copy button, issue #1994, epic #2228; Decided Skippy, delegated by Stuart, away mode)
+
+- Q: Numbers and tasks? -> A: FR-495 to FR-498 and SC-106; Phase 203 (T1360 to T1366). FR-490 to FR-494, T1350 to T1358 and SC-105 are Phase 202. T1359 is referenced there but never defined; it stays unused.
+- Q: A copy button inside the menu, or the whole row? -> A: The whole row is the menu item. Radix's menu content calls `preventDefault` on Tab, so a button nested in a label row can only be clicked, never reached by keyboard or screen reader (checked in `@radix-ui/react-menu`), and a button inside a `menuitem` is invalid. The row therefore reuses `CopyButton`'s copy and announcement logic (extracted as `useCopyToClipboard` and `copyText`) rather than the button element.
+- Q: Where does the version come from? -> A: `window.refract.app.getVersion()`, never a hard-coded string. `UpdateMenuItem` and the status-bar badge are untouched.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3167,6 +3173,10 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-492** (new, 2026-12-01, issue #1954): The row's **Triage** button MUST appear and disappear as Sessions change while the alert is up: it hides the moment the count drops to zero and returns when a Session becomes idle again.
 - **FR-493** (new, 2026-12-01, issue #1954): When the **Triage** button leaves the row while it holds keyboard focus, focus MUST move to the row's dismiss button, the nearest remaining control; only when the row itself is gone does focus go to the other alert row's action or the profile item name (the existing path). Closing the Triage dialog returns focus to the Triage button if it is still there, else by the same rule.
 - **FR-494** (new, 2026-12-01, issue #1954): The shared `AlertRow` MUST treat its text action as optional (the unverified-OMP-version row always passes one), and the new behaviour MUST have co-located unit tests: no button with no idle Session, a button with one, and archived and working Sessions not counted.
+- **FR-495** (new, 2026-12-02, issue #1994): The profile menu MUST show a row **Version X.Y.Z** beside **What's new**, with X.Y.Z read from `window.refract.app.getVersion()` (`APP_GET_VERSION`). With no version available the row is not drawn. The update entry (`UpdateMenuItem`) and the status-bar badge are unchanged.
+- **FR-496** (new, 2026-12-02, issue #1994): Selecting the row MUST copy exactly the version string (no "Version " prefix) to the clipboard through the shared copy path (`copyText`: sanitise, web clipboard, then the main-process clipboard), the same one `CopyButton` uses.
+- **FR-497** (new, 2026-12-02, issue #1994): The row MUST be reachable and operable by keyboard (arrow keys, Enter or Space) and by screen reader inside the menu: it is a `menuitem` whose name includes the visible "Version X.Y.Z" text and a spoken copy hint, it keeps the menu open on select, swaps its copy glyph for a check for a moment, and announces "Version copied" politely or "Could not copy" assertively. No button is nested inside a menu item.
+- **FR-498** (new, 2026-12-02, issue #1994): `CopyButton` and the row MUST share one copy implementation (`useCopyToClipboard` and `copyText`), the row content MUST be a separate presentational component, and the new logic MUST have co-located unit tests (the version is used as reported, the exact string is written, the fallback and failure paths, the glyph swap). The row uses shared primitives and theme tokens only.
 
 
 ### Key Entities
@@ -3280,6 +3290,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-104**: In the running app on a scratch build and a scratch repository with a local bare `origin`, with **Amend last commit** ticked the subject and body are prefilled from HEAD and **Commit** rewrites HEAD (one commit, same parent), amending a commit already on `origin` first asks in a dialog that names the branch and says a force push will follow, **Push** on a branch with no upstream sets it, a push rejected because `origin` moved shows its own message and offers **Force push (with lease)** only after a second confirmation, **Open PR** creates a PR through `gh stack` when the stacked-PR setting is on and `gh stack` is ready and through `gh pr create` otherwise (a fake `gh` on `PATH` records the argv), an existing PR shows its link instead of **Open PR**, and every failure leaves the panel's index, files and draft unchanged, in a light and a dark theme (issue #1061, FR-480 to FR-488).
 
 - **SC-105**: In the running app on a scratch build, with the low-memory alert up (a forced low-memory warning), the row shows **Triage** while at least one Session is idle, unpaused and not archived and no **Triage** while every Session is working, needs-you, stopped, paused or archived (or there are none), the "Low memory" notice and its dismiss stay in both cases, and when the last idle Session is stopped from the dialog or ends its turn while the row has focus, keyboard focus lands on the row's dismiss button and not on the page body, 100% of the time (issue #1954, FR-490 to FR-494).
+
+- **SC-106**: In the running app on a scratch build, opening the profile menu shows **Version X.Y.Z** beside **What's new** with X.Y.Z equal to the version the app reports, Arrow keys reach the row and Enter copies exactly X.Y.Z (pasting it elsewhere gives the bare version), the row shows a check and a screen reader announces "Version copied" while the menu stays open, and the row looks right in light and dark themes, 100% of the time (issue #1994, FR-495 to FR-498).
 
 
 ## Assumptions

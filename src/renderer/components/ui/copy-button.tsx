@@ -4,13 +4,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { COMPOSER_BUTTON_FOCUS_CLASS } from "@/components/ui/composerFocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useClearedAnnouncement } from "@/lib/use-cleared-announcement"
-import { sanitiseForClipboard } from "@/lib/clipboard-sanitise"
-import { copyDecision, clipboardRejectionToResult } from "@/lib/clipboard-copy-decision"
-import { notify } from "@/state"
-import type { Result } from "../../../shared/ipc"
-
-const COPIED_RESET_MS = 1500
+import { useCopyToClipboard } from "@/lib/use-copy-to-clipboard"
 
 export interface CopyButtonProps {
   getText?: () => string
@@ -26,72 +20,12 @@ export interface CopyButtonProps {
 }
 
 export function CopyButton({ getText, onCopy, label, announcement, className, tabIndex, disabled, icon: Icon = CopyIcon, showLabel = false }: CopyButtonProps) {
-  const [copied, setCopied] = React.useState(false)
-  const [polite, announcePolite] = useClearedAnnouncement()
-  const [assertive, announceAssertive] = useClearedAnnouncement()
-  const resetRef = React.useRef<number | undefined>(undefined)
-  const mountedRef = React.useRef(true)
+  const { copied, polite, assertive, copy } = useCopyToClipboard(announcement)
 
-  React.useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      window.clearTimeout(resetRef.current)
-    }
-  }, [])
-
-  async function handleCopy(event: React.MouseEvent<HTMLButtonElement>): Promise<void> {
+  function handleCopy(event: React.MouseEvent<HTMLButtonElement>): void {
     // stopPropagation keeps a click here from reaching the region this button copies from.
     event.stopPropagation()
-    if (onCopy) {
-      const ok = await onCopy()
-      if (!mountedRef.current) return
-      window.clearTimeout(resetRef.current)
-      if (!ok) {
-        setCopied(false)
-        announcePolite("")
-        announceAssertive("Could not copy")
-        return
-      }
-      announceAssertive("")
-      setCopied(true)
-      announcePolite(announcement)
-      resetRef.current = window.setTimeout(() => setCopied(false), COPIED_RESET_MS)
-      return
-    }
-    const decision = copyDecision(sanitiseForClipboard(getText?.() ?? ""))
-    if (decision.kind === "nothing") {
-      window.clearTimeout(resetRef.current)
-      setCopied(false)
-      announcePolite("")
-      notify({ code: "clipboard-failed", message: "Nothing to copy: this block only contains hidden characters" })
-      return
-    }
-    try {
-      await navigator.clipboard.writeText(decision.text)
-    } catch {
-      let result: Result<void>
-      try {
-        result = await window.refract.clipboard.writeText(decision.text)
-      } catch (err) {
-        result = clipboardRejectionToResult(err)
-      }
-      if (!mountedRef.current) return
-      if (!result.ok) {
-        window.clearTimeout(resetRef.current)
-        setCopied(false)
-        announcePolite("")
-        notify(result.error)
-        announceAssertive("Could not copy")
-        return
-      }
-    }
-    if (!mountedRef.current) return
-    announceAssertive("")
-    setCopied(true)
-    announcePolite(announcement)
-    window.clearTimeout(resetRef.current)
-    resetRef.current = window.setTimeout(() => setCopied(false), COPIED_RESET_MS)
+    void copy({ getText, onCopy })
   }
 
   const name = copied ? "Copied" : label
@@ -107,7 +41,7 @@ export function CopyButton({ getText, onCopy, label, announcement, className, ta
           size="sm"
           tabIndex={tabIndex}
           disabled={disabled}
-          onClick={(event) => void handleCopy(event)}
+          onClick={handleCopy}
           className={cn("shrink-0", className)}
         >
           {icon}
@@ -123,7 +57,7 @@ export function CopyButton({ getText, onCopy, label, announcement, className, ta
               aria-label={name}
               tabIndex={tabIndex}
               disabled={disabled}
-              onClick={(event) => void handleCopy(event)}
+              onClick={handleCopy}
               className={cn("shrink-0", COMPOSER_BUTTON_FOCUS_CLASS, className)}
             >
               {icon}
