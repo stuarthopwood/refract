@@ -12,6 +12,7 @@ import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
 import { AgentSection } from './AgentSection'
 import { AdvancedSection } from './AdvancedSection'
+import { OMP_SETTINGS_CATALOGUE } from './ompSettingsCatalogue'
 import { McpPolicySection } from './McpPolicySection'
 import { PreinstalledSection } from './PreinstalledSection'
 import { RightPaneSection } from './RightPaneSection'
@@ -57,7 +58,7 @@ export function SettingsScreen() {
           ) : settingsSection === 'models' ? (
             <ModelRolesSection />
           ) : settingsSection === 'agent' ? (
-            <AgentSection />
+            <AgentSection catalogue={OMP_SETTINGS_CATALOGUE} />
           ) : settingsSection === 'mcp-servers' ? (
             <McpPolicySection />
           ) : settingsSection === 'advanced' ? (

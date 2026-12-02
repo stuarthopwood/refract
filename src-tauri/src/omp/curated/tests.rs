@@ -77,6 +77,14 @@ async fn every_catalogue_key_is_a_plain_key_and_never_a_credential_or_provider()
 }
 
 #[test]
+fn no_key_is_listed_twice() {
+    let mut seen = std::collections::HashSet::new();
+    for entry in all() {
+        assert!(seen.insert(entry.key), "{} is listed twice", entry.key);
+    }
+}
+
+#[test]
 fn a_value_of_the_wrong_kind_or_out_of_range_is_rejected() {
     let count = CuratedKey {
         key: "task.count",

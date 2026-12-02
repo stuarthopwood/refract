@@ -39,11 +39,11 @@ Files owned: `src/renderer/state/omp-settings-store.ts` (new), `src/renderer/fea
 
 ## Group D: curated row list (one worker; needs P, A, B, C merged)
 
-Files owned: `src/shared/ompSettingsCatalogue.ts` (new), `src-tauri/src/omp/curated/catalogue.rs` (entries), `src/renderer/features/settings/AgentSection.tsx` (pass the catalogue only).
+Files owned: `src/renderer/features/settings/ompSettingsCatalogue.ts` (new), `src/renderer/features/settings/ompSettingsCatalogue.test.ts` (new), `src-tauri/src/omp/curated/catalogue.rs` (entries), `src/renderer/features/settings/SettingsScreen.tsx` (pass the catalogue only).
 
-- [ ] T014 For every probe key marked Applies now or Applies to new Sessions, add the Rust entry (kind, bounds, default from the probe) and the TS entry (label, group, plain-English description in user words, `appliesNow` from the probe, `options` for enums). Keys marked Ignored are not added; record each one dropped on #691.
-- [ ] T015 Tests: the Rust catalogue test from T002 now runs on the real list. Add a TS test that pins `appliesNow` to `true` only for the keys the FINDINGS item records as Applies now (the live keys are hard-coded from that item), so a row never claims "Applies now" without evidence.
-- [ ] T016 Check: `pnpm typecheck`, `pnpm check:ui-text`, scoped `cargo test omp::curated`.
+- [x] T014 For every probe key marked Applies now or Applies to new Sessions, add the Rust entry (kind, bounds, default from the probe) and the TS entry (label, group, plain-English description in user words, `appliesNow` from the probe, `options` for enums). Keys marked Ignored are not added; record each one dropped on #691.
+- [x] T015 Tests: the Rust catalogue test from T002 now runs on the real list. Add a TS test that pins `appliesNow` to `true` only for the keys the FINDINGS item records as Applies now (the live keys are hard-coded from that item), so a row never claims "Applies now" without evidence.
+- [x] T016 Check: `pnpm typecheck`, `pnpm check:ui-text`, scoped `cargo test omp::curated`.
 
 ## Group E: live check on a scratch debug build (one worker)
 
