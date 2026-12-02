@@ -6954,3 +6954,17 @@ Assessment: `--chat-card-bg` already makes the question card and the Subagents c
 - [ ] T1413 [US1] #2055: `pnpm check:display-profiles` before and after; report any new offender (approval card border and text on the translucent fill). Per FR-513
 - [ ] T1414 [US1] #2055: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
 - [x] T1415 [US1] #2055: live-check on a scratch debug build (SC-109); mark #2055 in `docs/PLAN.md` after merge
+
+## Phase 209: Convergence (2026-12-02, issue #2278 under epic #2229, one shared panel section header, FR-514 to FR-516, SC-113; RENDERER lane)
+
+Assessment: the PR timeline cards, the Changes tab fallback and both diff bars each hand-build a tinted header row. This phase adds one slotted `PanelSectionHeader` on the thread header's tint-not-border look and moves them onto it. No Rust.
+
+- [x] T1420 [US1] #2278: spec amendment (this phase, FR-514 to FR-516, SC-113 and the Clarifications entry). Per FR-514 to FR-516
+- [x] T1421 [US1] #2278: `components/PanelSectionHeader.tsx` (start and end slots, density, tone, mono) and `PanelSectionHeader.test.ts`. Per FR-514, FR-515
+- [x] T1422 [US1] #2278: `TimelineCards.tsx` thread header and `CardHeader` use it; `Card` clips with `overflow-hidden`. Per FR-514, FR-515
+- [x] T1423 [US1] #2278: `ChangesTab.tsx` too-large-file header uses it (compact, mono) and drops the `h-6 -my-1` link workaround. Per FR-514, FR-516
+- [x] T1424 [US1] #2278: both `DiffView.tsx` header bars use it with the card tone, keeping `--chat-card-bg` (FR-510). Per FR-514, FR-515
+- [x] T1425 [US1] #2278: `ui/card.tsx` `CardHeader` is a title, description and action grid, so it does not move; recorded here, no change
+- [x] T1426 [US1] #2278: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/pull-requests` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
+- [x] T1427 [US1] #2278: live-check on a scratch debug build (SC-113): timeline card, thread, viewer comment, Changes tab too-large file and a chat diff, light and dark
+- [ ] T1428 [US1] #2278: `docs/design/components.md` entry; mark #2278 in `docs/PLAN.md` after merge

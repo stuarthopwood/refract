@@ -1855,6 +1855,13 @@
 - Q: What stays opaque? -> A: Both High Contrast themes and `prefers-reduced-transparency: reduce` (the watermark is hidden under the same query), and the exported Mermaid PNG.
 - Q: Numbers and tasks? -> A: Phase 208, FR-510 to FR-513, SC-109, T1410 to T1419 (used T1410 to T1415).
 
+### Session 2026-12-02 (one shared panel section header, issue #2278 under epic #2229; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What is built? -> A: One `PanelSectionHeader` (`src/renderer/components/PanelSectionHeader.tsx`): a row with a start slot that truncates and an end slot that never shrinks, a default and a compact density, and the tones muted, viewer and card. `PanelHeader.tsx` already names the 40px title-bar row, hence the name.
+- Q: Which look wins? -> A: The thread header's: a tint and whitespace, no line under the header (Stuart prefers whitespace and tints over nested borders). The wrapper clips the tint with `overflow-hidden rounded-md`, so the header drops its own `rounded-t-md`.
+- Q: What changes for the user? -> A: The PR timeline's comment, review and thread headers gain the muted tint (the viewer's own keeps the viewer tint), and the file path in a thread header and the Changes tab keeps its code font. The diff headers keep the translucent `--chat-card-bg` from #2055 as the card tone. Each view's header content is unchanged.
+- Q: Numbers and tasks? -> A: Phase 209, FR-514 to FR-516, SC-113, T1420 to T1429 (used T1420 to T1428). The `CardHeader` of `ui/card.tsx` is a title, description and action grid, not this row, and stays as it is.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3210,6 +3217,9 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-511** (new, 2026-12-02, issue #2055): Code blocks (`bg-code-block`) MUST use a derived higher-alpha token, `--color-code-block` as `--code-block-bg` mixed at `--chat-code-block-alpha` (85%), defined in `globals.css` only; the theme files and the markdown editor's `--code-block-bg` MUST stay untouched, and syntax-highlight contrast is measured on the composited result.
 - **FR-512** (new, 2026-12-02, issue #2055): Menus, popovers and modals MUST stay opaque. The Dark High Contrast and Light High Contrast themes and `prefers-reduced-transparency: reduce` MUST render the cards and code blocks opaque (the same media query already hides the watermark).
 - **FR-513** (new, 2026-12-02, issue #2055): The Mermaid image exported by Copy image and Save image MUST keep an opaque background (the theme's `--mermaid-bg`), not the block's translucent on-screen fill; `pnpm check:display-profiles` MUST report no new offender for the approval card's tinted border and text on the translucent fill.
+- **FR-514** (new, 2026-12-02, issue #2278): The PR timeline's comment, review and thread headers, the Changes tab's too-large-file header and both diff header bars (`DiffView` and `DiffViewFromPatch`) MUST render through one shared `PanelSectionHeader` with a start slot, an end slot, a default and a compact density, and the tones muted, viewer and card; none of them hand-builds the row.
+- **FR-515** (new, 2026-12-02, issue #2278): The header MUST be separated from its body by its tint and whitespace, not a bottom border; the wrapper owns the rounded corners with `overflow-hidden`. A viewer's own comment header keeps the viewer tint and the diff headers keep the translucent `--chat-card-bg` (FR-510).
+- **FR-516** (new, 2026-12-02, issue #2278): Each view's header content MUST be unchanged: the start slot truncates a long path and the end slot (stats, Copy, Expand, Open in browser, time) never shrinks; the Changes tab's link no longer needs a fixed-height workaround. `start` is optional (null) because `DiffViewFromPatch` with `hideFileName` passes no start.
 
 
 ### Key Entities
@@ -3327,6 +3337,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-106**: In the running app on a scratch build, opening the profile menu shows **Version X.Y.Z** beside **What's new** with X.Y.Z equal to the version the app reports, Arrow keys reach the row and Enter copies exactly X.Y.Z (pasting it elsewhere gives the bare version), the row shows a check and a screen reader announces "Version copied" while the menu stays open, and the row looks right in light and dark themes, 100% of the time (issue #1994, FR-495 to FR-498).
 - **SC-107**: In the running app on a scratch build against a real or recorded catalog, opening a role's model dropdown lists a tier beside each priced model, shows "(est.)" for a model priced only by provider, and for `plan` marks the cheapest reasoning model and for `commit` the cheapest model (non-reasoning first within a tier) **Recommended** with its reason, in light and dark themes, and a screen reader reads the item with its tier and reason (issue #2020, FR-499 to FR-503).
 - **SC-109**: In the running app on a scratch build with the brand watermark on, the approval card, a Mermaid block, a diff header and a code block each let the watermark show faintly through, while a menu stays solid; in a High Contrast theme and with reduced transparency on, all of them are solid.
+- **SC-113**: In the running app, a PR timeline comment card, a review thread, the Changes tab's too-large file and a chat diff each show a tinted header with no line under it; the viewer's own comment header keeps the viewer tint; a long path truncates while the counts and the Copy button stay whole.
 
 
 ## Assumptions
