@@ -4,6 +4,7 @@ import type { SlashCommand } from '../../../shared/ipc'
 import { rankSlashCommands, type SlashCommandMatch, type SlashMatchRange } from '../../../shared/slashCommandSearch'
 import { groupSlashMatches, sectionRowsByGroup, type SlashGroup } from '../../../shared/slashCommandGroups'
 import { ListboxGroupHeading } from '@/components/ListboxGroupHeading'
+import { ListboxOption } from '@/components/ui/listbox-option'
 
 export type { SlashCommandMatch } from '../../../shared/slashCommandSearch'
 
@@ -63,12 +64,6 @@ export const COMPOSER_MENU_NOTICE_CLASS =
 export const COMPOSER_MENU_LIST_CLASS =
   'absolute bottom-full left-0 z-10 mb-1 max-h-56 w-72 overflow-y-auto overflow-x-hidden rounded-lg bg-menu-surface p-1 text-sm text-popover-foreground shadow-md ring-1 ring-elevated-edge'
 const STUCK_HEADING_COVERS_LIST_PADDING_CLASS = 'sticky -top-1 z-10 bg-menu-surface pt-2'
-export function composerMenuRowClass(active: boolean): string {
-  return cn(
-    'flex cursor-default items-center justify-between gap-2 border-l-2 border-transparent px-2 py-1',
-    active && 'border-l-active-indicator bg-menu-hover text-foreground'
-  )
-}
 
 export interface SlashMenuProps {
   id: string
@@ -149,18 +144,14 @@ export function SlashMenu({
               </ListboxGroupHeading>
             )}
             {rows.map(({ row: match, index }) => (
-              <div
+              <ListboxOption
                 key={slashRowKey(match)}
                 id={slashOptionId(id, slashRowKey(match))}
-                role="option"
-                aria-selected={index === activeIndex}
-                data-active={index === activeIndex}
-                onMouseEnter={() => onActiveIndexChange(index)}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  onSelect(match.command, match.isRunBare)
-                }}
-                className={cn(composerMenuRowClass(index === activeIndex), 'scroll-mt-6')}
+                active={index === activeIndex}
+                selected={index === activeIndex}
+                onActivate={() => onActiveIndexChange(index)}
+                onSelect={() => onSelect(match.command, match.isRunBare)}
+                className="scroll-mt-6 justify-between"
               >
                 {match.isRunBare ? (
                   <>
@@ -171,7 +162,7 @@ export function SlashMenu({
                     <span className="min-w-0 truncate font-normal" title={`Run /${match.command.name} now, without choosing a subcommand`}>
                       {`Run /${match.command.name}`}
                     </span>
-                    <span className="min-w-0 shrink-[1000] truncate text-xs text-muted-foreground">Send now</span>
+                    <span className="min-w-0 shrink-[1000] truncate text-xs font-normal text-muted-foreground">Send now</span>
                   </>
                 ) : (
                   <>
@@ -193,7 +184,7 @@ export function SlashMenu({
                         step, instead of every row flaring open to its full description. */}
                     <span
                       className={cn(
-                        'min-w-0 shrink-[1000] text-xs text-muted-foreground',
+                        'min-w-0 shrink-[1000] text-xs font-normal text-muted-foreground',
                         hasQuery && match.nameMatchRanges.length === 0 ? 'whitespace-normal' : 'truncate'
                       )}
                     >
@@ -201,7 +192,7 @@ export function SlashMenu({
                     </span>
                   </>
                 )}
-              </div>
+              </ListboxOption>
             ))}
           </div>
         )

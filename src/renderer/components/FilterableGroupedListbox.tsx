@@ -4,10 +4,9 @@
 // extends this instead of copying it. Rows are plain text: callers pass already-safe nodes.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
-import { CheckIcon } from 'lucide-react'
 import { SearchField } from '@/components/SearchField'
 import { ListboxGroupHeading } from '@/components/ListboxGroupHeading'
-import { PICKER_OPTION_ACTIVE_CLASS, PICKER_OPTION_CLASS } from '@/features/chat/pickerShared'
+import { ListboxOption } from '@/components/ui/listbox-option'
 import { cn } from '@/lib/utils'
 
 export interface ListboxItem {
@@ -160,44 +159,30 @@ export function FilterableGroupedListbox<T extends ListboxItem>({
                 const key = `${group.id}:${item.id}`
                 const active = activeRow?.key === key
                 return (
-                  <div
+                  <ListboxOption
                     key={key}
                     id={optionId(key)}
-                    role="option"
-                    aria-selected={selectedId === item.id}
-                    data-active={active ? 'true' : undefined}
-                    className={cn(
-                      PICKER_OPTION_CLASS,
-                      'aria-selected:font-medium',
-                      active && PICKER_OPTION_ACTIVE_CLASS
-                    )}
-                    onClick={() => onSelect(item)}
-                    onMouseMove={() => {
-                      if (!active) setActiveKey(key)
-                    }}
+                    active={active}
+                    selected={selectedId === item.id}
+                    selectedMark="check"
+                    onActivate={() => setActiveKey(key)}
+                    onSelect={() => onSelect(item)}
                   >
                     {renderItem(item)}
-                    {selectedId === item.id && <CheckIcon aria-hidden className="size-4 shrink-0" />}
-                  </div>
+                  </ListboxOption>
                 )
               })}
               {group.error && (
-                <div
+                <ListboxOption
                   id={optionId(`${group.id}:retry`)}
-                  role="option"
-                  aria-selected={false}
-                  data-active={activeRow?.key === `${group.id}:retry` ? 'true' : undefined}
-                  className={cn(
-                    PICKER_OPTION_CLASS,
-                    'justify-between text-muted-foreground',
-                    activeRow?.key === `${group.id}:retry` && PICKER_OPTION_ACTIVE_CLASS
-                  )}
-                  onClick={group.error.onRetry}
-                  onMouseMove={() => setActiveKey(`${group.id}:retry`)}
+                  active={activeRow?.key === `${group.id}:retry`}
+                  onActivate={() => setActiveKey(`${group.id}:retry`)}
+                  onSelect={group.error.onRetry}
+                  className="justify-between text-muted-foreground"
                 >
                   <span className="min-w-0 truncate">{group.error.message}</span>
                   <span className="shrink-0 underline">{group.error.actionLabel}</span>
-                </div>
+                </ListboxOption>
               )}
             </div>
           )

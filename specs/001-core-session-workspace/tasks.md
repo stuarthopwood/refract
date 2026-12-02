@@ -7015,3 +7015,15 @@ Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `rol
 - [ ] T1434 [US1] #2279: lane gate: `pnpm typecheck`, vitest on `src/renderer/components/ui` and `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`. Per FR-519
 - [x] T1435 [US1] #2279: live-check on a scratch debug build (isolated data and profile): tap Alt, see the bar, Arrow Left and Right wrap over all six items, Home and End jump, open Right pane width and see Left and Right leave focus inside its menu, light and dark screenshots. Per SC-112
 - [ ] T1436 [US1] #2279: docs and verify: `pnpm ci:local` on the final head; mark #2279 done in `docs/PLAN.md` after merge. Per FR-517 to FR-519
+## Phase 211: Convergence (2026-12-02, issue #2280 under epic #2229, one shared ListboxOption for menus and pickers, FR-520 to FR-523; RENDERER lane)
+
+- [x] T1440 [US1] #2280: spec amendment (this phase, FR-520 to FR-523, acceptance scenario 48 and the Clarifications entry). Per FR-520 to FR-523
+- [x] T1441 [US1] #2280: `src/renderer/components/ui/listbox-option.tsx` with `ListboxOption` (active, selected, disabled, selectedMark, leading, trailing, onActivate, onSelect), reusing `RadioMark`. Per FR-520, FR-521, FR-522
+- [x] T1442 [US1] #2280: migrate `SlashMenu` and `HashPicker` (`ul`/`li` to `div`); select on click. Per FR-520, FR-522
+- [x] T1443 [US1] #2280: migrate `ModelCatalogGroup` (radio mark, retry and placeholder rows) and the role rows of `ModelPicker`. Per FR-520, FR-522
+- [x] T1444 [US1] #2280: migrate `FilterableGroupedListbox` (tick mark, retry row). Per FR-520
+- [x] T1445 [US1] #2280: delete `PICKER_OPTION_CLASS`, `PICKER_OPTION_ACTIVE_CLASS` and `composerMenuRowClass`; replace the `composerMenuRowClass` test in `SlashMenu.test.ts`. Per FR-523
+- [x] T1446 [US1] #2280: `listbox-option.test.ts` (attribute order, click selects, mousedown prevented, disabled inert, hover guard, active look, marks). Per FR-523
+- [ ] T1447 [US1] #2280: lane gate: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
+- [ ] T1448 [US1] #2280: live check by the director on a scratch debug build: slash menu, `#` picker, model picker and the Clone dialog list in light and dark, one highlighted look
+- [ ] T1449 [US1] #2280: mark #2280 done in docs/PLAN.md after merge
