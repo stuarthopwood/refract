@@ -35,6 +35,22 @@ pub(crate) fn make_junction(link: &Path, target: &Path) {
     assert!(made.status.success(), "{made:?}");
 }
 
+/// The 8.3 short alias of an existing `p`, or `None` when the volume has 8.3 names disabled
+/// (the alias then equals `p`). CI's `%TEMP%` is `RUNNER~1`, so product paths can be short-form.
+#[cfg(windows)]
+pub(crate) fn short_path(p: &Path) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("cmd")
+        .arg("/C")
+        .raw_arg(format!("for %I in (\"{}\") do @echo %~sI", p.display()))
+        .output()
+        .ok()?;
+    let short = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    let differs = short.as_os_str().to_string_lossy().to_lowercase()
+        != p.as_os_str().to_string_lossy().to_lowercase();
+    (out.status.success() && short.exists() && differs).then_some(short)
+}
+
 /// Env that keeps every test-spawned git off the developer's global and system config (#1733).
 /// `/dev/null` is read as an empty file by Git for Windows too, so no scratch file is needed.
 pub(crate) const GIT_ISOLATION_ENV: [(&str, &str); 2] = [

@@ -564,6 +564,18 @@ fn first_card_summary(cards: &[Value]) -> Option<String> {
     card_summaries(cards).into_iter().next().flatten()
 }
 
+/// The cache file's text without `SynthesisCache::load`, which deletes a write's in-flight temp file
+/// and so made a polling test lose the very write it was waiting for.
+fn saved_cache_text(fx: &Fixture) -> String {
+    let Ok(read) = std::fs::read_dir(cache_dir(fx)) else {
+        return String::new();
+    };
+    read.flatten()
+        .filter(|entry| entry.path().extension().is_none_or(|ext| ext != "tmp"))
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .collect()
+}
+
 #[tokio::test]
 async fn a_late_start_result_after_a_finish_leaves_the_finish_text() {
     let fx = fixture_with_cards(FakeExec::start_gated(roles_with_tiny(), CARD_REPLY)).await;
@@ -579,11 +591,13 @@ async fn a_late_start_result_after_a_finish_leaves_the_finish_text() {
         first_card_summary(s).as_deref() == Some(FINISH_REPLY)
     })
     .await;
+    poll_until("the finish result reached the cache file", || {
+        saved_cache_text(&fx).contains(FINISH_REPLY)
+    })
+    .await;
     fx.exec.release_starts(1);
-    poll_until("the start result reached the cache", || {
-        SynthesisCache::load(&cache_dir(&fx))
-            .card_summaries("call-1", 0)
-            .is_some_and(|cards| cards.start.is_some())
+    poll_until("the start result reached the cache file", || {
+        saved_cache_text(&fx).contains(CARD_REPLY)
     })
     .await;
     settle().await;

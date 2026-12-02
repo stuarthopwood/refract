@@ -177,6 +177,24 @@ async fn remove_session_worktree_deletes_a_hand_emptied_registered_worktree_and_
     );
 }
 
+/// A missing path reached through an 8.3 short-named ancestor (CI's `RUNNER~1` temp) must compare
+/// equal to its long form: git records the long form of a worktree's `.git`, and a hand-emptied
+/// worktree has no `.git` left to canonicalize (#1808).
+#[cfg(windows)]
+#[tokio::test]
+async fn a_missing_path_under_a_short_named_ancestor_compares_equal_to_its_long_form() {
+    let long_dir = init_repo().await;
+    let Some(short_dir) = crate::test_scratch::short_path(&long_dir) else {
+        eprintln!("skipping short-name test: 8.3 names are disabled on this volume");
+        return;
+    };
+    let gone = Path::new("session").join(".git");
+    assert_eq!(
+        canonical_comparable_path(&short_dir.join(&gone)).await,
+        canonical_comparable_path(&long_dir.join(&gone)).await,
+    );
+}
+
 /// A `..` escaping the root is never treated as `Inside` despite the matching string prefix.
 #[tokio::test]
 async fn assert_within_worktrees_root_refuses_a_dotdot_escape_above_the_root() {
