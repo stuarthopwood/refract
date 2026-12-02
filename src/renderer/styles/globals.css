@@ -480,7 +480,7 @@ samp {
   --notice-info-fg: var(--muted-foreground);
   --notice-warning-fg: var(--severity-warning);
   --notice-error-fg: var(--severity-error);
-  --approval-card-bg: var(--card);
+  --approval-card-bg: var(--chat-card-bg);
   --chat-card-bg: color-mix(in oklab, var(--card) 60%, transparent);
   --chat-code-block-alpha: 85%;
   --approval-card-fg: var(--card-foreground);
@@ -1217,6 +1217,7 @@ samp {
  * starkest possible background this design system can express. */
 .theme-dark-high-contrast {
   --chat-card-bg: var(--card);
+  --approval-card-border: var(--border);
   --mermaid-bg: #000000;
   --mermaid-node-fill: #090909;
   --mermaid-node-fg: #ffffff;
@@ -2734,7 +2735,7 @@ samp {
   }
 }
 
-/* Resting chat cards stay opaque where the watermark is hidden or the theme asks for solid surfaces. The tripled `:root` beats a theme's own `:root.theme-*` block whatever the import order. */
+/* Resting chat cards stay opaque where the watermark is hidden or the theme asks for solid surfaces. The tripled `:root` beats a theme's own `:root.theme-*` block whatever the import order. High Contrast also pins the code token to 100% because a translucent code block lets the page tint show through text that must hold 7:1. */
 :root.theme-dark-high-contrast,
 :root.theme-light-high-contrast {
   --chat-code-block-alpha: 100%;

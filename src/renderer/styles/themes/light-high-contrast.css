@@ -194,7 +194,7 @@
   --approval-card-bg: var(--card);
   --chat-card-bg: var(--card);
   --approval-card-fg: var(--card-foreground);
-  --approval-card-border: var(--elevated-edge);
+  --approval-card-border: var(--border);
   --composer-control-fg: var(--muted-foreground);
   --composer-control-hover-bg: var(--muted);
   --composer-control-hover-fg: var(--foreground);

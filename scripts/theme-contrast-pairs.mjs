@@ -285,7 +285,15 @@ export const PAIRS = [
   { fg: 'notice-info-fg', bg: 'background', min: 4.5 },
   { fg: 'notice-warning-fg', bg: 'background', min: 4.5 },
   { fg: 'notice-error-fg', bg: 'background', min: 4.5 },
-  { fg: 'approval-card-fg', bg: 'approval-card-bg', min: 4.5 },
+  // #2055: the approval card paints `--approval-card-bg` (the translucent `--chat-card-bg` by default) over the page, so measure text and its ring against that composite.
+  { fg: 'approval-card-fg', bg: 'approval-card-bg', on: 'background', min: 4.5 },
+  { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  // The standard-theme ring is the 10%-foreground `--elevated-edge`, a decorative card edge (about 1.2:1 against the card even when opaque); the card text carries the content.
+  { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, informationalThemes: STANDARD_THEMES },
+  // #2055: code blocks paint `--color-code-block` (the code token at `--chat-code-block-alpha`, 85% outside High Contrast); the CodeBlock header label is `text-muted-foreground`. Diff headers read `muted-foreground` on `chat-card-bg` above.
+  { fg: 'code-block-fg', bg: 'color-code-block', on: 'background', min: 4.5 },
+  { fg: 'code-block-fg', bg: 'color-code-block', on: 'background', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'muted-foreground', bg: 'color-code-block', on: 'background', min: 4.5 },
   { fg: 'composer-control-fg', bg: 'background', min: 4.5 },
   { fg: 'composer-control-hover-fg', bg: 'composer-control-hover-bg', min: 4.5 },
   { fg: 'composer-control-open-fg', bg: 'composer-control-open-bg', min: 4.5 },
@@ -480,23 +488,26 @@ export async function shikiTokenContrastRows(themes, themeMetadata) {
   for (const [themeId, props] of Object.entries(themes)) {
     const syntaxTheme = themeMetadata[themeId]?.syntaxTheme
     const card = props['card']
+    const codeSurface = props['color-code-block']
     if (syntaxTheme === 'css-variables') continue // #456: tokens checked in markdown-token-contrast.mjs
-    if (!syntaxTheme || !card) {
+    if (!syntaxTheme || !card || !codeSurface || !props['background']) {
       rows.push({ themeId, fg: 'shiki token colour', bg: 'card', min: 4.5, ratio: null, pass: false, note: `'${themeId}' has no syntaxTheme (themes.ts) or --card token (globals.css)` })
       continue
     }
-    const cardLum = relativeLuminance(card.linear)
+    // The block paints `--color-code-block` (85% outside High Contrast) over the page, not opaque `--card` (#2055).
+    const surfaceLinear = resolvedLinear(codeSurface, props['background'])
+    const cardLum = relativeLuminance(surfaceLinear)
     for (const [hex, scope] of tokenColoursByTheme.get(syntaxTheme)) {
       const ratio = contrastRatio(relativeLuminance(hexToLinearSrgb(hex)), cardLum)
       rows.push({
         themeId,
         fg: `shiki:${syntaxTheme} ${scope}`,
-        bg: 'card',
+        bg: 'color-code-block on background',
         min: 4.5,
         ratio,
         pass: ratio >= 4.5,
         fgHex: hex,
-        bgHex: linearToHex(card.linear),
+        bgHex: linearToHex(surfaceLinear),
       })
     }
   }
