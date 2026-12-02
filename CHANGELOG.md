@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.69.0 (2026-12-02)
+
+### Features
+
+- feat(release): signature-verify helper and CI-first release finish (#1808) (https://github.com/stuarthopwood/refract/pull/2518)
+- feat(release): build, sign and publish releases from the tag workflow (#1808) (https://github.com/stuarthopwood/refract/pull/2519)
+
+### Fixes
+
+- fix(release): install dependencies before the release suite (#1808) (https://github.com/stuarthopwood/refract/pull/2546)
+- fix(git): match worktree admin entries when the path uses a Windows short name (#1808) (https://github.com/stuarthopwood/refract/pull/2552)
+
+### Other
+
+- docs(plan): add the checklist dependency label colour to v1 (https://github.com/stuarthopwood/refract/pull/2540)
+- docs(plan): add per-Session right pane state to v1 (https://github.com/stuarthopwood/refract/pull/2544)
+- test: make process-spawning and deadline tests tolerate load (#2542) (https://github.com/stuarthopwood/refract/pull/2545)
+- docs(settings): spec and plan for curated OMP settings (#691) (https://github.com/stuarthopwood/refract/pull/2550)
+- docs(plan): regenerate plan.html 2026-12-02 (https://github.com/stuarthopwood/refract/pull/2551)
+- docs(spike): probe curated omp settings (#691) (https://github.com/stuarthopwood/refract/pull/2553)
+- docs(plan): add the composer, checklist, Markdown and Subagents bugs to v1 (https://github.com/stuarthopwood/refract/pull/2560)
+- docs(plan): drop #2555, the composer draft report was not a bug (https://github.com/stuarthopwood/refract/pull/2561)
+- docs(plan): add the chat search bug and the auto-prewalk setting to v1 (https://github.com/stuarthopwood/refract/pull/2565)
+- docs(release): tick T015 after the passing dry run (#1808) (https://github.com/stuarthopwood/refract/pull/2562)
+
 ## v0.68.0 (2026-12-02)
 
 ### Features
