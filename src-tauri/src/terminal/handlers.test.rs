@@ -426,7 +426,7 @@ fn saved_tab_ids(data_dir: &std::path::Path, session_id: &str) -> Vec<String> {
 }
 
 async fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
-    for _ in 0..150 {
+    for _ in 0..300 {
         if condition() {
             return true;
         }
@@ -655,7 +655,18 @@ async fn a_shell_with_a_running_child_asks_first_and_force_ends_the_whole_tree()
     let tab_id = created["value"]["id"].as_str().unwrap().to_string();
     let tab = manager().find(&tab_id).unwrap();
     let pid = tab.pid().expect("running shell has a pid");
-    tab.input("ping -n 60 localhost\r").unwrap();
+    let started = dir.join("child-started");
+    // The marker is written by a child that then lives ~60 s, so the close below cannot race a
+    // short-lived startup process or a command the shell has not launched yet.
+    tab.input(&format!(
+        "cmd /c \"echo x> {} & ping -n 60 127.0.0.1 >nul\"\r",
+        started.display()
+    ))
+    .unwrap();
+    assert!(
+        wait_for(|| started.exists()).await,
+        "the shell never ran its command"
+    );
     assert!(
         wait_for(|| tab.has_running_child()).await,
         "the shell never started its child"

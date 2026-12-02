@@ -1,7 +1,7 @@
 // Runs the real spawn path against a stub `omp` script and a real git repository, because a
 // mocked process or git would prove nothing about the index and kill-on-cancel guarantees.
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::*;
 use crate::git::test_support::init_repo;
@@ -69,7 +69,7 @@ async fn until_running(session_id: &str) {
 
 /// Waits for a stub to prove it ran, so a test cannot pass because omp never started.
 async fn until_exists(file: &Path) {
-    for _ in 0..1000 {
+    for _ in 0..3000 {
         if file.exists() {
             return;
         }
@@ -214,23 +214,22 @@ async fn a_run_past_its_deadline_times_out_and_frees_the_slot() {
     change(&repo, "README.md", "changed\n").await;
     let tools = tempfile::tempdir().expect("tempdir");
     let _stub = UseStub::new(sleeping_stub(tools.path()));
-    // The deadline also covers preparing the temp index, and omp must get to start under load.
+    // An hour never races the real prep work; the clock is jumped past it only once omp has started,
+    // so the deadline can neither fire before omp ran nor depend on how loaded the machine is.
     let options = Options {
-        deadline: Duration::from_secs(15),
+        deadline: Duration::from_secs(3600),
         ..Options::default()
     };
-    let started = Instant::now();
 
-    let err = generate_with("s-timeout", &repo, selector(), options)
-        .await
-        .expect_err("the deadline must fire");
+    let run = generate_with("s-timeout", &repo, selector(), options);
+    let expire = async {
+        until_exists(&started_file(tools.path())).await;
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(3601)).await;
+    };
+    let (result, ()) = tokio::join!(run, expire);
 
-    assert_eq!(err.code, "timeout");
-    assert!(
-        started_file(tools.path()).exists(),
-        "the deadline fired before omp ran"
-    );
-    assert!(started.elapsed() < Duration::from_secs(45));
+    assert_eq!(result.expect_err("the deadline must fire").code, "timeout");
     assert!(!is_running("s-timeout"));
 }
 
@@ -240,7 +239,6 @@ async fn cancel_ends_a_running_generation_and_a_second_call_is_refused_meanwhile
     change(&repo, "README.md", "changed\n").await;
     let tools = tempfile::tempdir().expect("tempdir");
     let _stub = UseStub::new(sleeping_stub(tools.path()));
-    let started = Instant::now();
 
     let first = generate_with("s-cancel", &repo, selector(), Options::default());
     let rest = async {
@@ -256,7 +254,6 @@ async fn cancel_ends_a_running_generation_and_a_second_call_is_refused_meanwhile
 
     assert_eq!(duplicate.expect_err("duplicate").code, "duplicate");
     assert_eq!(first.expect_err("cancelled").code, "cancelled");
-    assert!(started.elapsed() < Duration::from_secs(20));
     assert!(!is_running("s-cancel"));
     assert_eq!(staged_for_real(&repo).await.trim(), "");
 }

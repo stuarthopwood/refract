@@ -28,6 +28,7 @@ describe('runningCargoExecutables', () => {
     expect(runningCargoExecutables(dir)).toEqual([]);
   });
 
+  // Spawning a Windows process can exceed vitest's 5 s default on a loaded machine.
   it.runIf(process.platform === 'win32')('lists a running .exe but not a write-held non-.exe', async () => {
     const deps = path.join(dir, 'debug', 'deps');
     mkdirSync(deps, { recursive: true });
@@ -49,5 +50,5 @@ describe('runningCargoExecutables', () => {
         await exited;
       }
     }
-  });
+  }, 30_000);
 });
