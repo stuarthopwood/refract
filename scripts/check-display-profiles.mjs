@@ -5,7 +5,7 @@
 
 import { PROFILES } from './display-profiles.mjs'
 import { PAIRS, STEP, measure } from './display-profile-pairs.mjs'
-import { isAccepted } from './display-profile-allowlist.mjs'
+import { ACCEPTED_OFFENDERS, isAccepted, offenderKey } from './display-profile-allowlist.mjs'
 import { themes } from './theme-tokens.mjs'
 
 const strict = process.argv.includes('--strict')
@@ -57,8 +57,14 @@ for (const profile of auditedProfiles) {
   console.log(`${profile.id.padEnd(15)} ${total.length} (${total.filter((o) => !o.alsoBaseline).length} newly failing)`)
 }
 const regressions = offenders.filter((o) => !o.accepted)
-console.log(`\n${offenders.length} offending pair/profile combinations, ${offenders.length - regressions.length} accepted${strict ? `; --strict: ${regressions.length} not on the allowlist.` : '; report-only, exit 0 (pass --strict to fail).'}`)
-if (strict && regressions.length > 0) {
+// A stale key (an allowlisted pair that no longer offends) would hide a regression of that exact pair, so --strict
+// rejects it. Only a full theme/profile run can know a key is stale; a narrowed run never saw the other keys' pairs.
+const fullRun = !themeFilter && !profileFilter
+const offenderKeys = new Set(offenders.map((o) => offenderKey(o.themeId, o.profile.id, o.pair.name)))
+const staleKeys = fullRun ? ACCEPTED_OFFENDERS.flatMap((group) => group.keys).filter((key) => !offenderKeys.has(key)) : []
+console.log(`\n${offenders.length} offending pair/profile combinations, ${offenders.length - regressions.length} accepted${strict ? `; --strict: ${regressions.length} not on the allowlist, ${staleKeys.length} stale allowlist keys.` : '; report-only, exit 0 (pass --strict to fail).'}`)
+if (strict && (regressions.length > 0 || staleKeys.length > 0)) {
   for (const o of regressions) console.error(`not accepted: ${o.themeId}|${o.profile.id}|${o.pair.name}`)
+  for (const key of staleKeys) console.error(`stale allowlist key (no longer offends): ${key}`)
   process.exit(1)
 }

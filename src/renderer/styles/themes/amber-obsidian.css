@@ -55,7 +55,7 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: #15171f;
+  --sidebar: #191b23;
   --project-1: oklch(0.76 0.11 125);
   --project-2: oklch(0.76 0.11 195);
   --project-3: oklch(0.76 0.11 225);
@@ -90,11 +90,11 @@
   --pr-closed-foreground: oklch(0.145 0 0);
   --pr-merged: oklch(0.65 0.18 300);
   --pr-merged-foreground: oklch(0.145 0 0);
-  --surface-1: #1C1F28;
+  --surface-1: #21242d;
   --surface-2: #242834;
   --surface-3: #2A3040;
   --surface-hover: var(--surface-3);
-  --divider: #383d4f;
+  --divider: #404658;
   --titlebar: var(--card);
   --pane-focused: #161821;
   --pane-focused-edge: transparent;
@@ -125,7 +125,7 @@
   /* Lower alpha than Obsidian's 50%: a light amber tint at 50% leaves too little contrast for the solid white selection text. */
   --composer-selection-bg: color-mix(in oklab, var(--accent-text) 30%, transparent);
   --composer-selection-fg: #F8FAFC;
-  --severity-success: oklch(0.696 0.17 162.48);
+  --severity-success: oklch(0.71 0.17 162.48);
   --context-usage-0: oklch(0.72 0.005 162.48);
   --context-usage-30: oklch(0.696 0.149 162.48);
   --context-usage-70: oklch(0.769 0.163 70.08);

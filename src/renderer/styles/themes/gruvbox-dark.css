@@ -45,7 +45,7 @@
   --destructive: var(--severity-error);
   --destructive-foreground: oklch(0.145 0 0);
   --border: #a89984;
-  --input: #8b8984;
+  --input: #908e89;
   --ring: #dbd0be;
   --active-indicator: var(--accent-text);
   --active-indicator-foreground: oklch(1 0 0);

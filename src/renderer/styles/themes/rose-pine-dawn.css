@@ -16,7 +16,7 @@
   --scrollbar-thumb: #767676;
   --scrollbar-thumb-hover: #525252;
   --scrollbar-track: transparent;
-  --background: #faf4ed;
+  --background: #fcf6ef;
   --foreground: #575279;
   --chat-foreground: #575279;
   --composer-background: transparent;
@@ -28,7 +28,7 @@
   --composer-placeholder: oklch(0 0 0 / 58%);
   --card: #eae4e0;
   --card-foreground: var(--foreground);
-  --popover: #eae4e0;
+  --popover: #e7e1dd;
   --popover-foreground: var(--foreground);
   --primary: #286983;
   --primary-foreground: #ffffff;
@@ -45,7 +45,7 @@
   --viewer-tint: #fffaf3;
   --destructive: #782738;
   --destructive-foreground: oklch(0.985 0 0);
-  --border: #797593;
+  --border: #706c8a;
   --input: oklch(0 0 0 / 52%);
   --ring: oklch(0.45 0 0);
   --active-indicator: #245d75;
@@ -144,7 +144,7 @@
   --alert-warning: var(--severity-warning);
   --alert-caution: var(--severity-error);
   --agent-spinner-core: #245d75;
-  --mermaid-bg: #faf4ed;
+  --mermaid-bg: #fcf6ef;
   --mermaid-node-fill: #f0eae6;
   --mermaid-node-fg: #575279;
   --mermaid-border: #797593;

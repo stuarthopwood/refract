@@ -75,7 +75,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#0F1014',
     swatchPrimary: '#5A5EEE',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#1c1f28', symbolColor: '#e8e9e9' }
+    titleBarOverlay: { color: '#21242d', symbolColor: '#e9e9ea' }
   },
   'amber-obsidian': {
     id: 'amber-obsidian',
@@ -83,7 +83,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#0F1014',
     swatchPrimary: '#fcc527',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#1c1f28', symbolColor: '#e8e9e9' }
+    titleBarOverlay: { color: '#21242d', symbolColor: '#e9e9ea' }
   },
   // Code-block backgrounds follow each preset's `--card` (via Shiki `colorReplacements`), and `css-variables` keeps
   // token colours clearing the 4.5:1 floor, which `github-dark`'s comment colour cannot (#975).
@@ -93,7 +93,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     swatch: '#060f1e',
     swatchPrimary: '#007a7c',
     syntaxTheme: 'css-variables',
-    titleBarOverlay: { color: '#121e2f', symbolColor: '#e7e8ea' }
+    titleBarOverlay: { color: '#182435', symbolColor: '#e8e9eb' }
   },
   'cyber-amber': {
     id: 'cyber-amber',
@@ -195,7 +195,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
   'rose-pine-dawn': {
     id: 'rose-pine-dawn',
     name: 'Rose Pine Dawn',
-    swatch: '#faf4ed',
+    swatch: '#fcf6ef',
     swatchPrimary: '#286983',
     syntaxTheme: 'css-variables',
     titleBarOverlay: { color: '#eae4e0', symbolColor: '#575279' }
@@ -211,7 +211,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
   nord: {
     id: 'nord',
     name: 'Nord',
-    swatch: '#2e3440',
+    swatch: '#2d323e',
     swatchPrimary: '#81a1c1',
     syntaxTheme: 'css-variables',
     titleBarOverlay: { color: '#39404c', symbolColor: '#f9fafc' }
@@ -251,7 +251,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
   'one-dark': {
     id: 'one-dark',
     name: 'One Dark',
-    swatch: '#282c34',
+    swatch: '#252931',
     swatchPrimary: '#61afef',
     syntaxTheme: 'css-variables',
     titleBarOverlay: { color: '#33373f', symbolColor: '#f2f3f5' }
