@@ -37,7 +37,7 @@ export function AgentSection({ catalogue = [], adornments = {} }: AgentSectionPr
   }, [load, repositoryId])
 
   return (
-    <SettingsPage title="Agent" intro="Switches for the agent's own features. Refract writes them to the agent's global config, so they apply to every Session you start from Refract. Rows marked 'Applies to new Sessions' do not change a running Session.">
+    <SettingsPage title="Agent features" intro="Switches for the agent's own features. Refract writes them to the agent's global config, so they apply to every Session you start from Refract. Rows marked 'Applies to new Sessions' do not change a running Session.">
       {error && (
         <p role="alert" className="mb-2 text-sm text-destructive">
           {error}

@@ -12,8 +12,10 @@ const ICON_CLASS = 'mr-1 inline size-4 shrink-0 align-[-0.2em]'
  * Saving…, Saved or the write's error as one line of text with an icon. A single `status` region stays mounted
  * (empty when idle) so a screen reader announces its text changing; an error is an `alert` rendered beside it.
  */
-export function SaveStatus({ state, error, className, ...props }: Omit<ComponentProps<typeof InlineStatus>, 'tone' | 'density' | 'leading' | 'children'> & { state: SaveState; error?: string }) {
+export function SaveStatus({ state, error, failureText, className, ...props }: Omit<ComponentProps<typeof InlineStatus>, 'tone' | 'density' | 'leading' | 'children'> & { state: SaveState; error?: string; failureText?: string }) {
   const view = describeSaveStatus(state, error)
+  // A caller whose raw error is internal text shows one fixed sentence instead of the "Could not save: <raw>" form.
+  if (view?.tone === 'error' && failureText) view.text = failureText
   const failed = view?.tone === 'error'
   const leading = view?.icon === 'spinner' ? <Spinner className={ICON_CLASS} /> : view?.icon === 'check' ? <CheckIcon aria-hidden className={ICON_CLASS} /> : undefined
   return (
