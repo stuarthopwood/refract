@@ -17,11 +17,11 @@ export const OMP_SETTINGS_CATALOGUE: readonly OmpSettingInfo[] = [
   },
   {
     key: 'ttsr.enabled',
-    label: 'Stop replies that break a rule',
+    label: 'Interrupt replies that break a rule',
     group: 'Review',
     kind: 'toggle',
     // Item 67 proved the live effect only; whether a new Session starts with it is unproven, so the copy claims neither.
-    description: `While the agent is writing, a rule in your project can interrupt it and make it correct itself when its text matches the rule's pattern. Does nothing in a Project without such rules. ${NEXT_MESSAGE}`,
+    description: `Lets a rule in your project interrupt the agent mid-reply and make it correct itself. Does nothing in a Project without such rules. ${NEXT_MESSAGE}`,
     appliesNow: true,
   },
   {
@@ -45,7 +45,7 @@ export const OMP_SETTINGS_CATALOGUE: readonly OmpSettingInfo[] = [
     label: 'Emoji reactions',
     group: 'Chat',
     kind: 'toggle',
-    description: `Invites the agent to react to your message with an emoji badge on its reply. ${NEXT_MESSAGE}`,
+    description: `Invites the agent to react to your message: it adds an emoji to its reply. ${NEXT_MESSAGE}`,
     appliesNow: true,
   },
 ]

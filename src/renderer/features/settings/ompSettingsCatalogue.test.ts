@@ -2,11 +2,10 @@ import rustSource from '../../../../src-tauri/src/omp/curated/catalogue.rs?raw'
 import { describe, expect, it } from 'vitest'
 import { OMP_SETTINGS_CATALOGUE } from './ompSettingsCatalogue'
 
-// The keys FINDINGS item 67 records as "Applies now"; hard-coded so a row cannot start claiming it
-// without that item being updated first.
+// The keys FINDINGS item 67 records as "Applies now". The shipped set must equal this, so a new key
+// (or a dropped one) needs a deliberate edit here that mirrors item 67, never a silent addition.
 const PROVEN_LIVE = ['advisor.enabled', 'lsp.enabled', 'skills.enableSkillCommands', 'tui.reactions', 'ttsr.enabled']
-// Ignored or inconclusive in item 67, so a row for any of them would promise an effect nobody saw.
-const NOT_PROVEN = ['composer.predictions', 'composer.shape', 'composer.tokenRate', 'composer.providerIcon', 'goal.enabled', 'prewalk.enabled', 'prewalk.auto', 'async.widgets', 'recap.enabled', 'recap.idleSeconds']
+const NEXT_MESSAGE = 'Takes effect on your next message.'
 
 const RUST_KIND_TO_ROW_KIND: Record<string, string> = { Bool: 'toggle', Int: 'count', Enum: 'enum', Text: 'text' }
 
@@ -22,9 +21,15 @@ describe('the curated agent settings catalogue', () => {
     expect([...claimed].sort()).toEqual([...PROVEN_LIVE].sort())
   })
 
-  it('ships no key the probe found ignored or inconclusive', () => {
-    const shipped = OMP_SETTINGS_CATALOGUE.map((info) => info.key)
-    expect(shipped.filter((key) => NOT_PROVEN.includes(key))).toEqual([])
+  it('ships exactly the keys the probe proved live, no more and no fewer', () => {
+    expect(OMP_SETTINGS_CATALOGUE.map((info) => info.key).sort()).toEqual([...PROVEN_LIVE].sort())
+  })
+
+  it('tells the user a live change takes effect on the next message, never on a new Session', () => {
+    for (const info of OMP_SETTINGS_CATALOGUE.filter((row) => row.appliesNow === true)) {
+      expect(info.description, info.key).toContain(NEXT_MESSAGE)
+      expect(info.description, info.key).not.toMatch(/new session/i)
+    }
   })
 
   it('lists the same keys, with the same kinds, as the Rust catalogue', () => {
@@ -39,7 +44,7 @@ describe('the curated agent settings catalogue', () => {
     for (const info of OMP_SETTINGS_CATALOGUE) {
       expect(info.label.trim(), info.key).not.toBe('')
       expect(info.description.trim(), info.key).not.toBe('')
-      expect(`${info.label} ${info.group} ${info.description}`, info.key).not.toMatch(/\bomp\b/i)
+      expect(`${info.label} ${info.group} ${info.description}`, info.key).not.toMatch(/\b(omp|oh[- ]my[- ]pi)\b/i)
     }
   })
 })
