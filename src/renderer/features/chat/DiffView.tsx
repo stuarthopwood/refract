@@ -8,6 +8,7 @@ import { buildUnifiedDiff, countChanges } from '@/lib/diff'
 import { DiffStatCounts } from '@/features/sessions/sessionDisplay'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
+import { PanelSectionHeader } from '@/components/PanelSectionHeader'
 import { FileLinkButton } from './Markdown'
 
 interface DiffViewProps {
@@ -65,39 +66,43 @@ export function DiffView({ path, oldText, newText, capped = false }: DiffViewPro
 
   return (
     <div className="diff-view overflow-hidden rounded-md border border-border">
-      {/* drag-regions-allow: a diff box's own header, nested inside an expanded `ToolRow` call in the chat transcript, always well below that screen's own real drag-region header (ChatHeader.tsx) -- it never touches App.tsx's permanent strip despite the `border-b` shape, same pattern as PullRequestDetail.tsx/ManageSessionsToolbar.tsx below. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-chat-card-bg px-2 py-1 font-code text-xs text-muted-foreground">
-        {/* `min-w-0 flex` lets the button size and truncate itself instead; `FileLinkButton`'s own `className` now carries `block max-w-full truncate` plus an inset focus ring so it is never drawn outside the header's own clipped bounds. */}
-        <span className="min-w-0 flex">
+      <PanelSectionHeader
+        density="compact"
+        tone="card"
+        mono
+        start={
+          // The slot clips, so the link's focus ring stays inside it (inset) rather than being cut off.
           <FileLinkButton path={path} muted wrapperClassName="flex max-w-full min-w-0" className="block max-w-full truncate focus-visible:outline-offset-[-2px]" />
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          {/* #630: added/removed line counts from the parsed hunks, never colour alone (the leading +/- glyph is the same cue the gutter already uses). */}
-          {changedFile && <DiffStatCounts added={stats.added} removed={stats.removed} accessibleLabel />}
-          {/* Copies the full unified diff (git header plus hunks) shown below -- the same "copy exactly the displayed text" rule `CodeBlock`'s Copy button follows (#524); there is nothing to copy for an unchanged file, so the button only renders when a hunk exists. */}
-          {changedFile && (
-            <CopyButton
-              getText={() => patch ?? ''}
-              label={`Copy diff for ${path}`}
-              announcement="Diff copied"
-              className="-my-1 text-muted-foreground focus-visible:ring-inset"
-            />
-          )}
-          {capped && canExpand && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-my-1 text-muted-foreground focus-visible:ring-inset"
-              aria-expanded={expanded}
-              aria-controls={regionId}
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
-              {expanded ? 'Collapse' : 'Expand'}
-            </Button>
-          )}
-        </span>
-      </div>
+        }
+        end={
+          <>
+            {/* #630: added/removed line counts from the parsed hunks, never colour alone (the leading +/- glyph is the same cue the gutter already uses). */}
+            {changedFile && <DiffStatCounts added={stats.added} removed={stats.removed} accessibleLabel />}
+            {/* Copies the full unified diff (git header plus hunks) shown below -- the same "copy exactly the displayed text" rule `CodeBlock`'s Copy button follows (#524); there is nothing to copy for an unchanged file, so the button only renders when a hunk exists. */}
+            {changedFile && (
+              <CopyButton
+                getText={() => patch ?? ''}
+                label={`Copy diff for ${path}`}
+                announcement="Diff copied"
+                className="-my-1 text-muted-foreground focus-visible:ring-inset"
+              />
+            )}
+            {capped && canExpand && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="-my-1 text-muted-foreground focus-visible:ring-inset"
+                aria-expanded={expanded}
+                aria-controls={regionId}
+                onClick={() => setExpanded((value) => !value)}
+              >
+                {expanded ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+                {expanded ? 'Collapse' : 'Expand'}
+              </Button>
+            )}
+          </>
+        }
+      />
       {diffTooLarge ? (
         <div className="px-2 py-1 text-xs text-muted-foreground">Diff too large to show</div>
       ) : !changedFile ? (
@@ -163,24 +168,25 @@ ${patch}`
 
   return (
     <div className="diff-view overflow-hidden rounded-md border border-border">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-chat-card-bg px-2 py-1 font-code text-xs text-muted-foreground">
-        {!hideFileName && (
-          <span className="min-w-0 truncate" title={path}>
-            {path}
-          </span>
-        )}
-        <span className="flex shrink-0 items-center gap-2">
-          <DiffStatCounts added={additions} removed={deletions} accessibleLabel />
-          {changedFile && (
-            <CopyButton
-              getText={() => wrapped}
-              label={`Copy diff for ${path}`}
-              announcement="Diff copied"
-              className="-my-1 text-muted-foreground focus-visible:ring-inset"
-            />
-          )}
-        </span>
-      </div>
+      <PanelSectionHeader
+        density="compact"
+        tone="card"
+        mono
+        start={hideFileName ? null : <span title={path}>{path}</span>}
+        end={
+          <>
+            <DiffStatCounts added={additions} removed={deletions} accessibleLabel />
+            {changedFile && (
+              <CopyButton
+                getText={() => wrapped}
+                label={`Copy diff for ${path}`}
+                announcement="Diff copied"
+                className="-my-1 text-muted-foreground focus-visible:ring-inset"
+              />
+            )}
+          </>
+        }
+      />
       {!changedFile ? (
         <div className="px-2 py-1 text-xs text-muted-foreground">{reason ?? 'No changes'}</div>
       ) : (

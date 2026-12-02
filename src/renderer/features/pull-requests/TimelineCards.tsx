@@ -8,6 +8,7 @@ import { CircleAlertIcon, CircleHelpIcon, GitCommitHorizontalIcon, InfoIcon, Oct
 import type { ComponentType } from 'react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { PanelSectionHeader } from '@/components/PanelSectionHeader'
 import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { RelativeTime } from '@/components/relative-time'
 import { Markdown } from '@/features/chat/Markdown'
@@ -82,30 +83,32 @@ function CardHeader({
 }) {
   const isViewer = viewerLogin !== null && actor.login === viewerLogin
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center gap-2 rounded-t-md border-b border-divider px-4 py-2 text-xs text-muted-foreground',
-        isViewer && 'bg-viewer-tint'
-      )}
-    >
-      <ActorAvatar actor={actor} />
-      <span className="text-foreground">
-        <span className="font-medium">{actorLabel(actor)}</span>
-        {suffix}
-      </span>
-      {actor.kind === 'bot' && <Badge variant="outline">Bot</Badge>}
-      {isViewer && <Badge variant="outline">You</Badge>}
-      <span className="ml-auto flex items-center gap-2">
-        {edited && <span>edited</span>}
-        <RelativeTime value={time} focusable={timeFocusable} />
-        {trailing}
-      </span>
-    </div>
+    <PanelSectionHeader
+      tone={isViewer ? 'viewer' : 'muted'}
+      start={
+        <div className="flex items-center gap-2">
+          <ActorAvatar actor={actor} />
+          <span className="min-w-0 truncate text-foreground">
+            <span className="font-medium">{actorLabel(actor)}</span>
+            {suffix}
+          </span>
+          {actor.kind === 'bot' && <Badge variant="outline">Bot</Badge>}
+          {isViewer && <Badge variant="outline">You</Badge>}
+        </div>
+      }
+      end={
+        <>
+          {edited && <span>edited</span>}
+          <RelativeTime value={time} focusable={timeFocusable} />
+          {trailing}
+        </>
+      }
+    />
   )
 }
 
 function Card({ children }: { children: ReactNode }) {
-  return <div className="rounded-md border border-divider">{children}</div>
+  return <div className="overflow-hidden rounded-md border border-divider">{children}</div>
 }
 
 function PrMarkdown({ id, text, className, repositoryId }: { id: string; text: string; className?: string; repositoryId: string }) {
@@ -211,15 +214,19 @@ export function ThreadCard({
   const { thread } = entry
   return (
     <Card>
-      <div className="flex items-center justify-between rounded-t-md border-b border-divider px-4 py-2 text-xs text-muted-foreground">
-        <span className="font-code">
-          {thread.path}
-          {thread.line !== null ? `:${thread.line}` : ''}
-        </span>
-        <span className={cn(thread.resolved ? 'text-muted-foreground' : 'text-foreground')}>
-          {thread.resolved ? 'Resolved' : 'Unresolved'}
-        </span>
-      </div>
+      <PanelSectionHeader
+        start={
+          <span className="font-code">
+            {thread.path}
+            {thread.line !== null ? `:${thread.line}` : ''}
+          </span>
+        }
+        end={
+          <span className={cn(thread.resolved ? 'text-muted-foreground' : 'text-foreground')}>
+            {thread.resolved ? 'Resolved' : 'Unresolved'}
+          </span>
+        }
+      />
       <div className="divide-y divide-divider">
         {thread.comments.map((comment, index) => (
           <div key={comment.id}>

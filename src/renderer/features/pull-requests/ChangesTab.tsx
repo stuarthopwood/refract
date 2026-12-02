@@ -6,6 +6,7 @@
 import { ExternalLinkIcon } from 'lucide-react'
 import type { ChangedFile } from '../../../shared/github'
 import { InlineStatus } from '@/components/InlineStatus'
+import { PanelSectionHeader } from '@/components/PanelSectionHeader'
 import { DiffViewFromPatch } from '@/features/chat/DiffView'
 import { DiffStatCounts } from '@/features/sessions/sessionDisplay'
 
@@ -55,27 +56,26 @@ export function ChangesTab({ additions, deletions, changedFilesCount, files, url
             // it, each with its own "Open in browser" link. One block now: the header's own
             // link is the only one, the "too large" text replaces the old placeholder line.
             <div className="overflow-hidden rounded-md border border-border">
-              {/* drag-regions-allow: renders inside PullRequestDetail's Changes tab, well below PullRequestsView's own h-10 drag-region strip, so it never touches App.tsx's strip despite the coincidental border-b shape -- same pattern as the identical bg-muted header in DiffView.tsx. */}
-              <div
+              <PanelSectionHeader
                 data-slot="diff-fallback-header"
-                className="flex items-center justify-between gap-2 border-b border-border bg-muted px-2 py-1 font-code text-xs text-muted-foreground"
-              >
-                <span className="min-w-0 truncate" title={file.path}>
-                  {file.path}
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <DiffStatCounts added={file.additions} removed={file.deletions} accessibleLabel />
-                  <a
-                    href={`${url}/files`}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="flex h-6 shrink-0 items-center gap-1 -my-1 font-ui underline underline-offset-2"
-                  >
-                    Open in browser
-                    <ExternalLinkIcon aria-hidden className="size-4" />
-                  </a>
-                </span>
-              </div>
+                density="compact"
+                mono
+                start={<span title={file.path}>{file.path}</span>}
+                end={
+                  <>
+                    <DiffStatCounts added={file.additions} removed={file.deletions} accessibleLabel />
+                    <a
+                      href={`${url}/files`}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="flex shrink-0 items-center gap-1 font-ui underline underline-offset-2"
+                    >
+                      Open in browser
+                      <ExternalLinkIcon aria-hidden className="size-4" />
+                    </a>
+                  </>
+                }
+              />
               <InlineStatus density="compact">This file's diff is too large to show in full.</InlineStatus>
             </div>
           )}
