@@ -11,7 +11,6 @@ import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { SearchField } from '@/components/SearchField'
-import { cn } from '@/lib/utils'
 import { notify, useModelRolesStore, useSessionsStore } from '@/state'
 import { ROLE_ICON, ROLE_LABEL, roleTone, type RoleChipRoleId } from '@/lib/modelRoles'
 import type { ModelCatalogEntry } from '../../../shared/model'
@@ -22,7 +21,8 @@ import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { cancelCycle, useCyclingRole, useRoleCycleStore, useSessionRoles } from './roleCycleStore'
 import { friendlyRoleModel, resolveRoleModelName, shortModelName, shownText } from './roleModelText'
 import { OPEN_ROLE_SWITCHER_EVENT, useRoleCycleShortcut } from './useRoleCycleShortcut'
-import { PICKER_OPTION_ACTIVE_CLASS, PICKER_OPTION_CLASS, usePickerOpenState } from './pickerShared'
+import { ListboxOption } from '@/components/ui/listbox-option'
+import { usePickerOpenState } from './pickerShared'
 
 type ApplyResult = { ok: true; value: { queued?: boolean } } | { ok: false; error: Parameters<typeof notify>[0] }
 
@@ -292,26 +292,22 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
           {specialCount > 0 && (
             <div role="group" aria-label="Role options">
               {specials.map((kind, index) => (
-                <div
+                <ListboxOption
                   key={kind}
                   id={optionId(index)}
-                  role="option"
-                  aria-selected={false}
-                  data-active={index === activeModel}
-                  onMouseEnter={() => setModelActive(index)}
-                  onClick={(event) => {
-                    if (event.button !== 0) return
+                  active={index === activeModel}
+                  onActivate={() => setModelActive(index)}
+                  onSelect={() => {
                     if (kind === 'keep') void keepCurrent()
                     else if (followRole) void selectRole(followRole)
                   }}
-                  className={cn(PICKER_OPTION_CLASS, index === activeModel && PICKER_OPTION_ACTIVE_CLASS)}
                 >
                   <span className="min-w-0 flex-1 truncate">
                     {kind === 'keep'
                       ? `Keep current (${shownText(current)})`
                       : `Follow role (${roleLabelOf(followRole!)}${followModel ? ` → ${shortModelName(followModel)}` : ''})`}
                   </span>
-                </div>
+                </ListboxOption>
               ))}
             </div>
           )}

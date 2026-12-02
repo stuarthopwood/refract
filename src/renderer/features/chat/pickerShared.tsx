@@ -31,10 +31,6 @@ export const PICKER_TRIGGER_CLASS = cn(
   GHOST_FOCUS_CLASS
 )
 
-/** The keyboard-active option highlight. */
-export const PICKER_OPTION_CLASS = 'flex cursor-default items-center gap-2 border-l-2 border-transparent px-2 py-1 text-sm'
-export const PICKER_OPTION_ACTIVE_CLASS = 'border-l-active-indicator bg-composer-control-open-bg text-composer-control-open-fg'
-
 /** The composer's own surface/border/focus treatment. */
 export const COMPOSER_INPUT_SURFACE_CLASS =
   'border-composer-border bg-composer-background dark:bg-composer-background focus-visible:border-composer-focus focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-composer-ring'
