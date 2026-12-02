@@ -20,7 +20,9 @@ const EXPECTED = [
   { id: 's7a', what: 'Away Mode refract_ask', header: 'Questions from the agent · 1 answered by Away Mode', answer: '→ Postgres', prompt: 'Which database for the audit trail?', marks: 1 },
   { id: 's7b', what: 'legacy native ask', header: 'Questions from the agent · 1 answered', answer: '→ Redis', prompt: 'Which cache for sessions?', marks: 1 },
   { id: 's7c', what: 'HTML-form ask', header: 'Questions from the agent · 1 answered', answer: '→ TS', prompt: 'Which language?', marks: 0 },
-  { id: 's7d', what: 'timed-out HTML-form ask', header: 'Questions from the agent · timed out, recommended answers applied', answer: '→ EU', prompt: 'Which region?', marks: 0 }
+  { id: 's7d', what: 'timed-out HTML-form ask', header: 'Questions from the agent · timed out, recommended answers applied', answer: '→ EU', prompt: 'Which region?', marks: 0 },
+  // omp 19.x native ask: the timed-out result still carries the applied pick in `details.results`.
+  { id: 's7e', what: 'timed-out omp 19.x native ask', header: 'Questions from the agent · timed out, recommended answers applied', answer: '→ RabbitMQ', prompt: 'Which queue backend?', marks: 1 }
 ];
 
 export async function runReopenPhase({ root, exe, exeSha256, launcherExe, shimDir, dataDir, conversationFile, evidence, scriptsDir, check, red }) {
@@ -45,10 +47,10 @@ export async function runReopenPhase({ root, exe, exeSha256, launcherExe, shimDi
     await cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 60_000, label: 'Session row after relaunch' });
     await cdp.click(`document.querySelector('[data-session-open]')`);
     await cdp.clickByText('Start agent');
-    await cdp.waitFor(`${LINES}.length >= ${EXPECTED.length}`, { timeoutMs: 40_000, label: 'four Asked-user lines from history' });
+    await cdp.waitFor(`${LINES}.length >= ${EXPECTED.length}`, { timeoutMs: 40_000, label: 'five Asked-user lines from history' });
     await sleep(500);
     const lines = await cdp.evaluate(`${LINES}.map((line) => { const toggle = line.querySelector('button[aria-expanded]'); return { label: line.getAttribute('aria-label'), header: ${squash('toggle')}, expanded: toggle?.getAttribute('aria-expanded') ?? null, digest: Array.from(line.querySelectorAll('li[data-asked-digest]')).map((li) => li.textContent.replace(/\\s+/g, ' ').trim()), marks: line.querySelectorAll('[data-recommended-mark]').length }; })`);
-    check(lines.length === EXPECTED.length, 's7. History rebuilds exactly four Asked-user lines (no live card left over)', lines.length);
+    check(lines.length === EXPECTED.length, 's7. History rebuilds exactly five Asked-user lines (no live card left over)', lines.length);
     for (const [index, want] of EXPECTED.entries()) {
       const got = lines[index] ?? {};
       const expectedHeader = red && index === 0 ? 'Questions from the agent · 1 answered' : want.header;

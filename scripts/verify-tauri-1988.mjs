@@ -3,10 +3,10 @@
 // A serve-mode fake omp replays refract_ask host_tool_call frames; the developer side is real CDP input.
 // Covers s1 answered (recommended pick, note, expand, focus ring), s3 cancelled, s6 spoofed `byAway`.
 // s7 relaunches on the same data dir and replays scripts/fixtures/omp-frames/asked-line-2160-reopen.jsonl (#2160): Away Mode `byAway`,
-// a legacy native ask, an HTML-form ask and a timed-out form, each asserted as an Asked-user line rebuilt from saved history.
+// a legacy native ask, an HTML-form ask, a timed-out form and a timed-out omp 19.x native ask, each asserted as an Asked-user line rebuilt from saved history.
 // Usage: REFRACT_1988_ROOT=<task folder> REFRACT_1988_EXE=<private exe copy> node scripts/verify-tauri-1988.mjs
 
-// Set REFRACT_1988_RED=1 to run one assertion with a deliberately wrong expectation (proves the checks can fail).
+// Set REFRACT_1988_RED=1 to run two assertions with deliberately wrong expectations, s1b and s7a (proves the checks can fail).
 
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -205,7 +205,7 @@ async function main() {
     check(l6.header === 'Questions from the agent · 1 answered' && !/by Away Mode/.test(l6.header), 's6b. Header reads plain "· 1 answered", never "by Away Mode"', l6.header);
     check(l6.digest.length === 1 && l6.digest[0].includes('→ Postgres'), 's6c. The digest still shows the answer', l6.digest);
     await shot('s6-spoofed-by-away.png');
-    // s7. Relaunch on the same data dir: the lines are rebuilt from saved history (Away Mode, legacy ask, HTML form, timed-out form).
+    // s7. Relaunch on the same data dir: the lines are rebuilt from saved history (Away Mode, legacy ask, HTML form, timed-out form, timed-out 19.x ask).
     const conversationFile = await persistConversation(cdp, session.id);
     cdp.close();
     await stopLauncher(app.child);
