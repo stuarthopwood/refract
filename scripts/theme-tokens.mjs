@@ -132,7 +132,7 @@ function resolveRawValue(name, rawProps, seen = new Set()) {
 // and throw instead of reporting "token missing".
 const CODE_BLOCK_ALPHA_RE = /--chat-code-block-alpha:\s*(\d+(?:\.\d+)?)%/
 const codeBlockAlpha = (themeId) => {
-  const override = css.match(new RegExp(`:root:root\\.theme-${themeId}\\b[^{]*\\{([^}]*)\\}`))?.[1].match(CODE_BLOCK_ALPHA_RE)
+  const override = css.match(new RegExp(`(?:^|[},\\s])(?::root)+\\.theme-${themeId}(?![\\w-])[^{]*\\{([^}]*)\\}`))?.[1].match(CODE_BLOCK_ALPHA_RE)
   return Number((override ?? css.match(CODE_BLOCK_ALPHA_RE))[1]) / 100
 }
 const themes = Object.create(null)

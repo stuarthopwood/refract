@@ -191,7 +191,6 @@
   --notice-info-fg: var(--muted-foreground);
   --notice-warning-fg: var(--severity-warning);
   --notice-error-fg: var(--severity-error);
-  --approval-card-bg: var(--card);
   --chat-card-bg: var(--card);
   --approval-card-fg: var(--card-foreground);
   --approval-card-border: var(--border);
