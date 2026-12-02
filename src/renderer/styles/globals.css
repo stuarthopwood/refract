@@ -611,9 +611,9 @@ samp {
    * `--muted-foreground`, which stays the body-text token). Accepted departure, its own floor in
    * `scripts/theme-contrast-pairs.mjs`; Dark high contrast keeps `--muted-foreground`. */
   --composer-placeholder: oklch(1 0 0 / 40%);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.215 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.215 0 0);
   --popover-foreground: var(--foreground);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
@@ -976,7 +976,7 @@ samp {
   --muted-foreground: oklch(1 0 0 / 60%);
   --watermark-opacity: 0.24; /* #1647: about 1.3:1 over #0F1014 (1.29:1, mean facet grey) */
   --holiday-artwork-opacity: 0.17; /* #1647: 1.30:1 over #0F1014 */
-  --sidebar: #14161E;
+  --sidebar: #15171f;
   /* Project colour presets (#887): 4.5:1 against --sidebar, the Session list background. */
   --project-1: oklch(0.76 0.11 125);
   --project-2: oklch(0.76 0.11 195);
@@ -1003,7 +1003,7 @@ samp {
    * below instead, used by the panel separators (#606), matching Dark/HC's own split. */
   --border: #6F7C9D;
   --border-strong: var(--border);
-  --divider: #2E3342;
+  --divider: #383d4f;
   --titlebar: var(--card);
   /* Focused pane tint (#684): below `--surface-1` (#1C1F28), above `--background` (#0F1014). */
   --pane-focused: #161821;
@@ -1150,7 +1150,7 @@ samp {
   --viewer-tint: #171922;
   --destructive: var(--severity-error);
   --destructive-foreground: oklch(0.145 0 0);
-  --input: oklch(1 0 0 / 36%);
+  --input: oklch(1 0 0 / 39%);
   /* Brightened from the achromatic `oklch(0.556)` plain-grey Dark/HC both still use (not
    * reverted here -- this preset has no legacy value to protect): the muted/50-over-popover
    * dialog-footer composite (issue #488's own check) on this preset's own surface ladder needs
@@ -1575,7 +1575,7 @@ samp {
   --muted-foreground: oklch(1 0 0 / 60%);
   --watermark-opacity: 0.25; /* #1647: 1.30:1 over #060f1e (mean facet grey) */
   --holiday-artwork-opacity: 0.18; /* #1647: 1.31:1 over #060f1e */
-  --sidebar: #0c1626;
+  --sidebar: #0c1727;
   /* Project colour presets (#887): 4.5:1 against --sidebar, the Session list background. */
   --project-1: oklch(0.78 0.11 125);
   --project-2: oklch(0.78 0.11 195);
@@ -1588,7 +1588,7 @@ samp {
   --project-9: oklch(0.78 0.02 250);
   --project-10: oklch(0.78 0.05 90);
   --sidebar-right: color-mix(in oklab, var(--background) 50%, var(--sidebar));
-  --surface-1: #101b2b;
+  --surface-1: #121e2f;
   --surface-2: #1c2738;
   --surface-3: #293342;
   /* The real rendered control/container edge every un-migrated `border-border` call site draws
@@ -1601,7 +1601,7 @@ samp {
   --border-strong: var(--border);
   /* The mock's own soft literal (~1.6:1, no floor -- `--divider` is exempt, see DIVIDER_PAIRS in
    * `scripts/check-theme-contrast.mjs`), used by #606's panel separators. */
-  --divider: oklch(1 0 0 / 14%);
+  --divider: oklch(1 0 0 / 21%);
   --titlebar: var(--card);
   /* Focused pane tint (#684): between `--background` (#060f1e) and `--surface-1` (#101b2b). */
   --pane-focused: #0a1322;
@@ -1882,8 +1882,8 @@ samp {
   --project-9: oklch(0.78 0.02 250);
   --project-10: oklch(0.78 0.05 90);
   --sidebar-right: color-mix(in oklab, var(--background) 50%, var(--sidebar));
-  --surface-1: oklch(0.205 0 0);
-  --surface-2: oklch(0.205 0 0);
+  --surface-1: oklch(0.215 0 0);
+  --surface-2: oklch(0.215 0 0);
   --surface-3: oklch(0.269 0 0);
   /* Clears 3:1 against `--background` (4.24:1), `--surface-1`/`--surface-2`/card/popover
    * (3.84:1) AND `--surface-3`/muted (3.24:1, the binding case) -- byte-identical to

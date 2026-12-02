@@ -89,11 +89,11 @@
   --pr-closed-foreground: oklch(0.145 0 0);
   --pr-merged: oklch(0.65 0.18 300);
   --pr-merged-foreground: oklch(0.145 0 0);
-  --surface-1: #0b343e;
+  --surface-1: #0d3943;
   --surface-2: #113943;
   --surface-3: #193f48;
   --surface-hover: var(--surface-3);
-  --divider: #284b53;
+  --divider: #305861;
   --titlebar: var(--card);
   --pane-focused: #01303b;
   --pane-focused-edge: transparent;

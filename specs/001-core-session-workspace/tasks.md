@@ -6968,3 +6968,16 @@ Assessment: the PR timeline cards, the Changes tab fallback and both diff bars e
 - [x] T1426 [US1] #2278: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/pull-requests` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
 - [x] T1427 [US1] #2278: live-check on a scratch debug build (SC-113): timeline card, thread, viewer comment, Changes tab too-large file and a chat diff, light and dark
 - [ ] T1428 [US1] #2278: `docs/design/components.md` entry; mark #2278 in `docs/PLAN.md` after merge
+
+## Phase 212: Convergence (2026-12-02, issue #1380 under epic #549, theme luminance offenders and the display-profile gate, FR-524 to FR-529, SC-110; RENDERER lane)
+
+Assessment: the display-profile audit lists TN washout, VA crush and sunlight glare offenders that never gated anything. This phase retunes tokens for TN washout and every no-profile failure, accepts sunlight glare wholesale, allowlists the rest with reasons and turns `--strict` on in CI. No Rust.
+
+- [x] T1450 [US1] #1380: spec amendment (this phase, FR-524 to FR-529, SC-110 and the Clarifications entry). Per FR-524 to FR-529
+- [x] T1451 [US1] #1380: theme token retune for the no-profile failures and TN washout (`globals.css` and `themes/*.css`, plus the matching `themes.ts` title-bar colours). Per FR-524, FR-525
+- [x] T1452 [US1] #1380: `scripts/display-profile-allowlist.mjs` with one reason per group; `check-display-profiles.mjs --strict` fails only on offenders outside it. Per FR-527, FR-528
+- [x] T1453 [US1] #1380: `docs/design/foundations-tokens-theming.md` records sunlight glare as accepted and the allowlist groups. Per FR-526
+- [x] T1454 [US1] #1380: `ci-local.yml`, `pr-fast.yml` and `test-fast-steps.mjs` run `pnpm check:display-profiles --strict`. Per FR-529
+- [x] T1455 [US1] #1380: `scripts/display-profile-allowlist.test.mjs` pins that a pair outside the allowlist is a regression. Per FR-528
+- [x] T1456 [US1] #1380: `pnpm typecheck`, `check:theme-contrast`, `check:display-profiles --strict`, `check:comment-density`, `check:file-size`, `check:literal-colours`, vitest on the touched script tests
+- [ ] T1457 [US1] #1380: live-check on a scratch debug build (SC-110): each retuned theme by eye; mark #1380 in `docs/PLAN.md` after merge

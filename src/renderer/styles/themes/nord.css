@@ -9,7 +9,7 @@
   --git-added: oklch(0.8 0.15 135);
   --git-untracked: oklch(0.8 0.11 180);
   --git-deleted: oklch(0.78 0.15 12);
-  --git-ignored: oklch(0.74 0.01 260);
+  --git-ignored: oklch(0.76 0.01 260);
   --git-renamed: oklch(0.8 0.11 250);
   --git-conflicted: oklch(0.8 0.18 330);
   --git-staged: oklch(0.8 0.12 295);
@@ -87,13 +87,13 @@
   --pr-draft-foreground: oklch(0.145 0 0);
   --pr-closed: oklch(0.74 0.191 22.216);
   --pr-closed-foreground: oklch(0.145 0 0);
-  --pr-merged: oklch(0.65 0.18 300);
+  --pr-merged: oklch(0.67 0.18 300);
   --pr-merged-foreground: oklch(0.145 0 0);
-  --surface-1: #343a46;
-  --surface-2: #373d48;
-  --surface-3: #3a404b;
+  --surface-1: #39404c;
+  --surface-2: #3a404c;
+  --surface-3: #3b414c;
   --surface-hover: var(--surface-3);
-  --divider: #4e545e;
+  --divider: #545b65;
   --titlebar: var(--card);
   --pane-focused: #323946;
   --pane-focused-edge: transparent;
