@@ -80,7 +80,7 @@ describe('RoleModelPicker option cost tier and recommendation (#2020)', () => {
 
   it('marks only the recommended model, with the Recommended text and its reason', () => {
     expect(markupText(byName.Cheap!)).toContain('Recommended')
-    expect(markupText(byName.Cheap!)).toContain('Cheapest non-reasoning model (Low cost); 64K context')
+    expect(markupText(byName.Cheap!)).toContain('Cheapest model (Low cost); 64K context')
     for (const other of ['Dear', 'Legacy', 'Mystery']) expect(markupText(byName[other]!)).not.toContain('Recommended')
   })
 

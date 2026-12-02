@@ -69,10 +69,19 @@ describe('recommendModel', () => {
     expect(pick?.reason).toContain('1,000K context')
   })
 
-  it.each(['smol', 'tiny', 'commit', 'memory'] as const)('recommends the cheapest non-reasoning model for %s', (role) => {
+  it.each(['smol', 'tiny', 'commit', 'memory'] as const)('recommends the cheapest model for %s, preferring non-reasoning within the tier', (role) => {
     const pick = recommendModel(role, catalog)
     expect(pick?.selector).toBe('github-copilot/cheap-chat')
-    expect(pick?.reason).toContain('non-reasoning')
+    expect(pick?.reason).toContain('Cheapest model (Low cost)')
+  })
+
+  it('lets a non-reasoning model win a same-tier tie for a light role, but not a cheaper tier', () => {
+    const reasoner = entry('reasoner', { ...priced(1, 2), contextWindow: 1_000_000 })
+    const chat = entry('chat', { ...priced(1, 2), reasoning: false, contextWindow: 8_000 })
+    expect(recommendModel('smol', [reasoner, chat])?.selector).toBe('github-copilot/chat')
+    expect(recommendModel('smol', [chat, reasoner])?.selector).toBe('github-copilot/chat')
+    const dearChat = entry('dear-chat', { ...priced(10, 40), reasoning: false })
+    expect(recommendModel('smol', [dearChat, reasoner])?.selector).toBe('github-copilot/reasoner')
   })
 
   it('never picks a non-reasoning model for a reasoning role, however cheap', () => {
@@ -160,9 +169,9 @@ describe('recommendModel', () => {
       expect(recommendModel('plan', real)?.selector).toBe('github-copilot/gpt-5.6-luna-1m')
     })
 
-    // By design (#2020 decision): light roles prefer a non-reasoning model, so a cheaper reasoning-flagged Haiku does not win.
-    it('recommends a measured non-reasoning model for commit over a cheaper reasoning-flagged one', () => {
-      expect(recommendModel('commit', real)?.selector).toBe('github-copilot/gpt-4.1')
+    // #2020 decision (2026-12-02): light roles rank by cost tier first, so the Low-cost reasoning rows beat the Medium-cost gpt-4.1; the larger context picks luna over Haiku.
+    it('recommends a Low-cost reasoning-flagged row for commit over a dearer non-reasoning model', () => {
+      expect(recommendModel('commit', real)?.selector).toBe('github-copilot/gpt-5.6-luna-1m')
     })
   })
 })

@@ -82,9 +82,9 @@ function contextText(contextWindow: number | null | undefined): string {
 
 /**
  * The model to suggest for a role, or null when the role has no rule or nothing qualifies.
- * Reasoning roles need a reasoning model; light roles prefer a non-reasoning one. The lowest
- * known tier wins; a tie goes to a measured price over an estimate, then the larger context
- * window (then catalog order).
+ * Reasoning roles need a reasoning model. The lowest known tier wins for every role; a light
+ * role then prefers a non-reasoning model, and a tie goes to a measured price over an estimate,
+ * then the larger context window (then catalog order).
  */
 export function recommendModel(role: ModelRoleId, catalog: readonly ModelCatalogEntry[]): ModelRecommendation | null {
   const roleClass = ROLE_CLASS[role]
@@ -94,8 +94,7 @@ export function recommendModel(role: ModelRoleId, catalog: readonly ModelCatalog
     const tier = modelTier(entry)
     return tier ? [{ entry, tier }] : []
   })
-  const preferred = tiered.filter(({ entry }) => entry.reasoning === needsReasoning)
-  const pool = preferred.length > 0 ? preferred : needsReasoning ? [] : tiered
+  const pool = needsReasoning ? tiered.filter(({ entry }) => entry.reasoning) : tiered
   let best: (typeof pool)[number] | undefined
   for (const candidate of pool) {
     if (!best) {
@@ -103,14 +102,17 @@ export function recommendModel(role: ModelRoleId, catalog: readonly ModelCatalog
       continue
     }
     const byTier = TIER_ORDER.indexOf(candidate.tier.tier) - TIER_ORDER.indexOf(best.tier.tier)
+    const byKind = needsReasoning ? 0 : Number(!candidate.entry.reasoning) - Number(!best.entry.reasoning)
     const byMeasured = Number(candidate.tier.source === 'price') - Number(best.tier.source === 'price')
     const byContext = (candidate.entry.contextWindow ?? 0) - (best.entry.contextWindow ?? 0)
-    if (byTier < 0 || (byTier === 0 && (byMeasured > 0 || (byMeasured === 0 && byContext > 0)))) best = candidate
+    const better =
+      byTier !== 0 ? byTier < 0 : byKind !== 0 ? byKind > 0 : byMeasured !== 0 ? byMeasured > 0 : byContext > 0
+    if (better) best = candidate
   }
   if (!best) return null
-  const kind = best.entry.reasoning ? 'reasoning' : 'non-reasoning'
+  const subject = needsReasoning ? 'Cheapest reasoning model' : 'Cheapest model'
   return {
     selector: best.entry.selector,
-    reason: `Cheapest ${kind} model (${tierText(best.tier)}); ${contextText(best.entry.contextWindow)}`
+    reason: `${subject} (${tierText(best.tier)}); ${contextText(best.entry.contextWindow)}`
   }
 }
