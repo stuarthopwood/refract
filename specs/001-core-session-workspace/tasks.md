@@ -6909,3 +6909,15 @@ Assessment: `ProfileAlertRows.tsx` rendered the "Low memory" row with its **Tria
 - [x] T1356 [US1] #1954: `pnpm typecheck` and `pnpm vitest run src/renderer/features/profile`. Per FR-494
 - [ ] T1357 [US1] #1954: live-check on a scratch debug build (isolated data and profile, forced low-memory warning): with no idle Session the row shows "Low memory" and a dismiss and no Triage; start a turn-ending Session and see Triage appear; open the dialog, stop the last idle Session, close it and see focus on the dismiss button; Tab to Triage, then let the last idle Session become working and see focus land on the dismiss button; light and dark screenshots. Per SC-105
 - [ ] T1358 [US1] #1954: docs and verify: `pnpm ci:local` on the final head; mark #1954 in `docs/PLAN.md` after merge. Per FR-490 to FR-494
+
+## Phase 203: Convergence (2026-12-02, issue #1994 under epic #2228, show the app version in the profile menu with a copy button, FR-495 to FR-498, SC-106; RENDERER lane)
+
+Assessment: the profile menu has no place to read the running version. This phase adds a **Version X.Y.Z** row beside **What's new** (`ProfileVersionItem.tsx`, content in `ProfileVersionRow.tsx`, version from `window.refract.app.getVersion()` in `appVersion.ts`). Radix swallows Tab inside a menu, so a nested copy button would be mouse-only: the whole row is a menu item and `CopyButton`'s copy and announcement logic moves into `useCopyToClipboard` and `copyText` for both to share. FR-490 to FR-494 and T1350 to T1358 belong to Phase 202; T1359 is referenced there but undefined and is left unused. No Rust is touched.
+
+- [x] T1360 [US1] #1994: spec amendment (this phase, FR-495 to FR-498, SC-106 and the Clarifications entry). Per FR-495 to FR-498
+- [x] T1361 [US1] #1994: extract `copyText` (`lib/copy-text.ts`) and `useCopyToClipboard` (`lib/use-copy-to-clipboard.ts`) from `copy-button.tsx` without changing its behaviour; `CopyButton` calls the hook. Per FR-498
+- [x] T1362 [US1] #1994: add `appVersion.ts` (`fetchAppVersion`, `useAppVersion`) reading `window.refract.app.getVersion()`. Per FR-495
+- [x] T1363 [US1] #1994: add `ProfileVersionRow.tsx` (content) and `ProfileVersionItem.tsx` (the `DropdownMenuItem` that copies on select, stays open and announces) and render it after **What's new** in `CommonMenuItems`; `UpdateMenuItem` untouched. Per FR-495 to FR-497
+- [x] T1364 [US1] #1994: tests: `lib/copy-text.test.ts`, `features/profile/appVersion.test.ts` and `ProfileVersionRow.test.ts`. Per FR-498
+- [x] T1365 [US1] #1994: `pnpm typecheck`, the touched vitest files, `check:comment-density`, `check:file-size`, `check:literal-colours` and `pnpm lint` on the touched files. Per FR-498
+- [x] T1366 [US1] #1994: live-check on a scratch debug build (isolated data and profile): open the profile menu, see **Version X.Y.Z** equal to the app version, Arrow to the row and press Enter, paste elsewhere and get the bare version, see the check and hear "Version copied" with the menu still open; light and dark screenshots. Per SC-106

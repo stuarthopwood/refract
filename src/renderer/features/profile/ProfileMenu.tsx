@@ -33,6 +33,7 @@ import { useAccountsStore, useThemeStore, useViewStore } from '@/state'
 import type { GithubStatus } from '@/state'
 import type { GitHubAccount } from '../../../shared/accounts'
 import { UpdateMenuItem } from './UpdateMenuItem'
+import { ProfileVersionItem } from './ProfileVersionItem'
 
 export interface ProfileMenuContentProps {
   account: GitHubAccount | undefined
@@ -138,6 +139,7 @@ function CommonMenuItems({
         <ExternalLinkIcon aria-hidden className="size-4" />
         <span className="sr-only"> Opens in your browser</span>
       </DropdownMenuItem>
+      <ProfileVersionItem />
     </>
   )
 }
