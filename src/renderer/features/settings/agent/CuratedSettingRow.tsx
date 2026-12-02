@@ -138,7 +138,7 @@ export function CuratedSettingRow({ info, row, projectOverride, save, adornment,
   )
   const note = (
     <>
-      <SaveStatus id={`${id}-save`} state={save?.state ?? 'idle'} error={save?.state === 'error' ? save.error : undefined} />
+      <SaveStatus id={`${id}-save`} state={save?.state ?? 'idle'} failureText="Could not save this setting. Try again." />
       {!live && (
         <span id={noteId} className="text-xs text-muted-foreground">
           Applies to new Sessions

@@ -55,23 +55,44 @@ impl CuratedKey {
     }
 }
 
-/// Group D adds an entry per key the probe shows has a live or next-Session effect.
-pub const CURATED: &[CuratedKey] = &[];
-
-/// One plain key and one token guard key, so tests reach both write paths.
-#[cfg(test)]
-const TEST_KEYS: &[CuratedKey] = &[
+/// Only keys `docs/spike/FINDINGS.md` item 67 shows changing the running Session; defaults are what
+/// `omp config get` reports in an empty profile. `src/renderer/features/settings/ompSettingsCatalogue.ts`
+/// holds the labels and must list the same keys, which its test checks against this file.
+pub const CURATED: &[CuratedKey] = &[
+    CuratedKey {
+        key: "advisor.enabled",
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(false),
+    },
     CuratedKey {
         key: "lsp.enabled",
         kind: Kind::Bool,
         default: DefaultValue::Bool(true),
     },
     CuratedKey {
-        key: "prewalk.enabled",
+        key: "skills.enableSkillCommands",
         kind: Kind::Bool,
-        default: DefaultValue::Bool(false),
+        default: DefaultValue::Bool(true),
+    },
+    CuratedKey {
+        key: "tui.reactions",
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(true),
+    },
+    CuratedKey {
+        key: "ttsr.enabled",
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(true),
     },
 ];
+
+/// A token guard key, which the catalogue does not ship, so tests reach the guarded write path.
+#[cfg(test)]
+const TEST_KEYS: &[CuratedKey] = &[CuratedKey {
+    key: "prewalk.enabled",
+    kind: Kind::Bool,
+    default: DefaultValue::Bool(false),
+}];
 #[cfg(not(test))]
 const TEST_KEYS: &[CuratedKey] = &[];
 

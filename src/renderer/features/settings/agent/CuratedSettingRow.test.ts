@@ -87,7 +87,10 @@ describe('CuratedSettingRow', () => {
   })
 
   it('shows the error text a failed write left on the key', () => {
-    expect(markupText(render({ row: ROW, save: { state: 'error', error: 'config set failed' } }))).toContain('Could not save: config set failed')
+    const text = markupText(render({ row: ROW, save: { state: 'error', error: 'Could not save omp config.' } }))
+    expect(text).toContain('Could not save this setting. Try again.')
+    expect(text).not.toMatch(/omp/i)
+    expect(text).not.toContain('Could not save:')
   })
 
   it('disables Reset at the default and enables it when the value differs', () => {
