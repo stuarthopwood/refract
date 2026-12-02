@@ -229,7 +229,9 @@
   slash-command set (FR-032), session-scoped and not persisted; typing `/advisor on` enables the
   advisor for that Session, `/advisor off` disables it, `/advisor status` shows its state as a
   transcript notice, and the slash-command menu lists `advisor` with the short description OMP's
-  own `get_available_commands` supplies for it. No Settings toggle for now.
+  own `get_available_commands` supplies for it. No Settings toggle in this entry; amended 2026-12-02
+  (issue #475, "Session 2026-12-02" below): a Settings switch writes the global `advisor.enabled`
+  default, and `/advisor` stays this per-Session control.
 - Q: Decided (Skippy, delegated by Stuart 2026-10-16; `ui-architect-v3` roundtable, full decision
   record on the issue): does this toggle need any new UI (an indicator, a dedicated message kind,
   a cost readout)? → A: No. `fast`, `slow` and `extended-context` -- the other session-scoped
@@ -1839,6 +1841,12 @@
 - Q: How is a tier decided? -> A: From `cost.input + cost.output` (USD per million tokens): up to 7 Low, up to 20 Medium, up to 50 High, above that Very high. A zero or missing price falls back to a small provider-keyed map (own keys only, so a provider named `constructor` gets none); a row it does not cover shows no tier. A tier that is not from OMP's price reads "(est.)" (FR-500).
 - Q: Which model is recommended? -> A: Only for the eight named roles. Reasoning roles (`slow`, `plan`, `advisor`, `task`) need a reasoning model and get none when the list has none; light roles (`smol`, `tiny`, `commit`, `memory`) take any model. The lowest known tier wins for every role; within a tier a light role prefers a non-reasoning model (Decided 2026-12-02), then a tie goes to a measured price over an estimate, then to the larger context window, then to the catalog order. The reason is one line of text (FR-501, FR-502).
 - Q: Which models are ranked? -> A: The ones the dropdown lists (the provider-filtered catalog for a chat role), so the recommendation is never a model the picker cannot select.
+### Session 2026-12-02 (Settings switch for the advisor, issue #475, epic #691; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What does this amend? -> A: The #917 note above ("No Settings toggle for now"). `/advisor on`, `/advisor off` and `/advisor status` stay the per-Session control and are not persisted. A Settings switch, "Second opinion" under Settings > Agent features, now writes the global `advisor.enabled` default, which new Sessions launch with; it is one row of the curated Agent features list (#691), so it shows the effective value, notes a Project override, and has Reset.
+- Q: Does a global write reach a running Session or a Refract launch? -> A: Yes, for both. The #691 probe (`docs/spike/FINDINGS.md` item 67) recorded `advisor.enabled` as taking effect on the next message of a running Session, and a global `advisor.enabled=true` beats the RPC protocol default on a fresh `rpc-ui` process, which is how Refract starts a Session. The row says so.
+- Q: How does the switch reach the model choice? -> A: The row carries a "Choose the second-opinion model" link that opens Settings > Models, where `AdvisorModelRow` sets the Advisor role. The link is an `adornmentId` on the catalogue entry (the row framework's existing seam), built from the shared link `Button`; the model choice still applies to new Sessions only.
+- Q: Numbers and tasks? -> A: Phase 205 (T1380 to T1389, used T1380 to T1384). No new FR: the switch is a row of the #691 catalogue and the command is unchanged (FR-032).
 
 ## User Scenarios & Testing *(mandatory)*
 

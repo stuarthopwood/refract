@@ -23,7 +23,7 @@ interface CuratedSettingRowProps {
   projectOverride?: string | null
   /** The key's write state: while it saves the row shows the pending value and every control is disabled. */
   save?: KeySave
-  /** An extra control beside the value, such as #475's advisor switch. */
+  /** An extra control beside the value, such as a link to a related Settings page. */
   adornment?: ReactNode
   onChange: (value: OmpSettingValue) => Promise<boolean>
   onReset: () => Promise<void>
