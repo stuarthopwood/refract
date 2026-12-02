@@ -7025,5 +7025,5 @@ Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `rol
 - [x] T1445 [US1] #2280: delete `PICKER_OPTION_CLASS`, `PICKER_OPTION_ACTIVE_CLASS` and `composerMenuRowClass`; replace the `composerMenuRowClass` test in `SlashMenu.test.ts`. Per FR-523
 - [x] T1446 [US1] #2280: `listbox-option.test.ts` (attribute order, click selects, mousedown prevented, disabled inert, hover guard, active look, marks). Per FR-523
 - [ ] T1447 [US1] #2280: lane gate: `pnpm typecheck`, vitest on `src/renderer/components` and `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`
-- [ ] T1448 [US1] #2280: live check by the director on a scratch debug build: slash menu, `#` picker, model picker and the Clone dialog list in light and dark, one highlighted look
+- [x] T1448 [US1] #2280: live check by the director on a scratch debug build: slash menu, `#` picker, model picker and the Clone dialog list in light and dark, one highlighted look
 - [ ] T1449 [US1] #2280: mark #2280 done in docs/PLAN.md after merge
