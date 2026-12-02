@@ -98,6 +98,19 @@ describe('ItemCardBody', () => {
     expect(body({ ...CARD, kind: 'pull-request' })).toContain('Pull request')
   })
 
+  // The state pill is the only element with a solid `bg-pr-*` fill; the header icon beside it is not.
+  const pillIcon = (card: ItemCard) => /bg-pr-[a-z]+[^>]*><svg[^>]*class="([^"]*)"/.exec(body(card))?.[1]
+
+  it('shows an issue icon on an issue pill and a pull-request icon on a pull-request pill (#2469)', () => {
+    expect(pillIcon(CARD)).toContain('lucide-circle-dot')
+    expect(pillIcon(CARD)).not.toContain('git-pull-request')
+    expect(pillIcon({ ...CARD, state: 'closed' })).toContain('lucide-circle-check')
+    const pull = { ...CARD, kind: 'pull-request' as const }
+    expect(pillIcon(pull)).toContain('lucide-git-pull-request')
+    expect(pillIcon({ ...pull, draft: true })).toContain('lucide-git-pull-request-draft')
+    expect(pillIcon({ ...pull, state: 'merged' })).toContain('lucide-git-merge')
+  })
+
   it('renders labels as text and omits the list for an unlabelled item', () => {
     const html = body({ ...CARD, labels: ['bug', 'help wanted', '<b>x</b>'] })
     expect(html).toContain('aria-label="Labels"')
