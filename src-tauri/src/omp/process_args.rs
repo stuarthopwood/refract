@@ -150,6 +150,10 @@ async fn build_args_in(
         args.push("--config".to_string());
         args.push(path.to_string_lossy().into_owned());
     }
+    if let Some(path) = &opts.restricted_config {
+        args.push("--config".to_string());
+        args.push(path.to_string_lossy().into_owned());
+    }
     let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;
     args.extend(item_args);
     warnings.extend(item_warnings);

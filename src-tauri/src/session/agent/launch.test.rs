@@ -22,6 +22,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             added_at: "2026-10-14T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .unwrap();

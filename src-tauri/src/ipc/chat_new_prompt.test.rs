@@ -90,6 +90,7 @@ async fn rig(status: SessionStatus, cfg: Value) -> Rig {
             added_at: "2026-11-11T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .unwrap();

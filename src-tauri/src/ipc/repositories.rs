@@ -195,6 +195,7 @@ pub(super) async fn add_repository_at(
         added_at: now_iso8601(),
         color: None,
         mcp_policy: None,
+        restricted_folders: Vec::new(),
     };
     state
         .registry
