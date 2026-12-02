@@ -51,6 +51,7 @@ pub mod list_cache;
 pub(crate) mod list_test_support;
 pub mod model;
 pub mod model_roles;
+pub mod omp_settings;
 pub mod personal_agent;
 pub mod preinstalled;
 pub mod project_session;
@@ -251,6 +252,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     usage::register(dispatcher);
     updates::register(dispatcher);
     model_roles::register(dispatcher);
+    omp_settings::register(dispatcher);
     model::register(dispatcher);
     working_mode::register(dispatcher);
     crate::shell::menu::register(dispatcher);

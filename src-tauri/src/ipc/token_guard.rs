@@ -153,22 +153,22 @@ fn key_arg(args: &[Value], channel: &str) -> Result<String, IpcError> {
 }
 
 /// The three Settings writes differ only in which `values` call they make.
-enum Change {
+pub(super) enum Change {
     Set(String, Value),
     Reset(String),
     ResetAll,
 }
 
-struct Applied {
-    updated: Global,
+pub(super) struct Applied {
+    pub(super) updated: Global,
     /// Best-effort steps that failed after the write itself succeeded.
-    warnings: Vec<String>,
+    pub(super) warnings: Vec<String>,
 }
 
 /// Migrate check, then the global config write, then the legacy overlay refresh. A write while the
 /// migration is pending would be overwritten when it later runs, so a pending one is retried here
 /// and the write is refused if it still fails.
-async fn apply_change(
+pub(super) async fn apply_change(
     executor: &dyn OmpExecutor,
     dir: &Path,
     config: Option<&Path>,

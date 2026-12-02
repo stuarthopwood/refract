@@ -7,7 +7,7 @@ use tokio::process::Command;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 #[test]
-fn validate_config_key_accepts_plain_identifiers_and_rejects_flags_and_dotted_keys() {
+fn validate_config_key_accepts_plain_and_dotted_identifiers_and_rejects_flags_and_malformed_dots() {
     assert!(validate_config_key("modelRoles").is_ok());
     assert!(validate_config_key("cycleOrder").is_ok());
     assert!(validate_config_key("-1").is_err());
