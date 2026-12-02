@@ -49,8 +49,11 @@ Files owned: `src/renderer/features/settings/ompSettingsCatalogue.ts` (new), `sr
 
 Files owned: `scripts/verify-tauri-691.mjs` (new; pattern `scripts/verify-tauri-1767.mjs:170-171`), screenshots under `C:/Users/shopwood/AppData/Local/Temp/scratch/691/evidence/`.
 
-- [ ] T017 Build a debug Tauri with the isolated data dir and agent dir per `docs/rust-build.md` and the live-check skill. For each shipped row: flip it in the Agent section, assert `omp config get <key> --json` shows it, assert the row reads the value back after reload, assert an unlisted-key profile hides the row. Seed a Project `.omp/config.yml` with one curated key set to `false`; assert "This Project sets it to Off" and that the file hash is unchanged. Assert a guarded key (`prewalk.enabled`) updates both the Agent and Advanced rows. Screenshots of the section, one saving state, one error state, the override note.
-- [ ] T018 Record the results and the omp version on #691; mark SC-001 to SC-005. Run `pnpm ci:local` once.
+- [x] T017 Build a debug Tauri with the isolated data dir and agent dir per `docs/rust-build.md` and the live-check skill. For each shipped row: flip it in the Agent section, assert `omp config get <key> --json` shows it, assert the row reads the value back after reload, assert an unlisted-key profile hides the row. Seed a Project `.omp/config.yml` with one curated key set to `false`; assert "This Project sets it to Off" and that the file hash is unchanged. Assert a guarded key (`prewalk.enabled`) updates both the Agent and Advanced rows. Screenshots of the section, one saving state, one error state, the override note.
+  - Live on `0c613f67c` (debug build, scratch data dir, scratch omp agent dir). Five rows, groups, Tab reach, a `tui.reactions` flip written and read back, and the restore: Live691 `evidence/`. Project override note, unchanged file hash across a visit, a global `lsp.enabled` toggle and its restore, an unlisted key (`skills.enableSkillCommands`) hiding its row, and the row error on a failed write: Live691b `evidence/` (`f-*`).
+  - N/A: guarded key on both rows. No guarded key ships in the release catalogue (`prewalk.enabled` is `#[cfg(test)]` only), so no live row exists to check.
+- [x] T018 Record the results and the omp version on #691; mark SC-001 to SC-005. Run `pnpm ci:local` once.
+  - `pnpm ci:local`: all 27 steps passed (Vitest 5514 tests, Rust 3681 tests, clippy, fmt, debug build). omp 19.4.1.
 
 ## Coverage
 
