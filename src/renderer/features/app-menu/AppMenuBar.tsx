@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { PANEL_HEADER_HEIGHT_CLASS } from '@/components/PanelHeader'
 import { cn } from '@/lib/utils'
 import { notify } from '@/state'
 import { openChatFind } from '@/state/chat-find-store'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { MenuBar, MenuBarItem } from '@/components/ui/menubar'
 import { PaneWidthDropdownItems } from '@/features/right-pane/PaneWidthMenu'
 import { APP_MENU_IDS } from '../../../shared/ipc'
 import type { AppMenuId } from '../../../shared/ipc'
@@ -18,9 +18,6 @@ const MENU_LABEL: Record<AppMenuId, string> = {
 
 // Ids come from the shared `APP_MENU_IDS`; only the label is local.
 const MENUS: Array<{ id: AppMenuId; label: string }> = APP_MENU_IDS.map((id) => ({ id, label: MENU_LABEL[id] }))
-
-const MENU_BUTTON_CLASS =
-  'px-2 py-1 hover:bg-accent focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring'
 
 /** In-app menu bar toggled by a standalone Alt tap; each item opens the native menu by id. */
 export function AppMenuBar() {
@@ -115,75 +112,37 @@ export function AppMenuBar() {
     openChatFind(sessionId, returnFocus)
   }
 
-  function focusButton(index: number): void {
-    const buttons = barRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')
-    if (buttons?.length) buttons[(index + buttons.length) % buttons.length]?.focus()
-  }
-
-  function onButtonKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number): void {
-    if (event.key === 'ArrowRight') {
-      event.preventDefault()
-      focusButton(index + 1)
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault()
-      focusButton(index - 1)
-    }
-  }
-
   if (!visible) return null
 
   return (
-    <div
+    <MenuBar
       ref={barRef}
-      role="menubar"
       aria-label="App menu"
-      className={cn('titlebar-surface no-drag-region fixed left-0 top-0 z-50 flex items-center gap-1 bg-sidebar px-2 text-sm text-sidebar-foreground', PANEL_HEADER_HEIGHT_CLASS)}
+      className={cn('titlebar-surface no-drag-region fixed left-0 top-0 z-50 bg-sidebar text-sidebar-foreground', PANEL_HEADER_HEIGHT_CLASS)}
       style={{ width: 'env(titlebar-area-width, 100vw)' }}
     >
       {MENUS.map((menu, index) => (
-        <button
+        <MenuBarItem
           key={menu.id}
-          type="button"
-          role="menuitem"
           aria-haspopup="true"
           autoFocus={index === 0}
-          onKeyDown={(event) => onButtonKeyDown(event, index)}
           onClick={(event) => void openMenu(menu.id, event.currentTarget)}
-          className={MENU_BUTTON_CLASS}
         >
           {menu.label}
-        </button>
+        </MenuBarItem>
       ))}
       {/* The native View menu lacks "Right pane width", so the bar carries it as a dropdown (WCAG 2.5.7). */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            role="menuitem"
-            aria-haspopup="menu"
-            onKeyDown={(event) => onButtonKeyDown(event, MENUS.length)}
-            className={MENU_BUTTON_CLASS}
-          >
-            Right pane width
-          </button>
+          <MenuBarItem>Right pane width</MenuBarItem>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" data-app-menu-dropdown>
           <PaneWidthDropdownItems />
         </DropdownMenuContent>
       </DropdownMenu>
-      <button
-        type="button"
-        role="menuitem"
-        aria-keyshortcuts="Control+F"
-        onKeyDown={(event) => onButtonKeyDown(event, MENUS.length + 1)}
-        onClick={findInChat}
-        className={MENU_BUTTON_CLASS}
-      >
+      <MenuBarItem aria-keyshortcuts="Control+F" trailing="Ctrl+F" onClick={findInChat}>
         Find in chat
-        <span aria-hidden className="ms-2 text-muted-foreground">
-          Ctrl+F
-        </span>
-      </button>
-    </div>
+      </MenuBarItem>
+    </MenuBar>
   )
 }
