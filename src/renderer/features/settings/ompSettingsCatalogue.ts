@@ -42,6 +42,15 @@ export const OMP_SETTINGS_CATALOGUE: readonly OmpSettingInfo[] = [
     appliesNow: true,
   },
   {
+    key: 'bash.gitGuard',
+    label: 'Guard the main checkout from git commands that change branches or discard work',
+    group: 'Tools',
+    kind: 'toggle',
+    // No probe shows this changing a running Session, so `appliesNow` stays off and the row says new Sessions.
+    description:
+      "For Sessions that run in a Project's main checkout, blocks the agent's git commands that switch branches or throw away work. Sessions in their own worktree are not affected.",
+  },
+  {
     key: 'tui.reactions',
     label: 'Emoji reactions',
     group: 'Chat',
