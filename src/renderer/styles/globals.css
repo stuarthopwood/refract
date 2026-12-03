@@ -592,7 +592,7 @@ samp {
    * muted focus outline (decision 4a): a translucent, still-below-3:1 step up from the resting
    * border, reused by the composer field's own focus-visible border AND by the ghost
    * Approval/Model/Reasoning/Attach triggers' shared focus outline (`pickerShared.tsx`'s
-   * `GHOST_FOCUS_CLASS`/`GHOST_BUTTON_FOCUS_CLASS`) -- one token, one visual language. The
+   * `GHOST_FOCUS_CLASS`) -- one token, one visual language. The
    * composer field no longer draws an additional glow ring on top of the border change in this
    * theme (`--composer-ring: transparent`): a quiet border-colour change is the whole focus
    * cue, matching the mock's own quiet aesthetic; Send/Stop and every other control keep their

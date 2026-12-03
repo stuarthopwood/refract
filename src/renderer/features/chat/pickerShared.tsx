@@ -15,9 +15,9 @@ export function usePickerOpenState(disabled: boolean) {
   return { open, setOpen, onOpenChange }
 }
 
-/** Focus is never invisible, only muted. */
-export const GHOST_FOCUS_CLASS = 'focus-visible:ring-0 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-composer-focus focus-visible:border-transparent'
-export const GHOST_BUTTON_FOCUS_CLASS = cn(GHOST_FOCUS_CLASS, 'focus-visible:outline-solid')
+/** Focus is never invisible, only muted. `outline-solid` is explicit because the base Button sets `outline-none`, which would otherwise leave the width and colour with no outline style to draw. */
+export const GHOST_FOCUS_CLASS =
+  'focus-visible:ring-0 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-composer-focus focus-visible:border-transparent'
 
 /** One shared opacity value, applied unconditionally wherever `aria-disabled` is the only disabled signal (no separate native `disabled` attribute). */
 export const COMPOSER_DISABLED_OPACITY_CLASS = 'aria-disabled:opacity-60 focus-visible:aria-disabled:opacity-100'

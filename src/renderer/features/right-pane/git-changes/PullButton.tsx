@@ -5,7 +5,7 @@ import { useEffect, useId } from 'react'
 import { ArrowDownToLineIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { GHOST_BUTTON_FOCUS_CLASS, PICKER_TRIGGER_CLASS } from '@/features/chat/pickerShared'
+import { PICKER_TRIGGER_CLASS } from '@/features/chat/pickerShared'
 import { cn } from '@/lib/utils'
 import { useGitChangesStore, useSessionsStore } from '@/state'
 import { acquireSyncTriggers, useSyncStore } from '@/state/sync-store'
@@ -47,7 +47,7 @@ export function PullButtonView({ behind, defaultBranch, branch, pulling, blocked
             variant={appearance === 'composer' ? 'ghost' : 'outline'}
             size="xs"
             data-pull-button
-            className={appearance === 'composer' ? cn(PICKER_TRIGGER_CLASS, GHOST_BUTTON_FOCUS_CLASS) : 'aria-disabled:opacity-50'}
+            className={appearance === 'composer' ? PICKER_TRIGGER_CLASS : 'aria-disabled:opacity-50'}
             loading={pulling}
             aria-label={pulling ? undefined : pullAriaLabel({ behind, defaultBranch, branch })}
             aria-disabled={inert || undefined}
