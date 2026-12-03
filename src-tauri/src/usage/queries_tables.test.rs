@@ -80,7 +80,11 @@ fn the_agent_breakdown_has_one_row_each_for_main_sub_agents_and_advisor() {
 
     assert_eq!(
         shape(&rows),
-        vec![("Main", 6.0, 2), ("Sub-agents", 1.5, 1), ("Advisor", 0.5, 1)]
+        vec![
+            ("Main", 6.0, 2),
+            ("Sub-agents", 1.5, 1),
+            ("Advisor", 0.5, 1)
+        ]
     );
     let ids: Vec<_> = rows.iter().map(|r| r.id.as_deref().unwrap()).collect();
     assert_eq!(ids, vec!["main", "subagent", "advisor"]);
@@ -97,7 +101,11 @@ fn an_agent_kind_with_no_spend_still_gets_a_zero_row() {
 
     assert_eq!(
         shape(&rows),
-        vec![("Main", 3.0, 1), ("Sub-agents", 0.0, 0), ("Advisor", 0.0, 0)]
+        vec![
+            ("Main", 3.0, 1),
+            ("Sub-agents", 0.0, 0),
+            ("Advisor", 0.0, 0)
+        ]
     );
 }
 
@@ -130,11 +138,19 @@ fn project_model_and_reasoning_filters_narrow_the_split() {
 
     assert_eq!(
         shape(&by_project),
-        vec![("Main", 0.0, 0), ("Sub-agents", 0.0, 0), ("Advisor", 0.5, 1)]
+        vec![
+            ("Main", 0.0, 0),
+            ("Sub-agents", 0.0, 0),
+            ("Advisor", 0.5, 1)
+        ]
     );
     assert_eq!(
         shape(&by_model),
-        vec![("Main", 0.0, 0), ("Sub-agents", 1.5, 1), ("Advisor", 0.0, 0)]
+        vec![
+            ("Main", 0.0, 0),
+            ("Sub-agents", 1.5, 1),
+            ("Advisor", 0.0, 0)
+        ]
     );
     assert!(by_reasoning.iter().all(|r| r.calls == 0));
 }
@@ -150,7 +166,11 @@ fn an_agent_type_filter_leaves_only_that_kind_with_spend() {
 
     assert_eq!(
         shape(&rows),
-        vec![("Main", 0.0, 0), ("Sub-agents", 0.0, 0), ("Advisor", 0.5, 1)]
+        vec![
+            ("Main", 0.0, 0),
+            ("Sub-agents", 0.0, 0),
+            ("Advisor", 0.5, 1)
+        ]
     );
 }
 
