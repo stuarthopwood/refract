@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliesToNewSessionsOnly, TOKEN_GUARD_KEYS } from './tokenGuard'
+import { appliesToNewSessionsOnly, MAX_USD, parseUsd, TOKEN_GUARD_KEYS } from './tokenGuard'
 
 // The keys OMP reloads into a running Session (#1765, #1935 probes); every other key waits for a new one.
 const LIVE_KEYS = [
@@ -18,7 +18,9 @@ const LIVE_KEYS = [
   'read.summarize.enabled',
   'tools.artifactSpillThreshold',
   'prewalk.enabled',
-  'autolearn.autoContinue'
+  'autolearn.autoContinue',
+  'session.maxCost',
+  'session.warnCost'
 ]
 
 describe('appliesToNewSessionsOnly', () => {
@@ -45,5 +47,26 @@ describe('the rare-tools row', () => {
     expect(row?.label).toBe('Load rare tools on demand')
     expect(row?.kind).toBe('toggle')
     expect(TOKEN_GUARD_KEYS.some((info) => info.key === 'tools.xdev')).toBe(false)
+  })
+})
+
+describe('parseUsd', () => {
+  it('reads an empty draft as unset, so clearing the field removes the limit', () => {
+    expect(parseUsd('')).toBeNull()
+    expect(parseUsd('  ')).toBeNull()
+  })
+
+  it.each([
+    ['5', 5],
+    ['12.5', 12.5],
+    ['0.01', 0.01],
+    [' 7.25 ', 7.25],
+    [String(MAX_USD), MAX_USD]
+  ])('reads %s as %s', (draft, amount) => {
+    expect(parseUsd(draft)).toBe(amount)
+  })
+
+  it.each(['0', '0.00', '-3', '1e3', '1.234', 'abc', '1,000', String(MAX_USD + 1)])('refuses %s, which the backend would reject or round', (draft) => {
+    expect(parseUsd(draft)).toBeUndefined()
   })
 })

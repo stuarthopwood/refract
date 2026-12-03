@@ -351,6 +351,9 @@ fn scrub_known_divergences(value: &mut Value) {
                 map.remove("latestTool");
                 map.remove("retry");
                 map.remove("compacting");
+                // The spend-cap banner's fields exist only in the Rust readout.
+                map.remove("costCap");
+                map.remove("costCapCount");
             }
             // Issue #937: `sessions.open`'s own response value gained a brand-new, Rust-only
             // `advisorOn` field (Electron never shipped omp's advisor subsystem at all, epic

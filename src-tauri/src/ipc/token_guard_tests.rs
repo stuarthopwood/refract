@@ -87,6 +87,15 @@ impl OmpExecutor for FakeOmp {
                     }
                     Ok("{}".to_string())
                 }
+                "reset" => {
+                    if self.fail_sets.load(Ordering::SeqCst) {
+                        return Err(OmpConfigError::new(
+                            OmpConfigErrorCode::OmpFailed,
+                            "omp is unavailable",
+                        ));
+                    }
+                    Ok("{}".to_string())
+                }
                 other => panic!("unexpected omp call: {other}"),
             }
         })
@@ -154,6 +163,72 @@ async fn reset_and_reset_all_write_the_defaults() {
     assert!(all
         .sets()
         .contains(&set_call("compaction.thresholdPercent", "70")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn reset_call(key: &str) -> Vec<String> {
+    ["config", "reset", key, "--json"]
+        .map(String::from)
+        .to_vec()
+}
+
+#[tokio::test]
+async fn a_cost_cap_is_written_live_and_clearing_it_unsets_the_key() {
+    let _serial = SERIAL.lock().await;
+    values::forget();
+    let dir = scratch("cost-cap");
+    migrated(&dir);
+    let omp = FakeOmp::new(None);
+    let set = Change::Set("session.maxCost".to_string(), json!(7.5));
+    let applied = apply_change(&omp, &dir, None, false, set).await.unwrap();
+    assert_eq!(omp.sets(), vec![set_call("session.maxCost", "7.5")]);
+    assert_eq!(applied.updated.values["session.maxCost"], json!(7.5));
+
+    let clear = Change::Reset("session.maxCost".to_string());
+    let applied = apply_change(&omp, &dir, None, false, clear).await.unwrap();
+    let last = omp.calls.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last, reset_call("session.maxCost"));
+    assert_eq!(omp.sets().len(), 1);
+    assert!(!applied.updated.values.contains_key("session.maxCost"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_zero_cost_cap_is_refused_before_omp_is_called() {
+    let _serial = SERIAL.lock().await;
+    values::forget();
+    let dir = scratch("cost-cap-zero");
+    migrated(&dir);
+    let omp = FakeOmp::new(None);
+    let set = Change::Set("session.maxCost".to_string(), json!(0));
+    assert!(apply_change(&omp, &dir, None, false, set).await.is_err());
+    assert!(omp.sets().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn reset_all_leaves_a_cost_cap_alone() {
+    let _serial = SERIAL.lock().await;
+    values::forget();
+    let dir = scratch("cost-cap-reset-all");
+    migrated(&dir);
+    let omp = FakeOmp::new(None);
+    let set = Change::Set("session.warnCost".to_string(), json!(4));
+    apply_change(&omp, &dir, None, false, set).await.unwrap();
+    let applied = apply_change(&omp, &dir, None, false, Change::ResetAll)
+        .await
+        .unwrap();
+    assert!(!omp
+        .calls
+        .lock()
+        .unwrap()
+        .contains(&reset_call("session.warnCost")));
+    let cap_writes = omp
+        .sets()
+        .into_iter()
+        .filter(|c| c[2] == "session.warnCost");
+    assert_eq!(cap_writes.count(), 1, "only the user's own write");
+    assert_eq!(applied.updated.values["session.warnCost"], json!(4));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -58,9 +58,26 @@ export const LONG_CONVERSATION_BANNER_CALLS = 500;
 /** A dismissed banner returns after this many more calls. */
 export const LONG_CONVERSATION_BANNER_REPEAT = 100;
 
+/** A USD amount as the rows and the cost-cap banner show it, always with cents. */
+export const formatUsd = (amount: number): string => `$${amount.toFixed(2)}`;
+
+/** The same ceiling the backend enforces on a spend limit, so a typo is caught before the write. */
+export const MAX_USD = 1_000_000;
+export const MIN_USD = 0.01;
+
+/** `null` for an empty draft (unset), the amount for a valid one, `undefined` when it cannot be saved. */
+export function parseUsd(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return undefined;
+  const amount = Number(trimmed);
+  return amount >= MIN_USD && amount <= MAX_USD ? amount : undefined;
+}
+
 /** `count`: whole number with a unit; `enum`: one of `options`; `order`: the compaction methods in
- * trial order; `record`: per-model thresholds (percent, tokens or fixed tokens). */
-export type TokenGuardKind = 'count' | 'toggle' | 'enum' | 'order' | 'record';
+ * trial order; `record`: per-model thresholds (percent, tokens or fixed tokens); `usd`: a positive
+ * dollar amount, absent from the values while unset (#2523). */
+export type TokenGuardKind = 'count' | 'toggle' | 'enum' | 'order' | 'record' | 'usd';
 
 export type TokenGuardGroup =
   | 'Context compaction'
@@ -72,6 +89,7 @@ export type TokenGuardGroup =
   | 'Tool output'
   | 'Session start'
   | 'Learning'
+  | 'Spend limits';
 
 export interface TokenGuardOption {
   value: string;
@@ -180,7 +198,8 @@ export const TOKEN_GUARD_GROUPS: readonly TokenGuardGroup[] = [
   'Advisor',
   'Tool output',
   'Session start',
-  'Learning'
+  'Learning',
+  'Spend limits'
 ]
 
 /** The compaction methods OMP knows, in display order for methods not yet in the saved order. */
@@ -500,10 +519,31 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
     impact: { costlierWhen: setTo(true), text: 'Adds a model call after the agent records a lesson.' },
     description:
       'When a turn ends, the agent takes one extra hidden turn to save what it learned. This uses extra tokens.'
+  },
+  {
+    key: 'session.maxCost',
+    label: 'Spend cap',
+    live: true,
+    kind: 'usd',
+    unit: 'USD',
+    group: 'Spend limits',
+    description:
+      'Stops sending requests once a Session has spent this much, in US dollars. A running Session picks up a change on its next request. Leave it unset for no cap. Memory extraction is neither counted nor refused.'
+  },
+  {
+    key: 'session.warnCost',
+    label: 'Spend warning',
+    live: true,
+    kind: 'usd',
+    unit: 'USD',
+    group: 'Spend limits',
+    description:
+      'Warns once when a Session has spent this much, in US dollars, and carries on. Leave it unset for no warning. Memory extraction is neither counted nor refused.'
   }
 ];
 
 /** True when a saved change to `key` reaches only Sessions started afterwards; `live` keys (most of them) reload into a running one. */
 export const appliesToNewSessionsOnly = (key: string): boolean =>
   TOKEN_GUARD_KEYS.find((info) => info.key === key)?.live !== true
+
 

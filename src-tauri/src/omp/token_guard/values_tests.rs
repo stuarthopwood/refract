@@ -4,8 +4,53 @@ use super::*;
 fn every_key_has_a_valid_default() {
     for (key, _) in KEYS {
         let value = default_for(key).expect("default");
+        // An unset default (the cost caps) is not a value omp holds, so it has nothing to validate.
+        if value.is_null() {
+            continue;
+        }
         assert!(validate(key, &value).is_ok(), "{key}");
     }
+}
+
+#[test]
+fn a_cost_cap_is_a_positive_usd_amount_that_is_unset_by_default() {
+    for key in ["session.maxCost", "session.warnCost"] {
+        assert_eq!(default_for(key), Some(Value::Null), "{key}");
+        assert!(!defaults().contains_key(key), "{key}");
+        for ok in [
+            json!(0.01),
+            json!(5),
+            json!(12.5),
+            json!(0.07),
+            json!(1_000_000),
+        ] {
+            assert!(validate(key, &ok).is_ok(), "{key} {ok}");
+        }
+        for bad in [
+            json!(0),
+            json!(0.001),
+            json!(1.234),
+            json!(-1),
+            json!(1_000_001),
+            json!("5"),
+            json!(null),
+            json!(true),
+        ] {
+            assert!(validate(key, &bad).is_err(), "{key} {bad}");
+        }
+    }
+}
+
+#[test]
+fn a_listed_cost_cap_is_read_and_an_unset_or_invalid_one_is_absent() {
+    let list = json!({
+        "session.maxCost": { "value": 7.5 },
+        "session.warnCost": { "value": -3 }
+    });
+    let values = effective_from_list(&list);
+    assert_eq!(values["session.maxCost"], json!(7.5));
+    assert!(!values.contains_key("session.warnCost"));
+    assert!(!effective_from_list(&json!({})).contains_key("session.maxCost"));
 }
 
 #[test]

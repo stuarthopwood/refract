@@ -22,6 +22,8 @@ enum Kind {
     Text,
     TextList,
     PercentRecord,
+    /// A positive USD amount; unset by default, which omp reads as no cap (#2523).
+    Usd,
 }
 
 /// Refract's name for the "load rare tools on demand" key. omp 19 calls it `tools.commands`, omp 18.x `tools.xdev`.
@@ -66,6 +68,8 @@ const KEYS: &[(&str, Kind)] = &[
     ("prewalk.enabled", Kind::Bool),
     ("plan.defaultOnStartup", Kind::Bool),
     ("tools.artifactSpillThreshold", Kind::Int),
+    ("session.maxCost", Kind::Usd),
+    ("session.warnCost", Kind::Usd),
     (RARE_TOOLS_KEY, Kind::Bool),
 ];
 
@@ -107,14 +111,19 @@ pub fn default_for(key: &str) -> Option<Value> {
         "prewalk.enabled" => json!(false),
         "plan.defaultOnStartup" => json!(false),
         "tools.artifactSpillThreshold" => json!(30),
+        // omp has no default for these: unset means no cap, and `defaults()` leaves them out.
+        "session.maxCost" | "session.warnCost" => Value::Null,
         "tools.commands" => json!(true),
         _ => return None,
     })
 }
 
+/// Every default omp can be written. A key whose default is "unset" is left out, so a reset-all and
+/// the legacy overlay never carry a cap.
 pub fn defaults() -> ValueMap {
     KEYS.iter()
         .filter_map(|(key, _)| default_for(key).map(|v| ((*key).to_string(), v)))
+        .filter(|(_, v)| !v.is_null())
         .collect()
 }
 
@@ -129,6 +138,9 @@ const CACHE_RETENTION_MODES: &[&str] = &["auto", "short", "long", "none"];
 /// The agent clamps a percent threshold to this range.
 const PERCENT_RANGE: std::ops::RangeInclusive<u64> = 1..=99;
 const MODEL_THRESHOLD_MAX_TOKENS: u64 = 100_000_000;
+/// A cap is a whole number of cents from 1 cent to this ceiling, which only rejects an obvious typo.
+const MIN_USD: f64 = 0.01;
+const MAX_USD: f64 = 1_000_000.0;
 
 /// Upper bound for a count key (thresholds and line/size counts share the token ceiling).
 fn max_count(key: &str) -> u64 {
@@ -155,6 +167,13 @@ fn min_count(key: &str) -> u64 {
 
 fn is_count(value: &Value, min: u64, max: u64) -> bool {
     value.as_u64().is_some_and(|n| (min..=max).contains(&n))
+}
+
+fn is_usd(value: &Value) -> bool {
+    value.as_f64().is_some_and(|n| {
+        let cents = n * 100.0;
+        (MIN_USD..=MAX_USD).contains(&n) && (cents - cents.round()).abs() < 1e-6
+    })
 }
 
 /// `"N%"` with N a whole percent 1-99 (`^(\d{1,2})%$`).
@@ -217,6 +236,7 @@ pub fn validate(key: &str, value: &Value) -> Result<(), String> {
         (Kind::Text, "providers.cacheRetention") => is_member(value, CACHE_RETENTION_MODES),
         (Kind::Text, "todo.eager") => is_member(value, TODO_EAGER_MODES),
         (Kind::Text, _) => is_text(value),
+        (Kind::Usd, _) => is_usd(value),
         (Kind::TextList, _) => value.as_array().is_some_and(|items| {
             !items.is_empty()
                 && items.len() <= MAX_ENTRIES
@@ -362,6 +382,11 @@ async fn write_rare_tools(
     Ok(())
 }
 
+/// True when `value` is the "unset" default of `key`, which only `omp config reset` can write.
+fn is_unset(key: &str, value: &Value) -> bool {
+    value.is_null() && default_for(key).is_some_and(|d| d.is_null())
+}
+
 /// Writes one key to the global omp config. The advisor role is read-merge-written because `omp config get modelRoles.advisor` is unsupported.
 pub async fn write_key(
     executor: &dyn OmpExecutor,
@@ -369,6 +394,14 @@ pub async fn write_key(
     value: &Value,
     config: Option<&Path>,
 ) -> Result<(), String> {
+    if is_unset(key, value) {
+        let args = ["config", "reset", key, "--json"].map(String::from);
+        return executor
+            .call_config(&args, "Could not save omp config.", &[])
+            .await
+            .map(|_| ())
+            .map_err(omp_error);
+    }
     validate(key, value)?;
     if key == "modelRoles.advisor" {
         let selector = value.as_str().unwrap_or_default();
@@ -405,7 +438,12 @@ pub async fn set(
         return Err(err);
     }
     let mut global = current(executor).await?;
-    global.values.insert(key.to_string(), value);
+    // An unset key has no value in the snapshot, as in a fresh `omp config list`.
+    if value.is_null() {
+        global.values.remove(key);
+    } else {
+        global.values.insert(key.to_string(), value);
+    }
     remember(&global);
     Ok(global)
 }
@@ -420,7 +458,8 @@ pub async fn reset(
     set(executor, key, default, config).await
 }
 
-/// Writes Refract's default for every key (the "Optimise token usage" button).
+/// Writes Refract's default for every key that has a value to write (the "Optimise token usage"
+/// button). A cost cap is the user's budget, not a token saving, so it is left as it is.
 pub async fn reset_all(
     executor: &dyn OmpExecutor,
     config: Option<&Path>,
@@ -433,7 +472,14 @@ pub async fn reset_all(
         }
     }
     let mut global = current(executor).await?;
+    let caps: ValueMap = global
+        .values
+        .iter()
+        .filter(|(key, _)| default_for(key).is_some_and(|d| d.is_null()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
     global.values = defaults();
+    global.values.extend(caps);
     remember(&global);
     Ok(global)
 }
