@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/message-scroller'
 import { Button } from '@/components/ui/button'
 import { BLUR_TRANSITION_CLASS, BLURRED_CONTENT_CLASS } from '@/components/ui/blur-content'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
 import { EMPTY_READOUT_ENTRY, EMPTY_TRANSCRIPT, useActiveChatWidth, usePendingRequestsStore, useReadoutStore, useSessionsStore, useSettingsStore, useStageToggleStore, useTranscriptStore } from '@/state'
 import { type TranscriptDisplaySettings } from '../../../shared/model'
@@ -306,10 +307,11 @@ export function Transcript({
           role="region"
           tabIndex={0}
           aria-label="Transcript"
-          // `ring-inset` so the focus ring is not clipped by `overflow-y-auto` and the root's `overflow-hidden`.
+          // The shared inset ring keeps focus visible inside the clipped scroller and adds a forced-colours outline.
           // Blur, not opacity, so the history behind the Starting agent notice stays out of the way in every theme (#1892).
           className={cn(
-            'peer outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset',
+            'peer',
+            INSET_FOCUS_RING_CLASS,
             BLUR_TRANSITION_CLASS,
             dimTranscript && cn(BLURRED_CONTENT_CLASS, 'focus-within:blur-none')
           )}

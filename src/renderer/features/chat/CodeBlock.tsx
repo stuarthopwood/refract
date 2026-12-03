@@ -7,6 +7,7 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { actionMenuItem, menuSeparator, type MenuKind } from '@/features/palette/menuItems'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
 import { useSyntaxTheme } from '@/state'
 import { copyLinkText } from './linkClipboard'
@@ -140,9 +141,9 @@ export function CodeBlock({
   // Named and keyboard-reachable so a wide block is its own scrollable region.
   const regionLabel = `${label} code block`
   // `ring-inset` keeps the ring inside the box, where the wrapper's `overflow-hidden` can't clip it.
-  const scrollableClassName = 'overflow-x-auto outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset'
+  const scrollableClassName = `overflow-x-auto ${INSET_FOCUS_RING_CLASS}`
   // Applies regardless of `lang`/`html`: wrap works for highlighted and plain blocks alike.
-  const wrapClassName = 'whitespace-pre-wrap break-words outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset'
+  const wrapClassName = `whitespace-pre-wrap break-words ${INSET_FOCUS_RING_CLASS}`
   const showLineNumbers = lineNumbers && !wrapOn
   const lineCount = showLineNumbers ? code.split('\n').length : 0
 
