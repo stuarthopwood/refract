@@ -83,6 +83,11 @@ async function main() {
     if (debugLogPath) appendFileSync(debugLogPath, line + '\n');
   };
   debugLog(`pid=${process.pid} argv=${JSON.stringify(process.argv.slice(2))} cwd=${process.cwd()}`);
+  // Each `--config <file>` overlay is recorded with its content, so a check reads what the launch really passed (#2525).
+  const rawLaunchArgs = process.argv.slice(2);
+  rawLaunchArgs.forEach((a, i) => {
+    if (a === '--config' && rawLaunchArgs[i + 1] && existsSync(rawLaunchArgs[i + 1])) debugLog(`pid=${process.pid} CONFIG-OVERLAY ${JSON.stringify({ file: rawLaunchArgs[i + 1], content: readFileSync(rawLaunchArgs[i + 1], 'utf8') })}`);
+  });
 
   if (argv.version) {
     process.stdout.write('omp/18.10.1\n');
@@ -106,6 +111,11 @@ async function main() {
       }
     };
     if (rawArgs[1] === 'get') {
+      // Opt-in by the file's existence at read time: `tools.restrictedFolders` fails like an omp that cannot read its config (#2525).
+      if (key === 'tools.restrictedFolders' && process.env.REFRACT_FAKE_OMP_RESTRICTED_GET_FAIL_FILE && existsSync(process.env.REFRACT_FAKE_OMP_RESTRICTED_GET_FAIL_FILE)) {
+        process.stderr.write('verify-tauri-fake-omp: simulated failure reading tools.restrictedFolders\n');
+        process.exit(1);
+      }
       const store = readStore();
       const value = Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
       process.stdout.write(`${JSON.stringify({ key, value, type: 'object' })}\n`);
@@ -123,6 +133,19 @@ async function main() {
     const delayMs = Number(process.env.REFRACT_FAKE_OMP_CONFIG_SET_DELAY_MS || 0);
     if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     process.stdout.write(`${JSON.stringify({ key, value })}\n`);
+    process.exit(0);
+  }
+  // Opt-in `REFRACT_FAKE_OMP_CONFIG_LIST=1` answers `omp config list --json` from the store, one `{ value, type }` entry per key,
+  // so the Settings Agent features rows have a listed key to render (#2524). Unset, `list` behaves as before.
+  if (rawArgs[0] === 'config' && rawArgs[1] === 'list' && process.env.REFRACT_FAKE_OMP_CONFIG_LIST === '1') {
+    let store = {};
+    try {
+      store = JSON.parse(readFileSync(process.env.REFRACT_FAKE_OMP_CONFIG_STORE ?? '', 'utf8'));
+    } catch {
+      store = {};
+    }
+    const listed = Object.fromEntries(Object.entries(store).map(([key, value]) => [key, { value, type: typeof value === 'boolean' ? 'boolean' : 'object', description: key }]));
+    process.stdout.write(`${JSON.stringify(listed)}\n`);
     process.exit(0);
   }
   if (rawArgs[0] === 'models' && rawArgs[1] === '--kind') {
