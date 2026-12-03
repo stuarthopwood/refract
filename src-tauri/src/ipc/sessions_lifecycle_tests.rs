@@ -75,6 +75,7 @@ pub(super) fn make_session(
         archived_at: None,
         archived_by: None,
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -319,10 +320,14 @@ async fn sessions_recreate_worktree_returns_branch_missing_for_a_deleted_branch(
     );
 }
 
-/// `sessions_delete` returns once its checks pass and the removal runs on in the background.
+/// `sessions_delete` returns once its checks pass and the removal runs on in the background. A
+/// refused removal leaves the row marked (#657), so this waits on the running removal only.
+/// The removal is a few dozen sequential git starts (about 0.27 s each on this Windows box, 0.07 s
+/// of it git itself); a full parallel `cargo test` shares that start rate between every delete test,
+/// so 30 s was too short. The wait returns the moment the removal ends; the bound only fails a hang.
 pub(super) async fn wait_until_settled(id: &str) {
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
-        while delete_in_flight::is_deleting(id) {
+    tokio::time::timeout(std::time::Duration::from_secs(300), async {
+        while delete_in_flight::refuse_if_in_flight(id).is_err() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     })
@@ -365,10 +370,7 @@ async fn sessions_delete_on_a_never_started_session_succeeds_with_a_harmless_no_
     let agent = state.session_manager.get_or_create_agent(&session.id);
     assert_eq!(agent.status().await, SessionStatus::Stopped);
 
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");
@@ -476,10 +478,7 @@ async fn sessions_delete_fires_the_worktree_released_hook_on_success() {
         .expect("add_session");
 
     let before = WORKTREE_RELEASED_HOOK_CALLS.with(|c| c.get());
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state, args)
         .await
         .expect("delete must succeed");
@@ -581,10 +580,7 @@ async fn sessions_delete_drops_the_sessions_group_from_the_agents_aggregate() {
     state.session_manager.seed_agents_group(&session.id).await;
     assert_eq!(agent_groups(&state).await, 1);
 
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");

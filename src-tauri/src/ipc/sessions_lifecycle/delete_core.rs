@@ -11,7 +11,8 @@ use crate::process::pid_records;
 use crate::session::SessionStatus;
 use crate::store::registry::{Repository, Session};
 
-use super::delete_in_flight;
+use super::delete_pending::ConfirmedCounts;
+use super::{delete_in_flight, delete_pending};
 use crate::ipc::project_session::{project_binding, refuse_if_personal};
 use crate::ipc::{map_git_error, not_found, AppState, IpcError};
 
@@ -65,17 +66,39 @@ pub(crate) async fn delete_precheck(
     state: &AppState,
     id: &str,
 ) -> Result<(Session, Repository), IpcError> {
-    delete_in_flight::refuse_if_deleting(id)?;
+    delete_in_flight::refuse_if_in_flight(id)?;
     let (session, repository) = session_and_repository(state, id).await?;
     let binding = project_binding(&session)?;
     refuse_holders(id, &repository, binding.worktree_path).await?;
     Ok((session, repository))
 }
 
+/// What the worktree holds now, as the counts an approval can show and `delete_core` then
+/// holds the worktree to.
+pub(crate) async fn delete_counts(state: &AppState, id: &str) -> Result<ConfirmedCounts, IpcError> {
+    let (session, repository) = session_and_repository(state, id).await?;
+    let binding = project_binding(&session)?;
+    let live = delete_pending::live_check(
+        &repository,
+        Path::new(binding.worktree_path),
+        binding.branch,
+    )
+    .await?;
+    Ok(ConfirmedCounts {
+        uncommitted: live.uncommitted_files,
+        unpushed: live.unpushed_commits,
+    })
+}
+
 /// Removes the worktree, its Conversation files and the registry entry in the background; the
-/// outcome arrives as an event.
-pub(crate) async fn delete_core(state: &AppState, id: &str) -> Result<(), IpcError> {
-    delete_in_flight::refuse_if_deleting(id)?;
+/// outcome arrives as an event. `shown` is what the developer saw in the Delete dialog: only those
+/// counts may raise a stored marker's, and the worktree must not now hold more than them.
+pub(crate) async fn delete_core(
+    state: &AppState,
+    id: &str,
+    shown: Option<ConfirmedCounts>,
+) -> Result<(), IpcError> {
+    delete_in_flight::refuse_if_in_flight(id)?;
     let (session, repository) = session_and_repository(state, id).await?;
     let binding = project_binding(&session)?;
 
@@ -88,6 +111,8 @@ pub(crate) async fn delete_core(state: &AppState, id: &str) -> Result<(), IpcErr
     // Claimed once the refusals that leave the Session untouched pass, so other handlers refuse
     // for the whole destructive phase; dropping the claim on any error path unmarks it.
     let claim = delete_in_flight::claim(id)?;
+    // Marked before the agent stops or anything goes, so a quit mid-delete resumes at next start.
+    let previous_marker = delete_pending::mark(state, &session, &repository, shown).await?;
     // Resets the Explorer on failure too (see `archive_core`).
     let worktree_guard =
         crate::fs::explorer_watch_state::begin_worktree_operation(state.app_handle.clone(), id);
@@ -112,6 +137,7 @@ pub(crate) async fn delete_core(state: &AppState, id: &str) -> Result<(), IpcErr
     )
     .await
     {
+        delete_pending::unmark(state, id, previous_marker).await;
         let code = err.code;
         let mut message = err.message;
         if was_running {

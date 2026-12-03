@@ -18,6 +18,7 @@ export function DeleteDetailsHost() {
       session={{ id, name }}
       open
       initialError={details.message}
+      reconfirm={details.reconfirm}
       onCancelled={restoreFocus}
       onDeleted={restoreFocus}
       onOpenChange={(open) => {

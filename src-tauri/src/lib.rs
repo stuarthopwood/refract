@@ -192,6 +192,8 @@ pub fn run() {
         let registry = store::registry::RegistryStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open registry.json: {err}"));
+        // Before the first frame, so `is_deleting` is right for a marked row from the start (#657).
+        ipc::sessions_lifecycle::delete_pending::seed_marks(&registry.delete_pending_sessions());
         let settings = store::settings::SettingsStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open settings.json: {err}"));
@@ -405,6 +407,8 @@ async fn post_show_setup(state: AppState) {
     ipc::usage::start_at_launch(&state);
     // After the first frame, so a slow disk never delays it.
     scratch::sweep_stale().await;
+    // Resumes a delete the last run did not finish, one row at a time and without asking (#657).
+    ipc::sessions_lifecycle::delete_pending::resume_pending(state).await;
 }
 
 /// Shows the window, then spawns `deferred` without awaiting it, so it can never delay the first frame.

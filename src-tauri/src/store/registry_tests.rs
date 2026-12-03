@@ -38,6 +38,7 @@ fn make_session(id: &str, repository_id: &str) -> Session {
         archived_at: None,
         archived_by: None,
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -452,6 +453,8 @@ async fn archiving_a_parent_keeps_every_link() {
 
 #[path = "registry_archived_by.test.rs"]
 mod archived_by;
+#[path = "registry_delete_pending.test.rs"]
+mod delete_pending_tests;
 #[path = "registry_restricted.test.rs"]
 mod restricted;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {

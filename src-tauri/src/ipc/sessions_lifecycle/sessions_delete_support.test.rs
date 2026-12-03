@@ -24,6 +24,7 @@ fn session_in(id: &str, dir: Option<&Path>) -> Session {
         archived_at: None,
         archived_by: None,
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -84,13 +85,26 @@ async fn deleting_one_of_two_sessions_on_a_folder_keeps_the_siblings_files() {
 }
 
 #[tokio::test]
-async fn a_sole_owner_whose_folder_is_the_sessions_root_removes_nothing() {
+async fn a_sole_owner_whose_folder_is_the_sessions_root_removes_nothing_and_reports_it() {
     let (root, folder) = folder_with_logs();
 
-    delete_session_logs(&root.to_string_lossy(), false, &root).await;
+    let left = delete_session_logs(&root.to_string_lossy(), false, &root).await;
 
+    assert_eq!(left, vec![root.to_string_lossy().into_owned()]);
     assert!(folder.join("2026-01-01T00-00-00-000Z_a.jsonl").exists());
     assert!(folder.join("notes.txt").exists());
+}
+
+#[tokio::test]
+async fn a_removed_folder_and_a_shared_folder_report_nothing_left() {
+    let (root, folder) = folder_with_logs();
+
+    assert!(delete_session_logs(&folder.to_string_lossy(), true, &root)
+        .await
+        .is_empty());
+    assert!(delete_session_logs(&folder.to_string_lossy(), false, &root)
+        .await
+        .is_empty());
 }
 
 #[tokio::test]

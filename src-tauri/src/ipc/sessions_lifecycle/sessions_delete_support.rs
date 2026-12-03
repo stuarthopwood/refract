@@ -41,21 +41,27 @@ pub(crate) fn shares_session_dir(sessions: &[Session], session: &Session) -> boo
 /// Removes a deleted Session's OMP log folder. `remove_tree` bounds it by `sessions_root`: it refuses
 /// the root itself, anything outside it and links, so the registry's hand-editable `sessionDir`
 /// cannot aim the delete elsewhere. A folder another Session still uses is left entirely alone,
-/// since its Conversation files belong to that Session too. Best-effort: a failure leaves files
-/// behind but never fails the delete.
-pub(super) async fn delete_session_logs(session_dir: &str, shared: bool, sessions_root: &Path) {
+/// since its Conversation files belong to that Session too. Returns the folders it could not
+/// remove (logged, never swallowed), so the caller records `conversation` residue (#657, FR-556).
+pub(super) async fn delete_session_logs(
+    session_dir: &str,
+    shared: bool,
+    sessions_root: &Path,
+) -> Vec<String> {
     if shared {
         log::info!(
             "sessions.delete: left the session log folder {session_dir} in place, another Session uses it"
         );
-        return;
+        return Vec::new();
     }
     if !tokio::fs::try_exists(session_dir).await.unwrap_or(false) {
-        return;
+        return Vec::new();
     }
     if let Err(err) = remove_tree(Path::new(session_dir), sessions_root).await {
         log::warn!("sessions.delete: could not remove the session log folder {session_dir}: {err}");
+        return vec![session_dir.to_string()];
     }
+    Vec::new()
 }
 
 #[cfg(test)]

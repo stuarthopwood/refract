@@ -10,6 +10,7 @@ import { IPC_EVENTS, IPC_REQUESTS } from '../shared/ipc'
 import { chatPauseBridge } from './chatPause'
 import { usageBridge } from './usage'
 import { checklistBridge } from './checklist'
+import { worktreeHygieneBridge } from './worktreeHygiene'
 import { preinstalledBridge } from './preinstalled'
 import { goalBridge } from './goal'
 import { terminalBridge } from './terminal'
@@ -179,6 +180,7 @@ const refract: RefractApi = {
       request<LeftoverSummary>(IPC_REQUESTS.SESSIONS_DELETE_LEFTOVER_SUMMARY, id),
     delete: (id, options) => request<void>(IPC_REQUESTS.SESSIONS_DELETE, id, options),
     deleting: () => request<string[]>(IPC_REQUESTS.SESSIONS_DELETING),
+    ...worktreeHygieneBridge(request),
     cleanupPreview: () => request<CleanupPlan>(IPC_REQUESTS.SESSIONS_CLEANUP_PREVIEW),
     cleanupRun: (input) => request<CleanupSummary>(IPC_REQUESTS.SESSIONS_CLEANUP_RUN, input),
     cleanupLast: () => request<CleanupSummary | null>(IPC_REQUESTS.SESSIONS_CLEANUP_LAST),

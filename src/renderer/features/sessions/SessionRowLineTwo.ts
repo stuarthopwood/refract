@@ -1,17 +1,21 @@
 import type { SessionSummary } from '../../../shared/ipc'
+import type { DeleteResidue } from '../../../shared/ipc-worktree-hygiene'
 
-export type LineTwoKind = 'deleting' | 'start-progress' | 'terminated' | 'archived' | 'activity' | 'branch' | 'none'
+export type LineTwoKind = 'delete-incomplete' | 'deleting' | 'start-progress' | 'terminated' | 'archived' | 'activity' | 'branch' | 'none'
 
 /**
  * The row's line 2 is one slot; the first match wins (#567). Only a Personal Agent row with no branch that is not a
  * tree parent has nothing to show (#2152), so it takes `none` and drops to one line; a branchless Project row keeps its slot.
+ * A delete that left residue (FR-557) outranks `deleting`: the marked row is listed as deleting too, but nothing is running.
  */
 export function lineTwoKind(
   session: SessionSummary,
   activityText: string | null,
   deleting: boolean,
-  treeParent: boolean
+  treeParent: boolean,
+  residue: readonly DeleteResidue[] | null = null
 ): LineTwoKind {
+  if (residue && residue.length > 0) return 'delete-incomplete'
   if (deleting) return 'deleting'
   if (session.startProgress) return 'start-progress'
   const terminated =

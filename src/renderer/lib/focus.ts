@@ -78,6 +78,17 @@ export function focusSessionRow(sessionId: string): boolean {
   return true
 }
 
+// A row about to unmount hands focus to the open button after it in the list, else the one before it.
+export function focusNeighbourSessionRow(sessionId: string): boolean {
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-session-open]')).filter((button) => !button.closest('[inert]'))
+  const at = buttons.findIndex((button) => button.getAttribute('data-session-open') === sessionId)
+  if (at < 0) return false
+  const neighbour = buttons[at + 1] ?? buttons[at - 1]
+  if (!neighbour) return false
+  neighbour.focus()
+  return true
+}
+
 // Removing a repository unmounts its whole group at once.
 export function focusRepositoryGroupOrReadiness(preferredRepositoryId?: string): void {
   const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-repository-id]'))

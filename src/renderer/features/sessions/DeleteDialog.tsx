@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { FileIcon, FolderIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import type { LeftoverSummary } from '../../../shared/ipc'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { useSessionsStore } from '@/state/sessions-store'
+import { useDeleteResidueStore } from '@/state/delete-residue-store'
+import { confirmedDeleteOptions, deleteConfirmDisabled } from './confirmedDeleteOptions'
+import { Button } from '@/components/ui/button'
 import { InlineStatus } from '@/components/InlineStatus'
+import { initialLeftoverListing, leftoverListingReducer } from './leftoverListing'
 
 interface DeleteCheck {
   uncommittedFiles: number
@@ -78,6 +82,8 @@ export interface DeleteDialogProps {
   onCancelled?(): void
   /** Seeds the dialog as a failed attempt (the toast's Details): message shown, confirm reads Retry. */
   initialError?: string
+  /** With `initialError`: the confirm button stays Delete, because the worktree holds work the last confirm did not show. */
+  reconfirm?: boolean
 }
 export function DeleteDialog({
   session,
@@ -87,20 +93,21 @@ export function DeleteDialog({
   leftoverSummary: leftoverSummaryOverride,
   onDeleted,
   onCancelled,
-  initialError
+  initialError,
+  reconfirm
 }: DeleteDialogProps) {
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [result, setResult] = useState<DeleteCheck | null>(check ?? null)
-  const [leftoverLoading, setLeftoverLoading] = useState(false)
-  const [leftoverSummary, setLeftoverSummary] = useState<LeftoverSummary | null>(leftoverSummaryOverride ?? null)
-  const [leftoverError, setLeftoverError] = useState(false)
+  const [listing, dispatchListing] = useReducer(leftoverListingReducer, leftoverSummaryOverride ?? null, initialLeftoverListing)
+  const { loading: leftoverLoading, error: leftoverError, summary: leftoverSummary } = listing
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   // a failed post-refusal re-check says so, instead of silently hiding the bullets.
   const [recheckFailed, setRecheckFailed] = useState(false)
   const deleteGenerationRef = useRef(0)
+  const checkGenerationRef = useRef(0)
   const leftoverListRef = useRef<HTMLUListElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const deletedRef = useRef(false)
@@ -108,13 +115,15 @@ export function DeleteDialog({
   sessionIdRef.current = session.id
 
   useEffect(() => {
+    // A "Check again" still in flight from an earlier open must not write into this one.
+    checkGenerationRef.current++
     if (!open) return
     // A refresh or delete still in flight from an earlier open must not write into this one.
     deleteGenerationRef.current++
     deletedRef.current = false
     setDeleting(false)
     setError(initialError ?? null)
-    setRefused(!!initialError)
+    setRefused(!!initialError && !reconfirm)
     setRefreshing(false)
     setRecheckFailed(false)
     let cancelled = false
@@ -136,38 +145,62 @@ export function DeleteDialog({
     }
 
     if (leftoverSummaryOverride) {
-      setLeftoverSummary(leftoverSummaryOverride)
-      setLeftoverError(false)
+      dispatchListing({ type: 'seed', summary: leftoverSummaryOverride })
     } else {
-      setLeftoverSummary(null)
-      setLeftoverError(false)
-      setLeftoverLoading(true)
+      dispatchListing({ type: 'seed', summary: null })
+      dispatchListing({ type: 'start' })
       void window.refract.sessions.deleteLeftoverSummary(session.id).then((response) => {
         if (cancelled) return
-        setLeftoverLoading(false)
-        if (!response.ok) {
-          setLeftoverError(true)
-          return
-        }
-        setLeftoverSummary(response.value)
+        dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
       })
     }
 
     return () => {
       cancelled = true
     }
-  }, [open, session.id, check, leftoverSummaryOverride, initialError])
+  }, [open, session.id, check, leftoverSummaryOverride, initialError, reconfirm])
+
+  function retryCheck(): void {
+    const id = session.id
+    const generation = ++checkGenerationRef.current
+    setError(null)
+    setRecheckFailed(false)
+    setLoading(true)
+    void window.refract.sessions.deleteCheck(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      setLoading(false)
+      if (!response.ok) {
+        setError(response.error.message)
+        return
+      }
+      setResult(response.value)
+    })
+    if (leftoverSummaryOverride) return
+    // Starting clears the old listing failure; only this attempt's result may show it again.
+    dispatchListing({ type: 'start' })
+    void window.refract.sessions.deleteLeftoverSummary(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
+    })
+  }
 
   async function handleDelete(): Promise<void> {
+    // Delete stays inert without counts, so none is never sent: the backend would have nothing to compare.
+    if (!result) return
     const deletingId = session.id
     const myGeneration = ++deleteGenerationRef.current
     setDeleting(true)
     setError(null)
     // Marked before the IPC so a fast result event can't be re-added after it clears the row; cleared on refusal.
     useSessionsStore.getState().markDeleting(deletingId)
-    const response = await window.refract.sessions.delete(deletingId, { confirmed: true })
-    if (response.ok) useSessionsStore.getState().confirmDeleting(deletingId)
-    else useSessionsStore.getState().clearDeleting(deletingId)
+    // The backend refuses a worktree that now holds more than the counts this dialog showed.
+    const response = await window.refract.sessions.delete(deletingId, confirmedDeleteOptions(result))
+    if (response.ok) {
+      useSessionsStore.getState().confirmDeleting(deletingId)
+      useDeleteResidueStore.getState().deleteAccepted(deletingId)
+    } else {
+      useSessionsStore.getState().clearDeleting(deletingId)
+    }
     // If so, this stale resolution must not touch `deleting`, `deletedRef`, or close whatever is currently open.
     if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
     setDeleting(false)
@@ -187,20 +220,12 @@ export function DeleteDialog({
       if (!leftoverSummaryOverride) {
         // The list is replaced below; keep focus off the outline-less dialog container.
         if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
-        setLeftoverLoading(true)
+        dispatchListing({ type: 'start' })
         void window.refract.sessions.deleteLeftoverSummary(deletingId).then((refreshed) => {
           if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
           // The refreshed result may unmount the list (error or empty); move focus off it first.
           if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
-          setLeftoverLoading(false)
-          if (!refreshed.ok) {
-            setLeftoverError(true)
-            setLeftoverSummary(null)
-            return
-          }
-          // reset on a SUCCESSFUL refresh -- an earlier failed refresh must not leave `leftoverError` stuck true forever once a later one works.
-          setLeftoverError(false)
-          setLeftoverSummary(refreshed.value)
+          dispatchListing(refreshed.ok ? { type: 'loaded', summary: refreshed.value } : { type: 'failed' })
         })
       }
       return
@@ -220,7 +245,7 @@ export function DeleteDialog({
       open={open}
       busy={deleting}
       confirmRef={confirmRef}
-      confirmDisabled={loading || refreshing}
+      confirmDisabled={deleteConfirmDisabled(result, loading, refreshing)}
       size="md"
       tone="destructive"
       title={`Delete Session ${session.name}?`}
@@ -255,6 +280,13 @@ export function DeleteDialog({
         </ul>
       )}
       {recheckFailed && <InlineStatus className="p-0">Couldn't re-check what Delete would lose.</InlineStatus>}
+      {!result && !loading && !refreshing && !deleting && (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={retryCheck}>
+            Check again
+          </Button>
+        </div>
+      )}
       <InlineStatus tone="loading" className="flex min-h-5 items-center gap-2 p-0">
         {statusBusy && <Spinner className="size-4 shrink-0" />}
         {statusText}

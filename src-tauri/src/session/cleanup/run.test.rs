@@ -36,6 +36,7 @@ fn session(id: &str) -> Session {
         archived_at: None,
         archived_by: None,
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -400,6 +401,33 @@ async fn should_skip_a_delete_that_became_blocked_after_the_plan() {
     assert_eq!(summary.deleted, 1);
     assert_eq!(summary.skipped.len(), 1);
     assert_eq!(summary.skipped[0].session_id, "d1");
+    assert_eq!(summary.skipped[0].action, SkipAction::Delete);
+    assert_eq!(summary.skipped[0].reason, SkipReason::Uncommitted);
+}
+
+#[tokio::test]
+async fn should_skip_not_fail_a_delete_the_core_refuses_for_work_that_landed_late() {
+    let mut ops = FakeOps::default();
+    ops.errors.insert(
+        "late".into(),
+        (
+            crate::ipc::sessions_lifecycle::delete_pending::CONFIRM_REQUIRED,
+            "This worktree now holds more than you confirmed losing.",
+        ),
+    );
+
+    let summary = run(
+        &ops,
+        &[cleanup_archived("late")],
+        true,
+        ids(&[], &["late"]),
+        Trigger::Manual,
+    )
+    .await;
+
+    assert_eq!(summary.deleted, 0);
+    assert!(summary.failed.is_empty());
+    assert_eq!(summary.skipped.len(), 1);
     assert_eq!(summary.skipped[0].action, SkipAction::Delete);
     assert_eq!(summary.skipped[0].reason, SkipReason::Uncommitted);
 }

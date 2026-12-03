@@ -49,10 +49,7 @@ async fn sessions_delete_leaves_a_saved_blob_file_in_place() {
         .expect("add_session");
     let blob = save_blob_in(&dir.join("blobs"), &png_bytes()).expect("save the blob");
 
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");

@@ -7,13 +7,11 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use tokio::sync::OwnedRwLockWriteGuard;
 
 use crate::fs::explorer_watch_state::{WorktreeOperationGuard, WorktreeOperationOutcome};
-use crate::git::worktree_delete::remove_session_worktree;
-use crate::ipc::{map_git_error, map_registry_error, AppState, IpcError};
+use crate::ipc::{AppState, IpcError};
 use crate::store::registry::{Repository, Session};
 
-use super::sessions_delete_support::{
-    delete_session_logs, on_worktree_released, shares_session_dir,
-};
+use super::delete_pending::run_steps;
+use super::sessions_delete_support::on_worktree_released;
 
 static IN_FLIGHT: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 /// Why the last removal of each Session failed, for a caller that waits on it (Session cleanup).
@@ -26,15 +24,17 @@ fn in_flight() -> MutexGuard<'static, HashSet<String>> {
     IN_FLIGHT.lock().unwrap_or_else(|err| err.into_inner())
 }
 
-/// True while `id` has a background removal running.
+/// True while `id` has a background removal running or its row carries a delete marker.
 pub fn is_deleting(id: &str) -> bool {
-    in_flight().contains(id)
+    in_flight().contains(id) || super::delete_pending::is_marked(id)
 }
 
-/// Every Session id with a removal running, sorted so the answer is stable.
+/// Every Session id with a removal running or a delete marker, sorted so the answer is stable.
 pub fn deleting_ids() -> Vec<String> {
     let mut ids: Vec<String> = in_flight().iter().cloned().collect();
+    ids.extend(super::delete_pending::marked_ids());
     ids.sort();
+    ids.dedup();
     ids
 }
 
@@ -80,9 +80,19 @@ fn already_deleting() -> IpcError {
     IpcError::new(ALREADY_DELETING, "This Session is already being deleted.")
 }
 
-/// The refusal every lifecycle handler gives for a Session whose removal is running.
+/// The refusal every lifecycle handler gives for a Session whose removal is running or whose
+/// delete started and did not finish (a marked row).
 pub fn refuse_if_deleting(id: &str) -> Result<(), IpcError> {
     if is_deleting(id) {
+        return Err(already_deleting());
+    }
+    Ok(())
+}
+
+/// Refuses only while a removal is running; a marked row with residue may be retried, so the
+/// delete itself does not use `refuse_if_deleting`.
+pub fn refuse_if_in_flight(id: &str) -> Result<(), IpcError> {
+    if in_flight().contains(id) {
         return Err(already_deleting());
     }
     Ok(())
@@ -98,45 +108,61 @@ pub fn start(
     worktree_guard: WorktreeOperationGuard,
     claim: Claim,
 ) {
-    let id = session.id.clone();
     state.session_manager.notify_list_changed();
-
-    tokio::spawn(async move {
-        // The removal runs in its own task, so a panic surfaces as a JoinError here instead of
-        // leaving the id marked and the renderer waiting for an event that never comes.
-        let removal = tokio::spawn(remove(
-            state.clone(),
-            session,
-            repository,
-            write_guard,
-            worktree_guard,
-        ))
-        .await;
-        let outcome = removal.unwrap_or_else(|err| {
-            log::error!("sessions.delete: removal task for {id} ended abnormally: {err}");
-            Err(IpcError::new(
-                "git-failed",
-                "Deleting this Session stopped unexpectedly.",
-            ))
-        });
-        if let Err(err) = &outcome {
-            failures().insert(id.clone(), IpcError::new(err.code, err.message.clone()));
-        }
-        drop(claim);
-        match outcome {
-            Ok(()) => state.session_manager.emit_session_deleted(&id),
-            Err(err) => {
-                state
-                    .session_manager
-                    .emit_session_delete_failed(&id, err.code, &err.message)
-            }
-        }
-        state.session_manager.notify_list_changed();
-    });
+    tokio::spawn(finish(
+        state,
+        session,
+        repository,
+        write_guard,
+        worktree_guard,
+        claim,
+    ));
 }
 
-/// Removes the worktree, its Conversation files, then the registry entry. On failure the worktree
-/// guard drops unfinished, which resets the Explorer as a failed foreground delete did.
+/// Runs the removal to its end and reports the outcome; the startup resume awaits it so marked
+/// rows go one at a time (FR-558).
+pub(super) async fn finish(
+    state: AppState,
+    session: Session,
+    repository: Repository,
+    write_guard: OwnedRwLockWriteGuard<()>,
+    worktree_guard: WorktreeOperationGuard,
+    claim: Claim,
+) {
+    let id = session.id.clone();
+    // The removal runs in its own task, so a panic surfaces as a JoinError here instead of
+    // leaving the id marked and the renderer waiting for an event that never comes.
+    let removal = tokio::spawn(remove(
+        state.clone(),
+        session,
+        repository,
+        write_guard,
+        worktree_guard,
+    ))
+    .await;
+    let outcome = removal.unwrap_or_else(|err| {
+        log::error!("sessions.delete: removal task for {id} ended abnormally: {err}");
+        Err(IpcError::new(
+            "git-failed",
+            "Deleting this Session stopped unexpectedly.",
+        ))
+    });
+    if let Err(err) = &outcome {
+        failures().insert(id.clone(), IpcError::new(err.code, err.message.clone()));
+    }
+    drop(claim);
+    match outcome {
+        Ok(()) => state.session_manager.emit_session_deleted(&id),
+        Err(err) => state
+            .session_manager
+            .emit_session_delete_failed(&id, err.code, &err.message),
+    }
+    state.session_manager.notify_list_changed();
+}
+
+/// Runs the removal steps (worktree and branch, Conversation files, registry row; see
+/// `delete_pending::run_steps`), then the cleanup that only a removed row allows. On failure the
+/// worktree guard drops unfinished, which resets the Explorer as a failed foreground delete did.
 async fn remove(
     state: AppState,
     session: Session,
@@ -154,42 +180,7 @@ async fn remove(
     {
         crate::mcp_policy::cleanup(&target).await;
     }
-    remove_session_worktree(
-        Path::new(&repository.path),
-        Path::new(binding.worktree_path),
-        binding.branch,
-        true,
-    )
-    .await
-    .map_err(map_git_error)?;
-
-    if let Some(session_dir) = &session.session_dir {
-        match crate::ipc::conversations_delete::omp_sessions_root() {
-            Some(root) => {
-                let shared = {
-                    let registry = state.registry.lock().await;
-                    shares_session_dir(&registry.snapshot().sessions, &session)
-                };
-                delete_session_logs(session_dir, shared, &root).await;
-            }
-            None => log::warn!(
-                "sessions.delete: no Sessions folder to bound the log removal; left {session_dir} in place"
-            ),
-        }
-    }
-
-    // Before the registry entry goes, so a synthesis still in flight cannot recreate the cache folder.
-    if let Some(agent) = state.session_manager.get_agent(id) {
-        crate::session::subagents::discard_synthesis_cache(&agent).await;
-    }
-    let data_dir = {
-        let mut registry = state.registry.lock().await;
-        registry
-            .remove_session(id)
-            .await
-            .map_err(map_registry_error)?;
-        registry.data_dir().to_path_buf()
-    };
+    run_steps(&state, &session, &repository).await?;
     state.session_manager.remove_agent(id);
     crate::session::subagents_synthesis_cache::remove_session_cache(&data_dir, id).await;
     // After the agent is gone, so nothing live can write the file back; the registry entry is

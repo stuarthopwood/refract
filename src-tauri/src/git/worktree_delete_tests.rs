@@ -300,3 +300,119 @@ fn registration_unknown_message_says_git_did_not_answer_and_nothing_was_touched(
     assert!(msg.contains("Git did not answer in time"), "{msg}");
     assert!(msg.contains("Nothing was touched"), "{msg}");
 }
+
+async fn survives(folder: &Path) -> bool {
+    tokio::fs::metadata(folder.join("keep-me.txt"))
+        .await
+        .is_ok()
+}
+
+/// The guard must refuse a sibling that only shares the root's name as a prefix, and the removal
+/// must leave its content in place.
+#[tokio::test]
+async fn remove_session_worktree_leaves_a_sibling_prefix_lookalike_of_the_root_alone() {
+    let repo = init_repo().await;
+    let root = worktrees_root(&repo);
+    let lookalike = root.with_file_name(format!(
+        "{}-evil",
+        root.file_name().unwrap().to_string_lossy()
+    ));
+    let session = lookalike.join("session");
+    tokio::fs::create_dir_all(&session).await.unwrap();
+    tokio::fs::write(session.join("keep-me.txt"), b"not a worktree")
+        .await
+        .unwrap();
+
+    let result = remove_session_worktree(&repo, &session, "irrelevant", true).await;
+
+    assert!(result.is_err());
+    assert!(survives(&session).await);
+    let _ = tokio::fs::remove_dir_all(&lookalike).await;
+}
+
+/// An empty or relative path has no place under the root, so it is never `Inside`, and the repo
+/// it would resolve against keeps its files.
+#[tokio::test]
+async fn remove_session_worktree_never_treats_an_empty_or_relative_path_as_inside_the_root() {
+    let repo = init_repo().await;
+    let sentinel = repo.join("keep-me.txt");
+    tokio::fs::write(&sentinel, b"not a worktree")
+        .await
+        .unwrap();
+
+    for bad in ["", "relative-session", "./relative-session"] {
+        let containment = assert_within_worktrees_root(&repo, Path::new(bad)).await;
+        assert!(
+            !matches!(containment, Ok(RootContainment::Inside)),
+            "{bad:?} must not count as inside the root"
+        );
+        let _ = remove_session_worktree(&repo, Path::new(bad), "irrelevant", false).await;
+        assert!(
+            tokio::fs::metadata(&sentinel).await.is_ok(),
+            "{bad:?} must not remove anything in the repo"
+        );
+    }
+}
+
+/// A `..` that climbs out of an existing session folder must land outside the root and be refused.
+#[tokio::test]
+async fn remove_session_worktree_leaves_a_folder_reached_through_dotdot_segments_alone() {
+    let repo = init_repo().await;
+    let root = worktrees_root(&repo);
+    tokio::fs::create_dir_all(root.join("session"))
+        .await
+        .unwrap();
+    let victim = root
+        .parent()
+        .unwrap()
+        .join(format!("dotdot-victim-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&victim).await.unwrap();
+    tokio::fs::write(victim.join("keep-me.txt"), b"not a worktree")
+        .await
+        .unwrap();
+    let climbing = root
+        .join("session")
+        .join("..")
+        .join("..")
+        .join(victim.file_name().unwrap());
+
+    let result = remove_session_worktree(&repo, &climbing, "irrelevant", true).await;
+
+    assert!(result.is_err());
+    assert!(survives(&victim).await);
+    let _ = tokio::fs::remove_dir_all(&victim).await;
+}
+
+/// Windows compares paths without case or separator sensitivity, for the lookalike too.
+#[cfg(windows)]
+#[tokio::test]
+async fn remove_session_worktree_leaves_a_differently_cased_lookalike_alone_on_windows() {
+    let repo = init_repo().await;
+    let root = worktrees_root(&repo);
+    let lookalike = root.with_file_name(format!(
+        "{}-evil",
+        root.file_name().unwrap().to_string_lossy()
+    ));
+    let session = lookalike.join("session");
+    tokio::fs::create_dir_all(&session).await.unwrap();
+    tokio::fs::write(session.join("keep-me.txt"), b"not a worktree")
+        .await
+        .unwrap();
+    let shouted = PathBuf::from(session.to_string_lossy().to_uppercase().replace('\\', "/"));
+
+    let result = remove_session_worktree(&repo, &shouted, "irrelevant", true).await;
+
+    assert!(result.is_err());
+    assert!(survives(&session).await);
+    let inside = PathBuf::from(
+        root.join("session")
+            .to_string_lossy()
+            .to_uppercase()
+            .replace('\\', "/"),
+    );
+    assert!(matches!(
+        assert_within_worktrees_root(&repo, &inside).await,
+        Ok(RootContainment::Inside)
+    ));
+    let _ = tokio::fs::remove_dir_all(&lookalike).await;
+}

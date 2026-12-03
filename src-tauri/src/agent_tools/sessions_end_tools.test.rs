@@ -394,7 +394,10 @@ async fn a_pause_target_that_leaves_the_own_tree_unseen_is_cancelled() {
         false,
         "repo".into(),
         plan,
-        false,
+        Approval {
+            asked: false,
+            counts: None,
+        },
     )
     .await;
     assert_eq!(code(result), CANCELLED);
@@ -412,6 +415,30 @@ async fn delete_always_asks_even_in_yolo_then_deletes() {
     assert_eq!(out, json!({ "outcome": "deleting", "id": "other" }));
     assert_eq!(h.card_count(), 1);
     assert_eq!(h.calls(), ["precheck:other", "delete:other"]);
+}
+
+#[tokio::test]
+async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts() {
+    let h = host(tree()).await;
+    *h.worktree_counts.lock().unwrap() = (4, 2);
+    let h = Arc::new(h);
+    call(&h, EndTool::Delete, json!({ "id": "other" }))
+        .await
+        .unwrap();
+    let details = card_target(&h).1;
+    assert!(
+        details
+            .iter()
+            .any(|l| l == "Deleting loses 4 uncommitted files and 2 unpushed commits."),
+        "{details:?}"
+    );
+    assert_eq!(
+        *h.deleted_with.lock().unwrap(),
+        [ConfirmedCounts {
+            uncommitted: 4,
+            unpushed: 2
+        }]
+    );
 }
 
 #[tokio::test]

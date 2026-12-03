@@ -18,7 +18,7 @@ pub struct DeleteCheck {
     pub has_upstream: bool,
 }
 
-fn zero_risk() -> DeleteCheck {
+pub(crate) fn zero_risk() -> DeleteCheck {
     DeleteCheck {
         uncommitted_files: 0,
         unpushed_commits: 0,
@@ -70,6 +70,12 @@ pub async fn delete_check_for_missing_worktree(
     if !is_repo_readable(repo).await {
         return Ok(zero_risk());
     }
+    branch_graph_check(repo, branch).await
+}
+
+/// `delete_check_for_missing_worktree` for a caller that has already found `repo` readable, so
+/// the three git starts of that probe are not paid again.
+async fn branch_graph_check(repo: &Path, branch: &str) -> Result<DeleteCheck, GitError> {
     if !branch_exists(repo, branch).await {
         return Ok(zero_risk());
     }
@@ -104,9 +110,22 @@ pub async fn delete_check_for_session(
     worktree_path: &Path,
     branch: &str,
 ) -> Result<DeleteCheck, GitError> {
+    Ok(delete_check_if_readable(repo, worktree_path, branch)
+        .await?
+        .unwrap_or_else(zero_risk))
+}
+
+/// Like `delete_check_for_session`, but `None` when `repo` cannot be read, so a caller that must
+/// not take an unreadable repository for one with nothing to lose asks once instead of probing
+/// the repository a second time itself.
+pub async fn delete_check_if_readable(
+    repo: &Path,
+    worktree_path: &Path,
+    branch: &str,
+) -> Result<Option<DeleteCheck>, GitError> {
     tokio::time::timeout(
         CHECK_BOUND,
-        delete_check_for_session_unbounded(repo, worktree_path, branch),
+        delete_check_if_readable_unbounded(repo, worktree_path, branch),
     )
     .await
     .unwrap_or_else(|_| {
@@ -126,24 +145,34 @@ const CHECK_BOUND: Duration = if cfg!(test) {
     crate::fs::worktree_access::READER_TIMEOUT
 };
 
-async fn delete_check_for_session_unbounded(
+async fn delete_check_if_readable_unbounded(
+    repo: &Path,
+    worktree_path: &Path,
+    branch: &str,
+) -> Result<Option<DeleteCheck>, GitError> {
+    if !is_repo_readable(repo).await {
+        return Ok(None);
+    }
+    delete_check_of_readable(repo, worktree_path, branch)
+        .await
+        .map(Some)
+}
+
+async fn delete_check_of_readable(
     repo: &Path,
     worktree_path: &Path,
     branch: &str,
 ) -> Result<DeleteCheck, GitError> {
-    if !is_repo_readable(repo).await {
-        return Ok(zero_risk());
-    }
     let has_git_entry = tokio::fs::symlink_metadata(worktree_path.join(".git"))
         .await
         .is_ok();
     if !has_git_entry || !is_worktree_registered(repo, worktree_path).await {
-        return delete_check_for_missing_worktree(repo, branch).await;
+        return branch_graph_check(repo, branch).await;
     }
     let base = delete_check(worktree_path).await?;
     let on_branch = git_raw(worktree_path, &["symbolic-ref", "-q", "HEAD"], None).await;
     if on_branch.code == 0 {
-        let scoped = delete_check_for_missing_worktree(repo, branch).await?;
+        let scoped = branch_graph_check(repo, branch).await?;
         return Ok(DeleteCheck {
             uncommitted_files: base.uncommitted_files,
             unpushed_commits: scoped.unpushed_commits,
@@ -166,9 +195,7 @@ async fn delete_check_for_session_unbounded(
     })?;
     let unpushed_commits = count_output.trim().parse::<i64>().unwrap_or(0);
     let has_upstream = if branch_still_exists {
-        delete_check_for_missing_worktree(repo, branch)
-            .await?
-            .has_upstream
+        branch_graph_check(repo, branch).await?.has_upstream
     } else {
         true
     };

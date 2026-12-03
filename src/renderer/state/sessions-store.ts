@@ -29,8 +29,8 @@ interface SessionsState {
   creatingRepositoryIds: Set<string>
   /** Sessions whose removal runs in the background; their rows show Deleting… and take no actions. */
   deletingIds: ReadonlySet<string>
-  /** Failure Details dialog target (the toast's Details button); null when closed. */
-  deleteDetails: { id: string; message: string } | null
+  /** Failure Details dialog target (the toast's Details button); null when closed. `reconfirm` asks again as a Delete, not a Retry. */
+  deleteDetails: { id: string; message: string; reconfirm?: true } | null
   setSessions(sessions: SessionSummary[]): void
   applyStatus(event: SessionStatusEvent): void
   /** #526: patches only this row's `activity` from `session:activity`; never refetches the list. */
@@ -53,7 +53,7 @@ interface SessionsState {
   /** The delete IPC was accepted: the backend now owns the mark, so a refresh may take over. */
   confirmDeleting(id: string): void
   clearDeleting(id: string): void
-  openDeleteDetails(id: string, message: string): void
+  openDeleteDetails(id: string, message: string, reconfirm?: boolean): void
   closeDeleteDetails(): void
 }
 
@@ -167,7 +167,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     deletingIds.delete(id)
     set({ deletingIds })
   },
-  openDeleteDetails: (id, message) => set({ deleteDetails: { id, message } }),
+  openDeleteDetails: (id, message, reconfirm) => set({ deleteDetails: reconfirm ? { id, message, reconfirm: true } : { id, message } }),
   closeDeleteDetails: () => set({ deleteDetails: null }),
   open: (id, userAction) => {
     const key = `${id}:${userAction === true}`

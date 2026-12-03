@@ -65,6 +65,7 @@ pub mod session_kickoff;
 pub mod session_logs_sweep;
 pub mod sessions_agent;
 pub mod sessions_cleanup;
+pub mod sessions_delete_residue;
 pub mod sessions_lifecycle;
 pub mod sessions_sync;
 pub mod sessions_visibility;
@@ -214,6 +215,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     personal_agent::register(dispatcher);
     sessions_visibility::register(dispatcher);
     sessions_cleanup::register(dispatcher);
+    sessions_delete_residue::register(dispatcher);
     sessions_sync::register(dispatcher);
     agents::register(dispatcher);
     session_logs_sweep::register(dispatcher);

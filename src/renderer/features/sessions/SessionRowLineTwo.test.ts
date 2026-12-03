@@ -51,6 +51,23 @@ describe('lineTwoKind', () => {
     expect(kind({ archivedAt: '2026-01-02T00:00:00Z' })).toBe('archived')
   })
 
+  it('shows Delete incomplete ahead of deleting, because the marked row is listed as deleting too', () => {
+    const withResidue = lineTwoKind(session(), null, true, false, ['worktree'])
+    expect(withResidue).toBe('delete-incomplete')
+    expect(rowKeepsTwoLines(withResidue, false)).toBe(true)
+    expect(lineTwoKind(session(), null, true, false, [])).toBe('deleting')
+    expect(lineTwoKind(session(), null, true, false, null)).toBe('deleting')
+  })
+
+  it('shows Delete incomplete on an archived, needs-you or working row that also carries residue', () => {
+    const archived = session({ archivedAt: '2026-01-02T00:00:00Z' })
+    const needsYou = session({ status: 'needs-you' })
+    const working = session({ status: 'working' })
+    expect(lineTwoKind(archived, null, false, false, ['branch'])).toBe('delete-incomplete')
+    expect(lineTwoKind(needsYou, 'Approve edit', false, false, ['held'])).toBe('delete-incomplete')
+    expect(lineTwoKind(working, 'Reading files', false, false, ['needs-confirm'])).toBe('delete-incomplete')
+  })
+
   it('keeps two lines for live activity on a working or needs-you row', () => {
     expect(kind({ status: 'working' }, { activity: 'Reading files' })).toBe('activity')
     expect(kind({ status: 'needs-you' }, { activity: 'Approve edit' })).toBe('activity')
