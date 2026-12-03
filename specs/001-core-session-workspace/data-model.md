@@ -39,11 +39,14 @@ interface Session {
   lastActivityAt: string;
   archivedAt: string | null;   // non-null = archived
   archivedBy?: 'cleanup';      // issue #476: set only when cleanup archived it; absent = archived by hand or not archived
+  deletePending?: { startedAt: string; confirmedUncommitted: number; confirmedUnpushed: number; residue: string[] }; // issue #657, FR-555: set before a delete removes anything; absent = not being deleted
   currentTurnSubagents?: string[]; // issue #489 durable turn marker, 2026-10-07: toolCallId:specIndex keys for the current turn's subagents; absent = none (no migration needed)
 }
 ```
 
 `archivedBy` (issue #476, FR-273): `'cleanup'` only when Session cleanup archived this Session, never set by a hand archive. It is cleared on unarchive, and only a Session carrying it is ever auto-deleted. A row with any other value reads as absent.
+
+`deletePending` (issue #657, FR-555 to FR-558): written in one registry write before the agent is stopped or anything is removed, cleared only with the row. `residue` holds `worktree`, `branch`, `conversation`, `needs-confirm` or `held` for what a delete could not finish; a row that carries it shows **Delete incomplete** and is never offered as a leftover (FR-570).
 
 Rules:
 

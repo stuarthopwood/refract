@@ -192,6 +192,22 @@ pnpm build        # must pass before a change lands on main
 5. Turn the network off and hover a cached reference after ten seconds. Expect: the stale card stays and no error appears (FR-443).
 6. Hover a reference to an issue you cannot read. Expect: "Could not load", and the next hover looks it up again (FR-435, FR-444).
 
+**Worktree delete ordering (FR-555 to FR-562, SC-123, issue #657)**
+
+1. On a scratch build with its own data dir, make a Session whose worktree has an uncommitted file and delete it. Expect: the confirm shows the uncommitted count (FR-555).
+2. Confirm, and kill the app while it deletes. Restart. Expect: the delete resumes and the row goes, or shows **Delete incomplete** naming what is left (FR-556, FR-558).
+3. Hold a Conversation file open and delete another Session. Expect: **Delete incomplete** with `conversation` residue; close the file and press **Retry**; the row goes (FR-556, FR-557).
+
+**Leftover worktrees (FR-563 to FR-570, SC-124, issue #657)**
+
+1. Create a folder under the scratch worktrees root with no Session, one with an uncommitted file, a folder outside the root and a branch `my-branch`. Open Settings > Sessions. Expect: the first two and no others are listed under **Leftover worktrees** (FR-563, FR-565, FR-568).
+2. Press **Remove** on the dirty folder. Expect: a confirm with the same counts, and nothing is removed until you confirm (FR-566).
+3. Remove a Project's last Session. Expect: its empty worktrees root goes too (FR-567).
+
+**Temp hygiene (FR-571 to FR-576, SC-125, issue #657)**
+
+1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:
