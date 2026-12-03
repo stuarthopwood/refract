@@ -9,11 +9,12 @@ vi.hoisted(() => {
 })
 
 import { EMPTY_READOUT, useReadoutStore } from '@/state/readout-store'
-import type { SubagentSummary } from '../../../../shared/model'
+import type { SessionReadout, SubagentSummary } from '../../../../shared/model'
 import { subagentSummary } from '../../subagents/viewModel/testFixtures'
 import type { SubagentCount } from './subagentDerive'
 import { useReadoutCard } from './useReadoutCard'
 import { SubagentsReadout } from './Readouts'
+import { UsageLimitReadout, usageLimitResetText, usageLimitText } from './UsageLimitReadout'
 
 // The real hook, wrapped so a test can read the `disabled` option the pill passes it.
 vi.mock('./useReadoutCard', async (importOriginal) => {
@@ -107,5 +108,40 @@ describe('SubagentsReadout hover card', () => {
     setCount(counts({ failed: 2 }))
     render()
     expect(cardDisabled()).toBe(true)
+  })
+})
+
+describe('UsageLimitReadout', () => {
+  const now = new Date(2026, 11, 3, 9, 0)
+  const secs = (date: Date): number => date.getTime() / 1000
+  const showLimit = (usageLimit: SessionReadout['usageLimit']): string => {
+    const bySession = { [SESSION]: { readout: { ...EMPTY_READOUT, usageLimit }, subagents: [] } }
+    useReadoutStore.setState({ bySession })
+    Object.assign(useReadoutStore.getInitialState(), { bySession })
+    return renderToStaticMarkup(createElement(UsageLimitReadout, { sessionId: SESSION }))
+  }
+
+  it('renders nothing when the Session has no usage limit', () => {
+    expect(showLimit(null)).toBe('')
+    expect(showLimit(undefined)).toBe('')
+  })
+
+  it('names the stage and the reset on the chip, with the visible text hidden from assistive tech', () => {
+    const html = showLimit({ stage: 'wrap_up', resetsAtSec: secs(new Date(2026, 11, 3, 15, 0)) })
+    expect(html).toMatch(/aria-label="Usage limit: wrap-up, resets at [^"]+"/)
+    expect(html).toContain('<span aria-hidden="true">Usage limit: wrap-up, resets at ')
+  })
+
+  it('says how much allowance is left only when OMP reports it', () => {
+    const at = secs(new Date(2026, 11, 3, 15, 0))
+    expect(usageLimitText({ stage: 'low_priority', resetsAtSec: at, allowanceLeftPercent: 61.6 }, now)).toContain('Usage limit: low priority, 62% left, resets at ')
+    expect(usageLimitText({ stage: 'low_priority', resetsAtSec: at }, now)).not.toContain('left')
+  })
+
+  it('adds the date to a reset that is not today, so a bare time is never read as today', () => {
+    const today = usageLimitResetText(secs(new Date(2026, 11, 3, 15, 0)), now)
+    const tomorrow = usageLimitResetText(secs(new Date(2026, 11, 4, 15, 0)), now)
+    expect(tomorrow.length).toBeGreaterThan(today.length)
+    expect(tomorrow.endsWith(today)).toBe(true)
   })
 })
