@@ -66,6 +66,7 @@ export type TokenGuardGroup =
   | 'Context compaction'
   | 'Idle compaction'
   | 'Image compression'
+  | 'Prompt cache'
   | 'Subagents'
   | 'Advisor'
   | 'Tool output'
@@ -174,6 +175,7 @@ export const TOKEN_GUARD_GROUPS: readonly TokenGuardGroup[] = [
   'Context compaction',
   'Idle compaction',
   'Image compression',
+  'Prompt cache',
   'Subagents',
   'Advisor',
   'Tool output',
@@ -294,6 +296,54 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
     ],
     description:
       "Send the agent's instructions as a compact image to use fewer tokens. Works only with models that can read images. Text sent as an image can't be cached, so repeat requests may cost more."
+  },
+  {
+    key: 'providers.cacheWarming',
+    label: 'Keep the prompt cache warm',
+    kind: 'enum',
+    group: 'Prompt cache',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'streaming', label: 'During tool runs' },
+      { value: 'idle', label: 'Also while idle' }
+    ],
+    description:
+      'Sends a tiny request shortly before the saved prompt cache expires, so the next call is billed at the cheap cached rate instead of the full one. Off never refreshes it, so an expired cache is paid for in full. During tool runs refreshes it only while a long tool call runs. Also while idle refreshes it between runs too, while the saving stays above the cost of the refresh.'
+  },
+  {
+    key: 'providers.cacheWarmingStrategy',
+    label: 'Long tool call strategy',
+    kind: 'enum',
+    group: 'Prompt cache',
+    options: [
+      { value: 'auto', label: 'Auto' },
+      { value: 'keepalive', label: 'Keep alive' },
+      { value: 'compact', label: 'Compact' }
+    ],
+    impact: {
+      costlierWhen: setTo('compact'),
+      text: 'Compacts even when letting the cache expire would cost less, which adds a summarising model call.'
+    },
+    description:
+      'What to do when a tool call runs so long that refreshing the cache stops paying. Auto compacts a large prompt only when that is cheaper than letting the cache expire, and otherwise lets it expire. Keep alive never compacts. Compact always shortens the conversation first once the prompt is over the two limits below.'
+  },
+  {
+    key: 'providers.cacheWarmingCompactPercent',
+    label: 'Compact a long tool call from this share of the window',
+    kind: 'count',
+    unit: '%',
+    group: 'Prompt cache',
+    description:
+      "A long tool call is only bridged with compaction when the prompt has reached this share of the model's context window. The lower of this and the token limit below applies."
+  },
+  {
+    key: 'providers.cacheWarmingCompactTokens',
+    label: 'Compact a long tool call from this many tokens',
+    kind: 'count',
+    unit: 'tokens',
+    group: 'Prompt cache',
+    description:
+      'A long tool call is only bridged with compaction when the prompt has at least this many tokens. The lower of this and the percent above applies.'
   },
   {
     key: 'task.softRequestBudget',

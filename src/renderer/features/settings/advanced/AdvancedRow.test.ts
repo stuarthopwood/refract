@@ -95,3 +95,30 @@ describe('AdvancedRow idle compaction keys (#1701)', () => {
     expect(text).not.toMatch(/paused|while the Session waits for you/i)
   })
 })
+
+function keyInfo(key: string): TokenGuardKeyInfo {
+  const info = TOKEN_GUARD_KEYS.find((candidate) => candidate.key === key)
+  if (info === undefined) throw new Error(`missing ${key}`)
+  return info
+}
+
+// #2527 (FR-543): the strategy rows say what each choice does.
+describe('AdvancedRow cache warming rows (#2527)', () => {
+  it.each(['providers.cacheWarming', 'providers.cacheWarmingStrategy'])('names and explains every choice of %s', (key) => {
+    const info = keyInfo(key)
+    const first = info.options?.[0]?.value
+    const text = markupText(render(createElement(AdvancedRow, { key, info, value: first, defaultValue: first, seedPercent: 50, defaultWindow: null, catalogLoading: false, onChange: async () => true, onReset: async () => {} })))
+    for (const option of info.options ?? []) {
+      const sentence = `${option.label} `
+      expect(info.description, option.value).toContain(sentence)
+      expect(text).toContain(sentence)
+    }
+  })
+
+  it('shows the units of the two compaction thresholds', () => {
+    const percent = markupText(render(row(keyInfo('providers.cacheWarmingCompactPercent'), 60)))
+    const tokens = markupText(render(row(keyInfo('providers.cacheWarmingCompactTokens'), 150000)))
+    expect(percent).toContain('%')
+    expect(tokens).toContain('tokens')
+  })
+})
