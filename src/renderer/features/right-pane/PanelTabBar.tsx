@@ -22,7 +22,7 @@ import { applyCloseResult } from './document-tab-actions'
 import { requestClose } from './document-close-flow'
 import { DocumentClosePrompt } from './DocumentClosePrompt'
 import { documentTabAccessibleName, documentTabLabels } from './document-tab-labels'
-import { EMPTY_PANE_FOCUS_SELECTORS, firstMatch } from './pane-focus-targets'
+import { EMPTY_PANE_FOCUS_SELECTORS, firstMatch, isFocusStranded } from './pane-focus-targets'
 import { useRevealActiveTab } from './useRevealActiveTab'
 import { useTabStripCompact } from './useTabStripCompact'
 import { useSessionDocumentTabs } from './useSessionDocumentTabs'
@@ -101,13 +101,17 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
     const refocus = () =>
       requestAnimationFrame(() => {
         if (remaining === 1) return wrapperRef.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus()
-        // The strip is gone and the launcher shows; without a target focus would fall to the body.
-        if (remaining === 0) return firstMatch(EMPTY_PANE_FOCUS_SELECTORS, (selector) => document.querySelector<HTMLElement>(selector))?.focus()
+        // The strip is gone and the launcher shows. A hosted panel's close path may already have returned focus to its opener; the launcher is only for focus with nowhere else to be.
+        if (remaining === 0) {
+          if (!isFocusStranded(document.activeElement, document.body)) return
+          return firstMatch(EMPTY_PANE_FOCUS_SELECTORS, (selector) => document.querySelector<HTMLElement>(selector))?.focus()
+        }
         const next = activeItemKey(resolveActiveTab(sessionId, useRightPaneStore.getState().activePanelId, sessionId ? useDocumentTabsStore.getState().bySession[sessionId] : undefined))
         if (next) tabRefs.current[next]?.focus()
       })
     if (item.kind === 'panel') {
-      closeHostedPanel(item.id, { skipFocusFallback: true })
+      // Closing the last tab hands focus back to the panel's opener; with tabs left, focus stays in the strip.
+      closeHostedPanel(item.id, { skipFocusFallback: remaining > 0 })
       refocus()
     } else if (sessionId) {
       // A dirty tab asks first; the close and the refocus wait for the answer.
