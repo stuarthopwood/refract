@@ -31,6 +31,7 @@ pub(in crate::session) async fn agent_fixture(visible: bool) -> AgentFixture {
             added_at: "2026-11-26T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .unwrap();

@@ -28,6 +28,9 @@ pub struct Repository {
     /// Per-Project MCP policy override (#2155); absent means the global default applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_policy: Option<crate::mcp_policy::McpPolicy>,
+    /// Folders omp always asks about for this Project's Sessions (#2525); absolute, validated on save.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub restricted_folders: Vec<String>,
 }
 
 /// A Project colour: a named preset or a custom hex stored as typed (#887).
@@ -278,6 +281,35 @@ impl RegistryStore {
         let previous = std::mem::replace(&mut self.data.repositories[index].color, color);
         if let Err(err) = self.persist().await {
             self.data.repositories[index].color = previous;
+            let _ = self.persist().await;
+            return Err(err.into());
+        }
+        Ok(self.data.repositories[index].clone())
+    }
+
+    /// Replaces a Project's restricted folders; rolls back on a failed write (#2525).
+    pub async fn update_repository_restricted_folders(
+        &mut self,
+        id: &str,
+        folders: Vec<String>,
+    ) -> Result<Repository, RegistryStoreError> {
+        let index = self
+            .data
+            .repositories
+            .iter()
+            .position(|r| r.id == id)
+            .ok_or_else(|| {
+                RegistryError::new(
+                    RegistryErrorCode::NotFound,
+                    format!("Project not found: {id}"),
+                )
+            })?;
+        let previous = std::mem::replace(
+            &mut self.data.repositories[index].restricted_folders,
+            folders,
+        );
+        if let Err(err) = self.persist().await {
+            self.data.repositories[index].restricted_folders = previous;
             let _ = self.persist().await;
             return Err(err.into());
         }

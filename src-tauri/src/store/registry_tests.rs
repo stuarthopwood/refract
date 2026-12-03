@@ -15,6 +15,7 @@ fn make_repository(id: &str, path: &str) -> Repository {
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
         mcp_policy: None,
+        restricted_folders: Vec::new(),
     }
 }
 
@@ -451,6 +452,8 @@ async fn archiving_a_parent_keeps_every_link() {
 
 #[path = "registry_archived_by.test.rs"]
 mod archived_by;
+#[path = "registry_restricted.test.rs"]
+mod restricted;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {
     let mut policy = crate::mcp_policy::McpPolicy::default();
     policy.servers.insert(

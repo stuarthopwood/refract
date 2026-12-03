@@ -22,6 +22,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             added_at: "2026-10-14T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .unwrap();
@@ -128,4 +129,45 @@ async fn a_start_clears_the_previous_lifes_reported_commands() {
     );
     assert!(agent.raw_commands().await.is_empty());
     assert!(agent.available_commands().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_start_is_refused_when_the_restricted_folders_overlay_cannot_be_built() {
+    let id = format!("session-start-restricted-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+    agent
+        .registry
+        .lock()
+        .await
+        .update_repository_restricted_folders("repo-missing", vec!["C:\\guarded".to_string()])
+        .await
+        .unwrap();
+    let worktree = agent
+        .registry
+        .lock()
+        .await
+        .get_session(&id)
+        .and_then(|s| s.worktree_path.clone())
+        .unwrap();
+    tokio::fs::create_dir_all(&worktree).await.unwrap();
+    // An `omp` that fails every config read stands for an unreadable lower layer: the launch must
+    // stop, not start with only the Project's list.
+    let tools = crate::test_scratch::path(format!("refract-launch-stub-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&tools).unwrap();
+    let stub = tools.join("fail-omp.cmd");
+    std::fs::write(&stub, "@echo off\r\nexit /b 3\r\n").unwrap();
+    let previous = crate::process::executables::resolve_omp();
+    crate::process::executables::prime_omp_cache(stub);
+
+    let session = agent.require_session().await.unwrap();
+    let result = agent
+        .launch(&session, std::path::PathBuf::from(&worktree), false, "")
+        .await;
+    if let Ok(path) = previous {
+        crate::process::executables::prime_omp_cache(path);
+    }
+
+    let err = result.unwrap_err();
+    assert_eq!(err.code, "start-failed");
+    assert!(err.message.contains("restricted folders"), "{err:?}");
 }

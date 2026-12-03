@@ -306,6 +306,7 @@ async fn check_omp_signed_in() -> Check {
         no_session: true,
         plan_mode: false,
         extra_config: None,
+        restricted_config: None,
         stacked_prs: false,
         pass_cwd_flag: false,
         ready_prompt_after_ms: PROBE_READY_PROMPT_AFTER_MS,

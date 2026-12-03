@@ -55,6 +55,7 @@ async fn state_with_project(label: &str, origin_url: Option<&str>) -> AppState {
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .expect("add_repository");

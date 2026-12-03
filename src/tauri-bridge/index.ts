@@ -149,6 +149,7 @@ const refract: RefractApi = {
     remove: (id) => request<void>(IPC_REQUESTS.REPOSITORIES_REMOVE, id),
     rename: (id, name) => request<Repository>(IPC_REQUESTS.REPOSITORIES_RENAME, id, name),
     setColor: (id, color) => request<Repository>(IPC_REQUESTS.REPOSITORIES_SET_COLOR, id, color),
+    setRestrictedFolders: (id, folders) => request<Repository>(IPC_REQUESTS.REPOSITORIES_SET_RESTRICTED_FOLDERS, id, folders),
     remotes: () => request<Record<string, RepositoryRemote>>(IPC_REQUESTS.REPOSITORIES_REMOTES),
     branches: (id) => request<BranchEntry[]>(IPC_REQUESTS.REPOSITORIES_BRANCHES, id),
     pickFolder: () => request<string | null>(IPC_REQUESTS.REPOSITORIES_PICK_FOLDER),

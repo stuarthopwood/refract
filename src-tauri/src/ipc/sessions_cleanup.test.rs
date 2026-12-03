@@ -94,6 +94,7 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
             added_at: LONG_AGO.into(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .expect("add repository");

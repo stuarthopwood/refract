@@ -257,6 +257,36 @@ impl SessionAgent {
         };
         opts.extra_config =
             crate::agent_tools::overlay_config(&crate::data_dir(), tool_access).await;
+        // Fails the launch: a Session that starts without the Project's restrictions would not ask about folders it was told to guard.
+        let restricted = {
+            let repositories = self.registry.lock().await.snapshot().repositories;
+            session.repository_id.as_deref().and_then(|id| {
+                let repository = repositories.iter().find(|r| r.id == id)?;
+                Some((
+                    id.to_string(),
+                    repository.restricted_folders.clone(),
+                    PathBuf::from(&repository.path),
+                ))
+            })
+        };
+        if let Some((repository_id, folders, checkout)) = restricted {
+            let cwds = [work_dir.as_path(), checkout.as_path()];
+            match crate::omp::restricted_overlay::write(
+                &crate::data_dir(),
+                &repository_id,
+                &folders,
+                &cwds,
+            )
+            .await
+            {
+                Ok(file) => opts.restricted_config = file,
+                Err(err) => {
+                    let detail = format!("{failure_prefix}Could not set this Project's restricted folders ({err}); not launching without them.");
+                    self.record_start_failure(&detail).await;
+                    return Err(AgentError::new("start-failed", detail));
+                }
+            }
+        }
         let setting_on = self.settings.lock().await.get().stacked_pull_requests;
         opts.stacked_prs = crate::github::gh_stack_state::stack_rules_enabled(
             setting_on,

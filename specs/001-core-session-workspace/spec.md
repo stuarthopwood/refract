@@ -1906,6 +1906,13 @@
 - Q: Does the row promise a live effect? -> A: No. FINDINGS item 67 has no probe for this key, so it shows "Applies to new Sessions"; the renderer test lists it separately from the proven-live keys.
 - Q: Numbers and tasks? -> A: Phase 214, FR-532 to FR-533, SC-115, T1463 to T1467 (used T1463 to T1467).
 
+### Session 2026-12-02 (per-Project restricted folders that always ask, issue #2525 under epic #2224; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Where is the list stored and how does omp see it? -> A: On the Project record, and each launch writes the Project's list into its own `--config` overlay, because omp's `tools.restrictedFolders` is global with no path scoping.
+- Q: Does a change reach running Sessions? -> A: No; it applies to Sessions launched afterwards, and the editor says so.
+- Q: Which entries are valid? -> A: Absolute, existing folders; `~` is expanded on save. Anything else is refused with a message.
+- Q: Numbers and tasks? -> A: FR-534 to FR-537, SC-116, acceptance scenario 54; Phase 215 (T1468 to T1474).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -1967,6 +1974,7 @@ A developer opens Refract, points it at a git repository, and creates a session,
 50. **Given** the slash menu, the `#` picker, the model picker or a filterable grouped list is open, **When** the pointer rests on a row or the arrow keys move the highlight, **Then** every one of them shows the same highlighted row (fill plus a 2px bar, an outline in forced colours), a click on a row selects it while focus stays in the composer or the filter input, and a disabled row (a model catalog retrying or loading) does nothing on click (issue #2280, FR-520 to FR-523).
 52. **Given** a Session reopened from saved history that holds an Away Mode answer, a legacy native-ask result, an HTML-form result and a timed-out form, **When** it opens, **Then** each shows an Asked-user line with the header, digest and recommended marks its source implies ("answered by Away Mode", "answered", "answered", "timed out, recommended answers applied"), collapsed, and the Away Mode line expands to its saved pick (issue #2160, FR-530, FR-531).
 53. **Given** Settings > Agent, **When** the user opens the Tools group, **Then** the switch "Guard the main checkout from git commands that change branches or discard work" is off and notes that it applies to new Sessions, turning it on writes `bash.gitGuard` to the agent config, and a Session in its own worktree behaves as before (issue #2524, FR-532, FR-533).
+54. **Given** a Project with a restricted folder saved in Settings > Projects, **When** a Session is launched in it and a tool touches that folder, **Then** the approval card carries a `Restricted folder` tag and asks even in Auto; **And** a folder path that does not exist is refused and not saved.
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -3292,6 +3300,10 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-523** (new, 2026-12-02, issue #2280): `PICKER_OPTION_CLASS`, `PICKER_OPTION_ACTIVE_CLASS` and `composerMenuRowClass` MUST be removed, and the shared row's attribute order, click-to-select, prevented mousedown, hover guard, disabled behaviour and marks MUST have a co-located unit test.
 - **FR-532** (new, 2026-12-02, issue #2524): The curated agent settings catalogue MUST include the boolean `bash.gitGuard`, default off, written through `ompSettings.set` like the other curated keys, labelled "Guard the main checkout from git commands that change branches or discard work" in the Tools group. It is a global switch only: the key is not path-scoped, so there is no per-Project form, and `overlay.rs` and Project settings are not touched.
 - **FR-533** (new, 2026-12-02, issue #2524): The row MUST NOT claim a live effect: no FINDINGS item 67 probe records `bash.gitGuard` changing a running Session, so it shows "Applies to new Sessions" until one does, and its description MUST say it matters for Sessions that run in a Project's main checkout and does nothing in a Session's own worktree. The renderer test MUST list it as a key that applies to new Sessions only, and the Rust and renderer catalogues MUST keep the same keys and kinds.
+- **FR-534** (new, 2026-12-02, issue #2525): A Project MUST store an optional list of restricted folders (`restrictedFolders`) in its Project record. Each entry MUST be an absolute path to an existing folder, with a leading `~` expanded to the home folder on save; `repositories.setRestrictedFolders` MUST refuse any other entry with a message naming it and save nothing.
+- **FR-535** (new, 2026-12-02, issue #2525): omp's `tools.restrictedFolders` is not path-scoped, so Refract MUST write the launching Project's list into a per-launch `--config` overlay keyed by the Project (`restricted_overlay.rs`), and MUST NOT launch a Session whose Project has restricted folders when that overlay cannot be written. A Project with none MUST add no overlay.
+- **FR-536** (new, 2026-12-02, issue #2525): Settings > Projects MUST offer a Restricted folders list editor per Project, built from the shared `FolderListEditor` (typed path, folder picker, remove), saving each change at once, and MUST say that a change applies to Sessions launched afterwards.
+- **FR-537** (new, 2026-12-02, issue #2525): An approval card whose detail lines carry omp's `Reason: Restricted folder: <folder>` MUST show a `Restricted folder` tag in its title row, naming the folder in the tag's tooltip; the card layout is otherwise unchanged.
 
 
 ### Key Entities
@@ -3417,6 +3429,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-112**: In the running app on a scratch build, tapping Alt shows the App menu bar with its six items (File, Edit, View, Window, Right pane width, Find in chat), Right and Left move focus between them and wrap at the ends, Home and End jump to the first and last, opening Right pane width and pressing Left or Right inside its open menu does not move focus in the bar, and the items look right in light and dark themes, 100% of the time (issue #2279, FR-517 to FR-519).
 - **SC-114**: In the running app on a scratch build, after a restart that reopens a Session from saved history, the Asked-user line of an Away Mode answer reads "answered by Away Mode", a legacy native-ask result and an HTML-form result read "answered" with their pick, and a timed-out form reads "timed out, recommended answers applied" with the submitted value, each collapsed and each carrying its own question in its accessible name, 100% of the time (issue #2160, FR-530, FR-531).
 - **SC-115**: In the running app on a scratch build, Settings > Agent shows the switch "Guard the main checkout from git commands that change branches or discard work" off by default with the "Applies to new Sessions" note, turning it on writes `bash.gitGuard: true` to the agent's config and turning it off (or Reset) returns it to false, and the row is hidden when the installed agent does not list the key, 100% of the time (issue #2524, FR-532, FR-533).
+- **SC-116**: In the running app on a scratch build, adding a real folder to a Project in Settings > Projects > Restricted folders and launching a new Session there makes a tool call on that folder show an approval card tagged `Restricted folder` even in Auto; a path that does not exist is refused with a message and not saved; a Session launched before the change keeps its old list.
 
 
 ## Assumptions

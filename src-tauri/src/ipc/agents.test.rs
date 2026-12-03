@@ -86,6 +86,7 @@ async fn agents_snapshot_returns_the_same_groups_the_aggregate_pushes() {
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
             mcp_policy: None,
+            restricted_folders: Vec::new(),
         })
         .await
         .expect("add_repository");

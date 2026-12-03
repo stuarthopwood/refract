@@ -7044,3 +7044,13 @@ Assessment: the curated agent settings catalogue (`catalogue.rs` and its rendere
 - [x] T1465 [US1] #2524: the matching row in `ompSettingsCatalogue.ts` (group Tools, no `appliesNow`) and `ompSettingsCatalogue.test.ts` allowing a shipped key that applies to new Sessions only. Per FR-532, FR-533
 - [x] T1466 [US1] #2524: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `omp::curated` once the cargo slot is free
 - [ ] T1467 [US1] #2524: live check on a scratch debug build: the row shows in Settings > Agent, toggling it writes `bash.gitGuard` to the agent config; mark #2524 done in `docs/PLAN.md` after merge. Per SC-115
+
+## Phase 215: Convergence (2026-12-02, issue #2525 under epic #2224 v2, per-Project restricted folders that always ask, FR-534 to FR-537; BACKEND + RENDERER lane)
+
+- [x] T1468 [US2] #2525: spec amendment (this phase, FR-534 to FR-537, SC-116, acceptance scenario 54 and the Clarifications entry). Per FR-534 to FR-537
+- [x] T1469 [US2] #2525: `restricted_folders` on the Rust `Repository` and `update_repository_restricted_folders`; `repositories.setRestrictedFolders` in `ipc/repositories_restricted.rs` (absolute, existing, `~` expanded). Per FR-534
+- [x] T1470 [US2] #2525: `omp/restricted_overlay.rs` writes the Project's list as `tools.restrictedFolders`; `OmpProcessOptions.restricted_config` passes it as a second `--config`; `launch.rs` refuses to start without it. Per FR-535
+- [x] T1471 [US2] #2525: TS model, IPC channel, bridge, parity lane and `setRestrictedFolders` in the repositories store. Per FR-534
+- [x] T1472 [US2] #2525: shared `FolderListEditor` and `RestrictedFoldersGroup` in Settings > Projects. Per FR-536
+- [x] T1473 [US2] #2525: `restrictedFolderOf` and the `Restricted folder` tag in the approval card title. Per FR-537
+- [x] T1474 [US2] #2525: lane gate: `pnpm typecheck`, vitest on touched folders, comment-density, file-size, literal-colours, hit-targets, parity; `cargo fmt/clippy/test` once the slot is free; mark #2525 done in docs/PLAN.md after merge

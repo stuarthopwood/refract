@@ -68,6 +68,8 @@ pub struct OmpProcessOptions {
     pub plan_mode: bool,
     /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
     pub extra_config: Option<PathBuf>,
+    /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
+    pub restricted_config: Option<PathBuf>,
     /// Adds the `gh stack` block to the Session rules (#1867).
     pub stacked_prs: bool,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
@@ -86,6 +88,7 @@ impl OmpProcessOptions {
             no_session: false,
             plan_mode: false,
             extra_config: None,
+            restricted_config: None,
             stacked_prs: false,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,

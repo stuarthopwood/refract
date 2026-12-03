@@ -300,6 +300,7 @@ export const IPC_REQUESTS = {
   REPOSITORIES_REMOVE: 'repositories.remove',
   REPOSITORIES_RENAME: 'repositories.rename',
   REPOSITORIES_SET_COLOR: 'repositories.setColor',
+  REPOSITORIES_SET_RESTRICTED_FOLDERS: 'repositories.setRestrictedFolders',
   REPOSITORIES_BRANCHES: 'repositories.branches',
   REPOSITORIES_REMOTES: 'repositories.remotes',
   REPOSITORIES_PICK_FOLDER: 'repositories.pickFolder',
@@ -593,6 +594,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     remove(id: string): Promise<Result<void>>;
     rename(id: string, name: string): Promise<Result<Repository>>;
     setColor(id: string, color: ProjectColor | null): Promise<Result<Repository>>; // Issue #887: null clears; the result has no `remote`.
+    setRestrictedFolders(id: string, folders: string[]): Promise<Result<Repository>>; // Issue #2525: replaces the list; the result has no `remote`.
     remotes(): Promise<Result<Record<string, RepositoryRemote>>>;
     branches(id: string): Promise<Result<BranchEntry[]>>;
     pickFolder(): Promise<Result<string | null>>;

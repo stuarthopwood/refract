@@ -14,6 +14,8 @@ import { ToolIcon } from '@/components/ToolIcon'
 import { resolveToolDisplay } from './toolDisplay'
 import { CollapsedLine } from './CollapsedLine'
 import { consumeAskFocusPending, markAskFocusPending, markAskFocusPendingWithFallback } from '@/state/ask-focus-intent'
+import { NoteBadge } from '@/components/NoteBadge'
+import { restrictedFolderOf } from './restrictedFolder'
 import { isFocusStranded } from '@/lib/focus'
 import { CodeBlock, inferOutputBlock, Markdown } from './Markdown'
 import { AskCard } from './AskCard'
@@ -115,6 +117,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
     () => inferOutputBlock(request.kind === 'approval' ? request.details.join('\n') : ''),
     [request]
   )
+  const restrictedFolder = request.kind === 'approval' ? restrictedFolderOf(request.details) : null
 
   if (request.kind === 'ask') {
     return <AskCard sessionId={sessionId} request={request} />
@@ -150,10 +153,16 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
     return (
       <Card size="sm" className="bg-approval-card-bg text-approval-card-fg ring-approval-card-border">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><ToolIcon icon={resolveToolDisplay(request.tool).icon} />Allow tool: {request.tool}</CardTitle>
+          <CardTitle className="flex items-center gap-2"><ToolIcon icon={resolveToolDisplay(request.tool).icon} />Allow tool: {request.tool}{restrictedFolder !== null && <NoteBadge label="Restricted folder" tooltip={restrictedFolder === '' ? 'This Project always asks before using this folder.' : `This Project always asks before using ${restrictedFolder}.`} />}</CardTitle>
           <CardDescription className="truncate" title={request.target}>
             {request.target}
           </CardDescription>
+          {restrictedFolder !== null && (
+            <p className="text-xs break-all">
+              {restrictedFolder === '' ? 'This Project always asks before using this folder.' : 'Restricted folder: '}
+              {restrictedFolder !== '' && <span className="font-mono">{restrictedFolder}</span>}
+            </p>
+          )}
         </CardHeader>
         {request.details.length > 0 && (
           <CardContent>

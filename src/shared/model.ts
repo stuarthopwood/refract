@@ -16,6 +16,8 @@ export interface Repository {
   color?: ProjectColor;
   // Per-Project MCP policy override (#2155); absent means the Project follows the global default.
   mcpPolicy?: McpPolicy;
+  // Folders omp always asks about for this Project's Sessions (#2525); absolute paths, absent when none.
+  restrictedFolders?: string[];
   // NEVER persisted in `registry.json` -- the remote can change on disk with no Refract action.
   // Optional only because it is absent until that first computation.
   remote?: RepositoryRemote;

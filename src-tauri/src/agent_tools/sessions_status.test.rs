@@ -49,6 +49,7 @@ async fn manager_with(rows: Vec<Session>) -> Arc<SessionManager> {
                 added_at: "2026-01-01T00:00:00.000Z".into(),
                 color: None,
                 mcp_policy: None,
+                restricted_folders: Vec::new(),
             })
             .await
             .unwrap();

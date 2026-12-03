@@ -166,6 +166,7 @@ fn repository(id: &str, policy: Option<McpPolicy>) -> Repository {
         added_at: String::new(),
         color: None,
         mcp_policy: policy,
+        restricted_folders: Vec::new(),
     }
 }
 
