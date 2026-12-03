@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.73.0 (2026-12-03)
+
+### Features
+
+- feat(usage): USD budget formatting and usage-limit readout (#1977, #521) (https://github.com/stuarthopwood/refract/pull/2599)
+- feat(usage): spend split by agent kind (#2036) (https://github.com/stuarthopwood/refract/pull/2600)
+- feat(usage): headline tile trends and sparklines (#2037) (https://github.com/stuarthopwood/refract/pull/2601)
+- feat(settings): cache-warming settings rows (#2527) (https://github.com/stuarthopwood/refract/pull/2603)
+- feat(settings): global spend cap and cost-cap banner (#2523) (https://github.com/stuarthopwood/refract/pull/2604)
+
+### Fixes
+
+- fix(usage): stop nesting max() in the project-name subquery (#2606) (https://github.com/stuarthopwood/refract/pull/2607)
+
+### Other
+
+- docs(spec): epic #2230 usage and cost phases (https://github.com/stuarthopwood/refract/pull/2597)
+- docs(plan): epic #2230 v2 done (https://github.com/stuarthopwood/refract/pull/2609)
+- test(usage): live check script for epic #2230 (https://github.com/stuarthopwood/refract/pull/2610)
+
 ## v0.72.0 (2026-12-03)
 
 ### Features
