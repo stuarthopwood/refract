@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.71.0 (2026-12-02)
+
+### Features
+
+- feat(chat): translucent cards so the watermark shows through (https://github.com/stuarthopwood/refract/pull/2580)
+- feat(design): chat row fade-in, panel slide and collapse motion (https://github.com/stuarthopwood/refract/pull/2582)
+
+### Fixes
+
+- fix(design): retune theme luminance offenders and gate display profiles (https://github.com/stuarthopwood/refract/pull/2588)
+- fix(design): shared focus classes, picker hex constant and on-grid sizes (https://github.com/stuarthopwood/refract/pull/2579)
+
+### Other
+
+- refactor(design): one PanelSectionHeader for PR timeline, changes and diffs (https://github.com/stuarthopwood/refract/pull/2584)
+- refactor(design): app menu bar uses a shared MenuBar primitive (https://github.com/stuarthopwood/refract/pull/2578)
+- refactor(design): one shared ListboxOption for menus and pickers (https://github.com/stuarthopwood/refract/pull/2581)
+- docs(plan): epic #2229 v2 done (https://github.com/stuarthopwood/refract/pull/2589)
+
 ## v0.70.0 (2026-12-02)
 
 ### Features
