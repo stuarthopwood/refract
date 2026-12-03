@@ -7042,5 +7042,5 @@ Assessment: the curated agent settings catalogue (`catalogue.rs` and its rendere
 - [x] T1463 [US1] #2524: spec amendment (this phase, FR-532 to FR-533, SC-115, acceptance scenario 53 and the Clarifications entry). Per FR-532, FR-533
 - [x] T1464 [US1] #2524: `bash.gitGuard` (bool, default off) in `src-tauri/src/omp/curated/catalogue.rs`. Per FR-532
 - [x] T1465 [US1] #2524: the matching row in `ompSettingsCatalogue.ts` (group Tools, no `appliesNow`) and `ompSettingsCatalogue.test.ts` allowing a shipped key that applies to new Sessions only. Per FR-532, FR-533
-- [ ] T1466 [US1] #2524: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `omp::curated` once the cargo slot is free
+- [x] T1466 [US1] #2524: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `omp::curated` once the cargo slot is free
 - [ ] T1467 [US1] #2524: live check on a scratch debug build: the row shows in Settings > Agent, toggling it writes `bash.gitGuard` to the agent config; mark #2524 done in `docs/PLAN.md` after merge. Per SC-115
