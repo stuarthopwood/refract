@@ -1,6 +1,8 @@
 // Session delete, archive and restore against the per-Session checklist file.
 
-use super::tests::{make_repository, make_session, make_state, temp_registry_dir};
+use super::tests::{
+    make_repository, make_session, make_state, temp_registry_dir, wait_until_settled,
+};
 use super::*;
 use crate::checklist::store::{LiveSession, StoreError};
 use crate::git::test_support::init_repo;
@@ -20,16 +22,6 @@ async fn seed_checklist(state: &AppState, id: &str) -> std::path::PathBuf {
         .await
         .unwrap();
     store.session_file(id).unwrap()
-}
-
-async fn wait_until_settled(id: &str) {
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
-        while delete_in_flight::is_deleting(id) {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the background removal must settle");
 }
 
 async fn add_archived_session(state: &AppState, id: &str, archived: bool) {

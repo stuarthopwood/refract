@@ -1,5 +1,6 @@
 use super::*;
 use crate::git::test_support::init_repo;
+use crate::git::worktree_delete_check::delete_check_for_session;
 use crate::git::worktrees::add_worktree_with_generated_name;
 use crate::ipc::sessions_lifecycle::tests::{
     make_repository, make_session, make_state, temp_registry_dir,

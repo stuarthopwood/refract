@@ -8,8 +8,8 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use serde_json::{Map, Value};
 
 use crate::git::git::GitErrorCode;
-use crate::git::worktree_delete::{is_repo_readable, remove_session_worktree};
-use crate::git::worktree_delete_check::{delete_check_for_session, DeleteCheck};
+use crate::git::worktree_delete::remove_session_worktree;
+use crate::git::worktree_delete_check::{delete_check_if_readable, zero_risk, DeleteCheck};
 use crate::git::worktree_holders::check_named_holders;
 use crate::ipc::project_session::project_binding;
 use crate::ipc::{
@@ -101,14 +101,17 @@ pub(super) async fn live_check(
     branch: &str,
 ) -> Result<DeleteCheck, IpcError> {
     let repo = Path::new(&repository.path);
-    if !is_repo_readable(repo).await && tokio::fs::try_exists(worktree).await.unwrap_or(true) {
-        return Err(confirm_required(
-            "Refract cannot read this Project's repository, so it cannot tell what Delete would lose. Fix the Project's folder, then try again.",
-        ));
-    }
-    delete_check_for_session(repo, worktree, branch)
+    // One probe of the repository, inside the check, rather than one here and again in it.
+    match delete_check_if_readable(repo, worktree, branch)
         .await
-        .map_err(map_git_error)
+        .map_err(map_git_error)?
+    {
+        Some(check) => Ok(check),
+        None if tokio::fs::try_exists(worktree).await.unwrap_or(true) => Err(confirm_required(
+            "Refract cannot read this Project's repository, so it cannot tell what Delete would lose. Fix the Project's folder, then try again.",
+        )),
+        None => Ok(zero_risk()),
+    }
 }
 
 /// The counts a marker holds. A stored marker's counts never rise from a fresh check; only counts
