@@ -303,12 +303,17 @@ export function formatDiffStatFiles(stat: DiffStat): string {
 
 /** The status-line Changes readout text: `Changes 3 files +120 -40`, `Change 1 file +4 -0`; the details card keeps `DiffStatLine`'s own wording (issue #435). */
 export function DiffStatPill({ stat }: { stat: DiffStat }) {
-  const label = !stat.partial && stat.files === 1 ? 'Change' : 'Changes'
   return (
     <span className="tabular-nums whitespace-nowrap">
-      {label} {formatDiffStatFileCount(stat)} <DiffStatCounts added={stat.additions} removed={stat.deletions} compact />
+      {formatDiffStatPillLabel(stat)} <DiffStatCounts added={stat.additions} removed={stat.deletions} compact />
     </span>
   )
+}
+
+/** The visible words of the pill (`Changes 3 files`), which the accessible name must start with (WCAG 2.5.3). */
+export function formatDiffStatPillLabel(stat: DiffStat): string {
+  const label = !stat.partial && stat.files === 1 ? 'Change' : 'Changes'
+  return `${label} ${formatDiffStatFileCount(stat)}`
 }
 
 /** Full figure for the Changes readout's accessible name: `3 files changed, 120 lines added, 40 removed`; a capped count is a floor. */

@@ -8,7 +8,7 @@ import { openHostedPanel } from '@/features/right-pane/hosted-panel-actions'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { DiffStatPill, formatDiffStatPillAccessible } from '@/features/sessions/sessionDisplay'
+import { DiffStatPill, formatDiffStatPillAccessible, formatDiffStatPillLabel } from '@/features/sessions/sessionDisplay'
 import { countPill } from '@/features/subagents/stageCounts'
 import { formatElapsed } from '../formatElapsed'
 import { COMPOSER_DISABLED_HOVER_RESET_CLASS, COMPOSER_DISABLED_OPACITY_CLASS } from '../pickerShared'
@@ -30,7 +30,7 @@ export function ChangesReadout({ sessionId }: { sessionId: string }) {
     <ReadoutItem
       icon={READOUT_KIND_ICONS.changes}
       onActivate={onActivate}
-      accessibleName={`Open Git changes panel (${formatDiffStatPillAccessible(changes)})`}
+      accessibleName={`${formatDiffStatPillLabel(changes)}: ${formatDiffStatPillAccessible(changes)}. Open Git changes panel`}
     >
       <DiffStatPill stat={changes} />
     </ReadoutItem>
