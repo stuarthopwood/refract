@@ -47,7 +47,11 @@ vi.mock('./BudgetCard', () => ({ BudgetCard: () => null }))
 vi.mock('./CallLogTable', () => ({ CallLogTable: () => null }))
 vi.mock('./FrustrationCard', () => ({ FrustrationCard: () => null }))
 vi.mock('./HeadlineCards', () => ({ HeadlineCards: () => null }))
-vi.mock('./SpendChart', () => ({ SpendChart: () => null }))
+vi.mock('./SpendChart', () => ({ SpendChart: () => createElement('i', { 'data-chart': 'spend' }) }))
+vi.mock('./AgentSplitChart', () => ({
+  AgentSplitChart: ({ rows, loading }: { rows: unknown[]; loading: boolean }) =>
+    createElement('i', { 'data-chart': 'agent', 'data-rows': String(rows.length), 'data-loading': String(loading) })
+}))
 vi.mock('./TokenMixChart', () => ({ TokenMixChart: () => null }))
 vi.mock('./UsageTables', () => ({ ErrorCategoryTable: () => null, ModelTable: () => null, ProjectTable: () => null, ToolTable: () => null, TopSessionsTable: () => null }))
 
@@ -68,6 +72,7 @@ function renderWith(overrides: Record<string, unknown>): string {
     byProject: [],
     byModel: [],
     byTool: [],
+    byAgent: [{ label: 'Main' }],
     errorCategories: [],
     topSessions: [],
     calls: { rows: [] },
@@ -154,3 +159,19 @@ describe('UsageView first-load skeletons', () => {
     expect(html).toContain('data-averages-loading="false"')
   })
 })
+
+describe('UsageView agent split (#2036)', () => {
+  it('puts_the_agent_split_beside_the_spend_chart_in_a_row_where_spend_is_wider', () => {
+    const html = renderWith({})
+    expect(html).toMatch(/lg:grid-cols-\[3fr_2fr\]"><i data-chart="spend"><\/i><i data-chart="agent"/)
+  })
+
+  it('hands_the_agent_rows_from_the_store_to_the_chart', () => {
+    expect(renderWith({})).toContain('data-chart="agent" data-rows="1" data-loading="false"')
+  })
+
+  it('skeletons_the_chart_until_the_first_load_finishes', () => {
+    expect(renderWith({ loaded: false })).toContain('data-chart="agent" data-rows="1" data-loading="true"')
+  })
+})
+

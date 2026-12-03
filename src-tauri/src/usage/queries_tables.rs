@@ -24,6 +24,7 @@ pub enum BreakdownBy {
     Project,
     Model,
     Tool,
+    Agent,
 }
 
 impl BreakdownBy {
@@ -32,6 +33,7 @@ impl BreakdownBy {
             "project" => Ok(Self::Project),
             "model" => Ok(Self::Model),
             "tool" => Ok(Self::Tool),
+            "agent" => Ok(Self::Agent),
             other => Err(QueryError::InvalidArgument(format!(
                 "unknown breakdown {other:?}"
             ))),
@@ -43,7 +45,7 @@ impl BreakdownBy {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BreakdownRow {
-    /// The stable Project id of a project row; the filter value the renderer sends back.
+    /// A Project row's stable Project id, or an agent row's `agentType` value; the filter value the renderer sends back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub label: String,
@@ -116,7 +118,65 @@ pub fn breakdown(
             Ok(rows.collect::<Result<_, _>>()?)
         }
         BreakdownBy::Tool => tool_breakdown(conn, f, ctx),
+        BreakdownBy::Agent => agent_breakdown(conn, f, ctx),
     }
+}
+
+/// Display labels in the fixed order of the agent split; the first field is the stored `agent_type`.
+const AGENT_ROWS: [(&str, &str); 3] = [
+    ("main", "Main"),
+    ("subagent", "Sub-agents"),
+    ("advisor", "Advisor"),
+];
+
+/// One row per agent kind, zero-filled so the split keeps its shape when a filter excludes a kind.
+fn agent_breakdown(
+    conn: &Connection,
+    f: &Filters,
+    ctx: &QueryCtx,
+) -> QueryResult<Vec<BreakdownRow>> {
+    let mut w = f.build_dims(&MESSAGE_ROLLUP, ctx)?;
+    let src = f.rollup_source(&mut w, Rollup::Messages, ctx, false)?;
+    let sql = format!(
+        "SELECT agent_type, sum(calls), sum(total_tokens), sum(cost_total), sum(credits) \
+         FROM {src}{} GROUP BY agent_type",
+        w.sql()
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let found = stmt
+        .query_map(rusqlite::params_from_iter(w.params()), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, f64>(4)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(AGENT_ROWS
+        .iter()
+        .map(|(kind, label)| {
+            let (calls, tokens, usd, credits) = found
+                .iter()
+                .find(|(agent, ..)| agent == kind)
+                .map_or((0, 0, 0.0, 0.0), |(_, c, t, u, cr)| (*c, *t, *u, *cr));
+            BreakdownRow {
+                id: Some((*kind).to_string()),
+                label: (*label).to_string(),
+                reasoning: None,
+                calls,
+                tokens,
+                usd,
+                credits,
+                errors: None,
+                resolved: None,
+                repaired: None,
+                result_chars: None,
+                cost_share: None,
+            }
+        })
+        .collect())
 }
 
 /// A Project the filter can pick: the id is what filters take, the name is what the picker shows.
@@ -420,3 +480,7 @@ pub fn calls(
         .collect::<Result<Vec<_>, _>>()?;
     Ok(CallsPage { rows, total })
 }
+
+#[cfg(test)]
+#[path = "queries_tables.test.rs"]
+mod tests;
