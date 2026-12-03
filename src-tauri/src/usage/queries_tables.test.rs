@@ -179,3 +179,65 @@ fn breakdown_by_parses_agent_and_rejects_unknown_values() {
     assert_eq!(BreakdownBy::parse("agent").unwrap(), BreakdownBy::Agent);
     assert!(BreakdownBy::parse("agents").is_err());
 }
+
+fn record_in_session(conn: &Connection, file: &str, id: &str, project: &str, cost: f64) {
+    let row = MessageRow {
+        entry_id: format!("{file}-{id}-{cost}"),
+        ts: NOW - 60_000,
+        session_id: id.into(),
+        provider: "github-copilot".into(),
+        model: "m1".into(),
+        agent_type: "main".into(),
+        project_id: project.into(),
+        total_tokens: 100,
+        cost_total: cost,
+        credits: Some(cost * 100.0),
+        ..MessageRow::default()
+    };
+    assert!(record_message(conn, file, &row).unwrap());
+}
+
+fn two_project_sessions() -> Connection {
+    let conn = scratch_db();
+    crate::usage::rollup::upsert_project(&conn, "p-alpha", "Alpha").unwrap();
+    crate::usage::rollup::upsert_project(&conn, "p-beta", "Beta").unwrap();
+    record_in_session(&conn, "a.jsonl", "aaaaaaaa11", "p-alpha", 1.0);
+    record_in_session(&conn, "a.jsonl", "aaaaaaaa11", "p-alpha", 2.0);
+    record_in_session(&conn, "b.jsonl", "bbbbbbbb22", "p-beta", 5.0);
+    record_in_session(&conn, "c.jsonl", "cccccccc33", "p-gone", 0.5);
+    conn
+}
+
+fn top(rows: &[TopSession]) -> Vec<(&str, &str, f64, i64)> {
+    rows.iter()
+        .map(|r| (r.session_id.as_str(), r.project.as_str(), r.usd, r.calls))
+        .collect()
+}
+
+#[test]
+fn top_sessions_names_each_sessions_project_when_computed_from_messages() {
+    let rows = top_sessions(&two_project_sessions(), &filters("7d"), &ctx()).unwrap();
+
+    assert_eq!(
+        top(&rows),
+        vec![
+            ("bbbbbbbb22", "Beta", 5.0, 1),
+            ("aaaaaaaa11", "Alpha", 3.0, 2),
+            ("cccccccc33", "Unknown project", 0.5, 1),
+        ]
+    );
+}
+
+#[test]
+fn top_sessions_from_the_rollup_names_the_project_too() {
+    let rows = top_sessions(&two_project_sessions(), &filters("all"), &ctx()).unwrap();
+
+    assert_eq!(
+        top(&rows),
+        vec![
+            ("bbbbbbbb22", "Beta", 5.0, 1),
+            ("aaaaaaaa11", "Alpha", 3.0, 2),
+            ("cccccccc33", "Unknown project", 0.5, 1),
+        ]
+    );
+}

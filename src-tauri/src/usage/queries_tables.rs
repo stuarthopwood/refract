@@ -311,24 +311,27 @@ pub fn top_sessions(
     // The per-session rollup has no time columns, so it answers only "all time".
     let from_rollup =
         f.range == "all" && f.model.is_none() && f.reasoning.is_none() && f.agent_type.is_none();
-    let (w, body) = if from_rollup {
-        (
-            f.build(&SESSION_ROLLUP, ctx)?,
-            "SELECT session_file, session_id, coalesce((SELECT name FROM projects p WHERE p.project_id = session_rollup.project_id), 'Unknown project'), cost_total, credits, calls FROM session_rollup",
+    let w = if from_rollup {
+        f.build(&SESSION_ROLLUP, ctx)?
+    } else {
+        f.build(&MESSAGES, ctx)?
+    };
+    // SQLite rejects an aggregate inside a correlated subquery, so group first and look the
+    // project name up on the grouped row.
+    let sql = if from_rollup {
+        format!(
+            "SELECT session_file, session_id, coalesce((SELECT name FROM projects p WHERE p.project_id = session_rollup.project_id), 'Unknown project'), cost_total, credits, calls FROM session_rollup{} ORDER BY cost_total DESC LIMIT {TOP_SESSIONS}",
+            w.sql()
         )
     } else {
-        (
-            f.build(&MESSAGES, ctx)?,
-            "SELECT session_file, max(session_id), coalesce((SELECT name FROM projects p WHERE p.project_id = max(messages.project_id)), 'Unknown project'), sum(cost_total), \
-             coalesce(sum(credits),0), count(*) FROM messages",
+        format!(
+            "SELECT g.session_file, g.session_id, coalesce(p.name, 'Unknown project'), g.cost_total, g.credits, g.calls \
+             FROM (SELECT session_file, max(session_id) AS session_id, max(project_id) AS project_id, sum(cost_total) AS cost_total, \
+             coalesce(sum(credits),0) AS credits, count(*) AS calls FROM messages{} GROUP BY session_file) g \
+             LEFT JOIN projects p ON p.project_id = g.project_id ORDER BY g.cost_total DESC LIMIT {TOP_SESSIONS}",
+            w.sql()
         )
     };
-    let tail = if from_rollup {
-        format!(" ORDER BY cost_total DESC LIMIT {TOP_SESSIONS}")
-    } else {
-        format!(" GROUP BY session_file ORDER BY sum(cost_total) DESC LIMIT {TOP_SESSIONS}")
-    };
-    let sql = format!("{body}{}{tail}", w.sql());
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(rusqlite::params_from_iter(w.params()), |r| {
         let session_file: String = r.get(0)?;
