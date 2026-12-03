@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 // `scratch.rs` owns the scratch root itself. A new row needs a stated reason.
 export const ALLOWED = [
   { file: 'scratch.rs', count: 1, reason: 'owns the scratch root' },
+  { file: 'scratch/legacy_sweep.rs', count: 1, reason: 'names the temp folder whose old `refract-*` children it sweeps by exact pattern, creates no file' },
   { file: 'github/cli.rs', count: 1, reason: 'neutral cwd for `gh`, creates no file' },
   { file: 'github/gh_stack_state.rs', count: 1, reason: 'neutral cwd for `gh stack`, creates no file' },
   { file: 'github/repo_clone.rs', count: 1, reason: 'neutral cwd for `git clone`, which makes its own target' },

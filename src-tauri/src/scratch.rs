@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
+mod legacy_sweep;
 mod sweep;
+pub use legacy_sweep::sweep_legacy_temp;
 pub use sweep::{sweep_stale, SweepReport};
 
 const ROOT_NAME: &str = "refract-scratch";

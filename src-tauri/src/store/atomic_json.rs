@@ -40,6 +40,7 @@ pub(super) async fn quarantine(file: &Path) {
     let mut corrupt_name = file.as_os_str().to_os_string();
     corrupt_name.push(format!(".corrupt-{millis}"));
     let _ = tokio::fs::rename(file, corrupt_name).await;
+    super::quarantine_prune::prune_after_quarantine(file).await;
 }
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
