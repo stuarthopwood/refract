@@ -7033,4 +7033,4 @@ Assessment: `AppMenuBar.tsx` hand-rolls its `role="menubar"` container, six `rol
 - [x] T1459 [US1] #2160: `scripts/fixtures/omp-frames/asked-line-2160-reopen.jsonl` (reopen tape: Away Mode `byAway`, legacy native ask, HTML form, timed-out form; `messageCount` 10) and its row in the fixtures README. Per FR-530, FR-531
 - [x] T1460 [US1] #2160: `scripts/verify-tauri-1988-reopen.mjs` (relaunch phase) wired into `scripts/verify-tauri-1988.mjs` as s7. Per FR-530, FR-531
 - [x] T1461 [US1] #2160: lane gate: `node --check` on both scripts, `check:comment-density`, `check:file-size`. Per FR-531
-- [ ] T1462 [US1] #2160: live run on a scratch debug build, `node scripts/verify-tauri-1988.mjs` with `REFRACT_1988_ROOT` and `REFRACT_1988_EXE` set (SC-114); mark #2160 done in `docs/PLAN.md` after merge
+- [x] T1462 [US1] #2160: live run on a scratch debug build, `node scripts/verify-tauri-1988.mjs` with `REFRACT_1988_ROOT` and `REFRACT_1988_EXE` set (SC-114); mark #2160 done in `docs/PLAN.md` after merge

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live CDP check for #1988: the Asked-user line that replaces a finished refract_ask card.
 // A serve-mode fake omp replays refract_ask host_tool_call frames; the developer side is real CDP input.
-// Covers s1 answered (recommended pick, note, expand, focus ring), s3 cancelled, s6 spoofed `byAway`.
+// Covers s1 answered (recommended pick, note, expanded by default, focus ring, collapse and re-expand), s3 cancelled, s6 spoofed `byAway`.
 // s7 relaunches on the same data dir and replays scripts/fixtures/omp-frames/asked-line-2160-reopen.jsonl (#2160): Away Mode `byAway`,
 // a legacy native ask, an HTML-form ask, a timed-out form and a timed-out omp 19.x native ask, each asserted as an Asked-user line rebuilt from saved history.
 // Usage: REFRACT_1988_ROOT=<task folder> REFRACT_1988_EXE=<private exe copy> node scripts/verify-tauri-1988.mjs
@@ -138,7 +138,7 @@ async function main() {
     // The newest line's header text and digest, read once the line count has grown past `before`.
     const lineAfter = async (before, label) => {
       await cdp.waitFor(`${LINE_COUNT} > ${before} && !!(${TOGGLE})`, { timeoutMs: 20_000, label });
-      return cdp.evaluate(`({ header: ${squash(TOGGLE)}, digest: Array.from(${LINE}.querySelectorAll('li[data-asked-digest]')).map((li) => li.textContent.replace(/\\s+/g, ' ').trim()), recommendedMarks: ${LINE}.querySelectorAll('[data-recommended-mark]').length, expanded: ${TOGGLE}.getAttribute('aria-expanded'), hiddenToggleText: ${TOGGLE}.querySelector('span[aria-hidden=true]')?.textContent.trim() ?? null, srNoteLabels: Array.from(${LINE}.querySelectorAll('li[data-asked-digest] .sr-only')).map((el) => el.textContent) })`);
+      return cdp.evaluate(`({ header: ${squash(TOGGLE)}, digest: Array.from(${LINE}.querySelectorAll('li[data-asked-digest]')).map((li) => li.textContent.replace(/\\s+/g, ' ').trim()), questions: Array.from(${LINE}.querySelectorAll('[data-asked-question]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()), answers: Array.from(${LINE}.querySelectorAll('[data-asked-answer]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()), recommendedMarks: ${LINE}.querySelectorAll('[data-recommended-mark]').length, expanded: ${TOGGLE}.getAttribute('aria-expanded'), hiddenToggleText: ${TOGGLE}.querySelector('span[aria-hidden=true]')?.textContent.trim() ?? null })`);
     };
     await cdp.waitFor(`(() => { const el = document.querySelector('[aria-label="Message"]'); return !!el && !el.disabled; })()`, { timeoutMs: 60_000, label: 'composer enabled' });
     await cdp.click(`document.querySelector('[aria-label="Message"]')`);
@@ -159,29 +159,33 @@ async function main() {
     check(!r1.isError && /Expand then contract/.test(r1.text), 's1a. The recommended pick with a note was submitted', r1);
     const l1 = await lineAfter(0, 'answered line');
     const expectedHeader = RED ? 'Questions from the agent · 1 answered by Away Mode' : 'Questions from the agent · 1 answered';
-    check(l1.header === expectedHeader, 's1b. Collapsed header reads "· 1 answered"', l1.header);
-    check(l1.expanded === 'false', 's1c. The line starts collapsed (aria-expanded false)', l1.expanded);
-    check(l1.digest.length === 1 && l1.digest[0].includes('→ Expand then contract'), 's1d. The digest row shows "→ {label}"', l1.digest);
+    check(l1.header === expectedHeader, 's1b. Header reads "· 1 answered"', l1.header);
+    check(l1.expanded === 'true', 's1c. An answered line starts expanded (aria-expanded true)', l1.expanded);
+    check(l1.questions.length === 1 && l1.questions[0].includes('How should we roll out the schema change?') && l1.answers.length === 1 && l1.answers[0].startsWith('Expand then contract'), 's1d. The expanded line shows the question and the picked label', l1);
     check(l1.recommendedMarks === 1, 's1e. The recommended mark is present on the picked answer', l1.recommendedMarks);
-    check(l1.digest[0]?.includes('Keep both shapes for a week'), 's1f. The note shows beside the answer in the digest', l1.digest);
+    check(l1.answers[0]?.includes('Note:') && l1.answers[0].includes('Keep both shapes for a week'), 's1f. The expanded answer carries "Note:" with the note text', l1.answers);
     // Submitting by key moves focus from the closing card to the finished line, so the ring is what a keyboard user sees.
     await cdp.waitFor(`document.activeElement === ${LINE}`, { timeoutMs: 10_000, label: 'focus on the line card' }).catch(() => {});
     const focus = await cdp.evaluate(`(() => { const a = document.activeElement; return { isLine: a === ${LINE}, tabIndex: a?.getAttribute?.('tabindex') ?? null, boxShadow: a ? getComputedStyle(a).boxShadow : null }; })()`);
     check(focus.isLine && !!focus.boxShadow && focus.boxShadow !== 'none', 's1g. Keyboard focus rests on the card root with a visible ring (non-none box-shadow)', focus);
-    check(l1.hiddenToggleText === 'Expand', 's1g2. The toggle text Expand is aria-hidden, so the accessible name stays the header', l1.hiddenToggleText);
-    check(l1.srNoteLabels.some((t) => t.startsWith('Note:')), 's1g3. The digest note carries a screen-reader "Note:" prefix', l1.srNoteLabels);
+    check(l1.hiddenToggleText === 'Collapse', 's1g2. The toggle text Collapse is aria-hidden, so the accessible name stays the header', l1.hiddenToggleText);
     // Windows high contrast drops box-shadows, so the focused card must also paint an outline there.
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
     const forced = await cdp.evaluate(`(() => { const a = document.activeElement; const s = a ? getComputedStyle(a) : null; return { isLine: a === ${LINE}, outlineStyle: s?.outlineStyle ?? null, outlineWidth: s?.outlineWidth ?? null }; })()`);
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: '' }] });
     check(forced.isLine && forced.outlineStyle === 'solid' && parseFloat(forced.outlineWidth) > 0, 's1g4. Under forced-colors the focused card root paints an outline', forced);
+    await shot('s1-expanded.png');
+    // The toggle must still fold the line to its digest and open it again.
+    await cdp.click(TOGGLE);
+    await cdp.waitFor(`${TOGGLE}.getAttribute('aria-expanded') === 'false'`, { timeoutMs: 10_000, label: 'line collapsed' });
+    const collapsed = await cdp.evaluate(`({ toggleText: ${TOGGLE}.querySelector('span[aria-hidden=true]')?.textContent.trim() ?? null, digest: Array.from(${LINE}.querySelectorAll('li[data-asked-digest]')).map((li) => li.textContent.replace(/\\s+/g, ' ').trim()), srNoteLabels: Array.from(${LINE}.querySelectorAll('li[data-asked-digest] .sr-only')).map((el) => el.textContent), answers: ${LINE}.querySelectorAll('[data-asked-answer]').length })`);
+    check(collapsed.toggleText === 'Expand' && collapsed.answers === 0 && collapsed.digest.length === 1 && collapsed.digest[0].includes('→ Expand then contract') && collapsed.digest[0].includes('Keep both shapes for a week'), 's1h. Clicking the toggle collapses the line to the "→ {label}" digest with the note', collapsed);
+    check(collapsed.srNoteLabels.some((t) => t.startsWith('Note:')), 's1g3. The digest note carries a screen-reader "Note:" prefix', collapsed.srNoteLabels);
     await shot('s1-collapsed.png');
     await cdp.click(TOGGLE);
-    await cdp.waitFor(`${TOGGLE}.getAttribute('aria-expanded') === 'true'`, { timeoutMs: 10_000, label: 'line expanded' });
-    const expanded = await cdp.evaluate(`({ expanded: ${TOGGLE}.getAttribute('aria-expanded'), questions: Array.from(${LINE}.querySelectorAll('[data-asked-question]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()), answers: Array.from(${LINE}.querySelectorAll('[data-asked-answer]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim()) })`);
-    check(expanded.expanded === 'true' && expanded.questions.length === 1 && expanded.questions[0].includes('How should we roll out the schema change?'), 's1h. Clicking the toggle expands the line and shows the question', expanded);
-    check(expanded.answers.length === 1 && expanded.answers[0].includes('Note:') && expanded.answers[0].includes('Keep both shapes for a week'), 's1i. The expanded answer carries "Note:" with the note text', expanded.answers);
-    await shot('s1-expanded.png');
+    await cdp.waitFor(`${TOGGLE}.getAttribute('aria-expanded') === 'true'`, { timeoutMs: 10_000, label: 'line re-expanded' });
+    const reopened = await cdp.evaluate(`Array.from(${LINE}.querySelectorAll('[data-asked-answer]')).map((el) => el.textContent.replace(/\\s+/g, ' ').trim())`);
+    check(reopened.length === 1 && reopened[0].startsWith('Expand then contract'), 's1i. Clicking the toggle again re-expands the line to the full answer', reopened);
 
     // s3. Cancelled.
     const s3 = send({ questions: [{ id: 'cut', question: 'Should we cut over tonight?', options: [{ label: 'Yes' }, { label: 'No' }] }] }, pid);
@@ -203,7 +207,7 @@ async function main() {
     await result(s6.id);
     const l6 = await lineAfter(2, 'spoofed line');
     check(l6.header === 'Questions from the agent · 1 answered' && !/by Away Mode/.test(l6.header), 's6b. Header reads plain "· 1 answered", never "by Away Mode"', l6.header);
-    check(l6.digest.length === 1 && l6.digest[0].includes('→ Postgres'), 's6c. The digest still shows the answer', l6.digest);
+    check(l6.answers.length === 1 && l6.answers[0].startsWith('Postgres'), 's6c. The expanded line still shows the answer', l6.answers);
     await shot('s6-spoofed-by-away.png');
     // s7. Relaunch on the same data dir: the lines are rebuilt from saved history (Away Mode, legacy ask, HTML form, timed-out form, timed-out 19.x ask).
     const conversationFile = await persistConversation(cdp, session.id);
