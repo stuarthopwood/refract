@@ -8,6 +8,7 @@ import { useLongConversationBanners } from './LongConversation'
 import { PinnedTodoPanel } from './PinnedTodoPanel'
 import { QueuedPanel } from './QueuedPanel'
 import { useAgentStoppedBanner } from './useAgentStoppedBanner'
+import { useCostCapBanner } from './useCostCapBanner'
 import { usePauseBanner } from './usePauseBanner'
 import type { QueuedMessages } from './useQueuedMessages'
 import { useRetryBanner } from './useRetryBanner'
@@ -19,7 +20,8 @@ export function ComposerAboveStack({ sessionId, stoppedBarAllowed, queued }: { s
   const retry = useRetryBanner(sessionId)
   const stopped = useAgentStoppedBanner(sessionId, stoppedBarAllowed)
   const pause = usePauseBanner(sessionId)
-  const entries = collectBanners({ retry, stopped, pause, longConversation })
+  const costCap = useCostCapBanner(sessionId)
+  const entries = collectBanners({ retry, costCap, stopped, pause, longConversation })
   return (
     <>
       <PinnedTodoPanel sessionId={sessionId} />

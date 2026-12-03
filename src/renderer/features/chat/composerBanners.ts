@@ -45,14 +45,15 @@ export function splitBanners(entries: readonly ComposerBanner[], expanded: boole
   return { shown: expanded ? ordered : ordered.slice(0, 1), more: Math.max(0, ordered.length - 1) }
 }
 
-/** The hooks' entries in their tie-break order (retry, stopped, pause, then long conversation); nulls dropped. */
+/** The hooks' entries in their tie-break order (retry, cost cap, stopped, pause, then long conversation); nulls dropped. */
 export function collectBanners(parts: {
   retry: ComposerBanner | null
+  costCap: ComposerBanner | null
   stopped: ComposerBanner | null
   pause: ComposerBanner | null
   longConversation: readonly ComposerBanner[]
 }): ComposerBanner[] {
-  return [parts.retry, parts.stopped, parts.pause, ...parts.longConversation].filter((entry) => entry !== null)
+  return [parts.retry, parts.costCap, parts.stopped, parts.pause, ...parts.longConversation].filter((entry) => entry !== null)
 }
 
 /** Live entries that were shown last render and are now hidden behind the toggle (an ended banner is gone from `entries`). */

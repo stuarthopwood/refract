@@ -122,3 +122,23 @@ describe('AdvancedRow cache warming rows (#2527)', () => {
     expect(tokens).toContain('tokens')
   })
 })
+
+// #2523 (FR-545): the spend limits are USD amount rows, unset by default.
+describe('AdvancedRow spend limit rows (#2523)', () => {
+  const cap = keyInfo('session.maxCost')
+  const usdRow = (value: number | undefined): string =>
+    render(createElement(AdvancedRow, { key: cap.key, info: cap, value, defaultValue: undefined, seedPercent: 50, defaultWindow: null, catalogLoading: false, onChange: async () => true, onReset: async () => {} }))
+
+  it('shows an unset limit as an empty field with its US dollars unit and the memory-extraction note', () => {
+    const html = usdRow(undefined)
+    expect(html).toContain('placeholder="No limit"')
+    expect(markupText(html)).toContain('US dollars')
+    expect(markupText(html)).toContain('Memory extraction is neither counted nor refused')
+  })
+
+  it('offers Reset only while a limit is set', () => {
+    const resetTag = (html: string): string => html.match(/<button[^>]*data-reset[^>]*>/)?.[0] ?? ''
+    expect(isDisabled(resetTag(usdRow(undefined)))).toBe(true)
+    expect(isDisabled(resetTag(usdRow(5)))).toBe(false)
+  })
+})

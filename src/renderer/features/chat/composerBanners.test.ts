@@ -48,19 +48,20 @@ describe('splitBanners', () => {
 })
 
 describe('collectBanners', () => {
-  it('orders retry, stopped, pause, then the long conversation entries', () => {
+  it('orders retry, cost cap, stopped, pause, then the long conversation entries', () => {
     const collected = collectBanners({
       retry: banner('retry', 'warning'),
+      costCap: banner('cost-cap', 'warning'),
       stopped: banner('stopped', 'warning'),
       pause: banner('pause', 'paused'),
       longConversation: [banner('failed', 'error'), banner('long', 'info')]
     })
-    expect(ids(collected)).toEqual(['retry', 'stopped', 'pause', 'failed', 'long'])
+    expect(ids(collected)).toEqual(['retry', 'cost-cap', 'stopped', 'pause', 'failed', 'long'])
   })
 
   it('drops the absent hooks', () => {
-    expect(ids(collectBanners({ retry: null, stopped: banner('stopped', 'warning'), pause: null, longConversation: [] }))).toEqual(['stopped'])
-    expect(collectBanners({ retry: null, stopped: null, pause: null, longConversation: [] })).toEqual([])
+    expect(ids(collectBanners({ retry: null, costCap: null, stopped: banner('stopped', 'warning'), pause: null, longConversation: [] }))).toEqual(['stopped'])
+    expect(collectBanners({ retry: null, costCap: null, stopped: null, pause: null, longConversation: [] })).toEqual([])
   })
 })
 

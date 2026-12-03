@@ -11,6 +11,8 @@ export interface ActivityReadoutFields {
   latestTool?: { name: string; target: string | null } | null
   retry?: { attempt: number; maxAttempts: number } | null
   compacting?: boolean
+  /** True after a prompt was refused with `cost_cap`, until the next agent start; drives the spend-cap banner (#2523). */
+  costCap?: boolean
 }
 
 export const ACTIVITY_TEXT_MAX_CHARS = 160

@@ -17,6 +17,7 @@ import { MethodOrderChecklist } from './MethodOrderChecklist'
 import { formatCount, NumberUnitField, WINDOW_UNKNOWN_HINT } from './NumberUnitField'
 import { describeValue, sameValue } from './changedRows'
 import { PerModelThresholdTable } from './PerModelThresholdTable'
+import { UsdField } from './UsdField'
 import { RadioSettingRow } from './RadioSettingRow'
 
 interface AdvancedRowProps {
@@ -171,6 +172,18 @@ export function AdvancedRow({ info, value: storedValue, defaultValue, disabledRe
           describedBy={describedBy}
           disabled={disabled}
           onCommit={percentWindow !== null ? (percent) => commit(percentToTokens(percent, percentWindow)) : commit}
+        />
+      )
+    } else if (info.kind === 'usd') {
+      control = (
+        <UsdField
+          id={id}
+          value={typeof value === 'number' ? value : undefined}
+          labelId={`${id}-label`}
+          describedBy={describedBy}
+          disabled={disabled}
+          onCommit={commit}
+          onClear={onReset}
         />
       )
     } else if (info.kind === 'order') {

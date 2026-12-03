@@ -1,6 +1,6 @@
 // The one source for "which token guard values differ from their defaults": the Optimise token
 // usage button's enabled state and its confirm dialog list both read it (#1581).
-import { COMPACTION_METHODS, TOKEN_GUARD_KEYS } from '../../../../shared/tokenGuard'
+import { COMPACTION_METHODS, TOKEN_GUARD_KEYS, formatUsd } from '../../../../shared/tokenGuard'
 import type { TokenGuardKeyInfo, TokenGuardValue, TokenGuardValues } from '../../../../shared/tokenGuard'
 import { tokensToPercent } from './contextWindow'
 import { formatCount } from './NumberUnitField'
@@ -25,6 +25,7 @@ export const sameValue = (a: unknown, b: unknown): boolean => {
 /** Plain-language text for one value of a row. */
 export function describeValue(info: Pick<TokenGuardKeyInfo, 'unit' | 'percentOfWindow' | 'options'>, value: TokenGuardValue | undefined, window: number | null): string {
   if (typeof value === 'number') {
+    if (info.unit === 'USD') return formatUsd(value)
     if (info.unit === '%') return `${value}%`
     if (info.percentOfWindow && window !== null) return `${tokensToPercent(value, window)}%`
     return `${formatCount(value)} ${info.unit ?? ''}`.trim()
@@ -43,6 +44,8 @@ export function describeValue(info: Pick<TokenGuardKeyInfo, 'unit' | 'percentOfW
 export function changedRows(values: TokenGuardValues, defaults: TokenGuardValues, window: number | null): ChangedRow[] {
   const rows: ChangedRow[] = []
   for (const info of TOKEN_GUARD_KEYS) {
+    // A spend limit has no default value and Optimise token usage leaves it alone, so it is never a change to undo.
+    if (info.kind === 'usd') continue
     if (sameValue(values[info.key], defaults[info.key])) continue
     rows.push({ key: info.key, label: info.label, from: describeValue(info, values[info.key], window), to: describeValue(info, defaults[info.key], window) })
   }
