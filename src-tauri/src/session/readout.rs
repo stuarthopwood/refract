@@ -146,7 +146,7 @@ pub(super) async fn on_exit(agent: &SessionAgent, _code: Option<i32>, _requested
     // A process that exited mid-turn sends no settle frame, so clear the turn-running reading here.
     let had_turn = agent
         .with_readout_state(|s| {
-            let had = s.turn_started_at.is_some() | s.activity.reset();
+            let had = s.turn_started_at.is_some() | s.activity.reset_all();
             s.turn_started_at = None;
             s.pr_poll_generation = s.pr_poll_generation.wrapping_add(1);
             had
@@ -247,7 +247,7 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
             s.ai_credits = None;
             s.usage_limit = None;
             s.todo_phases = None;
-            s.activity.reset();
+            s.activity.reset_all();
             s.touched.reset();
         })
         .await;

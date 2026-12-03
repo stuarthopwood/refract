@@ -30,6 +30,9 @@ pub(super) struct ActivityState {
     latest_tool: Option<(String, Option<String>)>,
     retry: Option<(i64, i64)>,
     compacting: bool,
+    /// omp refused a prompt because the Session reached `session.maxCost` (#2523). It outlives the
+    /// settle that follows the refusal and ends when the next turn starts or the process exits.
+    cost_capped: bool,
     /// Throttle bookkeeping; survives `reset`.
     emit: readout_activity_emit::EmitState,
 }
@@ -41,6 +44,17 @@ fn bounded(text: &str) -> Option<String> {
     } else {
         Some(trimmed.chars().take(MAX_TEXT_CHARS).collect())
     }
+}
+
+/// A `prompt_result` that failed with omp's `error.code: "cost_cap"`. The code is a structured
+/// field of `error`; a plain string error or another code is an ordinary failure.
+pub(super) fn is_cost_cap_refusal(frame: &Value) -> bool {
+    frame.get("status").and_then(Value::as_str) == Some("error")
+        && frame
+            .get("error")
+            .and_then(|error| error.get("code"))
+            .and_then(Value::as_str)
+            == Some("cost_cap")
 }
 
 /// A path-like argument, so the banner can say "Reading ChatPane.tsx"; never a command line.
@@ -105,17 +119,25 @@ impl ActivityState {
             "auto_compaction_end" | "manual_compaction_end" => {
                 std::mem::replace(&mut self.compacting, false)
             }
-            "agent_start" | "session_settled" => self.reset(),
-            "prompt_result"
-                if frame.get("sessionSettled").and_then(Value::as_bool) == Some(true) =>
-            {
-                self.reset()
+            "agent_start" => {
+                let was_capped = std::mem::take(&mut self.cost_capped);
+                self.reset() | was_capped
+            }
+            "session_settled" => self.reset(),
+            "prompt_result" => {
+                let capped = is_cost_cap_refusal(frame);
+                let newly_capped = capped && !self.cost_capped;
+                let settled = frame.get("sessionSettled").and_then(Value::as_bool) == Some(true);
+                let changed = if settled { self.reset() } else { false };
+                self.cost_capped = self.cost_capped || capped;
+                changed || newly_capped
             }
             _ => false,
         }
     }
 
-    /// Turn boundary or process exit: nothing from the previous turn may linger.
+    /// Turn boundary: nothing from the previous turn may linger. A cost-cap
+    /// refusal is kept: it describes the Session, not the turn that ended.
     pub(super) fn reset(&mut self) -> bool {
         let changed = self.latest_intent.is_some()
             || self.latest_tool.is_some()
@@ -123,9 +145,16 @@ impl ActivityState {
             || self.compacting;
         *self = Self {
             emit: std::mem::take(&mut self.emit),
+            cost_capped: self.cost_capped,
             ..Self::default()
         };
         changed
+    }
+
+    /// Process exit or a new Conversation: spend restarts, so a refusal no longer stands.
+    pub(super) fn reset_all(&mut self) -> bool {
+        let was_capped = std::mem::take(&mut self.cost_capped);
+        self.reset() | was_capped
     }
 
     /// Adds the four banner fields to an assembled readout wire value.
@@ -143,5 +172,10 @@ impl ActivityState {
             |(attempt, max)| json!({ "attempt": attempt, "maxAttempts": max }),
         );
         readout["compacting"] = Value::Bool(self.compacting);
+        readout["costCap"] = Value::Bool(self.cost_capped);
     }
 }
+
+#[cfg(test)]
+#[path = "readout_activity.test.rs"]
+mod tests;
