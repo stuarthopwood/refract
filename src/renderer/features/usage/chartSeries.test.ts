@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { moodSparkline, spendSparkline } from './chartSeries'
+import { moodSparkline, spendSparkline, tokenSparkline } from './chartSeries'
 import { formatBucketLabel } from './format'
 
 // Local noon, so the day label is the same in any time zone.
 const day = (d: number): number => new Date(2026, 10, d, 12).getTime()
 const buckets = [
-  { bucketStart: day(3), byModel: [{ model: 'opus', usd: 1.2, credits: 0 }, { model: 'sonnet', usd: 0.3, credits: 0 }] },
-  { bucketStart: day(4), byModel: [{ model: 'opus', usd: 2, credits: 0 }] }
+  { bucketStart: day(3), byModel: [{ model: 'opus', usd: 1.2, credits: 0, tokens: 1000 }, { model: 'sonnet', usd: 0.3, credits: 0, tokens: 500 }] },
+  { bucketStart: day(4), byModel: [{ model: 'opus', usd: 2, credits: 0, tokens: 250 }] }
 ]
 
 describe('spendSparkline', () => {
@@ -27,6 +27,15 @@ describe('spendSparkline', () => {
 
   it('is_empty_without_buckets', () => {
     expect(spendSparkline([], 'day')).toEqual({ values: [], labels: [] })
+  })
+})
+
+describe('tokenSparkline', () => {
+  it('feeds_total_tokens_per_bucket_across_models_headed_by_the_day', () => {
+    expect(tokenSparkline(buckets, 'day')).toEqual({
+      values: [1500, 250],
+      labels: [formatBucketLabel(day(3), 'day'), formatBucketLabel(day(4), 'day')]
+    })
   })
 })
 

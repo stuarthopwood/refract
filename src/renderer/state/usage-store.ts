@@ -42,6 +42,8 @@ interface UsageState {
   refreshing: boolean
   error: string | null
   summary: UsageSummary | null
+  /** The same totals for the interval just before the range; null when there is none (`all`, an open custom range) or it failed to load, so no trend shows. */
+  previousSummary: UsageSummary | null
   timeseries: UsageTimeBucket[]
   tokenMix: UsageTokenMixRow[]
   byProject: UsageBreakdownRow[]
@@ -90,6 +92,7 @@ export const useUsageStore = create<UsageState>((set, get) => ({
   refreshing: false,
   error: null,
   summary: null,
+  previousSummary: null,
   timeseries: [],
   tokenMix: [],
   byProject: [],
@@ -168,8 +171,9 @@ export const useUsageStore = create<UsageState>((set, get) => ({
     const { filters, bucket, calls } = get()
     const api = window.refract.usage
     const offset = tz()
-    const [summary, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, budget, projectOptions] = await Promise.all([
+    const [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, budget, projectOptions] = await Promise.all([
       api.summary(filters, offset),
+      api.previousSummary(filters, offset),
       api.timeseries(filters, bucket, offset),
       api.tokenMix(filters, offset),
       api.breakdown(filters, 'project', offset),
@@ -184,7 +188,7 @@ export const useUsageStore = create<UsageState>((set, get) => ({
       api.projects()
     ])
     if (mine !== sequence) return
-    const failure = [summary, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration].find((r) => !r.ok)
+    const failure = [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration].find((r) => !r.ok)
     const projects = byProject.ok ? byProject.value : []
     const models = byModel.ok ? byModel.value : []
     set((state) => ({
@@ -192,6 +196,7 @@ export const useUsageStore = create<UsageState>((set, get) => ({
       refreshing: false,
       error: failure && !failure.ok ? failure.error.message : null,
       summary: summary.ok ? summary.value : state.summary,
+      previousSummary: previous.ok ? previous.value : null,
       timeseries: timeseries.ok ? timeseries.value : state.timeseries,
       tokenMix: tokenMix.ok ? tokenMix.value : state.tokenMix,
       byProject: projects,

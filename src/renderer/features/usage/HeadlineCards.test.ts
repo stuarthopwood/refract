@@ -56,3 +56,37 @@ describe('HeadlineCards tool error rate', () => {
     expect(html).not.toContain('Refract&#x27;s own tools')
   })
 })
+
+describe('HeadlineCards trends and sparklines', () => {
+  const day = (d: number): number => new Date(2026, 10, d, 12).getTime()
+  const buckets = [
+    { bucketStart: day(3), byModel: [{ model: 'm', usd: 1, credits: 0, tokens: 10 }] },
+    { bucketStart: day(4), byModel: [{ model: 'm', usd: 2, credits: 0, tokens: 20 }] }
+  ]
+
+  it('shows_an_arrow_and_text_trend_when_a_previous_window_is_given', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, previous: { ...summary, spendUsd: 0.5 }, jokes: false }))
+
+    expect(html).toContain('Up 100% on the previous period')
+  })
+
+  it('shows_no_trend_without_a_previous_window', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, previous: null, jokes: false }))
+
+    expect(html).not.toContain('on the previous period')
+  })
+
+  it('draws_a_sparkline_only_on_the_spend_and_token_tiles', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, buckets, jokes: false }))
+
+    expect(html).toContain('Spend per day')
+    expect(html).toContain('Tokens per day')
+    expect(html.match(/<polyline/g)).toHaveLength(2)
+  })
+
+  it('draws_no_sparkline_for_a_single_bucket', () => {
+    const html = renderToStaticMarkup(createElement(HeadlineCards, { summary, buckets: buckets.slice(0, 1), jokes: false }))
+
+    expect(html).not.toContain('<polyline')
+  })
+})

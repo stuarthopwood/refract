@@ -13,6 +13,8 @@ export function usageBridge(
     status: () => request<UsageStatus>(IPC_USAGE_REQUESTS.USAGE_STATUS),
     summary: (filters, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_SUMMARY, filters, ...tz(tzOffsetMinutes)),
+    previousSummary: (filters, tzOffsetMinutes) =>
+      request(IPC_USAGE_REQUESTS.USAGE_PREVIOUS_SUMMARY, filters, ...tz(tzOffsetMinutes)),
     timeseries: (filters, bucket, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_TIMESERIES, filters, bucket, ...tz(tzOffsetMinutes)),
     tokenMix: (filters, tzOffsetMinutes) =>

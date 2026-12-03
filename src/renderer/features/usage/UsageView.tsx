@@ -113,9 +113,11 @@ export function UsageView({ reservesWindowControls = true }: { reservesWindowCon
             <>
               <BudgetCard budget={s.budget} jokes={s.jokes} />
               <ScreenSection title="Overview" loading={!s.loaded}>
-                {s.summary && <HeadlineCards summary={s.summary} jokes={s.jokes} />}
+                {s.summary && (
+                  <HeadlineCards summary={s.summary} jokes={s.jokes} previous={s.previousSummary} buckets={s.timeseries} bucket={s.bucket} />
+                )}
               </ScreenSection>
-              <AverageCards summary={s.summary} loading={!s.loaded} />
+              <AverageCards summary={s.summary} previous={s.previousSummary} loading={!s.loaded} />
               <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
                 <SpendChart buckets={s.timeseries} bucket={s.bucket} onBucketChange={s.setBucket} loading={pending(s.timeseries.length === 0)} />
                 <AgentSplitChart rows={s.byAgent} loading={pending(s.byAgent.length === 0)} />
