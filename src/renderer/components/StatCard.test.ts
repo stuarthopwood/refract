@@ -17,7 +17,7 @@ describe('StatCard trend', () => {
     const html = renderToStaticMarkup(
       createElement(StatCard, { label: 'Spend', value: '$3', trend: { direction: 'up', text: 'Up 1%' } })
     )
-    const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1].split(' ') ?? []
+    const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1]?.split(' ') ?? []
 
     expect(describedBy).toHaveLength(2)
     for (const id of describedBy) expect(html).toContain(`id="${id}"`)
