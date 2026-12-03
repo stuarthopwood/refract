@@ -17,6 +17,7 @@ export function showDeleteFailureToast(
 }
 
 // The user already confirmed once, so Retry skips the dialog; a synchronous refusal goes to Details with its message.
+// A confirm-required refusal means the worktree holds work that confirm did not show, so Details asks again.
 async function retryDelete(id: string, previousMessage: string): Promise<void> {
   const store = useSessionsStore.getState()
   store.markDeleting(id)
@@ -26,5 +27,5 @@ async function retryDelete(id: string, previousMessage: string): Promise<void> {
     return
   }
   useSessionsStore.getState().clearDeleting(id)
-  useSessionsStore.getState().openDeleteDetails(id, response.error.message || previousMessage)
+  useSessionsStore.getState().openDeleteDetails(id, response.error.message || previousMessage, response.error.code === 'confirm-required')
 }

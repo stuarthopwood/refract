@@ -4,6 +4,8 @@ import { Spinner } from '@/components/ui/spinner'
 import type { LeftoverSummary } from '../../../shared/ipc'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { useSessionsStore } from '@/state/sessions-store'
+import { useDeleteResidueStore } from '@/state/delete-residue-store'
+import { confirmedDeleteOptions } from './confirmedDeleteOptions'
 import { InlineStatus } from '@/components/InlineStatus'
 
 interface DeleteCheck {
@@ -78,6 +80,8 @@ export interface DeleteDialogProps {
   onCancelled?(): void
   /** Seeds the dialog as a failed attempt (the toast's Details): message shown, confirm reads Retry. */
   initialError?: string
+  /** With `initialError`: the confirm button stays Delete, because the worktree holds work the last confirm did not show. */
+  reconfirm?: boolean
 }
 export function DeleteDialog({
   session,
@@ -87,7 +91,8 @@ export function DeleteDialog({
   leftoverSummary: leftoverSummaryOverride,
   onDeleted,
   onCancelled,
-  initialError
+  initialError,
+  reconfirm
 }: DeleteDialogProps) {
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -114,7 +119,7 @@ export function DeleteDialog({
     deletedRef.current = false
     setDeleting(false)
     setError(initialError ?? null)
-    setRefused(!!initialError)
+    setRefused(!!initialError && !reconfirm)
     setRefreshing(false)
     setRecheckFailed(false)
     let cancelled = false
@@ -156,7 +161,7 @@ export function DeleteDialog({
     return () => {
       cancelled = true
     }
-  }, [open, session.id, check, leftoverSummaryOverride, initialError])
+  }, [open, session.id, check, leftoverSummaryOverride, initialError, reconfirm])
 
   async function handleDelete(): Promise<void> {
     const deletingId = session.id
@@ -165,9 +170,14 @@ export function DeleteDialog({
     setError(null)
     // Marked before the IPC so a fast result event can't be re-added after it clears the row; cleared on refusal.
     useSessionsStore.getState().markDeleting(deletingId)
-    const response = await window.refract.sessions.delete(deletingId, { confirmed: true })
-    if (response.ok) useSessionsStore.getState().confirmDeleting(deletingId)
-    else useSessionsStore.getState().clearDeleting(deletingId)
+    // The backend refuses a worktree that now holds more than the counts this dialog showed.
+    const response = await window.refract.sessions.delete(deletingId, confirmedDeleteOptions(result))
+    if (response.ok) {
+      useSessionsStore.getState().confirmDeleting(deletingId)
+      useDeleteResidueStore.getState().deleteAccepted(deletingId)
+    } else {
+      useSessionsStore.getState().clearDeleting(deletingId)
+    }
     // If so, this stale resolution must not touch `deleting`, `deletedRef`, or close whatever is currently open.
     if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
     setDeleting(false)

@@ -126,7 +126,8 @@ export type IpcErrorCode =
   | 'preinstalled-unavailable' // #2046 the preinstalled manifest could not be read or written
   | 'cleanup-running' // #476 sessions.cleanupPreview/cleanupRun while another run is in flight
   | 'commit-message-failed' | 'cancelled' // gitChanges.generateCommitMessage: no usable message; the run was cancelled
-  | 'push-rejected'; // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
+  | 'push-rejected' // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
+  | 'confirm-required'; // sessions.delete: the worktree holds more than the counts the developer confirmed
 
 export interface IpcError {
   code: IpcErrorCode;

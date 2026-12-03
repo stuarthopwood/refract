@@ -30,9 +30,9 @@ import { describeStartProgress, describeStartProgressLabel } from './startProgre
 import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from './sessionDisplay'
 import { useSessionRowActions } from './useSessionRowActions'
 import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
-import { DeleteResidueLine, DeleteResidueRetry } from './DeleteResidueRow'
+import { DeleteResidueLine, DeleteResidueRetry, residueStatusText } from './DeleteResidueRow'
 import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
-import { useDeleteResidueStore, useRowResidue } from '@/state/delete-residue-store'
+import { useDeleteResidueStore, useRowFailedAgain, useRowResidue, useRowRetrying } from '@/state/delete-residue-store'
 import { useSessionRowActivity } from './useSessionRowActivity'
 import { SessionAgentsButton } from './SessionAgentsButton'
 import { SessionRowTable } from './SessionRowTable'
@@ -127,6 +127,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const rowOrb = useAgentOrb(session, 'row')
   const goal = useSessionGoal(session.id)
   const residue = useRowResidue(session.id)
+  const retrying = useRowRetrying(session.id)
+  const failedAgain = useRowFailedAgain(session.id)
   if (props.layout === 'table') {
     return <SessionRowTable session={session} repository={props.repository} projectName={props.projectName} surface={props.surface} row={row} />
   }
@@ -290,11 +292,14 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               </SessionDetailsCard>
             )}
             <span role="status" className="sr-only">
-              {incompleteResidue ? `Delete incomplete for ${session.name}` : deleting ? `Deleting ${session.name}…` : resuming ? `Resuming ${session.name}…` : ''}
+              {residueStatusText(session.name, { incomplete: Boolean(incompleteResidue), retrying, failedAgain }) ??
+                (deleting ? `Deleting ${session.name}…` : resuming ? `Resuming ${session.name}…` : '')}
             </span>
-            {incompleteResidue && (
+            {(incompleteResidue || retrying) && (
               <DeleteResidueRetry
+                sessionId={session.id}
                 sessionName={session.name}
+                retrying={retrying}
                 className="absolute bottom-1 right-2"
                 onRetry={() => void useDeleteResidueStore.getState().retry(session.id)}
               />
