@@ -29,7 +29,10 @@ fn a_repeat_refusal_counts_and_reports_a_change_so_the_banner_can_return_after_a
     let mut state = ActivityState::default();
 
     assert!(state.apply_frame("prompt_result", &refusal(false)));
-    assert!(state.apply_frame("prompt_result", &refusal(false)), "the repeat is a change");
+    assert!(
+        state.apply_frame("prompt_result", &refusal(false)),
+        "the repeat is a change"
+    );
     assert_eq!(wire(&state)["costCap"], json!(true));
     assert_eq!(wire(&state)["costCapCount"], json!(2));
 }

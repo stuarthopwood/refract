@@ -63,6 +63,8 @@
           "changes": null,
           "compacting": false,
           "contextUsage": null,
+          "costCap": false,
+          "costCapCount": 0,
           "latestIntent": null,
           "latestTool": null,
           "pullRequest": null,

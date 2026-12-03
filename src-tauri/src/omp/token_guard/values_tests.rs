@@ -17,7 +17,13 @@ fn a_cost_cap_is_a_positive_usd_amount_that_is_unset_by_default() {
     for key in ["session.maxCost", "session.warnCost"] {
         assert_eq!(default_for(key), Some(Value::Null), "{key}");
         assert!(!defaults().contains_key(key), "{key}");
-        for ok in [json!(0.01), json!(5), json!(12.5), json!(0.07), json!(1_000_000)] {
+        for ok in [
+            json!(0.01),
+            json!(5),
+            json!(12.5),
+            json!(0.07),
+            json!(1_000_000),
+        ] {
             assert!(validate(key, &ok).is_ok(), "{key} {ok}");
         }
         for bad in [

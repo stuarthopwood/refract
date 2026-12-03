@@ -167,7 +167,9 @@ async fn reset_and_reset_all_write_the_defaults() {
 }
 
 fn reset_call(key: &str) -> Vec<String> {
-    ["config", "reset", key, "--json"].map(String::from).to_vec()
+    ["config", "reset", key, "--json"]
+        .map(String::from)
+        .to_vec()
 }
 
 #[tokio::test]
@@ -183,9 +185,7 @@ async fn a_cost_cap_is_written_live_and_clearing_it_unsets_the_key() {
     assert_eq!(applied.updated.values["session.maxCost"], json!(7.5));
 
     let clear = Change::Reset("session.maxCost".to_string());
-    let applied = apply_change(&omp, &dir, None, false, clear)
-        .await
-        .unwrap();
+    let applied = apply_change(&omp, &dir, None, false, clear).await.unwrap();
     let last = omp.calls.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last, reset_call("session.maxCost"));
     assert_eq!(omp.sets().len(), 1);
@@ -223,7 +223,10 @@ async fn reset_all_leaves_a_cost_cap_alone() {
         .lock()
         .unwrap()
         .contains(&reset_call("session.warnCost")));
-    let cap_writes = omp.sets().into_iter().filter(|c| c[2] == "session.warnCost");
+    let cap_writes = omp
+        .sets()
+        .into_iter()
+        .filter(|c| c[2] == "session.warnCost");
     assert_eq!(cap_writes.count(), 1, "only the user's own write");
     assert_eq!(applied.updated.values["session.warnCost"], json!(4));
     let _ = std::fs::remove_dir_all(&dir);
