@@ -148,6 +148,12 @@ async function main() {
     process.stdout.write(`${JSON.stringify(listed)}\n`);
     process.exit(0);
   }
+  // Opt-in `REFRACT_FAKE_OMP_USAGE_JSON` (scratch file) answers `omp usage --json` with its content, so the Usage Budget card has a
+  // provider limit to render (#2230). Unset, `usage` falls through to the tape as before.
+  if (rawArgs[0] === 'usage' && rawArgs.includes('--json') && process.env.REFRACT_FAKE_OMP_USAGE_JSON) {
+    process.stdout.write(`${readFileSync(process.env.REFRACT_FAKE_OMP_USAGE_JSON, 'utf8').trim()}\n`);
+    process.exit(0);
+  }
   if (rawArgs[0] === 'models' && rawArgs[1] === '--kind') {
     const kind = rawArgs[2];
     // Opt-in `REFRACT_FAKE_OMP_MODEL_CATALOG_FAIL_KIND` simulates a failing `omp models --kind` for one kind
@@ -200,7 +206,18 @@ async function main() {
   let waitingFor = null;
 
   function emit(frame) {
-    const line = JSON.stringify(substitute(frame, vars));
+    const out = substitute(frame, vars);
+    // Opt-in `REFRACT_FAKE_OMP_USAGE_LIMIT_FILE` (scratch JSON) adds `usageLimit` to every `get_state` reply; read per reply, so a
+    // check turns the chip on or off by rewriting the file (an object shows it, `null` hides it; #521).
+    if (out.type === 'response' && out.command === 'get_state' && out.data && process.env.REFRACT_FAKE_OMP_USAGE_LIMIT_FILE) {
+      try {
+        const limit = JSON.parse(readFileSync(process.env.REFRACT_FAKE_OMP_USAGE_LIMIT_FILE, 'utf8'));
+        if (limit && typeof limit === 'object') out.data.usageLimit = limit;
+      } catch {
+        // An unreadable file means no limit, like an omp that does not report one.
+      }
+    }
+    const line = JSON.stringify(out);
     debugLog(`pid=${process.pid} EMIT ${line}`);
     process.stdout.write(line + '\n');
   }

@@ -1,0 +1,29 @@
+// Hand-written for verify-tauri-2230.mjs stage 6 (#2523, stack B): every prompt is refused by omp with `error.code: "cost_cap"`
+// (a `prompt_result` with status "error"), three times, so the check sees the banner, raises the cap inline, and sees the second refusal. A refused prompt never starts an agent turn (`agentInvoked: false`), so the tape has no agent_start: that frame clears the count the banner keys on.
+{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1,2],"maxFrameBytes":1048576,"maxReassembledFrameBytes":67108864}
+{"__wait__":["negotiate_protocol"]}
+{"id":"$lastId","type":"response","command":"negotiate_protocol","success":true,"data":{"protocolVersion":2}}
+{"__wait__":["get_state"]}
+{"id":"$lastId","type":"response","command":"get_state","success":true,"data":{"sessionFile":"C:\\\\scratch\\\\cost-cap-2230\\\\conversation.json","sessionId":"sess-2230c","messageCount":0,"isSettled":true,"model":{"provider":"example-provider","id":"example-model-1","name":"Example Model One"},"thinkingLevel":"medium","todoPhases":null}}
+{"__wait__":["set_ask_dialog"]}
+{"id":"$lastId","type":"response","command":"set_ask_dialog","success":true,"data":{"enabled":true}}
+{"__wait__":["get_messages_page","get_messages"]}
+{"id":"$lastId","type":"response","command":"get_messages_page","success":true,"data":{"messages":[],"totalMessages":0}}
+{"__wait__":["prompt"]}
+{"id":"$turnId","type":"response","command":"prompt","success":true}
+{"id":"$turnId","type":"prompt_result","agentInvoked":false,"status":"error","error":{"code":"cost_cap","message":"Session cost cap reached"},"sessionSettled":true}
+{"type":"session_settled"}
+{"__wait__":["get_state"]}
+{"id":"$lastId","type":"response","command":"get_state","success":true,"data":{"sessionFile":"C:\\\\scratch\\\\cost-cap-2230\\\\conversation.json","sessionId":"sess-2230c","messageCount":0,"isSettled":true,"model":{"provider":"example-provider","id":"example-model-1","name":"Example Model One"},"thinkingLevel":"medium","todoPhases":null}}
+{"__wait__":["prompt"]}
+{"id":"$turnId","type":"response","command":"prompt","success":true}
+{"id":"$turnId","type":"prompt_result","agentInvoked":false,"status":"error","error":{"code":"cost_cap","message":"Session cost cap reached"},"sessionSettled":true}
+{"type":"session_settled"}
+{"__wait__":["get_state"]}
+{"id":"$lastId","type":"response","command":"get_state","success":true,"data":{"sessionFile":"C:\\\\scratch\\\\cost-cap-2230\\\\conversation.json","sessionId":"sess-2230c","messageCount":0,"isSettled":true,"model":{"provider":"example-provider","id":"example-model-1","name":"Example Model One"},"thinkingLevel":"medium","todoPhases":null}}
+{"__wait__":["prompt"]}
+{"id":"$turnId","type":"response","command":"prompt","success":true}
+{"id":"$turnId","type":"prompt_result","agentInvoked":false,"status":"error","error":{"code":"cost_cap","message":"Session cost cap reached"},"sessionSettled":true}
+{"type":"session_settled"}
+{"__wait__":["get_state"]}
+{"id":"$lastId","type":"response","command":"get_state","success":true,"data":{"sessionFile":"C:\\\\scratch\\\\cost-cap-2230\\\\conversation.json","sessionId":"sess-2230c","messageCount":0,"isSettled":true,"model":{"provider":"example-provider","id":"example-model-1","name":"Example Model One"},"thinkingLevel":"medium","todoPhases":null}}
