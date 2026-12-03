@@ -438,7 +438,7 @@ impl EndHost for AppEndHost {
             .map_err(delete_error)
     }
     async fn delete(&self, id: &str) -> Result<(), ToolError> {
-        crate::ipc::sessions_lifecycle::delete_core::delete_core(&self.state, id)
+        crate::ipc::sessions_lifecycle::delete_core::delete_core(&self.state, id, None)
             .await
             .map_err(delete_error)
     }

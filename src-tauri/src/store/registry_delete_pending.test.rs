@@ -135,23 +135,37 @@ async fn should_not_show_a_marker_that_was_not_saved() {
 }
 
 #[tokio::test]
-async fn should_keep_the_marker_when_recording_residue_or_clearing_fails_to_write() {
+async fn should_keep_the_marker_when_clearing_fails_to_write() {
     let dir = fresh_dir();
     let mut store = marked_store(&dir).await;
     store.mark_delete_pending("s1", pending()).await.unwrap();
 
     let backup = break_next_write(&dir).await;
-    let residue_err = store
-        .record_delete_residue("s1", vec![DeleteResidue::Worktree])
-        .await
-        .unwrap_err();
     let clear_err = store.clear_delete_pending("s1").await.unwrap_err();
-    assert!(matches!(residue_err, RegistryStoreError::Io(_)));
     assert!(matches!(clear_err, RegistryStoreError::Io(_)));
     assert_eq!(
         store.get_session("s1").unwrap().delete_pending,
         Some(pending())
     );
+    restore_write(&dir, backup).await;
+}
+
+/// The disk refusing the write is the reason a row is left, so the Retry must still show.
+#[tokio::test]
+async fn should_keep_the_residue_in_memory_when_recording_it_fails_to_write() {
+    let dir = fresh_dir();
+    let mut store = marked_store(&dir).await;
+    store.mark_delete_pending("s1", pending()).await.unwrap();
+
+    let backup = break_next_write(&dir).await;
+    let err = store
+        .record_delete_residue("s1", vec![DeleteResidue::Row])
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, RegistryStoreError::Io(_)));
+    let row = store.get_session("s1").unwrap().delete_pending.clone();
+    assert_eq!(row.unwrap().residue, vec![DeleteResidue::Row]);
     restore_write(&dir, backup).await;
 }
 

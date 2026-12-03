@@ -192,6 +192,8 @@ pub fn run() {
         let registry = store::registry::RegistryStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open registry.json: {err}"));
+        // Before the first frame, so `is_deleting` is right for a marked row from the start (#657).
+        ipc::sessions_lifecycle::delete_pending::seed_marks(&registry.delete_pending_sessions());
         let settings = store::settings::SettingsStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open settings.json: {err}"));

@@ -34,7 +34,6 @@ pub fn register(d: &mut Dispatcher) {
     );
     d.register("sessions.delete", sessions_delete);
     d.register("sessions.deleting", sessions_deleting);
-    d.register("sessions.deleteResidue", sessions_delete_residue);
     d.register("sessions.recreateWorktree", sessions_recreate_worktree);
     d.register("sessions.diffStat", sessions_diff_stat);
     d.register("sessions.revealWorktree", sessions_reveal_worktree);
@@ -319,26 +318,6 @@ pub fn sessions_delete_check(state: AppState, args: Vec<Value>) -> HandlerFuture
     })
 }
 
-/// `sessions.deleteResidue`: the rows a delete could not finish, with what is left of each. Retry
-/// is `sessions.delete` with `{ confirmed: true }` on the same id (#657, FR-557).
-pub fn sessions_delete_residue(state: AppState, _args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        let rows: Vec<Value> = state
-            .registry
-            .lock()
-            .await
-            .delete_pending_sessions()
-            .into_iter()
-            .filter_map(|s| {
-                let pending = s.delete_pending?;
-                (!pending.residue.is_empty())
-                    .then(|| serde_json::json!({ "id": s.id, "residue": pending.residue }))
-            })
-            .collect();
-        Ok(Value::from(rows))
-    })
-}
-
 /// `sessions.deleteLeftoverSummary`: informational walk of leftover files for the Delete dialog.
 pub fn sessions_delete_leftover_summary(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
@@ -398,7 +377,8 @@ pub fn sessions_delete(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 "sessions.delete requires { confirmed: true }",
             ));
         }
-        delete_core::delete_core(&state, &id).await?;
+        let shown = delete_pending::ConfirmedCounts::from_options(options)?;
+        delete_core::delete_core(&state, &id, shown).await?;
         Ok(Value::Null)
     })
 }

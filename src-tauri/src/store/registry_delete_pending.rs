@@ -17,6 +17,8 @@ pub enum DeleteResidue {
     NeedsConfirm,
     /// A named program holds a file in the worktree.
     Held,
+    /// Everything else was removed but the registry row could not be.
+    Row,
 }
 
 /// Written before the agent is stopped or anything is removed; cleared only with the row.
@@ -52,17 +54,22 @@ impl RegistryStore {
         self.replace_delete_pending(id, Some(pending)).await
     }
 
-    /// Replaces the residue on a marked row, so the row says exactly what is left.
+    /// Replaces the residue on a marked row, so the row says exactly what is left. The residue
+    /// stays in memory when the write fails: the disk refusing is itself a reason the row is left,
+    /// and the Retry must show.
     pub async fn record_delete_residue(
         &mut self,
         id: &str,
         residue: Vec<DeleteResidue>,
     ) -> Result<(), RegistryStoreError> {
-        let Some(mut pending) = self.get_session(id).and_then(|s| s.delete_pending.clone()) else {
+        let Some(session) = self.data.sessions.iter_mut().find(|s| s.id == id) else {
+            return Err(not_marked(id).into());
+        };
+        let Some(pending) = session.delete_pending.as_mut() else {
             return Err(not_marked(id).into());
         };
         pending.residue = residue;
-        self.replace_delete_pending(id, Some(pending)).await
+        self.persist().await.map_err(Into::into)
     }
 
     /// Takes the marker off a row whose delete was refused after it was marked.

@@ -12,6 +12,12 @@ export interface DeleteResidueRow {
   residue: DeleteResidue[]
 }
 
+/** The counts the Delete dialog showed; a retry sends them so only shown counts can be confirmed. */
+export interface DeleteConfirmedCounts {
+  uncommittedFiles: number
+  unpushedCommits: number
+}
+
 const RESIDUE_WORDS: Record<DeleteResidue, string> = {
   worktree: 'worktree folder',
   branch: 'branch',

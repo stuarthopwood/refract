@@ -271,7 +271,7 @@ impl CleanupOps for LiveProbe<'_> {
     }
 
     async fn delete(&self, session: &Session) -> Result<(), IpcError> {
-        delete_core(self.state, &session.id).await?;
+        delete_core(self.state, &session.id, None).await?;
         // `delete_core` hands the removal to a background task; the registry entry going away is
         // the success signal, and the task has already raised the failure event otherwise.
         if !wait_until_removed(&session.id, REMOVAL_BOUND).await {
