@@ -113,9 +113,15 @@ fn cache_bridge_keys_default_to_omps_and_bound_their_values() {
     let defaults = defaults();
     assert_eq!(defaults["providers.cacheWarmingStrategy"], json!("auto"));
     assert_eq!(defaults["providers.cacheWarmingCompactPercent"], json!(60));
-    assert_eq!(defaults["providers.cacheWarmingCompactTokens"], json!(150000));
+    assert_eq!(
+        defaults["providers.cacheWarmingCompactTokens"],
+        json!(150000)
+    );
     for ok in ["auto", "keepalive", "compact"] {
-        assert!(validate("providers.cacheWarmingStrategy", &json!(ok)).is_ok(), "{ok}");
+        assert!(
+            validate("providers.cacheWarmingStrategy", &json!(ok)).is_ok(),
+            "{ok}"
+        );
     }
     assert!(validate("providers.cacheWarmingStrategy", &json!("idle")).is_err());
     assert!(validate("providers.cacheWarmingCompactPercent", &json!(0)).is_err());
