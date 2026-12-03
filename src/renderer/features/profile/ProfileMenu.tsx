@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 import { Spinner } from '@/components/ui/spinner'
 import {
   ActivityIcon,
@@ -162,6 +162,7 @@ export function ProfileMenuContent({
   const signedIn = githubStatus === 'ready' && account !== undefined
   const githubRefreshing = useAccountsStore((state) => state.githubRefreshing)
   const unreachable = account !== undefined && (account.problem === 'unreachable' || account.state === 'timeout')
+  const accountNameId = useId()
   return (
     <DropdownMenuContent
       side="top"
@@ -172,7 +173,7 @@ export function ProfileMenuContent({
     >
       {signedIn && account ? (
         <>
-          <DropdownMenuLabel className="flex items-center gap-2 font-normal">
+          <DropdownMenuLabel role="group" aria-labelledby={accountNameId} className="flex items-center gap-2 font-normal">
             <UserAvatar name={account.displayName ?? account.login} src={account.avatarDataUrl ?? undefined} />
             <div className="flex min-w-0 flex-1 flex-col leading-tight">
               {/* UI M4 (quality-gate remediation): icon plus text, never colour alone, when the
@@ -181,7 +182,7 @@ export function ProfileMenuContent({
                 {account.state !== 'success' && (
                   <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-state-needs-you" />
                 )}
-                <span className="truncate" title={account.displayName ?? account.login}>{account.displayName ?? account.login}</span>
+                <span id={accountNameId} className="truncate" title={account.displayName ?? account.login}>{account.displayName ?? account.login}</span>
               </span>
               <span className="truncate text-xs text-muted-foreground">
                 {account.state !== 'success'

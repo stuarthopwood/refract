@@ -16,7 +16,8 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuItem: ({ onSelect, children }: { onSelect: typeof mocks.menuItem.onSelect; children?: ReactNode }) => {
     mocks.menuItem.onSelect = onSelect
     return createElement('div', { 'data-testid': 'menu-item' }, children)
-  }
+  },
+  DropdownMenuPortal: ({ children }: { children?: ReactNode }) => createElement('div', { 'data-testid': 'menu-portal' }, children)
 }))
 vi.mock('@/lib/use-copy-to-clipboard', () => ({
   useCopyToClipboard: (announcement: string) => {
@@ -85,15 +86,14 @@ describe('ProfileVersionItem', () => {
     expect(html).toMatch(/aria-live="assertive"[^>]*>Could not copy</)
   })
 
-  it('keeps_the_live_regions_out_of_the_menus_children_inside_one_presentational_wrapper', () => {
+  it('portals_the_live_regions_out_of_the_menus_children', () => {
     const html = render()
-    const wrapperStart = html.indexOf('<div role="none"')
-    const wrapperEnd = html.indexOf('</div>', wrapperStart)
+    const portal = html.indexOf('data-testid="menu-portal"')
     const polite = html.indexOf('aria-live="polite"')
     const assertive = html.indexOf('aria-live="assertive"')
-    expect(wrapperStart).toBeGreaterThan(html.indexOf('Version 0.39.0'))
-    expect(polite).toBeGreaterThan(wrapperStart)
+    expect(portal).toBeGreaterThan(html.indexOf('Version 0.39.0'))
+    expect(polite).toBeGreaterThan(portal)
     expect(assertive).toBeGreaterThan(polite)
-    expect(assertive).toBeLessThan(wrapperEnd)
+    expect(html).not.toContain('role="none"')
   })
 })
