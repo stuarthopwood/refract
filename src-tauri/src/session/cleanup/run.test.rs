@@ -406,6 +406,33 @@ async fn should_skip_a_delete_that_became_blocked_after_the_plan() {
 }
 
 #[tokio::test]
+async fn should_skip_not_fail_a_delete_the_core_refuses_for_work_that_landed_late() {
+    let mut ops = FakeOps::default();
+    ops.errors.insert(
+        "late".into(),
+        (
+            crate::ipc::sessions_lifecycle::delete_pending::CONFIRM_REQUIRED,
+            "This worktree now holds more than you confirmed losing.",
+        ),
+    );
+
+    let summary = run(
+        &ops,
+        &[cleanup_archived("late")],
+        true,
+        ids(&[], &["late"]),
+        Trigger::Manual,
+    )
+    .await;
+
+    assert_eq!(summary.deleted, 0);
+    assert!(summary.failed.is_empty());
+    assert_eq!(summary.skipped.len(), 1);
+    assert_eq!(summary.skipped[0].action, SkipAction::Delete);
+    assert_eq!(summary.skipped[0].reason, SkipReason::Uncommitted);
+}
+
+#[tokio::test]
 async fn should_count_the_ready_sessions_past_the_delete_cap_as_ready_to_delete() {
     let ops = FakeOps::default();
     let all: Vec<Session> = (0..DELETE_CAP + 3)

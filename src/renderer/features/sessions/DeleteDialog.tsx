@@ -5,7 +5,8 @@ import type { LeftoverSummary } from '../../../shared/ipc'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { useSessionsStore } from '@/state/sessions-store'
 import { useDeleteResidueStore } from '@/state/delete-residue-store'
-import { confirmedDeleteOptions } from './confirmedDeleteOptions'
+import { confirmedDeleteOptions, deleteConfirmDisabled } from './confirmedDeleteOptions'
+import { Button } from '@/components/ui/button'
 import { InlineStatus } from '@/components/InlineStatus'
 
 interface DeleteCheck {
@@ -106,6 +107,7 @@ export function DeleteDialog({
   // a failed post-refusal re-check says so, instead of silently hiding the bullets.
   const [recheckFailed, setRecheckFailed] = useState(false)
   const deleteGenerationRef = useRef(0)
+  const checkGenerationRef = useRef(0)
   const leftoverListRef = useRef<HTMLUListElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const deletedRef = useRef(false)
@@ -113,6 +115,8 @@ export function DeleteDialog({
   sessionIdRef.current = session.id
 
   useEffect(() => {
+    // A "Check again" still in flight from an earlier open must not write into this one.
+    checkGenerationRef.current++
     if (!open) return
     // A refresh or delete still in flight from an earlier open must not write into this one.
     deleteGenerationRef.current++
@@ -163,7 +167,26 @@ export function DeleteDialog({
     }
   }, [open, session.id, check, leftoverSummaryOverride, initialError, reconfirm])
 
+  function retryCheck(): void {
+    const id = session.id
+    const generation = ++checkGenerationRef.current
+    setError(null)
+    setRecheckFailed(false)
+    setLoading(true)
+    void window.refract.sessions.deleteCheck(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      setLoading(false)
+      if (!response.ok) {
+        setError(response.error.message)
+        return
+      }
+      setResult(response.value)
+    })
+  }
+
   async function handleDelete(): Promise<void> {
+    // Delete stays inert without counts, so none is never sent: the backend would have nothing to compare.
+    if (!result) return
     const deletingId = session.id
     const myGeneration = ++deleteGenerationRef.current
     setDeleting(true)
@@ -230,7 +253,7 @@ export function DeleteDialog({
       open={open}
       busy={deleting}
       confirmRef={confirmRef}
-      confirmDisabled={loading || refreshing}
+      confirmDisabled={deleteConfirmDisabled(result, loading, refreshing)}
       size="md"
       tone="destructive"
       title={`Delete Session ${session.name}?`}
@@ -265,6 +288,13 @@ export function DeleteDialog({
         </ul>
       )}
       {recheckFailed && <InlineStatus className="p-0">Couldn't re-check what Delete would lose.</InlineStatus>}
+      {!result && !loading && !refreshing && !deleting && (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={retryCheck}>
+            Check again
+          </Button>
+        </div>
+      )}
       <InlineStatus tone="loading" className="flex min-h-5 items-center gap-2 p-0">
         {statusBusy && <Spinner className="size-4 shrink-0" />}
         {statusText}

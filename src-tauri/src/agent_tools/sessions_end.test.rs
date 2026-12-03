@@ -7,6 +7,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use super::*;
 use crate::agent_tools::router::DENIED;
 use crate::git::test_support::init_repo;
+use crate::ipc::sessions_lifecycle::delete_pending::ConfirmedCounts;
 use crate::store::registry::{RegistryStore, Repository, SessionPatch};
 use crate::store::session_kind::SessionKind;
 
@@ -30,6 +31,9 @@ pub(in crate::agent_tools) struct FakeHost {
     pub cards: Mutex<Vec<PendingRequest>>,
     pub calls: Mutex<Vec<String>>,
     pub precheck_error: Mutex<Option<(String, String)>>,
+    /// What `delete_counts` reports, and what `delete` was last called with.
+    pub worktree_counts: Mutex<(i64, i64)>,
+    pub deleted_with: Mutex<Vec<ConfirmedCounts>>,
     pub shutdowns: Mutex<Vec<String>>,
     pub archive_fails: Mutex<Option<String>>,
     pub while_asking: Mutex<Option<WhileAsking>>,
@@ -148,8 +152,16 @@ impl EndHost for FakeHost {
             None => Ok(()),
         }
     }
-    async fn delete(&self, id: &str) -> Result<(), ToolError> {
+    async fn delete_counts(&self, _id: &str) -> Result<ConfirmedCounts, ToolError> {
+        let (uncommitted, unpushed) = *self.worktree_counts.lock().unwrap();
+        Ok(ConfirmedCounts {
+            uncommitted,
+            unpushed,
+        })
+    }
+    async fn delete(&self, id: &str, shown: ConfirmedCounts) -> Result<(), ToolError> {
         self.calls.lock().unwrap().push(format!("delete:{id}"));
+        self.deleted_with.lock().unwrap().push(shown);
         Ok(())
     }
     async fn shutdown(&self, id: &str) {
@@ -254,6 +266,8 @@ pub(in crate::agent_tools) async fn host_in(repo: &str, rows: Vec<Session>) -> F
         cards: Mutex::new(Vec::new()),
         calls: Mutex::new(Vec::new()),
         precheck_error: Mutex::new(None),
+        worktree_counts: Mutex::new((0, 0)),
+        deleted_with: Mutex::new(Vec::new()),
         shutdowns: Mutex::new(Vec::new()),
         archive_fails: Mutex::new(None),
         while_asking: Mutex::new(None),
@@ -448,6 +462,7 @@ fn a_cascade_card_lists_every_session_with_its_short_id() {
         "call-1",
         &labels_for(&sessions, &ids, &[true, true]),
         false,
+        None,
     ));
     assert_eq!(title, "Archive 2 Sessions");
     assert_eq!(
@@ -471,12 +486,14 @@ fn a_card_tells_a_lookalike_name_apart_by_id_and_parent() {
         "call-1",
         &labels_for(&sessions, &ids("other"), &[false]),
         false,
+        None,
     ));
     let (fake, fake_details) = parts(&card_for(
         EndTool::Stop,
         "call-1",
         &labels_for(&sessions, &ids("0123456789abcdef"), &[true]),
         false,
+        None,
     ));
     assert_eq!(real, "Stop Session other name-other");
     assert_eq!(fake, "Stop Session 01234567 name-other");
@@ -501,7 +518,7 @@ fn single_card_titles_name_the_session_and_the_tool() {
         (EndTool::Pause, "Pause Session other name-other"),
         (EndTool::Resume, "Resume Session other name-other"),
     ] {
-        let card = card_for(tool, "call-1", &labels, false);
+        let card = card_for(tool, "call-1", &labels, false, None);
         assert_eq!(
             parts(&card),
             (
@@ -519,7 +536,7 @@ fn single_card_titles_name_the_session_and_the_tool() {
 #[test]
 fn a_delete_card_warns_about_children_only_when_there_are_some() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false));
+    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, None));
     assert_eq!(title, "Delete Session other name-other");
     assert_eq!(
         plain,
@@ -529,9 +546,33 @@ fn a_delete_card_warns_about_children_only_when_there_are_some() {
             "Its worktree and Conversations are removed."
         ]
     );
-    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true));
+    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true, None));
     assert_eq!(with_children.len(), 4);
     assert!(with_children[3].contains("become root Sessions"));
+}
+
+#[test]
+fn a_delete_card_names_the_work_a_dirty_worktree_would_lose() {
+    let labels = labels_for(&tree(), &["other".to_string()], &[false]);
+    let counts = |uncommitted, unpushed| {
+        Some(ConfirmedCounts {
+            uncommitted,
+            unpushed,
+        })
+    };
+    let lines = |lost| parts(&card_for(EndTool::Delete, "call-1", &labels, false, lost)).1;
+
+    assert_eq!(
+        lines(counts(3, 1))[2],
+        "Deleting loses 3 uncommitted files and 1 unpushed commit."
+    );
+    assert_eq!(lines(counts(1, 0))[2], "Deleting loses 1 uncommitted file.");
+    assert_eq!(lines(counts(0, 2))[2], "Deleting loses 2 unpushed commits.");
+    assert_eq!(
+        lines(counts(0, 0)).len(),
+        3,
+        "a clean worktree adds no line"
+    );
 }
 
 #[tokio::test]

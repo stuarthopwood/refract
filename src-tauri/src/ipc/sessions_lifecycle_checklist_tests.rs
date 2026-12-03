@@ -76,10 +76,7 @@ async fn delete_removes_checklist_file_and_tombstones_the_session() {
     let file = seed_checklist(&state, "checklist-delete").await;
     assert!(file.exists());
 
-    let args = vec![
-        Value::String("checklist-delete".to_string()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, "checklist-delete").await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");

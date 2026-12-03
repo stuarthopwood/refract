@@ -10,10 +10,11 @@ use super::router::{ToolError, CANCELLED};
 use super::sessions::NOT_FOUND;
 use super::sessions_end::{
     card_for, labels_for, needs_card, parse_args, refuse_target, AppEndHost, EndHost, EndTool,
-    CHILD_LIMIT, INVALID_STATE,
+    CHILD_LIMIT, DELETE_REFUSED, INVALID_STATE,
 };
 use super::sessions_send::SESSION_NOT_RUNNING;
 use super::tree_gate;
+use crate::ipc::sessions_lifecycle::delete_pending::ConfirmedCounts;
 use crate::session::agent::SessionAgent;
 use crate::store::registry::Session;
 use crate::store::session_tree::{archive_subtree_ids, live_children, MAX_LIVE_CHILDREN};
@@ -158,15 +159,25 @@ async fn run_with<H: EndHost>(
         .clone()
         .ok_or_else(|| ToolError::new(NOT_FOUND, format!("no Session has id {}", parsed.id)))?;
     let plan = plan_for(&**host, tool, &sessions, target, parsed.include_children).await?;
+    // Read once, before the card: the developer approves exactly these counts, and the delete
+    // refuses if the worktree holds more by then.
+    let mut counts = None;
     if tool == EndTool::Delete {
         // Before the card, so a refusal never asks the developer about something that cannot run.
         host.delete_precheck(&parsed.id).await?;
+        counts = Some(host.delete_counts(&parsed.id).await?);
     }
     let asked = needs_card(tool, plan.target_inside(), host.is_yolo().await);
     if asked {
         let labels = labels_for(&sessions, &plan.ids, &plan.inside);
-        host.ask(card_for(tool, host.call_id(), &labels, plan.reroots))
-            .await?;
+        host.ask(card_for(
+            tool,
+            host.call_id(),
+            &labels,
+            plan.reroots,
+            counts,
+        ))
+        .await?;
     }
     // Spawned and awaited: a cancelled call drops only this wait, so a cascade is never left
     // half done by the caller going away.
@@ -177,7 +188,7 @@ async fn run_with<H: EndHost>(
         parsed.include_children,
         repository_id,
         plan,
-        asked,
+        Approval { asked, counts },
     );
     tokio::spawn(task)
         .await
@@ -305,6 +316,13 @@ async fn archive_members<H: EndHost>(
     Ok(json!({ "outcome": "archived", "ids": approved.ids }))
 }
 
+/// How the call was approved: whether a card was shown, and the delete counts it named.
+#[derive(Clone, Copy)]
+struct Approval {
+    asked: bool,
+    counts: Option<ConfirmedCounts>,
+}
+
 /// The actions after approval, behind the Project's tree gate.
 async fn commit<H: EndHost>(
     host: Arc<H>,
@@ -313,8 +331,9 @@ async fn commit<H: EndHost>(
     include_children: bool,
     repository_id: String,
     approved: Plan,
-    asked: bool,
+    approval: Approval,
 ) -> Result<Value, ToolError> {
+    let asked = approval.asked;
     let gate = tree_gate::lock(&repository_id).await;
     recheck(&*host, tool, &id, include_children, &approved, asked, false).await?;
     if tool == EndTool::Archive {
@@ -339,7 +358,15 @@ async fn commit<H: EndHost>(
         EndTool::Stop => host.stop(&id).await.map(|()| "stopped"),
         EndTool::Pause => host.pause(&id).await.map(|()| "paused"),
         EndTool::Resume => host.resume(&id).await.map(|()| "resumed"),
-        EndTool::Delete => host.delete(&id).await.map(|()| "deleting"),
+        EndTool::Delete => {
+            let shown = approval.counts.ok_or_else(|| {
+                ToolError::new(
+                    DELETE_REFUSED,
+                    "no worktree counts were shown for this delete",
+                )
+            })?;
+            host.delete(&id, shown).await.map(|()| "deleting")
+        }
         EndTool::Archive => unreachable!("archive returned above"),
     }?;
     Ok(json!({ "outcome": outcome, "id": id }))

@@ -73,6 +73,23 @@ pub(crate) async fn delete_precheck(
     Ok((session, repository))
 }
 
+/// What the worktree holds now, as the counts an approval can show and `delete_core` then
+/// holds the worktree to.
+pub(crate) async fn delete_counts(state: &AppState, id: &str) -> Result<ConfirmedCounts, IpcError> {
+    let (session, repository) = session_and_repository(state, id).await?;
+    let binding = project_binding(&session)?;
+    let live = delete_pending::live_check(
+        &repository,
+        Path::new(binding.worktree_path),
+        binding.branch,
+    )
+    .await?;
+    Ok(ConfirmedCounts {
+        uncommitted: live.uncommitted_files,
+        unpushed: live.unpushed_commits,
+    })
+}
+
 /// Removes the worktree, its Conversation files and the registry entry in the background; the
 /// outcome arrives as an event. `shown` is what the developer saw in the Delete dialog: only those
 /// counts may raise a stored marker's, and the worktree must not now hold more than them.

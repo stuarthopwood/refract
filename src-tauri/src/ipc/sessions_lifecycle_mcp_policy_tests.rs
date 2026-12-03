@@ -25,10 +25,7 @@ impl Fixture {
     }
 
     async fn delete(&self) {
-        let args = vec![
-            Value::String(self.id.clone()),
-            serde_json::json!({ "confirmed": true }),
-        ];
+        let args = super::shown_counts::confirmed_delete_args(&self.state, &self.id).await;
         sessions_delete(self.state.clone(), args)
             .await
             .expect("delete must succeed");
@@ -190,10 +187,7 @@ async fn sessions_delete_with_no_policy_file_deletes_as_before() {
     store.add_session(session).await.expect("add_session");
     drop(store);
 
-    let args = vec![
-        Value::String("session-mcp-none".into()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, "session-mcp-none").await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");

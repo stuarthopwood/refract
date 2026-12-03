@@ -367,10 +367,7 @@ async fn sessions_delete_on_a_never_started_session_succeeds_with_a_harmless_no_
     let agent = state.session_manager.get_or_create_agent(&session.id);
     assert_eq!(agent.status().await, SessionStatus::Stopped);
 
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");
@@ -478,10 +475,7 @@ async fn sessions_delete_fires_the_worktree_released_hook_on_success() {
         .expect("add_session");
 
     let before = WORKTREE_RELEASED_HOOK_CALLS.with(|c| c.get());
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state, args)
         .await
         .expect("delete must succeed");
@@ -583,10 +577,7 @@ async fn sessions_delete_drops_the_sessions_group_from_the_agents_aggregate() {
     state.session_manager.seed_agents_group(&session.id).await;
     assert_eq!(agent_groups(&state).await, 1);
 
-    let args = vec![
-        Value::String(session.id.clone()),
-        serde_json::json!({ "confirmed": true }),
-    ];
+    let args = super::shown_counts::confirmed_delete_args(&state, &session.id).await;
     sessions_delete(state.clone(), args)
         .await
         .expect("delete must succeed");

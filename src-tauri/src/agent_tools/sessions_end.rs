@@ -13,6 +13,7 @@ use super::panels;
 use super::router::{approval_outcome, ToolError, CANCELLED, INVALID_INPUT};
 use super::sessions::{manager_gone, NOT_FOUND};
 use super::sessions_send::INVALID_TARGET;
+use crate::ipc::sessions_lifecycle::delete_pending::ConfirmedCounts;
 use crate::session::agent::{PendingRequest, SessionAgent, SharedRegistry};
 use crate::store::registry::Session;
 
@@ -231,13 +232,28 @@ pub fn labels_for(sessions: &[Session], ids: &[String], inside: &[bool]) -> Vec<
         .collect()
 }
 
+/// The loss a Delete card names; a clean worktree has nothing to say.
+fn loss_line(counts: ConfirmedCounts) -> Option<String> {
+    let plural = |n: i64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let parts: Vec<String> = [
+        (counts.uncommitted, "uncommitted file", "uncommitted files"),
+        (counts.unpushed, "unpushed commit", "unpushed commits"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| plural(n, one, many))
+    .collect();
+    (!parts.is_empty()).then(|| format!("Deleting loses {}.", parts.join(" and ")))
+}
+
 /// The card for one call. `labels` is every Session the call acts on (target first); `reroots` is
-/// true when a delete leaves live children behind.
+/// true when a delete leaves live children behind; `lost` is what a delete would lose.
 pub fn card_for(
     tool: EndTool,
     call_id: &str,
     labels: &[CardLabel],
     reroots: bool,
+    lost: Option<ConfirmedCounts>,
 ) -> PendingRequest {
     let first = labels.first().map(CardLabel::headline).unwrap_or_default();
     let mut context: Vec<String> = labels
@@ -253,6 +269,7 @@ pub fn card_for(
         ),
         EndTool::Delete => {
             let mut lines = context;
+            lines.extend(lost.and_then(loss_line));
             lines.push("Its worktree and Conversations are removed.".to_string());
             if reroots {
                 lines.push("Live child Sessions become root Sessions.".to_string());
@@ -287,7 +304,16 @@ pub(super) trait EndHost: Send + Sync + 'static {
     fn resume(&self, id: &str) -> impl Future<Output = Result<(), ToolError>> + Send;
     /// The Delete refusals, without claiming the removal, so they run before the card.
     fn delete_precheck(&self, id: &str) -> impl Future<Output = Result<(), ToolError>> + Send;
-    fn delete(&self, id: &str) -> impl Future<Output = Result<(), ToolError>> + Send;
+    /// What the target's worktree holds now: the counts the card shows and the delete is held to.
+    fn delete_counts(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<ConfirmedCounts, ToolError>> + Send;
+    fn delete(
+        &self,
+        id: &str,
+        shown: ConfirmedCounts,
+    ) -> impl Future<Output = Result<(), ToolError>> + Send;
 }
 
 /// The running app behind `EndHost`: the IPC cores for the registry actions, the agent for pause.
@@ -437,8 +463,13 @@ impl EndHost for AppEndHost {
             .map(|_| ())
             .map_err(delete_error)
     }
-    async fn delete(&self, id: &str) -> Result<(), ToolError> {
-        crate::ipc::sessions_lifecycle::delete_core::delete_core(&self.state, id, None)
+    async fn delete_counts(&self, id: &str) -> Result<ConfirmedCounts, ToolError> {
+        crate::ipc::sessions_lifecycle::delete_core::delete_counts(&self.state, id)
+            .await
+            .map_err(delete_error)
+    }
+    async fn delete(&self, id: &str, shown: ConfirmedCounts) -> Result<(), ToolError> {
+        crate::ipc::sessions_lifecycle::delete_core::delete_core(&self.state, id, Some(shown))
             .await
             .map_err(delete_error)
     }

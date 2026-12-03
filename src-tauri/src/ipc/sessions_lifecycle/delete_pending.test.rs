@@ -316,3 +316,27 @@ async fn should_treat_an_unreadable_repository_as_needing_confirmation_not_as_ze
         .await
     );
 }
+
+fn live(uncommitted_files: i64, unpushed_commits: i64) -> DeleteCheck {
+    DeleteCheck {
+        uncommitted_files,
+        unpushed_commits,
+        has_upstream: true,
+    }
+}
+
+#[test]
+fn should_refuse_a_first_delete_with_no_shown_counts_when_the_worktree_holds_work() {
+    for (uncommitted, unpushed) in [(1, 0), (0, 1), (3, 2)] {
+        let err = settle_counts(None, None, &live(uncommitted, unpushed)).expect_err("refused");
+        assert_eq!(err.code, CONFIRM_REQUIRED);
+    }
+}
+
+#[test]
+fn should_go_ahead_on_a_first_delete_with_no_shown_counts_only_when_nothing_is_at_risk() {
+    assert_eq!(
+        settle_counts(None, None, &live(0, 0)).expect("settled"),
+        (0, 0)
+    );
+}

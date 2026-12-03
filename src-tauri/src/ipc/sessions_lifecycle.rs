@@ -473,3 +473,7 @@ mod mcp_policy_tests;
 #[cfg(test)]
 #[path = "sessions_lifecycle_blob_tests.rs"]
 mod blob_tests;
+
+#[cfg(test)]
+#[path = "sessions_lifecycle_shown_counts.rs"]
+mod shown_counts;

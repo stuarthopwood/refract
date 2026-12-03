@@ -64,6 +64,9 @@ fn confirm_required(message: impl Into<String>) -> IpcError {
 const MORE_THAN_CONFIRMED: &str =
     "This worktree now holds more than you confirmed losing. Check it again, then choose Delete.";
 
+const NOTHING_SHOWN: &str =
+    "Refract has not shown you what this worktree holds. Check it, then choose Delete.";
+
 /// The counts the developer saw in the Delete dialog, sent as `confirmedCounts` on `sessions.delete`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfirmedCounts {
@@ -92,7 +95,7 @@ impl ConfirmedCounts {
 
 /// What the worktree holds now. A repository that cannot be read cannot answer, and the check
 /// reports 0/0 for it, so a folder still on disk is never taken as having nothing to lose.
-async fn live_check(
+pub(super) async fn live_check(
     repository: &Repository,
     worktree: &Path,
     branch: &str,
@@ -110,7 +113,8 @@ async fn live_check(
 
 /// The counts a marker holds. A stored marker's counts never rise from a fresh check; only counts
 /// the developer was shown (`shown`) replace them, and the worktree must not exceed what they
-/// confirmed. A first mark with nothing shown takes the live counts: its caller has its own approval.
+/// confirmed. A first mark with nothing shown has nothing confirmed, so it only goes ahead when
+/// the live counts are zero; anything to lose, or a check that could not answer, asks again.
 fn settle_counts(
     previous: Option<&DeletePending>,
     shown: Option<ConfirmedCounts>,
@@ -119,7 +123,10 @@ fn settle_counts(
     let confirmed = match (shown, previous) {
         (Some(shown), _) => (shown.uncommitted, shown.unpushed),
         (None, Some(stored)) => (stored.confirmed_uncommitted, stored.confirmed_unpushed),
-        (None, None) => (live.uncommitted_files, live.unpushed_commits),
+        (None, None) if live.uncommitted_files > 0 || live.unpushed_commits > 0 => {
+            return Err(confirm_required(NOTHING_SHOWN));
+        }
+        (None, None) => (0, 0),
     };
     if live.uncommitted_files > confirmed.0 || live.unpushed_commits > confirmed.1 {
         return Err(confirm_required(MORE_THAN_CONFIRMED));
@@ -137,7 +144,16 @@ pub(super) async fn mark(
     shown: Option<ConfirmedCounts>,
 ) -> Result<Option<DeletePending>, IpcError> {
     let binding = project_binding(session)?;
-    let live = live_check(repository, Path::new(binding.worktree_path), binding.branch).await?;
+    let first_unshown = shown.is_none() && session.delete_pending.is_none();
+    let live = live_check(repository, Path::new(binding.worktree_path), binding.branch)
+        .await
+        .map_err(|err| {
+            if first_unshown && err.code != CONFIRM_REQUIRED {
+                confirm_required(NOTHING_SHOWN)
+            } else {
+                err
+            }
+        })?;
     let (uncommitted, unpushed) = settle_counts(session.delete_pending.as_ref(), shown, &live)?;
     let pending = DeletePending::new(now_iso8601(), uncommitted, unpushed);
     state

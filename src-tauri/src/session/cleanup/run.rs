@@ -14,6 +14,7 @@ use super::scheduler::RunGuard;
 use crate::ipc::sessions_lifecycle::archive_core::archive_core;
 use crate::ipc::sessions_lifecycle::delete_core::delete_core;
 use crate::ipc::sessions_lifecycle::delete_in_flight::{is_deleting, take_failure};
+use crate::ipc::sessions_lifecycle::delete_pending::CONFIRM_REQUIRED;
 use crate::ipc::{now_iso8601, AppState, IpcError};
 use crate::store::registry::{Session, ARCHIVED_BY_CLEANUP};
 use crate::store::settings::SessionCleanup;
@@ -135,7 +136,8 @@ fn trim_message(message: String) -> String {
     cut
 }
 
-/// A program holding the worktree or a removal already running is a normal skip; anything else is
+/// A program holding the worktree, a removal already running, or work that appeared after the
+/// blocker check (a delete with no shown counts refuses then) is a normal skip; anything else is
 /// a failure the user should read. Neither is retried in the same run.
 fn record_error(
     summary: &mut CleanupSummary,
@@ -146,6 +148,8 @@ fn record_error(
 ) {
     let reason = match err.code {
         "worktree-held" => Some(SkipReason::Holder),
+        // Work landed between the blocker check and the delete; the Session stays archived.
+        CONFIRM_REQUIRED => Some(SkipReason::Uncommitted),
         "already-deleting" => Some(SkipReason::Deleting),
         _ => None,
     };
