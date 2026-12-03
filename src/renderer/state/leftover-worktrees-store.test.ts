@@ -16,10 +16,12 @@ const leftover = (over: Partial<LeftoverWorktree> = {}): LeftoverWorktree => ({
 
 type Reply = { ok: true; value: unknown } | { ok: false; error: { code: string; message: string } }
 
+const listOf = (rows: LeftoverWorktree[], failedProjects: { projectId: string; message: string }[] = []): Reply => ({ ok: true, value: { rows, failedProjects } })
+
 function stubApi(lists: LeftoverWorktree[][], removal: Reply = { ok: true, value: null }) {
   const remove = vi.fn(async (_request: LeftoverRemoveRequest): Promise<Reply> => removal)
   let call = 0
-  const list = vi.fn(async (_refresh: boolean): Promise<Reply> => ({ ok: true, value: lists[Math.min(call++, lists.length - 1)] }))
+  const list = vi.fn(async (_refresh: boolean): Promise<Reply> => listOf(lists[Math.min(call++, lists.length - 1)] ?? []))
   vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: list, removeLeftoverWorktree: remove } } })
   return { list, remove }
 }
@@ -27,7 +29,7 @@ function stubApi(lists: LeftoverWorktree[][], removal: Reply = { ok: true, value
 const state = () => useLeftoverWorktreesStore.getState()
 
 describe('leftover-worktrees-store', () => {
-  beforeEach(() => useLeftoverWorktreesStore.setState({ items: [], loaded: false, loading: false, loadError: null, pending: null, removing: false, notice: null }))
+  beforeEach(() => useLeftoverWorktreesStore.setState({ items: [], failedProjects: [], loaded: false, loading: false, loadError: null, pending: null, removing: false, notice: null, status: null }))
   afterEach(() => vi.unstubAllGlobals())
 
   it('should list the leftovers and mark the store loaded, including an empty list', async () => {
@@ -51,11 +53,11 @@ describe('leftover-worktrees-store', () => {
 
   it('should let a newer scan win over a slower earlier one', async () => {
     let finishFirst: (value: unknown) => void = () => undefined
-    const list = vi.fn().mockImplementationOnce(() => new Promise((done) => { finishFirst = done })).mockResolvedValueOnce({ ok: true, value: [leftover({ name: 'new' })] })
+    const list = vi.fn().mockImplementationOnce(() => new Promise((done) => { finishFirst = done })).mockResolvedValueOnce(listOf([leftover({ name: 'new' })]))
     vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: list } } })
     const first = state().load()
     await state().load(true)
-    finishFirst({ ok: true, value: [leftover({ name: 'old' })] })
+    finishFirst(listOf([leftover({ name: 'old' })]))
     await first
     expect(state().items.map((item) => item.name)).toEqual(['new'])
   })
@@ -110,7 +112,7 @@ describe('leftover-worktrees-store', () => {
   it('should ignore a second confirm while a Remove is running and keep the dialog open', async () => {
     let finish: (value: Reply) => void = () => undefined
     const remove = vi.fn(() => new Promise<Reply>((done) => { finish = done }))
-    vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: async () => ({ ok: true, value: [] }), removeLeftoverWorktree: remove } } })
+    vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: async () => listOf([]), removeLeftoverWorktree: remove } } })
     state().askRemove(leftover())
     const first = state().confirmRemove()
     await state().confirmRemove()
@@ -120,5 +122,53 @@ describe('leftover-worktrees-store', () => {
     finish({ ok: true, value: null })
     await first
     expect(state().pending).toBeNull()
+  })
+
+  it('should keep the dialog open until the refreshed list is in, then say what was removed', async () => {
+    let finishRefresh: (value: Reply) => void = () => undefined
+    const refreshed = new Promise<Reply>((done) => { finishRefresh = done })
+    const list = vi.fn().mockResolvedValueOnce(listOf([leftover()])).mockReturnValueOnce(refreshed)
+    vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: list, removeLeftoverWorktree: async () => ({ ok: true, value: null }) } } })
+    await state().load()
+    state().askRemove(leftover())
+    const done = state().confirmRemove()
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(state()).toMatchObject({ pending: expect.anything(), removing: true, status: 'Removed calm-otter' })
+    finishRefresh(listOf([]))
+    await done
+    expect(state()).toMatchObject({ items: [], pending: null, removing: false })
+  })
+
+  it('should do nothing when confirm arrives with no pending leftover', async () => {
+    const { remove, list } = stubApi([[]])
+    await state().confirmRemove()
+    expect(remove).not.toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
+    expect(state()).toMatchObject({ removing: false, status: null })
+  })
+
+  it('should keep the loaded list and report the error when a later scan fails', async () => {
+    const list = vi.fn().mockResolvedValueOnce(listOf([leftover()], [{ projectId: 'p2', message: 'unreadable' }])).mockResolvedValueOnce({ ok: false, error: { code: 'internal', message: 'scan failed' } })
+    vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: list } } })
+    await state().load()
+    await state().load(true)
+    expect(state()).toMatchObject({ loaded: true, loading: false, loadError: 'scan failed' })
+    expect(state().items).toHaveLength(1)
+    expect(state().failedProjects).toEqual([{ projectId: 'p2', message: 'unreadable' }])
+  })
+
+  it('should expose the Projects the scan could not read next to the rows it did', async () => {
+    vi.stubGlobal('window', { refract: { sessions: { leftoverWorktrees: async () => listOf([leftover()], [{ projectId: 'p2', message: 'unreadable' }]) } } })
+    await state().load()
+    expect(state()).toMatchObject({ loaded: true, items: [leftover()], failedProjects: [{ projectId: 'p2', message: 'unreadable' }] })
+  })
+
+  it('should clear the Removed status when the next Remove is asked for', async () => {
+    stubApi([[]])
+    state().askRemove(leftover())
+    await state().confirmRemove()
+    expect(state().status).toBe('Removed calm-otter')
+    state().askRemove(leftover())
+    expect(state().status).toBeNull()
   })
 })

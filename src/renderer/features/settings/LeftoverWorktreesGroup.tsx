@@ -13,11 +13,11 @@ import { leftoverDetail, leftoverKey, leftoverMarkers, leftoverTitle, removeConf
 
 const MARKER_ICONS: Record<LeftoverWorkMarker, typeof PencilLineIcon> = { uncommitted: PencilLineIcon, unpushed: UploadIcon }
 
-function WorkMarkers({ leftover }: { leftover: LeftoverWorktree }) {
+function WorkMarkers({ id, leftover }: { id: string; leftover: LeftoverWorktree }) {
   const markers = leftoverMarkers(leftover)
   if (markers.length === 0) return null
   return (
-    <ul className="flex flex-col gap-1 text-xs font-medium text-foreground">
+    <ul id={`${id}-markers`} className="flex flex-col gap-1 text-xs font-medium text-foreground">
       {markers.map(({ marker, text }) => {
         const Icon = MARKER_ICONS[marker]
         return (
@@ -32,13 +32,14 @@ function WorkMarkers({ leftover }: { leftover: LeftoverWorktree }) {
 }
 
 export function LeftoverWorktreesGroup() {
-  const { items, loaded, loading, loadError, pending, removing, notice } = useLeftoverWorktreesStore()
+  const { items, failedProjects, loaded, loading, loadError, pending, removing, notice, status } = useLeftoverWorktreesStore()
   const refreshRef = useRef<HTMLButtonElement>(null)
   const removeButtonRef = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    void useLeftoverWorktreesStore.getState().load()
+    void useLeftoverWorktreesStore.getState().load(true)
   }, [])
   const copy = pending ? removeConfirmCopy(pending) : null
+  const noneLeft = loaded && items.length === 0 && !loadError && failedProjects.length === 0
 
   return (
     <SettingsGroup title="Leftover worktrees">
@@ -63,31 +64,49 @@ export function LeftoverWorktreesGroup() {
       {notice && <InlineStatus tone="error" className="px-0">{notice}</InlineStatus>}
       {loadError && <InlineStatus tone="error" className="px-0">Couldn't list leftover worktrees: {loadError}</InlineStatus>}
       {!loaded && !loadError && <InlineStatus tone="loading" className="px-0">Looking for leftover worktrees…</InlineStatus>}
-      {loaded && items.length === 0 && <InlineStatus className="px-0">No leftover worktrees. Every worktree folder and generated-name branch belongs to a Session.</InlineStatus>}
-      {items.map((leftover, index) => (
-        <SettingRow
-          key={leftoverKey(leftover)}
-          id={`leftover-worktree-${index}`}
-          label={leftoverTitle(leftover)}
-          renderLabel={(text) => <span className="font-code [overflow-wrap:anywhere]">{text}</span>}
-          description={leftoverDetail(leftover)}
-          note={<WorkMarkers leftover={leftover} />}
-          labelAsText
-        >
-          <Button
-            id={`leftover-worktree-${index}-remove`}
-            variant="outline"
-            size="sm"
-            aria-describedby={`leftover-worktree-${index}-description`}
-            onClick={(event) => {
-              removeButtonRef.current = event.currentTarget
-              useLeftoverWorktreesStore.getState().askRemove(leftover)
-            }}
-          >
-            Remove…
-          </Button>
-        </SettingRow>
-      ))}
+      {failedProjects.length > 0 && (
+        <InlineStatus tone="error" className="px-0">
+          Couldn't scan {failedProjects.map(({ projectId, message }) => `${projectId} (${message})`).join(', ')}. Leftovers there are not listed.
+        </InlineStatus>
+      )}
+      <div role="status" aria-live="polite">
+        {status && <InlineStatus className="px-0">{status}</InlineStatus>}
+        {noneLeft && <InlineStatus className="px-0">No leftover worktrees. Every worktree folder and generated-name branch belongs to a Session.</InlineStatus>}
+      </div>
+      {items.length > 0 && (
+        <ul role="list" aria-label="Leftover worktrees" className="list-none">
+          {items.map((leftover, index) => {
+            const id = `leftover-worktree-${index}`
+            const hasMarkers = leftoverMarkers(leftover).length > 0
+            return (
+              <SettingRow
+                key={leftoverKey(leftover)}
+                as="li"
+                id={id}
+                label={leftoverTitle(leftover)}
+                renderLabel={(text) => <span className="font-code [overflow-wrap:anywhere]">{text}</span>}
+                description={leftoverDetail(leftover)}
+                note={<WorkMarkers id={id} leftover={leftover} />}
+                labelAsText
+              >
+                <Button
+                  id={`${id}-remove`}
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Remove ${leftoverTitle(leftover)}`}
+                  aria-describedby={hasMarkers ? `${id}-description ${id}-markers` : `${id}-description`}
+                  onClick={(event) => {
+                    removeButtonRef.current = event.currentTarget
+                    useLeftoverWorktreesStore.getState().askRemove(leftover)
+                  }}
+                >
+                  Remove…
+                </Button>
+              </SettingRow>
+            )
+          })}
+        </ul>
+      )}
       <ConfirmAlertDialog
         open={pending !== null}
         busy={removing}

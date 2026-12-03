@@ -25,17 +25,19 @@ interface SettingRowProps {
   layout?: 'inline' | 'stacked'
   /** Dims the label and description (the control is disabled by its own prop); the note stays at full strength. */
   disabled?: boolean
+  /** `li` makes the row an item of a surrounding list (its wrapper must be a `ul`/`ol`). */
+  as?: 'div' | 'li'
   children?: ReactNode
 }
 
-export function SettingRow({ id, label, description, note, icon: Icon, controlId, labelAsText = false, renderLabel, layout = 'inline', disabled = false, children }: SettingRowProps) {
+export function SettingRow({ id, label, description, note, icon: Icon, controlId, labelAsText = false, renderLabel, layout = 'inline', disabled = false, as: Root = 'div', children }: SettingRowProps) {
   const groupHasIconSlot = useSettingsGroupIconSlot()
   const layoutClass =
     layout === 'stacked'
       ? 'flex-col items-stretch'
       : 'flex-wrap items-center justify-between @max-md:flex-col @max-md:items-start'
   return (
-    <div className="@container">
+    <Root className="@container">
       <div className={`flex gap-x-4 gap-y-2 py-4 ${layoutClass}`}>
         <div className="flex min-w-0 flex-1 items-start gap-2">
           {(Icon || groupHasIconSlot) && (
@@ -65,6 +67,6 @@ export function SettingRow({ id, label, description, note, icon: Icon, controlId
         </div>
         {children}
       </div>
-    </div>
+    </Root>
   )
 }

@@ -1,8 +1,10 @@
 import { create } from 'zustand'
-import type { LeftoverWorktree } from '../../shared/ipc-worktree-hygiene'
+import type { LeftoverScanFailure, LeftoverWorktree } from '../../shared/ipc-worktree-hygiene'
 
 interface LeftoverWorktreesState {
   items: readonly LeftoverWorktree[]
+  /** Projects the scan could not read: their leftovers are unknown, so "none left" must not be claimed. */
+  failedProjects: readonly LeftoverScanFailure[]
   /** False until the first list settles, so the empty message never shows before the scan answered. */
   loaded: boolean
   loading: boolean
@@ -12,6 +14,8 @@ interface LeftoverWorktreesState {
   removing: boolean
   /** Why the last Remove did not happen; cleared by the next Remove. */
   notice: string | null
+  /** What the last Remove did, for the group's polite live region; cleared by the next Remove. */
+  status: string | null
   load(refresh?: boolean): Promise<void>
   askRemove(leftover: LeftoverWorktree): void
   cancelRemove(): void
@@ -23,12 +27,14 @@ let latestLoad = 0
 
 export const useLeftoverWorktreesStore = create<LeftoverWorktreesState>((set, get) => ({
   items: [],
+  failedProjects: [],
   loaded: false,
   loading: false,
   loadError: null,
   pending: null,
   removing: false,
   notice: null,
+  status: null,
   load: async (refresh = false) => {
     const ticket = ++latestLoad
     set({ loading: true })
@@ -38,9 +44,9 @@ export const useLeftoverWorktreesStore = create<LeftoverWorktreesState>((set, ge
       set({ loading: false, loadError: result.error.message })
       return
     }
-    set({ items: result.value, loaded: true, loading: false, loadError: null })
+    set({ items: result.value.rows, failedProjects: result.value.failedProjects, loaded: true, loading: false, loadError: null })
   },
-  askRemove: (leftover) => set({ pending: leftover, notice: null }),
+  askRemove: (leftover) => set({ pending: leftover, notice: null, status: null }),
   cancelRemove: () => {
     if (!get().removing) set({ pending: null })
   },
@@ -56,7 +62,9 @@ export const useLeftoverWorktreesStore = create<LeftoverWorktreesState>((set, ge
       name: pending.name,
       confirmed: pending.hasUncommittedWork || pending.hasUnpushedWork
     })
-    set({ pending: null, removing: false, notice: result.ok ? null : result.error.message })
+    set({ notice: result.ok ? null : result.error.message, status: result.ok ? `Removed ${pending.name}` : null })
+    // The dialog stays open (busy) until the list is fresh, so focus never has to land on a row that is about to go.
     await get().load(true)
+    set({ pending: null, removing: false })
   }
 }))
