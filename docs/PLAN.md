@@ -73,7 +73,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29; v2 scope done 2026-12-01) | 9 | 0 |
-| #2226 | Checklist: dependencies, polish and agent tooling | 9 | 2 |
+| #2226 | Checklist: dependencies, polish and agent tooling | 12 | 5 |
 | #2231 | OMP transport and process integration (v1 scope done 2026-11-30) | 13 | 0 |
 | #1273 | Pull requests polish (v1 scope done 2026-11-29) | 6 | 0 |
 | #1810 | Tests, CI, release, and installer/updater (v1 scope done 2026-11-30) | 9 | 0 |
@@ -93,6 +93,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Order | Issue | Work | Why here |
 |---|---|---|---|
+| p0 next | #2642 | **UI Polish, Checklist (p0, child of #2226):** owner avatars, a computed Next badge and a Mine filter | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
+| p0 next | #2643 | **Feat, Checklist (p0, child of #2226):** time boxes, due times, windows and alarms on steps | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
+| p0 next | #2644 | **Feat, Checklist (p0, child of #2226):** time-boxed agent steps run themselves, waking the agent if it is asleep | Filed 2026-12-03 (Stuart); `todo`; milestone `v1`; needs #2643 |
 | p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); `todo`; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
