@@ -249,3 +249,60 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
         )
     );
 }
+
+async fn state_with_repository(dir: &std::path::Path) -> (AppState, std::path::PathBuf) {
+    let repo_dir = dir.join("app");
+    std::fs::create_dir_all(&repo_dir).expect("create repo dir");
+    let state = make_state(dir).await;
+    state
+        .registry
+        .lock()
+        .await
+        .add_repository(Repository {
+            id: "repo-1".to_string(),
+            path: repo_dir.to_string_lossy().into_owned(),
+            name: "app".to_string(),
+            default_branch: "main".to_string(),
+            added_at: "2026-01-01T00:00:00.000Z".to_string(),
+            color: None,
+            mcp_policy: None,
+            restricted_folders: Vec::new(),
+        })
+        .await
+        .expect("add_repository");
+    (state, repo_dir)
+}
+
+#[tokio::test]
+async fn repositories_remove_also_removes_the_empty_worktrees_root() {
+    let dir = temp_dir("remove-empty-root");
+    let (state, repo_dir) = state_with_repository(&dir).await;
+    let root = crate::git::worktrees::worktrees_root(&repo_dir);
+    std::fs::create_dir_all(&root).expect("create root");
+
+    repositories_remove(state, vec![Value::String("repo-1".to_string())])
+        .await
+        .expect("remove must succeed");
+
+    assert!(!root.exists());
+}
+
+#[tokio::test]
+async fn repositories_remove_leaves_a_worktrees_root_that_still_holds_a_folder() {
+    let dir = temp_dir("remove-kept-root");
+    let (state, repo_dir) = state_with_repository(&dir).await;
+    let leftover = crate::git::worktrees::worktrees_root(&repo_dir).join("amber-otter");
+    std::fs::create_dir_all(&leftover).expect("create leftover");
+
+    repositories_remove(state.clone(), vec![Value::String("repo-1".to_string())])
+        .await
+        .expect("remove must succeed");
+
+    assert!(leftover.exists());
+    assert!(state
+        .registry
+        .lock()
+        .await
+        .get_repository("repo-1")
+        .is_none());
+}

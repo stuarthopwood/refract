@@ -12,6 +12,7 @@ use crate::store::registry::{Repository, Session};
 
 use super::delete_pending::run_steps;
 use super::sessions_delete_support::on_worktree_released;
+use crate::git::worktree_in_flight::begin as begin_in_flight;
 
 static IN_FLIGHT: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 /// Why the last removal of each Session failed, for a caller that waits on it (Session cleanup).
@@ -172,6 +173,13 @@ async fn remove(
 ) -> Result<(), IpcError> {
     let id = &session.id;
     let binding = super::super::project_session::project_binding(&session)?;
+    // The row and the folder go in separate steps; held until both are gone so the leftover scan
+    // never offers the half-deleted worktree to a second remover.
+    let repo_path = Path::new(&repository.path);
+    let _folder_held = Path::new(binding.worktree_path)
+        .file_name()
+        .map(|name| begin_in_flight(repo_path, &name.to_string_lossy()));
+    let _branch_held = begin_in_flight(repo_path, binding.branch);
     // Before the worktree goes, while the file can still be hash-checked and removed; a refused
     // delete only costs a file the next launch writes again.
     let data_dir = state.registry.lock().await.data_dir().to_path_buf();
@@ -192,6 +200,17 @@ async fn remove(
     crate::ipc::file_attachments::forget_session(id);
     // Disk-reclaim hook, as for archive (#657, #658). Success only.
     on_worktree_released(id);
+    let project_has_sessions_left = state
+        .registry
+        .lock()
+        .await
+        .snapshot()
+        .sessions
+        .iter()
+        .any(|other| other.repository_id.as_deref() == Some(repository.id.as_str()));
+    if !project_has_sessions_left {
+        crate::git::worktrees_root_cleanup::remove_root_if_empty(Path::new(&repository.path)).await;
+    }
     worktree_guard.finish(WorktreeOperationOutcome::Forgotten);
     Ok(())
 }

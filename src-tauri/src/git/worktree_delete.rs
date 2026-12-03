@@ -370,7 +370,7 @@ fn extract_used_by_worktree_path(stderr: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
-async fn delete_branch_if_requested(
+pub(crate) async fn delete_branch_if_requested(
     repo: &Path,
     branch: &str,
     delete_branch: bool,

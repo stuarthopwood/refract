@@ -9,6 +9,7 @@ import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
 import { IdleStopGroup } from './IdleStopGroup'
+import { LeftoverWorktreesGroup } from './LeftoverWorktreesGroup'
 import { SessionCleanupGroup } from './SessionCleanupGroup'
 
 export function SessionsSection() {
@@ -71,6 +72,7 @@ export function SessionsSection() {
       <IdleStopGroup />
       <SessionCleanupGroup />
       <ConversationCleanupGroup />
+      <LeftoverWorktreesGroup />
     </SettingsPage>
   )
 }
