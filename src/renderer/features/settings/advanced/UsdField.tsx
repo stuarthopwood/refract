@@ -1,6 +1,7 @@
 // A US dollar amount field for the spend limits (Settings > Advanced, #2523), built on the shared
 // NumberField. Empty means unset, so emptying the field and leaving it clears the limit. Commits on
-// Enter or blur; an invalid draft shows its validation error and is not saved.
+// Enter or blur; an invalid draft is not saved and reports its validation error from that commit on,
+// not while the user is still typing.
 import { useEffect, useRef, useState } from 'react'
 import { NumberField } from '@/components/ui/NumberField'
 import { MAX_USD, parseUsd } from '../../../../shared/tokenGuard'
@@ -21,18 +22,21 @@ export function UsdField({ id, value, labelId, describedBy, disabled, onCommit, 
   const text = value === undefined ? '' : String(value)
   const [draft, setDraft] = useState(text)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [rejected, setRejected] = useState(false)
   const saving = useRef(false)
   const errorId = `${id}-error`
   const unitId = `${id}-unit`
   const parsed = parseUsd(draft)
-  const invalid = parsed === undefined
+  const invalid = rejected && parsed === undefined
 
   useEffect(() => {
     setDraft(text)
     setSaveFailed(false)
+    setRejected(false)
   }, [text])
 
   const commit = (): void => {
+    if (parsed === undefined) setRejected(true)
     if (parsed === undefined || parsed === (value ?? null) || saving.current) return
     saving.current = true
     void (parsed === null ? onClear().then(() => true) : onCommit(parsed))
@@ -62,6 +66,7 @@ export function UsdField({ id, value, labelId, describedBy, disabled, onCommit, 
           onChange={(event) => {
             setDraft(event.target.value)
             setSaveFailed(false)
+            setRejected(false)
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') commit()

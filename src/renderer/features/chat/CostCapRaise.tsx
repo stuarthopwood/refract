@@ -49,6 +49,7 @@ export function CostCapRaise({ onRaised }: { onRaised: (amount: number) => void 
 
   return (
     <form
+      aria-label="Raise spend cap"
       className="mt-1 flex flex-col gap-1"
       onSubmit={(event) => {
         event.preventDefault()
@@ -74,9 +75,12 @@ export function CostCapRaise({ onRaised }: { onRaised: (amount: number) => void 
             setFailed(false)
           }}
         />
-        <Button type="submit" size="xs" variant="ghost" aria-label="Raise the global spend cap" disabled={saving}>
+        <Button type="submit" size="xs" variant="ghost" aria-disabled={saving || undefined}>
           {saving ? 'Saving' : 'Raise cap'}
         </Button>
+        <span role="status" className="sr-only">
+          {saving ? 'Saving the new cap' : ''}
+        </span>
       </div>
       {showError && (
         <span id={errorId} role="alert" className="text-destructive">

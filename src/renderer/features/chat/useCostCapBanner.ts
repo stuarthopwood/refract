@@ -1,8 +1,8 @@
 // #2523 (spec 001 FR-545 to FR-547): the banner shown after a prompt was refused because the
 // Session's spend reached the global `session.maxCost`. Rust folds omp's `cost_cap` prompt error into
-// `readout.costCap` (`session/readout_activity.rs`) and clears it on the next agent start, so the
-// banner stays until the user raises the cap here or sends again. Raising writes the global key
-// through the token guard store; omp reads it on its next request, with no restart.
+// `readout.costCap` and a per-refusal `readout.costCapCount` (`session/readout_activity.rs`) and clears
+// both on the next agent start, so the banner stays until the user raises the cap here or sends again.
+// Raising writes the global key through the token guard store; omp reads it on its next request, with no restart.
 import { createElement, useEffect, useRef, useState } from 'react'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'
 import { focusSessionPane } from '@/lib/focus'
@@ -38,21 +38,37 @@ export function raisedAnnouncement(amount: number): string {
   return `Spend cap raised to ${formatUsd(amount)}. Send the prompt again.`
 }
 
+/** Whether the user raised the cap, and the refusal count that raise answered. */
+export interface RaisedState {
+  raised: boolean
+  count: number
+}
+
+/** A new refusal (a changed count) brings the banner back: a raise only answers the refusals it saw. */
+export function syncRaised(state: RaisedState, count: number): RaisedState {
+  return state.count === count ? state : { raised: false, count }
+}
+
+export function markRaised(state: RaisedState): RaisedState {
+  return state.raised ? state : { ...state, raised: true }
+}
+
 export function useCostCapBanner(sessionId: string): ComposerBanner | null {
   const costCap = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.costCap)
+  const count = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.costCapCount) ?? 0
   const announce = useChatAreaAnnouncer((s) => s.announce)
-  // The readout flag clears only on the next agent start, so a raise hides the banner itself until a later refusal.
-  const [raised, setRaised] = useState(false)
-  const wasCapped = useRef(false)
+  const [stored, setStored] = useState<RaisedState>({ raised: false, count })
+  const state = syncRaised(stored, count)
+  if (state !== stored) setStored(state)
+  const announcedCount = useRef(0)
 
   useEffect(() => {
-    if (costCap && !wasCapped.current) announce(COST_CAP_ANNOUNCEMENT)
-    if (!costCap) setRaised(false)
-    wasCapped.current = !!costCap
-  }, [costCap, announce])
+    if (count > announcedCount.current) announce(COST_CAP_ANNOUNCEMENT)
+    announcedCount.current = count
+  }, [count, announce])
 
-  return costCapEntry(costCap, raised, (amount) => {
-    setRaised(true)
+  return costCapEntry(costCap, state.raised, (amount) => {
+    setStored(markRaised(state))
     announce(raisedAnnouncement(amount))
     requestAnimationFrame(() => focusSessionPane(sessionId))
   })

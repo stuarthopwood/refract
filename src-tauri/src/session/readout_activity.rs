@@ -30,9 +30,10 @@ pub(super) struct ActivityState {
     latest_tool: Option<(String, Option<String>)>,
     retry: Option<(i64, i64)>,
     compacting: bool,
-    /// omp refused a prompt because the Session reached `session.maxCost` (#2523). It outlives the
-    /// settle that follows the refusal and ends when the next turn starts or the process exits.
-    cost_capped: bool,
+    /// Prompts omp refused with `cost_cap` since the last turn start (#2523). The count outlives the
+    /// settle that follows a refusal and ends when the next turn starts or the process exits; it
+    /// grows on every refusal so a repeat after a raise still changes the readout.
+    cost_cap_count: u32,
     /// Throttle bookkeeping; survives `reset`.
     emit: readout_activity_emit::EmitState,
 }
@@ -120,17 +121,18 @@ impl ActivityState {
                 std::mem::replace(&mut self.compacting, false)
             }
             "agent_start" => {
-                let was_capped = std::mem::take(&mut self.cost_capped);
+                let was_capped = std::mem::take(&mut self.cost_cap_count) > 0;
                 self.reset() | was_capped
             }
             "session_settled" => self.reset(),
             "prompt_result" => {
                 let capped = is_cost_cap_refusal(frame);
-                let newly_capped = capped && !self.cost_capped;
                 let settled = frame.get("sessionSettled").and_then(Value::as_bool) == Some(true);
                 let changed = if settled { self.reset() } else { false };
-                self.cost_capped = self.cost_capped || capped;
-                changed || newly_capped
+                if capped {
+                    self.cost_cap_count = self.cost_cap_count.saturating_add(1);
+                }
+                changed || capped
             }
             _ => false,
         }
@@ -145,7 +147,7 @@ impl ActivityState {
             || self.compacting;
         *self = Self {
             emit: std::mem::take(&mut self.emit),
-            cost_capped: self.cost_capped,
+            cost_cap_count: self.cost_cap_count,
             ..Self::default()
         };
         changed
@@ -153,7 +155,7 @@ impl ActivityState {
 
     /// Process exit or a new Conversation: spend restarts, so a refusal no longer stands.
     pub(super) fn reset_all(&mut self) -> bool {
-        let was_capped = std::mem::take(&mut self.cost_capped);
+        let was_capped = std::mem::take(&mut self.cost_cap_count) > 0;
         self.reset() | was_capped
     }
 
@@ -172,7 +174,8 @@ impl ActivityState {
             |(attempt, max)| json!({ "attempt": attempt, "maxAttempts": max }),
         );
         readout["compacting"] = Value::Bool(self.compacting);
-        readout["costCap"] = Value::Bool(self.cost_capped);
+        readout["costCap"] = Value::Bool(self.cost_cap_count > 0);
+        readout["costCapCount"] = json!(self.cost_cap_count);
     }
 }
 

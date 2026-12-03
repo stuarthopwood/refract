@@ -138,7 +138,8 @@ const CACHE_RETENTION_MODES: &[&str] = &["auto", "short", "long", "none"];
 /// The agent clamps a percent threshold to this range.
 const PERCENT_RANGE: std::ops::RangeInclusive<u64> = 1..=99;
 const MODEL_THRESHOLD_MAX_TOKENS: u64 = 100_000_000;
-/// A cap is a USD amount; this ceiling only rejects an obvious typo.
+/// A cap is a whole number of cents from 1 cent to this ceiling, which only rejects an obvious typo.
+const MIN_USD: f64 = 0.01;
 const MAX_USD: f64 = 1_000_000.0;
 
 /// Upper bound for a count key (thresholds and line/size counts share the token ceiling).
@@ -169,9 +170,10 @@ fn is_count(value: &Value, min: u64, max: u64) -> bool {
 }
 
 fn is_usd(value: &Value) -> bool {
-    value
-        .as_f64()
-        .is_some_and(|n| n.is_finite() && n > 0.0 && n <= MAX_USD)
+    value.as_f64().is_some_and(|n| {
+        let cents = n * 100.0;
+        (MIN_USD..=MAX_USD).contains(&n) && (cents - cents.round()).abs() < 1e-6
+    })
 }
 
 /// `"N%"` with N a whole percent 1-99 (`^(\d{1,2})%$`).

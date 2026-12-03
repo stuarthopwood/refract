@@ -9,7 +9,7 @@ vi.mock('./chatAreaAnnouncer', () => ({ useChatAreaAnnouncer: () => undefined })
 
 import { markupText } from '../settings/markupText'
 import { raiseProblem } from './CostCapRaise'
-import { costCapEntry, raisedAnnouncement } from './useCostCapBanner'
+import { costCapEntry, markRaised, raisedAnnouncement, syncRaised, type RaisedState } from './useCostCapBanner'
 
 describe('costCapEntry', () => {
   it('is absent until a prompt was refused', () => {
@@ -33,12 +33,35 @@ describe('costCapEntry', () => {
     const html = renderToStaticMarkup(createElement('div', null, costCapEntry(true, false, () => {})?.detail))
     expect(html).toMatch(/<label[^>]*for="[^"]+"[^>]*>New cap in US dollars/)
     expect(markupText(html)).toContain('Raise cap')
+    expect(html).toContain('<form aria-label="Raise spend cap"')
+    // WCAG 2.5.3: the accessible name must contain the visible text, so the button carries no override.
+    expect(html).not.toMatch(/<button[^>]*aria-label/)
+    expect(html).toMatch(/<span role="status" class="sr-only"><\/span>/)
   })
 })
 
 describe('raisedAnnouncement', () => {
   it('states the new cap with cents and what to do next', () => {
     expect(raisedAnnouncement(25)).toBe('Spend cap raised to $25.00. Send the prompt again.')
+  })
+})
+
+describe('the raise answers only the refusals it saw', () => {
+  const shown = (state: RaisedState): boolean => costCapEntry(true, state.raised, () => {}) !== null
+
+  it('shows the banner again when a refusal follows a raise, though the cap flag never cleared', () => {
+    let state = syncRaised({ raised: false, count: 0 }, 1)
+    expect(shown(state)).toBe(true)
+    state = markRaised(state)
+    expect(shown(syncRaised(state, 1))).toBe(false)
+    state = syncRaised(state, 2)
+    expect(shown(state)).toBe(true)
+  })
+
+  it('shows the banner for a refusal after the next agent start cleared the count', () => {
+    const raised = markRaised(syncRaised({ raised: false, count: 0 }, 1))
+    const cleared = syncRaised(raised, 0)
+    expect(syncRaised(cleared, 1).raised).toBe(false)
   })
 })
 
