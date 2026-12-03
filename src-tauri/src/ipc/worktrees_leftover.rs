@@ -14,7 +14,7 @@ use tokio::sync::Mutex;
 use crate::git::worktree_delete::{delete_branch_if_requested, remove_session_worktree};
 use crate::git::worktree_holders::check_named_holders;
 use crate::git::worktrees::worktrees_root;
-use crate::git::worktrees_leftover::{scan_project, LeftoverScan};
+use crate::git::worktrees_leftover::{scan_project, LeftoverScan, MIN_FOLDER_AGE};
 use crate::git::worktrees_leftover_check::{check_branch, check_folder, LeftoverCheck};
 use crate::git::worktrees_root_cleanup::remove_root_if_empty;
 use crate::ipc::sessions_lifecycle::delete_pending::CONFIRM_REQUIRED;
@@ -46,8 +46,8 @@ impl LeftoverKind {
     }
 }
 
-/// One row of the Leftover worktrees list. A folder carries its `path` and size; a branch has
-/// neither.
+/// One row of the Leftover worktrees list. A branch row has no `path` or size because there is no
+/// folder to show or measure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeftoverWorktree {
@@ -61,9 +61,25 @@ pub struct LeftoverWorktree {
     pub has_unpushed_work: bool,
 }
 
+/// A Project whose scan failed, so its rows are missing from the list rather than clean.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftoverScanFailure {
+    pub project_id: String,
+    pub message: String,
+}
+
+/// What `worktrees.leftoverList` answers: the rows found and the Projects that could not be scanned.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftoverList {
+    pub rows: Vec<LeftoverWorktree>,
+    pub failed_projects: Vec<LeftoverScanFailure>,
+}
+
 /// `None` until the first scan. Held across a scan, so a list asked for during the startup scan
 /// waits for it rather than starting a second one.
-static CACHE: LazyLock<Mutex<Option<Vec<LeftoverWorktree>>>> = LazyLock::new(|| Mutex::new(None));
+static CACHE: LazyLock<Mutex<Option<LeftoverList>>> = LazyLock::new(|| Mutex::new(None));
 
 /// What the Sessions of one Project own: the paths and branches a leftover must not be.
 #[derive(Debug, Default)]
@@ -87,7 +103,7 @@ fn owned_by(registry: &Registry, repository_id: &str) -> Owned {
 }
 
 async fn scan_one(repo: &Path, owned: &Owned) -> Result<LeftoverScan, IpcError> {
-    scan_project(repo, &owned.paths, &owned.branches)
+    scan_project(repo, &owned.paths, &owned.branches, MIN_FOLDER_AGE)
         .await
         .map_err(map_git_error)
 }
@@ -111,20 +127,13 @@ fn row(
     }
 }
 
-async fn rows_for_project(repository: &Repository, owned: &Owned) -> Vec<LeftoverWorktree> {
+/// `Err` when git cannot read the Project, so the caller reports it instead of listing nothing.
+async fn rows_for_project(
+    repository: &Repository,
+    owned: &Owned,
+) -> Result<Vec<LeftoverWorktree>, IpcError> {
     let repo = Path::new(&repository.path);
-    // A Project git cannot read is left out rather than listed as clean.
-    let scan = match scan_one(repo, owned).await {
-        Ok(scan) => scan,
-        Err(err) => {
-            log::warn!(
-                "worktrees.leftoverList: skipped {}: {}",
-                repository.name,
-                err.message
-            );
-            return Vec::new();
-        }
-    };
+    let scan = scan_one(repo, owned).await?;
     let root = worktrees_root(repo);
     let mut rows = Vec::with_capacity(scan.folders.len() + scan.branches.len());
     for name in &scan.folders {
@@ -142,17 +151,30 @@ async fn rows_for_project(repository: &Repository, owned: &Owned) -> Vec<Leftove
         let check = check_branch(repo, name).await;
         rows.push(row(repository, LeftoverKind::Branch, name, None, check));
     }
-    rows
+    Ok(rows)
 }
 
-async fn scan_all(state: &AppState) -> Vec<LeftoverWorktree> {
+async fn scan_all(state: &AppState) -> LeftoverList {
     let registry = state.registry.lock().await.snapshot();
-    let mut rows = Vec::new();
+    let mut list = LeftoverList::default();
     for repository in &registry.repositories {
         let owned = owned_by(&registry, &repository.id);
-        rows.extend(rows_for_project(repository, &owned).await);
+        match rows_for_project(repository, &owned).await {
+            Ok(rows) => list.rows.extend(rows),
+            Err(err) => {
+                log::warn!(
+                    "worktrees.leftoverList: could not scan {}: {}",
+                    repository.name,
+                    err.message
+                );
+                list.failed_projects.push(LeftoverScanFailure {
+                    project_id: repository.id.clone(),
+                    message: err.message,
+                });
+            }
+        }
     }
-    rows
+    list
 }
 
 /// Fills the cache once the first frame is up, so the Settings list opens already populated.
@@ -166,7 +188,8 @@ pub fn start_at_launch(state: &AppState) {
     });
 }
 
-/// The cached list; `{ refresh: true }` scans again first.
+/// Serves the cache because a scan walks every Project's folders and asks git about each, which
+/// is too slow to repeat on every Settings visit; `{ refresh: true }` pays for a new one.
 pub fn worktrees_leftover_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let refresh = args
@@ -178,8 +201,13 @@ pub fn worktrees_leftover_list(state: AppState, args: Vec<Value>) -> HandlerFutu
         if refresh || cache.is_none() {
             *cache = Some(scan_all(&state).await);
         }
-        let rows = cache.clone().unwrap_or_default();
-        Ok(serde_json::to_value(rows).unwrap_or(Value::Null))
+        let list = cache.clone().unwrap_or_default();
+        serde_json::to_value(list).map_err(|err| {
+            IpcError::new(
+                "git-failed",
+                format!("The leftover list could not be sent to the window: {err}"),
+            )
+        })
     })
 }
 
@@ -221,23 +249,37 @@ async fn remove_folder(repo: &Path, name: &str) -> Result<(), IpcError> {
     Ok(())
 }
 
-/// Re-scans, so a name the Project now owns or that is gone is refused; then refuses work the
-/// developer has not confirmed losing, and removes through the existing delete paths.
-async fn remove_leftover(
+/// Scans again, so a name the Project now owns, a create or delete holds, or that is gone is
+/// refused as `not-leftover`.
+async fn ensure_listed(
     repo: &Path,
     owned: &Owned,
     kind: LeftoverKind,
     name: &str,
-    confirmed: bool,
 ) -> Result<(), IpcError> {
     let scan = scan_one(repo, owned).await?;
     let listed = match kind {
         LeftoverKind::Folder => scan.folders.iter().any(|folder| folder == name),
         LeftoverKind::Branch => scan.branches.iter().any(|branch| branch == name),
     };
-    if !listed {
-        return Err(not_leftover(name));
+    if listed {
+        Ok(())
+    } else {
+        Err(not_leftover(name))
     }
+}
+
+/// Refuses what is not (or is no longer) a leftover, then work the developer has not confirmed
+/// losing. The work check can take seconds, so the caller reads ownership again afterwards and
+/// hands it to `remove_checked`.
+async fn confirm_gate(
+    repo: &Path,
+    owned: &Owned,
+    kind: LeftoverKind,
+    name: &str,
+    confirmed: bool,
+) -> Result<(), IpcError> {
+    ensure_listed(repo, owned, kind, name).await?;
     let check = match kind {
         LeftoverKind::Folder => check_folder(repo, &worktrees_root(repo).join(name)).await,
         LeftoverKind::Branch => check_branch(repo, name).await,
@@ -245,6 +287,19 @@ async fn remove_leftover(
     if (check.has_uncommitted_work || check.has_unpushed_work) && !confirmed {
         return Err(confirm_required(name, &check));
     }
+    Ok(())
+}
+
+/// A Session may have been created over the name while the work was checked, so `owned_now`
+/// (read from the registry just before) is checked again before anything is removed through the
+/// existing delete paths.
+async fn remove_checked(
+    repo: &Path,
+    owned_now: &Owned,
+    kind: LeftoverKind,
+    name: &str,
+) -> Result<(), IpcError> {
+    ensure_listed(repo, owned_now, kind, name).await?;
     match kind {
         LeftoverKind::Folder => remove_folder(repo, name).await,
         LeftoverKind::Branch => delete_branch_if_requested(repo, name, true, false)
@@ -253,7 +308,8 @@ async fn remove_leftover(
     }
 }
 
-/// `{ projectId, kind: 'folder' | 'branch', name, confirmed }`.
+/// Expects `{ projectId, kind, name, confirmed }`; `confirmed` is the developer's answer to the
+/// `confirm-required` refusal, so the remover never decides to lose work on its own.
 pub fn worktrees_leftover_remove(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let options = args.first().cloned().unwrap_or(Value::Null);
@@ -273,10 +329,14 @@ pub fn worktrees_leftover_remove(state: AppState, args: Vec<Value>) -> HandlerFu
             .unwrap_or(false);
         let repository = find_repository(&state, project_id).await?;
         let owned = owned_by(&state.registry.lock().await.snapshot(), project_id);
-        remove_leftover(Path::new(&repository.path), &owned, kind, name, confirmed).await?;
+        let path = Path::new(&repository.path);
+        confirm_gate(path, &owned, kind, name, confirmed).await?;
+        let owned_now = owned_by(&state.registry.lock().await.snapshot(), project_id);
+        remove_checked(path, &owned_now, kind, name).await?;
         let mut cache = CACHE.lock().await;
-        if let Some(rows) = cache.as_mut() {
-            rows.retain(|r| !(r.project_id == project_id && r.kind == kind && r.name == name));
+        if let Some(list) = cache.as_mut() {
+            list.rows
+                .retain(|r| !(r.project_id == project_id && r.kind == kind && r.name == name));
         }
         Ok(Value::Null)
     })

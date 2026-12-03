@@ -51,7 +51,7 @@ import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-rost
 import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
-import type { DeleteConfirmedCounts, DeleteResidueRow, LeftoverRemoveRequest, LeftoverWorktree } from './ipc-worktree-hygiene';
+import type { DeleteConfirmedCounts, DeleteResidueRow, LeftoverList, LeftoverRemoveRequest } from './ipc-worktree-hygiene';
 import type { SessionCleanupApi } from './ipc-session-cleanup';
 import type { SessionSyncApi } from './ipc-session-sync';
 import type { ListCacheApi } from './ipc-list-cache';
@@ -623,8 +623,8 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     deleting(): Promise<Result<string[]>>;
     /** Rows a delete could not finish, with what is left; Retry is `delete(id, { confirmed: true })` (#657). */
     deleteResidue(): Promise<Result<DeleteResidueRow[]>>;
-    /** Worktree folders and generated-name branches no Session owns; `refresh` scans again (#657). */
-    leftoverWorktrees(refresh: boolean): Promise<Result<LeftoverWorktree[]>>;
+    /** Worktree folders and generated-name branches no Session owns, plus the Projects that could not be scanned; `refresh` scans again (#657). */
+    leftoverWorktrees(refresh: boolean): Promise<Result<LeftoverList>>;
     /** Refuses `confirm-required` when it holds uncommitted or unpushed work and `confirmed` is false. */
     removeLeftoverWorktree(request: LeftoverRemoveRequest): Promise<Result<null>>;
     recreateWorktree(id: string): Promise<Result<void>>;

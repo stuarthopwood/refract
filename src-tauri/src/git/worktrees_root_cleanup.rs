@@ -77,4 +77,27 @@ mod tests {
         assert!(!worktrees_root(&repo).exists());
         assert!(repo.exists());
     }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn leaves_a_junction_root_and_its_target_alone() {
+        let repo = repo_dir();
+        let root = worktrees_root(&repo);
+        std::fs::create_dir_all(root.parent().unwrap()).unwrap();
+        let target = repo.parent().unwrap().join("junction-target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("keep.txt"), b"mine").unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&root)
+            .arg(&target)
+            .output()
+            .expect("run mklink");
+        assert!(made.status.success(), "mklink failed: {made:?}");
+
+        remove_root_if_empty(&repo).await;
+
+        assert!(std::fs::symlink_metadata(&root).is_ok(), "the link stays");
+        assert!(target.join("keep.txt").exists());
+    }
 }

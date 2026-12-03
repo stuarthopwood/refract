@@ -4,12 +4,14 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use super::git::{git, GitError};
+use super::worktree_in_flight::names_in;
 use super::worktree_validity::comparable_path;
 use super::worktrees::{list_branches, worktrees_root, ADJECTIVES, NOUNS};
 
-/// Everything `find_leftovers` decides from; all borrowed, nothing is read from disk.
+/// Borrowed so `find_leftovers` stays pure and testable without a repo or folder on disk.
 pub struct LeftoverInput<'a> {
     pub root: &'a Path,
     /// Names of the directories directly under `root` (links are not directories here).
@@ -21,7 +23,8 @@ pub struct LeftoverInput<'a> {
     pub branches: &'a [String],
 }
 
-/// Names only, sorted; a folder is `<worktrees root>/<name>`, a branch is a local branch name.
+/// Names, not paths: the caller joins them under the worktrees root it already checked, so a name
+/// can never point outside it by itself. Sorted for a stable list.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LeftoverScan {
     pub folders: Vec<String>,
@@ -32,7 +35,8 @@ fn all_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// True for `<adjective>-<noun>` from the generated lists, or `pr-<n>` with an optional `-<k>`.
+/// Only names Refract generates are offered, so a developer's own branches are never listed for
+/// removal. Shapes: `<adjective>-<noun>` from the generated lists, or `pr-<n>` with an optional `-<k>`.
 fn has_generated_shape(name: &str) -> bool {
     if let Some(rest) = name.strip_prefix("pr-") {
         let (number, suffix) = match rest.split_once('-') {
@@ -83,8 +87,8 @@ pub fn find_leftovers(input: &LeftoverInput<'_>) -> LeftoverScan {
     LeftoverScan { folders, branches }
 }
 
-/// Branch names that any worktree (the main one included) has checked out, from
-/// `git worktree list --porcelain` `branch refs/heads/<name>` lines.
+/// Git refuses to delete a branch any worktree has checked out, so these are never offered.
+/// Read from `git worktree list --porcelain` `branch refs/heads/<name>` lines (main worktree included).
 pub(crate) fn parse_checked_out_branches(porcelain: &str) -> Vec<String> {
     porcelain
         .lines()
@@ -93,12 +97,45 @@ pub(crate) fn parse_checked_out_branches(porcelain: &str) -> Vec<String> {
         .collect()
 }
 
+/// A folder younger than this may be a Session still being made, so it is never offered. Tests
+/// create their fixtures just before scanning, so the bound is off there (same cure as #476).
+pub const MIN_FOLDER_AGE: Duration = if cfg!(test) {
+    Duration::ZERO
+} else {
+    Duration::from_secs(60)
+};
+
+/// Newest modification time of `folder` and its direct children; `None` when unreadable. A create
+/// writes children (`.git`, checked-out files) without always touching the folder's own mtime.
+async fn newest_mtime(folder: &Path) -> Option<SystemTime> {
+    let mut newest = tokio::fs::metadata(folder).await.ok()?.modified().ok()?;
+    let mut entries = tokio::fs::read_dir(folder).await.ok()?;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        if let Some(modified) = entry.metadata().await.ok().and_then(|m| m.modified().ok()) {
+            newest = newest.max(modified);
+        }
+    }
+    Some(newest)
+}
+
+/// True when the folder's age cannot be shown to be at least `min_age`: unreadable counts as young.
+async fn is_young(folder: &Path, min_age: Duration) -> bool {
+    match newest_mtime(folder).await {
+        Some(newest) => SystemTime::now()
+            .duration_since(newest)
+            .is_ok_and(|age| age < min_age),
+        None => true,
+    }
+}
+
 /// Scans one Project. `Err` when git cannot list its branches or worktrees, so the caller never
 /// reads a failed scan as "nothing left over". A missing worktrees root is an empty folder list.
+/// Names a Session create is making right now, and folders younger than `min_age`, are left out.
 pub async fn scan_project(
     repo: &Path,
     session_worktree_paths: &[String],
     session_branches: &[String],
+    min_age: Duration,
 ) -> Result<LeftoverScan, GitError> {
     let root = worktrees_root(repo);
     let mut folder_names = Vec::new();
@@ -117,20 +154,41 @@ pub async fn scan_project(
     let branches = list_branches(repo).await?;
     let porcelain = git(repo, &["worktree", "list", "--porcelain"]).await?;
     let checked_out_branches = parse_checked_out_branches(&porcelain);
-    Ok(find_leftovers(&LeftoverInput {
+    let mut scan = find_leftovers(&LeftoverInput {
         root: &root,
         folder_names: &folder_names,
         session_worktree_paths,
         session_branches,
         checked_out_branches: &checked_out_branches,
         branches: &branches,
-    }))
+    });
+    if !min_age.is_zero() {
+        let mut settled = Vec::with_capacity(scan.folders.len());
+        for name in scan.folders {
+            if !is_young(&root.join(&name), min_age).await {
+                settled.push(name);
+            }
+        }
+        scan.folders = settled;
+    }
+    // Read after the listings: a create that started before them is still held here, so its
+    // half-made folder or branch is never taken for abandoned.
+    let creating: HashSet<String> = names_in(repo)
+        .into_iter()
+        .map(|name| name.to_lowercase())
+        .collect();
+    scan.folders
+        .retain(|name| !creating.contains(&name.to_lowercase()));
+    scan.branches
+        .retain(|name| !creating.contains(&name.to_lowercase()));
+    Ok(scan)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::git::test_support::{init_repo, run_git};
+    use crate::git::worktree_in_flight::begin;
     use crate::git::worktrees::add_worktree_with_generated_name;
 
     fn strings(items: &[&str]) -> Vec<String> {
@@ -292,6 +350,7 @@ mod tests {
             &repo,
             &[owned.worktree_path.to_string_lossy().into_owned()],
             std::slice::from_ref(&owned.branch),
+            Duration::ZERO,
         )
         .await
         .expect("scan");
@@ -308,7 +367,9 @@ mod tests {
             .await
             .expect("create worktree");
 
-        let scan = scan_project(&repo, &[], &[]).await.expect("scan");
+        let scan = scan_project(&repo, &[], &[], Duration::ZERO)
+            .await
+            .expect("scan");
 
         let name = unowned.worktree_path.file_name().unwrap().to_string_lossy();
         assert_eq!(scan.folders, vec![name.to_string()]);
@@ -321,7 +382,52 @@ mod tests {
     #[tokio::test]
     async fn scan_project_without_a_worktrees_root_is_empty() {
         let repo = init_repo().await;
-        let scan = scan_project(&repo, &[], &[]).await.expect("scan");
+        let scan = scan_project(&repo, &[], &[], Duration::ZERO)
+            .await
+            .expect("scan");
         assert_eq!(scan, LeftoverScan::default());
+    }
+
+    #[tokio::test]
+    async fn scan_project_leaves_out_a_folder_younger_than_the_minimum_age() {
+        let repo = init_repo().await;
+        tokio::fs::create_dir_all(worktrees_root(&repo).join("quiet-owl"))
+            .await
+            .unwrap();
+
+        let young = scan_project(&repo, &[], &[], Duration::from_secs(3600))
+            .await
+            .expect("scan");
+        let aged = scan_project(&repo, &[], &[], Duration::ZERO)
+            .await
+            .expect("scan");
+
+        assert!(young.folders.is_empty(), "made a moment ago: {young:?}");
+        assert_eq!(aged.folders, strings(&["quiet-owl"]));
+    }
+
+    #[tokio::test]
+    async fn scan_project_leaves_out_a_folder_and_branch_a_live_create_or_delete_holds() {
+        let repo = init_repo().await;
+        tokio::fs::create_dir_all(worktrees_root(&repo).join("quiet-owl"))
+            .await
+            .unwrap();
+        run_git(&repo, &["branch", "calm-lynx", "main"]).await;
+        run_git(&repo, &["branch", "swift-heron", "main"]).await;
+
+        let folder_hold = begin(&repo, "quiet-owl");
+        let branch_hold = begin(&repo, "Calm-Lynx");
+        let held = scan_project(&repo, &[], &[], Duration::ZERO)
+            .await
+            .expect("scan");
+        drop((folder_hold, branch_hold));
+        let released = scan_project(&repo, &[], &[], Duration::ZERO)
+            .await
+            .expect("scan");
+
+        assert!(held.folders.is_empty(), "held folder: {held:?}");
+        assert_eq!(held.branches, strings(&["swift-heron"]));
+        assert_eq!(released.folders, strings(&["quiet-owl"]));
+        assert_eq!(released.branches, strings(&["calm-lynx", "swift-heron"]));
     }
 }

@@ -48,6 +48,18 @@ export interface LeftoverWorktree {
   hasUnpushedWork: boolean
 }
 
+/** A Project whose scan failed, so its rows are missing from the list rather than clean. */
+export interface LeftoverScanFailure {
+  projectId: string
+  message: string
+}
+
+/** What `worktrees.leftoverList` answers: the rows found and the Projects that could not be scanned. */
+export interface LeftoverList {
+  rows: LeftoverWorktree[]
+  failedProjects: LeftoverScanFailure[]
+}
+
 /** `confirmed` must be true to remove one that holds uncommitted or unpushed work; without it Remove refuses with `confirm-required`. */
 export interface LeftoverRemoveRequest {
   projectId: string

@@ -202,6 +202,8 @@ async fn try_reserve_and_create(
     base_branch: &str,
     candidate: &str,
 ) -> Result<CandidateOutcome, GitError> {
+    // Held until the folder exists and git knows it, so the leftover scan never reads it as abandoned.
+    let _in_flight = super::worktree_in_flight::begin(repo, candidate);
     let reservation = git_raw(repo, &["branch", "--", candidate, base_branch], None).await;
     if reservation.code != 0 {
         if is_branch_exists_error(&reservation.stderr) {
