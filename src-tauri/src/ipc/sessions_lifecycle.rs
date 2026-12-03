@@ -34,6 +34,7 @@ pub fn register(d: &mut Dispatcher) {
     );
     d.register("sessions.delete", sessions_delete);
     d.register("sessions.deleting", sessions_deleting);
+    d.register("sessions.deleteResidue", sessions_delete_residue);
     d.register("sessions.recreateWorktree", sessions_recreate_worktree);
     d.register("sessions.diffStat", sessions_diff_stat);
     d.register("sessions.revealWorktree", sessions_reveal_worktree);
@@ -160,6 +161,7 @@ async fn insert_session(
         archived_at: None,
         archived_by: None,
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -171,10 +173,40 @@ async fn insert_session(
 
     if let Err(err) = registry.lock().await.add_session(session.clone()).await {
         // Roll back the new worktree if the Repository was removed mid-create.
-        let _ = remove_worktree(repo_path, &added.worktree_path, &added.branch, true).await;
-        return Err(map_registry_error(err));
+        return Err(roll_back_created_worktree(
+            repo_path,
+            &added.worktree_path,
+            &added.branch,
+            map_registry_error(err),
+        )
+        .await);
     }
     Ok(session)
+}
+
+/// Removes a worktree whose Session row could not be written. A failed removal is logged with the
+/// leftover path and named in the error the developer sees, never discarded (#657, FR-559).
+pub(crate) async fn roll_back_created_worktree(
+    repo_path: &Path,
+    worktree_path: &Path,
+    branch: &str,
+    registry_error: IpcError,
+) -> IpcError {
+    let Err(removal) = remove_worktree(repo_path, worktree_path, branch, true).await else {
+        return registry_error;
+    };
+    let leftover = worktree_path.display();
+    log::warn!(
+        "sessions.create: rollback left the worktree {leftover} behind: {}",
+        removal.message
+    );
+    IpcError::new(
+        registry_error.code,
+        format!(
+            "{} Refract also could not remove the new worktree folder {leftover}: {} Remove that folder yourself.",
+            registry_error.message, removal.message
+        ),
+    )
 }
 
 pub fn sessions_rename(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -284,6 +316,26 @@ pub fn sessions_delete_check(state: AppState, args: Vec<Value>) -> HandlerFuture
         .await
         .map_err(map_git_error)?;
         Ok(serde_json::to_value(check).expect("DeleteCheck is always JSON-serialisable"))
+    })
+}
+
+/// `sessions.deleteResidue`: the rows a delete could not finish, with what is left of each. Retry
+/// is `sessions.delete` with `{ confirmed: true }` on the same id (#657, FR-557).
+pub fn sessions_delete_residue(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let rows: Vec<Value> = state
+            .registry
+            .lock()
+            .await
+            .delete_pending_sessions()
+            .into_iter()
+            .filter_map(|s| {
+                let pending = s.delete_pending?;
+                (!pending.residue.is_empty())
+                    .then(|| serde_json::json!({ "id": s.id, "residue": pending.residue }))
+            })
+            .collect();
+        Ok(Value::from(rows))
     })
 }
 
@@ -415,6 +467,8 @@ use sessions_delete_support::WORKTREE_RELEASED_HOOK_CALLS;
 
 // The background half of `sessions.delete`: in-flight set and the spawned removal.
 pub(crate) mod delete_in_flight;
+// Marker, step order and startup resume of a delete (#657, FR-555 to FR-558).
+pub(crate) mod delete_pending;
 
 #[cfg(test)]
 #[path = "sessions_lifecycle_tests.rs"]

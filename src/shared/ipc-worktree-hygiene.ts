@@ -1,0 +1,26 @@
+// Worktree hygiene wire types (#657, FR-557): what a Session delete could not finish.
+
+export const IPC_WORKTREE_HYGIENE_REQUESTS = {
+  SESSIONS_DELETE_RESIDUE: 'sessions.deleteResidue'
+} as const
+
+/** `needs-confirm`: more to lose than confirmed; `held`: a named program holds a file. */
+export type DeleteResidue = 'worktree' | 'branch' | 'conversation' | 'needs-confirm' | 'held'
+
+export interface DeleteResidueRow {
+  id: string
+  residue: DeleteResidue[]
+}
+
+const RESIDUE_WORDS: Record<DeleteResidue, string> = {
+  worktree: 'worktree folder',
+  branch: 'branch',
+  conversation: 'conversation files',
+  'needs-confirm': 'uncommitted work to confirm',
+  held: 'files held open by a program'
+}
+
+/** The words the row uses to name what is left, in the order the delete runs. */
+export function describeResidue(residue: readonly DeleteResidue[]): string {
+  return residue.map((r) => RESIDUE_WORDS[r]).join(', ')
+}

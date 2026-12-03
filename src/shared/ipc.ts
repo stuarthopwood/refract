@@ -51,6 +51,7 @@ import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-rost
 import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
+import type { DeleteResidueRow } from './ipc-worktree-hygiene';
 import type { SessionCleanupApi } from './ipc-session-cleanup';
 import type { SessionSyncApi } from './ipc-session-sync';
 import type { ListCacheApi } from './ipc-list-cache';
@@ -618,6 +619,8 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     delete(id: string, options: { confirmed: true }): Promise<Result<void>>;
     /** Ids whose removal is still in flight; restores Deleting… rows after a reload. */
     deleting(): Promise<Result<string[]>>;
+    /** Rows a delete could not finish, with what is left; Retry is `delete(id, { confirmed: true })` (#657). */
+    deleteResidue(): Promise<Result<DeleteResidueRow[]>>;
     recreateWorktree(id: string): Promise<Result<void>>;
     recover(id: string): Promise<Result<SessionSnapshot>>;
     resume(id: string): Promise<Result<SessionSnapshot>>;

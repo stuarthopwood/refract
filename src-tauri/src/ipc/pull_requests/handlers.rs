@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::git::worktrees::{add_worktree_from_pull_request_branch, remove_worktree};
+use crate::git::worktrees::add_worktree_from_pull_request_branch;
 use crate::github::gh_mutations::{self, MergeMethod, PinnedReview, ReviewVerdict};
 use crate::github::{gh_pull_requests, stack_merge};
 use crate::ipc::{
@@ -488,6 +488,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             archived_at: None,
             archived_by: None,
             hidden_at: None,
+            delete_pending: None,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,
@@ -505,8 +506,13 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             .await
         {
             // Roll back the new worktree if the Repository was removed mid-flight.
-            let _ = remove_worktree(repo_path, &added.worktree_path, &added.branch, true).await;
-            return Err(map_registry_error(err));
+            return Err(crate::ipc::sessions_lifecycle::roll_back_created_worktree(
+                repo_path,
+                &added.worktree_path,
+                &added.branch,
+                map_registry_error(err),
+            )
+            .await);
         }
         state.session_manager.notify_list_changed();
         let kickoff = session_kickoff::pull_request_kickoff(repo_path, number, view.as_ref()).await;

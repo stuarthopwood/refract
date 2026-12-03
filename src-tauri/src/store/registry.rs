@@ -41,6 +41,10 @@ pub enum ProjectColor {
     Custom { hex: String },
 }
 
+#[path = "registry_delete_pending.rs"]
+mod delete_pending;
+pub use delete_pending::{DeletePending, DeleteResidue};
+
 /// A persisted Session. The stopped-on-request fields collapse absent/null into `None`: nothing
 /// reads the "explicitly null" state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +103,9 @@ pub struct Session {
     /// The parent Session when this is a Child Session; absent for a root Session (#1859).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<String>,
+    /// Set before a delete removes anything; a restart resumes it (#657, FR-555).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_pending: Option<DeletePending>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

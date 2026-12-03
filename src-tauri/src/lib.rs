@@ -405,6 +405,8 @@ async fn post_show_setup(state: AppState) {
     ipc::usage::start_at_launch(&state);
     // After the first frame, so a slow disk never delays it.
     scratch::sweep_stale().await;
+    // Resumes a delete the last run did not finish, one row at a time and without asking (#657).
+    ipc::sessions_lifecycle::delete_pending::resume_pending(state).await;
 }
 
 /// Shows the window, then spawns `deferred` without awaiting it, so it can never delay the first frame.

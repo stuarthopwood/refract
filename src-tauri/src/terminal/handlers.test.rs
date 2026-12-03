@@ -78,6 +78,7 @@ pub(in crate::terminal) async fn add_session(
             archived_at: None,
             archived_by: None,
             hidden_at: None,
+            delete_pending: None,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

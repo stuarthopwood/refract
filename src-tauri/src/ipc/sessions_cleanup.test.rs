@@ -130,6 +130,7 @@ async fn seed(fx: &Fixture, kind: Kind) -> Seeded {
         archived_at: archived.then(|| ARCHIVED_AT.to_string()),
         archived_by: matches!(kind, Kind::ArchivedByCleanup).then(|| ARCHIVED_BY_CLEANUP.into()),
         hidden_at: None,
+        delete_pending: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
