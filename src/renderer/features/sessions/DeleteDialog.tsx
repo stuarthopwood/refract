@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { FileIcon, FolderIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import type { LeftoverSummary } from '../../../shared/ipc'
@@ -8,6 +8,7 @@ import { useDeleteResidueStore } from '@/state/delete-residue-store'
 import { confirmedDeleteOptions, deleteConfirmDisabled } from './confirmedDeleteOptions'
 import { Button } from '@/components/ui/button'
 import { InlineStatus } from '@/components/InlineStatus'
+import { initialLeftoverListing, leftoverListingReducer } from './leftoverListing'
 
 interface DeleteCheck {
   uncommittedFiles: number
@@ -98,9 +99,8 @@ export function DeleteDialog({
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [result, setResult] = useState<DeleteCheck | null>(check ?? null)
-  const [leftoverLoading, setLeftoverLoading] = useState(false)
-  const [leftoverSummary, setLeftoverSummary] = useState<LeftoverSummary | null>(leftoverSummaryOverride ?? null)
-  const [leftoverError, setLeftoverError] = useState(false)
+  const [listing, dispatchListing] = useReducer(leftoverListingReducer, leftoverSummaryOverride ?? null, initialLeftoverListing)
+  const { loading: leftoverLoading, error: leftoverError, summary: leftoverSummary } = listing
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -145,20 +145,13 @@ export function DeleteDialog({
     }
 
     if (leftoverSummaryOverride) {
-      setLeftoverSummary(leftoverSummaryOverride)
-      setLeftoverError(false)
+      dispatchListing({ type: 'seed', summary: leftoverSummaryOverride })
     } else {
-      setLeftoverSummary(null)
-      setLeftoverError(false)
-      setLeftoverLoading(true)
+      dispatchListing({ type: 'seed', summary: null })
+      dispatchListing({ type: 'start' })
       void window.refract.sessions.deleteLeftoverSummary(session.id).then((response) => {
         if (cancelled) return
-        setLeftoverLoading(false)
-        if (!response.ok) {
-          setLeftoverError(true)
-          return
-        }
-        setLeftoverSummary(response.value)
+        dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
       })
     }
 
@@ -181,6 +174,13 @@ export function DeleteDialog({
         return
       }
       setResult(response.value)
+    })
+    if (leftoverSummaryOverride) return
+    // Starting clears the old listing failure; only this attempt's result may show it again.
+    dispatchListing({ type: 'start' })
+    void window.refract.sessions.deleteLeftoverSummary(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
     })
   }
 
@@ -220,20 +220,12 @@ export function DeleteDialog({
       if (!leftoverSummaryOverride) {
         // The list is replaced below; keep focus off the outline-less dialog container.
         if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
-        setLeftoverLoading(true)
+        dispatchListing({ type: 'start' })
         void window.refract.sessions.deleteLeftoverSummary(deletingId).then((refreshed) => {
           if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
           // The refreshed result may unmount the list (error or empty); move focus off it first.
           if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
-          setLeftoverLoading(false)
-          if (!refreshed.ok) {
-            setLeftoverError(true)
-            setLeftoverSummary(null)
-            return
-          }
-          // reset on a SUCCESSFUL refresh -- an earlier failed refresh must not leave `leftoverError` stuck true forever once a later one works.
-          setLeftoverError(false)
-          setLeftoverSummary(refreshed.value)
+          dispatchListing(refreshed.ok ? { type: 'loaded', summary: refreshed.value } : { type: 'failed' })
         })
       }
       return
