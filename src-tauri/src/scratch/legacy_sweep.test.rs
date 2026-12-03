@@ -161,3 +161,57 @@ fn a_junction_inside_a_legacy_folder_is_removed_without_touching_its_target() {
     assert!(!legacy.exists());
     assert!(outside.join("keep.txt").exists());
 }
+
+#[test]
+fn an_old_folder_with_a_fresh_child_stays() {
+    let temp = temp();
+    let legacy = plant(&temp, &format!("refract-dep-{UUID}"));
+    let folder_modified = fs::symlink_metadata(&legacy).unwrap().modified().unwrap();
+    // The child is written two hours after the folder's own mtime, as a live older instance would.
+    let fresh = legacy.join("fresh");
+    fs::write(&fresh, b"x").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&fresh)
+        .unwrap()
+        .set_modified(folder_modified + TWO_HOURS)
+        .unwrap();
+
+    let report = sweep_in(&temp, folder_modified + TWO_HOURS + Duration::from_secs(60));
+
+    assert_eq!(report.removed, 0);
+    assert!(fresh.exists());
+}
+
+#[test]
+fn the_age_gate_is_exclusive_at_the_boundary() {
+    let temp = temp();
+    let legacy = plant(&temp, &format!("refract-dep-{UUID}"));
+    let newest = [&legacy, &legacy.join("inner")]
+        .iter()
+        .map(|p| fs::symlink_metadata(p).unwrap().modified().unwrap())
+        .max()
+        .unwrap();
+
+    assert_eq!(sweep_in(&temp, newest + STALE_AFTER).removed, 0);
+    assert!(legacy.exists());
+    assert_eq!(
+        sweep_in(&temp, newest + STALE_AFTER + Duration::from_secs(1)).removed,
+        1
+    );
+    assert!(!legacy.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_symlink_named_like_a_legacy_folder_is_skipped_and_its_target_left_whole() {
+    let temp = temp();
+    let outside = temp.join("outside.txt");
+    fs::write(&outside, b"x").unwrap();
+    std::os::unix::fs::symlink(&outside, temp.join(format!("refract-dep-{UUID}"))).unwrap();
+
+    let report = sweep_in(&temp, SystemTime::now() + TWO_HOURS);
+
+    assert_eq!(report.removed, 0);
+    assert!(outside.exists());
+}

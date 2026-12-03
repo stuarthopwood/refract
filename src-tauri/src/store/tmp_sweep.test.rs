@@ -105,6 +105,40 @@ fn a_junction_named_like_a_tmp_file_is_skipped_and_its_target_left_whole() {
     assert!(outside.join("keep.txt").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_file_symlink_named_like_a_tmp_file_is_skipped_and_its_target_left_whole() {
+    let base = crate::test_scratch::path("d");
+    let dir = base.join("data");
+    fs::create_dir_all(&dir).unwrap();
+    let outside = base.join("outside.txt");
+    fs::write(&outside, b"x").unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("registry.json.1.1.tmp")).unwrap();
+
+    assert_eq!(sweep_tmp_in(&dir, SystemTime::now() + TWO_HOURS), 0);
+
+    assert!(outside.exists());
+    assert!(dir.join("registry.json.1.1.tmp").exists());
+}
+
+#[test]
+fn the_age_gate_is_exclusive_at_the_boundary() {
+    let dir = crate::test_scratch::path("d");
+    fs::create_dir_all(&dir).unwrap();
+    plant(&dir, &["registry.json.1.1.tmp"]);
+    let modified = fs::symlink_metadata(dir.join("registry.json.1.1.tmp"))
+        .unwrap()
+        .modified()
+        .unwrap();
+
+    assert_eq!(sweep_tmp_in(&dir, modified + STALE_AFTER), 0);
+    assert!(dir.join("registry.json.1.1.tmp").exists());
+    assert_eq!(
+        sweep_tmp_in(&dir, modified + STALE_AFTER + Duration::from_secs(1)),
+        1
+    );
+}
+
 #[test]
 fn a_missing_data_dir_removes_nothing() {
     let dir = crate::test_scratch::path("absent");

@@ -98,13 +98,25 @@ fn sweep_entry(entry: &fs::DirEntry, now: SystemTime) -> std::io::Result<bool> {
         return Ok(false);
     }
     let age = now
-        .duration_since(meta.modified()?)
+        .duration_since(newest_mtime(&entry.path(), &meta)?)
         .unwrap_or(Duration::ZERO);
     if age <= STALE_AFTER {
         return Ok(false);
     }
     fs::remove_dir_all(entry.path())?;
     Ok(true)
+}
+
+// An older instance still writing inside the folder bumps a child's mtime, not always the folder's.
+fn newest_mtime(path: &Path, meta: &fs::Metadata) -> std::io::Result<SystemTime> {
+    let mut newest = meta.modified()?;
+    for child in fs::read_dir(path)?.flatten() {
+        // `symlink_metadata` so a link child is read as the link itself.
+        if let Ok(modified) = fs::symlink_metadata(child.path()).and_then(|m| m.modified()) {
+            newest = newest.max(modified);
+        }
+    }
+    Ok(newest)
 }
 
 #[cfg(test)]

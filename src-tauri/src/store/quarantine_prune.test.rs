@@ -143,6 +143,31 @@ fn a_junction_with_a_quarantine_name_is_skipped_and_its_target_left_whole() {
     assert_eq!(prune_in(&dir, None), 0);
 
     assert!(outside.join("keep.txt").exists());
+    assert!(dir.join("registry.json.corrupt-1").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_symlink_with_a_quarantine_name_is_skipped_and_its_target_left_whole() {
+    let base = crate::test_scratch::path("d");
+    let dir = base.join("data");
+    fs::create_dir_all(&dir).unwrap();
+    let outside = base.join("outside.txt");
+    fs::write(&outside, b"x").unwrap();
+    plant(
+        &dir,
+        &[
+            "registry.json.corrupt-2",
+            "registry.json.corrupt-3",
+            "registry.json.corrupt-4",
+        ],
+    );
+    std::os::unix::fs::symlink(&outside, dir.join("registry.json.corrupt-1")).unwrap();
+
+    assert_eq!(prune_in(&dir, None), 0);
+
+    assert!(outside.exists());
+    assert!(dir.join("registry.json.corrupt-1").exists());
 }
 
 #[test]
