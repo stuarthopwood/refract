@@ -88,10 +88,15 @@ describe('ProfileVersionItem', () => {
 
   it('portals_the_live_regions_out_of_the_menus_children', () => {
     const html = render()
+    const versionText = html.indexOf('Version 0.39.0')
     const portal = html.indexOf('data-testid="menu-portal"')
     const polite = html.indexOf('aria-live="polite"')
     const assertive = html.indexOf('aria-live="assertive"')
-    expect(portal).toBeGreaterThan(html.indexOf('Version 0.39.0'))
+    expect(versionText).toBeGreaterThanOrEqual(0)
+    expect(portal).toBeGreaterThanOrEqual(0)
+    expect(polite).toBeGreaterThanOrEqual(0)
+    expect(assertive).toBeGreaterThanOrEqual(0)
+    expect(portal).toBeGreaterThan(versionText)
     expect(polite).toBeGreaterThan(portal)
     expect(assertive).toBeGreaterThan(polite)
     expect(html).not.toContain('role="none"')
