@@ -405,6 +405,8 @@ async fn post_show_setup(state: AppState) {
     // The logger plugin is up only now; `RegistryStore::open` runs before it.
     state.registry.lock().await.warn_duplicate_personal();
     ipc::usage::start_at_launch(&state);
+    // Fills the Leftover worktrees list in the background, after the first frame (#657).
+    ipc::worktrees_leftover::start_at_launch(&state);
     // After the first frame, so a slow disk never delays it.
     scratch::sweep_stale().await;
     // Resumes a delete the last run did not finish, one row at a time and without asking (#657).

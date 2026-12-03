@@ -99,6 +99,7 @@ pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
 pub mod working_mode;
+pub mod worktrees_leftover;
 
 /// Shared state passed to every handler. Each store has its own lock, so one slow write never
 /// blocks another store. `session_manager` shares the same store instances, never copies.
@@ -216,6 +217,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     sessions_visibility::register(dispatcher);
     sessions_cleanup::register(dispatcher);
     sessions_delete_residue::register(dispatcher);
+    worktrees_leftover::register(dispatcher);
     sessions_sync::register(dispatcher);
     agents::register(dispatcher);
     session_logs_sweep::register(dispatcher);
