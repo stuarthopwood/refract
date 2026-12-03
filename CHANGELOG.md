@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.72.0 (2026-12-03)
+
+### Features
+
+- feat(settings): switch for omp's git guard on the main checkout (#2524) (https://github.com/stuarthopwood/refract/pull/2590)
+- feat(approvals): per-Project restricted folders that always ask (#2525) (https://github.com/stuarthopwood/refract/pull/2592)
+
+### Other
+
+- test(chat): live-verify the Asked-user line from saved history and forms (#2160) (https://github.com/stuarthopwood/refract/pull/2591)
+- docs(plan): epic #2224 v2 done (https://github.com/stuarthopwood/refract/pull/2596)
+
 ## v0.71.0 (2026-12-02)
 
 ### Features
