@@ -1899,6 +1899,13 @@
 - Q: How far does the off-grid sweep go? -> A: The listed sites only: the Chat pane action status dot `size-1.5` to `size-2` (8px), the Chat width picker preview bars `h-1.5` to `h-1` (4px) and the image viewer navigation buttons `size-11` to `size-12` (48px, still a valid touch target). The other 6px sites (`FilterToggleButton`, `PanelTabBar`, `TreeNodeRow`, `TerminalTabStrip`, `Heartbeat`) are filed as a follow-up issue (FR-505, issue #2277).
 - Q: Numbers and tasks? -> A: FR-504 and FR-505, SC-108; Phase 206 (T1390 to T1399, used T1390 to T1395).
 
+### Session 2026-12-02 (a Settings switch for the agent's git guard, issue #2524 under epic #2224; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What is added? -> A: One global switch, default off, in the curated agent settings catalogue as the boolean `bash.gitGuard`, written through `ompSettings.set`. omp 19.4.1 supports it (`omp://settings.md`); it is a plain boolean, not path-scoped, so there is no per-Project form.
+- Q: How is it labelled? -> A: For Sessions that run in a Project's main checkout (Refract Sessions normally have their own worktree, where it does nothing): "Guard the main checkout from git commands that change branches or discard work".
+- Q: Does the row promise a live effect? -> A: No. FINDINGS item 67 has no probe for this key, so it shows "Applies to new Sessions"; the renderer test lists it separately from the proven-live keys.
+- Q: Numbers and tasks? -> A: Phase 214, FR-532 to FR-533, SC-115, T1463 to T1467 (used T1463 to T1467).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -1959,6 +1966,7 @@ A developer opens Refract, points it at a git repository, and creates a session,
 49. **Given** the App menu bar is showing, **When** the user presses Right or Left, **Then** focus moves between its six items and wraps at the ends, Home and End jump to the first and last, and pressing Left or Right inside the open Right pane width menu does not move focus in the bar (issue #2279, FR-517 to FR-519).
 50. **Given** the slash menu, the `#` picker, the model picker or a filterable grouped list is open, **When** the pointer rests on a row or the arrow keys move the highlight, **Then** every one of them shows the same highlighted row (fill plus a 2px bar, an outline in forced colours), a click on a row selects it while focus stays in the composer or the filter input, and a disabled row (a model catalog retrying or loading) does nothing on click (issue #2280, FR-520 to FR-523).
 52. **Given** a Session reopened from saved history that holds an Away Mode answer, a legacy native-ask result, an HTML-form result and a timed-out form, **When** it opens, **Then** each shows an Asked-user line with the header, digest and recommended marks its source implies ("answered by Away Mode", "answered", "answered", "timed out, recommended answers applied"), collapsed, and the Away Mode line expands to its saved pick (issue #2160, FR-530, FR-531).
+53. **Given** Settings > Agent, **When** the user opens the Tools group, **Then** the switch "Guard the main checkout from git commands that change branches or discard work" is off and notes that it applies to new Sessions, turning it on writes `bash.gitGuard` to the agent config, and a Session in its own worktree behaves as before (issue #2524, FR-532, FR-533).
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -3282,6 +3290,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-521** (new, 2026-12-02, issue #2280): The highlighted row MUST show the composer-control open fill and text with a 2px inset bar in the active-indicator colour, and in forced colours a `Highlight` outline; a chosen row is medium weight, optionally with a radio ring before its content or a tick after it; a disabled row is dimmed and not selectable.
 - **FR-522** (new, 2026-12-02, issue #2280): A row MUST select on click, MUST default-prevent mousedown so focus stays in the composer or the filter input, and MUST highlight on mouse move only when it is not already highlighted; a disabled row MUST neither select nor highlight.
 - **FR-523** (new, 2026-12-02, issue #2280): `PICKER_OPTION_CLASS`, `PICKER_OPTION_ACTIVE_CLASS` and `composerMenuRowClass` MUST be removed, and the shared row's attribute order, click-to-select, prevented mousedown, hover guard, disabled behaviour and marks MUST have a co-located unit test.
+- **FR-532** (new, 2026-12-02, issue #2524): The curated agent settings catalogue MUST include the boolean `bash.gitGuard`, default off, written through `ompSettings.set` like the other curated keys, labelled "Guard the main checkout from git commands that change branches or discard work" in the Tools group. It is a global switch only: the key is not path-scoped, so there is no per-Project form, and `overlay.rs` and Project settings are not touched.
+- **FR-533** (new, 2026-12-02, issue #2524): The row MUST NOT claim a live effect: no FINDINGS item 67 probe records `bash.gitGuard` changing a running Session, so it shows "Applies to new Sessions" until one does, and its description MUST say it matters for Sessions that run in a Project's main checkout and does nothing in a Session's own worktree. The renderer test MUST list it as a key that applies to new Sessions only, and the Rust and renderer catalogues MUST keep the same keys and kinds.
 
 
 ### Key Entities
@@ -3406,6 +3416,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-108**: In the running app on a scratch build, Tabbing to the skipped-projects toggle shows an outset focus outline, Tabbing to the Stop banner and its Details box shows an inset ring (an outline in forced colours), the colour popover for a Project with no colour opens with the picker on `#7c9cf0`, and the Chat pane status dot, width preview bars and image navigation buttons render at 8px, 4px and 48px, in light and dark themes (issues #2275, #2276, #2277, FR-504, FR-505).
 - **SC-112**: In the running app on a scratch build, tapping Alt shows the App menu bar with its six items (File, Edit, View, Window, Right pane width, Find in chat), Right and Left move focus between them and wrap at the ends, Home and End jump to the first and last, opening Right pane width and pressing Left or Right inside its open menu does not move focus in the bar, and the items look right in light and dark themes, 100% of the time (issue #2279, FR-517 to FR-519).
 - **SC-114**: In the running app on a scratch build, after a restart that reopens a Session from saved history, the Asked-user line of an Away Mode answer reads "answered by Away Mode", a legacy native-ask result and an HTML-form result read "answered" with their pick, and a timed-out form reads "timed out, recommended answers applied" with the submitted value, each collapsed and each carrying its own question in its accessible name, 100% of the time (issue #2160, FR-530, FR-531).
+- **SC-115**: In the running app on a scratch build, Settings > Agent shows the switch "Guard the main checkout from git commands that change branches or discard work" off by default with the "Applies to new Sessions" note, turning it on writes `bash.gitGuard: true` to the agent's config and turning it off (or Reset) returns it to false, and the row is hidden when the installed agent does not list the key, 100% of the time (issue #2524, FR-532, FR-533).
 
 
 ## Assumptions

@@ -5,6 +5,8 @@ import { OMP_SETTINGS_CATALOGUE } from './ompSettingsCatalogue'
 // The keys FINDINGS item 67 records as "Applies now". The shipped set must equal this, so a new key
 // (or a dropped one) needs a deliberate edit here that mirrors item 67, never a silent addition.
 const PROVEN_LIVE = ['advisor.enabled', 'lsp.enabled', 'skills.enableSkillCommands', 'tui.reactions', 'ttsr.enabled']
+// Shipped without a probe, so the row says "Applies to new Sessions" and never claims a live effect.
+const NEW_SESSIONS_ONLY = ['bash.gitGuard']
 const NEXT_MESSAGE = 'Takes effect on your next message.'
 
 const RUST_KIND_TO_ROW_KIND: Record<string, string> = { Bool: 'toggle', Int: 'count', Enum: 'enum', Text: 'text' }
@@ -21,8 +23,8 @@ describe('the curated agent settings catalogue', () => {
     expect([...claimed].sort()).toEqual([...PROVEN_LIVE].sort())
   })
 
-  it('ships exactly the keys the probe proved live, no more and no fewer', () => {
-    expect(OMP_SETTINGS_CATALOGUE.map((info) => info.key).sort()).toEqual([...PROVEN_LIVE].sort())
+  it('ships the proven-live keys plus the keys that apply to new Sessions only, no more and no fewer', () => {
+    expect(OMP_SETTINGS_CATALOGUE.map((info) => info.key).sort()).toEqual([...PROVEN_LIVE, ...NEW_SESSIONS_ONLY].sort())
   })
 
   it('tells the user a live change takes effect on the next message, never on a new Session', () => {

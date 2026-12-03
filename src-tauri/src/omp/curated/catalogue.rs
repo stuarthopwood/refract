@@ -84,6 +84,12 @@ pub const CURATED: &[CuratedKey] = &[
         kind: Kind::Bool,
         default: DefaultValue::Bool(true),
     },
+    // Not in FINDINGS item 67: no probe shows it changing a running Session, so the row claims only new Sessions.
+    CuratedKey {
+        key: "bash.gitGuard",
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(false),
+    },
 ];
 
 /// A token guard key, which the catalogue does not ship, so tests reach the guarded write path.
