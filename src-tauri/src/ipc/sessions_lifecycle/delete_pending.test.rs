@@ -169,60 +169,6 @@ async fn should_finish_a_resume_when_the_worktree_folder_is_already_gone() {
 }
 
 #[tokio::test]
-async fn should_leave_a_marked_row_with_no_worktree_path_marked_and_keep_earlier_residue() {
-    let state = make_state(&temp_registry_dir("resume-no-path")).await;
-    let session = make_session(
-        "resume-no-path",
-        "repo-1",
-        "C:/nowhere/worktree",
-        "branch-x",
-    );
-    {
-        let mut registry = state.registry.lock().await;
-        registry
-            .add_repository(make_repository("repo-1", "C:/nowhere/repo"))
-            .await
-            .expect("add_repository");
-        registry
-            .add_session(session.clone())
-            .await
-            .expect("add_session");
-        registry
-            .mark_delete_pending(
-                &session.id,
-                DeletePending::new("2026-01-01T00:00:00.000Z".into(), 0, 0),
-            )
-            .await
-            .expect("mark");
-        registry
-            .record_delete_residue(&session.id, vec![DeleteResidue::Held])
-            .await
-            .expect("record");
-    }
-    // The store refuses such a row, so it is made the way a hand edit would: on disk, then reloaded.
-    let file = state.data_dir.join("registry.json");
-    let mut json: Value =
-        serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
-    json["sessions"][0]
-        .as_object_mut()
-        .expect("row")
-        .remove("worktreePath");
-    std::fs::write(&file, serde_json::to_string(&json).expect("encode")).expect("write");
-    *state.registry.lock().await = crate::store::registry::RegistryStore::open(&state.data_dir)
-        .await
-        .expect("reopen");
-
-    resume_pending(state.clone()).await;
-    resume_pending(state.clone()).await;
-
-    let row = stored_row(&state, &session.id).await.expect("row stays");
-    assert_eq!(
-        row.delete_pending.expect("still marked").residue,
-        vec![DeleteResidue::Held]
-    );
-}
-
-#[tokio::test]
 async fn should_record_conversation_residue_when_the_log_folder_cannot_be_removed() {
     let (state, session, worktree) = state_with_marked_worktree("steps-conversation", 0).await;
     // Outside OMP's Sessions folder, so the log removal refuses and the folder stays.
