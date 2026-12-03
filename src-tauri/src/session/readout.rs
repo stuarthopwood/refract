@@ -28,6 +28,9 @@ mod readout_touched;
 #[path = "readout_todo.rs"]
 mod readout_todo;
 use readout_todo::{build_todo_tree, compute_up_next, parse_todo_phases, TodoPhaseState};
+#[path = "readout_usage_limit.rs"]
+mod readout_usage_limit;
+use readout_usage_limit::{parse_usage_limit, UsageLimitState};
 #[path = "readout_activity.rs"]
 mod readout_activity;
 pub use readout_activity::current_activity;
@@ -52,6 +55,8 @@ pub(super) struct State {
     turn_started_at: Option<i64>,
     context_usage: Option<ContextUsageState>,
     ai_credits: Option<f64>,
+    /// Latest `get_state.usageLimit`; `None` outside a Claude-subscription limit stage.
+    usage_limit: Option<UsageLimitState>,
     /// True once a `get_state` has synced this run.
     state_synced: bool,
     todo_phases: Option<Vec<TodoPhaseState>>,
@@ -194,6 +199,7 @@ pub(super) async fn on_launch(agent: &SessionAgent) {
                 super::readout_head_watch::start(&agent, binding.worktree_path).await;
             }
             refresh_pull_request(&agent, binding.worktree_path, binding.branch).await;
+            readout_usage_limit::refresh_while_running(&agent).await;
             schedule_readout_update(&agent).await;
             // Jitter only the first sleep.
             let sleep_ms = if first {
@@ -221,6 +227,7 @@ pub(super) async fn on_sync_from_state(agent: &SessionAgent, state: &Value) {
         .with_readout_state(|s| {
             s.state_synced = true;
             s.context_usage = context_usage;
+            s.usage_limit = state.get("usageLimit").and_then(parse_usage_limit);
             s.todo_phases = todo_phases;
         })
         .await;
@@ -238,6 +245,7 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
             s.state_synced = false;
             s.context_usage = None;
             s.ai_credits = None;
+            s.usage_limit = None;
             s.todo_phases = None;
             s.activity.reset();
             s.touched.reset();
@@ -561,6 +569,7 @@ fn build_readout_value(
         "changes": changes,
         "contextUsage": context_usage,
         "aiCredits": s.ai_credits,
+        "usageLimit": s.usage_limit.as_ref().map(UsageLimitState::to_json),
         "turnTime": turn_time,
         "pullRequest": pull_request,
         "subagentCount": subagent_count,

@@ -4,9 +4,19 @@
 import { ProgressStrip } from '@/components/ProgressStrip'
 import { ScreenSection } from '@/components/ScreenSection'
 import type { UsageBudget } from '../../../shared/ipc-usage'
-import { formatInt, formatPercent } from './format'
+import { formatInt, formatPercent, formatUsd } from './format'
 
 const dateOnly = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+type ProviderBudget = UsageBudget['providers'][number]
+
+/** The visible budget line: dollars for a USD unit (`$2.60 of $10.00`), integers plus the unit otherwise. omp's unit case is not guaranteed. */
+export function providerBudgetLine({ label, used, limit, unit }: ProviderBudget): string {
+  const usd = unit.toLowerCase() === 'usd'
+  const amount = (value: number): string => (usd ? formatUsd(value) : formatInt(value))
+  const unitText = usd ? '' : ` ${unit}`
+  return limit !== null ? `${label}: ${amount(used)} of ${amount(limit)}${unitText}` : `${label}: ${amount(used)}${unitText} used`
+}
 
 function CopilotRow({ copilot, jokes }: { copilot: NonNullable<UsageBudget['copilot']>; jokes: boolean }) {
   const { percentUsed, creditsUsed, entitlement, remaining, resetsAt, burnPerDay, capDate } = copilot
@@ -50,13 +60,11 @@ export function BudgetCard({ budget, jokes }: { budget: UsageBudget | null; joke
                   <ProgressStrip
                     value={provider.used}
                     max={provider.limit}
-                    label={`${provider.label}: ${formatInt(provider.used)} of ${formatInt(provider.limit)} ${provider.unit}`}
+                    label={providerBudgetLine(provider)}
                     doneText={`${provider.label} is fully used.`}
                   />
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {provider.label}: {formatInt(provider.used)} {provider.unit} used
-                  </p>
+                  <p className="text-xs text-muted-foreground">{providerBudgetLine(provider)}</p>
                 )}
                 {provider.resetsAt !== null && <p className="text-xs text-muted-foreground">Resets {dateOnly(provider.resetsAt)}.</p>}
               </div>

@@ -2,7 +2,7 @@
 import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
-import type { TranscriptDisplaySettings } from './transcriptDisplay';
+import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images';
 
 /** A local git project the developer has added to Refract. */
@@ -332,7 +332,7 @@ export interface TouchedRef {
 
 export interface SessionReadout extends ActivityReadoutFields {
   changes: DiffStat | 'not-available' | null; // DiffStat is spec 001 sessions.diffStat's return shape; null = not yet read
-  contextUsage: ContextUsage | 'not-available' | null; aiCredits?: number | null;
+  contextUsage: ContextUsage | 'not-available' | null; aiCredits?: number | null; usageLimit?: UsageLimit | null; // usageLimit: Claude subscription only
   turnTime: { startedAt: number } | null;
   pullRequest: SessionPullRequest | null;
   /** Counts of the retained list only: Refract drops an earlier turn's settled Stages (#1085). The composer pill reads it, and the field is `null` once nothing runs and the turn's last Stage had no failed or exited agent. */

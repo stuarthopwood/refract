@@ -10,6 +10,7 @@ import {
 } from './readout/Readouts'
 import { ContextUsageReadout } from './readout/ContextUsageReadout'
 import { AiCreditsReadout } from './readout/AiCreditsReadout'
+import { UsageLimitReadout } from './readout/UsageLimitReadout'
 import { LongConversationChip } from './LongConversation'
 import { AgentMemoryReadout, RpcSlowReadout } from './readout/HealthReadouts'
 import { ComposerOrb } from './ComposerOrb'
@@ -23,6 +24,7 @@ export function ComposerStatusLine({ sessionId, textareaRef }: { sessionId: stri
       {sessionReadout.changes && <ChangesReadout sessionId={sessionId} />}
       {sessionReadout['context-usage'] && <ContextUsageReadout sessionId={sessionId} />}
       <AiCreditsReadout sessionId={sessionId} />
+      <UsageLimitReadout sessionId={sessionId} />
       {sessionReadout['turn-time'] && <TurnTimeReadout sessionId={sessionId} />}
       {sessionReadout.subagents && <SubagentsReadout sessionId={sessionId} />}
       <AdvisorReadout sessionId={sessionId} textareaRef={textareaRef} />

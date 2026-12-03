@@ -254,3 +254,7 @@ async fn run_omp_usage() -> Result<Value, String> {
     serde_json::from_slice(&output.stdout)
         .map_err(|_| "omp usage output was unreadable".to_string())
 }
+
+#[cfg(test)]
+#[path = "budget.test.rs"]
+mod tests;
