@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCalls, scan } from './check-scratch-folder.mjs';
+import { ALLOWED, findCalls, scan } from './check-scratch-folder.mjs';
 
 const allowed = [{ file: 'github/cli.rs', count: 1, reason: 'neutral cwd' }];
 
@@ -29,6 +29,19 @@ describe('scan', () => {
     expect(scan({ 'github/cli.rs': 'fn a() {}\n' }, allowed)).toEqual([
       'github/cli.rs is allowlisted for 1 temp_dir() calls but has none',
     ]);
+  });
+});
+
+describe('the real allowlist', () => {
+  const sweep = 'fn sweep() { sweep_in(&std::env::temp_dir()); }\n';
+
+  it('accepts the legacy temp sweep at its one call', () => {
+    expect(scan({ 'scratch/legacy_sweep.rs': sweep, 'scratch.rs': 'fn root() { temp_dir(); }\n' }, ALLOWED.filter((r) => r.file.startsWith('scratch')))).toEqual([]);
+  });
+
+  it('fails when the legacy temp sweep grows a second call', () => {
+    const files = { 'scratch/legacy_sweep.rs': `${sweep}fn again() { temp_dir(); }\n` };
+    expect(scan(files, ALLOWED)).toContain('scratch/legacy_sweep.rs has 2 temp_dir() calls but the allowlist says 1');
   });
 });
 
