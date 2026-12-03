@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/SecretInput'
 import { OPTION_FILL_CLASS, OPTION_RECOMMENDED_FILL_CLASS } from '@/components/ui/checkbox'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { RecommendedBadge } from '@/components/RecommendedBadge'
 import { cn } from '@/lib/utils'
 import { ToolIcon } from '@/components/ToolIcon'
@@ -226,7 +227,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
           tabIndex={0}
           role="region"
           aria-label="Question"
-          className="max-h-56 space-y-2 overflow-y-auto outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset"
+          className={`max-h-56 space-y-2 overflow-y-auto ${INSET_FOCUS_RING_CLASS}`}
         >
           {hasBody && (
             <div id={bodyTextId}>

@@ -8,6 +8,7 @@ import { AskFormFooter } from '@/components/AskFormFooter'
 import { AskFormShell } from '@/components/AskFormShell'
 import { InlineStatus } from '@/components/InlineStatus'
 import { AskChoiceGroup } from '@/components/AskChoiceGroup'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { choiceDigitIndex, focusChoiceRow, focusedOptionIndex, isNoteShortcut, isRowEnter, pickBeforeNote } from '@/components/askChoiceKeys'
 import { type AskChoiceNotes, OptionNoteHint } from '@/components/OptionNote'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -457,7 +458,7 @@ const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(f
           tabIndex={0}
           role="region"
           aria-label="Question"
-          className="max-h-56 overflow-y-auto outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset"
+          className={`max-h-56 overflow-y-auto ${INSET_FOCUS_RING_CLASS}`}
         >
           <Markdown id={`${safeId}-body-md`} text={body} className="[&_p]:whitespace-pre-line" />
         </CardContent>
