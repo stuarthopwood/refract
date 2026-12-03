@@ -7053,4 +7053,4 @@ Assessment: the curated agent settings catalogue (`catalogue.rs` and its rendere
 - [x] T1471 [US2] #2525: TS model, IPC channel, bridge, parity lane and `setRestrictedFolders` in the repositories store. Per FR-534
 - [x] T1472 [US2] #2525: shared `FolderListEditor` and `RestrictedFoldersGroup` in Settings > Projects. Per FR-536
 - [x] T1473 [US2] #2525: `restrictedFolderOf` and the `Restricted folder` tag in the approval card title. Per FR-537
-- [ ] T1474 [US2] #2525: lane gate: `pnpm typecheck`, vitest on touched folders, comment-density, file-size, literal-colours, hit-targets, parity; `cargo fmt/clippy/test` once the slot is free; mark #2525 done in docs/PLAN.md after merge
+- [x] T1474 [US2] #2525: lane gate: `pnpm typecheck`, vitest on touched folders, comment-density, file-size, literal-colours, hit-targets, parity; `cargo fmt/clippy/test` once the slot is free; mark #2525 done in docs/PLAN.md after merge
