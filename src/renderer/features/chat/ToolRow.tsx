@@ -134,11 +134,11 @@ export function ToolCallBody({ item, label }: ToolCallBodyProps) {
 interface ToolCallRowProps {
   item: ToolItem
   summaryWrap?: boolean
-  dialogOpen: boolean
-  onDialogOpenChange: (open: boolean) => void
+  /** Receives the member row so the group can return focus to it when the full-call dialog closes. */
+  onViewFullCall: (row: HTMLElement | null) => void
 }
 
-export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange }: ToolCallRowProps) {
+export function ToolCallRow({ item, summaryWrap, onViewFullCall }: ToolCallRowProps) {
   const showToolNames = useShowToolNames()
   const sessionId = React.useContext(LinkContext)
   const toolTargets = useToolTargets()
@@ -160,7 +160,7 @@ export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange 
     bashOutputAriaText(outputFacts),
     memberDuration
   ])
-  const openDialog = () => onDialogOpenChange(true)
+  const openDialog = () => onViewFullCall(rowRef.current)
   return (
     <ToolRowMenu item={item} expandable={hasBody} open={open} onOpenChange={setOpen} onViewFullCall={openDialog}>
     <CollapsedLine
@@ -183,7 +183,6 @@ export function ToolCallRow({ item, summaryWrap, dialogOpen, onDialogOpenChange 
     >
       {hasBody ? <ToolCallBody item={item} label={label} /> : undefined}
     </CollapsedLine>
-    <ToolCallDialog item={item} open={dialogOpen} onOpenChange={onDialogOpenChange} returnFocusRef={rowRef} />
     </ToolRowMenu>
   )
 }
@@ -197,9 +196,9 @@ interface ToolGroupRowProps {
 export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps) {
   const [open, setOpen] = React.useState(false)
   const sessionId = React.useContext(LinkContext)
-  const [openDialogItemIdState, setOpenDialogItemId] = React.useState<string | null>(null)
-  const openDialogItemId =
-    openDialogItemIdState != null && group.items.some((item) => item.id === openDialogItemIdState) ? openDialogItemIdState : null
+  const [dialog, setDialog] = React.useState<{ id: string; open: boolean } | null>(null)
+  const dialogReturnRef = React.useRef<HTMLElement | null>(null)
+  const dialogItem = dialog ? group.items.find((item) => item.id === dialog.id) : undefined
   const solo = group.items.length === 1
   const failedCount = group.items.filter((item) => item.status === 'error').length
   const interruptedCount = group.items.filter((item) => item.status === 'interrupted').length
@@ -279,7 +278,11 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const soloHasBody = solo && toolBodyHasContent(last, toolLabel)
   const hasBody = !solo || soloHasBody
   const rowRef = React.useRef<HTMLElement>(null)
-  const openSoloDialog = solo ? () => setOpenDialogItemId(last.id) : undefined
+  const openDialogFor = (id: string, row: HTMLElement | null) => {
+    dialogReturnRef.current = row ?? rowRef.current
+    setDialog({ id, open: true })
+  }
+  const openSoloDialog = solo ? () => openDialogFor(last.id, rowRef.current) : undefined
 
   return (
     <ToolRowMenu item={soloItem} expandable={hasBody} open={open} onOpenChange={setOpen} onViewFullCall={openSoloDialog}>
@@ -332,16 +335,20 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
               <ToolCallRow
                 item={item}
                 summaryWrap={summaryWrap}
-                dialogOpen={openDialogItemId === item.id}
-                onDialogOpenChange={(open) => setOpenDialogItemId(open ? item.id : null)}
+                onViewFullCall={(row) => openDialogFor(item.id, row)}
               />
             </SpineItem>
           ))}
         </SpineList>
       )}
     </CollapsedLine>
-    {soloItem && (
-      <ToolCallDialog item={soloItem} open={openDialogItemId === soloItem.id} onOpenChange={(next) => setOpenDialogItemId(next ? soloItem.id : null)} returnFocusRef={rowRef} />
+    {dialogItem && dialog && (
+      <ToolCallDialog
+        item={dialogItem}
+        open={dialog.open}
+        onOpenChange={(open) => setDialog({ id: dialog.id, open })}
+        returnFocusRef={dialogReturnRef}
+      />
     )}
     </ToolRowMenu>
   )
