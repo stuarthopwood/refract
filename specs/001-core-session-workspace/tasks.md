@@ -7060,8 +7060,8 @@ Assessment: the curated agent settings catalogue (`catalogue.rs` and its rendere
 Assessment: `src-tauri/src/usage/budget.rs` already runs `omp usage --json` and `parse_usage` turns every report limit with `amount.used` into a `ProviderBudget`; `BudgetCard.tsx` renders each as a progress strip with `formatInt`, so a $2.60 budget reads `3`. No new surface. This phase narrows the issue to the format and a LiteLLM-shaped fixture test.
 
 - [x] T1475 [US1] #1977: spec amendment (this phase, FR-538 to FR-539, SC-117, acceptance scenario 55 and the Clarifications entry). Per FR-538, FR-539
-- [ ] T1476 [US1] #1977: `src/renderer/features/usage/BudgetCard.tsx` formats used and limit as `$x.xx` when the unit is `usd` or `USD`, any other unit unchanged, with a new `BudgetCard.test.ts` per FR-538, US1/AC55 (missing)
-- [ ] T1477 [US1] #1977: `parse_usage` test on a LiteLLM-shaped `omp usage --json` fixture (key budget and user budget, unit `USD`, window, reset) in a new `src-tauri/src/usage/budget.test.rs`; change `budget.rs` only if the fixture shows a gap, per FR-539, US1/AC55 (partial)
+- [x] T1476 [US1] #1977: `src/renderer/features/usage/BudgetCard.tsx` formats used and limit as `$x.xx` when the unit is `usd` or `USD`, any other unit unchanged, with a new `BudgetCard.test.ts` per FR-538, US1/AC55 (missing)
+- [x] T1477 [US1] #1977: `parse_usage` test on a LiteLLM-shaped `omp usage --json` fixture (key budget and user budget, unit `USD`, window, reset) in a new `src-tauri/src/usage/budget.test.rs`; change `budget.rs` only if the fixture shows a gap, per FR-539, US1/AC55 (partial)
 - [ ] T1478 [US1] #1977: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `usage::budget` once the cargo slot is free
 - [ ] T1479 [US1] #1977: live check on a scratch debug build: with a LiteLLM budget in `omp usage --json` (a real key, or the fixture served through the Budget card), the card shows dollars; mark #1977 done in `docs/PLAN.md` after merge. Per SC-117
 
