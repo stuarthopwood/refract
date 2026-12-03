@@ -25,7 +25,7 @@ const withSettings = (transcriptDisplay: object): void => {
 }
 
 const callRow = (): string =>
-  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ToolCallRow, { item, dialogOpen: false, onDialogOpenChange: () => {} })))
+  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ToolCallRow, { item, onViewFullCall: () => {} })))
 const groupRow = (): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ToolGroupRow, { group: { kind: 'tool-group', id: 'g1', tool: 'read', items: [item] } })))
 
