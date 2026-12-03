@@ -87,6 +87,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1804 | Built-in browser | 10 | 0 |
 | #1134 | God-file splits | 7 | 0 |
 | #2614 | Security: vulnerabilities and hardening | 12 | 1 |
+| #2630 | Portable defaults: Refract works the same without the maintainer's profile | 2 | 2 |
 
 **Next: the Subagents card, then the terminal (Stuart, 2026-11-27).** Work these first, in this order: #2318 (Subagents card and drawer redesign), then #2350 (a plain Checklist `get` clears the change hint), then #2296, #2299, #2300 and #2308 on the new layout, then #2320 (Away Mode and Refract context lines styled apart), #360 (one chat line height, Advisor blocks as Markdown) and #2322 (Theme file format dialog overflow), then #3 (built-in terminal; its full row is C6 in Phase C), then #2151, #878 and #463. The rest of the Queue is v1 work only; everything else is under "After v1".
 
@@ -103,6 +104,8 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2557 | **Bug, Subagents card (p1, child of #2222):** Stage titles repeat the brief's first line instead of a summary | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2615 | **Bug, Security (p1, milestone `v1`, child of #2614):** fix private security advisory GHSA-mx4w-42j4-jrp5 (High; details are in the advisory, not the issue) | Filed 2026-12-03 (security audit); `todo`; milestone `v1`; read the advisory before you start |
+| p1 later | #2631 | **Bug, Portable defaults (p1, child of #2630):** the Launch overlay sets a GitHub Copilot advisor model for every user | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2632 | **Bug, Portable defaults (p1, child of #2630):** the bundled safe-delete hook does not stop git discard commands | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -226,6 +229,7 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 16. #2223: 434, 435, 1335
 17. #2505: Voice, speech in and spoken replies (p2, new 2026-12-01): 2499 (runtime spike), then 2500 (push-to-talk in the composer, needs 2499); 2501 (TTS bake-off spike), then 2502 (spoken replies for the Personal Agent, needs 2499 and 2501; was #2060 slice 6); 2503 (live turn-taking spike), then 2504 (live conversation mode, needs 2502 and 2503)
 18. #2515: Personal Agent character, an animated SVG character with emotions (p2 epic, new 2026-12-01, last in the order; Rive dropped for an inline SVG rig 2026-12-02, so [ADR 0020](adr/0020-personal-agent-character-uses-rive.md) is superseded and the CSP is unchanged): its p0 slices #2511 (spike: 10x10 grid of generated SVG avatars in all 14 emotions) and #2512 (SVG character in the chat corner with rest poses, needs 2511) moved to the v1 queue; the v2 slices are 2513 (local emotion model and reactions, needs 2512 and 2499, the voice runtime spike) and 2514 (user SVG character packs and picker, needs 2512)
+19. #2630: Portable defaults, Refract works the same without the maintainer's profile (p2 epic, new 2026-12-03, last in the order): its p1 bugs #2631 and #2632 are in the v1 queue; the 8 v2 children are 2633 (rules in refract-rules.md), 2634 (pre-install grill-with-docs), 2635 (reviewer agents and /review), 2636 (env files in worktrees), 2637 (Models first-run guidance), 2638 (GitHub REST fallback), 2639 (stack recovery steps) and 2640 (contributor chore)
 
 Epic #1136 has only #2333, which is blocked on omp.
 | Order | Issue | Work | Why here |
