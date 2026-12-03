@@ -8,7 +8,7 @@ import { openHostedPanel } from '@/features/right-pane/hosted-panel-actions'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { DiffStatLine, formatDiffStatAccessible } from '@/features/sessions/sessionDisplay'
+import { DiffStatPill, formatDiffStatPillAccessible } from '@/features/sessions/sessionDisplay'
 import { countPill } from '@/features/subagents/stageCounts'
 import { formatElapsed } from '../formatElapsed'
 import { COMPOSER_DISABLED_HOVER_RESET_CLASS, COMPOSER_DISABLED_OPACITY_CLASS } from '../pickerShared'
@@ -24,21 +24,15 @@ export function ChangesReadout({ sessionId }: { sessionId: string }) {
   const changes = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.changes)
   const onActivate = (event: MouseEvent<HTMLButtonElement>) =>
     openHostedPanel('git-changes', sessionId, { opener: event.currentTarget })
-  if (changes === null) return null
-  if (changes === 'not-available') {
-    return (
-      <ReadoutItem icon={READOUT_KIND_ICONS.changes} onActivate={onActivate} accessibleName="Open Git changes panel (Not available)">
-        <span>Not available</span>
-      </ReadoutItem>
-    )
-  }
+  // No figure (worktree or Base branch missing, count unreadable) hides the chip; the details card still says why (spec 004 FR-002, #434).
+  if (changes === null || changes === 'not-available') return null
   return (
     <ReadoutItem
       icon={READOUT_KIND_ICONS.changes}
       onActivate={onActivate}
-      accessibleName={`Open Git changes panel (${formatDiffStatAccessible(changes)})`}
+      accessibleName={`Open Git changes panel (${formatDiffStatPillAccessible(changes)})`}
     >
-      <DiffStatLine stat={changes} />
+      <DiffStatPill stat={changes} />
     </ReadoutItem>
   )
 }

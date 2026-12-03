@@ -39,16 +39,8 @@ export function ContextUsageReadout({ sessionId }: { sessionId: string }) {
   }, [sessionId, model?.id])
   const suspect = findSuspectWindow(catalog, model)
   const notice = suspect ? suspectWindowNote(suspect) : undefined
-  if (contextUsage === null) return null
-  if (contextUsage === 'not-available') {
-    return (
-      <ContextShakeMenu sessionId={sessionId} figure={null} notice={notice}>
-        <ReadoutItem icon={GaugeIcon} warning={Boolean(notice)} accessibleName={`Context n/a, context usage${notice ? `, warning: ${notice}` : ''}, shake options`}>
-          <span aria-hidden>Context n/a</span>
-        </ReadoutItem>
-      </ContextShakeMenu>
-    )
-  }
+  // No reading hides the chip instead of showing "Context n/a" (spec 004 FR-003, #434).
+  if (contextUsage === null || contextUsage === 'not-available') return null
   const percent = Math.round(contextUsage.percent)
   const high = percent >= 90
   const colour: CSSProperties = { color: contextUsageColor(percent) }
