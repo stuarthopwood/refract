@@ -1883,7 +1883,7 @@
 ### Session 2026-12-02 (live-verify the Asked-user line from saved history and forms, issue #2160 under epic #2224; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: What does the check cover? -> A: One reopen tape whose history page holds an Away Mode `byAway` answer, a legacy native-ask result, an HTML-form result and a timed-out form (`details.timedOut`, current values submitted); `scripts/verify-tauri-1988.mjs` gains a relaunch phase asserting each Asked-user line from saved history. No `src/` change unless the check finds a defect.
-- Q: Numbers? -> A: Phase 213, FR-530 to FR-531, SC-114, T1458 to T1462, acceptance scenario 50.
+- Q: Numbers? -> A: Phase 213, FR-530 to FR-531, SC-114, T1458 to T1462, acceptance scenario 52.
 
 ### Session 2026-12-02 (theme luminance offenders and the display-profile gate, issue #1380 under epic #549; Decided Away Mode grill, Skippy, Stuart away)
 
