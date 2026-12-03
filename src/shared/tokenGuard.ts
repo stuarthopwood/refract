@@ -67,7 +67,6 @@ export type TokenGuardGroup =
   | 'Idle compaction'
   | 'Image compression'
   | 'Prompt cache'
-  | 'Context window'
   | 'Subagents'
   | 'Advisor'
   | 'Tool output'
@@ -177,7 +176,6 @@ export const TOKEN_GUARD_GROUPS: readonly TokenGuardGroup[] = [
   'Idle compaction',
   'Image compression',
   'Prompt cache',
-  'Context window',
   'Subagents',
   'Advisor',
   'Tool output',
@@ -331,7 +329,7 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
   },
   {
     key: 'providers.cacheWarmingCompactPercent',
-    label: 'Compact a long tool call from',
+    label: 'Compact a long tool call from this share of the window',
     kind: 'count',
     unit: '%',
     group: 'Prompt cache',
@@ -340,24 +338,12 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
   },
   {
     key: 'providers.cacheWarmingCompactTokens',
-    label: 'Compact a long tool call from (tokens)',
+    label: 'Compact a long tool call from this many tokens',
     kind: 'count',
     unit: 'tokens',
     group: 'Prompt cache',
     description:
       'A long tool call is only bridged with compaction when the prompt has at least this many tokens. The lower of this and the percent above applies.'
-  },
-  {
-    key: 'extendedContext',
-    label: 'Larger context windows',
-    kind: 'toggle',
-    group: 'Context window',
-    impact: {
-      costlierWhen: setTo(true),
-      text: 'Long prompts can be billed at a premium rate, so each call may cost more.'
-    },
-    description:
-      'Lets models that offer a larger context window use it. Prompts can grow longer before they are shortened, and some models charge more for the extra length. Off keeps the standard window and standard pricing.'
   },
   {
     key: 'task.softRequestBudget',

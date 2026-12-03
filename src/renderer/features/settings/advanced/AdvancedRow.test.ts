@@ -102,8 +102,8 @@ function keyInfo(key: string): TokenGuardKeyInfo {
   return info
 }
 
-// #2527 (FR-543, FR-544): the strategy rows say what each choice does, and the extended-context toggle states its price.
-describe('AdvancedRow cache warming and extended context rows (#2527)', () => {
+// #2527 (FR-543): the strategy rows say what each choice does.
+describe('AdvancedRow cache warming rows (#2527)', () => {
   it.each(['providers.cacheWarming', 'providers.cacheWarmingStrategy'])('names and explains every choice of %s', (key) => {
     const info = keyInfo(key)
     const first = info.options?.[0]?.value
@@ -120,12 +120,5 @@ describe('AdvancedRow cache warming and extended context rows (#2527)', () => {
     const tokens = markupText(render(row(keyInfo('providers.cacheWarmingCompactTokens'), 150000)))
     expect(percent).toContain('%')
     expect(tokens).toContain('tokens')
-  })
-
-  it('warns about premium pricing only once larger context windows are on', () => {
-    const info = keyInfo('extendedContext')
-    const render1 = (value: boolean) => markupText(render(createElement(AdvancedRow, { key: info.key, info, value, defaultValue: false, seedPercent: 50, defaultWindow: null, catalogLoading: false, onChange: async () => true, onReset: async () => {} })))
-    expect(render1(true)).toContain('premium rate')
-    expect(render1(false)).not.toContain('premium rate')
   })
 })

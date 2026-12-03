@@ -114,7 +114,6 @@ fn cache_bridge_keys_default_to_omps_and_bound_their_values() {
     assert_eq!(defaults["providers.cacheWarmingStrategy"], json!("auto"));
     assert_eq!(defaults["providers.cacheWarmingCompactPercent"], json!(60));
     assert_eq!(defaults["providers.cacheWarmingCompactTokens"], json!(150000));
-    assert_eq!(defaults["extendedContext"], json!(false));
     for ok in ["auto", "keepalive", "compact"] {
         assert!(validate("providers.cacheWarmingStrategy", &json!(ok)).is_ok(), "{ok}");
     }
@@ -125,19 +124,15 @@ fn cache_bridge_keys_default_to_omps_and_bound_their_values() {
     assert!(validate("providers.cacheWarmingCompactTokens", &json!(999)).is_err());
     assert!(validate("providers.cacheWarmingCompactTokens", &json!(50_000)).is_ok());
     assert!(validate("providers.cacheWarmingCompactTokens", &json!(2_000_001)).is_err());
-    assert!(validate("extendedContext", &json!(true)).is_ok());
-    assert!(validate("extendedContext", &json!("on")).is_err());
 }
 
 #[test]
-fn a_listed_extended_context_value_is_read_and_a_bad_bridge_value_falls_back() {
+fn a_bad_bridge_value_falls_back() {
     let list = json!({
-        "extendedContext": { "value": true },
         "providers.cacheWarmingStrategy": { "value": "sometimes" },
         "providers.cacheWarmingCompactPercent": { "value": 80 }
     });
     let values = effective_from_list(&list);
-    assert_eq!(values["extendedContext"], json!(true));
     assert_eq!(values["providers.cacheWarmingStrategy"], json!("auto"));
     assert_eq!(values["providers.cacheWarmingCompactPercent"], json!(80));
 }
