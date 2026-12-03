@@ -7062,7 +7062,7 @@ Assessment: `src-tauri/src/usage/budget.rs` already runs `omp usage --json` and 
 - [x] T1475 [US1] #1977: spec amendment (this phase, FR-538 to FR-539, SC-117, acceptance scenario 55 and the Clarifications entry). Per FR-538, FR-539
 - [x] T1476 [US1] #1977: `src/renderer/features/usage/BudgetCard.tsx` formats used and limit as `$x.xx` when the unit is `usd` or `USD`, any other unit unchanged, with a new `BudgetCard.test.ts` per FR-538, US1/AC55 (missing)
 - [x] T1477 [US1] #1977: `parse_usage` test on a LiteLLM-shaped `omp usage --json` fixture (key budget and user budget, unit `USD`, window, reset) in a new `src-tauri/src/usage/budget.test.rs`; change `budget.rs` only if the fixture shows a gap, per FR-539, US1/AC55 (partial)
-- [ ] T1478 [US1] #1977: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `usage::budget` once the cargo slot is free
+- [x] T1478 [US1] #1977: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `usage::budget` once the cargo slot is free
 - [ ] T1479 [US1] #1977: live check on a scratch debug build: with a LiteLLM budget in `omp usage --json` (a real key, or the fixture served through the Budget card), the card shows dollars; mark #1977 done in `docs/PLAN.md` after merge. Per SC-117
 
 ## Phase 217: Convergence (2026-12-03, issue #521 under epic #2230 v2, usage-limit chip from `get_state`, FR-540 to FR-542, SC-118; BACKEND + RENDERER lane C)
@@ -7073,7 +7073,7 @@ Assessment: none of `usageLimit`, `slowMode*` or `set_slow_mode` appears in `src
 - [x] T1481 [US1] #521: `src-tauri/src/session/readout.rs` parses `usageLimit` from the `get_state` response next to `contextUsage` (null when absent) and carries it on the readout, with a test in `readout.test.rs`, per FR-540, US1/AC56 (missing)
 - [x] T1482 [US1] #521: re-read `get_state` after `agent_end`, after slash commands and on a slow poll while the Session runs, in the session agent (`src-tauri/src/session/agent/`), per FR-541, US1/AC56 (missing)
 - [x] T1483 [US1] #521: `usageLimit` on the readout type in `src/shared/model.ts` and `src/renderer/state/readout-store.ts`; a new `UsageLimitReadout.tsx` beside `ContextUsageReadout.tsx` reading `Usage limit: <stage>, resets at <time>`, hidden when absent, covered in `Readouts.test.ts`, per FR-540, FR-542, US1/AC56 (missing)
-- [ ] T1484 [US1] #521: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat/readout`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:parity`; `cargo fmt`, `clippy` and `test` for `session::readout` and `session::agent` once the slot is free
+- [x] T1484 [US1] #521: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat/readout`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:parity`; `cargo fmt`, `clippy` and `test` for `session::readout` and `session::agent` once the slot is free
 - [ ] T1485 [US1] #521: live check on a scratch debug build with a Claude subscription Session (or a recorded `get_state` frame): the chip appears after a turn settles and is hidden in a Session without `usageLimit`; mark #521 done in `docs/PLAN.md` after merge. Per SC-118
 
 ## Phase 218: Convergence (2026-12-03, issue #2527 under epic #2230 v2, cache-warming rows and an extended-context toggle, FR-543 to FR-544, SC-119; RUST + RENDERER lane B)
