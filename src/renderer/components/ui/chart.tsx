@@ -1,6 +1,6 @@
 // The shared chart primitive (spec 060 S2-01, ADR 0003): hand-written SVG, no charting library.
-// Three shapes: a stacked column chart (`StackedBarChart`), a labelled horizontal bar list
-// (`BarChart`) and a `Sparkline`. WCAG 1.4.1 and 1.4.11: every series gets a fill PATTERN as well
+// Four shapes: a stacked column chart (`StackedBarChart`), a labelled horizontal bar list
+// (`BarChart`), a `Donut` and a `Sparkline`. WCAG 1.4.1 and 1.4.11: every series gets a fill PATTERN as well
 // as a theme chart colour, a 1px foreground outline, and a direct label with its total in the
 // legend, so no series relies on colour alone. Each chart has a "View as table" toggle that swaps
 // the drawing for a real table of the same numbers.
@@ -17,6 +17,7 @@ import {
   type ChartTooltipEntry
 } from '@/components/ui/chart-tooltip'
 import { barEntry, sparklineEntry, stackedEntry } from '@/components/ui/chart-entries'
+import { donutArcs, donutEntry } from '@/components/ui/chart-donut'
 
 export interface ChartSeries {
   name: string
@@ -362,6 +363,88 @@ export function BarChart({ title, summary, view, rows, formatValue, labelHeader,
             </li>
           ))}
         </ul>
+      </div>
+      <ChartAnnouncement entry={entry} enabled={cursor.announcement} />
+    </ChartFrame>
+  )
+}
+
+export interface DonutProps {
+  /** Names the table view's caption. */
+  title: string
+  summary: string
+  view: ChartView
+  slices: { label: string; value: number }[]
+  formatValue(value: number): string
+  /** Formats a 0 to 1 share of the total, shown beside each amount. */
+  formatShare(share: number): string
+  /** Heading of the label column in the table view, for example "Agent". */
+  labelHeader: string
+}
+
+/** Parts of a whole. The legend carries every slice's label, amount and share, so the ring is never the only reading. */
+export function Donut({ title, summary, view, slices, formatValue, formatShare, labelHeader }: DonutProps) {
+  const prefix = useId().replace(/:/g, '')
+  const total = slices.reduce((sum, s) => (s.value > 0 ? sum + s.value : sum), 0)
+  const shareOf = (value: number): number => (total > 0 && value > 0 ? value / total : 0)
+  const arcs = donutArcs(slices.map((s) => s.value))
+  const cursor = useChartCursor(arcs.length, 'row')
+  const activeArc = cursor.active !== null ? arcs[cursor.active] : undefined
+  const activeSlice = activeArc ? slices[activeArc.index] : undefined
+  const entry: ChartTooltipEntry | null =
+    activeArc && activeSlice ? donutEntry(activeSlice.label, activeSlice.value, activeArc.share, formatValue, formatShare) : null
+  return (
+    <ChartFrame
+      view={view}
+      summary={summary}
+      patterns={<SeriesPatterns prefix={prefix} colours={seriesColours(slices.map((s) => ({ name: s.label })))} />}
+      legend={slices.map((s, i) => (
+        <li key={s.label} className="flex items-center gap-2">
+          <Swatch prefix={prefix} index={i} />
+          <span className="truncate">{s.label}</span>
+          <span className="tabular-nums text-muted-foreground">{`${formatValue(s.value)}, ${formatShare(shareOf(s.value))}`}</span>
+        </li>
+      ))}
+      table={
+        <ChartTable
+          caption={`${title} as a table`}
+          headers={[labelHeader, 'Amount', 'Share']}
+          rows={slices.map((s, i) => ({
+            id: String(i),
+            cells: [s.label, formatValue(s.value), formatShare(shareOf(s.value))],
+            sortBy: [i, s.value, shareOf(s.value)]
+          }))}
+        />
+      }
+    >
+      <div
+        role="group"
+        aria-label={`${title}. Arrow keys step through the slices.`}
+        className={cn('relative mx-auto aspect-square w-full max-w-48', CHART_PLOT_CLASS)}
+        {...(arcs.length > 0 ? cursor.plotProps : {})}
+      >
+        <svg aria-hidden viewBox="0 0 100 100" className="size-full">
+          {arcs.map((arc, i) => (
+            <path
+              key={arc.index}
+              d={arc.path}
+              fillRule="evenodd"
+              fill={`url(#${prefix}-${arc.index})`}
+              stroke="var(--foreground)"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+              {...cursor.rowProps(i)}
+            />
+          ))}
+        </svg>
+        {activeArc && entry && (
+          <ChartTooltip
+            key={activeArc.index}
+            entry={entry}
+            anchorClassName="size-2 -translate-x-1/2 -translate-y-1/2"
+            anchorStyle={{ left: `${activeArc.midX}%`, top: `${activeArc.midY}%` }}
+          />
+        )}
       </div>
       <ChartAnnouncement entry={entry} enabled={cursor.announcement} />
     </ChartFrame>

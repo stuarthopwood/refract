@@ -91,10 +91,10 @@ export interface UsageTokenMixRow {
   costShare: number
 }
 
-export type UsageBreakdownBy = 'project' | 'model' | 'tool'
+export type UsageBreakdownBy = 'project' | 'model' | 'tool' | 'agent'
 
 export interface UsageBreakdownRow {
-  /** Project rows only: the stable Project id, the value of `UsageFilters.project`. */
+  /** Project rows: the stable Project id, the value of `UsageFilters.project`. Agent rows: the `agentType` value, the value of `UsageFilters.agentType`. */
   id?: string
   /** Project rows carry the Project's current name, not its id. */
   label: string

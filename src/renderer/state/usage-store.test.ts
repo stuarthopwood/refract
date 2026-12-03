@@ -75,3 +75,46 @@ describe('usage filters stay in memory (#1850)', () => {
     expect(setPrefs).toHaveBeenCalledWith({ jokes: false })
   })
 })
+
+describe('usage agent split (#2036)', () => {
+  const row = (id: string, label: string, usd: number) => ({ id, label, calls: 1, tokens: 10, usd, credits: usd * 100 })
+  const ok = (value: unknown) => ({ ok: true, value })
+  const failed = { ok: false, error: { code: 'x', message: 'x' } }
+  const breakdown = vi.fn()
+
+  beforeEach(() => {
+    const empty = vi.fn().mockResolvedValue(ok([]))
+    const api = {
+      projects: vi.fn().mockResolvedValue(ok([])),
+      summary: vi.fn().mockResolvedValue(failed),
+      timeseries: empty,
+      tokenMix: empty,
+      breakdown,
+      errorCategories: empty,
+      topSessions: empty,
+      calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
+      frustration: vi.fn().mockResolvedValue(failed),
+      budget: vi.fn().mockResolvedValue(failed)
+    }
+    vi.stubGlobal('window', { refract: { usage: api } })
+    useUsageStore.setState({ filters: { range: '7d', agentType: 'main' }, byAgent: [] })
+    breakdown.mockReset().mockImplementation((_filters, by: string) => Promise.resolve(by === 'agent' ? ok([row('main', 'Main', 2)]) : ok([])))
+  })
+
+  it('asks for the agent breakdown with the active filters and keeps its rows', async () => {
+    await useUsageStore.getState().refresh()
+
+    expect(breakdown).toHaveBeenCalledWith({ range: '7d', agentType: 'main' }, 'agent', expect.any(Number))
+    expect(useUsageStore.getState().byAgent).toEqual([row('main', 'Main', 2)])
+  })
+
+  it('keeps the previous split when the agent query fails', async () => {
+    await useUsageStore.getState().refresh()
+    breakdown.mockImplementation((_filters, by: string) => Promise.resolve(by === 'agent' ? failed : ok([])))
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().byAgent).toEqual([row('main', 'Main', 2)])
+    expect(useUsageStore.getState().error).toBe('x')
+  })
+})

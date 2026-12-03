@@ -12,6 +12,7 @@ import { LoadingOverlay } from '@/components/ui/loading-overlay'
 import { useUsageStore } from '@/state/usage-store'
 import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { useViewStore } from '@/state'
+import { AgentSplitChart } from './AgentSplitChart'
 import { AverageCards } from './AverageCards'
 import { BudgetCard } from './BudgetCard'
 import { CallLogTable } from './CallLogTable'
@@ -117,8 +118,9 @@ export function UsageView({ reservesWindowControls = true }: { reservesWindowCon
               <AverageCards summary={s.summary} loading={!s.loaded} />
               <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
                 <SpendChart buckets={s.timeseries} bucket={s.bucket} onBucketChange={s.setBucket} loading={pending(s.timeseries.length === 0)} />
-                <TokenMixChart rows={s.tokenMix} loading={pending(s.tokenMix.length === 0)} />
+                <AgentSplitChart rows={s.byAgent} loading={pending(s.byAgent.length === 0)} />
               </div>
+              <TokenMixChart rows={s.tokenMix} loading={pending(s.tokenMix.length === 0)} />
               {s.jokes && s.frustration && <FrustrationCard frustration={s.frustration} />}
               <ProjectTable rows={s.byProject} loading={pending(s.byProject.length === 0)} />
               <ModelTable rows={s.byModel} loading={pending(s.byModel.length === 0)} />
