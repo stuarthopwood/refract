@@ -25,3 +25,23 @@ describe('UserAvatar badge', () => {
     expect(render('accent')).toContain('aria-hidden="true"')
   })
 })
+
+describe('UserAvatar glyph', () => {
+  it('draws_the_initials_from_an_attribute_so_no_text_node_reaches_a_labelled_parent', () => {
+    const html = renderToStaticMarkup(createElement(UserAvatar, { name: 'Ada Lovelace' }))
+    expect(html).toContain('data-glyph="AL"')
+    expect(html).not.toContain('>AL<')
+  })
+
+  it('draws_a_string_fallback_the_same_way', () => {
+    const html = renderToStaticMarkup(createElement(UserAvatar, { name: 'GitHub CLI missing', fallback: '?' }))
+    expect(html).toContain('data-glyph="?"')
+    expect(html).not.toContain('>?<')
+  })
+
+  it('renders_an_element_fallback_as_children', () => {
+    const html = renderToStaticMarkup(createElement(UserAvatar, { name: 'Ada', fallback: createElement('svg', { 'data-testid': 'icon' }) }))
+    expect(html).toContain('data-testid="icon"')
+    expect(html).not.toContain('data-glyph')
+  })
+})

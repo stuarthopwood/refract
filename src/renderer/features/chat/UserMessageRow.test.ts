@@ -141,7 +141,7 @@ describe('UserMessageRow session source', () => {
     const html = render({ ...base, source: SOURCE }, 'https://example.test/me.png')
     expect(html).not.toContain('Stuart')
     expect(html).not.toContain('me.png')
-    expect(html).not.toContain('>S<')
+    expect(html).not.toContain('data-glyph="S"')
     expect(html).toMatch(/data-slot="message-header"[^>]*>Alpha<\/div>/)
     expect(/data-slot="message-avatar".*?data-slot="message-content"/.exec(html)?.[0]).toContain('<svg')
   })
@@ -149,7 +149,7 @@ describe('UserMessageRow session source', () => {
   it('keeps the user name and avatar on an ordinary user item', () => {
     const html = render(base)
     expect(html).toMatch(/data-slot="message-header"[^>]*>Stuart<\/div>/)
-    expect(html).toContain('>S<')
+    expect(html).toContain('data-glyph="S"')
   })
 
   it('shows the sender name marked deleted, with no button, when the sender Session is gone', () => {
