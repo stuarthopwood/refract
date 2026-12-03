@@ -36,6 +36,7 @@ describe('usage filters stay in memory (#1850)', () => {
       projects,
       setPrefs,
       summary: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } }),
+      previousSummary: vi.fn().mockResolvedValue({ ok: true, value: null }),
       timeseries: vi.fn().mockResolvedValue(emptyOk),
       tokenMix: vi.fn().mockResolvedValue(emptyOk),
       breakdown: vi.fn().mockResolvedValue(emptyOk),
@@ -87,6 +88,7 @@ describe('usage agent split (#2036)', () => {
     const api = {
       projects: vi.fn().mockResolvedValue(ok([])),
       summary: vi.fn().mockResolvedValue(failed),
+      previousSummary: vi.fn().mockResolvedValue(ok(null)),
       timeseries: empty,
       tokenMix: empty,
       breakdown,
@@ -116,5 +118,56 @@ describe('usage agent split (#2036)', () => {
 
     expect(useUsageStore.getState().byAgent).toEqual([row('main', 'Main', 2)])
     expect(useUsageStore.getState().error).toBe('x')
+  })
+})
+
+describe('usage previous-window summary (#2037)', () => {
+  const ok = (value: unknown) => ({ ok: true, value })
+  const failed = { ok: false, error: { code: 'x', message: 'x' } }
+  const previousSummary = vi.fn()
+
+  beforeEach(() => {
+    const empty = vi.fn().mockResolvedValue(ok([]))
+    const api = {
+      projects: vi.fn().mockResolvedValue(ok([])),
+      summary: vi.fn().mockResolvedValue(failed),
+      previousSummary,
+      timeseries: empty,
+      tokenMix: empty,
+      breakdown: empty,
+      errorCategories: empty,
+      topSessions: empty,
+      calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
+      frustration: vi.fn().mockResolvedValue(failed),
+      budget: vi.fn().mockResolvedValue(failed)
+    }
+    vi.stubGlobal('window', { refract: { usage: api } })
+    useUsageStore.setState({ filters: { range: '7d' }, previousSummary: null })
+    previousSummary.mockReset().mockResolvedValue(ok({ spendUsd: 3 }))
+  })
+
+  it('asks for the previous window with the active filters and keeps it', async () => {
+    await useUsageStore.getState().refresh()
+
+    expect(previousSummary).toHaveBeenCalledWith({ range: '7d' }, expect.any(Number))
+    expect(useUsageStore.getState().previousSummary).toEqual({ spendUsd: 3 })
+  })
+
+  it('clears the previous window when the range has none, so no trend shows', async () => {
+    await useUsageStore.getState().refresh()
+    previousSummary.mockResolvedValue(ok(null))
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().previousSummary).toBeNull()
+  })
+
+  it('drops a stale previous window when its query fails rather than trend against another range', async () => {
+    await useUsageStore.getState().refresh()
+    previousSummary.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().previousSummary).toBeNull()
   })
 })

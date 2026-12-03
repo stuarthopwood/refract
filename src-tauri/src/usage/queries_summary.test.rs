@@ -225,3 +225,100 @@ fn the_refract_tool_pattern_agrees_with_the_tool_prefix() {
     let stem = crate::agent_tools::TOOL_PREFIX.trim_end_matches('_');
     assert_eq!(REFRACT_TOOLS, format!("tool LIKE '{stem}\\_%' ESCAPE '\\'"));
 }
+
+const DAY: i64 = 86_400_000;
+
+fn call_ago(conn: &Connection, id: &str, ago: i64) {
+    let row = ToolCallRow {
+        tool_call_id: id,
+        entry_id: "e",
+        ts: NOW - ago,
+        tool: "bash",
+        cost_usd: 0.0,
+        project_id: "proj",
+        model: "m1",
+        reasoning: "",
+        agent_type: "main",
+    };
+    assert!(record_tool_call(conn, "file", &row).unwrap());
+}
+
+fn filters(range: &str) -> Filters {
+    Filters {
+        range: range.into(),
+        ..Filters::default()
+    }
+}
+
+#[test]
+fn the_previous_window_counts_only_the_equal_length_interval_before_a_named_range() {
+    let conn = scratch_db();
+    call_ago(&conn, "now", 60_000);
+    call_ago(&conn, "prior-a", 8 * DAY);
+    call_ago(&conn, "prior-b", 13 * DAY);
+    call_ago(&conn, "older", 20 * DAY);
+
+    let current = summary(&conn, &filters("7d"), &ctx()).unwrap();
+    let previous = previous_summary(&conn, &filters("7d"), &ctx())
+        .unwrap()
+        .expect("a 7d range has a prior window");
+
+    assert_eq!(current.tool_calls, 1);
+    assert_eq!(previous.tool_calls, 2);
+}
+
+#[test]
+fn a_call_on_the_boundary_belongs_to_one_window_only() {
+    let conn = scratch_db();
+    call_ago(&conn, "edge", 7 * DAY);
+
+    let current = summary(&conn, &filters("7d"), &ctx()).unwrap();
+    let previous = previous_summary(&conn, &filters("7d"), &ctx())
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(current.tool_calls + previous.tool_calls, 1);
+}
+
+#[test]
+fn a_closed_custom_range_shifts_back_by_its_own_length() {
+    let prior = previous_window(
+        &Filters {
+            range: "custom".into(),
+            from: Some(10_000),
+            to: Some(12_000),
+            ..Filters::default()
+        },
+        &ctx(),
+    )
+    .unwrap()
+    .expect("a closed custom range has a prior window");
+
+    assert_eq!((prior.from, prior.to), (Some(7_999), Some(9_999)));
+}
+
+#[test]
+fn ranges_with_no_prior_window_return_none() {
+    let conn = scratch_db();
+    let open_start = Filters {
+        range: "custom".into(),
+        to: Some(NOW),
+        ..Filters::default()
+    };
+    let open_end = Filters {
+        range: "custom".into(),
+        from: Some(NOW - DAY),
+        ..Filters::default()
+    };
+
+    for f in [filters("all"), open_start, open_end] {
+        assert!(previous_summary(&conn, &f, &ctx()).unwrap().is_none());
+    }
+}
+
+#[test]
+fn an_invalid_range_is_an_error_not_a_missing_window() {
+    let conn = scratch_db();
+
+    assert!(previous_summary(&conn, &filters("forever"), &ctx()).is_err());
+}

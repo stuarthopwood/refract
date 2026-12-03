@@ -23,6 +23,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("usage.start", usage_start);
     d.register("usage.status", usage_status);
     d.register("usage.summary", usage_summary);
+    d.register("usage.previousSummary", usage_previous_summary);
     d.register("usage.timeseries", usage_timeseries);
     d.register("usage.tokenMix", usage_token_mix);
     d.register("usage.breakdown", usage_breakdown);
@@ -159,6 +160,15 @@ fn usage_summary(_state: AppState, args: Vec<Value>) -> HandlerFuture {
         let filters = parse_filters(args.first())?;
         let ctx = query_ctx(args.get(1))?;
         to_json(&read(move |c| queries_summary::summary(c, &filters, &ctx)).await?)
+    })
+}
+
+/// `null` when the range has no prior window (`all`, or a custom range open at either end).
+fn usage_previous_summary(_state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let filters = parse_filters(args.first())?;
+        let ctx = query_ctx(args.get(1))?;
+        to_json(&read(move |c| queries_summary::previous_summary(c, &filters, &ctx)).await?)
     })
 }
 

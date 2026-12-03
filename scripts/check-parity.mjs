@@ -403,6 +403,7 @@ const REQUEST_LANES = {
   USAGE_START: 'U', // #1331, ipc/usage.rs and ipc/usage_prefs.rs
   USAGE_STATUS: 'U',
   USAGE_SUMMARY: 'U',
+  USAGE_PREVIOUS_SUMMARY: 'U',
   USAGE_TIMESERIES: 'U',
   USAGE_TOKEN_MIX: 'U',
   USAGE_BREAKDOWN: 'U',

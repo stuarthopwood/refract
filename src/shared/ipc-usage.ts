@@ -4,6 +4,7 @@ export const IPC_USAGE_REQUESTS = {
   USAGE_START: 'usage.start',
   USAGE_STATUS: 'usage.status',
   USAGE_SUMMARY: 'usage.summary',
+  USAGE_PREVIOUS_SUMMARY: 'usage.previousSummary',
   USAGE_TIMESERIES: 'usage.timeseries',
   USAGE_TOKEN_MIX: 'usage.tokenMix',
   USAGE_BREAKDOWN: 'usage.breakdown',
@@ -81,7 +82,7 @@ export interface UsageSummary {
 
 export interface UsageTimeBucket {
   bucketStart: number
-  byModel: { model: string; usd: number; credits: number }[]
+  byModel: { model: string; usd: number; credits: number; tokens: number }[]
 }
 
 export interface UsageTokenMixRow {
@@ -201,6 +202,8 @@ export interface UsageApi {
   start(): Promise<Result<UsageStatus>>
   status(): Promise<Result<UsageStatus>>
   summary(filters: UsageFilters, tzOffsetMinutes?: number): Promise<Result<UsageSummary>>
+  /** The summary for the interval of equal length just before the range; `null` for `all` and a custom range open at either end. */
+  previousSummary(filters: UsageFilters, tzOffsetMinutes?: number): Promise<Result<UsageSummary | null>>
   timeseries(
     filters: UsageFilters,
     bucket: 'day' | 'hour',

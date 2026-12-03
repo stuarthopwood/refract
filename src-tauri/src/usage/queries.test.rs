@@ -407,6 +407,18 @@ fn half_hour_zone_day_buckets_read_exact_rows() {
     assert_eq!((s.active_days, s.month_active_days), (1, 1));
 }
 
+#[test]
+fn timeseries_buckets_carry_the_tokens_per_model() {
+    let conn = scratch_db();
+    record_call(&conn, "a", "file", "main", 60_000);
+    record_call(&conn, "b", "file", "main", 120_000);
+
+    let buckets = timeseries(&conn, &filters("7d"), false, &ctx()).unwrap();
+
+    assert_eq!(buckets.len(), 1);
+    assert_eq!(buckets[0].by_model[0].tokens, 200);
+}
+
 /// Records one 100-token, $1 call in `file`, `ago` ms before NOW, as `agent` (#2070 fixtures).
 fn record_call(conn: &Connection, id: &str, file: &str, agent: &str, ago: i64) {
     let row = MessageRow {

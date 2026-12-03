@@ -397,6 +397,7 @@ pub struct ModelSpend {
     pub model: String,
     pub usd: f64,
     pub credits: f64,
+    pub tokens: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -422,7 +423,8 @@ pub fn timeseries(
         day_bucket(&mut w, ctx)
     };
     let sql = format!(
-        "SELECT {bucket} AS b, model, sum(cost_total), sum(credits) FROM {src}{} \
+        "SELECT {bucket} AS b, model, sum(cost_total), sum(credits), \
+         coalesce(sum(total_tokens), 0) FROM {src}{} \
          GROUP BY b, model ORDER BY b, model",
         w.sql()
     );
@@ -434,6 +436,7 @@ pub fn timeseries(
                 model: r.get(1)?,
                 usd: r.get(2)?,
                 credits: r.get(3)?,
+                tokens: r.get(4)?,
             },
         ))
     })?;

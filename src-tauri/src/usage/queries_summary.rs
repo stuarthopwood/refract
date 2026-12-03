@@ -171,6 +171,37 @@ fn tool_totals(
     )
 }
 
+/// `f` shifted back one interval of its own length, ending the millisecond before `f` starts.
+/// `None` for `all` and for a custom range open at either end, which have no prior window (#2037).
+fn previous_window(f: &Filters, ctx: &QueryCtx) -> QueryResult<Option<Filters>> {
+    let (from, to) = f.window(ctx)?;
+    if f.range == "custom" && (f.from.is_none() || f.to.is_none()) {
+        return Ok(None);
+    }
+    let Some(from) = from else {
+        return Ok(None);
+    };
+    // A named range runs to now, so its length is measured to the query time.
+    let span = (to.unwrap_or(ctx.now_ms) - from).max(0);
+    Ok(Some(Filters {
+        range: "custom".into(),
+        from: Some(from - span - 1),
+        to: Some(from - 1),
+        ..f.clone()
+    }))
+}
+
+/// The headline totals for the interval just before `f`'s window, so the cards can show a trend.
+pub fn previous_summary(
+    conn: &Connection,
+    f: &Filters,
+    ctx: &QueryCtx,
+) -> QueryResult<Option<Summary>> {
+    previous_window(f, ctx)?
+        .map(|prior| summary(conn, &prior, ctx))
+        .transpose()
+}
+
 #[cfg(test)]
 #[path = "queries_summary.test.rs"]
 mod tests;
