@@ -121,15 +121,28 @@ describe('UsageLimitReadout', () => {
     return renderToStaticMarkup(createElement(UsageLimitReadout, { sessionId: SESSION }))
   }
 
-  it('renders nothing when the Session has no usage limit', () => {
-    expect(showLimit(null)).toBe('')
-    expect(showLimit(undefined)).toBe('')
+  it('renders no chip but keeps an empty status region when the Session has no usage limit', () => {
+    for (const none of [null, undefined]) {
+      const html = showLimit(none)
+      expect(html).not.toContain('data-slot="readout-chip"')
+      expect(html).toMatch(/<span role="status" aria-live="polite" class="sr-only"><\/span>/)
+    }
   })
 
-  it('names the stage and the reset on the chip, with the visible text hidden from assistive tech', () => {
+  it('puts the stage and reset text in the accessibility tree rather than hiding it behind an aria-label', () => {
     const html = showLimit({ stage: 'wrap_up', resetsAtSec: secs(new Date(2026, 11, 3, 15, 0)) })
-    expect(html).toMatch(/aria-label="Usage limit: wrap-up, resets at [^"]+"/)
-    expect(html).toContain('<span aria-hidden="true">Usage limit: wrap-up, resets at ')
+    expect(html).not.toContain('aria-hidden="true">Usage limit')
+    expect(html).not.toContain('aria-label=')
+    expect(html).toContain('<span>Usage limit: wrap-up, resets at ')
+  })
+
+  it('announces the stage only, so a percent change leaves the status text unchanged', () => {
+    const at = secs(new Date(2026, 11, 3, 15, 0))
+    const status = (html: string): string => /role="status"[^>]*>([^<]*)</.exec(html)?.[1] ?? ''
+    const first = status(showLimit({ stage: 'low_priority', resetsAtSec: at, allowanceLeftPercent: 61 }))
+    expect(status(showLimit({ stage: 'low_priority', resetsAtSec: at, allowanceLeftPercent: 60 }))).toBe(first)
+    expect(first).toBe('Usage limit: low priority')
+    expect(status(showLimit({ stage: 'wrap_up', resetsAtSec: at }))).toBe('Usage limit: wrap-up')
   })
 
   it('says how much allowance is left only when OMP reports it', () => {

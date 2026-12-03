@@ -26,11 +26,18 @@ export function usageLimitText(limit: UsageLimit, now: Date = new Date()): strin
 
 export function UsageLimitReadout({ sessionId }: { sessionId: string }) {
   const limit = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.usageLimit ?? null)
-  if (limit === null) return null
-  const text = usageLimitText(limit)
+  const stage = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.usageLimit?.stage ?? null)
   return (
-    <ReadoutItem icon={TriangleAlertIcon} accessibleName={text}>
-      <span aria-hidden>{text}</span>
-    </ReadoutItem>
+    <>
+      {limit !== null && (
+        <ReadoutItem icon={TriangleAlertIcon}>
+          <span>{usageLimitText(limit)}</span>
+        </ReadoutItem>
+      )}
+      {/* Mounted even when empty: a live region inserted already filled is not reliably announced. Keyed on the stage so percent ticks stay silent. */}
+      <span role="status" aria-live="polite" className="sr-only">
+        {stage === null ? '' : `Usage limit: ${usageLimitStageLabel(stage)}`}
+      </span>
+    </>
   )
 }
