@@ -30,6 +30,7 @@ import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
 import { useGoalStore } from './goal-store'
+import { useDeleteResidueStore } from './delete-residue-store'
 import { useSessionHealthStore } from './session-health-store'
 import { useSubagentPanelStore } from './subagent-store'
 import { useSideChatStore } from './side-chat-store'
@@ -95,6 +96,7 @@ export function initStores(): void {
   })
   window.refract.onSessionListChanged(() => {
     void useSessionsStore.getState().refresh()
+    void useDeleteResidueStore.getState().load()
   })
   window.refract.onSessionConversationChanged(({ sessionId }) => handleConversationChanged(sessionId))
   window.refract.onSessionDeleted(({ sessionId }) => {
@@ -103,6 +105,7 @@ export function initStores(): void {
     const name = store.sessions.find((s) => s.id === sessionId)?.name ?? 'Session'
     store.clearDeleting(sessionId)
     void store.refresh()
+    void useDeleteResidueStore.getState().deleteEnded(sessionId)
     useChatAreaAnnouncer.getState().announce(`Deleted ${name}`)
   })
   window.refract.onSessionDeleteFailed(({ sessionId, error }) => {
@@ -110,6 +113,7 @@ export function initStores(): void {
     const name = store.sessions.find((s) => s.id === sessionId)?.name ?? 'Session'
     store.clearDeleting(sessionId)
     void store.refresh()
+    void useDeleteResidueStore.getState().deleteEnded(sessionId)
     showDeleteFailureToast({ id: sessionId, name }, error)
   })
   // #476 (FR-275): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
@@ -336,6 +340,7 @@ export function initStores(): void {
       loadInitial(window.refract.settings.get(), DEFAULT_SETTINGS, 'settings.get')
     ])
     useSessionsStore.getState().setSessions(sessionsLoad.value)
+    void useDeleteResidueStore.getState().load()
     useSettingsStore.getState().setSettings(settingsLoad.value)
     useChatWidthStore.getState().setChatWidth(settingsLoad.value.chatWidth)
     // Restored here, not deferred, so groups don't draw open then snap shut; runs on the DEFAULT_SETTINGS fallback too. (#735)

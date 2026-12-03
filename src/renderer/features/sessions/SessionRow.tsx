@@ -30,6 +30,9 @@ import { describeStartProgress, describeStartProgressLabel } from './startProgre
 import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from './sessionDisplay'
 import { useSessionRowActions } from './useSessionRowActions'
 import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { DeleteResidueLine, DeleteResidueRetry } from './DeleteResidueRow'
+import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
+import { useDeleteResidueStore, useRowResidue } from '@/state/delete-residue-store'
 import { useSessionRowActivity } from './useSessionRowActivity'
 import { SessionAgentsButton } from './SessionAgentsButton'
 import { SessionRowTable } from './SessionRowTable'
@@ -123,13 +126,17 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const activityText = useSessionRowActivity(session)
   const rowOrb = useAgentOrb(session, 'row')
   const goal = useSessionGoal(session.id)
+  const residue = useRowResidue(session.id)
   if (props.layout === 'table') {
     return <SessionRowTable session={session} repository={props.repository} projectName={props.projectName} surface={props.surface} row={row} />
   }
   const { repository } = props
   const fg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-fg'
   const metaFg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-meta-fg'
-  const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)))
+  const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)), residue)
+  // Nothing runs on an incomplete delete, so the row stops looking busy while it stays unopenable.
+  const incompleteResidue = lineTwo === 'delete-incomplete' ? residue : null
+  const busyDeleting = deleting && !incompleteResidue
   // "focused pane" is announced only while a Split is open; in a single pane it repeats `aria-current`.
   const accessibleName = [
     session.name,
@@ -139,7 +146,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     goalAccessiblePart(goal),
     isSplitOpen && isFocusedPane ? 'focused pane' : null,
     props.tree ? treeNamePart(props.tree) : null,
-    deleting ? 'deleting' : null,
+    incompleteResidue ? 'delete incomplete' : deleting ? 'deleting' : null,
     rowOrb === 'error' ? 'error' : null
   ]
     .filter((part): part is string => Boolean(part))
@@ -147,7 +154,9 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // An archived row's line 2 is the Project name, which the hover card doesn't expose to screen readers
   // and which tells rows apart in the cross-Project Archived list (#527).
   const activityDescription = [
-    lineTwo === 'start-progress' && session.startProgress
+    incompleteResidue
+      ? `Delete incomplete: ${describeResidue(incompleteResidue)}`
+      : lineTwo === 'start-progress' && session.startProgress
       ? describeStartProgress(session.startProgress)
       : lineTwo === 'terminated'
         ? 'Terminated unexpectedly'
@@ -170,7 +179,9 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // A collapsed parent takes the open-Session state while a hidden descendant is the selected Session.
   const showSelected = isVisible || Boolean(tree?.selectedBelow && !tree.open)
   const lineTwoSlot =
-    lineTwo === 'deleting' ? (
+    incompleteResidue ? (
+      <DeleteResidueLine residue={incompleteResidue} className={cn(linePad, 'pr-20', metaFg)} />
+    ) : lineTwo === 'deleting' ? (
       <span className={cn('truncate text-xs', linePad, metaFg)}>Deleting…</span>
     ) : lineTwo === 'start-progress' && session.startProgress ? (
       <span className={cn('truncate text-xs', linePad, metaFg)} aria-hidden>
@@ -206,7 +217,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               'relative flex w-full items-start gap-1 pr-2 py-1',
               rowKeepsTwoLines(lineTwo, Boolean(from)) && 'min-h-11',
               tree ? 'pl-[calc(1.5rem+var(--tree-indent,0px))]' : 'pl-6',
-              deleting && 'opacity-60',
+              busyDeleting && 'opacity-60',
               showSelected ? 'bg-session-row-selected-bg text-session-row-selected-fg' : !deleting && 'hover:bg-session-row-hover-bg'
             )}
           >
@@ -264,7 +275,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                           : 'pr-10 [@media(hover:none)]:pr-18'
                     )}
                   >
-                    {deleting || session.startProgress ? (
+                    {busyDeleting || session.startProgress ? (
                       <Spinner className="size-4 shrink-0" />
                     ) : (
                       rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={displayStatus(session)} />
@@ -279,8 +290,15 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               </SessionDetailsCard>
             )}
             <span role="status" className="sr-only">
-              {deleting ? `Deleting ${session.name}…` : resuming ? `Resuming ${session.name}…` : ''}
+              {incompleteResidue ? `Delete incomplete for ${session.name}` : deleting ? `Deleting ${session.name}…` : resuming ? `Resuming ${session.name}…` : ''}
             </span>
+            {incompleteResidue && (
+              <DeleteResidueRetry
+                sessionName={session.name}
+                className="absolute bottom-1 right-2"
+                onRetry={() => void useDeleteResidueStore.getState().retry(session.id)}
+              />
+            )}
             {!deleting && <span className="absolute right-2 top-0.5 flex h-6 items-center gap-1">
               {canResume && (
                 <IconButton
