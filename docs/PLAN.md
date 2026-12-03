@@ -2,7 +2,7 @@
 
 The ordered work queue for Refract. It exists so one question gets a reliable answer: **what is next?**
 
-- Last updated: 2026-12-03 (security audit): epic #2614 (Security) filed with 12 children from a red team and green team audit of `origin/main` `9c6bdd17a`; #2615 tracks High advisory GHSA-mx4w-42j4-jrp5 (v1), #2616 is p2, and #2617 to #2626 are p3; private vulnerability reporting is on and `SECURITY.md` describes it.
+- Last updated: 2026-12-03 (security audit): epic #2614 (Security) filed with 13 children from a red team and green team audit of `origin/main` `9c6bdd17a`; #2615 tracks High advisory GHSA-mx4w-42j4-jrp5 (v1), #2616 is p2, and #2617 to #2626 and #2628 are p3; private vulnerability reporting is on and `SECURITY.md` describes it.
 - Earlier 2026-12-03 (later, epic #2230 v2 scope is done: #1977 and #521 merged via PR #2599 (`443a84a4d`); #2036 via PR #2600 (`6797ab5`); #2037 via PR #2601 (`06f10d8`); #2606 (found by the live check) via PR #2607 (`b6c4e8b`); #2527 via PR #2603 (`2a64ad12e`); #2523 via PR #2604 (`d69c0aa`); #2608 (flaky `subagents_synthesis` timeout test) filed in v2; #2594 and #2595 are in v3. Release v0.73.0 is next, then the next v2 epic in PLAN order, #1271).
 - Earlier 2026-12-03 (epic #2224's v2 scope is done: #2160 (live check of the Asked-user line from saved history and HTML forms) merged via PR #2591 (`4a47398aa`); #2524 (`bash.gitGuard` switch) via PR #2590 (`3aee9d90b`), live check PASS on a scratch debug build; #2525 (restricted folders per Project) via PR #2592 (`787543159`); #932 (Ask card note key) is closed as superseded by ADR 0012 (per-option notes already ship on the Ask card); #2142 (session-file approval records) moved to v3; the epic's remaining children are #1568 (v5) and #2142 (v3), so epic #2224 stays open. Epic #2230 is next in the v2 order; v0.72.0 is next).
 - Also 2026-12-02 (later, epic #2229's v2 scope is done: #2275, #2276 and #2277 (shared focus classes, project colour popover hex constant, on-grid sizes) merged via PR #2579 (`875439c37`); #2110 (chat row fade-in, panel slide and collapse motion) via PR #2582 (`923c9f696`); #2055 (consistent chat card transparency) via PR #2580 (`39c680924`); #2278 (shared panel section header) via PR #2584 (`2ab3e07b2`); #2279 (shared `MenuBar` primitive) via PR #2578 (`27a164e2b`); #2280 (shared `ListboxOption`) via PR #2581 (`931b36020`); #1380 (theme luminance offenders and display-profile gate) via PR #2588 (`5cc157c6b`); follow-ups #2577 (the other 6px sites) and #2583 (RoleOption and TimeField rows use `ListboxOption`) filed, plus the flakes #2575 and #2586).
@@ -86,7 +86,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #2093 | Extension UI support | 8 | 0 |
 | #1804 | Built-in browser | 10 | 0 |
 | #1134 | God-file splits | 7 | 0 |
-| #2614 | Security: vulnerabilities and hardening | 12 | 1 |
+| #2614 | Security: vulnerabilities and hardening | 13 | 1 |
 | #2630 | Portable defaults: Refract works the same without the maintainer's profile | 2 | 2 |
 
 **Next: the Subagents card, then the terminal (Stuart, 2026-11-27).** Work these first, in this order: #2318 (Subagents card and drawer redesign), then #2350 (a plain Checklist `get` clears the change hint), then #2296, #2299, #2300 and #2308 on the new layout, then #2320 (Away Mode and Refract context lines styled apart), #360 (one chat line height, Advisor blocks as Markdown) and #2322 (Theme file format dialog overflow), then #3 (built-in terminal; its full row is C6 in Phase C), then #2151, #878 and #463. The rest of the Queue is v1 work only; everything else is under "After v1".
@@ -457,7 +457,7 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p0 later | #2050 | **Epic, Pre-installed commands/skills/hooks (p0, `feature`):** ship Refract's own commands, skills and hooks (editable, disable-able); children #2046 to #2049; first command `/readme` | Decided 2026-11-17 (Stuart); **done 2026-11-29** (v1 scope: #2046, #2047, #2048 and #2049 merged via PRs #2426, #2428, #2430 and #2431) |
 | p1 later | #1901 | **Epic, Performance (p1, `ready-for-human`):** make the PR and Issue views feel instant and cut real work; children #1894 to #1900 and #1947 | `done` for v1: children #1894 to #1900 closed (PRs #2337, #2338, #2339); v2 scope done 2026-12-01: #1947 (PR #2473) and #2341 (PR #2480) merged |
 | p2 later | #1918 | **Epic, Road to V1 (p2):** full testing, documentation, and a well-organised codebase; children #1904 to #1917 | Decided 2026-11-11 (Stuart); foundations #1904 to #1908 first, then refactors, tests, docs |
-| p1 later | #2614 | **Epic, Security (p1, `security`):** vulnerabilities and hardening from the 2026-12-03 audit; children #2615 to #2626 | Filed 2026-12-03 (security audit); #2615 (p1, High, private advisory) is in v1; #2616 (p2) and #2617 to #2626 (p3) are unscheduled |
+| p1 later | #2614 | **Epic, Security (p1, `security`):** vulnerabilities and hardening from the 2026-12-03 audit; children #2615 to #2626 and #2628 | Filed 2026-12-03 (security audit); #2615 (p1, High, private advisory) is in v1; #2616 (p2) and #2617 to #2626 and #2628 (p3) are unscheduled |
 
 ### Closed
 
