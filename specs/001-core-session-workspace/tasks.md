@@ -7054,3 +7054,72 @@ Assessment: the curated agent settings catalogue (`catalogue.rs` and its rendere
 - [x] T1472 [US2] #2525: shared `FolderListEditor` and `RestrictedFoldersGroup` in Settings > Projects. Per FR-536
 - [x] T1473 [US2] #2525: `restrictedFolderOf` and the `Restricted folder` tag in the approval card title. Per FR-537
 - [x] T1474 [US2] #2525: lane gate: `pnpm typecheck`, vitest on touched folders, comment-density, file-size, literal-colours, hit-targets, parity; `cargo fmt/clippy/test` once the slot is free; mark #2525 done in docs/PLAN.md after merge
+
+## Phase 216: Convergence (2026-12-03, issue #1977 under epic #2230 v2, USD budgets on the Budget card, FR-538 to FR-539, SC-117; RENDERER lane C)
+
+Assessment: `src-tauri/src/usage/budget.rs` already runs `omp usage --json` and `parse_usage` turns every report limit with `amount.used` into a `ProviderBudget`; `BudgetCard.tsx` renders each as a progress strip with `formatInt`, so a $2.60 budget reads `3`. No new surface. This phase narrows the issue to the format and a LiteLLM-shaped fixture test.
+
+- [x] T1475 [US1] #1977: spec amendment (this phase, FR-538 to FR-539, SC-117, acceptance scenario 55 and the Clarifications entry). Per FR-538, FR-539
+- [ ] T1476 [US1] #1977: `src/renderer/features/usage/BudgetCard.tsx` formats used and limit as `$x.xx` when the unit is `usd` or `USD`, any other unit unchanged, with a new `BudgetCard.test.ts` per FR-538, US1/AC55 (missing)
+- [ ] T1477 [US1] #1977: `parse_usage` test on a LiteLLM-shaped `omp usage --json` fixture (key budget and user budget, unit `USD`, window, reset) in a new `src-tauri/src/usage/budget.test.rs`; change `budget.rs` only if the fixture shows a gap, per FR-539, US1/AC55 (partial)
+- [ ] T1478 [US1] #1977: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `usage::budget` once the cargo slot is free
+- [ ] T1479 [US1] #1977: live check on a scratch debug build: with a LiteLLM budget in `omp usage --json` (a real key, or the fixture served through the Budget card), the card shows dollars; mark #1977 done in `docs/PLAN.md` after merge. Per SC-117
+
+## Phase 217: Convergence (2026-12-03, issue #521 under epic #2230 v2, usage-limit chip from `get_state`, FR-540 to FR-542, SC-118; BACKEND + RENDERER lane C)
+
+Assessment: none of `usageLimit`, `slowMode*` or `set_slow_mode` appears in `src` or `src-tauri/src` on main. `readout.rs` already refreshes context usage from the `get_state` response, and `ContextUsageReadout.tsx` is the chip it sits beside. `omp://rpc.md` documents `usageLimit` (`stage`, `resetsAtSec`, optional `allowanceLeftPercent`) for Claude subscriptions only and no event carries it. The Slow/Fast toggle is not built (#2594).
+
+- [x] T1480 [US1] #521: spec amendment (this phase, FR-540 to FR-542, SC-118, acceptance scenario 56 and the Clarifications entry). Per FR-540 to FR-542
+- [ ] T1481 [US1] #521: `src-tauri/src/session/readout.rs` parses `usageLimit` from the `get_state` response next to `contextUsage` (null when absent) and carries it on the readout, with a test in `readout.test.rs`, per FR-540, US1/AC56 (missing)
+- [ ] T1482 [US1] #521: re-read `get_state` after `agent_end`, after slash commands and on a slow poll while the Session runs, in the session agent (`src-tauri/src/session/agent/`), per FR-541, US1/AC56 (missing)
+- [ ] T1483 [US1] #521: `usageLimit` on the readout type in `src/shared/model.ts` and `src/renderer/state/readout-store.ts`; a new `UsageLimitReadout.tsx` beside `ContextUsageReadout.tsx` reading `Usage limit: <stage>, resets at <time>`, hidden when absent, covered in `Readouts.test.ts`, per FR-540, FR-542, US1/AC56 (missing)
+- [ ] T1484 [US1] #521: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat/readout`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:parity`; `cargo fmt`, `clippy` and `test` for `session::readout` and `session::agent` once the slot is free
+- [ ] T1485 [US1] #521: live check on a scratch debug build with a Claude subscription Session (or a recorded `get_state` frame): the chip appears after a turn settles and is hidden in a Session without `usageLimit`; mark #521 done in `docs/PLAN.md` after merge. Per SC-118
+
+## Phase 218: Convergence (2026-12-03, issue #2527 under epic #2230 v2, cache-warming rows and an extended-context toggle, FR-543 to FR-544, SC-119; RUST + RENDERER lane B)
+
+Assessment: `providers.cacheWarming` is already in `src-tauri/src/omp/token_guard/values.rs` KEYS (default `idle`, validated against `off|streaming|idle`) but has no row in `src/shared/tokenGuard.ts`; the two compact keys are not in KEYS; `extended-context` exists only as a forwarded slash command. Whether `omp config set extendedContext true` takes effect for a running Session is not yet known, so that toggle is conditional on a probe.
+
+- [x] T1486 [US1] #2527: spec amendment (this phase, FR-543 to FR-544, SC-119, acceptance scenario 57 and the Clarifications entry). Per FR-543, FR-544
+- [ ] T1487 [US1] #2527: add `providers.cacheWarmingCompactPercent` and `providers.cacheWarmingCompactTokens` to `src-tauri/src/omp/token_guard/values.rs` KEYS with validation and tests in `src-tauri/src/ipc/token_guard_tests.rs`, per FR-543, US1/AC57 (missing)
+- [ ] T1488 [US1] #2527: rows for `providers.cacheWarming`, `providers.cacheWarmingCompactPercent` and `providers.cacheWarmingCompactTokens` in `src/shared/tokenGuard.ts` with units and an explanation of each strategy, plus `tokenGuard.test.ts` and the renderer row tests in `src/renderer/features/settings/advanced/AdvancedRow.test.ts`, per FR-543, US1/AC57 (missing)
+- [ ] T1489 [US1] #2527: probe whether `omp config set extendedContext true` takes effect for a running Session and record the result on #2527; if it does, add an `extendedContext` toggle (default off, pricing effect stated) in `values.rs` and `tokenGuard.ts` with tests; if not, ship nothing for it, per FR-544, US1/AC57 (missing)
+- [ ] T1490 [US1] #2527: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/settings` and `src/shared`, `check:comment-density`, `check:file-size`, `check:literal-colours`; `cargo fmt`, `clippy` and `test` for `omp::token_guard` once the slot is free
+- [ ] T1491 [US1] #2527: live check on a scratch debug build: the cache-warming rows show in Settings > Token guard and write their keys to the agent config, and the extended-context toggle shows only if T1489 found it works; mark #2527 done in `docs/PLAN.md` after merge. Per SC-119
+
+## Phase 219: Convergence (2026-12-03, issue #2523 under epic #2230 v2, global cost cap and warning, FR-545 to FR-547, SC-120; RUST + RENDERER lane B)
+
+Assessment: nothing in `src` or `src-tauri/src` handles `cost_cap`, `session.maxCost` or `session.warnCost`. Global keys are written with `omp config set` through `token_guard/values.rs` KEYS, and omp applies a changed value to the next request even mid-Session (`omp://settings.md`), so no restart is needed. The per-Session cap (launch flags, restart to raise) is #2595 and not built here. Runs after Phase 218 in lane B.
+
+- [x] T1492 [US1] #2523: spec amendment (this phase, FR-545 to FR-547, SC-120, acceptance scenario 58 and the Clarifications entry). Per FR-545 to FR-547
+- [ ] T1493 [US1] #2523: add `session.maxCost` and `session.warnCost` to `src-tauri/src/omp/token_guard/values.rs` KEYS as a new positive-USD amount kind that is unset by default, with tests in `src-tauri/src/ipc/token_guard_tests.rs`, per FR-545, US1/AC58 (missing)
+- [ ] T1494 [US1] #2523: a USD amount row kind and the two rows in `src/shared/tokenGuard.ts` rendered by `src/renderer/features/settings/advanced/AdvancedRow.tsx`, each saying that memory extraction is neither counted nor refused, with `tokenGuard.test.ts` and `AdvancedRow.test.ts`, per FR-545, FR-547, US1/AC58 (missing)
+- [ ] T1495 [US1] #2523: recognise RPC `error.code: "cost_cap"` on a failed `prompt_result` in `src-tauri/src/session/agent/chat.rs` and keep it distinct from the generic `prompt-failed` notice, with a test in `chat.test.rs`, per FR-546, US1/AC58 (missing)
+- [ ] T1496 [US1] #2523: a cost-cap banner for `ComposerAboveStack.tsx` through `composerBanners.ts` (a new `useCostCapBanner.ts` beside `useRetryBanner.ts`) that explains the cap, says memory extraction is not counted, and raises the global `session.maxCost` inline through `token-guard-store.ts`, with tests, per FR-546, FR-547, US1/AC58 (missing)
+- [ ] T1497 [US1] #2523: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat` and `src/renderer/features/settings`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:parity`; `cargo fmt`, `clippy` and `test` for `omp::token_guard` and `session::agent` once the slot is free
+- [ ] T1498 [US1] #2523: live check on a scratch debug build: set `session.maxCost` below the Session's spend, send a prompt and see the banner, raise the cap from the banner and see the next prompt run with no restart; mark #2523 done in `docs/PLAN.md` after merge. Per SC-120
+
+## Phase 220: Convergence (2026-12-03, issue #2036 under epic #2230 v2, spend split by agent kind, FR-548 to FR-550, SC-121; BACKEND + RENDERER lane A)
+
+Assessment: `agentType` exists on usage rows and as a filter, but no query breaks spend down by agent: `BreakdownBy` in `src-tauri/src/usage/queries_tables.rs` is only `project | model | tool`, and `components/ui/chart.tsx` exports only `StackedBarChart`, `BarChart` and `Sparkline`, so a donut primitive is new. Runs before Phase 221 in lane A, which shares these files.
+
+- [x] T1499 [US1] #2036: spec amendment (this phase, FR-548 to FR-550, SC-121, acceptance scenario 59, the Clarifications entry and contract 060). Per FR-548 to FR-550
+- [ ] T1500 [US1] #2036: `BreakdownBy::Agent` (Main, Sub-agents, Advisor from `agentType`) in `src-tauri/src/usage/queries_tables.rs`, the `usage_breakdown` handler in `src-tauri/src/ipc/usage.rs`, and tests honouring every filter, per FR-548, FR-550, US1/AC59 (missing)
+- [ ] T1501 [US1] #2036: `'agent'` in `UsageBreakdownBy` in `src/shared/ipc-usage.ts` and the fetch in `src/renderer/state/usage-store.ts` with `usage-store.test.ts`, per FR-548, US1/AC59 (missing)
+- [ ] T1502 [US1] #2036: a shared `Donut` primitive in `src/renderer/components/ui/chart.tsx` with the same table toggle as the other charts, per FR-549, FR-550, US1/AC59 (missing)
+- [ ] T1503 [US1] #2036: a new `AgentSplitChart.tsx` in `src/renderer/features/usage` whose legend shows amounts and percentages, placed in a two-column row beside `SpendChart.tsx` in `UsageView.tsx` with the Spend chart wider, tested in `UsageView.test.ts`, per FR-549, FR-550, US1/AC59 (missing)
+- [ ] T1504 [US1] #2036: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `src/renderer/components/ui` and `src/renderer/state`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:parity`; `cargo fmt`, `clippy` and `test` for `usage` once the slot is free
+- [ ] T1505 [US1] #2036: live check on a scratch debug build: the Usage view shows the agent split beside the Spend chart, the legend and table toggle agree with `usage.breakdown` by agent, and a filter change changes the split; mark #2036 done in `docs/PLAN.md` after merge. Per SC-121
+
+## Phase 221: Convergence (2026-12-03, issue #2037 under epic #2230 v2, headline tile trends and sparklines, FR-551 to FR-554, SC-122; BACKEND + RENDERER lane A)
+
+Assessment: `HeadlineCards.tsx` renders eight `StatCard`s with a value and a caption only. `chartSeries.ts` already has `spendSparkline`, and `queries.rs` has `Filters::window` and `timeseries`, but there is no previous-window query and the time series carries spend per model, not tokens. Runs after Phase 220 in lane A.
+
+- [x] T1506 [US1] #2037: spec amendment (this phase, FR-551 to FR-554, SC-122, acceptance scenario 60, the Clarifications entry and contract 060). Per FR-551 to FR-554
+- [ ] T1507 [US1] #2037: a previous-window summary query (`Filters::window` in `src-tauri/src/usage/queries.rs` shifted back one equal-length interval, run through `queries_summary.rs`) and its `usage.previousSummary` handler in `src-tauri/src/ipc/usage.rs`, returning null for `all` and for a custom range with no prior window, with tests, per FR-553, FR-554, US1/AC60 (missing)
+- [ ] T1508 [US1] #2037: tokens per bucket in `timeseries` in `src-tauri/src/usage/queries.rs` for the token-count sparkline, with a test, per FR-554, US1/AC60 (missing)
+- [ ] T1509 [US1] #2037: `usage.previousSummary` and the bucket `tokens` in `src/shared/ipc-usage.ts`, the bridge, the parity lane and `src/renderer/state/usage-store.ts`, per FR-553, FR-554, US1/AC60 (missing)
+- [ ] T1510 [US1] #2037: a `trend` slot (arrow plus text, never colour alone) on `src/renderer/components/StatCard.tsx` with a test, per FR-551, US1/AC60 (missing)
+- [ ] T1511 [US1] #2037: `HeadlineCards.tsx` computes each tile's trend against the previous window and omits it when there is none; `chartSeries.ts` gains a tile sparkline for the spend and token-count tiles only, with tests in `HeadlineCards.test.ts`, per FR-551 to FR-553, US1/AC60 (missing)
+- [ ] T1512 [US1] #2037: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/usage`, `src/renderer/components` and `src/renderer/state`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:parity`; `cargo fmt`, `clippy` and `test` for `usage` once the slot is free
+- [ ] T1513 [US1] #2037: live check on a scratch debug build: on `7d` every headline tile shows an arrow plus text trend, spend and token tiles show a sparkline, and `all` shows no trend; mark #2037 done in `docs/PLAN.md` after merge. Per SC-122

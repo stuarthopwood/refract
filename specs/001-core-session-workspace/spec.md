@@ -1913,6 +1913,48 @@
 - Q: Which entries are valid? -> A: Absolute, existing folders; `~` is expanded on save. Anything else is refused with a message.
 - Q: Numbers and tasks? -> A: FR-534 to FR-537, SC-116, acceptance scenario 54; Phase 215 (T1468 to T1474).
 
+### Session 2026-12-03 (LiteLLM budgets on the Budget card, issue #1977 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Does LiteLLM need a new surface? -> A: No. `budget.rs` already runs `omp usage --json` and turns every limit into a `ProviderBudget`, and the Budget card renders it, so LiteLLM key and user budgets should already appear. The issue narrows to a format fix and a fixture test.
+- Q: How are dollar budgets shown? -> A: As `$x.xx` instead of an integer, when the unit is `usd` or `USD`.
+- Q: Numbers and tasks? -> A: FR-538 to FR-539, SC-117, acceptance scenario 55; Phase 216 (T1475 to T1479).
+
+### Session 2026-12-03 (usage-limit chip from omp `get_state`, issue #521 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Readout only, or also the Slow/Fast toggle? -> A: Readout only. `set_slow_mode` is global for Claude, so a per-Session control would surprise; the toggle moves to #2594.
+- Q: When does Refract read the limit? -> A: No event carries `usageLimit`, so Refract re-reads `get_state` after `agent_end`, after slash commands and on a slow poll while a Session runs.
+- Q: Who sees the chip? -> A: Only Sessions whose `get_state` carries `usageLimit` (Claude subscription); it is hidden when absent.
+- Q: Numbers and tasks? -> A: FR-540 to FR-542, SC-118, acceptance scenario 56; Phase 217 (T1480 to T1485).
+
+### Session 2026-12-03 (cache-warming rows and an extended-context toggle, issue #2527 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Which keys get Token guard rows? -> A: `providers.cacheWarming` (already stored, no row yet), `providers.cacheWarmingCompactPercent` and `providers.cacheWarmingCompactTokens`, each with its unit and an explanation of each strategy.
+- Q: Is the extended-context toggle certain? -> A: No. The lane first probes whether `omp config set extendedContext true` takes effect for a running Session. If it does, a toggle ships (default off, pricing effect stated); if not, only the cache-warming rows ship and the probe result is recorded on the issue.
+- Q: Numbers and tasks? -> A: FR-543 to FR-544, SC-119, acceptance scenario 57; Phase 218 (T1486 to T1491).
+
+### Session 2026-12-03 (global cost cap and warning, issue #2523 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Global or per-Session cap? -> A: Global in this phase: `session.maxCost` and `session.warnCost` in Settings > Token guard. omp applies them to the next request even mid-Session. The per-Session cap (launch flags, restart to raise) moves to #2595.
+- Q: What is the default and what is valid? -> A: Positive USD; unset, meaning no cap.
+- Q: What happens at the cap? -> A: omp reports RPC `error.code: "cost_cap"`; Refract shows a banner that explains the cap and offers raising it inline through the global key.
+- Q: What does the cap not cover? -> A: Memory extraction is neither counted nor refused, and the readout text says so.
+- Q: Numbers and tasks? -> A: FR-545 to FR-547, SC-120, acceptance scenario 58; Phase 219 (T1492 to T1498).
+
+### Session 2026-12-03 (spend split by agent kind, issue #2036 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Which slices? -> A: Main, Sub-agents and Advisor, from `agentType`, added as an `agent` breakdown to the usage breakdown wire and store.
+- Q: Where does the chart sit? -> A: In a two-column row beside the Spend chart, the Spend chart wider, as a shared `Donut` primitive in `components/ui/chart.tsx` with the same table toggle as the other charts.
+- Q: Colour only? -> A: No; the legend shows amounts and percentages. Every Usage filter applies.
+- Q: Numbers and tasks? -> A: FR-548 to FR-550, SC-121, acceptance scenario 59; Phase 220 (T1499 to T1505).
+
+### Session 2026-12-03 (headline tile trends and sparklines, issue #2037 under epic #2230 v2; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: What is a trend measured against? -> A: The previous interval of equal length, shown as an arrow plus text through a `trend` slot on the shared `StatCard`, never colour alone.
+- Q: Which tiles get sparklines? -> A: Only spend and token count, which have time series; cache hit rate, tool error rate and average spend per call get trend text only.
+- Q: When is the trend omitted? -> A: For the `all` range and for custom ranges with no prior window.
+- Q: How does the backend supply it? -> A: A previous-window summary query. The token-count sparkline also needs tokens per time bucket, which the time series does not carry today, so each bucket gains a `tokens` total (contract 060).
+- Q: Numbers and tasks? -> A: FR-551 to FR-554, SC-122, acceptance scenario 60; Phase 221 (T1506 to T1513).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -1975,6 +2017,12 @@ A developer opens Refract, points it at a git repository, and creates a session,
 52. **Given** a Session reopened from saved history that holds an Away Mode answer, a legacy native-ask result, an HTML-form result and a timed-out form, **When** it opens, **Then** each shows an Asked-user line with the header, digest and recommended marks its source implies ("answered by Away Mode", "answered", "answered", "timed out, recommended answers applied"), collapsed, and the Away Mode line expands to its saved pick (issue #2160, FR-530, FR-531).
 53. **Given** Settings > Agent, **When** the user opens the Tools group, **Then** the switch "Guard the main checkout from git commands that change branches or discard work" is off and notes that it applies to new Sessions, turning it on writes `bash.gitGuard` to the agent config, and a Session in its own worktree behaves as before (issue #2524, FR-532, FR-533).
 54. **Given** a Project with a restricted folder saved in Settings > Projects, **When** a Session is launched in it and a tool touches that folder, **Then** the approval card carries a `Restricted folder` tag and asks even in Auto; **And** a folder path that does not exist is refused and not saved.
+55. **Given** a LiteLLM key budget in USD reported by `omp usage --json`, **When** the Budget card is shown, **Then** the budget appears as dollars (`$x.xx` of `$x.xx`) with its reset time (issue #1977, FR-538, FR-539).
+56. **Given** a Claude subscription Session whose `get_state` carries `usageLimit`, **When** a turn ends, **Then** a `Usage limit: <stage>, resets at <time>` chip appears beside the context usage chip; **And** it is hidden when `usageLimit` is absent (issue #521, FR-540 to FR-542).
+57. **Given** Settings > Token guard, **When** the developer opens it, **Then** rows for cache warming and its two compaction thresholds appear with units and strategy explanations; **And** an extended-context toggle (default off, pricing stated) appears only when the probe showed it takes effect (issue #2527, FR-543, FR-544).
+58. **Given** `session.maxCost` below a Session's spend, **When** the next prompt is refused with `cost_cap`, **Then** a banner explains the cap, says memory extraction is not counted, and offers to raise the global cap inline; **And** the next prompt runs once it is raised, without a restart (issue #2523, FR-545 to FR-547).
+59. **Given** the Usage view with a filter applied, **When** it loads, **Then** a donut beside the Spend chart splits that spend into Main, Sub-agents and Advisor with amounts and percentages in its legend and a table toggle (issue #2036, FR-548 to FR-550).
+60. **Given** the Usage view on `7d`, **When** it loads, **Then** every headline tile shows an arrow plus text trend against the previous 7 days, spend and token tiles also show a sparkline; **And** on `all` no trend shows (issue #2037, FR-551 to FR-554).
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -2215,6 +2263,9 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - The branch has no upstream, nothing is ahead, the HEAD is detached, or a push is already running: **Push** sets the upstream, does nothing, fails with `branch-missing`, or is refused with `worktree-busy` respectively (FR-483, FR-487).
 - `gh stack` is missing or outdated, is disabled for the repository (exit 9) or the branch sits in two stacks (exit 6): a missing or outdated `gh stack` uses `gh pr create` from the start, exit 9 falls back to it once, and exit 6 fails with its message and creates nothing (FR-485, FR-486).
 
+- A Session without `usageLimit` in `get_state` (not a Claude subscription): no Usage limit chip shows and nothing is polled for it beyond the normal `get_state` reads (FR-540, FR-541).
+- `session.maxCost` is below the spend already counted: the next prompt is refused with `cost_cap`, the banner offers raising the global key, and memory extraction still runs because it is neither counted nor refused (FR-546, FR-547).
+- A Usage range with no prior window (`all`, or a custom range with no `from` and `to`): headline tiles show their value with no trend (FR-553).
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -3304,6 +3355,23 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-535** (new, 2026-12-02, issue #2525): omp's `tools.restrictedFolders` is not path-scoped, so Refract MUST write the launching Project's list into a per-launch `--config` overlay keyed by the Project (`restricted_overlay.rs`), and MUST NOT launch a Session whose Project has restricted folders when that overlay cannot be written. A Project with none MUST add no overlay.
 - **FR-536** (new, 2026-12-02, issue #2525): Settings > Projects MUST offer a Restricted folders list editor per Project, built from the shared `FolderListEditor` (typed path, folder picker, remove), saving each change at once, and MUST say that a change applies to Sessions launched afterwards.
 - **FR-537** (new, 2026-12-02, issue #2525): An approval card whose detail lines carry omp's `Reason: Restricted folder: <folder>` MUST show a `Restricted folder` tag in its title row, naming the folder in the tag's tooltip; the card layout is otherwise unchanged.
+- **FR-538** (new, 2026-12-03, issue #1977): The Budget card MUST show a provider budget whose unit is `usd` or `USD` as dollars (`$x.xx`, used and limit), not as integers; any other unit keeps its existing text.
+- **FR-539** (new, 2026-12-03, issue #1977): LiteLLM key and user budgets reported by `omp usage --json` MUST appear on the Budget card through the existing `ProviderBudget` path with no new surface, proven by a `parse_usage` test on a LiteLLM-shaped fixture.
+- **FR-540** (new, 2026-12-03, issue #521): A Session whose `get_state` carries `usageLimit` MUST show a chip beside the context usage chip reading `Usage limit: <stage>, resets at <time>` (stage and `resetsAtSec` from omp, `allowanceLeftPercent` when given), and MUST hide it when `usageLimit` is absent.
+- **FR-541** (new, 2026-12-03, issue #521): Because no event carries `usageLimit`, Refract MUST re-read `get_state` after `agent_end`, after slash commands, and on a slow poll while the Session runs.
+- **FR-542** (new, 2026-12-03, issue #521): Refract MUST NOT offer a Slow/Fast control or call `set_slow_mode` in this phase (moved to #2594).
+- **FR-543** (new, 2026-12-03, issue #2527): Settings > Token guard MUST show rows for `providers.cacheWarming`, `providers.cacheWarmingCompactPercent` and `providers.cacheWarmingCompactTokens`, each with its unit and an explanation of each strategy.
+- **FR-544** (new, 2026-12-03, issue #2527): Refract MUST add an extended-context toggle (`extendedContext`, default off, saying that it changes pricing) only if a probe shows `omp config set extendedContext true` takes effect for a running Session; otherwise only the cache-warming rows ship and the probe result is recorded on the issue.
+- **FR-545** (new, 2026-12-03, issue #2523): Settings > Token guard MUST show `session.maxCost` and `session.warnCost` rows taking a positive USD amount, defaulting to unset (no cap); a change applies to the next request even in a running Session.
+- **FR-546** (new, 2026-12-03, issue #2523): When a prompt fails with RPC `error.code: "cost_cap"`, the Session MUST show a banner that explains the cap and offers to raise it inline through the global `session.maxCost` key.
+- **FR-547** (new, 2026-12-03, issue #2523): The cost rows and the refusal banner MUST say that memory extraction is neither counted nor refused. The per-Session cap is out of scope (#2595).
+- **FR-548** (new, 2026-12-03, issue #2036): `usage.breakdown` MUST accept `by: 'agent'` and return one row each for Main, Sub-agents and Advisor, derived from `agentType`, through the usage store.
+- **FR-549** (new, 2026-12-03, issue #2036): The Usage view MUST show an agent split chart, drawn with a shared `Donut` primitive that has the same table toggle as the other charts, in a two-column row beside the Spend chart with the Spend chart wider.
+- **FR-550** (new, 2026-12-03, issue #2036): The agent split MUST NOT rely on colour alone (its legend shows amounts and percentages) and MUST honour every Usage filter.
+- **FR-551** (new, 2026-12-03, issue #2037): Each headline tile MUST show a trend against the previous interval of equal length, as an arrow plus text (never colour alone), through a `trend` slot on the shared `StatCard`.
+- **FR-552** (new, 2026-12-03, issue #2037): Only the spend and token-count tiles MUST show a sparkline; the cache hit rate, tool error rate and average spend per call tiles show trend text only.
+- **FR-553** (new, 2026-12-03, issue #2037): The `all` range, and a custom range with no prior window, MUST omit the trend.
+- **FR-554** (new, 2026-12-03, issue #2037): The backend MUST provide a previous-window summary query, and the time series MUST carry tokens per bucket for the token-count sparkline.
 
 
 ### Key Entities
@@ -3430,6 +3498,12 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-114**: In the running app on a scratch build, after a restart that reopens a Session from saved history, the Asked-user line of an Away Mode answer reads "answered by Away Mode", a legacy native-ask result and an HTML-form result read "answered" with their pick, and a timed-out form reads "timed out, recommended answers applied" with the submitted value, each collapsed and each carrying its own question in its accessible name, 100% of the time (issue #2160, FR-530, FR-531).
 - **SC-115**: In the running app on a scratch build, Settings > Agent shows the switch "Guard the main checkout from git commands that change branches or discard work" off by default with the "Applies to new Sessions" note, turning it on writes `bash.gitGuard: true` to the agent's config and turning it off (or Reset) returns it to false, and the row is hidden when the installed agent does not list the key, 100% of the time (issue #2524, FR-532, FR-533).
 - **SC-116**: In the running app on a scratch build, adding a real folder to a Project in Settings > Projects > Restricted folders and launching a new Session there makes a tool call on that folder show an approval card tagged `Restricted folder` even in Auto; a path that does not exist is refused with a message and not saved; a Session launched before the change keeps its old list.
+- **SC-117**: In the running app on a scratch build with a LiteLLM budget reported by `omp usage --json`, the Budget card shows it as `$x.xx` of `$x.xx` and the `parse_usage` fixture test passes, 100% of the time (issue #1977, FR-538, FR-539).
+- **SC-118**: In the running app on a scratch build with a Claude subscription Session, the `Usage limit: <stage>, resets at <time>` chip appears beside the context chip after a turn settles and is absent in a Session whose `get_state` has no `usageLimit` (issue #521, FR-540 to FR-542).
+- **SC-119**: In the running app on a scratch build, the three cache-warming rows appear in Settings > Token guard and write their keys; the extended-context toggle appears only when the recorded probe shows it takes effect (issue #2527, FR-543, FR-544).
+- **SC-120**: In the running app on a scratch build, setting `session.maxCost` below the Session's spend makes the next prompt show the cost-cap banner, and raising it from the banner lets the next prompt run without a restart (issue #2523, FR-545 to FR-547).
+- **SC-121**: In the running app on a scratch build, the Usage view shows the agent split beside the Spend chart, its legend and table toggle agree with `usage.breakdown` by agent, and changing a Usage filter changes the split (issue #2036, FR-548 to FR-550).
+- **SC-122**: In the running app on a scratch build, each headline tile shows a trend against the previous equal-length interval, spend and token tiles show a sparkline, and the `all` range shows no trend (issue #2037, FR-551 to FR-554).
 
 
 ## Assumptions
