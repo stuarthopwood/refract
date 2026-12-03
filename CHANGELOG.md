@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.74.0 (2026-12-03)
+
+### Features
+
+- feat(worktree): delete-incomplete row, retry and shown-counts confirm (#657) (https://github.com/stuarthopwood/refract/pull/2650)
+- feat(settings): leftover worktrees list with safe remove (#657) (https://github.com/stuarthopwood/refract/pull/2651)
+- feat(storage): startup temp and quarantine sweep (#657) (https://github.com/stuarthopwood/refract/pull/2652)
+
+### Other
+
+- docs(security): add SECURITY.md and plan the Security epic #2614 (https://github.com/stuarthopwood/refract/pull/2627)
+- docs(spec): epic #1271 worktree hygiene phases (#657) (https://github.com/stuarthopwood/refract/pull/2612)
+- docs(plan): add the portable defaults epic and its two v1 bugs (https://github.com/stuarthopwood/refract/pull/2641)
+- docs(plan): add #2628 to the Security epic rows (https://github.com/stuarthopwood/refract/pull/2629)
+- docs(plan): put the checklist owner, time box and auto-run issues at the top (https://github.com/stuarthopwood/refract/pull/2646)
+- docs(plan): record #2620 closure in the Security epic (https://github.com/stuarthopwood/refract/pull/2647)
+- ci(dependabot): group codeql-action updates (https://github.com/stuarthopwood/refract/pull/2648)
+- chore(deps): bump the codeql-action group with 2 updates (https://github.com/stuarthopwood/refract/pull/2649)
+- docs(plan): #657 done, epic #1271 v2 done (https://github.com/stuarthopwood/refract/pull/2654)
+
 ## v0.73.0 (2026-12-03)
 
 ### Features
