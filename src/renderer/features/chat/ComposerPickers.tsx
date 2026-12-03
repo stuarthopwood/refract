@@ -13,7 +13,7 @@ import { attachResolvedPaths, remainingAttachmentSlots } from './attachDroppedPa
 import { notify, useSessionsStore } from '@/state'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import type { ThinkingLevel } from '../../../shared/ipc-model'
-import { COMPOSER_DISABLED_CLASS, GHOST_BUTTON_FOCUS_CLASS, PICKER_TRIGGER_CLASS, usePickerOpenState } from './pickerShared'
+import { COMPOSER_DISABLED_CLASS, GHOST_FOCUS_CLASS, PICKER_TRIGGER_CLASS, usePickerOpenState } from './pickerShared'
 
 const LEVEL_ICON: Record<ThinkingLevel, LucideIcon> = {
   inherit: Link2Icon,
@@ -146,7 +146,7 @@ export function AttachButton({ sessionId, disabled }: { sessionId: string; disab
             'cursor-pointer border-composer-control-border',
             COMPOSER_DISABLED_CLASS,
             'dark:aria-disabled:hover:bg-transparent',
-            GHOST_BUTTON_FOCUS_CLASS
+            GHOST_FOCUS_CLASS
           )}
           onClick={() => void handlePickFiles()}
         >

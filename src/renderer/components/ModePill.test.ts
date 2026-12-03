@@ -61,4 +61,12 @@ describe('ModePill', () => {
   it('announces an explicit announcement instead of the pending text', () => {
     expect(render({ announcement: 'Goal paused' })).toContain('role="status" class="sr-only">Goal paused</span>')
   })
+
+  // The trigger is a Button, whose base class is `outline-none`; without an explicit solid style the focus outline's width and colour draw nothing.
+  it('gives the trigger a visible solid focus-visible outline over the Button base', () => {
+    const html = render()
+    expect(html).toContain('outline-none')
+    expect(html).toContain('focus-visible:outline-solid')
+    expect(html.indexOf('focus-visible:outline-solid')).toBeGreaterThan(html.indexOf('outline-none'))
+  })
 })
