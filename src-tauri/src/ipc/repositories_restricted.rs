@@ -25,8 +25,7 @@ fn expand(raw: &str, home: Option<&Path>) -> Result<PathBuf, String> {
     }
     let expanded = match raw.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
-            let home =
-                home.ok_or_else(|| "The home folder could not be resolved.".to_string())?;
+            let home = home.ok_or_else(|| "The home folder could not be resolved.".to_string())?;
             home.join(rest.trim_start_matches(['/', '\\']))
         }
         _ => PathBuf::from(raw),

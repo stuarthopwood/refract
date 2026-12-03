@@ -58,8 +58,14 @@ fn the_union_keeps_every_lower_layer_entry_once_ahead_of_the_projects() {
 
 #[test]
 fn an_unset_lower_layer_reads_as_empty_and_a_malformed_one_is_an_error() {
-    assert_eq!(parse_effective(r#"{"value":null}"#).unwrap(), Vec::<String>::new());
-    assert_eq!(parse_effective(r#"{"key":"k"}"#).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        parse_effective(r#"{"value":null}"#).unwrap(),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        parse_effective(r#"{"key":"k"}"#).unwrap(),
+        Vec::<String>::new()
+    );
     assert_eq!(
         parse_effective(r#"{"value":["C:\\a"]}"#).unwrap(),
         list(&["C:\\a"])
@@ -75,7 +81,10 @@ async fn a_project_with_no_folders_gets_no_overlay_and_never_starts_omp() {
     tokio::fs::create_dir_all(&dir).await.unwrap();
     let _stub = super::super::config::spawn::stub_omp::UseStub::new(dir.join("no-such-omp"));
 
-    assert_eq!(write(&dir, "repo-1", &[], &[dir.as_path()]).await.unwrap(), None);
+    assert_eq!(
+        write(&dir, "repo-1", &[], &[dir.as_path()]).await.unwrap(),
+        None
+    );
     assert!(!path(&dir, "repo-1").exists());
 }
 
@@ -88,10 +97,15 @@ async fn the_overlay_keeps_the_lower_layer_list_and_drops_duplicates() {
         r#"["C:\\global","C:\\both"]"#,
     ));
 
-    let file = write(&dir, "repo-1", &list(&["C:\\both", "C:\\mine"]), &[dir.as_path()])
-        .await
-        .unwrap()
-        .unwrap();
+    let file = write(
+        &dir,
+        "repo-1",
+        &list(&["C:\\both", "C:\\mine"]),
+        &[dir.as_path()],
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     assert_eq!(
         read_overlay(&file),
@@ -105,8 +119,14 @@ async fn each_project_writes_its_own_file() {
     tokio::fs::create_dir_all(&dir).await.unwrap();
     let _stub = super::super::config::spawn::stub_omp::UseStub::new(lower_layer_stub(&dir, "[]"));
 
-    let a = write(&dir, "repo-a", &list(&["/a"]), &[dir.as_path()]).await.unwrap().unwrap();
-    let b = write(&dir, "repo-b", &list(&["/b"]), &[dir.as_path()]).await.unwrap().unwrap();
+    let a = write(&dir, "repo-a", &list(&["/a"]), &[dir.as_path()])
+        .await
+        .unwrap()
+        .unwrap();
+    let b = write(&dir, "repo-b", &list(&["/b"]), &[dir.as_path()])
+        .await
+        .unwrap()
+        .unwrap();
 
     assert_ne!(a, b);
     assert_eq!(read_overlay(&a), list(&["/a"]));
@@ -131,10 +151,16 @@ async fn an_unreadable_lower_layer_writes_nothing_and_fails_the_overlay() {
 #[tokio::test]
 async fn a_blocked_overlay_path_is_an_error() {
     let dir = scratch_dir("restricted-blocked");
-    tokio::fs::create_dir_all(path(&dir, "repo-1")).await.unwrap();
+    tokio::fs::create_dir_all(path(&dir, "repo-1"))
+        .await
+        .unwrap();
     let _stub = super::super::config::spawn::stub_omp::UseStub::new(lower_layer_stub(&dir, "[]"));
 
-    assert!(write(&dir, "repo-1", &list(&["C:\\mine"]), &[dir.as_path()]).await.is_err());
+    assert!(
+        write(&dir, "repo-1", &list(&["C:\\mine"]), &[dir.as_path()])
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

@@ -36,10 +36,16 @@ async fn saved_restricted_folders_survive_a_reopen_and_clearing_drops_the_key() 
         .update_repository_restricted_folders("repo-1", folders(&["C:\\secrets", "D:\\keys"]))
         .await
         .unwrap();
-    assert_eq!(updated.restricted_folders, folders(&["C:\\secrets", "D:\\keys"]));
+    assert_eq!(
+        updated.restricted_folders,
+        folders(&["C:\\secrets", "D:\\keys"])
+    );
     let reopened = RegistryStore::open(&dir).await.unwrap();
     assert_eq!(
-        reopened.get_repository("repo-1").unwrap().restricted_folders,
+        reopened
+            .get_repository("repo-1")
+            .unwrap()
+            .restricted_folders,
         folders(&["C:\\secrets", "D:\\keys"])
     );
 

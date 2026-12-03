@@ -271,7 +271,14 @@ impl SessionAgent {
         };
         if let Some((repository_id, folders, checkout)) = restricted {
             let cwds = [work_dir.as_path(), checkout.as_path()];
-            match crate::omp::restricted_overlay::write(&crate::data_dir(), &repository_id, &folders, &cwds).await {
+            match crate::omp::restricted_overlay::write(
+                &crate::data_dir(),
+                &repository_id,
+                &folders,
+                &cwds,
+            )
+            .await
+            {
                 Ok(file) => opts.restricted_config = file,
                 Err(err) => {
                     let detail = format!("{failure_prefix}Could not set this Project's restricted folders ({err}); not launching without them.");
