@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.75.0 (2026-12-03)
+
+### Fixes
+
+- fix(right-pane): closing the last panel returns focus to its opener (#650) (https://github.com/stuarthopwood/refract/pull/2657)
+- fix(chat): forced-colours focus outline on the transcript and cards (#650) (https://github.com/stuarthopwood/refract/pull/2658)
+- fix(chat): View full call dialog survives a solo-to-group reshape (#650) (https://github.com/stuarthopwood/refract/pull/2659)
+- fix(a11y): name the project filter popover and fix profile menu roles (#650) (https://github.com/stuarthopwood/refract/pull/2660)
+- fix(chat): visible focus outline on composer pills (#650) (https://github.com/stuarthopwood/refract/pull/2661)
+
+### Other
+
+- docs(plan): #650 v2 done, epic #1137 v2 done, #2656 filed (https://github.com/stuarthopwood/refract/pull/2663)
+
 ## v0.74.0 (2026-12-03)
 
 ### Features
