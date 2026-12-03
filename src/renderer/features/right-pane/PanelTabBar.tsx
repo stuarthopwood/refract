@@ -101,7 +101,7 @@ export function PanelTabBar({ sessionId }: PanelTabBarProps) {
     const refocus = () =>
       requestAnimationFrame(() => {
         if (remaining === 1) return wrapperRef.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus()
-        // The strip is gone and the launcher shows. A hosted panel's close path may already have returned focus to its opener; the launcher is only for focus with nowhere else to be.
+        // The close path restores focus to the opener first; fall back to the launcher only if focus is still stranded.
         if (remaining === 0) {
           if (!isFocusStranded(document.activeElement, document.body)) return
           return firstMatch(EMPTY_PANE_FOCUS_SELECTORS, (selector) => document.querySelector<HTMLElement>(selector))?.focus()
