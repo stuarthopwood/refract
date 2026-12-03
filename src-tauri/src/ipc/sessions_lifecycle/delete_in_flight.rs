@@ -192,6 +192,17 @@ async fn remove(
     crate::ipc::file_attachments::forget_session(id);
     // Disk-reclaim hook, as for archive (#657, #658). Success only.
     on_worktree_released(id);
+    let project_has_sessions_left = state
+        .registry
+        .lock()
+        .await
+        .snapshot()
+        .sessions
+        .iter()
+        .any(|other| other.repository_id.as_deref() == Some(repository.id.as_str()));
+    if !project_has_sessions_left {
+        crate::git::worktrees_root_cleanup::remove_root_if_empty(Path::new(&repository.path)).await;
+    }
     worktree_guard.finish(WorktreeOperationOutcome::Forgotten);
     Ok(())
 }

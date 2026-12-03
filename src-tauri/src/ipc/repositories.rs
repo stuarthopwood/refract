@@ -226,13 +226,19 @@ pub fn repositories_remove(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 REPOSITORY_HAS_SESSIONS_MESSAGE,
             ));
         }
-        state
-            .registry
-            .lock()
-            .await
-            .remove_repository(&id)
-            .await
-            .map_err(map_registry_error)?;
+        let repository_path = {
+            let mut registry = state.registry.lock().await;
+            let path = registry.get_repository(&id).map(|r| r.path.clone());
+            registry
+                .remove_repository(&id)
+                .await
+                .map_err(map_registry_error)?;
+            path
+        };
+        if let Some(path) = repository_path {
+            crate::git::worktrees_root_cleanup::remove_root_if_empty(std::path::Path::new(&path))
+                .await;
+        }
         Ok(Value::Null)
     })
 }

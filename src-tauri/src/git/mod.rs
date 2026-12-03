@@ -27,3 +27,6 @@ pub mod worktree_delete_check;
 pub mod worktree_holders;
 pub mod worktree_validity;
 pub mod worktrees;
+pub mod worktrees_leftover;
+pub mod worktrees_leftover_check;
+pub mod worktrees_root_cleanup;

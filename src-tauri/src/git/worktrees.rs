@@ -13,7 +13,7 @@ fn random_index(len: usize) -> usize {
     (word as usize) % len
 }
 
-const ADJECTIVES: &[&str] = &[
+pub(super) const ADJECTIVES: &[&str] = &[
     "amber", "ancient", "auburn", "bold", "brave", "bright", "brisk", "calm", "clever", "cosmic",
     "crisp", "curious", "daring", "earnest", "eager", "fleet", "fluent", "fond", "frosty",
     "gallant", "gentle", "golden", "humble", "keen", "lively", "lucid", "lucky", "mellow", "merry",
@@ -21,7 +21,7 @@ const ADJECTIVES: &[&str] = &[
     "sunny", "swift",
 ];
 
-const NOUNS: &[&str] = &[
+pub(super) const NOUNS: &[&str] = &[
     "otter", "falcon", "badger", "heron", "lynx", "sparrow", "raven", "fox", "wolf", "hawk",
     "panther", "orca", "marten", "stoat", "bison", "gazelle", "ibex", "crane", "egret", "martin",
     "kestrel", "osprey", "puffin", "tern", "finch", "wren", "lark", "dove", "swan", "stork",
