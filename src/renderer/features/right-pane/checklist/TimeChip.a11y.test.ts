@@ -1,0 +1,51 @@
+// The repo has no jsdom or axe runner, so the row renders to a string. Contrast across every theme is gated by
+// `check:theme-contrast`, whose table pairs each chip tone (muted, warning, error) with the right pane surface.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { useChecklistClockStore } from '@/state/checklist-clock'
+import type { ChecklistItem } from '../../../../shared/checklist'
+import { ChecklistRow } from './ChecklistRow'
+import { makeItem } from './checklist-fixtures'
+
+// Server rendering reads the store's initial snapshot, so each item is dated relative to it.
+const base = useChecklistClockStore.getInitialState().now
+const minutesAgo = (n: number): string => new Date(base - n * 60_000).toISOString()
+const running = (started: number): ChecklistItem =>
+  makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress', startedAt: minutesAgo(started), timeBox: { kind: 'duration', minutes: 15 } })
+
+const row = (item: ChecklistItem): string =>
+  renderToStaticMarkup(createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: false, onTick: () => {} })))
+
+const chip = (html: string): string => /<span data-slot="checklist-time-chip"[\s\S]*?<\/span><\/span>/.exec(html)?.[0] ?? ''
+const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+
+describe('TimeChip accessibility', () => {
+  it('the_chip_says_its_state_in_words_and_its_name_is_that_text', () => {
+    const markup = chip(row(running(11)))
+    expect(textOf(markup)).toBe('4 min left')
+    expect(markup).not.toMatch(/aria-label|aria-labelledby/)
+  })
+
+  it('the_icon_is_hidden_so_colour_and_glyph_never_carry_the_state_alone', () => {
+    const markup = chip(row(running(11)))
+    expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
+    expect(markup.replace(/<svg[\s\S]*?<\/svg>/, '')).not.toContain('<svg')
+  })
+
+  it('warning_and_overdue_use_theme_tokens_never_a_literal_colour', () => {
+    expect(chip(row(running(11)))).toContain('text-severity-warning')
+    const overdue = chip(row(running(20)))
+    expect(overdue).toContain('text-severity-error')
+    expect(textOf(overdue)).toBe('Overdue 5 min')
+    expect(overdue).not.toMatch(/#[0-9a-f]{3,8}|rgb\(|oklch\(/i)
+  })
+
+  it('the_chip_adds_no_tab_stop_to_the_row', () => {
+    const withChip = row(running(11))
+    const without = row(makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress' }))
+    const stops = (markup: string): number => (markup.match(/<(button|input|textarea|a)\b/g) ?? []).length
+    expect(stops(withChip)).toBe(stops(without))
+    expect(chip(withChip)).not.toContain('tabindex')
+  })
+})
