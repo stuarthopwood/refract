@@ -226,6 +226,48 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Director mode (issue #2672, epic #2671)
+
+**Summary**: adds a `director` Working mode, `/director`, a Strict setting and the `director`, `manager` and `staff` model roles (spec.md FR-680 to FR-699, SC-170 to SC-175, Clarifications 2026-12-04). The Director's read-only limit is a launch `--tools` allow-list, so write and shell tools are absent from its tool list; the prompt instruction only steers (FR-683, FR-684). Staff are `task` subagents. Managers (#2673), the shared checklist (#2674) and persona names (#2675) are separate issues and get seams only (FR-693 to FR-695).
+
+**Evidence (read-only probe, 2026-12-04)**:
+- Plan mode is prompt plus overlay: `src-tauri/src/session/working_mode/mod.rs:16` (`PLAN_INSTRUCTION`), `:20-28` (`WorkingMode`), `src-tauri/src/omp/plan_overlay.rs` (`tools.approval` deny/prompt in a launch `--config` file), `src-tauri/src/omp/process_args.rs` (`plan_mode` in `OmpProcessOptions`, a plan launch without its overlay fails), ADR `docs/adr/0015-plan-mode-is-an-approval-policy.md`.
+- No tool-list restriction exists. `refract_ask` removes native `ask` with an overlay `ask.enabled: false` (`src-tauri/src/agent_tools/overlay.rs`, ADR 0012, which names `--tools` as the fallback). `--no-tools` is used only by `src-tauri/src/session/subagents_synthesis.rs:529`. `omp --help` (19.4.1) lists `--tools <names>`, and the built-in names `read`, `edit`, `write`, `bash`, `grep`, `find`, `ast_grep`, `ast_edit`, `eval`, `task`, `wait`, `todo`, `web_search`, `debug`, `lsp`.
+- Host tools are registered by `agent_tools::tools_for` (`src-tauri/src/agent_tools/mod.rs`), through the Refract tool bridge rather than omp's built-in set, so an allow-list of built-ins does not remove them (to be confirmed by T1720 on a real launch).
+- Roles: `MODEL_ROLE_IDS` (`src-tauri/src/ipc/model_roles.rs:16-33`), `ModelRoleId`, `CHAT_MODEL_ROLES`, `ROLE_CATALOG_KIND` (`src/shared/model.ts:150-202`), `CHAT_ROLE_DESCRIPTORS` and groups in `src/renderer/features/settings/ModelRolesSection.tsx`. The Plan role swap lives in `src-tauri/src/session/model/plan_role.rs` and `session/pending_selection.rs` (`Target::Role`).
+- Commands: `NATIVE_RESERVED_COMMANDS` and `NATIVE_BUILT_COMMANDS` in `src-tauri/src/session/agent/commands.rs:53-95`; slash dispatch in `src-tauri/src/ipc/chat.rs:279`. Mode IPC: `src-tauri/src/ipc/working_mode.rs`, `src/tauri-bridge/index.ts:402`, `src/renderer/features/chat/WorkingModeMenu.tsx`.
+- Not confirmed (gates for T1720): (1) `--tools` exact name set and that the Refract host tools survive it; (2) whether `--tools` also limits `task` subagents (FR-686); (3) that `omp config` accepts `modelRoles.director|manager|staff` (FR-691); (4) whether `/director` can restart `omp` through the existing `relaunch_if_stale` seam.
+
+**Files to change**:
+- `src-tauri/src/omp/director_tools.rs` (new) -- `ToolProfile` and the pure `allow_list(profile)`; the single place Managers later extend (FR-693).
+- `src-tauri/src/omp/process_args.rs` -- `OmpProcessOptions.tool_profile`; adds `--tools <list>`; a failed build fails the launch. The file is near the 600-line cap, so the new code lives in `director_tools.rs`.
+- `src-tauri/src/omp/director_overlay.rs` (new, only if T1720 shows an open write path; FR-687).
+- `src-tauri/src/session/working_mode/mod.rs`, `working_mode/store.rs`, `working_mode/director.rs` (new: the instruction, `profile_for(mode, strict)`, the staleness test) -- the `Director` variant, hidden instruction, profile-based `relaunch_if_stale`, Away round trip (FR-680, FR-682, FR-683, FR-696, FR-697). `mod.rs` is 403 lines; new logic goes to the new file.
+- `src-tauri/src/session/agent/launch.rs` -- passes `tool_profile` from the mode and `directorStrict` at both launch sites (as `plan_for_launch` already is).
+- `src-tauri/src/session/model/plan_role.rs` -- the Plan swap helper is generalised to a role-for-mode swap so `director` reuses it (FR-690); no second copy.
+- `src-tauri/src/session/agent/commands.rs`, `src-tauri/src/ipc/chat.rs` (or a new `ipc/director_command.rs`) -- `/director` (FR-681).
+- `src-tauri/src/ipc/model_roles.rs`, `src/shared/model.ts` -- three new ids, all `chat` (FR-689).
+- `src-tauri/src/store/settings.rs` (+ a `director_strict.rs` beside `mcp_policy.rs`), `src-tauri/src/ipc/settings.rs`, `src/shared/model.ts` -- `directorStrict`, `settings.setDirectorStrict`.
+- `src/shared/workingMode.ts`, `src/tauri-bridge/index.ts` -- `'director'`.
+- `src/renderer/features/chat/WorkingModeMenu.tsx` (+ a mode chip), `src/renderer/features/settings/ModelRolesSection.tsx`, `src/renderer/features/settings/SessionsSection.tsx` -- picker item, Director group, Strict switch (FR-689, FR-698). Built from shared `components/ui` primitives; no new one-off control.
+- `CONTEXT.md`, a new ADR (`docs/adr/`), `specs/001-core-session-workspace/contracts/ipc.md`, `quickstart.md` -- FR-699 and this amendment.
+
+**Contract change**: see `contracts/ipc.md` "Director mode". `WorkingMode` gains `'director'`, `ModelRoleId` gains three ids, `Settings` gains `directorStrict`, one new setter, one new native command; no new event.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass, with a gate | The tool limit is omp's own `--tools` flag; Refract does not re-implement tool dispatch. T1720 confirms the flag's behaviour. |
+| II. RPC wire contract | Pass | No RPC change; the restart reuses the existing launch path. |
+| III. Session and process lifecycle | Pass | One restart per mode change, after the turn settles; a failed list build starts no process. |
+| IV. Evidence before design | Pass, with a gate | T1720 (spec gate) probes `--tools`, subagent reach and role keys on a real omp before any build, recorded in `docs/spike/FINDINGS.md`. |
+| V. Tauri security baseline | Pass | One typed, allowlisted setter; the role id list is checked at the IPC boundary. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust unit tests for `allow_list` and `profile_for`; verified in the running app (SC-170 to SC-175). |
+
+No violations; the Complexity Tracking table stays empty.
+
 ## Complexity Tracking
 
 None.
