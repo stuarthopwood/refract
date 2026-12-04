@@ -278,7 +278,7 @@ No violations; the Complexity Tracking table stays empty.
 - `Checklist.agent_seen_rev` and `issued_seen_rev` (`model.rs:168-169`) are single cursors, `SendRecord` and `PendingComplete` (`model.rs:200`) have no Session id, and `events::emit_checklist_update` sends one event for one Session id (callers: `agent_tools/checklist_tool.rs:454`, `ipc/checklist.rs:168`, `session/agent/checklist_pending.rs:173`): all three assume one Session per list and are the real cost of this story.
 - `store/session_tree.rs` already walks the parent chain safely (dangling and looping parents are roots, `MAX_DEPTH` 3, `MAX_LIVE_CHILDREN` 4), and `descendants` gives a tree's members. `ToolProfile` and `WorkingMode::Director` come from #2672 (FR-693, FR-694). `FILE_VERSION` is 2 here (`model.rs:10`).
 - `docs/design/checklist-protocol.md:127` says checklist and item ids are per Session; with a tree list they are per list, keyed by the home Session, and a `<checklist-item>` always carries the home's `checklistId`.
-- OMP `task` subagents run in the parent's process (spike items 22 and 36), so a host tool call may not name the subagent. This is unproven, hence the T1780 gate.
+- OMP `task` subagents run in the parent's process (spike items 22 and 36) and a host tool call names no subagent, but a subagent's tool list omits the host tools, so Staff cannot reach `refract_checklist` (FINDINGS item 69, T1780).
 
 **Design**:
 - New `checklist/tree.rs`: pure `resolve(sessions, modes, caller_id) -> Option<TreeCaller { home_id, role }>`, `None` when the root is not in Director mode (the Session uses its own file), and `members(sessions, home_id)` over `descendants`. When #2673 stores an explicit Manager role, `resolve` reads it instead of the depth.
@@ -303,10 +303,10 @@ No violations; the Complexity Tracking table stays empty.
 
 | Principle | Status | How this amendment meets it |
 |---|---|---|
-| I. OMP is the engine | Pass, with a gate | The agent still reaches the list only through `refract_checklist`; T1780 confirms a Staff call can be told from its Manager's before any build. |
+| I. OMP is the engine | Pass | The agent still reaches the list only through `refract_checklist`; T1780 found a Staff call cannot be told from its Manager's, and that Staff have no host tool, so none arrives. |
 | II. RPC wire contract | Pass | No RPC change. |
 | III. Session and process lifecycle | Pass | No process starts or restarts; the list outlives a Manager's delete. |
-| IV. Evidence before design | Pass, with a gate | T1780 probes Staff access on a real omp and records it in `docs/spike/FINDINGS.md`. |
+| IV. Evidence before design | Pass | T1780 probed Staff access on a real omp (19.4.1) and recorded it in `docs/spike/FINDINGS.md` item 69. |
 | V. Tauri security baseline | Pass | Role comes from the registry, never from an argument; existing requests only. |
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust table tests for `resolve` and `apply_scoped`; verified in the running app (SC-182 to SC-187). |

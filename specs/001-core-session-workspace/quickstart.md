@@ -219,7 +219,7 @@ pnpm build        # must pass before a change lands on main
 1. On a scratch build, put a Session in Director mode and have it start two Manager Sessions (needs #2673), then open each Session's Checklist panel. Expect: one list, the same in all three, each step showing its Manager's avatar and name and the open Session's own steps marked "Yours" (FR-720, FR-725, FR-738).
 2. Ask Manager A to finish its step. Expect: the step is complete in the Director's panel and Manager B's panel within one second (FR-730, SC-182).
 3. Ask Manager A to complete one of Manager B's steps. Expect: the call is refused with `not-assignee` and no step changes (FR-726, SC-183).
-4. Have a Manager start a `task` Staff subagent that calls `refract_checklist` `update`. Expect: refused with `read-only-role`; a `get` works (FR-728, SC-184).
+4. Have a Manager start a `task` Staff subagent and ask it to call `refract_checklist`. Expect: it has no such tool, reports so, and the list is unchanged (FR-728, SC-184).
 5. From Manager B's panel, tick a step assigned to Manager A. Expect: every panel shows it within one second (FR-729, SC-185). Edit a step as the developer, call `get` as Manager A, then as the Director: the Director's `userChanges` still lists the edit (FR-731, SC-186).
 6. Archive Manager A, then type `/director off`. Expect: A's steps read "Ended Manager" and the Director can reassign them; after `/director off` the list stays on the former Director and Manager B shows its own earlier checklist (FR-736, FR-737, SC-187).
 
