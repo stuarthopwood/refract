@@ -52,8 +52,8 @@ interface SideChatThreadState {
   setSteer(sessionId: string, on: boolean): void
   markInjected(sessionId: string, recordId: string): void
   setDraft(sessionId: string, text: string): void
-  /** Drops the drafts of every Session not in `keepIds`. */
-  pruneDrafts(keepIds: Set<string>): void
+  /** Drops the drafts, Steer choices and sent-block records of every Session not in `keepIds`. */
+  pruneSessions(keepIds: Set<string>): void
   loadHistory(sessionId: string): Promise<void>
   ask(sessionId: string, question: string): Promise<void>
   cancel(sessionId: string): Promise<void>
@@ -73,6 +73,12 @@ function isRunningStatus(status: SideChatRecord['status']): boolean {
 
 function computeRunning(records: SideChatRecord[]): boolean {
   return records.some((record) => isRunningStatus(record.status))
+}
+
+/** The same object when every key is kept, so an unchanged prune does not re-render subscribers. */
+function keepOnly<T>(record: Record<string, T>, keepIds: Set<string>): Record<string, T> {
+  const entries = Object.entries(record).filter(([id]) => keepIds.has(id))
+  return entries.length === Object.keys(record).length ? record : Object.fromEntries(entries)
 }
 function stripInternalPrefix(message: string): string {
   // Internal `SessionAgent <uuid>:` / `OmpProcess:` prefixes must not leak into user-facing toasts.
@@ -109,11 +115,13 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     })
   },
 
-  pruneDrafts(keepIds) {
+  pruneSessions(keepIds) {
     set((state) => {
-      const entries = Object.entries(state.draftBySession).filter(([id]) => keepIds.has(id))
-      if (entries.length === Object.keys(state.draftBySession).length) return state
-      return { draftBySession: Object.fromEntries(entries) }
+      const draftBySession = keepOnly(state.draftBySession, keepIds)
+      const steerBySession = keepOnly(state.steerBySession, keepIds)
+      const injectedBySession = keepOnly(state.injectedBySession, keepIds)
+      if (draftBySession === state.draftBySession && steerBySession === state.steerBySession && injectedBySession === state.injectedBySession) return state
+      return { draftBySession, steerBySession, injectedBySession }
     })
   },
 
@@ -241,9 +249,14 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     // Bump before the delete so in-flight loads/asks skip their `set`.
     bumpSideChatEpoch(sessionId)
     set((state) => {
-      const next = { ...state.bySession }
-      delete next[sessionId]
-      return { bySession: next }
+      const bySession = { ...state.bySession }
+      delete bySession[sessionId]
+      // Record ids and the Steer choice belong to the Conversation just left.
+      const steerBySession = { ...state.steerBySession }
+      delete steerBySession[sessionId]
+      const injectedBySession = { ...state.injectedBySession }
+      delete injectedBySession[sessionId]
+      return { bySession, steerBySession, injectedBySession }
     })
   },
 

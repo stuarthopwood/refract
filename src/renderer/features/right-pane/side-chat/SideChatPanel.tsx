@@ -24,19 +24,14 @@ import { SIDE_CHAT_LOADING_HINT, useRightPaneStore, useSessionsStore, useSideCha
 import { scheduleSideChatFocus } from './side-chat-focus'
 import { SideChatAnswer } from './SideChatAnswer'
 import { INJECT_ANNOUNCEMENT, injectIntoMainSession } from './injectIntoMainSession'
-import { splitInject, startsAsSlashCommand, stripSteerInstruction } from '../../../../shared/side-chat-inject'
+import { INJECT_SHORTCUT_LABEL } from './InjectBlock'
+import { injectableBlock, injectBlockedReason, isInjectShortcut, shortcutTarget } from './injectGate'
+import { stripSteerInstruction } from '../../../../shared/side-chat-inject'
 import type { SideChatRecord } from '../../../../shared/frames'
 
 // Stable reference: a fresh `[]` per render fails zustand's equality check and loops (React #185).
 const EMPTY_RECORDS: SideChatRecord[] = []
 const EMPTY_IDS: string[] = []
-
-/** The finished answer's `<inject>` text, or undefined when the record has no sendable block. */
-function injectableBlock(record: SideChatRecord): string | undefined {
-  if (record.status !== 'complete' || !record.answer) return undefined
-  const split = splitInject(record.answer)
-  return split?.closed && split.block ? split.block : undefined
-}
 
 /** Text for the polite live region, announced once when a record settles, never per streamed token (FR-012); `null` means nothing to announce. */
 function announcementFor(status: SideChatRecord['status'], error: string | undefined): string | null {
@@ -63,6 +58,7 @@ interface SideChatPanelProps {
 
 export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   const unavailableHintId = useId()
+  const steerHintId = useId()
   const draft = useSideChatStore((s) => (sessionId ? (s.draftBySession[sessionId] ?? '') : ''))
   const setStoredDraft = useSideChatStore((s) => s.setDraft)
   const setDraft = (text: string): void => {
@@ -91,8 +87,13 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   const injectedIds = useSideChatStore((s) => (sessionId ? (s.injectedBySession[sessionId] ?? EMPTY_IDS) : EMPTY_IDS))
   const setSteer = useSideChatStore((s) => s.setSteer)
   const markInjected = useSideChatStore((s) => s.markInjected)
-  const [injectingId, setInjectingId] = useState<string>()
-  const injectingRef = useRef(false)
+  const [injectingSessions, setInjectingSessions] = useState<string[]>([])
+  // Keyed by Session: a send in one Session must not block another.
+  const injectingRef = useRef(new Set<string>())
+  const sessionIdRef = useRef(sessionId)
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
   const cancel = useSideChatStore((s) => s.cancel)
   const clearDisplayedThread = useSideChatStore((s) => s.clearDisplayedThread)
   // Retries `loadHistory` when the Session status changes: a load before the agent starts throws `agent-not-running` and leaves `loaded` false.
@@ -232,37 +233,44 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
 
   const clearBlocked = running || records.length === 0
 
-  // Reasons shown as text beside the button; the same checks gate `inject` so the shortcut cannot bypass them.
-  function injectBlockedReason(record: SideChatRecord): string | undefined {
+  // Shown as text beside the button; `inject` runs the same checks, so the shortcut cannot bypass them.
+  function blockedReasonFor(record: SideChatRecord): string | undefined {
     const block = injectableBlock(record)
     if (block === undefined) return undefined
-    if (injectingId === record.id) return 'Sending to the main chat…'
-    if (startsAsSlashCommand(block)) return 'This prompt starts with a slash, so it would run as a command. Edit it in the main chat instead.'
-    return undefined
+    return injectBlockedReason(block, sessionId !== null && injectingSessions.includes(sessionId))
   }
 
   async function inject(record: SideChatRecord): Promise<void> {
     const block = injectableBlock(record)
-    if (!sessionId || block === undefined || injectingRef.current || injectedIds.includes(record.id) || startsAsSlashCommand(block)) return
-    injectingRef.current = true
-    setInjectingId(record.id)
+    if (!sessionId || block === undefined || injectedIds.includes(record.id)) return
+    // Said aloud too, so Alt+I on a block that cannot go never fails silently.
+    const reason = injectBlockedReason(block, injectingRef.current.has(sessionId))
+    if (reason) {
+      announce(reason)
+      return
+    }
+    injectingRef.current.add(sessionId)
+    setInjectingSessions((ids) => [...ids, sessionId])
     try {
       const outcome = await injectIntoMainSession(sessionId, block)
-      if (!outcome) return
+      // 'blocked' was already announced above; the module re-checks as the last line of defence.
+      if (outcome === null || outcome === 'blocked') return
       markInjected(sessionId, record.id)
+      // The user may have moved to another Session while the send was in flight: do not speak for, or take focus into, the wrong one.
+      if (sessionIdRef.current !== sessionId) return
       announce(INJECT_ANNOUNCEMENT[outcome])
       // The button is replaced by "Sent"; keep focus in the Side chat rather than on `<body>`.
       textareaRef.current?.focus()
     } finally {
-      injectingRef.current = false
-      setInjectingId(undefined)
+      injectingRef.current.delete(sessionId)
+      setInjectingSessions((ids) => ids.filter((id) => id !== sessionId))
     }
   }
 
   function handleInjectShortcut(event: KeyboardEvent<HTMLDivElement>): void {
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== 'KeyI') return
-    // The newest block not yet sent; `event.code`, since Alt changes the typed character on some layouts.
-    const target = [...records].reverse().find((record) => injectableBlock(record) !== undefined && !injectedIds.includes(record.id))
+    const { altKey, ctrlKey, metaKey, shiftKey, code } = event
+    if (!isInjectShortcut({ altKey, ctrlKey, metaKey, shiftKey, code, isComposing: event.nativeEvent.isComposing })) return
+    const target = shortcutTarget(records, injectedIds)
     if (!target) return
     event.preventDefault()
     void inject(target)
@@ -344,7 +352,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                           recordId={record.id}
                           text={record.answer ?? ''}
                           sent={injectedIds.includes(record.id)}
-                          blockedReason={injectBlockedReason(record)}
+                          blockedReason={blockedReasonFor(record)}
                           onInject={() => void inject(record)}
                         />
                       </div>
@@ -393,10 +401,14 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                 pressed={steer}
                 onPressedChange={(on) => setSteer(sessionId, on)}
                 aria-label="Steer"
+                aria-describedby={steerHintId}
                 title="Ask for a steering prompt you can inject into the main session"
               >
                 Steer
               </Toggle>
+              <span id={steerHintId} className="sr-only">
+                Asks for a steering prompt you can inject into the main session. Press {INJECT_SHORTCUT_LABEL} to inject the newest one.
+              </span>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
