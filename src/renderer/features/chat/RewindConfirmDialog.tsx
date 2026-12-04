@@ -23,7 +23,7 @@ interface RewindConfirmDialogProps {
   onCloseAutoFocus: () => boolean | void
 }
 
-/** The Rewind confirmation, with the Summarise choice, shared by the tree dialog and the chat log's message actions (#2536). */
+/** The Rewind confirmation, with the Summarise choice, shared by the tree dialog and the chat log's message actions. */
 export function RewindConfirmDialog({ sessionId, actions, onCloseAutoFocus }: RewindConfirmDialogProps) {
   const { rewindEntry, working, busy, summarize, setSummarize, actionError, cancelRewind, confirmRewind } = actions
   return (

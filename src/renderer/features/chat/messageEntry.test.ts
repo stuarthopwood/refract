@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationTree, ConversationTreeEntry, TranscriptItem } from '../../../shared/model'
-import { entryForTurn, turnEntries } from './messageEntry'
+import { turnEntries } from './messageEntry'
 
 function entry(id: string, parentId: string | null, role: string, text: string): ConversationTreeEntry {
   return { id, parentId, role, text, timestamp: null, label: null }
@@ -48,9 +48,10 @@ describe('Row to entry match (FR-580)', () => {
     expect(ids(TREE, ITEMS)).toEqual({ h0: 'e1', h3: 'e4', h4: 'e5', h5: 'e6', h6: 'e7' })
   })
 
-  it('Given a turn, When its entry is asked for, Then the entry is returned and an unmatched row gives null', () => {
-    expect(entryForTurn(TREE, ITEMS, user('h4', 'Now add a test'))?.id).toBe('e5')
-    expect(entryForTurn(TREE, ITEMS, tool('h2'))).toBeNull()
+  it('Given a turn, When rows are matched, Then the turn has its entry and a tool row has none', () => {
+    const matched = turnEntries(TREE, ITEMS)
+    expect(matched.get('h4')?.id).toBe('e5')
+    expect(matched.has('h2')).toBe(false)
   })
 
   it('Given a tree holding an abandoned branch after a Rewind, When rows are matched, Then the current branch is used', () => {

@@ -39,15 +39,15 @@ function branchOf(tree: ConversationTree | null): ConversationTreeEntry[] {
 }
 
 /** Groups a list into turns: slot 0 holds replies before any user turn, each later slot one user turn and the replies after it. */
-function intoTurns<T, User extends T, Reply extends T>(list: readonly T[], isUser: (x: T) => x is User, isReply: (x: T) => x is Reply): Turn<User, Reply>[] {
+function intoTurns<T, User extends T = T, Reply extends T = T>(list: readonly T[], isUser: (x: T) => boolean, isReply: (x: T) => boolean): Turn<User, Reply>[] {
   const lead: Turn<User, Reply> = { user: null, replies: [] }
   const turns = [lead]
   let current = lead
   for (const x of list) {
     if (isUser(x)) {
-      current = { user: x, replies: [] }
+      current = { user: x as User, replies: [] }
       turns.push(current)
-    } else if (isReply(x)) current.replies.push(x)
+    } else if (isReply(x)) current.replies.push(x as Reply)
   }
   return turns
 }
@@ -55,8 +55,8 @@ function intoTurns<T, User extends T, Reply extends T>(list: readonly T[], isUse
 const isUserItem = (item: TranscriptItem): item is UserItem => item.kind === 'user'
 // A reply with no text is a tool-call-only message on the tree side, so neither side counts it.
 const isReplyItem = (item: TranscriptItem): item is ReplyItem => item.kind === 'assistant-text' && collapse(item.text) !== ''
-const isUserEntry = (entry: ConversationTreeEntry): entry is ConversationTreeEntry => entry.role === 'user'
-const isReplyEntry = (entry: ConversationTreeEntry): entry is ConversationTreeEntry => entry.role === 'assistant' && entry.text !== ''
+const isUserEntry = (entry: ConversationTreeEntry): boolean => entry.role === 'user'
+const isReplyEntry = (entry: ConversationTreeEntry): boolean => entry.role === 'assistant' && entry.text !== ''
 
 /**
  * Row id to tree entry, for the user turns and agent replies that line up with the current branch. User turns match
@@ -67,7 +67,7 @@ const isReplyEntry = (entry: ConversationTreeEntry): entry is ConversationTreeEn
 export function turnEntries(tree: ConversationTree | null, items: readonly TranscriptItem[]): ReadonlyMap<string, ConversationTreeEntry> {
   const matched = new Map<string, ConversationTreeEntry>()
   const entryTurns = intoTurns(branchOf(tree), isUserEntry, isReplyEntry)
-  const itemTurns = intoTurns(items, isUserItem, isReplyItem)
+  const itemTurns = intoTurns<TranscriptItem, UserItem, ReplyItem>(items, isUserItem, isReplyItem)
   if (entryTurns.length !== itemTurns.length) return matched
   for (const [i, itemTurn] of itemTurns.entries()) {
     const entryTurn = entryTurns[i]
@@ -87,9 +87,4 @@ export function turnEntries(tree: ConversationTree | null, items: readonly Trans
     for (const [reply, replyEntry] of pairs) if (replyEntry) matched.set(reply.id, replyEntry)
   }
   return matched
-}
-
-/** The tree entry a user turn or agent reply stands for, or null when it cannot be matched without guessing. */
-export function entryForTurn(tree: ConversationTree | null, items: readonly TranscriptItem[], item: TranscriptItem): ConversationTreeEntry | null {
-  return turnEntries(tree, items).get(item.id) ?? null
 }

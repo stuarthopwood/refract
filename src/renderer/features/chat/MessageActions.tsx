@@ -1,4 +1,4 @@
-// Rewind, Fork and Edit and resend on chat log messages (#2536). One provider per transcript holds the Conversation
+// Rewind, Fork and Edit and resend on chat log messages. One provider per transcript holds the Conversation
 // tree and the shared confirmation, so a row only asks "what can I do for this message?" and mounts no state of its own.
 import * as React from 'react'
 import { notifyInfo } from '@/state/notify'
@@ -15,8 +15,9 @@ export interface MessageActionState {
   busy: boolean
   /** The message of the last refused or failed action on this message, shown next to it. */
   error: string | null
-  rewindToHere: () => void
-  editAndResend: () => void
+  /** `opener` is what gets focus back if the confirmation is cancelled; omitted, the focused element is used. */
+  rewindToHere: (opener?: HTMLElement | null) => void
+  editAndResend: (opener?: HTMLElement | null) => void
   fork: () => void
 }
 
@@ -26,8 +27,8 @@ interface MessageActionsValue {
   busy: boolean
   actionError: { entryId: string; message: string } | null
   arm: () => void
-  rewindToHere: (entry: ConversationTreeEntry) => void
-  editAndResend: (entry: ConversationTreeEntry) => void
+  rewindToHere: (entry: ConversationTreeEntry, opener?: HTMLElement | null) => void
+  editAndResend: (entry: ConversationTreeEntry, opener?: HTMLElement | null) => void
   fork: (entry: ConversationTreeEntry) => void
 }
 
@@ -50,8 +51,8 @@ export function useMessageActions(id: string): { actions: MessageActionState | n
         reason: ctx.reason,
         busy: ctx.busy,
         error: ctx.actionError?.entryId === entry.id ? ctx.actionError.message : null,
-        rewindToHere: () => ctx.rewindToHere(entry),
-        editAndResend: () => ctx.editAndResend(entry),
+        rewindToHere: (opener) => ctx.rewindToHere(entry, opener),
+        editAndResend: (opener) => ctx.editAndResend(entry, opener),
         fork: () => ctx.fork(entry)
       }
     }
@@ -70,14 +71,34 @@ export function MessageActionsProvider({ sessionId, items, children }: MessageAc
     if (kind === 'fork') focusComposer(sessionId)
   }, [sessionId])
   const conversation = useConversationActions(sessionId, onDone)
-  const { reason, busy, actionError, notice, setNotice, fork, rewindToHere, editAndResend, focusComposerIfPending } = conversation
+  const { reason, busy, actionError, notice, setNotice, fork, rewindToHere: requestRewindToHere, editAndResend: requestEditAndResend, focusComposerIfPending } = conversation
   const idle = reason === null
+
+  // Focus returns here when a Rewind confirmation is cancelled, since the menu that opened it is already gone.
+  const openerRef = React.useRef<HTMLElement | null>(null)
+  const rememberOpener = React.useCallback((opener?: HTMLElement | null) => {
+    const active = document.activeElement
+    openerRef.current = opener ?? (active instanceof HTMLElement && !active.closest('[role="menu"]') ? active : null)
+  }, [])
+  const rewindToHere = React.useCallback(
+    (entry: ConversationTreeEntry, opener?: HTMLElement | null) => {
+      rememberOpener(opener)
+      requestRewindToHere(entry)
+    },
+    [rememberOpener, requestRewindToHere]
+  )
+  const editAndResend = React.useCallback(
+    (entry: ConversationTreeEntry, opener?: HTMLElement | null) => {
+      rememberOpener(opener)
+      requestEditAndResend(entry)
+    },
+    [rememberOpener, requestEditAndResend]
+  )
 
   // While the agent works the transcript changes on every token; the match keeps the last settled one so it is not
   // recomputed per token and the actions stay put.
-  const settledRef = React.useRef(items)
-  if (idle) settledRef.current = items
-  const settled = settledRef.current
+  const [settled, setSettled] = React.useState(items)
+  if (idle && settled !== items) setSettled(items)
 
   const [armed, setArmed] = React.useState(false)
   const [tree, setTree] = React.useState<ConversationTree | null>(null)
@@ -110,7 +131,18 @@ export function MessageActionsProvider({ sessionId, items, children }: MessageAc
   return (
     <MessageActionsContext.Provider value={value}>
       {children}
-      <RewindConfirmDialog sessionId={sessionId} actions={conversation} onCloseAutoFocus={() => (focusComposerIfPending() ? undefined : false)} />
+      <RewindConfirmDialog
+        sessionId={sessionId}
+        actions={conversation}
+        onCloseAutoFocus={() => {
+          if (focusComposerIfPending()) return undefined
+          const opener = openerRef.current
+          openerRef.current = null
+          if (!opener?.isConnected) return false
+          opener.focus()
+          return undefined
+        }}
+      />
     </MessageActionsContext.Provider>
   )
 }

@@ -12,12 +12,12 @@ interface EntryAction {
   menuId: string
   label: string
   icon: LucideIcon
-  run: (actions: MessageActionState) => void
+  run: (actions: MessageActionState, opener?: HTMLElement | null) => void
 }
 
-const REWIND: EntryAction = { id: 'rewind', menuId: 'transcript.rewind-here', label: 'Rewind to here', icon: Undo2Icon, run: (a) => a.rewindToHere() }
+const REWIND: EntryAction = { id: 'rewind', menuId: 'transcript.rewind-here', label: 'Rewind to here', icon: Undo2Icon, run: (a, opener) => a.rewindToHere(opener) }
 const FORK: EntryAction = { id: 'fork', menuId: 'transcript.fork-here', label: 'Fork from here', icon: GitForkIcon, run: (a) => a.fork() }
-const EDIT: EntryAction = { id: 'edit', menuId: 'transcript.edit-resend', label: 'Edit and resend', icon: PencilIcon, run: (a) => a.editAndResend() }
+const EDIT: EntryAction = { id: 'edit', menuId: 'transcript.edit-resend', label: 'Edit and resend', icon: PencilIcon, run: (a, opener) => a.editAndResend(opener) }
 
 const ACTIONS: Record<EntryActionSet, readonly EntryAction[]> = { full: [EDIT, REWIND, FORK], fork: [FORK] }
 
@@ -46,8 +46,10 @@ export function EntryActionButtons({ actions, set, snippet, className }: { actio
   )
 }
 
-/** The same actions as menu items for the kebab and the right-click menu. */
-export function entryActionItems(kind: MenuKind, actions: MessageActionState, set: EntryActionSet) {
+/** The same actions as menu items for the kebab and the right-click menu; `opener` finds the element that gets focus back from a cancelled Rewind. */
+export function entryActionItems(kind: MenuKind, actions: MessageActionState, set: EntryActionSet, opener: () => HTMLElement | null) {
   const off = actions.reason !== null || actions.busy
-  return ACTIONS[set].map((action) => actionMenuItem(action.menuId, { kind, disabled: off, onSelect: () => action.run(actions) }))
+  return ACTIONS[set].map((action) =>
+    actionMenuItem(action.menuId, { kind, disabled: off, description: actions.reason ?? undefined, onSelect: () => action.run(actions, opener()) })
+  )
 }

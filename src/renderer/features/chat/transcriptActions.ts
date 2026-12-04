@@ -32,7 +32,7 @@ const TRANSCRIPT_ACTIONS: readonly PaletteAction[] = [
   menuAction('transcript.view-full-call', 'View full call', Maximize2Icon),
   menuAction('transcript.mermaid-copy-source', 'Copy source', CopyIcon),
   menuAction('transcript.mermaid-copy-image', 'Copy as image', CopyIcon),
-  menuAction('transcript.mermaid-save-image', 'Save image...', DownloadIcon),
+  menuAction('transcript.mermaid-save-image', 'Save image…', DownloadIcon),
   menuAction('transcript.rewind-here', 'Rewind to here', Undo2Icon),
   menuAction('transcript.fork-here', 'Fork from here', GitForkIcon),
   menuAction('transcript.edit-resend', 'Edit and resend', PencilIcon)

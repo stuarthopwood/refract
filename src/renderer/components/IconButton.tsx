@@ -8,6 +8,7 @@ type IconButtonProps = Omit<React.ComponentProps<typeof Button>, 'aria-label' | 
   label: string
   /** Why the control is unavailable (or a longer hint): shown under the label in the tooltip and read as the accessible description. */
   description?: string
+  /** Keys of the shortcut, shown as Kbd in the tooltip. */
   shortcut?: string[]
   side?: React.ComponentProps<typeof TooltipContent>['side']
   children: React.ReactNode

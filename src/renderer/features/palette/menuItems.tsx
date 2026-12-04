@@ -13,6 +13,8 @@ interface ActionMenuItemOptions {
   onSelect?: () => void
   /** Turns the item off on top of the registry's own `when`, for state only the caller knows. */
   disabled?: boolean
+  /** Why the item is off, shown under its label and read as its description. */
+  description?: string
 }
 
 /** A separator for the given menu kind. */
@@ -24,20 +26,28 @@ export function menuSeparator(kind: MenuKind = 'context') {
 export function actionMenuItem(id: string, options: ActionMenuItemOptions = {}) {
   const action = findAction(id)
   if (!action) return null
-  const { kind = 'context', label = action.label, onSelect = action.run, disabled: forcedOff = false } = options
+  const { kind = 'context', label = action.label, onSelect = action.run, disabled: forcedOff = false, description } = options
   const disabled = forcedOff || !isActionEnabled(action)
   const hint = action.chord ? chordText(action.chord) : undefined
+  const text = description ? (
+    <span className="flex flex-col">
+      {label}
+      <span className="text-xs text-muted-foreground">{description}</span>
+    </span>
+  ) : (
+    label
+  )
   if (kind === 'dropdown') {
     return (
       <DropdownMenuItem key={id} icon={action.icon} disabled={disabled} onSelect={onSelect}>
-        {label}
+        {text}
         {hint && <DropdownMenuShortcut>{hint}</DropdownMenuShortcut>}
       </DropdownMenuItem>
     )
   }
   return (
     <ContextMenuItem key={id} icon={action.icon} disabled={disabled} onSelect={onSelect}>
-      {label}
+      {text}
       {hint && <ContextMenuShortcut>{hint}</ContextMenuShortcut>}
     </ContextMenuItem>
   )
