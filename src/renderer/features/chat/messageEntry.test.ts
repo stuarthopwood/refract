@@ -43,7 +43,7 @@ function ids(tree: ConversationTree | null, items: TranscriptItem[]): Record<str
   return Object.fromEntries([...turnEntries(tree, items)].map(([row, e]) => [row, e.id]))
 }
 
-describe('Row to entry match (FR-580)', () => {
+describe('Row to entry match', () => {
   it('Given a Conversation that matches its tree, When rows are matched, Then each user turn and reply gets its own entry', () => {
     expect(ids(TREE, ITEMS)).toEqual({ h0: 'e1', h3: 'e4', h4: 'e5', h5: 'e6', h6: 'e7' })
   })

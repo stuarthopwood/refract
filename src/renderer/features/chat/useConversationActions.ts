@@ -1,4 +1,4 @@
-// Rewind and Fork on one Conversation entry, shared by the tree dialog and the chat log's message actions (#2536).
+// Rewind and Fork on one Conversation entry, shared by the tree dialog and the chat log's message actions.
 // The IPC round trips live in plain async functions so they test without a DOM; the hook adds the state around them.
 import { useCallback, useRef, useState } from 'react'
 import { isOpening, useSessionsStore } from '@/state/sessions-store'
@@ -114,9 +114,9 @@ export function useConversationActions(sessionId: string, onDone?: (kind: 'fork'
     [busy, reason]
   )
 
-  /** Rewind to a message and leave the composer draft alone (FR-584). */
+  /** Rewind to a message and leave the composer draft alone. */
   const rewindToHere = useCallback((entry: ConversationTreeEntry) => requestRewind(entry, 'keep'), [requestRewind])
-  /** Rewind to a user message and put its text in the composer, unsent (FR-585). */
+  /** Rewind to a user message and put its text in the composer, unsent. */
   const editAndResend = useCallback((entry: ConversationTreeEntry) => requestRewind(entry, 'recover'), [requestRewind])
   const cancelRewind = useCallback(() => setRewindRequest(null), [])
 

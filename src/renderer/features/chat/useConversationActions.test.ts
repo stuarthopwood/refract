@@ -38,7 +38,7 @@ beforeEach(() => {
   subscribeConversationsChanged(changed)
 })
 
-describe('Gate for Rewind and Fork (FR-582)', () => {
+describe('Gate for Rewind and Fork', () => {
   it('Given an idle Session that is not reattaching, When the gate is read, Then there is no reason', () => {
     expect(refusalReason('idle', false)).toBeNull()
   })
@@ -52,7 +52,7 @@ describe('Gate for Rewind and Fork (FR-582)', () => {
   })
 })
 
-describe('Rewind to here (FR-584)', () => {
+describe('Rewind to here', () => {
   it('Given a typed draft, When Rewind to here finishes, Then the draft is left alone and the transcript is replaced', async () => {
     rewind.mockResolvedValue(rewound())
     useDraftStore.getState().setText('s1', 'half a thought')
@@ -69,7 +69,7 @@ describe('Rewind to here (FR-584)', () => {
   })
 })
 
-describe('Edit and resend (FR-585)', () => {
+describe('Edit and resend', () => {
   beforeEach(() => rewind.mockResolvedValue(rewound()))
 
   it('Given an empty composer, When a Rewind recovers the message, Then its text is the draft and nothing is sent', async () => {
@@ -91,7 +91,7 @@ describe('Edit and resend (FR-585)', () => {
   })
 })
 
-describe('Refused and cancelled Rewinds (FR-588)', () => {
+describe('Refused and cancelled Rewinds', () => {
   it('Given a Session that is not idle, When Rewind is refused, Then the not-idle reason is the failure and nothing changes', async () => {
     rewind.mockResolvedValue(refused('not-idle', 'session busy'))
     useDraftStore.getState().setText('s1', 'draft')
@@ -116,7 +116,7 @@ describe('Refused and cancelled Rewinds (FR-588)', () => {
   })
 })
 
-describe('Fork from here (FR-586)', () => {
+describe('Fork from here', () => {
   it('Given a Fork that works, When it returns, Then the new transcript is applied, the lists refresh and the scroll is reset', async () => {
     fork.mockResolvedValue({ ok: true, value: { file: 'new.jsonl', snapshot: SNAPSHOT } })
     expect(await runFork('s1', 'e4')).toEqual({ kind: 'done' })
