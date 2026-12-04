@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CheckIcon } from 'lucide-react'
 import { RadioMark } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
@@ -49,6 +49,10 @@ export function ListboxOption({
   descriptionTitle,
   children
 }: ListboxOptionProps) {
+  const generatedId = useId()
+  // A blank description would add an empty, announced-as-nothing line and a useless tooltip.
+  const text = description?.trim() ? description : undefined
+  const descriptionId = `${id ?? generatedId}-description`
   return (
     <div
       id={id}
@@ -60,19 +64,19 @@ export function ListboxOption({
       onMouseDown={(event) => event.preventDefault()}
       onClick={disabled ? undefined : onSelect}
       onMouseMove={disabled || active ? undefined : onActivate}
-      title={description === undefined ? undefined : (descriptionTitle ?? description)}
-      aria-describedby={description === undefined || !id ? undefined : `${id}-description`}
+      title={text === undefined ? undefined : (descriptionTitle ?? text)}
+      aria-describedby={text === undefined ? undefined : descriptionId}
       className={cn(OPTION_CLASS, active && ACTIVE_CLASS, className)}
     >
       {leading}
       {selectedMark === 'radio' && <RadioMark checked={selected} />}
-      {description === undefined ? (
+      {text === undefined ? (
         children
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="break-words">{children}</span>
-          <span id={id && `${id}-description`} className="line-clamp-2 text-xs font-normal text-muted-foreground">
-            {description}
+          <span id={descriptionId} className={cn('line-clamp-2 text-xs font-normal', active ? 'text-current opacity-80' : 'text-muted-foreground')}>
+            {text}
           </span>
         </span>
       )}

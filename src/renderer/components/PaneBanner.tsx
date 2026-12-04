@@ -10,7 +10,7 @@ export const PANE_BANNER_TONES: Record<PaneBannerSeverity, { Icon: LucideIcon; i
   error: { Icon: OctagonAlertIcon, icon: 'text-destructive', framed: 'border-severity-error bg-severity-error-bg', role: 'alert' },
   warning: { Icon: TriangleAlertIcon, icon: 'text-severity-warning', framed: 'border-severity-warning bg-severity-warning-bg', role: 'alert' },
   paused: { Icon: PauseIcon, icon: 'text-state-paused', framed: 'border-border bg-muted', role: 'status' },
-  info: { Icon: InfoIcon, icon: 'text-severity-info', framed: 'border-transparent bg-severity-info-bg', role: 'status' }
+  info: { Icon: InfoIcon, icon: 'text-severity-info', framed: 'border-transparent bg-severity-info-bg forced-colors:border-[CanvasText]', role: 'status' }
 }
 
 interface PaneBannerProps extends Omit<React.ComponentProps<'div'>, 'title'> {
