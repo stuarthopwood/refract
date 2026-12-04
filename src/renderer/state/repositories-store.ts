@@ -20,6 +20,7 @@ interface RepositoriesState {
   rename(id: string, name: string): Promise<string | null>
   setColor(id: string, color: ProjectColor | null): Promise<string | null>
   setRestrictedFolders(id: string, folders: string[]): Promise<string | null>
+  setTrusted(id: string, trusted: boolean): Promise<string | null>
 }
 
 function refreshRemotesAfterAdd(): void {
@@ -91,6 +92,16 @@ export const useRepositoriesStore = create<RepositoriesState>((set, get) => ({
   },
   setRestrictedFolders: async (id, folders) => {
     const result = await window.refract.repositories.setRestrictedFolders(id, folders)
+    if (!result.ok) return result.error.message
+    set({
+      repositories: get().repositories.map((repository) =>
+        repository.id === id ? { ...result.value, remote: repository.remote } : repository
+      )
+    })
+    return null
+  },
+  setTrusted: async (id, trusted) => {
+    const result = await window.refract.repositories.setTrusted(id, trusted)
     if (!result.ok) return result.error.message
     set({
       repositories: get().repositories.map((repository) =>

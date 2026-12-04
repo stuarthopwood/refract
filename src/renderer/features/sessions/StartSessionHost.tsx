@@ -1,8 +1,9 @@
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { focusSessionPane } from '@/lib/focus'
-import { openExistingSession, startSessionNow, useStartSessionRequestStore } from './startSessionRequest'
+import { TRUST_APPLIES_LINE, TRUST_FORK_LINE, TRUST_RISK_LINE } from '@/lib/project-trust'
+import { openExistingSession, startSessionNow, trustProjectAndStart, useStartSessionRequestStore } from './startSessionRequest'
 
-/** Prompts for the two cases that need a decision before a Session starts from an issue or pull request: an existing Session, or a fork (#1310). */
+/** Prompts for the cases that need a decision before a Session starts from an issue or pull request: an existing Session, a fork (#1310), or a Project not yet trusted. */
 export function StartSessionHost() {
   const pending = useStartSessionRequestStore((s) => s.pending)
   const clear = useStartSessionRequestStore((s) => s.clear)
@@ -22,15 +23,48 @@ export function StartSessionHost() {
             <span className="mt-2 block">
               Its branch may contain code, commit messages, or an AGENTS.md written by someone you don't control, which an agent session would then read and could act on.
             </span>
+            <span className="mt-2 block">{TRUST_RISK_LINE}</span>
+            <span className="mt-2 block">{TRUST_FORK_LINE}</span>
             <span className="mt-2 block">Only continue if you trust this pull request's author.</span>
           </>
         }
-        confirmLabel="Start Session anyway"
+        confirmLabel="Start Session without its configuration"
         onCancel={clear}
         onConfirm={() => {
           const { ref } = pending
           clear()
           void startSessionNow(ref)
+        }}
+        onCloseAutoFocus={() => false}
+      />
+    )
+  }
+
+  if (pending?.kind === 'untrusted-project') {
+    return (
+      <ConfirmAlertDialog
+        open
+        busy={false}
+        size="md"
+        title="Trust this project's agent configuration?"
+        description={
+          <>
+            <span className="block">{TRUST_RISK_LINE}</span>
+            <span className="mt-2 block">{TRUST_APPLIES_LINE}</span>
+          </>
+        }
+        confirmLabel="Trust project and start Session"
+        secondaryLabel="Start without its configuration"
+        onCancel={clear}
+        onSecondary={() => {
+          const { ref } = pending
+          clear()
+          void startSessionNow(ref)
+        }}
+        onConfirm={() => {
+          const { ref } = pending
+          clear()
+          void trustProjectAndStart(ref)
         }}
         onCloseAutoFocus={() => false}
       />

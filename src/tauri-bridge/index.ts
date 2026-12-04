@@ -151,6 +151,7 @@ const refract: RefractApi = {
     rename: (id, name) => request<Repository>(IPC_REQUESTS.REPOSITORIES_RENAME, id, name),
     setColor: (id, color) => request<Repository>(IPC_REQUESTS.REPOSITORIES_SET_COLOR, id, color),
     setRestrictedFolders: (id, folders) => request<Repository>(IPC_REQUESTS.REPOSITORIES_SET_RESTRICTED_FOLDERS, id, folders),
+    setTrusted: (id, trusted) => request<Repository>(IPC_REQUESTS.REPOSITORIES_SET_TRUSTED, id, trusted),
     remotes: () => request<Record<string, RepositoryRemote>>(IPC_REQUESTS.REPOSITORIES_REMOTES),
     branches: (id) => request<BranchEntry[]>(IPC_REQUESTS.REPOSITORIES_BRANCHES, id),
     pickFolder: () => request<string | null>(IPC_REQUESTS.REPOSITORIES_PICK_FOLDER),
@@ -528,7 +529,6 @@ const refract: RefractApi = {
   preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
   goal: goalBridge(request, on),
-
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),
     getState: () => request<UpdateState>(IPC_REQUESTS.UPDATES_GET_STATE),
