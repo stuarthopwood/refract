@@ -1,38 +1,24 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { DependencyGraph, dependencyLines, layoutGraph, layoutLayers, type GraphItem } from './DependencyGraph'
+import { DependencyGraph, dependencyLines, layoutGraph, type GraphItem } from './DependencyGraph'
 
 const item = (id: string, dependsOn: string[] = [], status = 'upcoming'): GraphItem => ({ id, text: `Task ${id}`, status, dependsOn })
 
 // A chain (i1 -> i2 -> i4) and a diamond (i1 -> i2, i3 -> i4).
 const diamond = [item('i1', [], 'complete'), item('i2', ['i1']), item('i3', ['i1']), item('i4', ['i2', 'i3'])]
 
-describe('layoutLayers', () => {
-  it('puts_each_item_on_the_longest_path_from_a_root', () => {
-    expect(layoutLayers(diamond)).toEqual([['i1'], ['i2', 'i3'], ['i4']])
-  })
-
-  it('uses_the_longest_path_when_a_shortcut_exists', () => {
-    expect(layoutLayers([item('a'), item('b', ['a']), item('c', ['a', 'b'])])).toEqual([['a'], ['b'], ['c']])
-  })
-
-  it('does_not_loop_on_a_bad_snapshot', () => {
-    expect(layoutLayers([item('a', ['b']), item('b', ['a'])]).flat().sort()).toEqual(['a', 'b'])
-  })
-
-  it('ignores_dependencies_on_unknown_items', () => {
-    expect(layoutLayers([item('a', ['gone'])])).toEqual([['a']])
-  })
-})
-
 describe('dependencyLines', () => {
   it('says_what_each_waiting_item_waits_on_by_id_and_words', () => {
-    expect(dependencyLines(diamond)).toEqual([
+    expect(dependencyLines(diamond).slice(0, 3)).toEqual([
       '#i2 "Task i2" waits on #i1 "Task i1" (complete)',
       '#i3 "Task i3" waits on #i1 "Task i1" (complete)',
       '#i4 "Task i4" waits on #i2 "Task i2", #i3 "Task i3"'
     ])
+  })
+
+  it('adds_one_line_per_parallel_group', () => {
+    expect(dependencyLines(diamond).at(-1)).toBe('Can run in parallel: #i2, #i3')
   })
 })
 
@@ -54,6 +40,31 @@ describe('layoutGraph', () => {
     expect(skip?.trackY ?? Infinity).toBeLessThan(topOfNodes)
     expect(skip?.path).toContain('C')
     expect(edges.find((edge) => edge.key === 'a>b')?.trackY).toBeUndefined()
+  })
+
+  it('boxes_each_parallel_group_around_its_nodes_inside_the_grid_padding', () => {
+    const { nodes, groups } = layoutGraph(diamond)
+    expect(groups).toHaveLength(1)
+    const box = groups[0]
+    expect(box?.ids).toEqual(['i2', 'i3'])
+    expect(box?.y).toBe((nodes.get('i2')?.y ?? 0) - 4)
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBe((nodes.get('i3')?.y ?? 0) + 24 + 4)
+  })
+
+  it('has_no_box_when_nothing_can_run_together', () => {
+    expect(layoutGraph(shortcut).groups).toEqual([])
+  })
+})
+
+describe('DependencyGraph groups', () => {
+  const render = (items: GraphItem[]) => renderToStaticMarkup(createElement(DependencyGraph, { items, onOpenItem: vi.fn() }))
+  const pair = [item('i1'), item('i2'), item('i3', ['i1', 'i2']), item('i4', ['i1', 'i2'])]
+
+  it('names_the_group_box_by_its_ids_and_says_the_words_once_in_the_text_list', () => {
+    const html = render(pair)
+    expect(html).toContain('role="group" aria-label="Can run in parallel: #i3, #i4"')
+    expect(html.match(/Can run in parallel: #i3, #i4/g)).toHaveLength(2)
+    expect(html).not.toContain('>Can run in parallel<')
   })
 })
 

@@ -7,13 +7,15 @@ import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/s
 import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
+import { ParallelBracket } from '@/components/ParallelBracket'
 import type { Checklist } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { isHiddenByView, visibleItems } from './checklist-view'
+import { listSegments } from './checklist-order'
+import { isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
 
@@ -33,29 +35,41 @@ interface ChecklistListProps {
   onTick: (itemId: string) => void
 }
 
-/** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
+/** The active checklist's rows for the chosen view in dependency order, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
-  const items = visibleItems(checklist.items, view)
+  // Once per render of the list, never per row; the graph draws its own layers. A pure component, so no hook.
+  const segments = view === 'graph' ? [] : listSegments(checklist.items, view)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
-    return <DependencyGraph items={items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+    return <DependencyGraph items={checklist.items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
   }
-  if (items.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
+  if (segments.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
+  const renderRow = (item: Checklist['items'][number]) => (
+    <ChecklistRow
+      key={item.id}
+      item={item}
+      sessionId={sessionId}
+      checklistId={checklist.id}
+      agentRunning={agentRunning}
+      pending={pending[item.id] === true}
+      refusal={refusals[item.id]}
+      onTick={onTick}
+    />
+  )
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
     <ol key={checklist.id} aria-label={checklist.title}>
-      {items.map((item) => (
-        <ChecklistRow
-          key={item.id}
-          item={item}
-          sessionId={sessionId}
-          checklistId={checklist.id}
-          agentRunning={agentRunning}
-          pending={pending[item.id] === true}
-          refusal={refusals[item.id]}
-          onTick={onTick}
-        />
-      ))}
+      {segments.map((segment) =>
+        segment.kind === 'row' ? (
+          renderRow(segment.item)
+        ) : (
+          <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
+            <ParallelBracket as="ol" ids={segment.ids}>
+              {segment.items.map(renderRow)}
+            </ParallelBracket>
+          </li>
+        )
+      )}
     </ol>
   )
 }
