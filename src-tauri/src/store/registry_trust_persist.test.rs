@@ -1,4 +1,4 @@
-// Project trust on disk (FR-604, FR-606): the version-1 migration, the default for a new Project
+// Project trust on disk (FR-604, FR-616): the version-1 migration, the default for a new Project
 // and the rollback of a failed trust change. A child of `registry_tests` so it shares its helpers.
 
 use super::*;

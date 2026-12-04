@@ -434,6 +434,11 @@ pub(super) fn pull_requests_merge(state: AppState, args: Vec<Value>) -> HandlerF
     })
 }
 
+/// A fork's branch is not the Project's own code, and an unreadable view cannot rule a fork out.
+fn branch_is_untrusted(view: Option<&gh_pull_requests::GhPrViewDetail>) -> bool {
+    view.is_none_or(|v| v.is_cross_repository)
+}
+
 pub(super) fn pull_requests_new_session_from_pull_request(
     state: AppState,
     args: Vec<Value>,
@@ -463,7 +468,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
         let view = gh_pull_requests::view_pull_request_detail(repo_path, number)
             .await
             .ok();
-        let from_fork = view.as_ref().is_none_or(|v| v.is_cross_repository);
+        let from_fork = branch_is_untrusted(view.as_ref());
         let trust = repository.repo_trust(from_fork);
         // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
         let added = add_worktree_from_pull_request_branch(repo_path, number, trust)
@@ -548,3 +553,7 @@ mod state_filter_tests {
         assert_eq!(parse_state_filter(""), None);
     }
 }
+
+#[cfg(test)]
+#[path = "handlers_new_session.test.rs"]
+mod new_session_tests;

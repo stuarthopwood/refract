@@ -121,7 +121,7 @@ pub(super) async fn session_trust(
     let session = registry
         .get_session(session_id)
         .ok_or_else(|| not_found("This Session no longer exists"))?;
-    Ok(RepoTrust::of(registry.loads_project_config(session)))
+    Ok(registry.project_trust(session))
 }
 
 /// Stage, unstage and discard change only `.git` and the index, so no watcher notices them (#1842).

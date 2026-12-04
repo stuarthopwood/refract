@@ -61,7 +61,7 @@ async fn sync_context(state: &AppState, session_id: &str) -> Result<SyncContext,
         .get_session(session_id)
         .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
     let binding = super::project_session::repo_binding(session)?;
-    let trust = RepoTrust::of(registry.loads_project_config(session));
+    let trust = registry.project_trust(session);
     Ok(SyncContext {
         worktree: PathBuf::from(binding.worktree_path),
         repository_id: binding.repository_id.to_string(),

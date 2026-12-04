@@ -13,7 +13,8 @@
         "path": "<REPO_DIR>",
         "remote": {
           "kind": "none"
-        }
+        },
+        "trusted": false
       }
     }
   },

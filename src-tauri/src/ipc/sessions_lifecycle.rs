@@ -6,7 +6,6 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::fs::leftover_summary::compute_leftover_summary;
-use crate::git::repo_trust::RepoTrust;
 use crate::git::worktree_delete_check::delete_check_for_session;
 use crate::git::worktrees::{
     add_worktree_with_generated_name, branch_exists, list_branches, recreate_worktree,
@@ -427,7 +426,7 @@ pub fn sessions_recreate_worktree(state: AppState, args: Vec<Value>) -> HandlerF
         );
         // Stop the git-changes panel's separate watcher too (#464).
         crate::fs::git_changes_watch_state::stop_watcher(&id);
-        let trust = RepoTrust::of(session.loads_project_config(std::slice::from_ref(&repository)));
+        let trust = session.project_trust(std::slice::from_ref(&repository));
         recreate_worktree(
             repo_path,
             Path::new(binding.worktree_path),

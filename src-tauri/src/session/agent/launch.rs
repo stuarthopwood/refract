@@ -212,10 +212,12 @@ impl SessionAgent {
         let global = self.settings.lock().await.get().mcp_policy;
         let (policy, data_dir, loads_project_config) = {
             let registry = self.registry.lock().await;
-            let repositories = registry.snapshot().repositories;
-            let policy =
-                crate::mcp_policy::launch_hook::stored_policy(&global, &repositories, session);
-            let loads = session.loads_project_config(&repositories);
+            let policy = crate::mcp_policy::launch_hook::stored_policy(
+                &global,
+                registry.repositories(),
+                session,
+            );
+            let loads = registry.loads_project_config(session);
             (policy, registry.data_dir().to_path_buf(), loads)
         };
         // omp ignores the worktree's MCP file for an untrusted Project, so a policy cannot take effect there.

@@ -86,6 +86,9 @@ pub fn render(global: &str) -> (String, Vec<String>) {
     let webkit = pins.text(&["browser", "webkitPath"], UNSET);
     let ovnfs = pins.text(&["ovnfs", "path"], UNSET);
     let images = pins.text(&["images", "urls", "command"], UNSET);
+    let images_ssh = pins.text(&["images", "urls", "sshTarget"], UNSET);
+    let minimizer = pins.text(&["shellMinimizer", "settingsPath"], UNSET);
+    let memory_db = pins.text(&["mnemopi", "dbPath"], UNSET);
     let extensions = pins.list(&["extensions"]);
     let overlay = format!(
         "mcp:\n  enableProjectConfig: false\n\
@@ -97,7 +100,9 @@ pub fn render(global: &str) -> (String, Vec<String>) {
          binja:\n  python: {binja}\n\
          browser:\n  webkitPath: {webkit}\n\
          ovnfs:\n  path: {ovnfs}\n\
-         images:\n  urls:\n    command: {images}\n\
+         images:\n  urls:\n    enabled: false\n    options: {{}}\n    backends: []\n    command: {images}\n    sshTarget: {images_ssh}\n\
+         shellMinimizer:\n  settingsPath: {minimizer}\n\
+         mnemopi:\n  dbPath: {memory_db}\n\
          extensions: {extensions}\n"
     );
     (overlay, pins.unread)

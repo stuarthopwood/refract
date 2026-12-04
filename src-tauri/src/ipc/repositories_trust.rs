@@ -30,3 +30,7 @@ pub fn repositories_set_trusted(state: AppState, args: Vec<Value>) -> HandlerFut
         Ok(serde_json::to_value(&updated).expect("Repository is always JSON-serialisable"))
     })
 }
+
+#[cfg(test)]
+#[path = "repositories_trust.test.rs"]
+mod tests;

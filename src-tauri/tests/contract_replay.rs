@@ -377,6 +377,11 @@ fn scrub_known_divergences(value: &mut Value) {
                 // Issue #2004: Session `kind` is Rust-only.
                 map.remove("kind");
             }
+            // FR-604/FR-613: a Repository's `trusted` (Project trust) is Rust-only. Discriminated by
+            // `defaultBranch`/`addedAt`, two sibling keys unique to a Repository object shape.
+            if map.contains_key("defaultBranch") && map.contains_key("addedAt") {
+                map.remove("trusted");
+            }
             // Issue #469: a tool item's own `intent` (the model's one-line intent) is a
             // brand-new, Rust-only transcript field -- Electron never carried it. Discriminated
             // by `kind: "tool"`.

@@ -26,6 +26,12 @@ impl Session {
             .and_then(|id| repositories.iter().find(|r| r.id == id))
             .is_some_and(|r| r.repo_trust(self.branch_untrusted).is_trusted())
     }
+
+    /// `loads_project_config` as the git layer's decision: what every repo-local git and `gh` call
+    /// for this Session passes along.
+    pub fn project_trust(&self, repositories: &[Repository]) -> RepoTrust {
+        RepoTrust::of(self.loads_project_config(repositories))
+    }
 }
 
 impl Registry {
@@ -48,6 +54,11 @@ impl RegistryStore {
     /// `Session::loads_project_config` against this store's Projects, without copying them.
     pub fn loads_project_config(&self, session: &Session) -> bool {
         session.loads_project_config(&self.data.repositories)
+    }
+
+    /// `Session::project_trust` against this store's Projects.
+    pub fn project_trust(&self, session: &Session) -> RepoTrust {
+        session.project_trust(&self.data.repositories)
     }
 
     /// Records the developer's trust decision for a Project; rolls back on a failed write.

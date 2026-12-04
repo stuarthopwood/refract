@@ -53,10 +53,11 @@ static EMPTY_HOOKS: LazyLock<PathBuf> = LazyLock::new(|| {
 });
 
 /// Settings an untrusted Project's own config must not decide. Git has no wildcard override for
-/// `filter.<name>.*`, `merge.<name>.driver`, `diff.<name>.textconv` or `alias.*`, so those stay
-/// reachable and the trust prompt is the real control for them. An empty `credential.helper`
-/// resets the helper list, so an untrusted Project cannot name a program that receives credentials;
-/// an empty `core.askPass` does the same for the password prompt program.
+/// `filter.<name>.*`, `merge.<name>.driver`, `diff.<name>.textconv`, `alias.*` or
+/// `remote.<name>.uploadpack`/`receivepack` (the last runs a local program only for a path remote),
+/// so those stay reachable and the trust prompt is the real control for them. An empty
+/// `credential.helper` resets the helper list, so an untrusted Project cannot name a program that
+/// receives credentials; an empty `core.askPass` does the same for the password prompt program.
 const NEUTRALISED: [(&str, &str); 10] = [
     ("core.fsmonitor", "false"),
     ("core.pager", "cat"),

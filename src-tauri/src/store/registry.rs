@@ -31,8 +31,9 @@ pub struct Repository {
     /// Folders omp always asks about for this Project's Sessions (#2525); absolute, validated on save.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restricted_folders: Vec<String>,
-    /// The developer trusted this Project's agent configuration; absent reads as untrusted.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// The developer trusted this Project's agent configuration; absent reads as untrusted. Always
+    /// written, so a consumer never has to guess what an absent field means (FR-613).
+    #[serde(default)]
     pub trusted: bool,
 }
 
@@ -542,6 +543,11 @@ impl RegistryStore {
 
     pub fn get_repository(&self, id: &str) -> Option<&Repository> {
         self.data.repositories.iter().find(|r| r.id == id)
+    }
+
+    /// The Projects, borrowed; callers that only look must not copy the registry with `snapshot`.
+    pub fn repositories(&self) -> &[Repository] {
+        &self.data.repositories
     }
 }
 

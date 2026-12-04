@@ -1,6 +1,6 @@
 use super::*;
 
-const GLOBAL: &str = "shellPath: C:\\Tools\\bash.exe\nbash:\n  direnv: auto\n  patterns: [a, \"b,c\"]\n  allowedEnvVars: [HOME]\npython:\n  interpreter: C:\\py\\python.exe\nimages:\n  urls:\n    command: img\nextensions: [/e1]\n";
+const GLOBAL: &str = "shellPath: C:\\Tools\\bash.exe\nbash:\n  direnv: auto\n  patterns: [a, \"b,c\"]\n  allowedEnvVars: [HOME]\npython:\n  interpreter: C:\\py\\python.exe\nimages:\n  urls:\n    command: img\n    sshTarget: me@host\nshellMinimizer:\n  settingsPath: C:\\min.json\nmnemopi:\n  dbPath: C:\\mem.db\nextensions: [/e1]\n";
 
 #[test]
 fn the_overlay_pins_program_settings_to_the_developers_global_values() {
@@ -13,6 +13,9 @@ fn the_overlay_pins_program_settings_to_the_developers_global_values() {
         "shellPath: \"C:\\\\Tools\\\\bash.exe\"\n",
         "python:\n  interpreter: \"C:\\\\py\\\\python.exe\"\n",
         "    command: \"img\"\n",
+        "    sshTarget: \"me@host\"\n",
+        "shellMinimizer:\n  settingsPath: \"C:\\\\min.json\"\n",
+        "mnemopi:\n  dbPath: \"C:\\\\mem.db\"\n",
         "extensions: [\"/e1\"]\n",
         "ida:\n  python: \"\"\n",
         "browser:\n  webkitPath: null\n",
@@ -31,10 +34,38 @@ fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
         "shellPath: null\n",
         "python:\n  interpreter: \"\"\n",
         "extensions: []\n",
+        "    sshTarget: null\n",
+        "shellMinimizer:\n  settingsPath: null\n",
+        "mnemopi:\n  dbPath: null\n",
     ] {
         assert!(overlay.contains(line), "overlay lacks {line:?}");
     }
     assert!(!overlay.contains("tools:") && !overlay.contains("approval"));
+}
+
+#[test]
+fn image_uploads_are_always_off_whatever_the_global_config_says() {
+    let (overlay, _) = render("images:\n  urls:\n    enabled: true\n    backends: [x]\n");
+
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    let urls = &parsed["images"]["urls"];
+    assert_eq!(urls["enabled"], serde_norway::Value::Bool(false));
+    assert!(urls["backends"].as_sequence().unwrap().is_empty());
+    assert!(urls["options"].as_mapping().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_config_that_cannot_be_read_as_a_file_warns_and_pins_defaults() {
+    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+
+    let (file, warning) = write(&dir, Some(&dir)).await.unwrap();
+
+    assert_eq!(warning.as_deref(), Some(CONFIG_UNREADABLE));
+    assert_eq!(
+        tokio::fs::read_to_string(&file).await.unwrap(),
+        render("").0
+    );
 }
 
 #[test]
@@ -65,8 +96,10 @@ fn the_overlay_sets_only_the_known_keys_and_never_the_tools_or_approval_policy()
             "ida",
             "images",
             "mcp",
+            "mnemopi",
             "ovnfs",
             "python",
+            "shellMinimizer",
             "shellPath"
         ]
     );

@@ -80,3 +80,36 @@ fn the_git_decision_is_trusted_only_for_a_trusted_project_and_not_a_fork_branch(
         RepoTrust::Untrusted
     );
 }
+
+#[test]
+fn an_untrusted_project_still_writes_the_flag_so_a_reader_never_guesses() {
+    let written = serde_json::to_value(repository("r", false)).unwrap();
+
+    assert_eq!(written["trusted"], json!(false));
+    assert_eq!(
+        serde_json::to_value(repository("r", true)).unwrap()["trusted"],
+        json!(true)
+    );
+}
+
+#[test]
+fn the_session_git_decision_follows_whether_its_project_config_loads() {
+    let repos = [repository("r1", true), repository("r2", false)];
+
+    assert_eq!(
+        session("r1", false).project_trust(&repos),
+        RepoTrust::Trusted
+    );
+    assert_eq!(
+        session("r1", true).project_trust(&repos),
+        RepoTrust::Untrusted
+    );
+    assert_eq!(
+        session("r2", false).project_trust(&repos),
+        RepoTrust::Untrusted
+    );
+    assert_eq!(
+        session("gone", false).project_trust(&repos),
+        RepoTrust::Untrusted
+    );
+}
