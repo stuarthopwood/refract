@@ -16,15 +16,24 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
 }
 
-/// The `--config` pair that switches the Project's MCP configuration off. A launch without it
-/// would run what an untrusted Project names, so a failed write fails the launch.
-async fn untrusted_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
-    let path = super::untrusted_overlay::write(dir).await.map_err(|err| {
-        ProcessError::new(format!(
-            "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
-        ))
-    })?;
-    Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+/// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
+/// run code to the developer's global values, plus a warning when some could not be read. A launch
+/// without it would run what an untrusted Project names, so a failed write fails the launch.
+async fn untrusted_overlay_args(
+    dir: &Path,
+    agent_config: Option<&Path>,
+) -> Result<([String; 2], Option<String>), ProcessError> {
+    let (path, warning) = super::untrusted_overlay::write(dir, agent_config)
+        .await
+        .map_err(|err| {
+            ProcessError::new(format!(
+                "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
+            ))
+        })?;
+    Ok((
+        ["--config".to_string(), path.to_string_lossy().into_owned()],
+        warning,
+    ))
 }
 
 /// The `--config` pair that turns on omp's `goal` RPC. A failed write only costs the Goal mode, so
@@ -166,7 +175,9 @@ async fn build_args_in(
         args.push(path.to_string_lossy().into_owned());
     }
     if opts.project_untrusted {
-        args.extend(untrusted_overlay_args(data_dir).await?);
+        let (pair, warning) = untrusted_overlay_args(data_dir, agent_config).await?;
+        args.extend(pair);
+        warnings.extend(warning);
         args.extend(super::untrusted_overlay::FLAGS.map(String::from));
     }
     let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;

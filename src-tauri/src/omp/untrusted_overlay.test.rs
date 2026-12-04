@@ -1,29 +1,81 @@
 use super::*;
 
-#[test]
-fn the_overlay_switches_off_project_mcp_and_program_settings() {
-    let overlay = render();
+const GLOBAL: &str = "shellPath: C:\\Tools\\bash.exe\nbash:\n  direnv: auto\n  patterns: [a, \"b,c\"]\n  allowedEnvVars: [HOME]\npython:\n  interpreter: C:\\py\\python.exe\nimages:\n  urls:\n    command: img\nextensions: [/e1]\n";
 
+#[test]
+fn the_overlay_pins_program_settings_to_the_developers_global_values() {
+    let (overlay, unread) = render(GLOBAL);
+
+    assert!(unread.is_empty());
     for line in [
         "mcp:\n  enableProjectConfig: false\n",
-        "bash:\n  direnv: \"off\"\n  patterns: []\n",
-        "    bash: prompt\n    eval: prompt\n",
-        "shellPath: null\n",
-        "python:\n  interpreter: \"\"\n",
+        "bash:\n  direnv: \"auto\"\n  patterns: [\"a\",\"b,c\"]\n  allowedEnvVars: [\"HOME\"]\n",
+        "shellPath: \"C:\\\\Tools\\\\bash.exe\"\n",
+        "python:\n  interpreter: \"C:\\\\py\\\\python.exe\"\n",
+        "    command: \"img\"\n",
+        "extensions: [\"/e1\"]\n",
+        "ida:\n  python: \"\"\n",
+        "browser:\n  webkitPath: null\n",
     ] {
         assert!(overlay.contains(line), "overlay lacks {line:?}");
     }
 }
 
+#[test]
+fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
+    let (overlay, unread) = render("");
+
+    assert!(unread.is_empty());
+    for line in [
+        "bash:\n  direnv: \"off\"\n  patterns: []\n  allowedEnvVars: []\n",
+        "shellPath: null\n",
+        "python:\n  interpreter: \"\"\n",
+        "extensions: []\n",
+    ] {
+        assert!(overlay.contains(line), "overlay lacks {line:?}");
+    }
+    assert!(!overlay.contains("tools:") && !overlay.contains("approval"));
+}
+
+#[test]
+fn an_unreadable_key_falls_back_to_the_default_and_is_named() {
+    let (overlay, unread) = render("shellPath: [a]\n");
+
+    assert!(overlay.contains("shellPath: null\n"));
+    assert_eq!(unread, vec!["shellPath"]);
+}
+
 #[tokio::test]
-async fn writes_the_overlay_and_returns_its_path() {
+async fn writes_the_overlay_from_the_global_config_and_returns_its_path() {
+    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let config = dir.join("config.yml");
+    tokio::fs::write(&config, GLOBAL).await.unwrap();
+
+    let (file, warning) = write(&dir, Some(&config)).await.unwrap();
+
+    assert_eq!(file, path(&dir));
+    assert!(warning.is_none());
+    assert_eq!(
+        tokio::fs::read_to_string(&file).await.unwrap(),
+        render(GLOBAL).0
+    );
+}
+
+#[tokio::test]
+async fn a_missing_config_means_defaults_and_an_unknown_location_warns() {
     let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
 
-    let file = write(&dir).await.unwrap();
+    let (file, warning) = write(&dir, Some(&dir.join("absent.yml"))).await.unwrap();
+    assert_eq!(
+        tokio::fs::read_to_string(&file).await.unwrap(),
+        render("").0
+    );
+    assert!(warning.is_none());
 
-    assert_eq!(file, path(&dir));
-    assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), render());
+    let (_, warning) = write(&dir, None).await.unwrap();
+    assert_eq!(warning.as_deref(), Some(CONFIG_UNREADABLE));
 }
 
 #[tokio::test]
@@ -34,7 +86,10 @@ async fn a_changed_file_is_rewritten_to_the_current_overlay() {
         .await
         .unwrap();
 
-    let file = write(&dir).await.unwrap();
+    let (file, _) = write(&dir, None).await.unwrap();
 
-    assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), render());
+    assert_eq!(
+        tokio::fs::read_to_string(&file).await.unwrap(),
+        render("").0
+    );
 }
