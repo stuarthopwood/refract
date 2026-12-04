@@ -1,6 +1,9 @@
 import { BotIcon, CircleDotIcon, FileDiffIcon, FileIcon, FolderTreeIcon, GaugeIcon, GitBranchIcon, GitPullRequestIcon, HammerIcon, LibraryIcon, ListChecksIcon, ListTreeIcon, MessageCircleIcon, SquareTerminalIcon, type LucideIcon } from 'lucide-react'
 import { useAgentsStore, useGitChangesStore, totalRunningAgents } from '@/state'
+import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
+import { useChecklistClockStore } from '@/state/checklist-clock'
 import panelContract from '../../../../specs/124-tool-channel-1193/contracts/panel-actions.json'
+import { isOverdue } from './checklist/time-box'
 import type { TabItem } from './tab-items'
 
 export type PanelId =
@@ -55,7 +58,7 @@ export const HOSTED_PANELS: HostedPanelDescriptor[] = [
   { id: 'agent-builder', name: 'Agent Builder', icon: HammerIcon, hasCount: false, ...declared('agent-builder') },
   { id: 'outline', name: 'Outline', icon: ListTreeIcon, hasCount: false, ...declared('outline') },
   { id: 'session-usage', name: 'Session usage', icon: GaugeIcon, hasCount: false, ...declared('session-usage') },
-  { id: 'checklist', name: 'Checklist', icon: ListChecksIcon, hasCount: false, ...declared('checklist') },
+  { id: 'checklist', name: 'Checklist', icon: ListChecksIcon, hasCount: true, ...declared('checklist') },
   { id: 'terminal', name: 'Terminal', icon: SquareTerminalIcon, hasCount: false, ...declared('terminal') }
 ]
 
@@ -89,13 +92,15 @@ export function tabItemName(item: TabItem, labels: Readonly<Record<string, strin
 // data-model.md `PanelCount`: per-render, computed -- never stored on the descriptor itself.
 export type PanelCount =
   | { kind: 'running'; value: number }
+  | { kind: 'overdue'; value: number }
   | { kind: 'additions-deletions'; files: number; additions: number; deletions: number }
   | null
 
-/** Spec 024 FR-010: the figure a rail badge shows and the phrase its accessible name carries. */
-export function railCountLabel(count: PanelCount): { value: number; phrase: string } | null {
+/** Spec 024 FR-010: the figure a rail badge shows and the phrase its accessible name carries; `tone` is set only where the badge must be red (FR-655). */
+export function railCountLabel(count: PanelCount): { value: number; phrase: string; tone?: 'danger' } | null {
   if (!count) return null
   if (count.kind === 'running') return { value: count.value, phrase: `${count.value} running` }
+  if (count.kind === 'overdue') return { value: count.value, phrase: `${count.value} overdue`, tone: 'danger' }
   return { value: count.files, phrase: `${count.files} ${count.files === 1 ? 'file' : 'files'} changed` }
 }
 
@@ -109,6 +114,7 @@ export interface PanelCountParts {
 export function splitPanelCount(count: PanelCount): PanelCountParts | null {
   if (!count) return null
   if (count.kind === 'running') return { number: String(count.value), word: 'running' }
+  if (count.kind === 'overdue') return { number: String(count.value), word: 'overdue' }
   return { number: `+${count.additions} -${count.deletions}`, word: '' }
 }
 
@@ -124,6 +130,13 @@ export function usePanelCount(id: PanelId, sessionId: string | null): PanelCount
   const gitChangesSnapshot = useGitChangesStore((s) =>
     id === 'git-changes' && sessionId ? (s.bySession[sessionId]?.snapshot ?? null) : null
   )
+  const checklistItems = useChecklistStore((s) => (id === 'checklist' ? selectSessionChecklist(s, sessionId).checklist?.items : undefined))
+  // The shared clock, so the badge moves with the chips; other rail buttons never subscribe to its ticks.
+  const now = useChecklistClockStore((s) => (id === 'checklist' ? s.now : 0))
+  if (id === 'checklist') {
+    const overdue = checklistItems?.filter((item) => isOverdue(item, now)).length ?? 0
+    return overdue > 0 ? { kind: 'overdue', value: overdue } : null
+  }
   if (id === 'subagents') return running > 0 ? { kind: 'running', value: running } : null
   if (id === 'git-changes') {
     if (!gitChangesSnapshot) return null
