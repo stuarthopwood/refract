@@ -185,9 +185,13 @@ mod tests {
     #[tokio::test]
     async fn valid_for_a_registered_worktree_with_its_git_pointer() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         assert_eq!(
             worktree_is_valid(&repo, &added.worktree_path).await,
             WorktreeValidity::Valid
@@ -233,9 +237,13 @@ mod tests {
     #[tokio::test]
     async fn invalid_for_a_registered_worktree_whose_git_pointer_was_hand_deleted() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         tokio::fs::remove_file(added.worktree_path.join(".git"))
             .await
             .unwrap();
@@ -251,9 +259,13 @@ mod tests {
     #[tokio::test]
     async fn valid_through_a_junction_alias_to_the_same_registered_worktree() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         let junction = added.worktree_path.with_file_name("junction-alias");
         let status = tokio::process::Command::new("cmd")
             .args([

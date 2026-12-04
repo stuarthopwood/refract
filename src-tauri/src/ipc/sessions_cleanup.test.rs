@@ -108,9 +108,13 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
 }
 
 async fn seed(fx: &Fixture, kind: Kind) -> Seeded {
-    let added = add_worktree_with_generated_name(&fx.repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added = add_worktree_with_generated_name(
+        &fx.repo,
+        "main",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("create worktree");
     let id = uuid::Uuid::new_v4().to_string();
     let archived = !matches!(kind, Kind::Live);
     let session = Session {

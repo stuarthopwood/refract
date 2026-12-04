@@ -285,6 +285,7 @@ async fn status_has_no_count_and_falls_back_to_the_base_branch_when_no_default_r
         worktree: work,
         repository_id: format!("sync-test-{}", uuid::Uuid::new_v4()),
         base_branch: "fallback-base".to_string(),
+        trust: RepoTrust::Trusted,
     };
 
     let status = sync_status(&ctx, &idle).await;

@@ -31,9 +31,10 @@ async fn remove_leftover(
 #[tokio::test]
 async fn a_folder_a_session_owns_is_refused_and_survives() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let owned = Owned {
         paths: vec![added.worktree_path.to_string_lossy().into_owned()],
         branches: vec![added.branch.clone()],
@@ -54,9 +55,10 @@ async fn a_folder_a_session_owns_is_refused_and_survives() {
 #[tokio::test]
 async fn unconfirmed_dirty_work_is_refused_and_confirmed_work_is_removed() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     tokio::fs::write(added.worktree_path.join("wip.txt"), b"unsaved")
         .await
         .unwrap();
@@ -80,9 +82,10 @@ async fn unconfirmed_dirty_work_is_refused_and_confirmed_work_is_removed() {
 #[tokio::test]
 async fn a_clean_folder_is_removed_without_a_confirm() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let name = added
         .worktree_path
         .file_name()
@@ -214,12 +217,14 @@ async fn a_junction_inside_the_root_is_refused_and_its_target_survives() {
 #[tokio::test]
 async fn the_root_goes_with_the_last_folder_and_survives_while_another_remains() {
     let repo = pushed_repo().await;
-    let first = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("first worktree");
-    let second = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("second worktree");
+    let first =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("first worktree");
+    let second =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("second worktree");
 
     remove_leftover(
         &repo,
@@ -252,9 +257,10 @@ async fn the_root_goes_with_the_last_folder_and_survives_while_another_remains()
 #[tokio::test]
 async fn local_unpushed_commits_need_a_confirm() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     tokio::fs::write(added.worktree_path.join("work.txt"), b"x")
         .await
         .unwrap();
@@ -293,9 +299,10 @@ async fn an_unregistered_non_empty_folder_needs_a_confirm() {
 #[tokio::test]
 async fn a_folder_a_session_took_while_the_work_was_checked_is_refused_and_survives() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let owner = Owned {
         paths: vec![added.worktree_path.to_string_lossy().into_owned()],
         branches: vec![added.branch.clone()],
@@ -325,9 +332,10 @@ async fn a_folder_a_session_took_while_the_work_was_checked_is_refused_and_survi
 #[tokio::test]
 async fn a_folder_with_a_live_create_or_delete_is_refused_and_survives() {
     let repo = pushed_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let name = name_of(&added.worktree_path);
     let _held = crate::git::worktree_in_flight::begin(&repo, &name);
 

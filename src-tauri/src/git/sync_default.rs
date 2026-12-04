@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tokio::sync::OnceCell;
 
-use super::git::{git_raw, git_raw_env, GitError, GitErrorCode, GitRawResult};
+use super::git::{git_raw, GitError, GitErrorCode, GitRawResult};
 use super::repo_trust::{git_raw_for, RepoTrust};
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);

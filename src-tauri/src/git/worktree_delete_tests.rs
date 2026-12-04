@@ -38,9 +38,10 @@ async fn assert_within_worktrees_root_refuses_a_path_outside_the_root_that_exist
 #[tokio::test]
 async fn remove_session_worktree_removes_a_registered_worktree_and_its_branch() {
     let repo = init_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     remove_session_worktree(&repo, &added.worktree_path, &added.branch, true)
         .await
         .expect("remove");
@@ -158,9 +159,10 @@ async fn remove_session_worktree_leaves_a_marker_outside_a_junction_planted_insi
 #[tokio::test]
 async fn remove_session_worktree_deletes_a_hand_emptied_registered_worktree_and_its_admin_entry() {
     let repo = init_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     tokio::fs::remove_file(added.worktree_path.join(".git"))
         .await
         .unwrap();
