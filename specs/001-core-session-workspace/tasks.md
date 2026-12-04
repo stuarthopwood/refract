@@ -7170,4 +7170,4 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
 - [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
 - [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
-- [ ] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784).
+- [x] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784). (live check 2026-12-04, merged debug build, evidence in scratch)
