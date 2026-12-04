@@ -71,7 +71,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Epic | Area | Open issues | In v1 |
 |---|---|---|---|
-| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 37 | 5 |
+| #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 38 | 6 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 17 | 8 |
 | #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
@@ -136,6 +136,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
