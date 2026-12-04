@@ -226,6 +226,17 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Message actions on the chat log (issue #2536)
+
+Reuses the Conversation tree backend; no new IPC request and no Rust unless T1540 disproves the ordinal match (FR-580). Files:
+
+- `src/renderer/features/chat/ConversationTreeDialog.tsx` (about 48-115 rewind, fork, summarise; 215-236 confirmation): logic moves to a new `useConversationActions.ts`, the confirmation to a new `RewindConfirmDialog.tsx`; the tree dialog uses both (T1543, T1544, T1547).
+- new `messageEntry.ts`: matches a transcript row to its tree entry by position on the leaf's branch (T1540, T1542). The ids in `TranscriptItem` are `h<index>` or live message ids (`omp/transcript.rs:1593`), so they cannot be used directly.
+- `MessageMenu.tsx`, `TranscriptMenu.tsx`, `UserMessageRow.tsx`, `AgentMessageRow.tsx`: extend the existing hover control with the actions, using `IconButton`, `actionMenuItem` and the shared dialog per ADR 0003 (T1548 to T1553).
+- `conversationTree.ts`: `NOT_IDLE_TREE_REASON`, `FILES_NOT_CHANGED`, `composerTextAfterRewind`, `treeActionMessage` are reused unchanged.
+
+IPC and contracts: unchanged (`conversations.rewind`, `conversations.fork`, `conversations.tree`); `contracts/ipc.md` gets a one-line note. `data-model.md` changes only if T1541 adds `entryId`. Verified live on a scratch build (T1556).
+
 ## Complexity Tracking
 
 None.

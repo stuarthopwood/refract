@@ -1964,6 +1964,17 @@
 - Q: Which temp files are swept? -> A: INFERENCE: direct-child `<name>.json.<pid>.<n>.tmp` files over one hour old, all but the newest three `<name>.json.corrupt-<millis>`, and the four legacy `refract-*` temp folder prefixes over one hour old. This overrides the 2026-11-29 INFERENCE that legacy folders are left to disk cleaners (FR-573), and is the only exception to FR-299.
 - Q: Numbers, lanes and order? -> A: FR-555 to FR-576, SC-123 to SC-125, acceptance scenarios 61 to 63 and three quickstart scenarios. Phase 222 (lane B, delete ordering, T1514 to T1524) goes first, Phase 223 (lane A, reconcile list, T1525 to T1532) stacks on it because both touch the registry and `sessions_lifecycle`, Phase 224 (lane C, temp hygiene, T1533 to T1539) is independent.
 
+### Session 2026-12-04 (Rewind, Fork, Copy and Edit and resend on chat log messages, issue #2536 under epic #2223; Decided Stuart grill 2026-12-02, written by lane Spec2536)
+
+- Q: Where do the actions live? -> A: On the existing per-message hover control in `MessageMenu.tsx` (it already holds Copy and shows on hover and keyboard focus), extended through the shared `IconButton`, `TranscriptMenu` and menu item helpers per ADR 0003; no second one-off bar.
+- Q: Which messages get which actions? -> A: Your messages get Rewind to here, Fork from here, Copy and Edit and resend; agent replies get Copy and Fork from here. Tool rows, notes, advisories and queued messages get none.
+- Q: Which backend? -> A: The Conversation tree's `window.refract.conversations.rewind` and `fork` (`ConversationTreeDialog.tsx`, about lines 48-115), idle-only with the shared `NOT_IDLE_TREE_REASON` while the agent works or a reattach is in flight; Rewind keeps the tree's confirmation and Summarise choice and the `FILES_NOT_CHANGED` line.
+- Q: How does a transcript row find its tree entry? -> A: INFERENCE (resolved from code, to be proven by the first task): transcript item ids are `h<index>` or a live message id, never OMP entry ids, but `conversations.tree` lists the current branch's message entries in order, so the Nth user turn is the Nth `user` entry on the path from the leaf. Where a row cannot be matched the action is hidden, never guessed. If the first task disproves the ordinal match, `entryId` is added to the user and assistant transcript items in `omp/transcript.rs`.
+- Q: What does Rewind to here do to the composer? -> A: Nothing; the composer keeps its draft. Edit and resend uses the same rewind and then puts the message text in the composer through `composerTextAfterRewind` and focuses it; it does not send.
+- Q: Do turns from a checklist click, a parent handoff or a skill prompt get Rewind and Edit and resend? -> A: INFERENCE: they get Copy and Fork only, because their stored text is an agent-facing instruction, not something the developer typed (see `userTurnText.ts`). Open question for Stuart.
+- Q: Files? -> A: Out of scope. Nothing here changes the worktree, and OMP has no file checkpoint command.
+- Q: Numbers and tasks? -> A: FR-577 to FR-589, SC-126 to SC-129, acceptance scenarios 64 and 65; Phase 225 (T1540 to T1558), renderer only unless T1540 disproves the ordinal match.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -2035,6 +2046,8 @@ A developer opens Refract, points it at a git repository, and creates a session,
 61. **Given** a Session whose worktree has an uncommitted file, **When** the developer confirms Delete and the app is killed mid-delete, **Then** on the next start the delete resumes through the same steps, and a step that cannot finish leaves a **Delete incomplete** row naming it, with **Retry** (issue #657, FR-555 to FR-562).
 62. **Given** a folder under a Project's worktrees root that no Session owns, **When** Settings > Sessions opens, **Then** it is listed under **Leftover worktrees** with its size and a marker for uncommitted work, and **Remove** asks first when work would be lost (issue #657, FR-563 to FR-570).
 63. **Given** old atomic-write temp files, surplus quarantine files and legacy `refract-*` temp folders, **When** the app starts, **Then** only the exact patterns older than one hour (and all but the newest three quarantine files) are removed, off the first-frame path (issue #657, FR-571 to FR-576).
+64. **Given** an idle Session with several turns, **When** the developer hovers or tabs to one of their own messages and chooses **Edit and resend**, **Then** after the rewind confirmation the Conversation ends before that message, its text is in the focused composer and unsent, files are unchanged, and **Rewind to here** instead leaves the composer draft alone while **Fork from here** opens a new Conversation up to that message (issue #2536, FR-577 to FR-586).
+65. **Given** an agent reply, or any message while the agent is working, **When** the developer opens its actions, **Then** a reply offers Copy and Fork from here, and while working Rewind, Fork and Edit are disabled with the not-idle reason and Copy still copies (issue #2536, FR-579, FR-582, FR-587).
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -2281,6 +2294,9 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - A delete is interrupted and the worktree now holds more uncommitted files or unpushed commits than the confirmed counts, or a holder is named: it is not resumed; the row stays with `needs-confirm` or `held` residue (FR-558).
 - A leftover folder is a junction or link out of the worktrees root, or a branch is checked out in a worktree: neither is offered or removed (FR-568).
 - A legacy `refract-*` temp folder belongs to a second running Refract, is under an hour old, or has an unrecognised name shape: it is left alone (FR-573).
+- The agent is working or a reattach is in flight when the developer opens a message's actions: Rewind, Fork and Edit and resend are disabled with `NOT_IDLE_TREE_REASON`, Copy stays (FR-582).
+- A transcript row cannot be matched to a tree entry (for example the Session has no running agent, so there is no tree, or the rows are ahead of the tree): the entry-based actions are hidden and Copy stays (FR-580).
+- Rewind or Fork is refused by the agent (`entry-not-found`, `tree-failed`, `ask-reanswer-unsupported`): the action's message appears beside the message and the Conversation is unchanged (FR-588).
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -3409,6 +3425,19 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-574** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The sweeps of FR-571 to FR-573 MUST run once per start, off the first-frame path (FR-184), after the data dir is open.
 - **FR-575** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): A sweep error MUST be logged and MUST NOT fail the start or stop the other sweeps. The sweeps never touch `registry.json`, `settings.json` or any name outside the exact patterns above.
 - **FR-576** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The `refract-scratch` root keeps its own rules unchanged (FR-294 to FR-301, issue #1972: older than 24 hours and the owning process gone). The #657 comment's "FR-278 to FR-285" is the #476 cleanup range, so this phase skips what FR-294 to FR-301 cover.
+- **FR-577** (new, 2026-12-04, issue #2536, Decided Stuart grill 2026-12-02, epic #2223): Each message in the chat log gets message actions on hover and on keyboard focus, shown through the existing per-message hover control (`MessageMenu`), built from the shared `IconButton`, `TranscriptMenu` and menu item components per ADR 0003. No second control is added and the control never covers message text.
+- **FR-578** (new, 2026-12-04, issue #2536): A user message offers **Rewind to here**, **Fork from here**, **Copy** and **Edit and resend**.
+- **FR-579** (new, 2026-12-04, issue #2536): An agent reply offers **Copy** and **Fork from here**. Tool rows, notes, advisories, asks and queued messages offer none of the new actions.
+- **FR-580** (new, 2026-12-04, issue #2536): Rewind, Fork and Edit and resend act on the message's own entry in the current Conversation tree. The row is matched to its entry by position among the current branch's message entries; a row that cannot be matched hides the entry-based actions and keeps Copy. The match never guesses.
+- **FR-581** (new, 2026-12-04, issue #2536): Rewind to here and Fork from here call `conversations.rewind` and `conversations.fork` exactly as the Conversation tree does, and the shared code is one hook or module used by both the tree and the message actions, not a copy.
+- **FR-582** (new, 2026-12-04, issue #2536): While the Session is not idle, or a reattach is in flight, the entry-based actions are disabled and the reason is `NOT_IDLE_TREE_REASON`, available as the control's description for assistive technology and in its tooltip; Copy stays enabled.
+- **FR-583** (new, 2026-12-04, issue #2536): Rewind to here keeps the tree's confirmation and its **Summarise the abandoned branch** choice with the cancel-summary button, and says files in the worktree are not changed (`FILES_NOT_CHANGED`). The confirmation dialog is shared with the tree, not restyled.
+- **FR-584** (new, 2026-12-04, issue #2536): After Rewind to here the Conversation ends before that message, the transcript shows it, and the composer keeps whatever draft it had.
+- **FR-585** (new, 2026-12-04, issue #2536): **Edit and resend** rewinds to the message, then puts that message's text in the composer and focuses it, through `composerTextAfterRewind`. It does not send; the developer edits and presses Send. It asks the same confirmation as Rewind.
+- **FR-586** (new, 2026-12-04, issue #2536): **Fork from here** copies the Conversation up to that message into a new Conversation that becomes current, with the same snapshot, scroll and Conversations-changed handling as the tree's Fork, and no confirmation.
+- **FR-587** (new, 2026-12-04, issue #2536): **Copy** copies the text the row shows (`userTurnText` for user turns) and announces `Message copied`; it is available while the agent works.
+- **FR-588** (new, 2026-12-04, issue #2536): Each action is reachable by keyboard, has an accessible name that includes a short snippet of its message, and a failed action shows its message (`treeActionMessage`) next to the message instead of failing silently. Only one entry-based action runs at a time.
+- **FR-589** (new, 2026-12-04, issue #2536): Restoring files in the worktree is out of scope. User turns that carry a `source` (checklist click, parent handoff, skill prompt) get Copy and Fork from here only (INFERENCE, open question).
 
 
 ### Key Entities
@@ -3544,6 +3573,10 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-123**: In the running app on a scratch build with its own data dir, deleting a Session with uncommitted work asks first; killing the app mid-delete and restarting resumes the delete or shows **Delete incomplete** with **Retry**; a locked Conversation file leaves visible `conversation` residue; and nothing outside the scratch worktrees root and data dir changes (issue #657, FR-555 to FR-562).
 - **SC-124**: In the running app on a scratch build, an unowned worktree folder and an unowned Refract-shaped branch appear under **Leftover worktrees**, **Remove** on one with uncommitted work asks first, a folder outside the root and a branch with a human name never appear, and removing a Project's last Session removes its empty worktrees root (issue #657, FR-563 to FR-570).
 - **SC-125**: In the running app on a scratch build with a scratch temp folder, a start deletes only the hour-old atomic-write temp file, the quarantine files beyond the newest three and the hour-old legacy `refract-*` folder, and leaves every other name (issue #657, FR-571 to FR-576).
+- **SC-126**: In the running app on a scratch build, hovering or tabbing to one of your messages shows Rewind to here, Fork from here, Copy and Edit and resend with accessible names, the control never hides message text, and an agent reply shows only Copy and Fork from here (issue #2536, FR-577 to FR-580, FR-588).
+- **SC-127**: In the running app on a scratch build, Edit and resend on an earlier message asks the rewind confirmation, then the transcript ends before it, its text is in the focused composer, nothing is sent, and the worktree files are unchanged; Rewind to here leaves the composer draft alone (issue #2536, FR-583 to FR-585).
+- **SC-128**: In the running app on a scratch build, Fork from here on a message opens a new current Conversation holding the messages up to it, and the original is still listed in the switcher (issue #2536, FR-581, FR-586).
+- **SC-129**: In the running app on a scratch build, while the agent works the Rewind, Fork and Edit actions are disabled with the not-idle reason read by assistive technology and shown in the tooltip, Copy still works, and a refused action shows its message (issue #2536, FR-582, FR-587, FR-588).
 
 
 ## Assumptions
