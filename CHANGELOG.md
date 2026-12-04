@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.76.0 (2026-12-04)
+
+### Features
+
+- feat(chat): readout pills hide when empty; Changes shows files and lines (#434, #435) (https://github.com/stuarthopwood/refract/pull/2665)
+
+### Other
+
+- docs(plan): epic #2223 v2 done, v0.75.0 released (https://github.com/stuarthopwood/refract/pull/2666)
+- docs(ci): record the fast-tier CI requirement in spec 016 as FR-017 (#1806, #1807) (https://github.com/stuarthopwood/refract/pull/2667)
+- docs(plan): add Director mode epic and 2026-12-04 issues (https://github.com/stuarthopwood/refract/pull/2680)
+- test(ipc): bound the remotes sweep test so a loaded machine cannot cut a check off (https://github.com/stuarthopwood/refract/pull/2681)
+- docs(plan): regenerate plan.html 2026-12-04 (https://github.com/stuarthopwood/refract/pull/2682)
+- docs(plan): add #2683 personal agent avatar (https://github.com/stuarthopwood/refract/pull/2684)
+- ci(codeql): upload empty results instead of scanning docs-only pull requests (https://github.com/stuarthopwood/refract/pull/2687)
+- docs(plan): regenerate plan.html 2026-12-04 (https://github.com/stuarthopwood/refract/pull/2688)
+
 ## v0.75.0 (2026-12-03)
 
 ### Fixes
