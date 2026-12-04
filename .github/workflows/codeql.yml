@@ -16,8 +16,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect docs-only change
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - name: Detect docs-only pull request
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          docs_only=false
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # An API failure or an empty file list leaves docs_only=false, so a full scan runs.
+            if files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename') && [ -n "$files" ]; then
+              docs_only=true
+              while IFS= read -r f; do
+                case "$f" in
+                  *.md | docs/*) ;;
+                  *) docs_only=false; break ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -35,6 +68,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
+        if: needs.changes.outputs.docs_only != 'true'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
@@ -42,6 +76,21 @@ jobs:
           config-file: ./.github/codeql/codeql-config.yml
 
       - name: Analyze
+        if: needs.changes.outputs.docs_only != 'true'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
+          category: /language:${{ matrix.language }}
+
+      # A skipped workflow blocks code scanning merge protection forever (codeql-action#4330),
+      # so docs-only PRs upload an empty result per category instead.
+      - name: Write empty SARIF
+        if: needs.changes.outputs.docs_only == 'true'
+        run: |
+          printf '%s' '{"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{"tool":{"driver":{"name":"CodeQL"}},"results":[]}]}' > "$RUNNER_TEMP/empty.sarif"
+
+      - name: Upload empty SARIF
+        if: needs.changes.outputs.docs_only == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/empty.sarif
           category: /language:${{ matrix.language }}
