@@ -42,7 +42,13 @@ export const renderedTheme = EditorView.theme({
   '.cm-md-codeblock-bottom': { borderBottomLeftRadius: '0.5rem', borderBottomRightRadius: '0.5rem' },
   '.cm-md-codelabel': { color: 'var(--md-code-label)', fontFamily: CODE_FONT, fontSize: '0.75em' },
   '.cm-md-table': { fontFamily: CODE_FONT },
-  '.cm-md-image': { color: 'var(--muted-foreground)', border: '1px dashed var(--border)', borderRadius: '0.25rem', padding: '0 0.25em' }
+  '.cm-md-image': { color: 'var(--muted-foreground)', border: '1px dashed var(--border)', borderRadius: '0.25rem', padding: '0 0.25em' },
+  // Forced colours drop the card fill, so the outline is what still marks the block's edge.
+  '@media (forced-colors: active)': {
+    '.cm-md-codeblock': { borderLeft: '1px solid CanvasText', borderRight: '1px solid CanvasText' },
+    '.cm-md-codeblock-top': { borderTop: '1px solid CanvasText' },
+    '.cm-md-codeblock-bottom': { borderBottom: '1px solid CanvasText' }
+  }
 })
 
 const markdownHighlight = HighlightStyle.define([

@@ -82,7 +82,7 @@ export function previewEntries(state: EditorState, skip: readonly Span[] = []): 
         case 'StrikethroughMark':
         case 'CodeMark': {
           const parent = node.node.parent
-          if (parent && (parent.name !== 'FencedCode') && !marked(parent)) entries.push({ kind: 'hide', from: node.from, to: node.to })
+          if (parent && !marked(parent)) entries.push({ kind: 'hide', from: node.from, to: node.to })
           return
         }
         case 'Link': {
@@ -135,14 +135,18 @@ export function previewEntries(state: EditorState, skip: readonly Span[] = []): 
 function addCodeCard(state: EditorState, entries: PreviewEntry[], node: SyntaxNode, showFences: boolean): void {
   const first = state.doc.lineAt(node.from).number
   const last = state.doc.lineAt(node.to).number
-  for (let n = first; n <= last; n++) {
-    const edge = (n === first ? ' cm-md-codeblock-top' : '') + (n === last ? ' cm-md-codeblock-bottom' : '')
-    entries.push({ kind: 'line', from: state.doc.line(n).from, className: `cm-md-codeblock${edge}` })
-  }
-  if (showFences) return
   const [open, close] = node.getChildren('CodeMark')
   const info = node.getChild('CodeInfo')
-  if (open) entries.push({ kind: 'fence', from: open.from, to: state.doc.lineAt(open.from).to, label: info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? '') : '' })
+  // Only the language is the label: the rest of the info string is attributes (`js {1}`).
+  const label = info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? '') : ''
+  // Screen readers get the language once, on the card's first line, because the drawn label is hidden from them.
+  const announce = !showFences && open && label ? { role: 'group', 'aria-label': `${label} code block` } : undefined
+  for (let n = first; n <= last; n++) {
+    const edge = (n === first ? ' cm-md-codeblock-top' : '') + (n === last ? ' cm-md-codeblock-bottom' : '')
+    entries.push({ kind: 'line', from: state.doc.line(n).from, className: `cm-md-codeblock${edge}`, attributes: n === first ? announce : undefined })
+  }
+  if (showFences) return
+  if (open) entries.push({ kind: 'fence', from: open.from, to: state.doc.lineAt(open.from).to, label })
   // An unclosed fence has no second mark; its last line is code, not a fence.
   if (close && state.doc.lineAt(close.from).number !== first) entries.push({ kind: 'hide', from: close.from, to: state.doc.lineAt(close.to).to })
 }
@@ -171,6 +175,7 @@ class FenceLabelWidget extends WidgetType {
     const el = document.createElement('span')
     el.className = 'cm-md-codelabel'
     el.textContent = this.label
+    el.setAttribute('aria-hidden', 'true')
     return el
   }
 }
