@@ -13,7 +13,7 @@ import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { orderedItems, isHiddenByView } from './checklist-view'
+import { isHiddenByView, orderedItems, orderedRuns } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
 import { useChecklistClock } from './useChecklistClock'
 import { useChecklistClockStore } from '@/state/checklist-clock'
@@ -39,28 +39,35 @@ interface ChecklistListProps {
 
 /** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, now, onTick }: ChecklistListProps) {
-  const items = orderedItems(checklist.items, view, now)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
-    return <DependencyGraph items={items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+    return <DependencyGraph items={orderedItems(checklist.items, view, now)} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
   }
-  if (items.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
+  const runs = orderedRuns(checklist.items, view, now)
+  if (runs.every((run) => run.items.length === 0)) return <InlineStatus>All items are complete.</InlineStatus>
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
-    <ol key={checklist.id} aria-label={checklist.title}>
-      {items.map((item) => (
-        <ChecklistRow
-          key={item.id}
-          item={item}
-          sessionId={sessionId}
-          checklistId={checklist.id}
-          agentRunning={agentRunning}
-          pending={pending[item.id] === true}
-          refusal={refusals[item.id]}
-          onTick={onTick}
-        />
+    <div key={checklist.id}>
+      {runs.map((run) => (
+        <div key={run.heading ?? 'plain'}>
+          {run.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{run.heading}</h4>}
+          <ol aria-label={run.heading ?? (runs.length === 1 ? checklist.title : 'Complete')}>
+            {run.items.map((item) => (
+              <ChecklistRow
+                key={item.id}
+                item={item}
+                sessionId={sessionId}
+                checklistId={checklist.id}
+                agentRunning={agentRunning}
+                pending={pending[item.id] === true}
+                refusal={refusals[item.id]}
+                onTick={onTick}
+              />
+            ))}
+          </ol>
+        </div>
       ))}
-    </ol>
+    </div>
   )
 }
 

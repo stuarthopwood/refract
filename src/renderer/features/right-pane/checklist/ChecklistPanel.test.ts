@@ -6,6 +6,7 @@ import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from
 import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
+import type { ChecklistItem } from '../../../../shared/checklist'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 
 // Server rendering reads the store's initial snapshot, so patch that too.
@@ -43,7 +44,8 @@ describe('ChecklistPanel', () => {
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
 
     const list = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: () => {} })
-    const rows = list.props.children as ReactElement[]
+    const runs = list.props.children as ReactElement<{ children: ReactElement[] }>[]
+    const rows = (runs[0]?.props.children as ReactElement<{ children: ReactElement[] }>[]).find((child) => child?.type === 'ol')?.props.children as ReactElement[]
     expect(rows.every(isValidElement)).toBe(true)
     expect(rows.map((row) => row.key)).toEqual(['a', 'b', 'c'])
   })
@@ -51,7 +53,8 @@ describe('ChecklistPanel', () => {
   it('list_ticks_report_the_item_id', () => {
     const onTick = vi.fn()
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    const rows = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick }).props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
+    const listOl = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick }).props.children as ReactElement<{ children: ReactElement[] }>[]
+    const rows = (listOl[0]?.props.children as ReactElement<{ children: ReactElement[] }>[]).find((child) => child?.type === 'ol')?.props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
     rows[1]?.props.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
@@ -174,3 +177,43 @@ describe('ChecklistPanel', () => {
     expect(textOf(render())).toContain('0 of 1 item complete')
   })
 })
+
+describe('ChecklistList time headings', () => {
+  const NOW = new Date(2026, 11, 4, 12, 0).getTime()
+  const at = (hours: number, minutes = 0, day = 4): string => new Date(2026, 11, day, hours, minutes).toISOString()
+  const list = (items: ChecklistItem[]): string =>
+    renderToStaticMarkup(
+      createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, onTick: () => {} })
+    )
+  const headings = (html: string): string[] => [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1] ?? '')
+
+  it('timed_steps_sit_under_text_headings_in_time_order_and_empty_groups_show_none', () => {
+    const html = list([
+      makeItem({ id: 'plain' }),
+      makeItem({ id: 'late', timeBox: { kind: 'due', at: at(9, 0, 9) } }),
+      makeItem({ id: 'past', timeBox: { kind: 'due', at: at(9, 0) } }),
+      makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } })
+    ])
+    expect(headings(html)).toEqual(['Overdue', 'Today', 'Later', 'No date'])
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['past', 'soon', 'late', 'plain'])
+    expect(html).not.toMatch(/<h4[^>]*aria-hidden/)
+  })
+
+  it('a_group_with_no_step_shows_no_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'plain' })])
+    expect(headings(html)).toEqual(['Today', 'No date'])
+  })
+
+  it('complete_steps_follow_the_groups_under_a_plain_labelled_list_without_a_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'done', status: 'complete' })])
+    expect(headings(html)).toEqual(['Today'])
+    expect(html).toContain('<ol aria-label="Complete">')
+  })
+
+  it('a_list_with_no_timed_step_is_the_plain_list_with_no_heading', () => {
+    const html = list([makeItem({ id: 'a' }), makeItem({ id: 'b' })])
+    expect(headings(html)).toEqual([])
+    expect(html).toContain('<ol aria-label="Ship it">')
+  })
+})
+
