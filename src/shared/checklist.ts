@@ -26,6 +26,27 @@ export interface LastDeveloperOp {
   fields: string[];
 }
 
+/** A step's time box: a duration from the moment it starts, a due instant, or a window; instants are UTC ISO 8601. */
+export type TimeBox =
+  | { kind: 'duration'; minutes: number }
+  | { kind: 'due'; at: string }
+  | { kind: 'window'; start: string; end: string };
+
+/** The bell on a timed step; `warnMinutes` 0 means no warning and absent means the default. */
+export interface Alarm {
+  on: boolean;
+  warnMinutes?: number;
+}
+
+/** Runtime alarm state for one step, kept beside the items so a snooze or a fired stamp never bumps `rev`. */
+export interface TimerEntry {
+  checklistId: string;
+  itemId: string;
+  warnedAt?: string;
+  dueFiredAt?: string;
+  snoozedUntil?: string;
+}
+
 /** One checklist entry with its status, owner, value and change stamps. */
 export interface ChecklistItem {
   id: string;
@@ -49,6 +70,14 @@ export interface ChecklistItem {
   dependsOn?: string[];
   /** Derived by Rust on every snapshot: the incomplete subset of `dependsOn`; omitted when empty. */
   waitingOn?: string[];
+  /** How long this step may take, or when it is due; omitted when untimed. */
+  timeBox?: TimeBox;
+  /** The bell: whether the step alarms and how early it warns; omitted until the developer or agent sets one. */
+  alarm?: Alarm;
+  /** Stamped when the step enters `in_progress`; cleared when it leaves for anything but `complete`. */
+  startedAt?: string;
+  /** Stamped on `complete`; cleared on a reopen. */
+  completedAt?: string;
 }
 
 /** A removed item's id, kept so the agent can be told it is gone. */
@@ -103,16 +132,20 @@ export interface ChecklistFile {
   active: Checklist | null;
   archived: Checklist[];
   sendRecords: SendRecord[];
+  timers: TimerEntry[];
   pendingComplete: PendingComplete[];
 }
 
 /** Rust `MAX_*` constants in `checklist/model.rs`, camelCased (`MAX_TEXT_BYTES` -> `maxTextBytes`). */
 export const CHECKLIST_CAPS = {
-  fileVersion: 2,
+  fileVersion: 3,
   maxTextBytes: 200,
   maxTitleBytes: 120,
   maxGroupBytes: 60,
   maxValueBytes: 1024,
+  maxDurationMinutes: 10080,
+  maxWarnMinutes: 1440,
+  defaultWarnMinutes: 5,
   maxItemMessageBytes: 4096,
   maxRequestIdBytes: 64,
   maxItems: 40,
@@ -137,6 +170,7 @@ export const FILE_KEYS = key<ChecklistFile>({
   archived: true,
   sendRecords: true,
   pendingComplete: true,
+  timers: true,
 });
 /** Property names of a checklist, checked against the fixture. */
 export const CHECKLIST_KEYS = key<Checklist>({
@@ -172,6 +206,10 @@ export const ITEM_KEYS = key<ChecklistItem>({
   lastDeveloperOps: true,
   dependsOn: true,
   waitingOn: true,
+  timeBox: true,
+  alarm: true,
+  startedAt: true,
+  completedAt: true,
 });
 /** Property names of a last-developer-op entry. */
 export const LAST_DEVELOPER_OP_KEYS = key<LastDeveloperOp>({ kind: true, rev: true, fields: true });
@@ -186,6 +224,14 @@ export const SEND_RECORD_KEYS = key<SendRecord>({
   rev: true,
   action: true,
   textHash: true,
+});
+/** Property names of a timer entry. */
+export const TIMER_ENTRY_KEYS = key<TimerEntry>({
+  checklistId: true,
+  itemId: true,
+  warnedAt: true,
+  dueFiredAt: true,
+  snoozedUntil: true,
 });
 /** Property names of a pending-complete entry. */
 export const PENDING_COMPLETE_KEYS = key<PendingComplete>({
