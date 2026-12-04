@@ -104,7 +104,7 @@ describe('suggested prewalk row (#2563, FR-596, FR-601 to FR-603)', () => {
     const html = row()
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(2)
     expect(html).toContain('aria-describedby')
-    expect(html).toContain(GOAL_STOPPED_REASON.replace("'", '&#x27;'))
+    expect(html).toContain(GOAL_STOPPED_REASON.replaceAll("'", '&#x27;'))
   })
 
   it('shows "You chose Yes" with no buttons once answered', () => {
