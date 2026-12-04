@@ -66,6 +66,7 @@ const KEYS: &[(&str, Kind)] = &[
     ("read.summarize.enabled", Kind::Bool),
     ("todo.eager", Kind::Text),
     ("prewalk.enabled", Kind::Bool),
+    ("prewalk.auto", Kind::Text),
     ("plan.defaultOnStartup", Kind::Bool),
     ("tools.artifactSpillThreshold", Kind::Int),
     ("session.maxCost", Kind::Usd),
@@ -109,6 +110,7 @@ pub fn default_for(key: &str) -> Option<Value> {
         "read.summarize.enabled" => json!(false),
         "todo.eager" => json!("default"),
         "prewalk.enabled" => json!(false),
+        "prewalk.auto" => json!("on"),
         "plan.defaultOnStartup" => json!(false),
         "tools.artifactSpillThreshold" => json!(30),
         // omp has no default for these: unset means no cap, and `defaults()` leaves them out.
@@ -135,6 +137,7 @@ const TODO_EAGER_MODES: &[&str] = &["default", "preferred", "always"];
 const CACHE_WARMING_MODES: &[&str] = &["off", "streaming", "idle"];
 const CACHE_WARMING_STRATEGIES: &[&str] = &["auto", "keepalive", "compact"];
 const CACHE_RETENTION_MODES: &[&str] = &["auto", "short", "long", "none"];
+const PREWALK_AUTO_MODES: &[&str] = &["off", "suggest", "on", "escalate"];
 /// The agent clamps a percent threshold to this range.
 const PERCENT_RANGE: std::ops::RangeInclusive<u64> = 1..=99;
 const MODEL_THRESHOLD_MAX_TOKENS: u64 = 100_000_000;
@@ -234,6 +237,7 @@ pub fn validate(key: &str, value: &Value) -> Result<(), String> {
             is_member(value, CACHE_WARMING_STRATEGIES)
         }
         (Kind::Text, "providers.cacheRetention") => is_member(value, CACHE_RETENTION_MODES),
+        (Kind::Text, "prewalk.auto") => is_member(value, PREWALK_AUTO_MODES),
         (Kind::Text, "todo.eager") => is_member(value, TODO_EAGER_MODES),
         (Kind::Text, _) => is_text(value),
         (Kind::Usd, _) => is_usd(value),
@@ -415,14 +419,7 @@ pub async fn write_key(
     }
     set_config_with(executor, key, value, &[])
         .await
-        .map_err(omp_error)?;
-    // `prewalk.auto` adds a model call per task independent of `prewalk.enabled` (#695).
-    if key == "prewalk.enabled" && value == &Value::Bool(false) {
-        set_config_with(executor, "prewalk.auto", &json!("off"), &[])
-            .await
-            .map_err(omp_error)?;
-    }
-    Ok(())
+        .map_err(omp_error)
 }
 
 /// Stores a deliberate change for one key and returns the new effective values.
@@ -433,7 +430,7 @@ pub async fn set(
     config: Option<&Path>,
 ) -> Result<Global, String> {
     if let Err(err) = write_key(executor, key, &value, config).await {
-        // A write that fails midway (the prewalk pair) may have changed omp anyway.
+        // A write that fails midway (the rare-tools rename) may have changed omp anyway.
         forget();
         return Err(err);
     }
