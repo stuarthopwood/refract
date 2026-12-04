@@ -13,6 +13,7 @@ pub mod preinstalled_overlay;
 pub mod process;
 pub mod process_args;
 pub mod project_config;
+pub mod project_tools;
 pub mod redact;
 pub mod restricted_overlay;
 pub mod token_guard;

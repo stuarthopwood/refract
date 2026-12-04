@@ -7199,3 +7199,4 @@ Assessment: written before the build. A Session launch reads the Project's agent
 - [ ] T1627 [US1] Update `docs/PLAN.md` per FR-604 to FR-619 (missing)
 - [ ] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 (missing)
 - [ ] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 (missing)
+- [x] T1630 [US1] `omp/project_tools.rs` and `session/agent/launch.rs`: refuse an untrusted launch with `project-tools-untrusted` while the working folder has Project tools per FR-620

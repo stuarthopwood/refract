@@ -260,6 +260,17 @@ impl SessionAgent {
 
         // Before the launch arguments are built, so omp reads the worktree file on this start.
         let (policy_notice, loads_project_config) = self.apply_mcp_policy(session, &work_dir).await;
+        // omp cannot be told to skip a Project's custom tools, so an untrusted launch must not reach them.
+        if !loads_project_config {
+            if let Some(location) = crate::omp::project_tools::blocking_location(&work_dir).await {
+                let detail = format!(
+                    "{failure_prefix}{}",
+                    crate::omp::project_tools::refusal_message(location)
+                );
+                self.record_start_failure(&detail).await;
+                return Err(AgentError::new("project-tools-untrusted", detail));
+            }
+        }
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.project_untrusted = !loads_project_config;
