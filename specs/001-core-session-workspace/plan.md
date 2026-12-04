@@ -226,6 +226,37 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
+
+**Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
+
+**Evidence (read at `origin/main` 55842d46d, 2026-12-03)**:
+- `src-tauri/src/checklist/model.rs:44-50,66-70` has `ItemStatus::Next` and `ItemOwner { Agent, Human, Either }`; nothing derives Next. No Rust change is needed for Next, so `model.rs` and the file schema stay as they are.
+- `ChecklistRow.tsx:55` sets `aria-current` from `status === 'next'`; `checklist-status.ts:19` gives `next` the icon, colour and a visible word. Both change to follow the computed Next.
+- `item-controls.ts:18` is the only place `owner` is read in the renderer (it gates **Do it**).
+- `UserAvatar.tsx:26` is `aria-hidden`, so the owner name goes on a wrapper with `role="img"`. `Transcript.tsx:166-167` takes the name and image from `useRepositoryUserName` and `useRepositoryAvatarUrl`; `UserMessageRow.tsx:137` shows the pattern. `components/ui/avatar.tsx:73` already has `AvatarGroup`, used for the overlapped Either pair. No agent avatar exists yet (#2683 is your own avatar, #2510 names the Personal Agent), hence the bot-icon fallback.
+- `ChecklistView` is `'todo' | 'all' | 'graph'` in `src/shared/checklistView.ts:2`, `store/checklist_view.rs:9` and `ipc/settings_checklist_view.rs:18`; an unknown stored value already falls back to `todo` (`store/checklist_view.rs:29-33`). `checklist-view.ts` holds `visibleItems` and `isHiddenByView`; `ChecklistPanel.tsx:177` builds `FilterTabs` from `VIEW_TABS`.
+
+**Design**:
+- **Pure Next function** `computeNextId(items): string | null` in a new `checklist-next.ts` beside `checklist-dependencies.ts`: it takes the ids in dependency order (the #2559 helper), skips complete, `in_progress` and `blocked` steps and any step with an incomplete dependency, and returns the first `next` step if any qualify (the agent override), else the first `upcoming`. A loop in the data is not followed (the existing cycle guard). `ChecklistPanel` calls it once per snapshot and passes `nextId` to the rows and the graph.
+- **Row**: a new `ChecklistRow` prop `isNext` replaces `status === 'next'` for `aria-current` and for the badge; a stored `next` step that is not the badge holder renders as Upcoming through a small `displayStatus(item, nextId)` in `checklist-status.ts`, so the status glyph map keeps its five entries.
+- **Owner avatar**: new feature-local `OwnerAvatar.tsx` (`owner`, `userName`, `userAvatarUrl`, `agentName`), the single place that maps owner to avatar and name; the panel resolves the user name and image once with the same two hooks the transcript uses and passes them down. Built from `UserAvatar` and `AvatarGroup`, not a new avatar (ADR 0003).
+- **Mine**: `'mine'` added to the TypeScript type, the Rust enum (`#[serde(rename_all = "kebab-case")]` already writes it as `mine`) and the `parse_str` and IPC error text; `visibleItems` and `isHiddenByView` handle it; `ChecklistPanel` adds the tab and the empty message.
+- **Graph**: `DependencyGraph` gains an optional `nextId`, which marks that node with a "Next" text marker and ", next" in its accessible name. No layout change.
+- **Agent text**: one sentence added to `agent_tools/checklist_schema.rs` `description()`, inside the cap its test enforces.
+
+**Overlap with #2643, #2558 and #2559 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2559 (dependency order, parallel bracket) | `checklist-dependencies.ts`, `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `DependencyGraph.tsx` (`layoutLayers`) | Lands first; it owns the dependency-order helper. T1630 re-reads it on the day and uses it as is. If this lane starts first, it must not write a second ordering: it rebases onto #2559 and waits on its helper. |
+| #2558 (graph nodes, cards, hover) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs #2559. Owns node layout and the status text; this lane adds only the `nextId` prop and marker (T1642), so whichever of the two lands second rebases that one hunk. |
+| #2643 (time boxes, due, overdue, bell) | `ChecklistRow.tsx`, `checklist-status.ts`, `checklist-view.ts`, `ChecklistPanel.tsx`, `model.rs` | #2643 adds row chips and fields to `model.rs`; this lane does not touch `model.rs`. Both add props to `ChecklistRow` and sort rules to the list: the order is a merge task, not a design change. Overdue sorting (#2643) applies to the list order and Next is computed over dependency order, so an overdue step above a dependency still never takes the badge ahead of it. |
+
+If any of the three lands first, T1630 re-reads the changed files and the line cites above before coding, and the later PR carries the rebase. Files near their size cap: `ChecklistRow.tsx` and `ChecklistPanel.tsx` stay under 600 lines (new code goes in the two new files).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one new pure function with tests, `OwnerAvatar` built from shared parts; III. text plus icon, never colour alone; IV. `role="img"` wrapper because `UserAvatar` is `aria-hidden`; V. no new IPC, only a wider enum on an existing typed setter. No violations.
+
 ## Complexity Tracking
 
 None.
