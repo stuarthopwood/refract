@@ -7,33 +7,28 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { isOpening, notifyInfo, useChatScrollStore, useDraftStore, useSessionsStore } from '@/state'
 import type { ConversationTree, ConversationTreeEntry } from '../../../shared/model'
-import { applySnapshot } from './applySnapshot'
 import { ConversationTreeRow } from './ConversationTreeRow'
-import { emitConversationsChanged } from './conversationChanges'
-import { FILES_NOT_CHANGED, NOT_IDLE_TREE_REASON, composerTextAfterRewind, labelToSave, saveEntryLabel, treeActionMessage, treeDepths } from './conversationTree'
+import { FILES_NOT_CHANGED, labelToSave, saveEntryLabel, treeActionMessage, treeDepths } from './conversationTree'
+import { useConversationActions } from './useConversationActions'
 
 const REASON_ID = 'conversation-tree-reason'
 
 /** Opens the current Conversation's tree: label an entry, Rewind to it, or Fork a new Conversation from it (#696). */
 export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
-  const idle = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'idle')
-  // Rewind and Fork race a reattach still in flight, so they wait for it like the switcher does.
-  const opening = useSessionsStore((s) => isOpening(s, sessionId))
-  const canAct = idle && !opening
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [tree, setTree] = useState<ConversationTree | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [rewindTarget, setRewindTarget] = useState<ConversationTreeEntry | null>(null)
-  const [summarize, setSummarize] = useState(false)
-  const [working, setWorking] = useState<'rewind' | 'fork' | null>(null)
-  const [actionError, setActionError] = useState<{ entryId: string; message: string } | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const focusComposerOnClose = useRef(false)
   const rewindInvokerId = useRef<string | null>(null)
-  const busy = working !== null
+
+  const close = useCallback(() => {
+    setOpen(false)
+    // The entries are dropped with the dialog so a closed one holds no transcript text.
+    setTree(null)
+  }, [])
+
+  const { reason, canAct, busy, working, actionError, setActionError, notice, setNotice, summarize, setSummarize, rewindEntry, fork, requestRewind, cancelRewind, confirmRewind, focusComposerAfterClose } = useConversationActions(sessionId, close)
 
   async function loadTree() {
     setLoading(true)
@@ -43,12 +38,6 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
     if (result.ok) setTree(result.value)
     else setLoadError(treeActionMessage(result.error))
   }
-
-  const close = useCallback(() => {
-    setOpen(false)
-    // The entries are dropped with the dialog so a closed one holds no transcript text.
-    setTree(null)
-  }, [])
 
   function handleOpenChange(next: boolean) {
     if (!next && busy) return
@@ -62,65 +51,6 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
     void loadTree()
   }
 
-  const handleFork = useCallback(
-    async (entry: ConversationTreeEntry) => {
-      if (busy) return
-      setWorking('fork')
-      setActionError(null)
-      setNotice(null)
-      // Cleared before awaiting, like opening a Conversation: the new transcript must not land on the old scroll position.
-      const previousScroll = useChatScrollStore.getState().bySession[sessionId]
-      useChatScrollStore.getState().clear(sessionId)
-      useChatScrollStore.getState().setInFlight(sessionId, true)
-      try {
-        const result = await window.refract.conversations.fork(sessionId, entry.id)
-        if (!result.ok) {
-          useChatScrollStore.getState().restoreIfAbsent(sessionId, previousScroll)
-          setActionError({ entryId: entry.id, message: treeActionMessage(result.error) })
-          return
-        }
-        useChatScrollStore.getState().clear(sessionId)
-        applySnapshot(sessionId, result.value.snapshot)
-        emitConversationsChanged(sessionId)
-        notifyInfo('Forked into a new Conversation. The original stays in the history.')
-        close()
-      } finally {
-        setWorking(null)
-        useChatScrollStore.getState().setInFlight(sessionId, false)
-      }
-    },
-    [busy, sessionId, close]
-  )
-
-  async function handleRewind() {
-    if (busy || !rewindTarget) return
-    const target = rewindTarget
-    setWorking('rewind')
-    setActionError(null)
-    useChatScrollStore.getState().setInFlight(sessionId, true)
-    try {
-      const result = await window.refract.conversations.rewind(sessionId, target.id, summarize)
-      if (!result.ok) {
-        setActionError({ entryId: target.id, message: treeActionMessage(result.error) })
-        return
-      }
-      setRewindTarget(null)
-      if (result.value.cancelled) {
-        setNotice('The summary was cancelled. The Conversation was not changed.')
-        return
-      }
-      useChatScrollStore.getState().clear(sessionId)
-      applySnapshot(sessionId, result.value.snapshot)
-      const drafts = useDraftStore.getState()
-      drafts.setText(sessionId, composerTextAfterRewind(drafts.bySession[sessionId]?.text ?? '', result.value.editorText))
-      focusComposerOnClose.current = true
-      close()
-    } finally {
-      setWorking(null)
-      useChatScrollStore.getState().setInFlight(sessionId, false)
-    }
-  }
-
   const handleLabel = useCallback(
     async (entry: ConversationTreeEntry, draft: string): Promise<string | null> => {
       setNotice(null)
@@ -131,15 +61,16 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
       if (labelToSave(entry.label, draft) !== null) setNotice(label === null ? 'Label removed' : 'Label saved')
       return null
     },
-    [sessionId]
+    [sessionId, setNotice]
   )
 
-  const handleRewindRequest = useCallback((target: ConversationTreeEntry) => {
-    rewindInvokerId.current = target.id
-    setSummarize(false)
-    setActionError(null)
-    setRewindTarget(target)
-  }, [])
+  const handleRewindRequest = useCallback(
+    (target: ConversationTreeEntry) => {
+      rewindInvokerId.current = target.id
+      requestRewind(target, 'recover')
+    },
+    [requestRewind]
+  )
 
   const depths = useMemo(() => (tree ? treeDepths(tree.entries) : null), [tree])
 
@@ -157,12 +88,7 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
             // Escape in a label field only cancels that edit; Radix listens on the document, so the row's own handler cannot stop it.
             if (event.target instanceof Element && event.target.closest('[data-slot="conversation-tree-label-form"]')) event.preventDefault()
           }}
-          onCloseAutoFocus={(event) => {
-            if (!focusComposerOnClose.current) return
-            focusComposerOnClose.current = false
-            event.preventDefault()
-            document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"] [aria-label="Message"]`)?.focus()
-          }}
+          onCloseAutoFocus={(event) => void focusComposerAfterClose(event)}
         >
           <DialogHeader>
             <DialogTitle>Conversation tree</DialogTitle>
@@ -170,7 +96,7 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
           </DialogHeader>
           {!canAct && (
             <InlineStatus tone="notice" density="compact" id={REASON_ID} className="p-0">
-              {NOT_IDLE_TREE_REASON}
+              {reason}
             </InlineStatus>
           )}
           {loading ? (
@@ -191,7 +117,7 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
                   reasonId={canAct ? undefined : REASON_ID}
                   actionError={actionError?.entryId === entry.id ? actionError.message : null}
                   onRewind={handleRewindRequest}
-                  onFork={handleFork}
+                  onFork={fork}
                   onLabel={handleLabel}
                 />
               ))}
@@ -203,16 +129,16 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
         </DialogContent>
       </Dialog>
       <ConfirmAlertDialog
-        open={rewindTarget !== null}
+        open={rewindEntry !== null}
         busy={working === 'rewind'}
         title="Rewind to here?"
         description={`The Conversation continues from this message and the messages after it leave the transcript. ${FILES_NOT_CHANGED}`}
         confirmLabel="Rewind"
         busyLabel={summarize ? 'Rewinding and summarising…' : 'Rewinding…'}
-        error={actionError && actionError.entryId === rewindTarget?.id ? actionError.message : null}
+        error={actionError && actionError.entryId === rewindEntry?.id ? actionError.message : null}
         bodyLabel="Rewind options"
-        onCancel={() => setRewindTarget(null)}
-        onConfirm={() => void handleRewind()}
+        onCancel={cancelRewind}
+        onConfirm={() => void confirmRewind()}
         onCloseAutoFocus={() => {
           // The Rewind button that opened this dialog is the one place focus can return to; when the tree has already closed it is gone.
           const id = rewindInvokerId.current
