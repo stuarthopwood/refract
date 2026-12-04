@@ -64,3 +64,12 @@ describe('CollapsedLine with a body that repeats its summary', () => {
     })
   })
 })
+
+describe('CollapsedLine meta and action (#2496)', () => {
+  const meta = renderToStaticMarkup(createElement(CollapsedLine, { icon: null, label: 'L', meta: 'm', action: createElement('i') }, createElement('p', null, 'b')))
+  it('centres the meta and the action on the first line box', () => {
+    expect(meta).toContain('flex h-5 shrink-0 items-center text-xs')
+    expect(meta).toContain('top-1 flex h-5 items-center')
+    expect(meta).not.toContain('translate-y-0.5')
+  })
+})

@@ -116,7 +116,7 @@ export function toolRowSummary(rawId: string | undefined, target: React.ReactNod
 }
 
 // One duration column for every row that ends in a status icon (#2189). Wide enough for "39.8s" and "1m 32s"; a longer
-// value widens it rather than overlapping the icon. Right-aligned, so the icon to its left sits in one x on every row.
+// value widens it rather than overlapping the next slot. Right-aligned, so the duration ends at the same x on every row.
 const DURATION_COLUMN_CLASS = 'inline-block min-w-[6ch] shrink-0 whitespace-nowrap text-right tabular-nums'
 
 export function DurationColumn({ className, children, ...rest }: React.ComponentProps<'span'>) {
@@ -127,13 +127,15 @@ export function DurationColumn({ className, children, ...rest }: React.Component
   )
 }
 
-// FR-001, FR-010, #2189: the trailing slot every status-bearing row shares: optional text (a group's "2 steps", a subagent's
-// status word) left of the icon, then the status icon, then the fixed duration column. A row with no duration keeps the empty
-// column, so only the duration sits between the icon and the chevron and every icon lines up.
+// Fixed slot for a count, diff stat or failure text; it sits after the icon so its width never moves the icon.
+const LEAD_COLUMN_CLASS = 'inline-block min-w-[9ch] shrink-0 whitespace-nowrap text-left'
+
+// FR-001, FR-010, #2189: the trailing slot every status-bearing row shares: the status icon first, then the duration column,
+// then the lead text (a group's "2 failed", a call's diff stat). Both columns keep their width when empty, so the icon
+// lines up on every row and at every nesting depth.
 export function RowTrailing({ icon, lead, duration }: { icon: React.ReactNode; lead?: React.ReactNode; duration?: React.ReactNode }) {
   return (
     <span className="inline-flex h-5 items-center gap-1 align-top">
-      {lead}
       {icon}
       <DurationColumn>
         {duration !== undefined && (
@@ -143,6 +145,9 @@ export function RowTrailing({ icon, lead, duration }: { icon: React.ReactNode; l
           </>
         )}
       </DurationColumn>
+      <span data-slot="row-lead" className={LEAD_COLUMN_CLASS}>
+        {lead}
+      </span>
     </span>
   )
 }

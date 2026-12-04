@@ -7164,3 +7164,12 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+
+## Phase 239: Convergence (2026-12-04, issues #2533 and #2496 under epic #2222, collapsed-line status column and meta centring, FR-800 to FR-803, RENDERER)
+
+- [x] T1880 [US1] #2533: `toolRowParts.tsx` `RowTrailing`: icon first, then the duration column, then a fixed-width lead column, per FR-800, FR-802
+- [x] T1881 [US1] #2533: `ToolRow.tsx` nested `SpineList` gets `mr-2` so nested rows keep the parent's right edge, per FR-801
+- [x] T1882 [US1] #2496: `CollapsedLine.tsx` meta in a `flex h-5 items-center` box; action centred with `top-1 h-5` instead of `translate-y-0.5`, per FR-803
+- [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
+- [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
+- [ ] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre

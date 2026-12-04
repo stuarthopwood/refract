@@ -204,7 +204,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         )}
       </span>
       {meta !== undefined && (
-        <span className={cn('shrink-0 text-xs leading-5 text-muted-foreground tabular-nums', metaClassName)}>
+        <span className={cn('flex h-5 shrink-0 items-center text-xs text-muted-foreground tabular-nums', metaClassName)}>
           <span className="sr-only">, </span>
           {meta}
         </span>
@@ -241,7 +241,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
             <span aria-hidden="true" className="h-5 w-6 shrink-0" />
           </>
         )}
-        {action !== undefined && <span className="absolute right-2 top-0 flex translate-y-0.5">{action}</span>}
+        {action !== undefined && <span className="absolute right-2 top-1 flex h-5 items-center">{action}</span>}
       </div>
     )
     if (!detailMounted) return line
@@ -282,7 +282,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
             {iconTooltip}
           </span>
         )}
-        {action !== undefined && <span className="absolute right-2 top-0 flex translate-y-0.5">{action}</span>}
+        {action !== undefined && <span className="absolute right-2 top-1 flex h-5 items-center">{action}</span>}
       </div>
       {belowHeader}
       {detailMounted && (
