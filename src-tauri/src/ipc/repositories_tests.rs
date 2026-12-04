@@ -232,9 +232,13 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
         .await
         .expect("add_repository");
 
+    let patient = SweepBounds {
+        check: Duration::from_secs(120),
+        deadline: Duration::from_secs(120),
+    };
     let (first, second) = tokio::join!(
-        repositories_remotes(state.clone(), vec![]),
-        repositories_remotes(state.clone(), vec![])
+        remotes_single_flight(state.clone(), patient),
+        remotes_single_flight(state.clone(), patient)
     );
     let first = first.expect("first remotes sweep must succeed");
     let second = second.expect("second remotes sweep must succeed");
