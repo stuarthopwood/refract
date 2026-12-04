@@ -3,7 +3,9 @@
 // prompt, and Refract's approval mode does not govern them. This overlay switches off the MCP part
 // and pins every setting that runs code or reaches the network to the developer's own global
 // value; `FLAGS` stops extension and language server discovery. Approval mode stays on: omp's
-// matching flags are global and `tools.approval` would override it.
+// matching flags are global. A Project's own `tools.approval` entries would still override that
+// mode, and omp merges them per tool, so each tool Refract polices is pinned too; the launch loads
+// this file before the plan and Refract-tool policies, which therefore keep their say.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,6 +13,9 @@ use std::path::{Path, PathBuf};
 use super::token_guard::config_yaml::{string_at, string_list_at};
 
 const FILE_NAME: &str = "untrusted-project.yml";
+
+/// A policy key outside the plan-mode list that grants a tool without asking.
+const EXTRA_POLICED_TOOLS: [&str; 1] = ["computer.control"];
 
 /// The launch warning when the developer's `config.yml` cannot be read at all.
 pub const CONFIG_UNREADABLE: &str = "Your omp config could not be read, so this untrusted Project starts with omp's defaults for its shell and program settings.";
@@ -113,6 +118,11 @@ pub fn render(global: &str) -> (String, Vec<String>) {
     let stream = pins.text(&["stream", "serverUrl"], UNSET);
     let spotlight = pins.text(&["spotlight", "url"], UNSET);
     let extensions = pins.list(&["extensions"]);
+    let mut approvals = String::new();
+    for tool in super::plan_overlay::policed_tools().chain(EXTRA_POLICED_TOOLS) {
+        let policy = pins.text(&["tools", "approval", tool], UNSET);
+        approvals.push_str(&format!("    {}: {policy}\n", quote(tool)));
+    }
     let overlay = format!(
         "mcp:\n  enableProjectConfig: false\n\
          bash:\n  direnv: {direnv}\n  patterns: {patterns}\n  allowedEnvVars: {env_vars}\n\
@@ -138,7 +148,8 @@ pub fn render(global: &str) -> (String, Vec<String>) {
          skills:\n  registryUrl: {skills}\n\
          stream:\n  serverUrl: {stream}\n\
          spotlight:\n  url: {spotlight}\n\
-         extensions: {extensions}\n"
+         extensions: {extensions}\n\
+         tools:\n  approval:\n{approvals}"
     );
     (overlay, pins.unread)
 }

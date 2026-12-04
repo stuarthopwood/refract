@@ -48,6 +48,20 @@ async fn every_scanned_location_blocks_once_it_holds_something() {
 }
 
 #[test]
+fn only_a_missing_location_counts_as_having_no_tools() {
+    use std::io::{Error, ErrorKind};
+
+    assert!(is_absent(&Error::from(ErrorKind::NotFound)));
+    for kind in [
+        ErrorKind::PermissionDenied,
+        ErrorKind::NotADirectory,
+        ErrorKind::Other,
+    ] {
+        assert!(!is_absent(&Error::from(kind)), "{kind:?} must block");
+    }
+}
+
+#[test]
 fn the_message_names_the_folder_and_says_to_trust_the_project() {
     let message = refusal_message(".claude/tools");
 

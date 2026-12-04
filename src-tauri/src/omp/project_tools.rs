@@ -2,6 +2,7 @@
 // run at startup. So a launch that must not load Project config refuses to start while the
 // working folder holds any of them.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Where omp scans a working folder for custom tools, relative to that folder: its own and each
@@ -14,14 +15,23 @@ const TOOL_LOCATIONS: [&str; 5] = [
     ".omp/plugins/installed_plugins.json",
 ];
 
+/// Whether a failed probe means the location does not exist. Any other failure (permissions, a
+/// path component that is not a folder) leaves the contents unknown, and unknown counts as holding
+/// tools.
+fn is_absent(err: &io::Error) -> bool {
+    err.kind() == io::ErrorKind::NotFound
+}
+
 /// The first location in `work_dir` that holds tools, as the path relative to it. An empty folder
 /// or file loads nothing, so it does not count; one that cannot be read counts, because the
 /// refusal must not hinge on a read failure.
 pub async fn blocking_location(work_dir: &Path) -> Option<&'static str> {
     for location in TOOL_LOCATIONS {
         let path: PathBuf = work_dir.join(location);
-        let Ok(meta) = tokio::fs::metadata(&path).await else {
-            continue;
+        let meta = match tokio::fs::metadata(&path).await {
+            Ok(meta) => meta,
+            Err(err) if is_absent(&err) => continue,
+            Err(_) => return Some(location),
         };
         let populated = if meta.is_dir() {
             match tokio::fs::read_dir(&path).await {

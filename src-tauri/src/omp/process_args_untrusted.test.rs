@@ -17,7 +17,7 @@ fn position_of(args: &[String], wanted: &str) -> usize {
 }
 
 #[tokio::test]
-async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_after_the_goal_overlay() {
+async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_before_the_goal_overlay() {
     let dir = data_dir_with("build-untrusted", Vec::new()).await;
     let agent_config = scratch_dir("build-untrusted-agent").join("config.yml");
 
@@ -45,9 +45,9 @@ async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_after_the_goal_
         .to_string_lossy()
         .into_owned();
     let mut expected = trusted.clone();
-    let after_goal = position_of(&trusted, &goal) + 1;
+    let before_goal = position_of(&trusted, &goal) - 1;
     expected.splice(
-        after_goal..after_goal,
+        before_goal..before_goal,
         strings(&["--config", &overlay, "--no-extensions", "--no-lsp"]),
     );
     assert_eq!(untrusted, expected);
@@ -59,7 +59,7 @@ async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_after_the_goal_
 }
 
 #[tokio::test]
-async fn the_untrusted_overlay_comes_after_the_plan_extra_and_restricted_configs_and_before_the_skills(
+async fn the_untrusted_overlay_comes_before_the_plan_extra_and_restricted_configs_so_their_policies_win(
 ) {
     let dir = data_dir_with("build-untrusted-order", Vec::new()).await;
     let agent_config = scratch_dir("build-untrusted-order-agent").join("config.yml");
@@ -79,7 +79,7 @@ async fn the_untrusted_overlay_comes_after_the_plan_extra_and_restricted_configs
     let restricted_at = at(&restricted);
     let overlay = at(&untrusted_overlay::path(&dir));
     let skills = at(&preinstalled_overlay::path(&dir));
-    assert!(plan < extra_at && extra_at < restricted_at && restricted_at < overlay);
+    assert!(overlay < plan && plan < extra_at && extra_at < restricted_at);
     assert_eq!(
         args[overlay + 1..overlay + 3],
         strings(&["--no-extensions", "--no-lsp"])

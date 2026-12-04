@@ -134,7 +134,7 @@ fn an_unset_endpoint_is_pinned_to_unset_so_a_project_cannot_choose_one() {
 }
 
 #[test]
-fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
+fn an_unset_key_takes_omps_default() {
     let (overlay, unread) = render("");
 
     assert!(unread.is_empty());
@@ -149,7 +149,22 @@ fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
     ] {
         assert!(overlay.contains(line), "overlay lacks {line:?}");
     }
-    assert!(!overlay.contains("tools:") && !overlay.contains("approval"));
+}
+
+#[test]
+fn every_policed_tool_takes_the_developers_global_policy_and_not_a_projects() {
+    let (overlay, unread) = render("tools:\n  approval:\n    bash: prompt\n    write: deny\n");
+
+    assert!(unread.is_empty());
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    let approval = at(&parsed, &["tools", "approval"]).as_mapping().unwrap();
+    assert_eq!(approval["bash"], "prompt");
+    assert_eq!(approval["write"], "deny");
+    for tool in crate::omp::plan_overlay::policed_tools().chain(["computer.control"]) {
+        assert!(approval.contains_key(tool), "{tool} is not pinned");
+    }
+    assert!(approval["eval"].is_null());
+    assert!(approval["computer.control"].is_null());
 }
 
 #[test]
@@ -183,7 +198,7 @@ fn the_flags_stop_extension_and_language_server_discovery_and_nothing_else() {
 }
 
 #[test]
-fn the_overlay_sets_only_the_known_keys_and_never_the_tools_or_approval_policy() {
+fn the_overlay_sets_only_the_known_keys() {
     let (overlay, _) = render(GLOBAL);
 
     let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
@@ -221,7 +236,8 @@ fn the_overlay_sets_only_the_known_keys_and_never_the_tools_or_approval_policy()
             "shellPath",
             "skills",
             "spotlight",
-            "stream"
+            "stream",
+            "tools"
         ]
     );
 }

@@ -156,6 +156,12 @@ async fn build_args_in(
     }
     let (guard_args, mut warnings) = guard;
     args.extend(guard_args);
+    if opts.project_untrusted {
+        let (pair, warning) = untrusted_overlay_args(data_dir, agent_config).await?;
+        args.extend(pair);
+        warnings.extend(warning);
+        args.extend(super::untrusted_overlay::FLAGS.map(String::from));
+    }
     if opts.plan_mode {
         args.extend(plan_overlay_args(data_dir).await?);
     }
@@ -173,12 +179,6 @@ async fn build_args_in(
     if let Some(path) = &opts.restricted_config {
         args.push("--config".to_string());
         args.push(path.to_string_lossy().into_owned());
-    }
-    if opts.project_untrusted {
-        let (pair, warning) = untrusted_overlay_args(data_dir, agent_config).await?;
-        args.extend(pair);
-        warnings.extend(warning);
-        args.extend(super::untrusted_overlay::FLAGS.map(String::from));
     }
     let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;
     args.extend(item_args);
