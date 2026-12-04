@@ -11,6 +11,9 @@ export const TRUST_DEFAULT_LINE = 'Projects start untrusted: Sessions run withou
 
 export const TRUST_FORK_LINE = "A pull request branch from a fork can't be trusted: its Session never loads Project config."
 
+/** The short reason shown beside the notice on a fork branch, where `title` alone is invisible to touch and screen readers. */
+export const TRUST_FORK_REASON = 'Fork branch: Project config stays off'
+
 export const TRUST_APPLIES_LINE = 'A change applies to Sessions launched afterwards, not to Sessions already running.'
 
 /** The Project row's small status for an untrusted Project; its text, not its colour, carries the meaning. */

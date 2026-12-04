@@ -3,6 +3,7 @@
 // module (not a component) owns each clone's toast for its whole life.
 import type { CloneProgressEvent, CloneStage } from '../../shared/ipc-repositories-clone'
 import { notifyPersistentError, notifyProgress } from './notify'
+import { saveProjectTrust } from '../lib/save-project-trust'
 import type { ProgressToast } from './notify'
 import { useRepositoriesStore } from './repositories-store'
 import { useSettingsStore } from './settings-store'
@@ -33,11 +34,6 @@ export function openProject(projectId: string): void {
   useViewStore.getState().openChat(projectId)
 }
 
-async function trustClonedProject(projectId: string): Promise<void> {
-  const failure = await useRepositoriesStore.getState().setTrusted(projectId, true)
-  if (failure) notifyPersistentError(`Cloned the project, but couldn't trust it: ${failure}`)
-}
-
 function handle(event: CloneProgressEvent): void {
   const clone = active.get(event.cloneId)
   if (!clone) {
@@ -51,7 +47,7 @@ function handle(event: CloneProgressEvent): void {
     case 'done': {
       active.delete(event.cloneId)
       useRepositoriesStore.getState().addLocal(event.project)
-      if (clone.trust) void trustClonedProject(event.project.id)
+      if (clone.trust) void saveProjectTrust(event.project.id, true, "Cloned the project, but couldn't trust it")
       clone.toast.succeed(`Cloned ${clone.name}`, { label: 'Open', onClick: () => openProject(event.project.id) })
       return
     }

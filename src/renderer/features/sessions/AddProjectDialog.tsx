@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dialog'
 import { ProjectTrustChoice } from '@/components/ProjectTrustChoice'
 import { Input } from '@/components/ui/input'
-import { notify, notifyPersistentError, useRepositoriesStore } from '@/state'
+import { saveProjectTrust } from '@/lib/save-project-trust'
+import { notify, useRepositoriesStore } from '@/state'
 
 export interface AddProjectDialogProps {
   /** The element (usually a Button) that opens the dialog; omit when `open` is controlled. */
@@ -36,7 +37,6 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
   const [browsing, setBrowsing] = useState(false)
   const [trust, setTrust] = useState(false)
   const add = useRepositoriesStore((state) => state.add)
-  const setTrusted = useRepositoriesStore((state) => state.setTrusted)
 
   function handleOpenChange(next: boolean): void {
     setOpen(next)
@@ -62,10 +62,7 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
     if (!trimmed) return
     setSubmitting(true)
     const repository = await add(trimmed)
-    if (repository && trust) {
-      const failure = await setTrusted(repository.id, true)
-      if (failure) notifyPersistentError(`Added the project, but couldn't trust it: ${failure}`)
-    }
+    if (repository && trust) await saveProjectTrust(repository.id, true, "Added the project, but couldn't trust it")
     setSubmitting(false)
     if (repository) handleOpenChange(false)
   }

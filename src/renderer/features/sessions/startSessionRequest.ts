@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { notifyPersistentError, useRepositoriesStore, useSplitStore, useViewStore } from '@/state'
 import { isProjectTrusted } from '@/lib/project-trust'
+import { saveProjectTrust } from '@/lib/save-project-trust'
 import { createSessionFromItem, findExistingSession, type ItemRef } from './startSessionFromItem'
 import type { Session } from '../../../shared/model'
 
@@ -33,11 +34,7 @@ const askedRepositoryIds = new Set<string>()
 /** Records the developer's trust in the Project, then starts the Session; a failed save stops the start. */
 export async function trustProjectAndStart({ repositoryId, start }: UntrustedProject): Promise<void> {
   askedRepositoryIds.add(repositoryId)
-  const failure = await useRepositoriesStore.getState().setTrusted(repositoryId, true)
-  if (failure) {
-    notifyPersistentError(`Couldn't trust the Project: ${failure}`)
-    return
-  }
+  if (!(await saveProjectTrust(repositoryId, true, "Couldn't trust the Project"))) return
   await start()
 }
 

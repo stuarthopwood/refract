@@ -59,6 +59,22 @@ describe('ProjectConfigNotice', () => {
     expect(html(session({ branchUntrusted: true }))).toContain('fork')
   })
 
+  it('Given a fork branch Session, When the header renders, Then the reason is visible text, not only a tooltip', () => {
+    const markup = html(session({ branchUntrusted: true }))
+    expect(markup).toContain('Fork branch: Project config stays off')
+    expect(markup).toMatch(/<span[^>]*>[^<]*Fork branch: Project config stays off/)
+  })
+
+  it('Given an untrusted Project, When the header renders, Then the notice wraps and Trust meets the 32px target', () => {
+    const markup = html(session())
+    expect(markup).not.toContain('truncate')
+    expect(markup).toMatch(/<button[^>]*class="[^"]*\bmin-h-8\b/)
+  })
+
+  it('Given an untrusted Project on a normal branch, When the header renders, Then no fork reason is shown', () => {
+    expect(html(session())).not.toContain('Fork branch')
+  })
+
   it('Given the Personal Agent, When the header renders, Then nothing is shown', () => {
     expect(html({ kind: 'personal' } as Session)).toBe('')
   })

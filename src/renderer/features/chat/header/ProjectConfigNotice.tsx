@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
-import { TRUST_FORK_LINE, TRUST_NOTICE, projectConfigNoticeFor } from '@/lib/project-trust'
-import { notifyPersistentError, useRepositoriesStore } from '@/state'
+import { TRUST_FORK_LINE, TRUST_FORK_REASON, TRUST_NOTICE, projectConfigNoticeFor } from '@/lib/project-trust'
+import { saveProjectTrust } from '@/lib/save-project-trust'
+import { useRepositoriesStore } from '@/state'
 import type { Session } from '../../../../shared/model'
 
 /**
@@ -15,18 +16,21 @@ export function ProjectConfigNotice({ session }: { session: Session }) {
   if (!notice || !repository) return null
   const { id, name } = repository
 
-  async function trust(): Promise<void> {
-    const failure = await useRepositoriesStore.getState().setTrusted(id, true)
-    if (failure) notifyPersistentError(`Couldn't trust ${name}: ${failure}`)
-  }
-
   return (
     <>
-      <span className="min-w-0 truncate text-xs text-muted-foreground" title={notice.canTrust ? undefined : TRUST_FORK_LINE}>
+      {/* Wraps rather than truncates, so the whole notice stays readable at a narrow width. */}
+      <span className="min-w-0 break-words text-xs text-muted-foreground" title={notice.canTrust ? undefined : TRUST_FORK_LINE}>
         {TRUST_NOTICE}
+        {!notice.canTrust && `. ${TRUST_FORK_REASON}`}
       </span>
       {notice.canTrust && (
-        <Button type="button" variant="link" size="sm" className="h-6 shrink-0 px-1 text-xs" onClick={() => void trust()}>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="min-h-8 shrink-0 px-1 text-xs"
+          onClick={() => void saveProjectTrust(id, true, `Couldn't trust ${name}`)}
+        >
           Trust this Project
         </Button>
       )}

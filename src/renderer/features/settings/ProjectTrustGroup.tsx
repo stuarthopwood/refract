@@ -5,15 +5,14 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { TRUST_APPLIES_LINE, TRUST_RISK_LINE, isProjectTrusted } from '@/lib/project-trust'
-import { notifyPersistentError, useRepositoriesStore } from '@/state'
+import { saveProjectTrust } from '@/lib/save-project-trust'
+import { useRepositoriesStore } from '@/state'
 
 export function ProjectTrustGroup() {
   const repositories = useRepositoriesStore((state) => state.repositories)
-  const setTrusted = useRepositoriesStore((state) => state.setTrusted)
 
   async function change(id: string, name: string, trusted: boolean): Promise<void> {
-    const failure = await setTrusted(id, trusted)
-    if (failure) notifyPersistentError(`Couldn't change trust for ${name}: ${failure}`)
+    await saveProjectTrust(id, trusted, `Couldn't change trust for ${name}`)
   }
 
   return (

@@ -106,7 +106,10 @@ describe('requestProjectSessionStart', () => {
 describe('trustProjectAndStart', () => {
   it('Given the developer trusts the Project, When confirmed, Then trust is saved before the Session starts', async () => {
     const order: string[] = []
-    mocks.setTrusted.mockImplementation(async () => void order.push('trust'))
+    mocks.setTrusted.mockImplementation(async () => {
+      order.push('trust')
+      return null
+    })
     const start = vi.fn(() => void order.push('start'))
     const id = project(false)
     requestProjectSessionStart(id, start)
