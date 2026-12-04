@@ -1,5 +1,17 @@
 # Tasks: Core session workspace
 
+## Phase 240: Convergence (2026-12-04, #2497 two-line slash menu rows and #2669 muted banner and Find bar borders, FR-810 to FR-814)
+
+Owned files: `src/renderer/components/ui/listbox-option.tsx`, `PaneBanner.tsx`, `floating-layer.tsx`, `src/renderer/features/chat/SlashMenu.tsx`, `useSlashMenuCompletion.ts`, `features/chat-nav/search/FindBar.tsx` and their tests.
+
+- [x] T1890 [US1] #2497: `ListboxOption` gains `description` and `descriptionTitle` props (two-line clamped muted line, row `title`, `aria-describedby`); rows without them are unchanged, per FR-810, FR-811
+- [x] T1891 [US1] #2497: `SlashMenu` renders every row (and the "Run /x" row) through the description prop, drops the truncate and description-only widening and the `hasQuery` prop, per FR-810, FR-811
+- [x] T1892 [US1] #2497: the composer menu is `w-96 max-w-full` with `max-h-80`, per FR-812
+- [x] T1893 [US1] #2669: `PaneBanner` info tone border is transparent, per FR-813
+- [x] T1894 [US1] #2669: `FloatingLayer` gains `edge="divider"`, used by `FindBar`, per FR-814
+- [x] T1895 [US1] Tests: `listbox-option.test.ts`, `SlashMenu.test.ts`, `PaneBanner.test.ts`, `floating-layer.test.ts`
+- [ ] T1896 [US1] Live check with `verify-refract-tauri-build-live`, isolated data: the `/` menu with a long description at 100% and 130% App text size, the Find bar and a Long conversation banner in the dark, light and high-contrast themes, per FR-810 to FR-814
+
 ## Phase 110: Convergence (2026-11-26, #1926 Subagents card header, Goal strip and segmented progress, FR-146, SC-014, FR-064 amended; clarification "Session 2026-11-26 (Subagents card redesign children, #1926 to #1930)", US1 scenario 22; epic #1931) [Wave 1]
 
 Written before the build. **Wave 1 of 3**: runs in parallel with Phases 111 and 112, after #1925 (Phase 109) lands the view-model. Owned files: `src/renderer/components/ProgressStrip.tsx`, `src/renderer/features/subagents/card/SubagentsCardHeader.tsx`, `card/GoalStrip.tsx`, `card/headerStats.ts` (all new except `ProgressStrip.tsx`), and the card header region of `src/renderer/features/chat/SubagentChainRow.tsx`. No other lane edits these; Phase 113 edits `SubagentChainRow.tsx` later (collapse state), so do not touch that part here. Findings: `missing` = the Goal strip, the header stats formatter and the segmented bar; `partial` = `ProgressStrip` (has the `progressbar` role, label, `aria-valuenow` and polite `doneText` announcer, but no per-segment state) and `SubagentChainRow` (draws the header from its own counts and omits the ticking duration from the trigger's `aria-label`, which stays); `matches` = `stageRollupText` already drops zero parts, the pattern `headerStats.ts` follows. ADR 0003: the shared `ProgressStrip` is extended first; nothing is forked. Design source: `docs/design/subagents-redesign/`; colours come from tokens, never the mock's `zinc-*`, `emerald-*` or `#0d0d10`.

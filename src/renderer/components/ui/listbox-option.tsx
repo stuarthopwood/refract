@@ -26,6 +26,10 @@ export interface ListboxOptionProps {
   onSelect?: () => void
   id?: string
   className?: string
+  /** A muted second line under the content, clamped to two lines; its full text is the row's `title` and accessible description. */
+  description?: string
+  /** Overrides the `title` when the row needs a longer hint than the clamped description. */
+  descriptionTitle?: string
   children: ReactNode
 }
 
@@ -41,6 +45,8 @@ export function ListboxOption({
   onSelect,
   id,
   className,
+  description,
+  descriptionTitle,
   children
 }: ListboxOptionProps) {
   return (
@@ -54,11 +60,22 @@ export function ListboxOption({
       onMouseDown={(event) => event.preventDefault()}
       onClick={disabled ? undefined : onSelect}
       onMouseMove={disabled || active ? undefined : onActivate}
+      title={description === undefined ? undefined : (descriptionTitle ?? description)}
+      aria-describedby={description === undefined || !id ? undefined : `${id}-description`}
       className={cn(OPTION_CLASS, active && ACTIVE_CLASS, className)}
     >
       {leading}
       {selectedMark === 'radio' && <RadioMark checked={selected} />}
-      {children}
+      {description === undefined ? (
+        children
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="break-words">{children}</span>
+          <span id={id && `${id}-description`} className="line-clamp-2 text-xs font-normal text-muted-foreground">
+            {description}
+          </span>
+        </span>
+      )}
       {trailing}
       {selectedMark === 'check' && selected && <CheckIcon aria-hidden className="size-4 shrink-0" />}
     </div>

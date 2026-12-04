@@ -74,6 +74,7 @@ export function FindBar({ sessionId }: { sessionId: string }) {
 
   return (
     <FloatingLayer
+      edge="divider"
       role="search"
       aria-label="Find in chat"
       data-chat-find=""
