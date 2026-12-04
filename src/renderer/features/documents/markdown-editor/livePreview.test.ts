@@ -98,10 +98,40 @@ describe('previewEntries', () => {
     })
   })
 
-  it('draws a fenced block as code lines without hiding its fences', () => {
-    const entries = previewEntries(stateWith('```\na\n```\n\nafter', 14))
-    expect(entries.filter((e) => e.kind === 'line' && e.className === 'cm-md-codeblock').map((e) => e.from)).toEqual([0, 4, 6])
-    expect(hides(entries)).toEqual([])
+  describe('fenced code', () => {
+    const FENCED = '```typescript\nconst a = 1\n```\n\nafter'
+    const lines = (entries: PreviewEntry[]) => entries.flatMap((e) => (e.kind === 'line' && e.className.startsWith('cm-md-codeblock') ? [[e.from, e.className]] : []))
+    const fences = (entries: PreviewEntry[]) => entries.filter((e): e is Extract<PreviewEntry, { kind: 'fence' }> => e.kind === 'fence')
+
+    it('draws every line of the block as one card, rounded at the first and last line', () => {
+      expect(lines(previewEntries(stateWith('```\na\n```\n\nafter', 14)))).toEqual([
+        [0, 'cm-md-codeblock cm-md-codeblock-top'],
+        [4, 'cm-md-codeblock'],
+        [6, 'cm-md-codeblock cm-md-codeblock-bottom']
+      ])
+    })
+
+    it('hides both fences off the caret and labels the card with the fence language', () => {
+      const entries = previewEntries(stateWith(FENCED, FENCED.length))
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 0, to: 13, label: 'typescript' }])
+      expect(hides(entries)).toEqual([[26, 29]])
+    })
+
+    it('draws an unnamed fence with an empty label', () => {
+      expect(fences(previewEntries(stateWith('```\na\n```\n\nafter', 14)))).toEqual([{ kind: 'fence', from: 0, to: 3, label: '' }])
+    })
+
+    it('shows the fences while the caret is inside the block', () => {
+      const entries = previewEntries(stateWith(FENCED, 20))
+      expect(fences(entries)).toEqual([])
+      expect(hides(entries)).toEqual([])
+    })
+
+    it('keeps the last line of an unclosed fence as code', () => {
+      const entries = previewEntries(stateWith('text\n\n```js\nconst a = 1', 0))
+      expect(hides(entries)).toEqual([])
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 6, to: 11, label: 'js' }])
+    })
   })
 
   it('draws nothing inside the ranges it is told to skip', () => {
