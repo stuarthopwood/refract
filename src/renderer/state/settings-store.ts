@@ -31,6 +31,8 @@ interface SettingsState {
   setShowAgentStoppedBar(enabled: boolean): Promise<boolean>
   setSummariseAgentCards(enabled: boolean): Promise<boolean>
   setAiCommitMessage(enabled: boolean): Promise<boolean>
+  /** #2672: resolves `true` on success; applies from the next Director launch. */
+  setDirectorStrict(enabled: boolean): Promise<boolean>
   setShowAiCredits(enabled: boolean): Promise<void>
   setAnimatedStatusText(enabled: boolean): Promise<boolean>
   setCodeLigatures(enabled: boolean): Promise<void>
@@ -220,6 +222,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setAiCommitMessage: async (enabled) => {
     const result = await window.refract.settings.setAiCommitMessage(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setDirectorStrict: async (enabled) => {
+    const result = await window.refract.settings.setDirectorStrict(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok

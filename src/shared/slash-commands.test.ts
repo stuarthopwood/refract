@@ -170,6 +170,29 @@ describe('goal and prewalk slash commands', () => {
   });
 });
 
+// #2672 (FR-681): `/director` is Refract-native; `chat.send` handles it and it is never forwarded to OMP.
+describe('director slash command', () => {
+  it('lists /director as a native command and keeps it out of the OMP allowlist', () => {
+    expect(filterSupportedCommands([]).find((c) => c.name === 'director')?.source).toBe('native');
+    expect(Object.keys(SUPPORTED_OMP_COMMANDS)).not.toContain('director');
+  });
+
+  it('describes the command as the spec words it', () => {
+    expect(filterSupportedCommands([]).find((c) => c.name === 'director')?.description).toBe('Switch to a read-only Director that delegates to Staff');
+  });
+
+  it('reserves the name against a file command, and accepts the bare, off and free-text forms', () => {
+    expect(NATIVE_RESERVED_COMMANDS['director']).toBe(true);
+    const raw: SlashCommandDescriptor[] = [{ name: 'director', description: 'x', source: 'file' }];
+    expect(filterSupportedCommands(raw).filter((c) => c.name === 'director').map((c) => c.source)).toEqual(['native']);
+    const listed = filterSupportedCommands([]);
+    for (const text of ['/director', '/director off', '/director map the auth flow']) {
+      const parsed = parseSlashCommand(text);
+      expect(parsed && classifySlashInvocation(parsed, listed)).not.toBe('unknown-command');
+    }
+  });
+});
+
 // #1639 (FR-340): omp's TUI-only Remote access commands are never offered, whether or not omp advertises them.
 describe('collab, join and leave slash commands', () => {
   const NAMES = ['collab', 'join', 'leave'];
