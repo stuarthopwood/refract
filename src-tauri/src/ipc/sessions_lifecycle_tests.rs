@@ -352,9 +352,10 @@ async fn sessions_delete_on_a_never_started_session_succeeds_with_a_harmless_no_
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let session = make_session(
         "session-delete",
         "repo-1",
@@ -462,9 +463,10 @@ async fn sessions_delete_fires_the_worktree_released_hook_on_success() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let session = make_session(
         "session-hook-delete",
         "repo-1",
@@ -563,9 +565,10 @@ async fn sessions_delete_drops_the_sessions_group_from_the_agents_aggregate() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let session = make_session(
         "session-agents-delete",
         "repo-1",
