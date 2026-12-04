@@ -10,6 +10,7 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
+import { TimeChip } from './TimeChip'
 import { isWaiting } from './checklist-dependencies'
 import { DependsOnDisclosure } from './DependsOnDisclosure'
 import { needsValueToTick } from './checklist-tick'
@@ -86,6 +87,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
         <span id={textId} className={cn(PLAIN_TEXT, complete && 'text-muted-foreground')}>
           {item.text}
         </span>
+        <TimeChip item={item} />
         {(showWord || completedBy !== undefined) && (
           <span id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
             <Icon aria-hidden className="size-4 shrink-0" />

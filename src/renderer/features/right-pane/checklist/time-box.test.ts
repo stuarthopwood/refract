@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import fixtureJson from '../../../../../src-tauri/src/checklist/fixtures/time-box.json?raw'
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { dueAt, isOverdue, msToNextChange, timeLabel, timeState, timeTakenSeconds, warnAt } from './time-box'
@@ -12,11 +11,8 @@ interface Case {
 }
 
 // The same file the Rust tests read, so the two engines cannot drift apart.
-const cases = (
-  JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../../../../src-tauri/src/checklist/fixtures/time-box.json', import.meta.url)), 'utf8')
-  ) as { cases: Case[] }
-).cases
+const fixture = JSON.parse(fixtureJson) as { cases: Case[] }
+const cases = fixture.cases
 
 const toItem = (partial: Partial<ChecklistItem>): ChecklistItem => ({ id: 'i1', text: 'step', ...partial }) as ChecklistItem
 const ms = (iso: string | null): number | null => (iso === null ? null : Date.parse(iso))

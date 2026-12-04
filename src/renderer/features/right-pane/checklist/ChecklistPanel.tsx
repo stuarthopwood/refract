@@ -13,8 +13,10 @@ import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { isHiddenByView, visibleItems } from './checklist-view'
+import { orderedItems, isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
+import { useChecklistClock } from './useChecklistClock'
+import { useChecklistClockStore } from '@/state/checklist-clock'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
 
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
@@ -31,11 +33,13 @@ interface ChecklistListProps {
   pending: Record<string, true>
   refusals: Record<string, ItemRefusal>
   onTick: (itemId: string) => void
+  /** The shared clock's `now`, read by the panel so the list's order follows it. */
+  now: number
 }
 
 /** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
-export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
-  const items = visibleItems(checklist.items, view)
+export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, now, onTick }: ChecklistListProps) {
+  const items = orderedItems(checklist.items, view, now)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
     return <DependencyGraph items={items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
@@ -95,6 +99,8 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
   const regionRef = useRef<HTMLElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const { checklist, toolUnavailable, loaded, error, errorCode, pending, refusals } = state
+  useChecklistClock(checklist?.items)
+  const now = useChecklistClockStore((s) => s.now)
   const agentRunning = useSessionsStore((s) => (s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped') !== 'stopped')
 
   const focusInside = useRef(false)
@@ -183,7 +189,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
             <InlineStatus>This checklist has no items yet.</InlineStatus>
           ) : (
             sessionId !== null && (
-              <ChecklistList sessionId={sessionId} checklist={checklist} view={view} agentRunning={agentRunning} pending={pending} refusals={refusals} onTick={onTick} />
+              <ChecklistList sessionId={sessionId} checklist={checklist} view={view} agentRunning={agentRunning} pending={pending} refusals={refusals} now={now} onTick={onTick} />
             )
           )
         ) : (
