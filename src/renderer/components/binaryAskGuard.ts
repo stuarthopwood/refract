@@ -7,10 +7,7 @@ export function answeredText(answer: BinaryAnswer, yesLabel: string, noLabel: st
   return `You chose ${answer === 'yes' ? yesLabel : noLabel}`
 }
 
-/**
- * Runs `handler` unless one is already running or the row is disabled; returns whether it ran.
- * `flag` is a ref, not state, so a second click in the same tick still sees the first.
- */
+/** Runs `handler` unless one is running or the row is blocked; `flag` is a ref so a same-tick second click still sees the first. */
 export async function runOnce(
   flag: { current: boolean },
   blocked: boolean,
@@ -31,11 +28,7 @@ export async function runOnce(
 
 export type RowFocusEvent = { kind: 'focus' } | { kind: 'blur'; targetConnected: boolean; movedWithin: boolean }
 
-/**
- * Whether focus is inside the row after `event`. A blur from an element that was just removed (the
- * buttons give way to the answer) or one that only moved between the row's own controls keeps the
- * previous value, so the handoff still knows focus was inside when the answer lands.
- */
+/** Focus counts as inside after a blur only when the blurred node was removed (the buttons give way to the answer) or focus moved within the row. */
 export function focusInsideAfter(previous: boolean, event: RowFocusEvent): boolean {
   if (event.kind === 'focus') return true
   return event.movedWithin || !event.targetConnected ? previous : false

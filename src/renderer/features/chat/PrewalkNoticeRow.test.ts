@@ -11,13 +11,16 @@ import { SUGGEST_QUESTION } from './prewalkNoticeText'
 
 const fixture = vi.hoisted(() => ({ status: 'working' as 'working' | 'stopped' }))
 
-// The real `@/state` wires stores to `window` at import time, which this node-environment suite lacks; the stores the row reads stay real.
+// The real `@/state` wires stores to `window` at import time, which this node-environment suite lacks. Zustand's server render
+// reads the initial state, so the two stores a test fills are wrapped to select from their live state instead.
 vi.mock('@/state', async () => {
   const binary = await vi.importActual<{ useBinaryAnswerStore: typeof useBinaryAnswerStore }>('@/state/binary-answer-store')
   const transcript = await vi.importActual<{ useTranscriptStore: typeof useTranscriptStore; EMPTY_TRANSCRIPT: typeof EMPTY_TRANSCRIPT }>('@/state/transcript-store')
+  const live = <S extends { getState(): unknown }>(store: S) =>
+    Object.assign((select: (state: ReturnType<S['getState']>) => unknown) => select(store.getState() as ReturnType<S['getState']>), store)
   return {
-    useBinaryAnswerStore: binary.useBinaryAnswerStore,
-    useTranscriptStore: transcript.useTranscriptStore,
+    useBinaryAnswerStore: live(binary.useBinaryAnswerStore),
+    useTranscriptStore: live(transcript.useTranscriptStore),
     EMPTY_TRANSCRIPT: transcript.EMPTY_TRANSCRIPT,
     useSessionsStore: (select: (state: { sessions: { id: string; status: string }[] }) => unknown) => select({ sessions: [{ id: 's1', status: fixture.status }] }),
     useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} })
@@ -91,7 +94,7 @@ describe('suggested prewalk row (#2563, FR-596, FR-601 to FR-603)', () => {
     expect(html).toContain('Task')
     expect(html).toMatch(/<button[^>]*>Yes<\/button>/)
     expect(html).toMatch(/<button[^>]*>No<\/button>/)
-    expect(html).not.toContain('aria-disabled')
+    expect(html).not.toContain('aria-disabled="true"')
     expect(html).toContain('Score 0.55, arms at 0.7. Target: anthropic/claude-opus-4.')
   })
 

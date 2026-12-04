@@ -195,6 +195,23 @@ Attachments and queued-message chips inside the composer area are control afford
 
 Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the surface ladder (background, then surface 1, 2, 3, each a step lighter), never a shadow. See "Elevation and shadows" and "Surface ladder and edges" in [foundations-tokens-theming.md](foundations-tokens-theming.md).
 
+## Inline yes/no question
+
+`BinaryAskRow` (`src/renderer/components/BinaryAskRow.tsx`, ADR 0003, #2563) is the one unboxed row for a two-answer question inside the transcript, such as the Auto-prewalk suggestion's "Plan first and resend?". It is not a decision card, so it takes no box (see "Cards and boxes"); use `AskChoiceGroup` for a question with several options.
+
+| Prop | Meaning |
+|---|---|
+| `question` | The sentence; it names the `role="group"`. |
+| `lead` | Optional node before the question, such as role chips. |
+| `yesLabel`, `noLabel` | Button names, default **Yes** and **No**; give a verb when a bare Yes would be unclear. |
+| `onYes`, `onNo` | Sync or async. While one runs both buttons are blocked and a second click is ignored. |
+| `disabledReason` | Why the buttons do nothing now. Both get `aria-disabled` and stay focusable, and the reason shows as text tied to them by `aria-describedby`. |
+| `answer` | `'yes'` or `'no'`. Set, the buttons give way to "You chose <label>". |
+
+**No policy in the component.** The caller decides the wording, what each choice does, when the row is disabled and where the answer is kept (for Auto-prewalk, a store keyed by Session and item, so the row stays answered across remounts and a second answer is refused). The row holds only the click guard and the focus handoff, in the pure `binaryAskGuard.ts`.
+
+**Focus handoff.** The buttons unmount on answer, which would drop focus to the page. When focus was inside the row and nothing else has taken it, the "You chose ..." text takes focus (`tabIndex={-1}`, no new tab stop); a click elsewhere is never pulled back. The row has no live region and no motion; the answered text is the screen-reader cue.
+
 ## Diff stat
 
 Issue #925: wherever a change-count stat ("N files changed +A -D") shows -- the composer status
