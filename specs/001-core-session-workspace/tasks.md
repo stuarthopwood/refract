@@ -7197,12 +7197,12 @@ Assessment: written before the build. `window.refract.conversations.rewind` and 
 
 - [X] T1553 [US1] #2536 (R2): `MessageMenu` and row tests: which rows show which actions, hidden when unmatched, confirmation then rewind then composer text for Edit and resend, per FR-578 to FR-580, FR-585, US1/AC64 (missing)
 
-- [ ] T1554 [US1] #2536 (V): add the live scenario to `quickstart.md` and update `contracts/ipc.md` (no new request; says the message actions reuse `conversations.rewind` and `fork`) and `data-model.md` only if T1541 ran, per SC-126 to SC-129, US1/AC64 (missing)
+- [x] T1554 [US1] #2536 (V): add the live scenario to `quickstart.md` and update `contracts/ipc.md` (no new request; says the message actions reuse `conversations.rewind` and `fork`) and `data-model.md` only if T1541 ran, per SC-126 to SC-129, US1/AC64 (missing)
 
 - [ ] T1555 [US1] #2536 (V): lane gate: `pnpm check:comment-density`, `check:file-size` (`ConversationTreeDialog.tsx` and `MessageMenu.tsx` stay under 600 lines), lint, typecheck and the chat feature tests; `cargo` only if T1541 ran, per ADR 0003 (missing)
 
 - [ ] T1556 [US1] #2536 (V): live check on a scratch debug build (own `REFRACT_DATA_DIR`, per the scratch rules): the four-action bar by hover and Tab, Edit and resend, Rewind to here, Fork from here, busy state, refusal, screenshots at normal and narrow width, per SC-126 to SC-129 (missing)
 
-- [ ] T1557 [US1] #2536 (V): the repo's own docs updates for user-visible behaviour (docs index and help text if a chat actions page exists), per FR-577 (missing)
+- [x] T1557 [US1] #2536 (V): the repo's own docs updates for user-visible behaviour (docs index and help text if a chat actions page exists), per FR-577 (missing)
 
 - [ ] T1558 [US1] #2536 (V): mark the story done in `docs/PLAN.md` after merge and confirm every acceptance criterion of the issue against the code, per FR-577 to FR-589, SC-126 to SC-129 (missing)
