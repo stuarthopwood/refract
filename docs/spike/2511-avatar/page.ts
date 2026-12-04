@@ -51,7 +51,7 @@ function renderDetail(seed: number): HTMLElement {
   detail.id = 'detail';
   detail.setAttribute('aria-label', `Seed ${seed}, all 14 emotions`);
   detail.innerHTML =
-    `<header><div><h2>Seed ${seed}</h2><p class="traits">${traitSummary(seed)}</p></div>` +
+    `<header><div><h2 id="detail-heading" tabindex="-1">Seed ${seed}</h2><p class="traits">${traitSummary(seed)}</p></div>` +
     `<button type="button" class="close">Close</button></header>` +
     `<h3>Rest poses</h3>${poseList(seed, REST_EMOTIONS)}` +
     `<h3>Reactions</h3>${poseList(seed, REACTION_EMOTIONS)}`;
@@ -77,6 +77,8 @@ function open(cell: HTMLButtonElement): void {
   const lastInRow = cells[Math.min(cells.length - 1, (Math.floor(cells.indexOf(cell) / cols) + 1) * cols - 1)] as HTMLElement;
   lastInRow.after(renderDetail(seed));
   cell.setAttribute('aria-expanded', 'true');
+  cell.setAttribute('aria-controls', 'detail');
+  document.getElementById('detail-heading')?.focus();
   openSeed = seed;
 }
 
