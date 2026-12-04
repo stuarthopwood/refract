@@ -139,7 +139,7 @@ One file per Session, in the checklist folder of the data folder. `version` is 2
 
 `waitingOn` is derived: Rust recomputes it as the incomplete subset of `dependsOn` (empty once the item is complete) after every change and every load, so a stored value never goes stale. The renderer reads it and never writes it.
 
-### Project trust (issue #2615, FR-604, FR-613)
+### Project trust (FR-604, FR-613)
 
 `Repository.trusted` (boolean) lives in the registry. A registry written before it existed loads every Project as trusted; a Project added afterwards starts untrusted. `Session.branchUntrusted` is set once at creation for a fork pull request branch and is never cleared. The rule `Session::loads_project_config` reads both and is derived, never stored.
 
