@@ -215,6 +215,11 @@ pnpm build        # must pass before a change lands on main
 4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
 5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
 
+**Managers (FR-700 to FR-719, SC-176 to SC-181, issue #2673)**
+
+1. On a scratch build in Director mode with **Use Managers** on, ask the Director to start a lane on its own branch. Expect: a child Session appears under it with the **Manager** badge, its own Worktree, the `manager` model when one is set, and a tool list with no `edit`, `write`, `bash` or `refract_ask`; ask the Manager to create a Session and expect `manager_cannot_create`; turn the setting off and expect `managers_off` and Staff-only delegation (FR-700 to FR-710, SC-176 to SC-178).
+2. In that Manager's Session type a question and press Enter. Expect the accent border and **Ask without steering**, an answer in the chat and the side chat, and no new turn for the Manager. Type an instruction and click **Tell the Director**. Expect it in the Director's Session with its reply there; stop the Director and expect the button to report it and send nothing (FR-712 to FR-716, SC-179 to SC-181).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:

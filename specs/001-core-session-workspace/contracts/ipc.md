@@ -243,6 +243,15 @@ Streaming is off the renderer's critical path: main normalises OMP frames into `
 - Native command `/director` (never forwarded to `omp`): handled in `ipc/chat.rs` beside `/goal`; `/director`, `/director off` and `/director <text>` as FR-681. It appears in `commands:update` as a Refract-native entry.
 - Launch contract (not an IPC channel): `OmpProcessOptions` gains `tool_profile: ToolProfile`; `ToolProfile::Director { strict }` makes `process_args` add `--tools <comma list>` from `omp/director_tools.rs`. A launch that cannot build the list returns the launch error and starts no process (FR-684, SC-175).
 
+## Managers (issue #2673, FR-700 to FR-719)
+
+- `settings.setUseManagers(enabled)`: one boolean, default `true`; a non-boolean is `invalid-argument`; emits `settings:changed`. Read back with the other settings (FR-700).
+- `sessions.tellDirector(sessionId, text)`: `text` is 1 byte to 32 KB. Main reads the parent Director from the Manager's row, never from the renderer, wraps the text in a user envelope naming the developer and the Manager, and delivers it as a steer or a new turn. Returns `{ outcome }` like `refract_send_session_message`. Errors: `not-found` (no such Session), `not-a-manager` (the Session's row has `manager: false`), `session_not_running` (Director stopped, archived or deleted; nothing is started), `invalid-argument` (empty or over-size text) (FR-715).
+- The Session summary (`sessions:list`, `sessions:update`) gains `manager: boolean`, `false` for old rows (FR-701, FR-717).
+- Agent tool `refract_create_session` gains `manager?: boolean`. New refusal codes: `not_director`, `managers_off` (before the card), `manager_cannot_create` (the caller is a Manager, whatever `parent_id` says) and `invalid_input` for a `parent_id` other than the caller with `manager: true`. Existing codes (`depth_limit`, `child_limit`, `session_limit`, `no_worktree`) are unchanged (FR-702 to FR-704).
+- Agent tool `refract_ask` is not registered for a Manager; a call by name returns `manager_cannot_ask` (FR-710).
+- Launch contract: `ToolProfile::Manager` joins `Standard` and `Director { strict }`; `process_args` adds `--tools` from `omp/director_tools.rs` exactly as for the Director, chosen from the row's `manager` flag (FR-706, FR-707).
+
 ## Windows notifications (FR-027)
 
 Main sends a notification when a Session becomes `needs-you` or finishes (`working` to `idle`) and no Refract window is focused. Clicking it focuses the window and emits `ui:open-session`. Nothing else notifies. Dev mode calls `app.setAppUserModelId(process.execPath)` first, or notifications may not show.
