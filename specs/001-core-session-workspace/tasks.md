@@ -7164,3 +7164,12 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+
+## Phase 238: Convergence (2026-12-04, issue #848, Side chat steering prompt, FR-790 to FR-799, SC-180, SC-181, renderer only)
+
+- [x] T1870 [US1] #848: new `src/shared/side-chat-inject.ts` with the steer instruction, `splitInject` and the slash-command check, and a unit test, per FR-790 to FR-792, FR-796
+- [x] T1871 [US1] #848: `side-chat-store.ts` keeps `steerBySession` and `injectedBySession` and appends the instruction in `ask` while Steer is on; store tests, per FR-790, FR-791, FR-795
+- [x] T1872 [US1] #848: new `injectIntoMainSession.ts` sends through `chat.send`, then `chat.sendNow` when queued, with a test for each outcome and the failure path, per FR-793, FR-795
+- [x] T1873 [US1] #848: new `InjectBlock.tsx` (shared `CopyButton`, `Button`, `Kbd`) and `SideChatAnswer.tsx` render the block and its surrounding Markdown, per FR-792, FR-793
+- [x] T1874 [US1] #848: `SideChatPanel.tsx` gets the **Steer** `Toggle`, the question shown without the instruction, the inject action, Alt+I, the one-in-flight guard, the announcement and the focus return, per FR-790, FR-794 to FR-798
+- [ ] T1875 [US1] #848: live check on a scratch build with a running and an idle agent: Steer on, ask, inject by button and by Alt+I, confirm Sent, no main-transcript entry for the side thread, a `/` block refused, light and dark themes. Per SC-180, SC-181

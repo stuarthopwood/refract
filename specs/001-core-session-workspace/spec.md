@@ -1964,6 +1964,12 @@
 - Q: Which temp files are swept? -> A: INFERENCE: direct-child `<name>.json.<pid>.<n>.tmp` files over one hour old, all but the newest three `<name>.json.corrupt-<millis>`, and the four legacy `refract-*` temp folder prefixes over one hour old. This overrides the 2026-11-29 INFERENCE that legacy folders are left to disk cleaners (FR-573), and is the only exception to FR-299.
 - Q: Numbers, lanes and order? -> A: FR-555 to FR-576, SC-123 to SC-125, acceptance scenarios 61 to 63 and three quickstart scenarios. Phase 222 (lane B, delete ordering, T1514 to T1524) goes first, Phase 223 (lane A, reconcile list, T1525 to T1532) stacks on it because both touch the registry and `sessions_lifecycle`, Phase 224 (lane C, temp hygiene, T1533 to T1539) is independent.
 
+### Session 2026-12-04 (Side chat steering prompt, issue #848; Decided Away Mode grill, Skippy, Stuart away; provisional until Stuart reviews)
+
+- Q: What is built? -> A: INFERENCE: the grilled `/btw` steering model, renderer only: a **Steer** toggle, a highlighted `<inject>` block with **Copy** and **Inject into main session**, and Alt+I.
+- Q: Is the `inject` flag sent to OMP? -> A: No. RPC `btw` cannot carry it without a Rust change, so a fixed instruction rides on the question, as the grill decided for the interim.
+- Q: Numbers and tasks? -> A: FR-790 to FR-799, SC-180 and SC-181; Phase 238 (T1870 to T1879).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3409,6 +3415,16 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-574** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The sweeps of FR-571 to FR-573 MUST run once per start, off the first-frame path (FR-184), after the data dir is open.
 - **FR-575** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): A sweep error MUST be logged and MUST NOT fail the start or stop the other sweeps. The sweeps never touch `registry.json`, `settings.json` or any name outside the exact patterns above.
 - **FR-576** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The `refract-scratch` root keeps its own rules unchanged (FR-294 to FR-301, issue #1972: older than 24 hours and the owning process gone). The #657 comment's "FR-278 to FR-285" is the #476 cleanup range, so this phase skips what FR-294 to FR-301 cover.
+- **FR-790** (new, 2026-12-04, issue #848, Decided Away Mode grill, Skippy, 2026-12-04): The Side chat input MUST have a **Steer** toggle, off by default and kept per Session across a tab switch. While it is on, each question asks the model to draft a steering prompt for the main agent inside `<inject>` tags. Side questions and answers stay in the panel and never enter the main transcript.
+- **FR-791** (new, 2026-12-04, issue #848): RPC `btw` takes no `inject` flag today, so Refract appends one fixed instruction to the question while **Steer** is on and shows the question without it, including on **Retry**. Switching to the flag is a later change once OMP supports it (upstream request can1357/oh-my-pi#21389); it needs a Rust and IPC change and is not part of this phase.
+- **FR-792** (new, 2026-12-04, issue #848): The first `<inject>` block of an answer MUST render as its own highlighted block with the Markdown before and after it, with its text shown as sent. A block still streaming shows without its buttons.
+- **FR-793** (new, 2026-12-04, issue #848): A finished block MUST offer **Copy** (its text only) and **Inject into main session**. Inject sends the text as shown straight to the main session through `chat.send`, never through the composer's slash handling: a steer while the agent works (the send is queued, then promoted), else a new turn.
+- **FR-794** (new, 2026-12-04, issue #848): **Alt+I** with focus anywhere in the Side chat injects the newest finished block not yet sent. It is matched by physical key, and it has the same refusals as the button.
+- **FR-795** (new, 2026-12-04, issue #848): After a successful inject the block MUST read **Sent** and send once; the sent state is kept per Session across a tab switch. A failed send shows the usual error, leaves the block unsent and keeps its button.
+- **FR-796** (new, 2026-12-04, issue #848): A block whose text starts with `/` (after leading whitespace) MUST NOT be injected, because the main session would run it as a command; the reason shows as text beside the button and the shortcut does nothing.
+- **FR-797** (new, 2026-12-04, issue #848): Only one inject may be in flight at a time, so a double press or a key repeat sends once.
+- **FR-798** (new, 2026-12-04, issue #848): After an inject the live region MUST announce "Sent to the main chat", "Steering the main chat" or "Queued for the main chat", and focus MUST return to the Side chat input rather than fall to the page.
+- **FR-799** (new, 2026-12-04, issue #848): The slice built here is renderer-only: "Insert into composer" and "Use as prompt" from the issue's grill are not built in this phase and stay with the main-chat composer work.
 
 
 ### Key Entities
@@ -3544,6 +3560,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-123**: In the running app on a scratch build with its own data dir, deleting a Session with uncommitted work asks first; killing the app mid-delete and restarting resumes the delete or shows **Delete incomplete** with **Retry**; a locked Conversation file leaves visible `conversation` residue; and nothing outside the scratch worktrees root and data dir changes (issue #657, FR-555 to FR-562).
 - **SC-124**: In the running app on a scratch build, an unowned worktree folder and an unowned Refract-shaped branch appear under **Leftover worktrees**, **Remove** on one with uncommitted work asks first, a folder outside the root and a branch with a human name never appear, and removing a Project's last Session removes its empty worktrees root (issue #657, FR-563 to FR-570).
 - **SC-125**: In the running app on a scratch build with a scratch temp folder, a start deletes only the hour-old atomic-write temp file, the quarantine files beyond the newest three and the hour-old legacy `refract-*` folder, and leaves every other name (issue #657, FR-571 to FR-576).
+- **SC-180**: In the running app on a scratch build with a running and an idle agent, turning **Steer** on in the Side chat input and asking a question shows the answer's `<inject>` block highlighted, **Inject into main session** (or Alt+I with focus in the Side chat) steers the running agent or starts a new turn on the idle one, the block then reads **Sent** and cannot be sent twice, nothing from the side thread enters the main transcript, and a block starting with `/` is refused with its reason as text, in light and dark themes (issue #848, FR-790 to FR-797).
+- **SC-181**: In the running app on a scratch build, a Side chat answer with an `<inject>` block still streaming shows the block without a button until its closing tag arrives, **Copy** copies exactly the block text, a screen reader announces "Sent to the main chat", "Steering the main chat" or "Queued for the main chat", and focus stays in the Side chat after inject, 100% of the time (issue #848, FR-794, FR-798, FR-799).
 
 
 ## Assumptions

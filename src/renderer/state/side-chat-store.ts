@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import type { SideChatRecord } from '../../shared/frames'
+import { withSteerInstruction } from '../../shared/side-chat-inject'
 
 /** Shared wording for the "side chat history is still loading" hint and the `/btw` toast. */
 export const SIDE_CHAT_LOADING_HINT = 'Side chat is still loading its history.'
@@ -44,6 +45,12 @@ interface SideChatThreadState {
   bySession: Record<string, SideChatSessionState>
   /** Held here, not in the panel, so a tab switch (unmount) keeps the unsent question (#2075 FR-028). Not cleared with the thread. */
   draftBySession: Record<string, string>
+  /** Steer toggle per Session: while on, each question asks for an `<inject>` steering prompt. Survives a tab switch like the draft. */
+  steerBySession: Record<string, boolean>
+  /** Record ids whose `<inject>` block was already sent to the main session; a block sends once. */
+  injectedBySession: Record<string, string[]>
+  setSteer(sessionId: string, on: boolean): void
+  markInjected(sessionId: string, recordId: string): void
   setDraft(sessionId: string, text: string): void
   /** Drops the drafts of every Session not in `keepIds`. */
   pruneDrafts(keepIds: Set<string>): void
@@ -75,6 +82,23 @@ function stripInternalPrefix(message: string): string {
 export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
   bySession: {},
   draftBySession: {},
+  steerBySession: {},
+  injectedBySession: {},
+
+  setSteer(sessionId, on) {
+    set((state) => {
+      if ((state.steerBySession[sessionId] ?? false) === on) return state
+      return { steerBySession: { ...state.steerBySession, [sessionId]: on } }
+    })
+  },
+
+  markInjected(sessionId, recordId) {
+    set((state) => {
+      const current = state.injectedBySession[sessionId] ?? []
+      if (current.includes(recordId)) return state
+      return { injectedBySession: { ...state.injectedBySession, [sessionId]: [...current, recordId] } }
+    })
+  },
 
   setDraft(sessionId, text) {
     set((state) => {
@@ -160,7 +184,9 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     const epoch = currentSideChatEpoch(sessionId)
     // `running` is set when the request is sent so the panel shows "Thinking" while in flight.
     set((state) => ({ bySession: { ...state.bySession, [sessionId]: { ...before, running: true } } }))
-    const result = await window.refract.sideChat.ask(sessionId, question, recordId)
+    // Until RPC `btw` takes an `inject` flag the instruction rides on the question; here so `/btw`, retry and the panel agree.
+    const asked = get().steerBySession[sessionId] ? withSteerInstruction(question) : question
+    const result = await window.refract.sideChat.ask(sessionId, asked, recordId)
     const stale = epoch !== currentSideChatEpoch(sessionId)
     if (!result.ok) {
       // The question belonged to the Conversation just left: no toast and no `set` (its entry is gone).
