@@ -296,6 +296,7 @@ export interface NoticeFrame {
   type: 'notice';
   level: 'info' | 'warning' | 'error';
   message: string;
+  /** `extension` (#2114) or `prewalk` (OMP 19.4.1's auto-prewalk judge, #2563); main keeps only those two, as `NoticeSource` in `model.ts`. */
   source?: string;
 }
 

@@ -402,8 +402,8 @@ export type MessageSource =
   | { kind: 'parent'; sessionId: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
 
-/** Where a notice came from when Refract did not write it (#2114): an OMP extension's `notify` request. Absent for Refract's own notices. */
-export type NoticeSource = 'extension';
+/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
+export type NoticeSource = 'extension' | 'prewalk';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =
