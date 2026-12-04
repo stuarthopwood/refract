@@ -7164,3 +7164,10 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+
+## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
+
+- [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
+- [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
+- [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
+- [ ] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784).

@@ -3409,6 +3409,11 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-574** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The sweeps of FR-571 to FR-573 MUST run once per start, off the first-frame path (FR-184), after the data dir is open.
 - **FR-575** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): A sweep error MUST be logged and MUST NOT fail the start or stop the other sweeps. The sweeps never touch `registry.json`, `settings.json` or any name outside the exact patterns above.
 - **FR-576** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The `refract-scratch` root keeps its own rules unchanged (FR-294 to FR-301, issue #1972: older than 24 hours and the owning process gone). The #657 comment's "FR-278 to FR-285" is the #476 cleanup range, so this phase skips what FR-294 to FR-301 cover.
+- **FR-780** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): The shared `Card` MUST offer an `edge="none"` variant that draws no ring; the existing `subtle` and `strong` edges and every other Card consumer render exactly as before.
+- **FR-781** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): A Settings group MUST render with no border or ring, a `bg-sidebar` fill and rounded corners, using `Card edge="none"` (ADR 0003).
+- **FR-782** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): A Settings group MUST have equal padding on all four sides (`--card-spacing`); no row or footer touches the bottom edge. Divider lines between rows stay.
+- **FR-783** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): The Settings nav MUST use the `bg-sidebar` surface and be 256px wide (`w-64`), so "Commands, skills and hooks" fits on one line at 100% text size; at larger text sizes a label wraps and is never truncated (WCAG 1.4.4, 1.4.12).
+- **FR-784** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): `text-muted-foreground` on `--sidebar` MUST still meet 4.5:1 in every theme (WCAG 1.4.3).
 
 
 ### Key Entities
