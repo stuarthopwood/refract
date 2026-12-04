@@ -204,6 +204,7 @@ pub async fn merge_default(
     worktree: &Path,
     default: &str,
     on_default: bool,
+    trust: RepoTrust,
 ) -> Result<MergeOutcome, GitError> {
     let commits = match behind_default(worktree, default).await {
         Some(0) => return Ok(MergeOutcome::UpToDate),
@@ -225,7 +226,7 @@ pub async fn merge_default(
         MergeMode::FastForward => ["-c", "core.fsmonitor=false", "merge", "--ff-only", &target],
         MergeMode::Merge => ["-c", "core.fsmonitor=false", "merge", "--no-edit", &target],
     };
-    let result = git_raw(worktree, &args, Some(MERGE_TIMEOUT)).await;
+    let result = git_raw_for(trust, worktree, &args, &[], Some(MERGE_TIMEOUT)).await;
     if result.code == 0 {
         return Ok(MergeOutcome::Merged { mode, commits });
     }

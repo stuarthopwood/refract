@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::git::repo_trust::RepoTrust;
 use crate::git::worktrees::add_worktree_from_pull_request_branch;
 use crate::github::gh_mutations::{self, MergeMethod, PinnedReview, ReviewVerdict};
 use crate::github::{gh_pull_requests, stack_merge};
@@ -458,13 +459,17 @@ pub(super) fn pull_requests_new_session_from_pull_request(
         };
         let repo_path = std::path::Path::new(&repository.path);
 
-        // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
-        let added = add_worktree_from_pull_request_branch(repo_path, number)
-            .await
-            .map_err(map_git_error)?;
+        // Read first: a fork branch's checkout must not run the Project's hooks, and an unreadable
+        // view cannot rule the fork out.
         let view = gh_pull_requests::view_pull_request_detail(repo_path, number)
             .await
             .ok();
+        let from_fork = view.as_ref().map_or(true, |v| v.is_cross_repository);
+        let trust = RepoTrust::of(repository.trusted && !from_fork);
+        // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
+        let added = add_worktree_from_pull_request_branch(repo_path, number, trust)
+            .await
+            .map_err(map_git_error)?;
         let now = now_iso8601();
         let session = Session {
             id: uuid::Uuid::new_v4().to_string(),
@@ -489,7 +494,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             archived_by: None,
             hidden_at: None,
             delete_pending: None,
-            branch_untrusted: false,
+            branch_untrusted: from_fork,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

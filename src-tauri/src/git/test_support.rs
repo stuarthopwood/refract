@@ -53,3 +53,26 @@ pub(crate) async fn run_git(cwd: &Path, args: &[&str]) {
         .expect("spawn git");
     assert!(status.success(), "git {args:?} failed in {}", cwd.display());
 }
+
+/// Installs a repository hook that leaves a marker file when git runs it, and returns the
+/// marker path: the proof a run did or did not apply the repository's own hooks.
+pub(crate) async fn install_marker_hook(repo: &Path, hook: &str) -> PathBuf {
+    let marker = repo.join(format!("{hook}.ran"));
+    let script = format!(
+        "#!/bin/sh\ntouch \"{}\"\n",
+        marker.to_string_lossy().replace('\\', "/")
+    );
+    let path = repo.join(".git").join("hooks").join(hook);
+    tokio::fs::create_dir_all(path.parent().expect("hooks dir"))
+        .await
+        .expect("create hooks dir");
+    tokio::fs::write(&path, script).await.expect("write hook");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .await
+            .expect("make hook executable");
+    }
+    marker
+}

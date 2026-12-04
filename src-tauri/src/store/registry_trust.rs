@@ -1,8 +1,8 @@
 // Consent before loading a Project's agent configuration (FR-604): the Project's trust flag and
 // the rule every launch and every `omp` or git call in a worktree reads.
 
-use super::{Registry, RegistryStore, Repository, Session};
-use crate::store::registry_error::{RegistryError, RegistryErrorCode, RegistryStoreError};
+use super::{Registry, RegistryStore, Repository, Session, REGISTRY_VERSION};
+use crate::store::registry_error::RegistryStoreError;
 
 impl Session {
     /// Whether the Project's agent configuration (MCP servers, hooks, extensions) may load for this
@@ -26,26 +26,35 @@ impl Registry {
     pub fn is_repository_trusted(&self, id: &str) -> bool {
         self.repositories.iter().any(|r| r.id == id && r.trusted)
     }
+
+    /// Registries from before Project trust (version 1) hold Projects that already loaded their
+    /// configuration, so they stay trusted; every Project added afterwards starts untrusted.
+    /// Returns whether anything changed and the file needs saving.
+    pub(crate) fn migrate_project_trust(&mut self) -> bool {
+        if self.version >= REGISTRY_VERSION {
+            return false;
+        }
+        for repository in &mut self.repositories {
+            repository.trusted = true;
+        }
+        self.version = REGISTRY_VERSION;
+        true
+    }
 }
 
 impl RegistryStore {
+    /// `Session::loads_project_config` against this store's Projects, without copying them.
+    pub fn loads_project_config(&self, session: &Session) -> bool {
+        session.loads_project_config(&self.data.repositories)
+    }
+
     /// Records the developer's trust decision for a Project; rolls back on a failed write.
     pub async fn update_repository_trusted(
         &mut self,
         id: &str,
         trusted: bool,
     ) -> Result<Repository, RegistryStoreError> {
-        let index = self
-            .data
-            .repositories
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or_else(|| {
-                RegistryError::new(
-                    RegistryErrorCode::NotFound,
-                    format!("Project not found: {id}"),
-                )
-            })?;
+        let index = self.repository_index(id)?;
         let previous = std::mem::replace(&mut self.data.repositories[index].trusted, trusted);
         if let Err(err) = self.persist().await {
             self.data.repositories[index].trusted = previous;
