@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDraftStore } from '@/state/draft-store'
 import { usePrewalkStore } from '@/state/prewalk-store'
 import type { TranscriptItem } from '../../../shared/model'
@@ -57,33 +57,34 @@ function steps(results: { stop?: boolean; arm?: boolean; send?: boolean }) {
 }
 
 describe('runPlanFirst', () => {
-  it('stops, arms, then resends, and reports the stop once it succeeded', async () => {
-    const onStopped = vi.fn(() => void calls.push('stopped'))
-    expect(await runPlanFirst(steps({}), false, onStopped)).toBe(true)
-    expect(calls).toEqual(['stop', 'stopped', 'arm', 'send'])
+  it('stops, arms, then resends', async () => {
+    expect(await runPlanFirst(steps({}), false)).toBe(true)
+    expect(calls).toEqual(['stop', 'arm', 'send'])
   })
 
   it('skips arming when Prewalk is already armed', async () => {
-    expect(await runPlanFirst(steps({}), true, vi.fn())).toBe(true)
+    expect(await runPlanFirst(steps({}), true)).toBe(true)
     expect(calls).toEqual(['stop', 'send'])
   })
 
-  it('sends nothing and leaves the row unanswered when the stop fails', async () => {
-    const onStopped = vi.fn()
-    expect(await runPlanFirst(steps({ stop: false }), false, onStopped)).toBe(false)
+  it('sends nothing when the stop fails', async () => {
+    expect(await runPlanFirst(steps({ stop: false }), false)).toBe(false)
     expect(calls).toEqual(['stop'])
-    expect(onStopped).not.toHaveBeenCalled()
   })
 
   it('puts the prompt back when arming or the resend fails after the stop', async () => {
-    expect(await runPlanFirst(steps({ arm: false }), false, vi.fn())).toBe(false)
+    expect(await runPlanFirst(steps({ arm: false }), false)).toBe(false)
     expect(calls).toEqual(['stop', 'arm', 'restore'])
-    expect(await runPlanFirst(steps({ send: false }), false, vi.fn())).toBe(false)
+    expect(await runPlanFirst(steps({ send: false }), false)).toBe(false)
     expect(calls).toEqual(['stop', 'arm', 'send', 'restore'])
   })
 })
 
 describe('planFirst', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     useDraftStore.setState({ bySession: {} })
@@ -95,24 +96,22 @@ describe('planFirst', () => {
   })
 
   it('stops the turn, arms through the pill path and resends the prompt unchanged', async () => {
-    const onStopped = vi.fn()
-    expect(await planFirst('s1', 'build it', onStopped)).toBe(true)
+    expect(await planFirst('s1', 'build it')).toBe(true)
     expect(stop).toHaveBeenCalledWith('s1')
     expect(setPrewalk).toHaveBeenCalledWith('s1', true)
     expect(send).toHaveBeenCalledWith('s1', 'build it')
-    expect(onStopped).toHaveBeenCalledTimes(1)
   })
 
   it('does not arm again when the Prewalk store says armed', async () => {
     usePrewalkStore.setState({ bySession: { s1: 'armed' } })
-    await planFirst('s1', 'build it', vi.fn())
+    await planFirst('s1', 'build it')
     expect(setPrewalk).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledOnce()
   })
 
   it('shows the error and sends nothing when the stop fails', async () => {
     stop.mockResolvedValue({ ok: false, error: { code: 'x', message: 'no stop' } })
-    expect(await planFirst('s1', 'build it', vi.fn())).toBe(false)
+    expect(await planFirst('s1', 'build it')).toBe(false)
     expect(notify).toHaveBeenCalledWith({ code: 'x', message: 'no stop' }, 's1')
     expect(send).not.toHaveBeenCalled()
     expect(useDraftStore.getState().bySession.s1?.text).toBeUndefined()
@@ -121,7 +120,7 @@ describe('planFirst', () => {
   it('returns the prompt below what is already typed when the resend fails', async () => {
     useDraftStore.getState().setText('s1', 'half typed')
     send.mockResolvedValue({ ok: false, error: { code: 'y', message: 'no send' } })
-    expect(await planFirst('s1', 'build it', vi.fn())).toBe(false)
+    expect(await planFirst('s1', 'build it')).toBe(false)
     expect(notify).toHaveBeenCalledWith({ code: 'y', message: 'no send' }, 's1')
     expect(useDraftStore.getState().bySession.s1?.text).toBe('half typed\n\nbuild it')
   })

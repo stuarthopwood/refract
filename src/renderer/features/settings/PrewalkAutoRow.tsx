@@ -73,15 +73,15 @@ export function PrewalkAutoControl({ value, disabled, saveState, saveError, onPi
           onValueChange={(next) => {
             // Radix emits '' when the selected segment is clicked again; keep one selected.
             const picked = PREWALK_AUTO_CHOICES.find((entry) => entry.value === next)
-            if (picked) onPick(picked.value)
+            if (picked && !disabled) onPick(picked.value)
           }}
-          disabled={disabled}
+          aria-disabled={disabled || undefined}
           size="sm"
           aria-labelledby={`${ROW_ID}-label`}
           aria-describedby={describedBy}
         >
           {PREWALK_AUTO_CHOICES.map((entry) => (
-            <ToggleGroupItem key={entry.value} value={entry.value}>
+            <ToggleGroupItem key={entry.value} value={entry.value} aria-disabled={disabled || undefined}>
               {entry.label}
             </ToggleGroupItem>
           ))}

@@ -5,9 +5,9 @@ import { EMPTY_TRANSCRIPT, useBinaryAnswerStore, useSessionsStore, useTranscript
 import { liveGoal, useGoalStore } from '@/state/goal-store'
 import type { PrewalkNotice } from '../../../shared/prewalkNotice'
 import { RoleTitleBadge } from '../settings/RoleTitleBadge'
-import { CollapsedLine } from './CollapsedLine'
+import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { prewalkDetails, prewalkPlans, prewalkSentence, SUGGEST_QUESTION } from './prewalkNoticeText'
-import { planFirst, resendablePrompt, suggestAskDisabledReason, TURN_FINISHED_REASON } from './prewalkSuggestAsk'
+import { planFirst, promptToResend, suggestAskDisabledReason, TURN_FINISHED_REASON } from './prewalkSuggestAsk'
 
 function Chips({ plans }: { plans: boolean }) {
   if (!plans) return <RoleTitleBadge role="default">Default</RoleTitleBadge>
@@ -28,8 +28,9 @@ function indexOfItem(items: readonly { id: string }[], itemId: string): number {
 }
 
 function SuggestedRow({ notice, raw, sessionId, itemId }: { notice: PrewalkNotice; raw: string; sessionId: string; itemId: string }) {
-  const stopped = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'stopped')
-  const working = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'working')
+  const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status)
+  const stopped = status === 'stopped'
+  const working = status === 'working'
   const goal = useGoalStore((s) => liveGoal(s.bySession[sessionId]) !== null)
   const answer = useBinaryAnswerStore((s) => s.bySession[sessionId]?.[itemId])
   // A string (or undefined) so the subscription only re-renders when the reason itself changes.
@@ -41,16 +42,15 @@ function SuggestedRow({ notice, raw, sessionId, itemId }: { notice: PrewalkNotic
 
   async function yes() {
     const items = useTranscriptStore.getState().bySession[sessionId]?.items ?? EMPTY_TRANSCRIPT.items
-    const prompt = resendablePrompt(items, indexOfItem(items, itemId))
+    const prompt = promptToResend(items, indexOfItem(items, itemId))
     if (prompt === null) return
-    await planFirst(sessionId, prompt, () => useBinaryAnswerStore.getState().answer(sessionId, itemId, 'yes'))
+    if (await planFirst(sessionId, prompt)) useBinaryAnswerStore.getState().answer(sessionId, itemId, 'yes')
   }
 
   return (
     <BinaryAskRow
       lead={
         <>
-          <span className="sr-only">Info: {prewalkDetails(notice, raw)}</span>
           <Chips plans />
         </>
       }
@@ -76,22 +76,25 @@ export function PrewalkNoticeRow({ notice, text, sessionId, itemId }: PrewalkNot
   const details = prewalkDetails(notice, text)
 
   return (
-    <CollapsedLine
-      icon={<InfoIcon className="size-4 shrink-0 text-notice-info-fg" />}
-      iconTooltip={details}
-      iconTooltipInName
-      summaryWrap
-      summaryClassName="text-notice-info-fg"
-      summary={
-        notice.outcome === 'suggested' && sessionId && itemId ? (
-          <SuggestedRow notice={notice} raw={text} sessionId={sessionId} itemId={itemId} />
-        ) : (
-          <>
-            <span className="sr-only">Info: {details} </span>
-            <Chips plans={prewalkPlans(notice)} /> {prewalkSentence(notice)}
-          </>
-        )
-      }
-    />
+    <div>
+      <CollapsedLine
+        icon={<InfoIcon className="size-4 shrink-0 text-notice-info-fg" />}
+        summaryWrap
+        summaryClassName="text-notice-info-fg"
+        summary={
+          notice.outcome === 'suggested' && sessionId && itemId ? (
+            <SuggestedRow notice={notice} raw={text} sessionId={sessionId} itemId={itemId} />
+          ) : (
+            <>
+              <Chips plans={prewalkPlans(notice)} /> {prewalkSentence(notice)}
+            </>
+          )
+        }
+      />
+      <p className={`${LABEL_COLUMN_CONTENT_CLASS} pr-2 text-xs text-muted-foreground [overflow-wrap:anywhere]`}>
+        <span className="sr-only">Info: </span>
+        {details}
+      </p>
+    </div>
   )
 }

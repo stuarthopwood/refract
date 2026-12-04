@@ -1,9 +1,27 @@
 // The repo has no jsdom: the row is rendered to a string and the guard rules are tested as pure helpers.
+// Button is replaced by a recorder so the rendered onClick props can be called, and useState is stubbed because a server render has no live state.
 import { createElement } from 'react'
+import type * as ReactModule from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BinaryAskRow, type BinaryAskRowProps } from './BinaryAskRow'
 import { answeredText, focusInsideAfter, runOnce, shouldTakeFocus } from './binaryAskGuard'
+
+const { buttons } = vi.hoisted(() => ({ buttons: [] as { children: string; onClick(): void }[] }))
+
+vi.mock('@/components/ui/button', async (importOriginal) => {
+  const actual = await importOriginal<{ Button: (props: { children: string; onClick(): void }) => unknown }>()
+  return {
+    Button: (props: { children: string; onClick(): void }) => {
+      buttons.push(props)
+      return actual.Button(props)
+    }
+  }
+})
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>()
+  return { ...actual, useState: (initial: unknown) => [initial, () => undefined] }
+})
 
 const noop = () => undefined
 
@@ -45,9 +63,41 @@ describe('BinaryAskRow markup', () => {
   it('replaces the buttons with the answer and drops the reason', () => {
     const html = render({ answer: 'no', disabledReason: 'ignored once answered' })
     expect(html).toContain('You chose No')
+    expect(html).toMatch(/role="status"[^>]*>You chose No/)
     expect(html).toContain('tabindex="-1"')
     expect(html).not.toContain('<button')
     expect(html).not.toContain('ignored once answered')
+  })
+})
+
+describe('BinaryAskRow clicks', () => {
+  beforeEach(() => {
+    buttons.length = 0
+  })
+  const click = async (label: string) => {
+    buttons.find((button) => button.children === label)?.onClick()
+    await Promise.resolve()
+  }
+
+  it('runs the Yes and No handlers from their own buttons', async () => {
+    const onYes = vi.fn()
+    const onNo = vi.fn()
+    render({ onYes, onNo })
+    await click('Yes')
+    expect(onYes).toHaveBeenCalledOnce()
+    expect(onNo).not.toHaveBeenCalled()
+    await click('No')
+    expect(onNo).toHaveBeenCalledOnce()
+  })
+
+  it('ignores a click on an aria-disabled button', async () => {
+    const onYes = vi.fn()
+    const onNo = vi.fn()
+    render({ onYes, onNo, disabledReason: 'finished' })
+    await click('Yes')
+    await click('No')
+    expect(onYes).not.toHaveBeenCalled()
+    expect(onNo).not.toHaveBeenCalled()
   })
 })
 

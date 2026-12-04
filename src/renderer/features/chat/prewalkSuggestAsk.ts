@@ -27,12 +27,12 @@ export function suggestAskDisabledReason({ stopped, goal, working, items, index 
   if (stopped) return GOAL_STOPPED_REASON
   if (goal) return PREWALK_BLOCKED_BY_GOAL_REASON
   if (!working || items.slice(index + 1).some((item) => item.kind === 'user')) return TURN_FINISHED_REASON
-  const prompt = precedingUser(items, index)
-  return prompt && resendableText(prompt) !== null ? undefined : REATTACH_REASON
+  const prompt = promptToResend(items, index)
+  return prompt === null ? REATTACH_REASON : undefined
 }
 
 /** The prompt the notice answers, when it can be resent unchanged. */
-export function resendablePrompt(items: readonly TranscriptItem[], index: number): string | null {
+export function promptToResend(items: readonly TranscriptItem[], index: number): string | null {
   const prompt = precedingUser(items, index)
   return prompt ? resendableText(prompt) : null
 }
@@ -46,10 +46,9 @@ export interface PlanFirstSteps {
   restorePrompt(): void
 }
 
-/** Stop, arm, resend, in that order; a failing step ends the run. `onStopped` fires once the stop has succeeded. Resolves true when the prompt was resent. */
-export async function runPlanFirst(steps: PlanFirstSteps, alreadyArmed: boolean, onStopped: () => void): Promise<boolean> {
+/** Stop, arm, resend, in that order; a failing step ends the run. Resolves true when the prompt was resent. */
+export async function runPlanFirst(steps: PlanFirstSteps, alreadyArmed: boolean): Promise<boolean> {
   if (!(await steps.stop())) return false
-  onStopped()
   if (!alreadyArmed && !(await steps.arm())) {
     steps.restorePrompt()
     return false
@@ -62,7 +61,7 @@ export async function runPlanFirst(steps: PlanFirstSteps, alreadyArmed: boolean,
 }
 
 /** The Yes path: interrupt the turn as Stop does, arm Prewalk like the pill, resend `prompt` unchanged. Never moves focus. */
-export function planFirst(sessionId: string, prompt: string, onStopped: () => void): Promise<boolean> {
+export function planFirst(sessionId: string, prompt: string): Promise<boolean> {
   return runPlanFirst(
     {
       async stop() {
@@ -86,7 +85,6 @@ export function planFirst(sessionId: string, prompt: string, onStopped: () => vo
         store.setText(sessionId, [existing.trimEnd(), prompt].filter((part) => part !== '').join('\n\n'))
       }
     },
-    usePrewalkStore.getState().bySession[sessionId] === 'armed',
-    onStopped
+    usePrewalkStore.getState().bySession[sessionId] === 'armed'
   )
 }

@@ -63,7 +63,7 @@ export function BinaryAskRow({ question, lead, yesLabel = 'Yes', noLabel = 'No',
         {question}
       </span>
       {answer ? (
-        <span ref={answeredRef} tabIndex={-1} className="font-medium text-foreground outline-none">
+        <span ref={answeredRef} role="status" tabIndex={-1} className="font-medium text-foreground outline-none">
           {answeredText(answer, yesLabel, noLabel)}
         </span>
       ) : (
