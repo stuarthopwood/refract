@@ -5,6 +5,10 @@ use crate::ipc::sessions_lifecycle::delete_in_flight;
 use crate::session::agent::SessionAgent;
 use crate::store::registry::Session;
 
+/// Held by every test that primes the process-wide `omp` path cache, so one test cannot restore the
+/// other's stub as the "previous" path and leave it behind.
+static OMP_CACHE_GUARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The worktree directory is never created, so a start that passes the guard stops at
 /// `worktree-missing` and never spawns a process.
 async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
@@ -112,6 +116,7 @@ async fn a_start_clears_the_previous_lifes_reported_commands() {
 
     // `node` stands in for omp: it spawns, rejects the rpc arguments and exits, so the start fails
     // after the clear and before any frame of its own could repopulate the list.
+    let _omp_cache = OMP_CACHE_GUARD.lock().await;
     let previous = crate::process::executables::resolve_omp();
     crate::process::executables::prime_omp_cache(which::which_global("node").unwrap());
     // `launch` directly: `start` would stop at the git worktree check, which a scratch dir cannot pass.
@@ -157,6 +162,7 @@ async fn a_start_is_refused_when_the_restricted_folders_overlay_cannot_be_built(
     std::fs::create_dir_all(&tools).unwrap();
     let stub = tools.join("fail-omp.cmd");
     std::fs::write(&stub, "@echo off\r\nexit /b 3\r\n").unwrap();
+    let _omp_cache = OMP_CACHE_GUARD.lock().await;
     let previous = crate::process::executables::resolve_omp();
     crate::process::executables::prime_omp_cache(stub);
 
