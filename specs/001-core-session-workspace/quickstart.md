@@ -215,6 +215,11 @@ pnpm build        # must pass before a change lands on main
 4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
 5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
 
+**Agent personas (FR-740 to FR-759, SC-188 to SC-193, issue #2675)**
+1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
+2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
+3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:
