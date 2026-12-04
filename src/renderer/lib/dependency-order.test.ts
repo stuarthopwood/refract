@@ -142,6 +142,19 @@ describe('parallelGroups', () => {
     const all = [node('i1'), node('i2', ['i1'])]
     expect(parallelGroups(all, [node('x'), node('y')])).toEqual([])
   })
+
+  it('never_brackets_a_loop_member_or_a_step_waiting_on_one', () => {
+    // a and b wait on each other, c waits on a: their layers are arbitrary, so they must not join d and e in layer 0 or 1.
+    const a = node('a', ['b'])
+    const b = node('b', ['a'])
+    const [c, d, e] = [node('c', ['a']), node('d'), node('e')] as const
+    const all = [a, b, c, d, e]
+    const layers = dependencyLayers(all)
+    expect(layers.get('b')).toBe(0)
+    expect(layers.get('c')).toBe(2)
+    expect(parallelGroups(all, [d, b, e])).toEqual([])
+    expect(parallelGroups(all, dependencyOrder(all))).toEqual([{ layer: 0, ids: ['d', 'e'] }])
+  })
 })
 
 describe('parallelGroupName', () => {

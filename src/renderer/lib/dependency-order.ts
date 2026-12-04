@@ -84,15 +84,15 @@ export function dependencyOrder<T extends OrderNode>(items: readonly T[], rank?:
   return keyed.map((entry) => entry.item)
 }
 
-/** Runs of two or more adjacent `shown` items in one layer and one break key; none when no item in `all` has a dependency. */
+/** Runs of two or more adjacent `shown` items in one layer and one break key; none when no item in `all` has a dependency. A looped step, or one waiting on one, has no real layer and is never grouped. */
 export function parallelGroups<T extends OrderNode>(all: readonly T[], shown: readonly T[], breakKey: (item: T) => string = () => ''): ParallelGroup[] {
   const known = new Set(all.map((item) => item.id))
   if (!all.some((item) => (item.dependsOn ?? []).some((parent) => known.has(parent)))) return []
-  const layerOf = dependencyLayers(all)
+  const { layerOf, tainted } = analyse(all)
   const runs: { layer: number; key: string; ids: string[] }[] = []
   for (const item of shown) {
-    const layer = layerOf.get(item.id)
-    // An item missing from `all` has no layer, so it ends the run instead of joining it.
+    const layer = tainted.has(item.id) ? undefined : layerOf.get(item.id)
+    // An item missing from `all`, or without a trustworthy layer, ends the run instead of joining it.
     if (layer === undefined) {
       runs.push({ layer: -1, key: '', ids: [] })
       continue

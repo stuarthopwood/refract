@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type FocusEvent } from 'react'
 import { ListChecksIcon } from 'lucide-react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { listSegments } from './checklist-order'
 import { isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
+import { useKeepRowFocus } from './useKeepRowFocus'
 
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
   { value: 'todo', label: 'To do' },
@@ -37,8 +38,10 @@ interface ChecklistListProps {
 
 /** The active checklist's rows for the chosen view in dependency order, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, onTick }: ChecklistListProps) {
-  // Once per render of the list, never per row; the graph draws its own layers. A pure component, so no hook.
-  const segments = view === 'graph' ? [] : listSegments(checklist.items, view)
+  // Memoised so a tick or a refusal elsewhere never re-sorts the list; the graph draws its own layers.
+  const segments = useMemo(() => (view === 'graph' ? [] : listSegments(checklist.items, view)), [checklist.items, view])
+  const listRef = useRef<HTMLOListElement>(null)
+  const focusKeeper = useKeepRowFocus(listRef, checklist.id, segments)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
     return <DependencyGraph items={checklist.items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
@@ -58,13 +61,13 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, pendin
   )
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
-    <ol key={checklist.id} aria-label={checklist.title}>
+    <ol ref={listRef} key={checklist.id} aria-label={checklist.title} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
       {segments.map((segment) =>
         segment.kind === 'row' ? (
           renderRow(segment.item)
         ) : (
           <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
-            <ParallelBracket as="ol" ids={segment.ids}>
+            <ParallelBracket list ids={segment.ids}>
               {segment.items.map(renderRow)}
             </ParallelBracket>
           </li>

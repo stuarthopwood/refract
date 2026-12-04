@@ -134,7 +134,7 @@ export function DependencyGraph({ items, onOpenItem }: GraphProps) {
             ))}
           </svg>
           {groups.map((group) => (
-            <ParallelBracket key={group.ids.join()} ids={group.ids} showLabel={false} className="absolute" style={{ left: group.x, top: group.y, width: group.width, height: group.height }}>
+            <ParallelBracket key={group.ids.join()} ids={group.ids} showLabel={false} decorative className="absolute" style={{ left: group.x, top: group.y, width: group.width, height: group.height }}>
               {null}
             </ParallelBracket>
           ))}

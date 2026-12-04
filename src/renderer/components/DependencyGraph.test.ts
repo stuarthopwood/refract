@@ -60,10 +60,11 @@ describe('DependencyGraph groups', () => {
   const render = (items: GraphItem[]) => renderToStaticMarkup(createElement(DependencyGraph, { items, onOpenItem: vi.fn() }))
   const pair = [item('i1'), item('i2'), item('i3', ['i1', 'i2']), item('i4', ['i1', 'i2'])]
 
-  it('names_the_group_box_by_its_ids_and_says_the_words_once_in_the_text_list', () => {
+  it('hides_the_group_box_from_assistive_tech_and_says_the_words_once_in_the_text_list', () => {
     const html = render(pair)
-    expect(html).toContain('role="group" aria-label="Can run in parallel: #i3, #i4"')
-    expect(html.match(/Can run in parallel: #i3, #i4/g)).toHaveLength(2)
+    expect(html).toMatch(/<div aria-hidden="true" data-slot="parallel-bracket"/)
+    expect(html).not.toContain('role="group"')
+    expect(html.match(/Can run in parallel: #i3, #i4/g)).toHaveLength(1)
     expect(html).not.toContain('>Can run in parallel<')
   })
 })

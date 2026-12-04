@@ -1,12 +1,25 @@
 // The repo has no jsdom, so the panel renders to a string; the list is a pure component, so its element tree is read directly for keys.
-import { createElement, isValidElement, type ReactElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from '@/state/checklist-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
+import type * as RowModule from './ChecklistRow'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
 import { makeChecklist, makeItem } from './checklist-fixtures'
+
+// A hook-using list cannot be called as a function, so the rows it renders report their props here.
+const rowProps = vi.hoisted(() => [] as ComponentProps<typeof RowModule.ChecklistRow>[])
+vi.mock('./ChecklistRow', async (importOriginal) => {
+  const actual = await importOriginal<typeof RowModule>()
+  return {
+    ChecklistRow: (props: ComponentProps<typeof RowModule.ChecklistRow>) => {
+      rowProps.push(props)
+      return createElement(actual.ChecklistRow, props)
+    }
+  }
+})
 
 // Server rendering reads the store's initial snapshot, so patch that too.
 function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void {
@@ -41,18 +54,14 @@ describe('ChecklistPanel', () => {
     expect(html).toContain('<ol aria-label="Ship it">')
     expect(html.match(/<li[ >]/g)).toHaveLength(3)
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
-
-    const list = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick: () => {} })
-    const rows = list.props.children as ReactElement[]
-    expect(rows.every(isValidElement)).toBe(true)
-    expect(rows.map((row) => row.key)).toEqual(['a', 'b', 'c'])
   })
 
   it('list_ticks_report_the_item_id', () => {
     const onTick = vi.fn()
+    rowProps.length = 0
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    const rows = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick }).props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
-    rows[1]?.props.onTick('b')
+    renderToStaticMarkup(createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick }))
+    rowProps.find((props) => props.item.id === 'b')?.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
 
@@ -79,6 +88,13 @@ describe('ChecklistPanel', () => {
     it('wraps_each_run_of_parallel_steps_in_one_named_group', () => {
       const html = renderView('all')
       expect([...html.matchAll(/aria-label="(Can run in parallel[^"]*)"/g)].map((m) => m[1])).toEqual(['Can run in parallel: #i3, #i4, #i1', 'Can run in parallel: #i5, #i6'])
+    })
+
+    it('keeps_the_list_semantics_by_holding_a_real_ol_of_rows_inside_the_group', () => {
+      const html = renderView('all')
+      expect(html).toMatch(/<li[^>]*><div role="group" aria-label="Can run in parallel: #i5, #i6"[^>]*><p aria-hidden="true"[^>]*>.*?<\/p><ol><li data-slot="checklist-row"/)
+      expect(html).not.toMatch(/<(?:ol|ul)[^>]*role="group"/)
+      expect(html).not.toMatch(/<li[^>]*aria-hidden/)
     })
 
     it('hiding_a_complete_step_keeps_the_other_layers_and_groups', () => {

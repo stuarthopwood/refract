@@ -26,10 +26,19 @@ describe('ParallelBracket', () => {
     expect(html).toContain('forced-colors:border-[CanvasText]')
   })
 
-  it('keeps_a_list_valid_by_using_an_ol_with_an_li_label', () => {
-    const html = render({ as: 'ol' })
-    expect(html).toMatch(/^<ol role="group"/)
-    expect(html).toMatch(/<li aria-hidden="true"[^>]*>/)
+  it('keeps_the_rows_a_real_list_inside_a_group_that_is_not_the_list', () => {
+    const html = render({ list: true })
+    expect(html).toMatch(/^<div role="group" aria-label="Can run in parallel: #i5, #i6"/)
+    expect(html).toMatch(/<ol><span>rows<\/span><\/ol>/)
+    expect(html).not.toMatch(/<(?:ol|li)[^>]*aria-hidden/)
+    expect(html).not.toMatch(/<ol[^>]*role=/)
+  })
+
+  it('drops_the_group_role_and_name_when_the_box_is_decoration', () => {
+    const html = render({ decorative: true, showLabel: false })
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).not.toContain('role=')
+    expect(html).not.toContain('aria-label')
   })
 
   it('omits_the_visible_words_when_the_caller_says_them_elsewhere', () => {
