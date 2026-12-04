@@ -6,7 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SubagentSummary } from '../../../shared/model'
 import { assistantText, subagentItem, subagentSummary } from '../subagents/viewModel/testFixtures'
 import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
-import { StageGroupRow, SubagentChainRow } from './SubagentChainRow'
+import { SubagentChainRow } from './SubagentChainRow'
 
 // A server render reads zustand's INITIAL state, never a later `setState`, so the stores are plain selectors over mutable state.
 const toggles = vi.hoisted(() => ({ bySession: {} as Record<string, Record<string, boolean>> }))
@@ -54,9 +54,9 @@ const openCardByHand = (stages: StageGroup[], open: boolean) => {
 }
 
 describe('SubagentChainRow header', () => {
-  it('renders nothing below two Stages', () => {
-    // Mutation: drop the `stages.length < 2` early return.
-    expect(render(stagesFor(['finished']))).toBe('')
+  it('renders nothing with no Stages', () => {
+    // Mutation: drop the `stages.length < 1` early return.
+    expect(render([])).toBe('')
   })
 
   it('reads "N stages, M agents" from the view-model and drops the "0 running" part once settled', () => {
@@ -132,56 +132,39 @@ describe('SubagentChainRow Stage open state (FR-149)', () => {
   })
 })
 
-describe('StageGroupRow, a single-Stage turn (FR-175, FR-176)', () => {
-  const renderRow = (group: StageGroup, sessionId: string | null = null) =>
-    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(StageGroupRow, { group, sessionId })))
+describe('SubagentChainRow, a single-Stage turn (#2668)', () => {
   const visibleText = (html: string): string => html.replace(/<[^>]*>/g, ' ')
 
-  it('draws the shared Stage header grid, not a separate collapsed line', () => {
-    // Mutation: bring back the old CollapsedLine for a one-Stage turn.
-    const html = renderRow(stagesFor(['finished'])[0]!)
-    expect(html).toContain('grid-cols-[16px_1fr_auto]')
-    expect(html).toContain('Stage 1')
+  it('renders the same card as a longer chain, with the card header and no inline Stage row', () => {
+    // Mutation: gate the card on two Stages again, or draw a one-Stage turn as a bare Stage row.
+    const html = render(stagesFor(['finished']))
+    expect(html).toContain('1 stage, 1 agent')
+    expect(html).toContain('data-segment="done"')
+    expect(html).toContain('aria-valuetext="1 of 1 stage done"')
   })
 
-  it('shows no "N done" rollup text, in a solo or a parallel Stage', () => {
+  it('shows no "N done" rollup beside a Stage title', () => {
     // Mutation: render the rollup beside the title again.
-    expect(visibleText(renderRow(stagesFor(['finished'])[0]!))).not.toMatch(/\d+ done/)
-    const parallel = groupSubagentStages(
-      [subagentItem({ name: 'GateA', specIndex: 0, result: 'Passed' }), subagentItem({ name: 'GateB', specIndex: 1, result: 'Passed' })],
-      []
-    ).find(isStageGroup)!
-    const html = renderRow(parallel)
-    expect(html).toContain('data-parallel-badge')
-    expect(visibleText(html)).not.toMatch(/\d+ done/)
+    expect(visibleText(render(stagesFor(['finished'])))).not.toMatch(/\d+ done/)
   })
 
-  it('keeps one chevron button that reflects the collapsed state of a settled Stage', () => {
-    // Mutation: drop aria-expanded from the chevron or open a settled Stage on its own.
-    expect(stageChevrons(renderRow(stagesFor(['finished'])[0]!))).toEqual(['false'])
+  it('has one "Show subagents panel" link, in the header, not one per Stage', () => {
+    // Mutation: put a panel link on every Stage line again.
+    const html = render(stagesFor(['running', 'running']), 's1')
+    expect(html.match(/aria-label="Show subagents panel"/g)).toHaveLength(1)
   })
 
-  it('prints a failed solo Stage reason once, in the header outcome line, never again in the body (#2318)', () => {
+  it('prints a failed solo Stage reason once (#2318)', () => {
     // Mutation: bring back the red failure paragraph under the expanded solo Stage.
     const reason = 'Boom: the fixture sweep failed hard.'
     const items = [subagentItem({ name: 'Solo', id: 'c1:Solo', toolCallId: 'c1', status: 'error', result: reason })]
     const summaries = [subagentSummary({ nameOrTask: 'Solo', id: 'c1:Solo', toolCallId: 'c1', status: 'failed' })]
     const group = groupSubagentStages(items, summaries).find(isStageGroup)!
-    toggles.bySession = { s1: { [group.id]: true } }
-    const html = renderRow(group, 's1')
-    toggles.bySession = {}
-    expect(visibleText(html).split('failed hard').length - 1).toBe(1)
-  })
-
-  it('shows a Show button even before the agent is live, and leaves the settle announcement to the transcript', () => {
-    // Mutation: hide Show without a registry match, or mount a per-Stage live region back inside the log.
-    const html = renderRow(stagesFor(['finished'])[0]!, 's1')
-    expect(html).not.toContain('aria-live="polite"')
-    expect(html).toContain('in Subagents panel')
+    expect(visibleText(render([group], 's1')).split('failed hard').length - 1).toBe(1)
   })
 })
 
-describe('StageGroupRow Show buttons in a multi-agent Stage (#1774, FR-213)', () => {
+describe('SubagentChainRow Show buttons in a multi-agent Stage (#1774, FR-213)', () => {
   const multiAgentStage = (): StageGroup => {
     const items = [
       subagentItem({ name: 'Alpha', id: 'c1:Alpha', toolCallId: 'c1', specIndex: 0, status: 'running' }),
@@ -189,7 +172,7 @@ describe('StageGroupRow Show buttons in a multi-agent Stage (#1774, FR-213)', ()
     ]
     return groupSubagentStages(items, []).find(isStageGroup)!
   }
-  const open = () => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(StageGroupRow, { group: multiAgentStage(), sessionId: 's1' })))
+  const open = () => render([multiAgentStage()], 's1')
   const click = (label: string, opener: object) => iconButtons.get(label)!({ currentTarget: opener })
 
   it('opens the panel on the clicked agent with its own ids, once its registry entry is live', () => {
@@ -219,5 +202,17 @@ describe('StageGroupRow Show buttons in a multi-agent Stage (#1774, FR-213)', ()
     expect([panel, sessionId]).toEqual(['subagents', 's1'])
     expect(options).toEqual({ selectSubagentKey: 'c1:1', opener })
     expect(Object.keys(options)).not.toContain('selectSubagentId')
+  })
+})
+
+describe('SubagentChainRow fold (#2668)', () => {
+  it('folds the old all-done Stages of a long chain into one named, collapsed button and keeps the newest', () => {
+    // Mutation: stop folding, or render the folded Stages open.
+    const stages = stagesFor(Array.from({ length: 12 }, () => 'finished'))
+    openCardByHand(stages, true)
+    const html = render(stages, 's1')
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Show 7 earlier stages, all done"/)
+    expect(html).toContain('aria-controls=')
+    expect(html.match(/aria-label="Stage \d[^"]* agents"/g)).toHaveLength(5)
   })
 })

@@ -98,6 +98,7 @@ export function SubagentsHeaderBelow({
           max={total}
           segments={stageStates}
           segmentLabels={segmentLabels}
+          runLabel={(count) => `${count} stages done`}
           valueText={formatProgressValueText(done, total)}
           doneText={stagesDoneText(announceDone)}
         />

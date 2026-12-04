@@ -1964,6 +1964,10 @@
 - Q: Which temp files are swept? -> A: INFERENCE: direct-child `<name>.json.<pid>.<n>.tmp` files over one hour old, all but the newest three `<name>.json.corrupt-<millis>`, and the four legacy `refract-*` temp folder prefixes over one hour old. This overrides the 2026-11-29 INFERENCE that legacy folders are left to disk cleaners (FR-573), and is the only exception to FR-299.
 - Q: Numbers, lanes and order? -> A: FR-555 to FR-576, SC-123 to SC-125, acceptance scenarios 61 to 63 and three quickstart scenarios. Phase 222 (lane B, delete ordering, T1514 to T1524) goes first, Phase 223 (lane A, reconcile list, T1525 to T1532) stacks on it because both touch the registry and `sessions_lifecycle`, Phase 224 (lane C, temp hygiene, T1533 to T1539) is independent.
 
+### Session 2026-12-04 (one Subagents card and strip scaling, issue #2668 under epic #2222; Decided Away Mode grill, Skippy, Stuart away)
+
+- Q: Numbers and tasks? -> A: FR-770 to FR-776 (FR-777 to FR-779 unused), SC-178 to SC-179; Phase 236 (T1850 to T1858). UI ruling from ui-architect-v3 adopted by Stuart on 2026-12-04.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Start a session and chat with the agent (Priority: P1)
@@ -3409,6 +3413,13 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-574** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The sweeps of FR-571 to FR-573 MUST run once per start, off the first-frame path (FR-184), after the data dir is open.
 - **FR-575** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): A sweep error MUST be logged and MUST NOT fail the start or stop the other sweeps. The sweeps never touch `registry.json`, `settings.json` or any name outside the exact patterns above.
 - **FR-576** (new, 2026-12-03, issue #657, Decided Away Mode grill, Skippy, 2026-12-03, epic #1271 v2): The `refract-scratch` root keeps its own rules unchanged (FR-294 to FR-301, issue #1972: older than 24 hours and the owning process gone). The #657 comment's "FR-278 to FR-285" is the #476 cleanup range, so this phase skips what FR-294 to FR-301 cover.
+- **FR-770** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): Every turn with at least one Stage MUST render the one Subagents card (`SubagentChainRow`), including a turn with a single Stage; the inline per-Stage rows are removed. This supersedes the two-or-more-Stages rule of FR-068.
+- **FR-771** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): A Stage's goal brief and `Uses:` line MUST move into its expanded body, reusing `StageContextBrief`, so a goal brief stays reachable. The card MUST show one robot "Show subagents panel" link in its header action slot; a per-agent Show link appears only on row hover or keyboard focus within the row.
+- **FR-772** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): The card's progress strip MUST draw one block per Stage up to 24 Stages. Above 24 each run of consecutive done Stages MUST merge into one block whose width grows with its count and whose tooltip names the count ("N stages done"); every failed, running or queued Stage MUST stay its own block, and the strip MUST NOT overflow at any pane width. The strip's screen-reader list stays one entry per Stage.
+- **FR-773** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): Agent rows inside a Stage MUST be unboxed divider rows (no box in a box). The Subagents card is added to the box allow-list in `docs/design/components.md`.
+- **FR-774** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): Above 8 Stages the list MUST fold each run of consecutive older all-done Stages into one row, keep the newest 5 Stages visible, and never fold a Stage that is running, queued, failed, cancelled or exited.
+- **FR-775** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): The fold row MUST be a native button with `aria-expanded` and `aria-controls`, named like "Show 115 earlier stages, all done", showing the count and summed time; opening it lists the Stages in place, focus stays on it, and it never opens by itself.
+- **FR-776** (new, 2026-12-04, issue #2668, Decided Away Mode grill, Skippy, 2026-12-04, epic #2222): The strip run-merge and the fold rule MUST be pure functions with co-located unit tests.
 
 
 ### Key Entities
@@ -3422,7 +3433,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **Approval request**: A pending request from the agent to run a tool, raised only when the current Approval mode requires it; shows the tool and target and has an Approve and Deny outcome.
 - **Question**: A pending request from the agent for one or more choice or free-text answers, submitted together as one card on a structured-dialog build or one at a time otherwise, with an answer or a cancel outcome. A Question raised by the `refract_ask` host tool (FR-131 to FR-135) is the same card, keyed by the host-call id, with no deadline and per-option notes.
 - **Stage**: The subagents started by one `task()` call, or by `task()` calls issued together with nothing else in the transcript between them, numbered in turn order (FR-067).
-- **Subagent chain**: The per-turn summary row listing a turn's Stages and their agents with status and duration, shown only for a turn with two or more Stages (FR-068).
+- **Subagent chain**: The per-turn summary row listing a turn's Stages and their agents with status and duration, shown for every turn with a Stage (FR-068, amended by FR-770).
 - **Activity line**: The second line of a Session row while the Session is working or needs the developer: one short derived sentence about what the agent is doing now, otherwise the branch (FR-108 to FR-111).
 - **Panel order**: The user's saved left-to-right (top-to-bottom) order of the right pane's hosted panels, shared by the icon rail and the launcher and persisted as `Settings.rightPane.panelOrder` (FR-112 to FR-116).
 
@@ -3544,6 +3555,8 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-123**: In the running app on a scratch build with its own data dir, deleting a Session with uncommitted work asks first; killing the app mid-delete and restarting resumes the delete or shows **Delete incomplete** with **Retry**; a locked Conversation file leaves visible `conversation` residue; and nothing outside the scratch worktrees root and data dir changes (issue #657, FR-555 to FR-562).
 - **SC-124**: In the running app on a scratch build, an unowned worktree folder and an unowned Refract-shaped branch appear under **Leftover worktrees**, **Remove** on one with uncommitted work asks first, a folder outside the root and a branch with a human name never appear, and removing a Project's last Session removes its empty worktrees root (issue #657, FR-563 to FR-570).
 - **SC-125**: In the running app on a scratch build with a scratch temp folder, a start deletes only the hour-old atomic-write temp file, the quarantine files beyond the newest three and the hour-old legacy `refract-*` folder, and leaves every other name (issue #657, FR-571 to FR-576).
+- **SC-178** (issue #2668, FR-770, FR-771, FR-773): A one-Stage turn and a 2+-Stage turn render the same Subagents card, with one robot Show link in the header and the goal brief inside the expanded Stage.
+- **SC-179** (issue #2668, FR-772, FR-774, FR-775): A 121-Stage card never overflows at any pane width, its strip shows every failed or running Stage as its own block, and its list shows the fold row, the last 5 and any unfinished or failed Stage.
 
 
 ## Assumptions

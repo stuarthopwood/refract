@@ -186,6 +186,7 @@ The zero-box rule (#556, settled against the AI Studio mock review #549, agenda 
 - Code blocks, inline code, diffs and tables.
 - Rendered diagrams (code-block family, e.g. `Markdown.tsx`'s Mermaid `<img>`).
 - Attachments and chips, including the pasted-text preview dialog (`TextPreviewModal.tsx`, code-block family).
+- The Subagents card (`SubagentChainRow`): the one box for every subagent turn, one Stage or many (#2668). Its Stages and agents inside are unboxed divider rows.
 
 Everything else — tool rows, thinking, notices, subagent rows, agent messages — is an unboxed row separated by spacing, with a **Spine** (a neutral `border-divider` left rule hanging from a group header's own status icon, never coloured or animated, issue #565) or a divider only when grouping is needed. No box inside a box: a nested card loses its own box and uses a soft divider instead.
 

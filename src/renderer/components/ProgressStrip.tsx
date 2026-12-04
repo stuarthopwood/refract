@@ -1,9 +1,8 @@
-// The shared progress strip (spec 060 S2-04, ADR 0003): a labelled `role="progressbar"` with a
-// numeric value, plus a polite live region that announces `doneText` once when it completes.
-// The label is the visible text; the bar itself is a shape cue (fill over a bordered track), or,
-// with `segments`, a slim h-1 row of aria-hidden blocks beside the label whose state reads by fill, edge and pulse (FR-146, FR-175).
-// `segmentLabels` adds a shared Tooltip per block on hover and one sr-only list the bar points to with `aria-describedby`, so the
-// bar keeps its single progressbar role and the detail needs no pointer.
+// The shared progress strip (spec 060 S2-04, ADR 0003): a labelled `role="progressbar"` with a numeric value,
+// plus a polite live region that announces `doneText` once when it completes. The label is the visible text; the
+// bar is a shape cue (fill over a bordered track), or, with `segments`, a slim row of aria-hidden blocks (FR-146, FR-175).
+// Above `MERGE_ABOVE` segments each run of done ones merges into one block that grows with its count.
+// `segmentLabels` adds a Tooltip per block and one sr-only list the bar points to with `aria-describedby`.
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -25,6 +24,8 @@ export interface ProgressStripProps {
   segmentLabels?: readonly string[]
   /** Replaces the default "{percent}%" `aria-valuetext`, for example "2 of 4 stages done". */
   valueText?: string
+  /** Tooltip of a merged run of done blocks, from its count; the default reads "12 done". */
+  runLabel?: (count: number) => string
   className?: string
 }
 
@@ -39,13 +40,39 @@ export const SEGMENT_CLASS: Record<ProgressSegmentState, string> = {
   running: 'animate-pulse border-2 border-accent-text bg-transparent motion-reduce:animate-none forced-colors:border-solid forced-colors:border-[Highlight]'
 }
 
+/** Beyond this many segments, runs of done ones merge. */
+export const MERGE_ABOVE = 24
+
+export interface SegmentBlock {
+  state: ProgressSegmentState
+  /** Segments the block stands for; it takes that share of the bar's width. */
+  count: number
+  label?: string
+}
+
+/** One block per segment up to `limit`; above it each run of consecutive done segments is one block. Queued and running segments never merge. */
+export function mergeDoneRuns(segments: readonly ProgressSegmentState[], labels: readonly string[] | undefined, runLabel: (count: number) => string, limit = MERGE_ABOVE): SegmentBlock[] {
+  const merge = segments.length > limit
+  const blocks: SegmentBlock[] = []
+  segments.forEach((state, index) => {
+    const last = blocks.at(-1)
+    if (merge && state === 'done' && last?.state === 'done') {
+      last.count += 1
+      last.label = runLabel(last.count)
+      return
+    }
+    blocks.push({ state, count: 1, label: labels?.[index] })
+  })
+  return blocks
+}
+
 /** The live region's text after a render: `doneText` on a below-max to max change, empty while unfinished, otherwise unchanged. */
 export function nextAnnouncement(done: boolean, wasDone: boolean, doneText: string | undefined, current: string): string {
   if (done && !wasDone) return doneText ?? ''
   return done ? current : ''
 }
 
-export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, className }: ProgressStripProps) {
+export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, runLabel = (count) => `${count} done`, className }: ProgressStripProps) {
   const labelId = useId()
   const detailId = useId()
   const hasLabels = segments != null && segmentLabels != null && segmentLabels.length > 0
@@ -67,24 +94,27 @@ export function ProgressStrip({ value, max, label, doneText, state = 'ok', segme
       aria-valuemax={max}
       aria-valuenow={Math.min(value, max)}
       aria-valuetext={valueText ?? `${percent}%`}
-      className={segments ? 'flex h-1 min-w-0 flex-1 gap-1' : 'h-2 w-full overflow-hidden rounded-full border border-foreground/60 bg-muted'}
+      // overflow-x-clip, not overflow-hidden: the block's hover target extends below the bar and must not be clipped.
+      className={segments ? 'flex h-1 min-w-0 flex-1 gap-1 overflow-x-clip' : 'h-2 w-full overflow-hidden rounded-full border border-foreground/60 bg-muted'}
     >
       {segments ? (
-        segments.map((segment, index) => {
+        mergeDoneRuns(segments, segmentLabels, runLabel).map((segment, index) => {
           const block = (
             <span
               aria-hidden="true"
-              data-segment={segment}
+              data-segment={segment.state}
+              data-count={segment.count > 1 ? segment.count : undefined}
+              style={segment.count > 1 ? { flexGrow: segment.count } : undefined}
+              // min-w-0, not a floor: a long chain shrinks its blocks and the strip clips the rest rather than overflowing the card.
               // The pseudo-element lifts the 4px block's hover target 8px down, into the strip's own bottom padding; nothing above it, so it never covers the header trigger.
-              className={cn('h-full min-w-1 flex-1 rounded-full', SEGMENT_CLASS[segment], segmentLabels?.[index] && 'relative before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[""]')}
+              className={cn('h-full min-w-0 flex-1 rounded-full', SEGMENT_CLASS[segment.state], segment.label && 'relative before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[""]')}
             />
           )
-          const segmentLabel = segmentLabels?.[index]
-          if (!segmentLabel) return <Fragment key={index}>{block}</Fragment>
+          if (!segment.label) return <Fragment key={index}>{block}</Fragment>
           return (
             <Tooltip key={index}>
               <TooltipTrigger asChild>{block}</TooltipTrigger>
-              <TooltipContent>{segmentLabel}</TooltipContent>
+              <TooltipContent>{segment.label}</TooltipContent>
             </Tooltip>
           )
         })
