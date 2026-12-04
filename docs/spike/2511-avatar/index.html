@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Avatar generator spike (#2511)</title>
+    <link rel="stylesheet" href="avatar.css" />
+  </head>
+  <body>
+    <main id="app" data-animate="true">
+      <header class="bar">
+        <div>
+          <h1>Avatar generator spike <span class="note">#2511</span></h1>
+          <p class="sub">100 seeded avatars at idle. Select one to see all 14 emotions; its seed becomes the bundled default.</p>
+        </div>
+        <div class="controls">
+          <label class="note">Theme
+            <select id="theme">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </label>
+          <button id="animate" class="switch" type="button" role="switch" aria-checked="true">
+            <span class="track"><span class="thumb"></span></span>Animate
+          </button>
+          <span id="motion-note" class="note" role="status"></span>
+        </div>
+      </header>
+      <div id="grid" class="grid" role="group" aria-label="Avatars by seed"></div>
+    </main>
+    <script src="page.js"></script>
+  </body>
+</html>

@@ -1,0 +1,174 @@
+/* Theme-token stand-ins: the page defines the tokens an app theme would supply. */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.94 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --card: oklch(0.215 0 0);
+  --muted: oklch(0.269 0 0);
+  --border: oklch(0.56 0 0);
+  --primary: oklch(0.7 0.14 275);
+  --avatar-ink: oklch(0.22 0 0);
+  --avatar-sclera: oklch(0.98 0 0);
+  --avatar-accent-l: 0.7;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.2 0 0);
+  --muted-foreground: oklch(0.42 0 0);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.94 0 0);
+  --border: oklch(0.6 0 0);
+  --primary: oklch(0.5 0.17 275);
+  --avatar-accent-l: 0.55;
+}
+
+:root {
+  --avatar-fill-0: oklch(0.78 0.11 30);
+  --avatar-fill-1: oklch(0.82 0.12 85);
+  --avatar-fill-2: oklch(0.82 0.11 165);
+  --avatar-fill-3: oklch(0.8 0.09 235);
+  --avatar-fill-4: oklch(0.78 0.1 305);
+  --avatar-fill-5: oklch(0.8 0.1 5);
+  --avatar-fill-6: oklch(0.85 0.13 125);
+  --avatar-fill-7: oklch(0.84 0.05 80);
+  --avatar-accent-0: oklch(var(--avatar-accent-l) 0.12 200);
+  --avatar-accent-1: oklch(var(--avatar-accent-l) 0.17 275);
+  --avatar-accent-2: oklch(var(--avatar-accent-l) 0.19 350);
+  --avatar-accent-3: oklch(var(--avatar-accent-l) 0.17 55);
+  --avatar-accent-4: oklch(var(--avatar-accent-l) 0.16 150);
+  --avatar-accent-5: oklch(var(--avatar-accent-l) 0.15 255);
+  --avatar-accent-6: oklch(var(--avatar-accent-l) 0.17 300);
+  --avatar-accent-7: oklch(var(--avatar-accent-l) 0.19 28);
+}
+
+/* Avatar paint classes, driven by the custom properties set on each <svg>. */
+.av { display: block; width: 100%; height: auto; overflow: visible; }
+.av-fill { fill: var(--av-fill); }
+.av-body { fill: color-mix(in oklab, var(--av-fill) 72%, var(--background)); }
+.av-ink { fill: var(--avatar-ink); }
+.av-sclera { fill: var(--avatar-sclera); stroke: var(--avatar-ink); stroke-width: 1; }
+.av-stroke { fill: none; stroke: var(--avatar-ink); stroke-linecap: round; stroke-linejoin: round; }
+.av-round-fill { stroke-linejoin: round; stroke-width: 1.6; stroke: currentColor; }
+.av-ink.av-round-fill { stroke: var(--avatar-ink); }
+.av-body.av-round-fill { stroke: color-mix(in oklab, var(--av-fill) 72%, var(--background)); stroke-width: 4; }
+.av-accent { fill: var(--av-accent); }
+.av-accent.av-round-fill { stroke: var(--av-accent); }
+.av-accent-dark { fill: color-mix(in oklab, var(--av-accent) 70%, var(--avatar-ink)); }
+.av-accent-stroke { fill: none; stroke: var(--av-accent); stroke-linecap: round; }
+.av-fx-stroke { fill: none; stroke: var(--av-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.av-fx-fill { fill: var(--av-accent); }
+.av-fx-soft { opacity: 0.55; }
+.av-glint { fill: var(--avatar-sclera); }
+
+/* Page chrome. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--foreground); font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; }
+.sub { margin: 2px 0 0; color: var(--muted-foreground); font-size: 13px; }
+.controls { display: flex; align-items: center; gap: 16px; }
+select { background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.switch { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px; cursor: pointer; }
+.switch[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.switch .track { width: 36px; height: 20px; border-radius: 10px; background: var(--muted); border: 1px solid var(--border); position: relative; }
+.switch .thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--foreground); transition: transform 0.15s; }
+.switch[aria-checked='true'] .track { background: var(--primary); }
+.switch[aria-checked='true'] .thumb { transform: translateX(16px); }
+.note { color: var(--muted-foreground); font-size: 12px; }
+
+.grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
+.cell { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 6px 6px 4px; cursor: pointer; text-align: center; }
+.cell:hover { background: var(--muted); }
+.cell[aria-expanded='true'] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.cell-art { display: block; }
+.cell-label { display: block; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+.detail { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--primary); border-radius: 12px; padding: 16px; }
+.detail header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.detail h2 { font-size: 18px; margin: 0; }
+.detail h3 { font-size: 13px; margin: 16px 0 8px; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: 0.06em; }
+.traits { margin: 2px 0 0; color: var(--muted-foreground); font-size: 13px; }
+.close { background: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.poses { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.pose { text-align: center; }
+.pose-art { background: var(--background); border-radius: 10px; padding: 8px; }
+.pose-name { display: block; margin-top: 4px; font-size: 13px; }
+
+/* Motion: transform and opacity only, played only while Animate is on and motion is not reduced. */
+[data-animate='true'] .av { --av-cycle: 6s; }
+[data-animate='true'] .av * { transform-box: fill-box; }
+[data-animate='true'] .av .m,
+[data-animate='true'] .av .lid,
+[data-animate='true'] .av .fx-i,
+[data-animate='true'] .av .fx-spin,
+[data-animate='true'] .av .fx-hand {
+  animation-duration: var(--av-cycle);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-delay: calc(var(--av-phase) * -6s);
+  transform-origin: 50% 50%;
+}
+[data-animate='true'] .av [data-part='body'] > .m { animation-name: av-breathe; transform-origin: 50% 100%; --av-cycle: 4.2s; }
+[data-animate='true'] .av:not([data-eyes='arc']):not([data-eyes='closed']) .lid { animation-name: av-blink; }
+[data-animate='true'] .av .acc-sway { animation: av-sway 3s ease-in-out infinite; animation-delay: calc(var(--av-phase) * -3s); transform-origin: 50% 100%; }
+[data-animate='true'] .av .fx-spin { animation-name: av-spin; animation-timing-function: linear; --av-cycle: 4s; }
+[data-animate='true'] .av .fx-hand { animation-name: av-spin; animation-timing-function: linear; transform-origin: 0 0; transform-box: view-box; --av-cycle: 8s; }
+
+[data-animate='true'] .av[data-pose='listening'] [data-part='rig'] > .m { animation-name: av-tilt; transform-origin: 50% 100%; --av-cycle: 3.4s; }
+[data-animate='true'] .av[data-pose='listening'] .fx-i { animation-name: av-pulse; --av-cycle: 1.6s; }
+[data-animate='true'] .av[data-pose='thinking'] [data-part='rig'] > .m { animation-name: av-tilt; transform-origin: 50% 100%; --av-cycle: 5s; }
+[data-animate='true'] .av[data-pose='thinking'] .fx-i { animation-name: av-rise; --av-cycle: 2.4s; }
+[data-animate='true'] .av[data-pose='working'] [data-part='rig'] > .m { animation-name: av-bob; --av-cycle: 1.2s; }
+[data-animate='true'] .av[data-pose='waiting'] [data-part='rig'] > .m { animation-name: av-tilt; transform-origin: 50% 100%; --av-cycle: 6s; }
+[data-animate='true'] .av[data-pose='concerned'] [data-part='rig'] > .m { animation-name: av-tremble; --av-cycle: 0.5s; }
+[data-animate='true'] .av[data-pose='concerned'] .fx-i { animation-name: av-drop; --av-cycle: 2.6s; }
+[data-animate='true'] .av[data-pose='sleepy'] [data-part='rig'] > .m { animation-name: av-nod; transform-origin: 50% 100%; --av-cycle: 5s; }
+[data-animate='true'] .av[data-pose='sleepy'] .fx-i { animation-name: av-rise; --av-cycle: 3s; }
+[data-animate='true'] .av[data-pose='happy'] [data-part='rig'] > .m { animation-name: av-bob; --av-cycle: 1.6s; }
+[data-animate='true'] .av[data-pose='happy'] .fx-i { animation-name: av-pulse; --av-cycle: 1.6s; }
+[data-animate='true'] .av[data-pose='excited'] [data-part='rig'] > .m { animation-name: av-bounce; --av-cycle: 2.4s; }
+[data-animate='true'] .av[data-pose='excited'] .fx-i { animation-name: av-twinkle; --av-cycle: 1.2s; }
+[data-animate='true'] .av[data-pose='amused'] [data-part='rig'] > .m { animation-name: av-shake; transform-origin: 50% 100%; --av-cycle: 2.4s; }
+[data-animate='true'] .av[data-pose='amused'] .fx-i { animation-name: av-pulse; --av-cycle: 0.6s; }
+[data-animate='true'] .av[data-pose='smug'] [data-part='rig'] > .m { animation-name: av-tilt; transform-origin: 50% 100%; --av-cycle: 5s; }
+[data-animate='true'] .av[data-pose='smug'] [data-part='fx'] .fx-i { animation-name: av-twinkle; --av-cycle: 2.4s; }
+[data-animate='true'] .av[data-pose='confused'] [data-part='rig'] > .m { animation-name: av-wobble; transform-origin: 50% 100%; --av-cycle: 2.2s; }
+[data-animate='true'] .av[data-pose='confused'] .fx-i { animation-name: av-bob; --av-cycle: 1.4s; }
+[data-animate='true'] .av[data-pose='sad'] [data-part='rig'] > .m { animation-name: av-nod; transform-origin: 50% 100%; --av-cycle: 6s; }
+[data-animate='true'] .av[data-pose='sad'] .fx-i { animation-name: av-drop; --av-cycle: 2.8s; }
+[data-animate='true'] .av[data-pose='surprised'] [data-part='rig'] > .m { animation-name: av-pop; --av-cycle: 3.2s; }
+[data-animate='true'] .av[data-pose='surprised'] .fx-i { animation-name: av-pulse; --av-cycle: 0.8s; }
+
+@keyframes av-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.035); } }
+@keyframes av-blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+@keyframes av-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes av-tilt { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@keyframes av-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@keyframes av-tremble { 0%, 100% { transform: translateX(-0.4px); } 50% { transform: translateX(0.4px); } }
+@keyframes av-nod { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(4deg) translateY(1px); } }
+@keyframes av-wobble { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes av-spin { to { transform: rotate(360deg); } }
+@keyframes av-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@keyframes av-rise { 0% { transform: translateY(2px); opacity: 0; } 40%, 70% { opacity: 1; } 100% { transform: translateY(-5px); opacity: 0; } }
+@keyframes av-drop { 0% { transform: translateY(-2px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(7px); opacity: 0; } }
+@keyframes av-twinkle { 0%, 100% { transform: scale(0.6); opacity: 0.4; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes av-bounce { 0%, 40%, 100% { transform: translateY(0); } 10% { transform: translateY(-6px); } 20% { transform: translateY(0); } 30% { transform: translateY(-3px); } }
+@keyframes av-shake { 0%, 35%, 100% { transform: rotate(0); } 5% { transform: rotate(-4deg); } 10% { transform: rotate(4deg); } 15% { transform: rotate(-4deg); } 20% { transform: rotate(4deg); } 25% { transform: rotate(-2deg); } 30% { transform: rotate(2deg); } }
+@keyframes av-pop { 0%, 30%, 100% { transform: scale(1); } 8% { transform: scale(1.08); } 16% { transform: scale(0.98); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .av *, .switch .thumb { animation: none !important; transition: none !important; }
+}
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .poses { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+}
