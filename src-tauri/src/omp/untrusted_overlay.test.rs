@@ -38,6 +38,41 @@ fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
 }
 
 #[test]
+fn the_flags_stop_extension_and_language_server_discovery_and_nothing_else() {
+    assert_eq!(FLAGS, ["--no-extensions", "--no-lsp"]);
+}
+
+#[test]
+fn the_overlay_sets_only_the_known_keys_and_never_the_tools_or_approval_policy() {
+    let (overlay, _) = render(GLOBAL);
+
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    let mut keys: Vec<&str> = parsed
+        .as_mapping()
+        .unwrap()
+        .keys()
+        .map(|key| key.as_str().unwrap())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "bash",
+            "binja",
+            "browser",
+            "extensions",
+            "ghidra",
+            "ida",
+            "images",
+            "mcp",
+            "ovnfs",
+            "python",
+            "shellPath"
+        ]
+    );
+}
+
+#[test]
 fn an_unreadable_key_falls_back_to_the_default_and_is_named() {
     let (overlay, unread) = render("shellPath: [a]\n");
 

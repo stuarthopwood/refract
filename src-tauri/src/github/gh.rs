@@ -9,10 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::git::git::git_raw;
-use crate::git::repo_trust::{self, RepoTrust};
-
-/// Windows-only: `CREATE_NO_WINDOW` so no console flashes for the `gh` child.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::git::repo_trust::RepoTrust;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GhErrorCode {
@@ -127,13 +124,7 @@ pub async fn gh_raw_for(
         )
     })?;
 
-    let mut command = tokio::process::Command::new(&gh_path);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .creation_flags(CREATE_NO_WINDOW);
-    command.kill_on_drop(true);
-    repo_trust::apply_child_env(&mut command, trust);
+    let mut command = super::gh_command::build(&gh_path, cwd, args, trust);
 
     let output_future = command.output();
     match tokio::time::timeout(timeout, output_future).await {

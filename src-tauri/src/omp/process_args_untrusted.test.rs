@@ -1,0 +1,128 @@
+// A launch in a Project the developer has not trusted (FR-609); a child of the launch tests so it
+// shares their fixtures. The trusted launch's arguments are pinned by the plain-launch test above.
+
+use super::*;
+use crate::omp::untrusted_overlay;
+
+fn untrusted_options() -> OmpProcessOptions {
+    let mut opts = launch_options(false, None);
+    opts.project_untrusted = true;
+    opts
+}
+
+fn position_of(args: &[String], wanted: &str) -> usize {
+    args.iter()
+        .position(|arg| arg == wanted)
+        .unwrap_or_else(|| panic!("{wanted} missing from {args:?}"))
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_after_the_goal_overlay() {
+    let dir = data_dir_with("build-untrusted", Vec::new()).await;
+    let agent_config = scratch_dir("build-untrusted-agent").join("config.yml");
+
+    let (trusted, _) = build_args_in(
+        &launch_options(false, None),
+        &dir,
+        Some(&agent_config),
+        Ok(()),
+        guard_result(),
+    )
+    .await
+    .unwrap();
+    let (untrusted, warnings) = build_args_in(
+        &untrusted_options(),
+        &dir,
+        Some(&agent_config),
+        Ok(()),
+        guard_result(),
+    )
+    .await
+    .unwrap();
+
+    let overlay = untrusted_overlay::path(&dir).to_string_lossy().into_owned();
+    let goal = crate::omp::goal_overlay::path(&dir)
+        .to_string_lossy()
+        .into_owned();
+    let mut expected = trusted.clone();
+    let after_goal = position_of(&trusted, &goal) + 1;
+    expected.splice(
+        after_goal..after_goal,
+        strings(&["--config", &overlay, "--no-extensions", "--no-lsp"]),
+    );
+    assert_eq!(untrusted, expected);
+    assert!(
+        !trusted.contains(&"--no-extensions".to_string()),
+        "{trusted:?}"
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[tokio::test]
+async fn the_untrusted_overlay_comes_after_the_plan_extra_and_restricted_configs_and_before_the_skills(
+) {
+    let dir = data_dir_with("build-untrusted-order", Vec::new()).await;
+    let agent_config = scratch_dir("build-untrusted-order-agent").join("config.yml");
+    let extra = dir.join("extra.yml");
+    let restricted = dir.join("restricted.yml");
+    let mut opts = launch_options(true, Some(&extra));
+    opts.restricted_config = Some(restricted.clone());
+    opts.project_untrusted = true;
+
+    let (args, _) = build_args_in(&opts, &dir, Some(&agent_config), Ok(()), guard_result())
+        .await
+        .unwrap();
+
+    let at = |path: &std::path::Path| position_of(&args, &path.to_string_lossy());
+    let plan = at(&crate::omp::plan_overlay::path(&dir));
+    let extra_at = at(&extra);
+    let restricted_at = at(&restricted);
+    let overlay = at(&untrusted_overlay::path(&dir));
+    let skills = at(&preinstalled_overlay::path(&dir));
+    assert!(plan < extra_at && extra_at < restricted_at && restricted_at < overlay);
+    assert_eq!(
+        args[overlay + 1..overlay + 3],
+        strings(&["--no-extensions", "--no-lsp"])
+    );
+    assert!(overlay + 3 < skills);
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_with_an_unknown_omp_config_location_warns_and_still_starts_safely() {
+    let dir = data_dir_with("build-untrusted-unknown", Vec::new()).await;
+
+    let (args, warnings) = build_args_in(&untrusted_options(), &dir, None, Ok(()), guard_result())
+        .await
+        .unwrap();
+
+    assert!(args.contains(&"--no-lsp".to_string()), "{args:?}");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w == untrusted_overlay::CONFIG_UNREADABLE),
+        "{warnings:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_fails_when_its_overlay_cannot_be_written() {
+    let blocker = scratch_dir("build-untrusted-blocked");
+    std::fs::create_dir_all(blocker.parent().unwrap()).unwrap();
+    std::fs::write(&blocker, b"not a directory").unwrap();
+
+    let err = build_args_in(
+        &untrusted_options(),
+        &blocker.join("data"),
+        None,
+        Ok(()),
+        guard_result(),
+    )
+    .await
+    .expect_err("an untrusted Project must not start without its safe-start file");
+
+    assert!(
+        err.message.contains("not launching without it"),
+        "{}",
+        err.message
+    );
+}

@@ -512,3 +512,6 @@ async fn a_goal_overlay_that_cannot_be_written_warns_and_the_launch_args_still_b
         "{warnings:?}"
     );
 }
+
+#[path = "process_args_untrusted.test.rs"]
+mod untrusted;

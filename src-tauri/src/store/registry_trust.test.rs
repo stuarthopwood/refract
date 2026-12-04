@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::super::*;
+use crate::git::repo_trust::RepoTrust;
 
 fn repository(id: &str, trusted: bool) -> Repository {
     serde_json::from_value(json!({
@@ -64,4 +65,18 @@ async fn the_trust_decision_persists_and_unknown_projects_are_refused() {
     let reopened = RegistryStore::open(&dir).await.unwrap();
     assert!(reopened.get_repository("r1").unwrap().trusted);
     assert!(store.update_repository_trusted("nope", true).await.is_err());
+}
+
+#[test]
+fn the_git_decision_is_trusted_only_for_a_trusted_project_and_not_a_fork_branch() {
+    assert_eq!(repository("r", true).repo_trust(false), RepoTrust::Trusted);
+    assert_eq!(repository("r", true).repo_trust(true), RepoTrust::Untrusted);
+    assert_eq!(
+        repository("r", false).repo_trust(false),
+        RepoTrust::Untrusted
+    );
+    assert_eq!(
+        repository("r", false).repo_trust(true),
+        RepoTrust::Untrusted
+    );
 }

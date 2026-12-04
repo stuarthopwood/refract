@@ -459,6 +459,8 @@ mod archived_by;
 mod delete_pending_tests;
 #[path = "registry_restricted.test.rs"]
 mod restricted;
+#[path = "registry_trust_persist.test.rs"]
+mod trust_persist;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {
     let mut policy = crate::mcp_policy::McpPolicy::default();
     policy.servers.insert(
