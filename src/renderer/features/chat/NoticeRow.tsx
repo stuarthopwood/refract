@@ -3,8 +3,10 @@ import { BotIcon, InfoIcon, OctagonAlertIcon, TriangleAlertIcon } from 'lucide-r
 import { cn } from '@/lib/utils'
 import type { NoticeSource, TranscriptItem } from '../../../shared/model'
 import { commandOutputSummary, parseUsageOutput } from '../../../shared/usageOutput'
+import { parsePrewalkNotice } from '../../../shared/prewalkNotice'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { Markdown } from './Markdown'
+import { PrewalkNoticeRow } from './PrewalkNoticeRow'
 import { UsageNoticeCard } from './UsageNoticeCard'
 import { CONTEXT_PRESENTATION } from './contextLinePresentation'
 import type { ContextLineKind } from '../../../shared/contextLines'
@@ -46,6 +48,9 @@ interface NoticeRowProps {
   source?: NoticeSource
   /** True for a user-run slash command's reply (`command-output:` id): rendered as Markdown, `/usage` as a card. */
   commandOutput?: boolean
+  /** The transcript item's Session and id; the suggested-prewalk question keeps its answer by them (#2563). */
+  sessionId?: string | null
+  itemId?: string
   /** Set when Refract itself sent this as a user message (#2320): its own icon and "Away Mode:" or "Refract:" in place of the severity label. */
   context?: ContextLineKind
 }
@@ -63,7 +68,7 @@ function LongSummary({ text }: { text: string }) {
 }
 
 // A muted one-line notice; a long one expands to the full text, capped at about 12 lines.
-export function NoticeRow({ level, text: rawText, source, commandOutput = false, context }: NoticeRowProps) {
+export function NoticeRow({ level, text: rawText, source, commandOutput = false, context, sessionId, itemId }: NoticeRowProps) {
   // Guards against a malformed producer sending a non-string, which would crash the pane on `.length`.
   const text = typeof rawText === 'string' ? rawText : JSON.stringify(rawText)
   const usage = React.useMemo(() => (commandOutput ? parseUsageOutput(text) : null), [commandOutput, text])
@@ -80,7 +85,13 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
     </>
   )
 
+  const prewalk = React.useMemo(() => (level === 'info' && source === 'prewalk' ? parsePrewalkNotice(text) : null), [level, source, text])
+
   if (usage) return <UsageNoticeCard report={usage} />
+  // A question needs its Session and item to keep the answer; without them (a subagent panel) it stays OMP's plain text.
+  if (prewalk && (prewalk.outcome !== 'suggested' || (sessionId && itemId))) {
+    return <PrewalkNoticeRow notice={prewalk} text={text} sessionId={sessionId} itemId={itemId} />
+  }
   if (commandOutput) {
     return (
       <CollapsedLine
