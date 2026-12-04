@@ -241,7 +241,7 @@ No violations; the Complexity Tracking table stays empty.
 **Files to change**:
 - `src-tauri/src/omp/director_tools.rs` (new) -- `ToolProfile` and the pure `allow_list(profile)`; the single place Managers later extend (FR-693).
 - `src-tauri/src/omp/process_args.rs` -- `OmpProcessOptions.tool_profile`; adds `--tools <list>`; a failed build fails the launch. The file is near the 600-line cap, so the new code lives in `director_tools.rs`.
-- `src-tauri/src/omp/director_overlay.rs` (new, only if T1720 shows an open write path; FR-687).
+- `src-tauri/src/omp/director_overlay.rs` (new; required, FINDINGS item 69: per-name `deny` for the developer's `mcp__` tools, minus `directorMcpAllow`; FR-687).
 - `src-tauri/src/session/working_mode/mod.rs`, `working_mode/store.rs`, `working_mode/director.rs` (new: the instruction, `profile_for(mode, strict)`, the staleness test) -- the `Director` variant, hidden instruction, profile-based `relaunch_if_stale`, Away round trip (FR-680, FR-682, FR-683, FR-696, FR-697). `mod.rs` is 403 lines; new logic goes to the new file.
 - `src-tauri/src/session/agent/launch.rs` -- passes `tool_profile` from the mode and `directorStrict` at both launch sites (as `plan_for_launch` already is).
 - `src-tauri/src/session/model/plan_role.rs` -- the Plan swap helper is generalised to a role-for-mode swap so `director` reuses it (FR-690); no second copy.
