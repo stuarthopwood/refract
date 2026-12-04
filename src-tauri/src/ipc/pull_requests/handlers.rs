@@ -464,7 +464,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
         let view = gh_pull_requests::view_pull_request_detail(repo_path, number)
             .await
             .ok();
-        let from_fork = view.as_ref().map_or(true, |v| v.is_cross_repository);
+        let from_fork = view.as_ref().is_none_or(|v| v.is_cross_repository);
         let trust = RepoTrust::of(repository.trusted && !from_fork);
         // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
         let added = add_worktree_from_pull_request_branch(repo_path, number, trust)
