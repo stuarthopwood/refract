@@ -1,9 +1,15 @@
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { focusSessionPane } from '@/lib/focus'
 import { TRUST_APPLIES_LINE, TRUST_FORK_LINE, TRUST_RISK_LINE } from '@/lib/project-trust'
-import { openExistingSession, startSessionNow, trustProjectAndStart, useStartSessionRequestStore } from './startSessionRequest'
+import {
+  openExistingSession,
+  startSessionNow,
+  startWithoutTrusting,
+  trustProjectAndStart,
+  useStartSessionRequestStore
+} from './startSessionRequest'
 
-/** Prompts for the cases that need a decision before a Session starts from an issue or pull request: an existing Session, a fork (#1310), or a Project not yet trusted. */
+/** Prompts for the cases that need a decision before a Session starts: an existing Session, a fork (#1310), or the first start in a Project not yet trusted (FR-605). */
 export function StartSessionHost() {
   const pending = useStartSessionRequestStore((s) => s.pending)
   const clear = useStartSessionRequestStore((s) => s.clear)
@@ -28,7 +34,7 @@ export function StartSessionHost() {
             <span className="mt-2 block">Only continue if you trust this pull request's author.</span>
           </>
         }
-        confirmLabel="Start Session without its configuration"
+        confirmLabel="Start Session without Project config"
         onCancel={clear}
         onConfirm={() => {
           const { ref } = pending
@@ -46,32 +52,32 @@ export function StartSessionHost() {
         open
         busy={false}
         size="md"
-        title="Trust this project's agent configuration?"
+        title="Trust this Project?"
         description={
           <>
             <span className="block">{TRUST_RISK_LINE}</span>
             <span className="mt-2 block">{TRUST_APPLIES_LINE}</span>
           </>
         }
-        confirmLabel="Trust project and start Session"
-        secondaryLabel="Start without its configuration"
+        confirmLabel="Trust this Project and start Session"
+        secondaryLabel="Start without trusting"
         onCancel={clear}
         onSecondary={() => {
-          const { ref } = pending
+          const request = pending
           clear()
-          void startSessionNow(ref)
+          void startWithoutTrusting(request)
         }}
         onConfirm={() => {
-          const { ref } = pending
+          const request = pending
           clear()
-          void trustProjectAndStart(ref)
+          void trustProjectAndStart(request)
         }}
         onCloseAutoFocus={() => false}
       />
     )
   }
 
-  const label = pending?.ref.kind === 'issue' ? 'issue' : 'pull request'
+  const label = pending?.kind === 'existing' && pending.ref.kind === 'issue' ? 'issue' : 'pull request'
   return (
     <ConfirmAlertDialog
       open={pending !== null}

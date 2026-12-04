@@ -26,7 +26,7 @@ export function ProjectTrustGroup() {
             key={repository.id}
             id={`project-trust-${repository.id}`}
             label={`Trust ${repository.name}`}
-            description="Load this project's agent configuration when a Session starts."
+            description="Load this Project's config when a Session starts."
             checked={isProjectTrusted(repository)}
             onCheckedChange={(checked) => void change(repository.id, repository.name, checked)}
           />

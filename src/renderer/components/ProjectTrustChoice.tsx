@@ -22,7 +22,7 @@ export function ProjectTrustChoice({ id, checked, onCheckedChange }: ProjectTrus
         <span className={CHECKBOX_BOX_CLASS}>
           <CheckboxIndicator />
         </span>
-        <span className="min-w-0 flex-1">Trust this project's agent configuration</span>
+        <span className="min-w-0 flex-1">Trust this Project</span>
       </CheckboxItem>
       <p id={`${id}-description`} className="text-xs text-muted-foreground">
         {TRUST_RISK_LINE} {TRUST_DEFAULT_LINE}

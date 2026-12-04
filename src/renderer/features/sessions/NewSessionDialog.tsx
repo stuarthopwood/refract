@@ -29,7 +29,7 @@ import type { BranchEntry } from '../../../shared/ipc'
 import type { Repository } from '../../../shared/model'
 import { parseItemRef } from './githubItemRef'
 import type { ItemRef } from './startSessionFromItem'
-import { requestSessionFromItem } from './startSessionRequest'
+import { requestProjectSessionStart, requestSessionFromItem } from './startSessionRequest'
 
 export interface NewSessionDialogProps {
   repository: Repository
@@ -108,15 +108,18 @@ export function NewSessionDialog({ repository, trigger, open: controlledOpen, on
       await requestSessionFromItem(itemRef)
       return
     }
-    setSubmitting(true)
-    setError(null)
-    const result = await useSessionsStore.getState().create(repository.id, baseBranch)
-    setSubmitting(false)
-    if (result.ok) {
-      handleOpenChange(false)
-    } else {
-      setError(result.error.message)
-    }
+    // The first start in an untrusted Project asks for trust first (FR-605); the dialog stays open under the prompt.
+    requestProjectSessionStart(repository.id, async () => {
+      setSubmitting(true)
+      setError(null)
+      const result = await useSessionsStore.getState().create(repository.id, baseBranch)
+      setSubmitting(false)
+      if (result.ok) {
+        handleOpenChange(false)
+      } else {
+        setError(result.error.message)
+      }
+    })
   }
 
   const options: BranchEntry[] = entries ?? [{ name: repository.defaultBranch, kind: 'default' }]

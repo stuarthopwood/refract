@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isProjectTrusted, startPromptFor } from './project-trust'
+import { isProjectTrusted, projectConfigNoticeFor } from './project-trust'
 
 describe('isProjectTrusted', () => {
   it('reads absent and false as untrusted, so only an explicit decision trusts a Project', () => {
@@ -11,14 +11,19 @@ describe('isProjectTrusted', () => {
   })
 })
 
-describe('startPromptFor', () => {
-  it('asks the fork question even for a trusted Project, because trust cannot lift a fork', () => {
-    expect(startPromptFor({ isFork: true, projectTrusted: true })).toBe('fork')
-    expect(startPromptFor({ isFork: true, projectTrusted: false })).toBe('fork')
+describe('projectConfigNoticeFor', () => {
+  const session = { kind: 'project' as const, branchUntrusted: false }
+
+  it('offers Trust this Project on an untrusted Project and says nothing on a trusted one', () => {
+    expect(projectConfigNoticeFor(session, { trusted: false })).toEqual({ canTrust: true })
+    expect(projectConfigNoticeFor(session, { trusted: true })).toBeNull()
   })
 
-  it('offers trust on an untrusted Project and stays silent on a trusted one', () => {
-    expect(startPromptFor({ isFork: false, projectTrusted: false })).toBe('untrusted-project')
-    expect(startPromptFor({ isFork: false, projectTrusted: true })).toBe('none')
+  it('shows the notice without the control on a fork branch, because trust cannot lift it', () => {
+    expect(projectConfigNoticeFor({ ...session, branchUntrusted: true }, { trusted: true })).toEqual({ canTrust: false })
+  })
+
+  it('stays silent for the Personal Agent', () => {
+    expect(projectConfigNoticeFor({ kind: 'personal', branchUntrusted: undefined }, { trusted: false })).toBeNull()
   })
 })

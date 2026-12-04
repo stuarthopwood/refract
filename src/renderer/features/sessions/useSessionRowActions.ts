@@ -22,6 +22,7 @@ import type { SessionRowTreeProps } from './SessionRowTree'
 import type { SessionRowSurface } from './sessionRowSurface'
 import { setSessionPaused } from '@/features/chat/pauseActions'
 import { setPrewalk } from './prewalkActions'
+import { requestProjectSessionStart } from './startSessionRequest'
 import { usePrewalkStore } from '@/state/prewalk-store'
 
 export function useSessionRowActions(
@@ -225,6 +226,11 @@ export function useSessionRowActions(
   // pane one frame later, only if the user hasn't moved on. The failure toast always shows
   // and stays until dismissed.
   function handleNewSession(): void {
+    if (!repository) return
+    requestProjectSessionStart(repository.id, createNow)
+  }
+
+  function createNow(): void {
     if (!repository) return
     createRequestedRef.current = true
     pendingCreateAnnouncementRef.current = `Creating session from ${repository.defaultBranch}`
