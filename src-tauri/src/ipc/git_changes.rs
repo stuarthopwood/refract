@@ -427,15 +427,7 @@ pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) ->
             "gitChanges.generateCommitMessage rejected an oversized sessionId",
         )?;
         require_enabled(state.settings.lock().await.ai_commit_message_enabled())?;
-        let loads_project_config = {
-            let registry = state.registry.lock().await.snapshot();
-            registry
-                .sessions
-                .iter()
-                .find(|s| s.id == session_id)
-                .is_some_and(|s| s.loads_project_config(&registry.repositories))
-        };
-        require_project_config_trusted(loads_project_config)?;
+        require_project_config_trusted(session_trust(&state, &session_id).await?.is_trusted())?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         let message = generate_commit_message(&session_id, &worktree_path)
             .await

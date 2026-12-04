@@ -167,7 +167,7 @@ async fn build_args_in(
     }
     if opts.project_untrusted {
         args.extend(untrusted_overlay_args(data_dir).await?);
-        args.push(super::untrusted_overlay::NO_EXTENSIONS_FLAG.to_string());
+        args.extend(super::untrusted_overlay::FLAGS.map(String::from));
     }
     let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;
     args.extend(item_args);

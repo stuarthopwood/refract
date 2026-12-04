@@ -231,6 +231,7 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
                 body: &form.body,
                 draft: form.draft,
                 stack_setting_on,
+                trust,
             },
         )
         .await

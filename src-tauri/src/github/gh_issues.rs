@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
+use crate::git::repo_trust::{self, RepoTrust};
+
 use super::gh::{gh_json, map_gh_failure, owner_repo_for, resolve_gh, GhError, GhErrorCode};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -225,6 +227,8 @@ pub async fn create_issue(
         .stderr(std::process::Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .kill_on_drop(true);
+    // `repo_path` is the Project's own folder and nothing here holds its trust, so it counts as untrusted.
+    repo_trust::apply_child_env(&mut command, RepoTrust::Untrusted);
     let mut child = command
         .spawn()
         .map_err(|err| GhError::new(GhErrorCode::GhFailed, err.to_string()))?;

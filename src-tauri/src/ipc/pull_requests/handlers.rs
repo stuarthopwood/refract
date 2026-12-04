@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use crate::git::repo_trust::RepoTrust;
 use crate::git::worktrees::add_worktree_from_pull_request_branch;
 use crate::github::gh_mutations::{self, MergeMethod, PinnedReview, ReviewVerdict};
 use crate::github::{gh_pull_requests, stack_merge};
@@ -465,7 +464,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             .await
             .ok();
         let from_fork = view.as_ref().is_none_or(|v| v.is_cross_repository);
-        let trust = RepoTrust::of(repository.trusted && !from_fork);
+        let trust = repository.repo_trust(from_fork);
         // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
         let added = add_worktree_from_pull_request_branch(repo_path, number, trust)
             .await

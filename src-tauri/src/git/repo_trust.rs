@@ -48,26 +48,75 @@ static EMPTY_HOOKS: LazyLock<PathBuf> = LazyLock::new(|| {
     dir
 });
 
-/// The leading `-c` pairs that make git ignore the repository's own hooks and filesystem monitor;
-/// empty when trusted. Best effort: a hostile `.git/config` can still define `filter.*`,
-/// `credential.helper` or aliases, so the trust prompt is the real control.
-pub(super) fn config_args(trust: RepoTrust) -> Vec<String> {
+/// Settings an untrusted Project's own config must not decide. Git has no wildcard override for
+/// `filter.<name>.*`, `merge.<name>.driver`, `diff.<name>.textconv` or `alias.*`, so those stay
+/// reachable and the trust prompt is the real control for them. An empty `credential.helper`
+/// resets the helper list, so an untrusted Project cannot name a program that receives credentials.
+const NEUTRALISED: [(&str, &str); 8] = [
+    ("core.fsmonitor", "false"),
+    ("core.pager", "cat"),
+    ("credential.helper", ""),
+    ("gpg.program", "gpg"),
+    ("gpg.openpgp.program", "gpg"),
+    ("gpg.x509.program", "gpgsm"),
+    ("gpg.ssh.program", "ssh-keygen"),
+    ("protocol.ext.allow", "never"),
+];
+
+/// The one list of config overrides for an untrusted Project; empty when trusted. `config_args`
+/// passes it to git as `-c`, `apply_config_env` to a child that runs git for us.
+fn config_pairs(trust: RepoTrust) -> Vec<(&'static str, String)> {
     if trust.is_trusted() {
         return Vec::new();
     }
-    vec![
-        "-c".to_string(),
-        format!("core.hooksPath={}", EMPTY_HOOKS.to_string_lossy()),
-        "-c".to_string(),
-        "core.fsmonitor=false".to_string(),
-    ]
+    let mut pairs = vec![("core.hooksPath", EMPTY_HOOKS.to_string_lossy().into_owned())];
+    pairs.extend(
+        NEUTRALISED
+            .iter()
+            .map(|(key, value)| (*key, value.to_string())),
+    );
+    pairs
+}
+
+/// The leading `-c` pairs that make git ignore the repository's own hooks, filesystem monitor,
+/// credential helper, pager, signing programs and `ext::` transport; empty when trusted.
+pub(super) fn config_args(trust: RepoTrust) -> Vec<String> {
+    config_pairs(trust)
+        .into_iter()
+        .flat_map(|(key, value)| ["-c".to_string(), format!("{key}={value}")])
+        .collect()
 }
 
 /// Pins ssh for an untrusted Project unless the user's own environment already names one.
-pub(super) fn apply_env(command: &mut Command, trust: RepoTrust) {
+pub(crate) fn apply_env(command: &mut Command, trust: RepoTrust) {
     if !trust.is_trusted() && std::env::var_os(UNTRUSTED_SSH.0).is_none() {
         command.env(UNTRUSTED_SSH.0, UNTRUSTED_SSH.1);
     }
+}
+
+/// `config_args` as `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, for a child (`gh`) that spawns git
+/// itself. The user's own entries keep their slots; ours come after them and win.
+fn apply_config_env(command: &mut Command, trust: RepoTrust) {
+    let pairs = config_pairs(trust);
+    if pairs.is_empty() {
+        return;
+    }
+    let inherited = std::env::var("GIT_CONFIG_COUNT")
+        .ok()
+        .and_then(|count| count.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    for (offset, (key, value)) in pairs.iter().enumerate() {
+        let slot = inherited + offset;
+        command.env(format!("GIT_CONFIG_KEY_{slot}"), key);
+        command.env(format!("GIT_CONFIG_VALUE_{slot}"), value);
+    }
+    command.env("GIT_CONFIG_COUNT", (inherited + pairs.len()).to_string());
+}
+
+/// Everything an untrusted Project's git-spawning child needs in its environment.
+pub(crate) fn apply_child_env(command: &mut Command, trust: RepoTrust) {
+    apply_env(command, trust);
+    apply_config_env(command, trust);
 }
 
 /// Buffered git for a Project whose trust the caller holds: a trusted Project's hooks run, an

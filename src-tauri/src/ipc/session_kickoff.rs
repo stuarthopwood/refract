@@ -7,7 +7,6 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::git::issue_branch::add_worktree_for_issue;
-use crate::git::repo_trust::RepoTrust;
 use crate::git::worktrees::{default_branch, remove_worktree};
 use crate::github::gh::owner_repo_for;
 use crate::github::gh_issue_list;
@@ -162,14 +161,13 @@ pub(super) fn issues_new_session(state: AppState, args: Vec<Value>) -> HandlerFu
             .map_err(map_gh_error)?;
         let (owner, repo) = owner_repo_for(&repo_path).await.map_err(map_gh_error)?;
 
-        let trust = RepoTrust::of(
-            state
-                .registry
-                .lock()
-                .await
-                .get_repository(repository_id)
-                .is_some_and(|r| r.trusted),
-        );
+        let trust = state
+            .registry
+            .lock()
+            .await
+            .get_repository(repository_id)
+            .map(|r| r.repo_trust(false))
+            .unwrap_or_default();
         let added = add_worktree_for_issue(&repo_path, number, &issue.title, trust)
             .await
             .map_err(map_git_error)?;

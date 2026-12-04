@@ -140,7 +140,7 @@ async fn insert_session(
         }
     }
     let added =
-        add_worktree_with_generated_name(repo_path, base_branch, RepoTrust::of(repository.trusted))
+        add_worktree_with_generated_name(repo_path, base_branch, repository.repo_trust(false))
             .await
             .map_err(map_git_error)?;
     let now = now_iso8601();

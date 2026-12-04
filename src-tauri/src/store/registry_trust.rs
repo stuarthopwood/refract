@@ -2,7 +2,16 @@
 // the rule every launch and every `omp` or git call in a worktree reads.
 
 use super::{Registry, RegistryStore, Repository, Session, REGISTRY_VERSION};
+use crate::git::repo_trust::RepoTrust;
 use crate::store::registry_error::RegistryStoreError;
+
+impl Repository {
+    /// The one place a Project's trust becomes a git/`gh` decision: a fork branch never counts as
+    /// trusted, whatever the developer decided for the Project.
+    pub fn repo_trust(&self, from_fork: bool) -> RepoTrust {
+        RepoTrust::of(self.trusted && !from_fork)
+    }
+}
 
 impl Session {
     /// Whether the Project's agent configuration (MCP servers, hooks, extensions) may load for this
@@ -12,21 +21,14 @@ impl Session {
         if self.is_personal() {
             return true;
         }
-        !self.branch_untrusted
-            && self
-                .repository_id
-                .as_deref()
-                .and_then(|id| repositories.iter().find(|r| r.id == id))
-                .is_some_and(|r| r.trusted)
+        self.repository_id
+            .as_deref()
+            .and_then(|id| repositories.iter().find(|r| r.id == id))
+            .is_some_and(|r| r.repo_trust(self.branch_untrusted).is_trusted())
     }
 }
 
 impl Registry {
-    /// Whether a Project the developer trusted holds `id`; a missing Project is untrusted.
-    pub fn is_repository_trusted(&self, id: &str) -> bool {
-        self.repositories.iter().any(|r| r.id == id && r.trusted)
-    }
-
     /// Registries from before Project trust (version 1) hold Projects that already loaded their
     /// configuration, so they stay trusted; every Project added afterwards starts untrusted.
     /// Returns whether anything changed and the file needs saving.
