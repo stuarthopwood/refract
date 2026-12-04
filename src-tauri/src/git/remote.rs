@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::git::git::git_raw;
 
 /// Per-call bound so a hung or missing `git` cannot block the Session list.
-const REMOTE_CHECK_TIMEOUT_MS: u64 = 3000;
+pub(crate) const REMOTE_CHECK_TIMEOUT: Duration = Duration::from_millis(3000);
 
 /// Repository remote state, mirroring the shared `RepositoryRemote` union.
 // `rename_all_fields` never renames tags, so each variant carries an explicit `rename`.
@@ -134,11 +134,11 @@ fn owner_repo_from_path(path: &str) -> Option<(String, String)> {
 
 /// Read-only, bounded remote check; `None` means it timed out, `Unknown` means it ran but could not tell.
 pub async fn repository_remote(repo_path: &Path) -> Option<RepositoryRemoteKind> {
-    repository_remote_within(repo_path, Duration::from_millis(REMOTE_CHECK_TIMEOUT_MS)).await
+    repository_remote_within(repo_path, REMOTE_CHECK_TIMEOUT).await
 }
 
 /// `repository_remote` with the bound given, so a test can outlast a loaded machine's slow `git` start.
-async fn repository_remote_within(
+pub(crate) async fn repository_remote_within(
     repo_path: &Path,
     bound: Duration,
 ) -> Option<RepositoryRemoteKind> {
