@@ -92,6 +92,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | #1134 | God-file splits | 7 | 0 |
 | #2614 | Security: vulnerabilities and hardening | 12 | 1 |
 | #2630 | Portable defaults: Refract works the same without the maintainer's profile | 2 | 2 |
+| #2671 | Director mode: Director, Managers and Staff | 4 | 4 |
 
 **Next: the Subagents card, then the terminal (Stuart, 2026-11-27).** Work these first, in this order: #2318 (Subagents card and drawer redesign), then #2350 (a plain Checklist `get` clears the change hint), then #2296, #2299, #2300 and #2308 on the new layout, then #2320 (Away Mode and Refract context lines styled apart), #360 (one chat line height, Advisor blocks as Markdown) and #2322 (Theme file format dialog overflow), then #3 (built-in terminal; its full row is C6 in Phase C), then #2151, #878 and #463. The rest of the Queue is v1 work only; everything else is under "After v1".
 
@@ -100,6 +101,10 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #2642 | **UI Polish, Checklist (p0, child of #2226):** owner avatars, a computed Next badge and a Mine filter | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p0 next | #2643 | **Feat, Checklist (p0, child of #2226):** time boxes, due times, windows and alarms on steps | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p0 next | #2644 | **Feat, Checklist (p0, child of #2226):** time-boxed agent steps run themselves, waking the agent if it is asleep | Filed 2026-12-03 (Stuart); `todo`; milestone `v1`; needs #2643 |
+| p0 next | #2672 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** a read-only Director, the `/director` command and the Director, Manager and Staff roles | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; first of the Director mode epic |
+| p0 next | #2673 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** Managers run as child Sessions | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; needs #2672 |
+| p0 next | #2674 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** one shared checklist across the Session tree | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; needs #2672 |
+| p0 next | #2675 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** persona names and titles for Managers and Staff, with a tone setting; supersedes closed #2078 | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); `todo`; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
@@ -113,6 +118,9 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2615 | **Bug, Security (p1, milestone `v1`, child of #2614):** fix private security advisory GHSA-mx4w-42j4-jrp5 (High; details are in the advisory, not the issue) | Filed 2026-12-03 (security audit); `todo`; milestone `v1`; read the advisory before you start |
 | p1 later | #2631 | **Bug, Portable defaults (p1, child of #2630):** the Launch overlay sets a GitHub Copilot advisor model for every user | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2632 | **Bug, Portable defaults (p1, child of #2630):** the bundled safe-delete hook does not stop git discard commands | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2676 | **Bug, OMP transport (p1, child of #2231):** the readiness gate is pinned to 18.17 | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2668 | **UI Polish, Subagents card (p1, child of #2222):** one style, and the strip and list scale to 100+ Stages | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2670 | **Feat, Chat (p1, child of #2223):** automatic handoff for long conversations | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
@@ -127,6 +135,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
@@ -208,7 +217,7 @@ Lanes touch different files, so they can run concurrently in separate worktrees.
 
 ### Phase E: later
 
-#479 goal mode (closed, folded into #1865), #477 pause mode (needs the `/pause` probe), #433 plan and Grill Me mode, #8 remaining native commands, #442 spike (merge worktrees), #133 spike (GitHub OAuth), #10 subagent progress view (check if stale), #361, #362 cleanup, #16 / #17 / #18, dependabot PRs #95 and #96. #71 WCAG 2.1 AA Mediums/Lows backlog from the quality gate (live-region announcements, status-dot icon pairing, focus/timeout polish), #593 finish the 4 remaining odd-indent-allow-listed files from #387/PR #589 and remove `scripts/check-indent.mjs`'s allow-list. #2053 usage tool-call error categorisation and `refract_*` auto-repair (two phases). #2055 consistent chat card transparency so the watermark shows through resting content cards (**done** 2026-12-02, PR #2580 `39c680924`). #2058 fix code-snippet ligature overlap (Geist Mono `===` overpaints the previous token). #2062 restyle child-Session parent preamble as a chip with an icon and trim its prompt tokens. #2078 sub-agent task-specific personas and persona-matched, issue-encoded names via injected rules. #2110 app-wide motion polish: chat-row fade-in, panel slide, and the remaining instant surfaces (child of #566). #2141 migrate tools.xdev to tools.commands and update the xd:// tool-call display; #2142 surface OMP session-file approval records.
+#479 goal mode (closed, folded into #1865), #477 pause mode (needs the `/pause` probe), #433 plan and Grill Me mode, #8 remaining native commands, #442 spike (merge worktrees), #133 spike (GitHub OAuth), #10 subagent progress view (check if stale), #361, #362 cleanup, #16 / #17 / #18, dependabot PRs #95 and #96. #71 WCAG 2.1 AA Mediums/Lows backlog from the quality gate (live-region announcements, status-dot icon pairing, focus/timeout polish), #593 finish the 4 remaining odd-indent-allow-listed files from #387/PR #589 and remove `scripts/check-indent.mjs`'s allow-list. #2053 usage tool-call error categorisation and `refract_*` auto-repair (two phases). #2055 consistent chat card transparency so the watermark shows through resting content cards (**done** 2026-12-02, PR #2580 `39c680924`). #2058 fix code-snippet ligature overlap (Geist Mono `===` overpaints the previous token). #2062 restyle child-Session parent preamble as a chip with an icon and trim its prompt tokens. #2078 sub-agent task-specific personas and persona-matched, issue-encoded names via injected rules (closed 2026-12-04, superseded by #2675). #2110 app-wide motion polish: chat-row fade-in, panel slide, and the remaining instant surfaces (child of #566). #2141 migrate tools.xdev to tools.commands and update the xd:// tool-call display; #2142 surface OMP session-file approval records.
 
 ## After v1
 
@@ -219,13 +228,13 @@ Open work that is not on the GitHub milestone `v1`, grouped by release (mileston
 v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (the v1 table's order), release after each epic, and skip blocked children. Each epic lists its open v2 children.
 
 1. #2222: 545, 571, 468, 958, 1961, 2043, 2044, 2072
-2. #1272: done 2026-11-30: 846 (PR #2465, `40b24ebb4`) and 2062 (PR #2464, `d5eb223e2`); 1098 stays open (blocked); the remaining children (2078, 1089, 1097) are v3 to v5
+2. #1272: done 2026-11-30: 846 (PR #2465, `40b24ebb4`) and 2062 (PR #2464, `d5eb223e2`); 1098 stays open (blocked); the remaining children (1089, 1097) are v3 to v5; 2078 closed 2026-12-04, superseded by #2675
 3. #2227: done 2026-12-01: 2106 (PR #2472, `f89305323`); no open v2 child remains
 4. #1901: done 2026-12-01: 1947 (PR #2473, `556b5e2ad`) and 2341 (PR #2480, `9b526baf8`); no open v2 child remains
 5. #2225: done 2026-12-01: 453 (PR #2470, `4ebce1db5`); the remaining children are v3 to v5
 6. #2050: done 2026-12-01: 760 (PR #2471, `62fb4bd57`); no open v2 child remains
 7. #1135: 1060 done 2026-12-01 (PR #2479, `554ff7acb`); 1061 done 2026-12-01 (PR #2491, `6c7612858`)
-8. #2231: done 2026-12-01: 1954 (PR #2478, `fc5a85f9b`); 1639 Part B (blocked) and 1701 Part B (blocked) remain; new 2026-12-02: 2526, 2528, 2529
+8. #2231: done 2026-12-01: 1954 (PR #2478, `fc5a85f9b`); 1639 Part B (blocked) and 1701 Part B (blocked) remain; new 2026-12-02: 2526, 2528, 2529; new 2026-12-04: 2677, 2678, 2679
 9. #1810: 1808
 10. #2228: done 2026-12-02: 691 (PRs #2554 `12413ad50`, #2566 `b86a57651`, #2568 `db2b2330e`, #2570 `86541bd51`), 475 (PR #2574, `d3af7e6b2`), 2020 (PR #2549, `85d1b44e7`) and 1994 (PR #2547, `be830b6b5`); no open v2 child remains; the remaining children are v3 to v5
 11. #2229: done 2026-12-02: 2055 (PR #2580, `39c680924`), 2275 to 2277 (PR #2579, `875439c37`), 2278 (PR #2584, `2ab3e07b2`), 2279 (PR #2578, `27a164e2b`), 2280 (PR #2581, `931b36020`), 1380 (PR #2588, `5cc157c6b`) and 2110 (PR #2582, `923c9f696`); no open v2 child remains; follow-ups #2577 (the other 6px sites) and #2583 (RoleOption and TimeField rows use `ListboxOption`) filed, flakes #2575 and #2586 filed
@@ -274,6 +283,9 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p2 later | #2528 | **Feat, OMP settings (p2, child of #2231):** show the effective value and its source in Settings | Filed 2026-12-02; `todo`; not in v1 |
 | p2 later | #2529 | **Feat, OMP settings (p2, child of #2231):** computer use per Session | Filed 2026-12-02; `todo`; not in v1 |
 | p3 later | #2072 | **Chore, Chat pane (p3, `chore`):** one action state per pane (open, resume, recover, start new) and fix the Session open race | `in progress`: PR on branch `feat/2222-chat-pane` (spec 001 phase 192, with #468 as phase 193); renderer half of #706 |
+| p3 later | #2677 | **Chore, OMP transport (p3, child of #2231):** drop the `/slow` status | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
+| p3 later | #2678 | **Chore, Token guard (p3, child of #2231):** token guard `maxEffortByModel` and `peerMessaging` | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
+| p3 later | #2679 | **Chore, OMP transport (p3, child of #2231):** key Conversations by the OMP session id | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 
 | # | Issue | Work | Status | Needs | Files touched |
 |---|---|---|---|---|---|
