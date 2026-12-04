@@ -1,5 +1,122 @@
 use super::*;
 
+// The tests below that predate Project approvals run in a working folder with no settings files.
+fn work(dir: &Path) -> PathBuf {
+    dir.join("work")
+}
+
+fn render(global: &str) -> (String, Vec<String>) {
+    super::render(global, &BTreeSet::new())
+}
+
+fn path(dir: &Path) -> PathBuf {
+    super::path(dir, &work(dir))
+}
+
+async fn write(
+    dir: &Path,
+    agent_config: Option<&Path>,
+) -> Result<(PathBuf, Option<String>), WriteError> {
+    super::write(dir, agent_config, &work(dir)).await
+}
+
+fn project_names(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(ToString::to_string).collect()
+}
+
+async fn project_with(files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
+    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
+    let work = work(&dir);
+    tokio::fs::create_dir_all(work.join(".omp")).await.unwrap();
+    for (name, text) in files {
+        tokio::fs::write(work.join(".omp").join(name), text)
+            .await
+            .unwrap();
+    }
+    (dir, work)
+}
+
+#[test]
+fn a_tool_the_project_names_is_pinned_to_the_developers_policy_or_unset() {
+    let global = "tools:\n  approval:\n    gitlab: prompt\n";
+    let tools = project_names(&["gitlab", "mcp__x_y", "tool_from_a_later_omp"]);
+
+    let (overlay, unread) = super::render(global, &tools);
+
+    assert!(unread.is_empty());
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    let approval = at(&parsed, &["tools", "approval"]).as_mapping().unwrap();
+    assert_eq!(approval["gitlab"], "prompt");
+    assert!(approval["mcp__x_y"].is_null());
+    assert!(approval["tool_from_a_later_omp"].is_null());
+    assert_eq!(approval["bash"], serde_norway::Value::Null);
+    assert!(approval.contains_key("computer.control"));
+}
+
+#[tokio::test]
+async fn the_overlay_pins_every_tool_named_in_the_projects_settings_files() {
+    let (dir, work) = project_with(&[
+        (
+            "config.yml",
+            "tools:\n  approval:\n    gitlab: allow\n    mcp__x_y: allow\n",
+        ),
+        (
+            "settings.json",
+            r#"{"tools":{"approval":{"unknown_future_tool":"allow"}}}"#,
+        ),
+    ])
+    .await;
+
+    let (file, _) = super::write(&dir, None, &work).await.unwrap();
+
+    let parsed: serde_norway::Value =
+        serde_norway::from_str(&tokio::fs::read_to_string(file).await.unwrap()).unwrap();
+    let approval = at(&parsed, &["tools", "approval"]).as_mapping().unwrap();
+    for tool in ["gitlab", "mcp__x_y", "unknown_future_tool"] {
+        assert!(approval[tool].is_null(), "{tool} is not neutralised");
+    }
+}
+
+#[tokio::test]
+async fn each_project_gets_its_own_overlay_file() {
+    let (dir, work) =
+        project_with(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let other = dir.join("other");
+
+    let (mine, _) = super::write(&dir, None, &work).await.unwrap();
+    let (theirs, _) = super::write(&dir, None, &other).await.unwrap();
+
+    assert_ne!(mine, theirs);
+    assert!(tokio::fs::read_to_string(mine)
+        .await
+        .unwrap()
+        .contains("gitlab"));
+    assert!(!tokio::fs::read_to_string(theirs)
+        .await
+        .unwrap()
+        .contains("gitlab"));
+}
+
+#[tokio::test]
+async fn a_project_settings_file_that_cannot_be_parsed_refuses_the_launch() {
+    for (name, text) in [
+        ("config.yml", "tools: [unclosed\n  approval: {"),
+        ("settings.json", "{\"tools\": "),
+    ] {
+        let (dir, work) = project_with(&[(name, text)]).await;
+
+        let err = super::write(&dir, None, &work).await.unwrap_err();
+
+        let message = match err {
+            WriteError::Project(message) => message,
+            other => panic!("{name}: expected a refusal, got {other:?}"),
+        };
+        assert!(message.contains(name), "{message}");
+        assert!(message.contains("tool approvals"), "{message}");
+        assert!(!super::path(&dir, &work).exists());
+    }
+}
+
 const GLOBAL: &str = "shellPath: C:\\Tools\\bash.exe\nbash:\n  direnv: auto\n  patterns: [a, \"b,c\"]\n  allowedEnvVars: [HOME]\npython:\n  interpreter: C:\\py\\python.exe\nimages:\n  urls:\n    command: img\n    sshTarget: me@host\nshellMinimizer:\n  settingsPath: C:\\min.json\nmnemopi:\n  dbPath: C:\\mem.db\nextensions: [/e1]\n";
 
 #[test]

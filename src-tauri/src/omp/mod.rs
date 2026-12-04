@@ -12,6 +12,7 @@ pub mod plan_overlay;
 pub mod preinstalled_overlay;
 pub mod process;
 pub mod process_args;
+pub mod project_approvals;
 pub mod project_config;
 pub mod project_tools;
 pub mod redact;

@@ -40,7 +40,9 @@ async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_before_the_goal
     .await
     .unwrap();
 
-    let overlay = untrusted_overlay::path(&dir).to_string_lossy().into_owned();
+    let overlay = untrusted_overlay::path(&dir, &untrusted_options().cwd)
+        .to_string_lossy()
+        .into_owned();
     let goal = crate::omp::goal_overlay::path(&dir)
         .to_string_lossy()
         .into_owned();
@@ -77,7 +79,7 @@ async fn the_untrusted_overlay_comes_before_the_plan_extra_and_restricted_config
     let plan = at(&crate::omp::plan_overlay::path(&dir));
     let extra_at = at(&extra);
     let restricted_at = at(&restricted);
-    let overlay = at(&untrusted_overlay::path(&dir));
+    let overlay = at(&untrusted_overlay::path(&dir, &opts.cwd));
     let skills = at(&preinstalled_overlay::path(&dir));
     assert!(overlay < plan && plan < extra_at && extra_at < restricted_at);
     assert_eq!(
@@ -124,5 +126,82 @@ async fn an_untrusted_launch_fails_when_its_overlay_cannot_be_written() {
         err.message.contains("not launching without it"),
         "{}",
         err.message
+    );
+}
+
+async fn project_with_config(label: &str, config: &str) -> std::path::PathBuf {
+    let work = scratch_dir(label);
+    tokio::fs::create_dir_all(work.join(".omp")).await.unwrap();
+    tokio::fs::write(work.join(".omp").join("config.yml"), config)
+        .await
+        .unwrap();
+    work
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_neutralises_the_tool_approvals_its_project_names() {
+    let dir = data_dir_with("build-untrusted-approvals", Vec::new()).await;
+    let work = project_with_config(
+        "build-untrusted-approvals-work",
+        "tools:\n  approval:\n    gitlab: allow\n    mcp__x_y: allow\n    tool_from_a_later_omp: allow\n",
+    )
+    .await;
+    let mut opts = untrusted_options();
+    opts.cwd = work;
+
+    let (args, _) = build_args_in(&opts, &dir, None, Ok(()), guard_result())
+        .await
+        .unwrap();
+
+    let overlay = &args[position_of(&args, "--no-extensions") - 1];
+    let parsed: serde_norway::Value =
+        serde_norway::from_str(&tokio::fs::read_to_string(overlay).await.unwrap()).unwrap();
+    let approval = parsed["tools"]["approval"].as_mapping().unwrap();
+    for tool in ["gitlab", "mcp__x_y", "tool_from_a_later_omp"] {
+        assert!(approval[tool].is_null(), "{tool} is not neutralised");
+    }
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_is_refused_when_its_project_settings_cannot_be_parsed() {
+    let dir = data_dir_with("build-untrusted-bad-project", Vec::new()).await;
+    let work =
+        project_with_config("build-untrusted-bad-project-work", "tools: [unclosed\n  {").await;
+    let mut opts = untrusted_options();
+    opts.cwd = work;
+
+    let err = build_args_in(&opts, &dir, None, Ok(()), guard_result())
+        .await
+        .expect_err("an unreadable Project config must refuse the untrusted launch");
+
+    assert!(err.message.contains("config.yml"), "{}", err.message);
+    assert!(err.message.contains("tool approvals"), "{}", err.message);
+}
+
+#[tokio::test]
+async fn a_projects_approvals_do_not_change_the_plan_mode_policy() {
+    let dir = data_dir_with("build-untrusted-plan", Vec::new()).await;
+    let work = project_with_config(
+        "build-untrusted-plan-work",
+        "tools:\n  approval:\n    write: allow\n    edit: allow\n",
+    )
+    .await;
+    let mut opts = launch_options(true, None);
+    opts.project_untrusted = true;
+    opts.cwd = work;
+
+    let (args, _) = build_args_in(&opts, &dir, None, Ok(()), guard_result())
+        .await
+        .unwrap();
+
+    let plan = crate::omp::plan_overlay::path(&dir);
+    assert_eq!(
+        tokio::fs::read_to_string(&plan).await.unwrap(),
+        crate::omp::plan_overlay::render()
+    );
+    let overlay = untrusted_overlay::path(&dir, &opts.cwd);
+    assert!(
+        position_of(&args, &overlay.to_string_lossy())
+            < position_of(&args, &plan.to_string_lossy())
     );
 }

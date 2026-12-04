@@ -4,15 +4,20 @@
 // and pins every setting that runs code or reaches the network to the developer's own global
 // value; `FLAGS` stops extension and language server discovery. Approval mode stays on: omp's
 // matching flags are global. A Project's own `tools.approval` entries would still override that
-// mode, and omp merges them per tool, so each tool Refract polices is pinned too; the launch loads
-// this file before the plan and Refract-tool policies, which therefore keep their say.
+// mode, and omp merges them per tool, so each tool Refract polices and each tool the Project's
+// settings files name is pinned too; the launch loads this file before the plan and Refract-tool
+// policies, which therefore keep their say. The file is per working folder, because the pins
+// depend on that folder's settings and sessions in different Projects start side by side.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest, Sha256};
+
 use super::token_guard::config_yaml::{string_at, string_list_at};
 
-const FILE_NAME: &str = "untrusted-project.yml";
+const FILE_PREFIX: &str = "untrusted-project-";
 
 /// A policy key outside the plan-mode list that grants a tool without asking.
 const EXTRA_POLICED_TOOLS: [&str; 1] = ["computer.control"];
@@ -74,8 +79,9 @@ fn quote(value: &str) -> String {
 }
 
 /// The overlay for the developer's `config.yml` text, and the keys that fell back to a default
-/// because their global value could not be understood.
-pub fn render(global: &str) -> (String, Vec<String>) {
+/// because their global value could not be understood. `project_tools` are the tool names the
+/// Project's own settings files give an approval policy.
+pub fn render(global: &str, project_tools: &BTreeSet<String>) -> (String, Vec<String>) {
     let mut pins = Pins {
         global,
         unread: Vec::new(),
@@ -118,8 +124,12 @@ pub fn render(global: &str) -> (String, Vec<String>) {
     let stream = pins.text(&["stream", "serverUrl"], UNSET);
     let spotlight = pins.text(&["spotlight", "url"], UNSET);
     let extensions = pins.list(&["extensions"]);
+    let mut policed: BTreeSet<&str> = super::plan_overlay::policed_tools()
+        .chain(EXTRA_POLICED_TOOLS)
+        .collect();
+    policed.extend(project_tools.iter().map(String::as_str));
     let mut approvals = String::new();
-    for tool in super::plan_overlay::policed_tools().chain(EXTRA_POLICED_TOOLS) {
+    for tool in policed {
         let policy = pins.text(&["tools", "approval", tool], UNSET);
         approvals.push_str(&format!("    {}: {policy}\n", quote(tool)));
     }
@@ -154,18 +164,37 @@ pub fn render(global: &str) -> (String, Vec<String>) {
     (overlay, pins.unread)
 }
 
-pub fn path(dir: &Path) -> PathBuf {
-    dir.join(FILE_NAME)
+pub fn path(dir: &Path, work_dir: &Path) -> PathBuf {
+    let digest = Sha256::digest(work_dir.to_string_lossy().as_bytes());
+    let id: String = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    dir.join(format!("{FILE_PREFIX}{id}.yml"))
+}
+
+/// Why the overlay could not be made.
+#[derive(Debug)]
+pub enum WriteError {
+    /// The file could not be written.
+    Write(io::Error),
+    /// The Project's settings could not be read, so the launch is refused.
+    Project(String),
 }
 
 /// Writes the overlay atomically, unchanged content left alone, and returns its path and a launch
 /// warning when some global values fell back to defaults. `agent_config` is the developer's
 /// `config.yml`; a missing file means nothing is set, an unreadable one or an unknown location
-/// means every key takes its default.
+/// means every key takes its default. A Project settings file that cannot be read or parsed
+/// refuses the launch instead: its approvals could not be pinned.
 pub async fn write(
     dir: &Path,
     agent_config: Option<&Path>,
-) -> io::Result<(PathBuf, Option<String>)> {
+    work_dir: &Path,
+) -> Result<(PathBuf, Option<String>), WriteError> {
+    let project_tools = super::project_approvals::tools(work_dir)
+        .await
+        .map_err(WriteError::Project)?;
     let global = match agent_config {
         None => None,
         Some(config) => match tokio::fs::read_to_string(config).await {
@@ -177,7 +206,7 @@ pub async fn write(
             }
         },
     };
-    let (overlay, unread) = render(global.as_deref().unwrap_or_default());
+    let (overlay, unread) = render(global.as_deref().unwrap_or_default(), &project_tools);
     let warning = if global.is_none() {
         Some(CONFIG_UNREADABLE.to_string())
     } else if unread.is_empty() {
@@ -188,8 +217,10 @@ pub async fn write(
             unread.join(", ")
         ))
     };
-    let file = path(dir);
-    super::token_guard::write_atomic_if_changed(&file, overlay.as_bytes()).await?;
+    let file = path(dir, work_dir);
+    super::token_guard::write_atomic_if_changed(&file, overlay.as_bytes())
+        .await
+        .map_err(WriteError::Write)?;
     Ok((file, warning))
 }
 
