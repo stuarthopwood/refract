@@ -238,3 +238,16 @@ Streaming is off the renderer's critical path: main normalises OMP frames into `
 ## Windows notifications (FR-027)
 
 Main sends a notification when a Session becomes `needs-you` or finishes (`working` to `idle`) and no Refract window is focused. Clicking it focuses the window and emits `ui:open-session`. Nothing else notifies. Dev mode calls `app.setAppUserModelId(process.execPath)` first, or notifications may not show.
+
+## Checklist time boxes and alarms (issue #2643, FR-640 to FR-659)
+
+`checklist.mutate` ops `add` and `edit` accept `timeBox` and `alarm` (shapes in data-model.md); `{ "kind": "none" }` clears the box; refusals come back as data with `invalid_time_box` or `invalid_alarm`.
+
+`checklist.snooze({ sessionId, checklistId, itemId, minutes })` with `minutes` 5 or 15 returns `{ snoozedUntil }`; any other value, an unknown item or a Session that is not live is an `IpcError`. A snooze never changes the checklist `rev`.
+
+| Event | Payload | Purpose |
+| --- | --- | --- |
+| `checklist:alarm` | `{ sessionId, checklistId, itemId, kind: 'warning' \| 'due', text, dueAt }` | A timed step's bell fired; the renderer shows the in-app toast with Snooze 5 min, Snooze 15 min and Open. |
+| `ui:reveal-checklist-item` | `{ sessionId, itemId }` | Emitted when the user clicks a checklist alarm notification, after `ui:open-session`. |
+
+`refract_checklist` accepts the same fields on its item schema and ops, and `get` returns, for a timed item, `dueAt`, `timeState`, `startedAt`, `completedAt` and, for any completed item, `timeTakenSeconds`.
