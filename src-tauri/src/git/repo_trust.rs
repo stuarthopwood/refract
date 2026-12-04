@@ -34,9 +34,12 @@ impl RepoTrust {
     }
 }
 
-/// The environment variable outranks `core.sshCommand`, so a hostile `.git/config` cannot name the
-/// program ssh runs, and ssh never prompts. A user's own `GIT_SSH_COMMAND` is kept.
-const UNTRUSTED_SSH: (&str, &str) = ("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+/// Environment values that outrank the Project's own config, so a hostile `.git/config` cannot name
+/// the program ssh or the proxy runs, and ssh never prompts. A user's own value for either is kept.
+const UNTRUSTED_ENV: [(&str, &str); 2] = [
+    ("GIT_SSH_COMMAND", "ssh -o BatchMode=yes"),
+    ("GIT_PROXY_COMMAND", ""),
+];
 
 /// A Refract-owned folder with no hooks in it, for `core.hooksPath` to point at. Made once; git
 /// treats a missing folder as "no hooks", so a failure to create it stays safe.
@@ -51,10 +54,13 @@ static EMPTY_HOOKS: LazyLock<PathBuf> = LazyLock::new(|| {
 /// Settings an untrusted Project's own config must not decide. Git has no wildcard override for
 /// `filter.<name>.*`, `merge.<name>.driver`, `diff.<name>.textconv` or `alias.*`, so those stay
 /// reachable and the trust prompt is the real control for them. An empty `credential.helper`
-/// resets the helper list, so an untrusted Project cannot name a program that receives credentials.
-const NEUTRALISED: [(&str, &str); 8] = [
+/// resets the helper list, so an untrusted Project cannot name a program that receives credentials;
+/// an empty `core.askPass` does the same for the password prompt program.
+const NEUTRALISED: [(&str, &str); 10] = [
     ("core.fsmonitor", "false"),
     ("core.pager", "cat"),
+    ("core.askPass", ""),
+    ("core.gitProxy", ""),
     ("credential.helper", ""),
     ("gpg.program", "gpg"),
     ("gpg.openpgp.program", "gpg"),
@@ -87,10 +93,16 @@ pub(super) fn config_args(trust: RepoTrust) -> Vec<String> {
         .collect()
 }
 
-/// Pins ssh for an untrusted Project unless the user's own environment already names one.
+/// Pins the programs ssh and the git proxy would run for an untrusted Project, unless the user's
+/// own environment already names them.
 pub(crate) fn apply_env(command: &mut Command, trust: RepoTrust) {
-    if !trust.is_trusted() && std::env::var_os(UNTRUSTED_SSH.0).is_none() {
-        command.env(UNTRUSTED_SSH.0, UNTRUSTED_SSH.1);
+    if trust.is_trusted() {
+        return;
+    }
+    for (name, value) in UNTRUSTED_ENV {
+        if std::env::var_os(name).is_none() {
+            command.env(name, value);
+        }
     }
 }
 
@@ -113,10 +125,14 @@ fn apply_config_env(command: &mut Command, trust: RepoTrust) {
     command.env("GIT_CONFIG_COUNT", (inherited + pairs.len()).to_string());
 }
 
-/// Everything an untrusted Project's git-spawning child needs in its environment.
+/// Everything an untrusted Project's git-spawning child needs in its environment. `GIT_ASKPASS`
+/// outranks `core.askPass`, so it is emptied here; git then never starts a prompt program.
 pub(crate) fn apply_child_env(command: &mut Command, trust: RepoTrust) {
     apply_env(command, trust);
     apply_config_env(command, trust);
+    if !trust.is_trusted() {
+        command.env("GIT_ASKPASS", "");
+    }
 }
 
 /// Buffered git for a Project whose trust the caller holds: a trusted Project's hooks run, an

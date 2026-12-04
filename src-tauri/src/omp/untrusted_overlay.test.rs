@@ -1,8 +1,18 @@
 use super::*;
 
 #[test]
-fn the_overlay_turns_project_mcp_config_off() {
-    assert_eq!(render(), "mcp:\n  enableProjectConfig: false\n");
+fn the_overlay_switches_off_project_mcp_and_program_settings() {
+    let overlay = render();
+
+    for line in [
+        "mcp:\n  enableProjectConfig: false\n",
+        "bash:\n  direnv: \"off\"\n  patterns: []\n",
+        "    bash: prompt\n    eval: prompt\n",
+        "shellPath: null\n",
+        "python:\n  interpreter: \"\"\n",
+    ] {
+        assert!(overlay.contains(line), "overlay lacks {line:?}");
+    }
 }
 
 #[tokio::test]
