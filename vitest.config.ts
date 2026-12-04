@@ -16,6 +16,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.ts',
       'docs/spike/collab-gate.test.mjs',
+      'docs/spike/2511-avatar/avatar.test.ts',
       'scripts/cargo-cache-helpers.test.mjs',
       'scripts/check-parity.test.mjs',
       'scripts/check-drag-regions.test.mjs',
