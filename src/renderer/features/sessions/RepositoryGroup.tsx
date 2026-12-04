@@ -12,7 +12,7 @@ import { RemoveRepositoryDialog } from '@/features/sessions/RemoveRepositoryDial
 import { blurredIntoTextFieldMenu } from '@/features/menus/textFieldActions'
 import { focusRepositoryGroupOrReadiness, focusSessionsNav } from '@/lib/focus'
 import { NewSessionDialog } from '@/features/sessions/NewSessionDialog'
-import { notify, notifyPersistentError, useRepositoriesStore, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
+import { notify, useRepositoriesStore, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
 import type { ProjectColor, Repository } from '../../../shared/model'
 import { validateRepositoryName } from '../../../shared/repositoryName'
@@ -27,7 +27,7 @@ import { collapsedActiveSessions, groupWaitingState } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
-import { buildRepositoryActions } from './repositoryActions'
+import { buildRepositoryActions, toggleProjectTrust } from './repositoryActions'
 import { requestProjectSessionStart } from './startSessionRequest'
 import { IconButton } from '@/components/IconButton'
 import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
@@ -80,11 +80,6 @@ export function RepositoryGroup({
   useFocusSearchOnStrandedUnmount(groupRootRef)
 
   const trusted = isProjectTrusted(repository)
-
-  async function changeTrust(): Promise<void> {
-    const failure = await useRepositoriesStore.getState().setTrusted(repository.id, !trusted)
-    if (failure) notifyPersistentError(`Couldn't change trust for ${repository.name}: ${failure}`)
-  }
 
   function handleQuickCreate(): void {
     // A second click while a create is in flight is ignored.
@@ -175,7 +170,7 @@ export function RepositoryGroup({
         reportRequestedRef.current = true
       },
       onRemove: () => setRemoveOpen(true),
-      onToggleTrust: () => void changeTrust()
+      onToggleTrust: () => void toggleProjectTrust(repository)
     },
     !!githubRemoteSlug(repository.remote),
     trusted
