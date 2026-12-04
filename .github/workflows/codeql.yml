@@ -35,15 +35,23 @@ jobs:
         run: |
           docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            # An API failure or an empty file list leaves docs_only=false, so a full scan runs.
-            if files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename') && [ -n "$files" ]; then
+            # Any failure, a name with a tab or newline, or a truncated list (the API caps at 3000 files)
+            # leaves docs_only=false, so a full scan runs.
+            if changed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.changed_files') \
+              && files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | [.filename, (.previous_filename // .filename)] | if any(.[]; test("[\n\t]")) then "!\t!" else join("\t") end') \
+              && [ -n "$files" ] && [ "$changed" -le 3000 ]; then
               docs_only=true
-              while IFS= read -r f; do
-                case "$f" in
-                  *.md | docs/*) ;;
-                  *) docs_only=false; break ;;
-                esac
+              listed=0
+              while IFS=$'\t' read -r name old_name; do
+                listed=$((listed + 1))
+                for f in "$name" "$old_name"; do
+                  case "$f" in
+                    *.md | docs/plan.html) ;;
+                    *) docs_only=false ;;
+                  esac
+                done
               done <<< "$files"
+              [ "$listed" -eq "$changed" ] || docs_only=false
             fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
@@ -51,6 +59,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
