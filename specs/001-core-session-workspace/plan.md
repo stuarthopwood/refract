@@ -226,6 +226,38 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Auto-prewalk switch and styled notice rows
+
+**Summary**: closes issue #2563 (Decided Stuart 2026-12-04; spec.md FR-590 to FR-599, SC-130 to SC-133, acceptance scenarios 66 to 68, Clarifications 2026-12-04). Settings > Models gets an **Auto-prewalk** Off / Suggest / On control (default **On**) writing OMP's `prewalk.auto`; the forced-off overrides go; OMP's `source: "prewalk"` notices are kept in the transcript and drawn as styled rows with role chips.
+
+**Evidence (read on `8c6a64fee`)**:
+- `src-tauri/src/omp/token_guard/values.rs`: `KEYS` has no `prewalk.auto`; `write_key` writes `prewalk.auto: off` after `prewalk.enabled` is set false (about lines 419-421). `overlay.rs` `render` does the same for the legacy overlay (about lines 83-84).
+- `src-tauri/src/omp/transcript.rs`: `apply_frame_items` turns every `notice` frame into a sourceless item through `push_notice(..., None)`; `NoticeSource` has only `Extension`; `src/shared/model.ts` mirrors it.
+- `src-tauri/src/session/prewalk.rs` reads `source: prewalk` notices only for the pill state; it does not shape the transcript and stays unchanged.
+- `token_guard/migrate.rs` already has a marker-flag catch-up for `providers.cacheRetention` (#2209); this reuses its pattern.
+- `src/shared/tokenGuard.ts` rows feed Settings > Advanced; the Advisor model is outside them with its own row (`AdvisorModelRow.tsx`). Auto-prewalk follows that shape. `prewalk.enabled` ("Start Sessions with prewalk") stays an Advanced row.
+- OMP 19.4.1 binary strings give the five notice shapes (contracts/ipc.md, Auto-prewalk).
+
+**Files to change**:
+- Rust group: `omp/token_guard/values.rs`, `overlay.rs`, `migrate.rs`, `omp/transcript.rs` (a small mapping helper in a new `omp/transcript/` file if the size gate demands it), and their test files.
+- Renderer group: `src/shared/model.ts`, `frames.ts`, `tokenGuard.ts`, new `src/shared/prewalkNotice.ts`; the Settings > Advanced changed-rows helper; new `PrewalkAutoRow.tsx` beside `AdvisorModelRow.tsx` and one line in `ModelRolesSection.tsx`; new `PrewalkNoticeRow.tsx` in `features/chat/` and one dispatch line in `NoticeRow.tsx`.
+- `contracts/ipc.md`: new "Auto-prewalk" section.
+
+**Contract change**: no new request. `tokenGuard.get/set/reset` carry the string key `prewalk.auto`; transcript notice items may carry `source: "prewalk"`.
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The judge and the arm stay OMP's; Refract only writes the config key and draws OMP's own notice. |
+| II. RPC wire contract | Pass | Reads the documented `notice` frame fields `message`, `level` and `source`; unrecognised text has a raw-text fallback. |
+| IV. Evidence before design | Pass | The five shapes come from the OMP 19.4.1 binary strings; the live check re-reads them. |
+| V. Tauri security baseline | Pass | The renderer never writes OMP's config directly; `source` is mapped from one exact value, never forwarded as-is. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Verified by running the app (quickstart), with focused unit tests for the parser and the catch-up. |
+
+No violations; the Complexity Tracking table stays empty.
+
 ## Complexity Tracking
 
 None.

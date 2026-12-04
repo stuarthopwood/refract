@@ -215,6 +215,20 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 
 There is no `window.toggleMaximize`: verified live (tasks.md T100) that double-clicking a `.drag-region` area already maximises/restores the window entirely at the OS level (HTCAPTION) before the double-click ever reaches the renderer's own JS, so a renderer-driven toggle IPC was unreachable dead code and was removed rather than kept.
 
+### Auto-prewalk (issue #2563, FR-590 to FR-599)
+
+No new request. The control uses the existing token guard channels with one more key.
+
+| Channel | Change |
+|---|---|
+| `tokenGuard.get()` | `values` and `defaults` carry `prewalk.auto`: `"off" \| "suggest" \| "on" \| "escalate"`, default `"on"`. It is not a Settings > Advanced row. |
+| `tokenGuard.set("prewalk.auto", value)` | Validates against the four strings and writes OMP's `prewalk.auto`. It no longer writes `prewalk.auto: off` after `prewalk.enabled: false`. |
+| `tokenGuard.reset("prewalk.auto")` | Writes `"on"`. |
+
+Transcript notice items (`TranscriptItem` of kind `notice`) may now carry `source: "extension" \| "prewalk"`. `prewalk` is set only for an inbound OMP frame `{ type: "notice", level: "info", message, source: "prewalk" }` (OMP 19.4.1); every other source value leaves the item sourceless. The `prewalk:update` event and the Prewalk pill's states are unchanged.
+
+Known OMP 19.4.1 `message` shapes (parsed in `src/shared/prewalkNotice.ts`; anything else renders as OMP's raw text): `Prewalk: armed for <provider>/<id> \u2014 will switch at the first edit/write once the todo list exists.`; `Auto-prewalk: direct (prewalk <score>)`; `Auto-prewalk: primary (prewalk <score>)`; `Auto-prewalk: prewalk <score>` with an optional `; escalate would plan on <provider>/<id>`; `Auto-prewalk: prewalk <score> (below threshold)`.
+
 ## Events (main to renderer)
 
 | Event | Payload | Purpose |
