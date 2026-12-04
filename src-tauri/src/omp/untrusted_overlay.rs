@@ -1,9 +1,9 @@
 // A launch in a Project the developer has not trusted must not load that Project's agent
 // configuration: omp starts the MCP servers, extensions and language servers it names before any
 // prompt, and Refract's approval mode does not govern them. This overlay switches off the MCP part
-// and pins the settings that run code to the developer's own global values; `FLAGS` stops
-// extension and language server discovery. The developer's own context files, rules, skills and
-// Approval mode stay on: omp's matching flags are global and `tools.approval` would override it.
+// and pins every setting that runs code or reaches the network to the developer's own global
+// value; `FLAGS` stops extension and language server discovery. Approval mode stays on: omp's
+// matching flags are global and `tools.approval` would override it.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -89,20 +89,55 @@ pub fn render(global: &str) -> (String, Vec<String>) {
     let images_ssh = pins.text(&["images", "urls", "sshTarget"], UNSET);
     let minimizer = pins.text(&["shellMinimizer", "settingsPath"], UNSET);
     let memory_db = pins.text(&["mnemopi", "dbPath"], UNSET);
+    let shell_prefix = pins.text(&["shellCommandPrefix"], UNSET);
+    let ida_dir = pins.text(&["ida", "installDir"], EMPTY_TEXT);
+    let ghidra_dir = pins.text(&["ghidra", "installDir"], EMPTY_TEXT);
+    let binja_dir = pins.text(&["binja", "installDir"], EMPTY_TEXT);
+    let cdp = pins.text(&["browser", "cdpUrl"], UNSET);
+    let relay = pins.text(&["browser", "relayUrl"], UNSET);
+    let images_base = pins.text(&["images", "urls", "publicBaseUrl"], UNSET);
+    let images_bind = pins.text(&["images", "urls", "bindHost"], UNSET);
+    let embedding = pins.text(&["mnemopi", "embeddingApiUrl"], UNSET);
+    let llm = pins.text(&["mnemopi", "llmBaseUrl"], UNSET);
+    let compaction = pins.text(&["compaction", "remoteEndpoint"], UNSET);
+    let hindsight = pins.text(&["hindsight", "apiUrl"], UNSET);
+    let searxng = pins.text(&["searxng", "endpoint"], UNSET);
+    let share = pins.text(&["share", "serverUrl"], UNSET);
+    let collab_relay = pins.text(&["collab", "relayUrl"], UNSET);
+    let collab_web = pins.text(&["collab", "webUrl"], UNSET);
+    let broker = pins.text(&["auth", "broker", "url"], UNSET);
+    let autoqa = pins.text(&["dev", "autoqaPush", "endpoint"], UNSET);
+    let live_endpoint = pins.text(&["live", "endpoint"], UNSET);
+    let live_key = pins.text(&["live", "apiKey"], UNSET);
+    let skills = pins.text(&["skills", "registryUrl"], UNSET);
+    let stream = pins.text(&["stream", "serverUrl"], UNSET);
+    let spotlight = pins.text(&["spotlight", "url"], UNSET);
     let extensions = pins.list(&["extensions"]);
     let overlay = format!(
         "mcp:\n  enableProjectConfig: false\n\
          bash:\n  direnv: {direnv}\n  patterns: {patterns}\n  allowedEnvVars: {env_vars}\n\
          shellPath: {shell}\n\
+         shellCommandPrefix: {shell_prefix}\n\
          python:\n  interpreter: {python}\n\
-         ida:\n  python: {ida}\n\
-         ghidra:\n  python: {ghidra}\n\
-         binja:\n  python: {binja}\n\
-         browser:\n  webkitPath: {webkit}\n\
+         ida:\n  python: {ida}\n  installDir: {ida_dir}\n\
+         ghidra:\n  python: {ghidra}\n  installDir: {ghidra_dir}\n\
+         binja:\n  python: {binja}\n  installDir: {binja_dir}\n\
+         browser:\n  webkitPath: {webkit}\n  cdpUrl: {cdp}\n  relayUrl: {relay}\n\
          ovnfs:\n  path: {ovnfs}\n\
-         images:\n  urls:\n    enabled: false\n    options: {{}}\n    backends: []\n    command: {images}\n    sshTarget: {images_ssh}\n\
+         images:\n  urls:\n    enabled: false\n    options: {{}}\n    backends: []\n    command: {images}\n    sshTarget: {images_ssh}\n    publicBaseUrl: {images_base}\n    bindHost: {images_bind}\n\
          shellMinimizer:\n  settingsPath: {minimizer}\n\
-         mnemopi:\n  dbPath: {memory_db}\n\
+         mnemopi:\n  dbPath: {memory_db}\n  embeddingApiUrl: {embedding}\n  llmBaseUrl: {llm}\n\
+         compaction:\n  remoteEndpoint: {compaction}\n\
+         hindsight:\n  apiUrl: {hindsight}\n\
+         searxng:\n  endpoint: {searxng}\n\
+         share:\n  serverUrl: {share}\n\
+         collab:\n  relayUrl: {collab_relay}\n  webUrl: {collab_web}\n\
+         auth:\n  broker:\n    url: {broker}\n\
+         dev:\n  autoqaPush:\n    endpoint: {autoqa}\n\
+         live:\n  endpoint: {live_endpoint}\n  apiKey: {live_key}\n\
+         skills:\n  registryUrl: {skills}\n\
+         stream:\n  serverUrl: {stream}\n\
+         spotlight:\n  url: {spotlight}\n\
          extensions: {extensions}\n"
     );
     (overlay, pins.unread)

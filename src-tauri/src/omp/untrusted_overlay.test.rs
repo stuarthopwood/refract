@@ -24,6 +24,115 @@ fn the_overlay_pins_program_settings_to_the_developers_global_values() {
     }
 }
 
+/// Every scalar the overlay pins: a Project's value for any of these would run a program or reach
+/// a host the developer never chose.
+const PINNED_SCALARS: [&[&str]; 37] = [
+    &["shellPath"],
+    &["shellCommandPrefix"],
+    &["python", "interpreter"],
+    &["ida", "python"],
+    &["ida", "installDir"],
+    &["ghidra", "python"],
+    &["ghidra", "installDir"],
+    &["binja", "python"],
+    &["binja", "installDir"],
+    &["browser", "webkitPath"],
+    &["browser", "cdpUrl"],
+    &["browser", "relayUrl"],
+    &["ovnfs", "path"],
+    &["images", "urls", "command"],
+    &["images", "urls", "sshTarget"],
+    &["images", "urls", "publicBaseUrl"],
+    &["images", "urls", "bindHost"],
+    &["shellMinimizer", "settingsPath"],
+    &["mnemopi", "dbPath"],
+    &["mnemopi", "embeddingApiUrl"],
+    &["mnemopi", "llmBaseUrl"],
+    &["compaction", "remoteEndpoint"],
+    &["hindsight", "apiUrl"],
+    &["searxng", "endpoint"],
+    &["share", "serverUrl"],
+    &["collab", "relayUrl"],
+    &["collab", "webUrl"],
+    &["auth", "broker", "url"],
+    &["dev", "autoqaPush", "endpoint"],
+    &["live", "endpoint"],
+    &["live", "apiKey"],
+    &["skills", "registryUrl"],
+    &["stream", "serverUrl"],
+    &["spotlight", "url"],
+    &["bash", "direnv"],
+    &["extensions"],
+    &["bash", "patterns"],
+];
+
+fn at<'a>(root: &'a serde_norway::Value, path: &[&str]) -> &'a serde_norway::Value {
+    path.iter().fold(root, |value, key| &value[*key])
+}
+
+#[test]
+fn every_pinned_setting_takes_the_developers_global_value_and_not_a_projects() {
+    let mut global = serde_json::json!({});
+    for path in PINNED_SCALARS {
+        let (last, parents) = path.split_last().unwrap();
+        let mut node = &mut global;
+        for key in parents {
+            node = node
+                .as_object_mut()
+                .unwrap()
+                .entry(*key)
+                .or_insert_with(|| serde_json::json!({}));
+        }
+        let value = if matches!(path[0], "extensions") || path.last() == Some(&"patterns") {
+            serde_json::json!(["mine"])
+        } else {
+            serde_json::json!(format!("mine-{}", path.join("-")))
+        };
+        node.as_object_mut()
+            .unwrap()
+            .insert((*last).to_string(), value);
+    }
+
+    let (overlay, unread) = render(&serde_norway::to_string(&global).unwrap());
+
+    assert!(unread.is_empty());
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    for path in PINNED_SCALARS {
+        let pinned = at(&parsed, path);
+        assert!(!pinned.is_null(), "{} is not pinned", path.join("."));
+        let text = serde_json::to_string(pinned).unwrap();
+        assert!(
+            text.contains("mine"),
+            "{} lost the global value: {text}",
+            path.join(".")
+        );
+    }
+}
+
+#[test]
+fn an_unset_endpoint_is_pinned_to_unset_so_a_project_cannot_choose_one() {
+    let (overlay, _) = render("");
+
+    let parsed: serde_norway::Value = serde_norway::from_str(&overlay).unwrap();
+    for path in [
+        &["compaction", "remoteEndpoint"][..],
+        &["hindsight", "apiUrl"],
+        &["searxng", "endpoint"],
+        &["share", "serverUrl"],
+        &["collab", "relayUrl"],
+        &["auth", "broker", "url"],
+        &["dev", "autoqaPush", "endpoint"],
+        &["live", "apiKey"],
+        &["shellCommandPrefix"],
+    ] {
+        assert!(
+            at(&parsed, path).is_null(),
+            "{} is not unset",
+            path.join(".")
+        );
+    }
+}
+
 #[test]
 fn an_unset_key_takes_omps_default_and_approval_is_never_touched() {
     let (overlay, unread) = render("");
@@ -88,19 +197,31 @@ fn the_overlay_sets_only_the_known_keys_and_never_the_tools_or_approval_policy()
     assert_eq!(
         keys,
         [
+            "auth",
             "bash",
             "binja",
             "browser",
+            "collab",
+            "compaction",
+            "dev",
             "extensions",
             "ghidra",
+            "hindsight",
             "ida",
             "images",
+            "live",
             "mcp",
             "mnemopi",
             "ovnfs",
             "python",
+            "searxng",
+            "share",
+            "shellCommandPrefix",
             "shellMinimizer",
-            "shellPath"
+            "shellPath",
+            "skills",
+            "spotlight",
+            "stream"
         ]
     );
 }
