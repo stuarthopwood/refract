@@ -42,8 +42,3 @@ export function foldLabel(stages: readonly StageGroup[]): string {
   const text = `${stages.length} earlier ${stages.length === 1 ? 'stage' : 'stages'} done`
   return total > 0 ? `${text} \u00b7 ${formatElapsed(total)}` : text
 }
-
-/** The fold button's accessible name; it stays the same open or closed, `aria-expanded` carries the state. */
-export function foldAccessibleName(count: number): string {
-  return `Show ${count} earlier ${count === 1 ? 'stage' : 'stages'}, all done`
-}

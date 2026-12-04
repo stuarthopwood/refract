@@ -2,7 +2,7 @@ import * as React from 'react'
 import { CheckIcon, ChevronRightIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { foldAccessibleName, foldLabel } from './foldStages'
+import { foldLabel } from './foldStages'
 import type { StageGroup } from './groupSubagentStages'
 import { SpineItem, SpineList } from './SpineList'
 import { useStickyDisclosure } from './useStickyDisclosure'
@@ -19,7 +19,7 @@ export function StageFoldRow({ id, stages, sessionId, renderStage }: { id: strin
         type="button"
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={foldAccessibleName(stages.length)}
+        // No aria-label: the name is the visible text (WCAG 2.5.3), and `aria-expanded` carries the open state.
         onClick={() => onOpenChange(!open)}
         className="h-auto min-h-8 w-full min-w-0 justify-start gap-2 rounded-lg px-4 text-left text-xs font-normal text-muted-foreground"
       >

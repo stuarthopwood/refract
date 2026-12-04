@@ -35,7 +35,7 @@ export function shouldMoveFocusToChevron(wasExpanded: boolean, expanded: boolean
   return wasExpanded && !expanded && focusInsideContent
 }
 
-export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
+export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
   const { status, counts } = stage.view
   const { open: expanded, onOpenChange } = useStickyDisclosure(sessionId, stageToggleRowId(stage.id), stageOpensByDefault(status, counts), { latch: false })
   const speechHeading = stageHeading(stage.stageIndex, stage.view.cleanTitle, true)
@@ -93,7 +93,7 @@ export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessio
                     <div className="min-w-0 flex-1">
                       <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
                     </div>
-                    <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 forced-colors:opacity-100">
+                    <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
                       <AgentShowButton item={item} name={agent.name ?? item.name} sessionId={sessionId} />
                     </div>
                   </div>
@@ -105,4 +105,4 @@ export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessio
       </FadeCollapse>
     </div>
   )
-}
+})

@@ -45,9 +45,11 @@ function ChainShowPanelButton({ sessionId }: { sessionId: string | null }) {
 export function SubagentChainRow({ stages, sessionId }: { stages: StageGroup[]; sessionId: string | null }) {
   // Stages mounting while the chain is live fade in; seeded during render, and before the early return (hooks rule).
   const seenStageIdsRef = React.useRef<Set<string> | null>(null)
-  const header = React.useMemo(() => deriveHeader(stages.map((stage) => stage.view)), [stages])
+  // The 1s tick re-renders this row while a chain runs; everything derived from `stages` alone is kept across ticks.
+  const views = React.useMemo(() => stages.map((stage) => stage.view), [stages])
+  const header = React.useMemo(() => deriveHeader(views), [views])
   const entries = React.useMemo(() => foldStages(stages), [stages])
-  const counts = summarizeSubagentStatuses(stages.flatMap((stage) => stage.view.agents).map((agent) => agent.status))
+  const counts = React.useMemo(() => summarizeSubagentStatuses(views.flatMap((view) => view.agents).map((agent) => agent.status)), [views])
   const status = overallStatus(counts)
   const isRunning = status === 'running'
 
@@ -87,7 +89,7 @@ export function SubagentChainRow({ stages, sessionId }: { stages: StageGroup[]; 
     <SubagentsCardHeader
       status={status}
       headerStats={headerStats}
-      stages={stages.map((stage) => stage.view)}
+      stages={views}
       goal={overallGoal}
       sessionId={sessionId}
       durationMs={durationMs}

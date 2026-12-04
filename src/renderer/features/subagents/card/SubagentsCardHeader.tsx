@@ -1,5 +1,6 @@
 // The Subagents card shell: status glyph, "Subagents", the stats, "Running · duration" and the chevron in the
 // trigger, with the segmented stage bar and the Goal strip under it, outside the trigger so the progressbar keeps its role.
+import { useMemo } from 'react'
 import type * as React from 'react'
 import { ProgressStrip } from '@/components/ProgressStrip'
 import { cn } from '@/lib/utils'
@@ -70,6 +71,8 @@ export function stagesDoneText(announceDone: boolean): string | undefined {
   return announceDone ? 'All stages done' : undefined
 }
 
+const stagesRunLabel = (count: number): string => `${count} stages done`
+
 /** The segmented stage bar and the Goal strip under a header. `announceDone={false}` keeps a second surface silent: only the chat card speaks "All stages done". */
 export function SubagentsHeaderBelow({
   stages,
@@ -84,10 +87,10 @@ export function SubagentsHeaderBelow({
   goalClassName?: string
   announceDone?: boolean
 }) {
-  const stageStates = stageSegmentStates(stages)
+  const stageStates = useMemo(() => stageSegmentStates(stages), [stages])
   const total = stageStates.length
-  const done = stageStates.filter((state) => state === 'done').length
-  const segmentLabels = stageSegmentLabels(stages)
+  const done = useMemo(() => stageStates.filter((state) => state === 'done').length, [stageStates])
+  const segmentLabels = useMemo(() => stageSegmentLabels(stages), [stages])
   return (
     <>
       {total > 0 && (
@@ -98,7 +101,7 @@ export function SubagentsHeaderBelow({
           max={total}
           segments={stageStates}
           segmentLabels={segmentLabels}
-          runLabel={(count) => `${count} stages done`}
+          runLabel={stagesRunLabel}
           valueText={formatProgressValueText(done, total)}
           doneText={stagesDoneText(announceDone)}
         />

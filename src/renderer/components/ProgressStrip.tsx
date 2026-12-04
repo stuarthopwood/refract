@@ -1,9 +1,9 @@
 // The shared progress strip (spec 060 S2-04, ADR 0003): a labelled `role="progressbar"` with a numeric value,
 // plus a polite live region that announces `doneText` once when it completes. The label is the visible text; the
 // bar is a shape cue (fill over a bordered track), or, with `segments`, a slim row of aria-hidden blocks (FR-146, FR-175).
-// Above `MERGE_ABOVE` segments each run of done ones merges into one block that grows with its count.
+// Above `MERGE_ABOVE` segments each run of done ones merges into one block that grows with its count and is the only block allowed to compress.
 // `segmentLabels` adds a Tooltip per block and one sr-only list the bar points to with `aria-describedby`.
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -72,7 +72,9 @@ export function nextAnnouncement(done: boolean, wasDone: boolean, doneText: stri
   return done ? current : ''
 }
 
-export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, runLabel = (count) => `${count} done`, className }: ProgressStripProps) {
+const defaultRunLabel = (count: number): string => `${count} done`
+
+export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, runLabel = defaultRunLabel, className }: ProgressStripProps) {
   const labelId = useId()
   const detailId = useId()
   const hasLabels = segments != null && segmentLabels != null && segmentLabels.length > 0
@@ -85,6 +87,7 @@ export function ProgressStrip({ value, max, label, doneText, state = 'ok', segme
     wasDone.current = done
   }, [done, doneText])
   const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0
+  const blocks = useMemo(() => (segments ? mergeDoneRuns(segments, segmentLabels, runLabel) : []), [segments, segmentLabels, runLabel])
   const bar = (
     <div
       role="progressbar"
@@ -98,16 +101,22 @@ export function ProgressStrip({ value, max, label, doneText, state = 'ok', segme
       className={segments ? 'flex h-1 min-w-0 flex-1 gap-1 overflow-x-clip' : 'h-2 w-full overflow-hidden rounded-full border border-foreground/60 bg-muted'}
     >
       {segments ? (
-        mergeDoneRuns(segments, segmentLabels, runLabel).map((segment, index) => {
+        blocks.map((segment, index) => {
           const block = (
             <span
               aria-hidden="true"
               data-segment={segment.state}
               data-count={segment.count > 1 ? segment.count : undefined}
               style={segment.count > 1 ? { flexGrow: segment.count } : undefined}
-              // min-w-0, not a floor: a long chain shrinks its blocks and the strip clips the rest rather than overflowing the card.
+              // Only a merged run of done blocks may shrink to nothing; every other block keeps a 1px floor so a failed or running Stage
+              // never vanishes in a long chain, and the strip clips whatever still does not fit rather than overflowing the card.
               // The pseudo-element lifts the 4px block's hover target 8px down, into the strip's own bottom padding; nothing above it, so it never covers the header trigger.
-              className={cn('h-full min-w-0 flex-1 rounded-full', SEGMENT_CLASS[segment.state], segment.label && 'relative before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[""]')}
+              className={cn(
+                'h-full flex-1 rounded-full',
+                segment.count > 1 ? 'min-w-0' : 'min-w-px',
+                SEGMENT_CLASS[segment.state],
+                segment.label && 'relative before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[""]'
+              )}
             />
           )
           if (!segment.label) return <Fragment key={index}>{block}</Fragment>

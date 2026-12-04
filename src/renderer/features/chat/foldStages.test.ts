@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SubagentSummary } from '../../../shared/model'
 import { assistantText, subagentItem, subagentSummary } from '../subagents/viewModel/testFixtures'
-import { FOLD_ABOVE, foldAccessibleName, foldLabel, foldStages, RECENT_STAGES } from './foldStages'
+import { FOLD_ABOVE, foldLabel, foldStages, isStageAllDone, RECENT_STAGES } from './foldStages'
 import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
 
 function stagesFor(statuses: SubagentSummary['status'][]): StageGroup[] {
@@ -47,17 +47,48 @@ describe('foldStages', () => {
     statuses[11] = 'running'
     expect(shape(stagesFor(statuses))).toEqual(['fold(7)', '7', '8', '9', '10', '11'])
   })
+
+  it('folds the first four of nine Stages, just past the threshold, and keeps the newest five', () => {
+    // Mutation: fold at `>=` FOLD_ABOVE + 1, or miscount the recent window.
+    expect(shape(stagesFor(Array.from({ length: FOLD_ABOVE + 1 }, () => 'finished')))).toEqual(['fold(4)', '4', '5', '6', '7', '8'])
+  })
+})
+
+describe('isStageAllDone', () => {
+  const [finished] = stagesFor(['finished'])
+  const withCounts = (counts: Partial<Record<'failed' | 'cancelled' | 'exited', number>>): StageGroup => ({
+    ...finished!,
+    view: { ...finished!.view, status: 'finished', counts: { ...finished!.view.counts, ...counts } }
+  })
+
+  it('is true for a settled Stage with every agent succeeded', () => {
+    expect(isStageAllDone(withCounts({}))).toBe(true)
+  })
+
+  it.each(['failed', 'cancelled', 'exited'] as const)('is false while a %s agent is counted, even on a settled Stage', (key) => {
+    // Mutation: drop one of the three counts from the check, so that Stage folds out of sight.
+    expect(isStageAllDone(withCounts({ [key]: 1 }))).toBe(false)
+  })
 })
 
 describe('foldLabel', () => {
-  it('names the count and the summed time, and drops the time when no Stage has one', () => {
-    const stages = stagesFor(['finished', 'finished'])
-    expect(foldLabel(stages)).toMatch(/^2 earlier stages done/)
-    expect(foldLabel(stages.slice(0, 1))).toMatch(/^1 earlier stage done/)
+  const timed = (durations: (number | undefined)[]): StageGroup[] => {
+    const [base] = stagesFor(['finished'])
+    return durations.map((durationMs) => ({ ...base!, view: { ...base!.view, durationMs } }))
+  }
+
+  it('names the count and the summed time exactly', () => {
+    // Mutation: swap the separator, drop the sum, or format the time differently.
+    expect(foldLabel(timed([3_600_000, 4_200_000]))).toBe('2 earlier stages done \u00b7 2h 10m')
+    expect(foldLabel(timed([90_000]))).toBe('1 earlier stage done \u00b7 1m 30s')
   })
 
-  it('names the button the same open or closed', () => {
-    expect(foldAccessibleName(115)).toBe('Show 115 earlier stages, all done')
-    expect(foldAccessibleName(1)).toBe('Show 1 earlier stage, all done')
+  it('sums only the Stages that have a duration', () => {
+    expect(foldLabel(timed([undefined, 5_000, undefined]))).toBe('3 earlier stages done \u00b7 5s')
+  })
+
+  it('drops the time when no Stage has one, or the sum is 0', () => {
+    expect(foldLabel(timed([undefined, undefined]))).toBe('2 earlier stages done')
+    expect(foldLabel(timed([0]))).toBe('1 earlier stage done')
   })
 })

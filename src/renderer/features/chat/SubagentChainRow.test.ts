@@ -211,7 +211,7 @@ describe('SubagentChainRow fold (#2668)', () => {
     const stages = stagesFor(Array.from({ length: 12 }, () => 'finished'))
     openCardByHand(stages, true)
     const html = render(stages, 's1')
-    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-label="Show 7 earlier stages, all done"/)
+    expect(html).toMatch(/<button(?![^>]*aria-label)[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>)[\s\S])*7 earlier stages done/)
     expect(html).toContain('aria-controls=')
     expect(html.match(/aria-label="Stage \d[^"]* agents"/g)).toHaveLength(5)
   })
