@@ -11,6 +11,8 @@ interface ActionMenuItemOptions {
   label?: string
   /** Runs the action; defaults to `action.run`. A menu that must defer it until close passes its own. */
   onSelect?: () => void
+  /** Turns the item off on top of the registry's own `when`, for state only the caller knows. */
+  disabled?: boolean
 }
 
 /** A separator for the given menu kind. */
@@ -22,8 +24,8 @@ export function menuSeparator(kind: MenuKind = 'context') {
 export function actionMenuItem(id: string, options: ActionMenuItemOptions = {}) {
   const action = findAction(id)
   if (!action) return null
-  const { kind = 'context', label = action.label, onSelect = action.run } = options
-  const disabled = !isActionEnabled(action)
+  const { kind = 'context', label = action.label, onSelect = action.run, disabled: forcedOff = false } = options
+  const disabled = forcedOff || !isActionEnabled(action)
   const hint = action.chord ? chordText(action.chord) : undefined
   if (kind === 'dropdown') {
     return (

@@ -1,15 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { GitBranchIcon } from 'lucide-react'
-import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { DialogError } from '@/components/DialogError'
 import { IconButton } from '@/components/IconButton'
 import { InlineStatus } from '@/components/InlineStatus'
-import { Button } from '@/components/ui/button'
-import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { ConversationTree, ConversationTreeEntry } from '../../../shared/model'
 import { ConversationTreeRow } from './ConversationTreeRow'
 import { FILES_NOT_CHANGED, labelToSave, saveEntryLabel, treeActionMessage, treeDepths } from './conversationTree'
+import { RewindConfirmDialog } from './RewindConfirmDialog'
 import { useConversationActions } from './useConversationActions'
 
 const REASON_ID = 'conversation-tree-reason'
@@ -28,7 +26,8 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
     setTree(null)
   }, [])
 
-  const { reason, canAct, busy, working, actionError, setActionError, notice, setNotice, summarize, setSummarize, rewindEntry, fork, requestRewind, cancelRewind, confirmRewind, focusComposerAfterClose } = useConversationActions(sessionId, close)
+  const conversation = useConversationActions(sessionId, close)
+  const { reason, canAct, busy, actionError, setActionError, notice, setNotice, fork, requestRewind, focusComposerAfterClose } = conversation
 
   async function loadTree() {
     setLoading(true)
@@ -128,17 +127,9 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
           </InlineStatus>
         </DialogContent>
       </Dialog>
-      <ConfirmAlertDialog
-        open={rewindEntry !== null}
-        busy={working === 'rewind'}
-        title="Rewind to here?"
-        description={`The Conversation continues from this message and the messages after it leave the transcript. ${FILES_NOT_CHANGED}`}
-        confirmLabel="Rewind"
-        busyLabel={summarize ? 'Rewinding and summarising…' : 'Rewinding…'}
-        error={actionError && actionError.entryId === rewindEntry?.id ? actionError.message : null}
-        bodyLabel="Rewind options"
-        onCancel={cancelRewind}
-        onConfirm={() => void confirmRewind()}
+      <RewindConfirmDialog
+        sessionId={sessionId}
+        actions={conversation}
         onCloseAutoFocus={() => {
           // The Rewind button that opened this dialog is the one place focus can return to; when the tree has already closed it is gone.
           const id = rewindInvokerId.current
@@ -146,19 +137,7 @@ export function ConversationTreeDialog({ sessionId }: { sessionId: string }) {
           if (!button) return false
           button.focus()
         }}
-      >
-        <label className="flex items-center gap-2 text-sm">
-          <CheckboxItem checked={summarize} aria-disabled={working === 'rewind'} className={CHECKBOX_BOX_ONLY_CLASS} onCheckedChange={(next) => !busy && setSummarize(next === true)}>
-            <CheckboxIndicator />
-          </CheckboxItem>
-          Summarise the abandoned branch
-        </label>
-        {working === 'rewind' && summarize && (
-          <Button variant="outline" size="sm" className="justify-self-start" onClick={() => void window.refract.conversations.abortSummary(sessionId)}>
-            Cancel summary
-          </Button>
-        )}
-      </ConfirmAlertDialog>
+      />
     </>
   )
 }

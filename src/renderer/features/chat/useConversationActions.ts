@@ -74,10 +74,10 @@ interface RewindRequest {
 }
 
 /**
- * Rewind, Fork, Edit and resend for one Session. `onDone` runs after a Fork or a Rewind took effect (the tree dialog
- * closes itself there). A Rewind is two steps: a request opens the confirmation, `confirmRewind` runs it.
+ * Rewind, Fork, Edit and resend for one Session. `onDone` runs after a Fork or a Rewind took effect, told which (the
+ * tree dialog closes itself there). A Rewind is two steps: a request opens the confirmation, `confirmRewind` runs it.
  */
-export function useConversationActions(sessionId: string, onDone?: () => void) {
+export function useConversationActions(sessionId: string, onDone?: (kind: 'fork' | 'rewind') => void) {
   const reason = useSessionsStore((s) => refusalReason(s.sessions.find((x) => x.id === sessionId)?.status, isOpening(s, sessionId)))
   const [rewindRequest, setRewindRequest] = useState<RewindRequest | null>(null)
   const [summarize, setSummarize] = useState(false)
@@ -96,7 +96,7 @@ export function useConversationActions(sessionId: string, onDone?: () => void) {
       try {
         const outcome = await runFork(sessionId, entry.id)
         if (outcome.kind === 'failed') setActionError({ entryId: entry.id, message: outcome.message })
-        else onDone?.()
+        else onDone?.('fork')
       } finally {
         setWorking(null)
       }
@@ -136,26 +136,32 @@ export function useConversationActions(sessionId: string, onDone?: () => void) {
         setNotice(SUMMARY_CANCELLED_NOTICE)
         return
       }
-      composerFocusPending.current = draft === 'recover'
-      onDone?.()
+      composerFocusPending.current = true
+      onDone?.('rewind')
     } finally {
       setWorking(null)
     }
   }, [busy, rewindRequest, sessionId, summarize, onDone])
 
   /**
-   * For the `onCloseAutoFocus` of whichever dialog closes after a Rewind that recovered text: Radix would otherwise
-   * restore focus to the control that opened it. Returns true when it moved focus to the composer instead.
+   * For the `onCloseAutoFocus` of whichever dialog closes after a Rewind took effect: Radix would otherwise restore
+   * focus to the control that opened it, which the new transcript has usually removed. Returns true when it moved
+   * focus to the composer instead.
    */
+  const focusComposerIfPending = useCallback((): boolean => {
+    if (!composerFocusPending.current) return false
+    composerFocusPending.current = false
+    focusComposer(sessionId)
+    return true
+  }, [sessionId])
+
   const focusComposerAfterClose = useCallback(
     (event: Event): boolean => {
-      if (!composerFocusPending.current) return false
-      composerFocusPending.current = false
+      if (!focusComposerIfPending()) return false
       event.preventDefault()
-      focusComposer(sessionId)
       return true
     },
-    [sessionId]
+    [focusComposerIfPending]
   )
 
   return {
@@ -177,6 +183,7 @@ export function useConversationActions(sessionId: string, onDone?: () => void) {
     editAndResend,
     cancelRewind,
     confirmRewind,
+    focusComposerIfPending,
     focusComposerAfterClose
   }
 }

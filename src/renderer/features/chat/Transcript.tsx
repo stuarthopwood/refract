@@ -43,6 +43,7 @@ import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
 import { loadEarlierAnnouncement, restoreScrollTop, windowTranscriptTurns } from './windowTranscriptTurns'
 import { JumpToStageContext, stageRowDomId } from './stageJump'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
+import { MessageActionsProvider } from './MessageActions'
 import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
 import { startRowJumpLoop } from '../chat-nav/rowJumpLoop'
 import { jumpToMessage } from '../chat-nav/jumpToMessage'
@@ -288,6 +289,7 @@ export function Transcript({
 
   return (
     <JumpToStageContext.Provider value={jumpToStageRow}>
+    <MessageActionsProvider sessionId={sessionId} items={items}>
     <LinkContext.Provider value={sessionId}>
     <MessageScrollerProvider autoScroll={!autoScrollSuppressed} defaultScrollPosition="end" scrollPreviousItemPeek={0}>
       <ChatNavBridge
@@ -479,6 +481,7 @@ export function Transcript({
       </MessageScroller>
     </MessageScrollerProvider>
     </LinkContext.Provider>
+    </MessageActionsProvider>
     </JumpToStageContext.Provider>
   )
 }

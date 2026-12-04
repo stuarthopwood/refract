@@ -7183,19 +7183,19 @@ Assessment: written before the build. `window.refract.conversations.rewind` and 
 
 - [X] T1546 [US1] #2536 (R1): a hook test for the not-idle and opening gates (reason `NOT_IDLE_TREE_REASON`), a refused action (`treeActionMessage`), and Fork opening the new Conversation, per FR-582, FR-586, FR-588, US1/AC65 (missing)
 
-- [ ] T1547 [US1] #2536 (R2): extract the rewind confirmation (`ConfirmAlertDialog`, Summarise checkbox, Cancel summary, `FILES_NOT_CHANGED`) from `ConversationTreeDialog.tsx` into a shared `RewindConfirmDialog.tsx` used by the tree and the message actions, per FR-583, ADR 0003, US1/AC64 (missing)
+- [X] T1547 [US1] #2536 (R2): extract the rewind confirmation (`ConfirmAlertDialog`, Summarise checkbox, Cancel summary, `FILES_NOT_CHANGED`) from `ConversationTreeDialog.tsx` into a shared `RewindConfirmDialog.tsx` used by the tree and the message actions, per FR-583, ADR 0003, US1/AC64 (missing)
 
-- [ ] T1548 [US1] #2536 (R2): extend `MessageMenu.tsx` (and `TranscriptMenu.tsx` items via `actionMenuItem` from `features/palette/menuItems`) with Rewind to here, Fork from here, Edit and resend for user rows and Fork from here for agent rows, disabled with the reason as a description, built on `IconButton`, per FR-577 to FR-579, FR-582, US1/AC64 (missing)
+- [X] T1548 [US1] #2536 (R2): extend `MessageMenu.tsx` (and `TranscriptMenu.tsx` items via `actionMenuItem` from `features/palette/menuItems`) with Rewind to here, Fork from here, Edit and resend for user rows and Fork from here for agent rows, disabled with the reason as a description, built on `IconButton`, per FR-577 to FR-579, FR-582, US1/AC64 (missing)
 
-- [ ] T1549 [US1] #2536 (R2): `UserMessageRow.tsx` passes its entry and the actions to `MessageMenu`; hide Rewind and Edit for turns with a `source`; keep the control from covering text at the narrowest width, per FR-577, FR-589, US1/AC64 (missing)
+- [X] T1549 [US1] #2536 (R2): `UserMessageRow.tsx` passes its entry and the actions to `MessageMenu`; hide Rewind and Edit for turns with a `source`; keep the control from covering text at the narrowest width, per FR-577, FR-589, US1/AC64 (missing)
 
-- [ ] T1550 [US1] #2536 (R2): `AgentMessageRow.tsx` passes Copy and Fork from here; no new actions on tool, note, advisory, ask or queued rows, per FR-579, US1/AC65 (missing)
+- [X] T1550 [US1] #2536 (R2): `AgentMessageRow.tsx` passes Copy and Fork from here; no new actions on tool, note, advisory, ask or queued rows, per FR-579, US1/AC65 (missing)
 
-- [ ] T1551 [US1] #2536 (R2): show the action's failure next to the message with `InlineStatus` and move focus back to the invoking control after the confirmation closes, per FR-588, US1/AC65 (missing)
+- [X] T1551 [US1] #2536 (R2): show the action's failure next to the message with `InlineStatus` and move focus back to the invoking control after the confirmation closes, per FR-588, US1/AC65 (missing)
 
-- [ ] T1552 [US1] #2536 (R2): accessible names `Rewind to here: <snippet>` and so on, the reason through `aria-describedby`, and an a11y test next to `UserMessageRow` and `AgentMessageRow` tests (keyboard reach, names, disabled reason, Copy still enabled), per FR-588, FR-582, US1/AC65 (missing)
+- [X] T1552 [US1] #2536 (R2): accessible names `Rewind to here: <snippet>` and so on, the reason through `aria-describedby`, and an a11y test next to `UserMessageRow` and `AgentMessageRow` tests (keyboard reach, names, disabled reason, Copy still enabled), per FR-588, FR-582, US1/AC65 (missing)
 
-- [ ] T1553 [US1] #2536 (R2): `MessageMenu` and row tests: which rows show which actions, hidden when unmatched, confirmation then rewind then composer text for Edit and resend, per FR-578 to FR-580, FR-585, US1/AC64 (missing)
+- [X] T1553 [US1] #2536 (R2): `MessageMenu` and row tests: which rows show which actions, hidden when unmatched, confirmation then rewind then composer text for Edit and resend, per FR-578 to FR-580, FR-585, US1/AC64 (missing)
 
 - [ ] T1554 [US1] #2536 (V): add the live scenario to `quickstart.md` and update `contracts/ipc.md` (no new request; says the message actions reuse `conversations.rewind` and `fork`) and `data-model.md` only if T1541 ran, per SC-126 to SC-129, US1/AC64 (missing)
 
