@@ -7164,3 +7164,38 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+
+## Phase 227: Convergence (2026-12-04, issue #2615, Project trust and project config consent, FR-604 to FR-619, SC-164 to SC-169)
+
+Assessment: written before the build. A Session launch reads the Project's agent configuration without asking. The Rust core (trust flag, launch rule, overlay, repo-local git runs, `repositories.setTrusted`) is in `9ff1f7dc4` but does not yet compile; the renderer, tests and live checks are not started.
+
+- [x] T1600 [US1] #2615: Amend spec 001 (FR-604 to FR-619, SC-164 to SC-169, Clarifications 2026-12-04), `contracts/ipc.md` and `data-model.md` per FR-604 to FR-619 (missing)
+- [x] T1601 [US1] #2615: `store/registry.rs`, `registry_trust.rs`: `Repository.trusted`, default untrusted for a new Project, trusted on migration of an older registry per FR-604 to FR-619 (missing)
+- [x] T1602 [US1] #2615: `Session::loads_project_config` and `Session.branch_untrusted` per FR-604 to FR-619 (missing)
+- [x] T1603 [US1] #2615: `ipc/repositories_trust.rs`: `repositories.setTrusted(id, trusted)` with rollback on a failed write per FR-604 to FR-619 (missing)
+- [x] T1604 [US1] #2615: `omp/untrusted_overlay.rs` and `--no-extensions` in `omp/process_args.rs` per FR-604 to FR-619 (missing)
+- [x] T1605 [US1] #2615: `session/agent/launch.rs`: pass the overlay and skip the MCP policy write when the Session does not load Project config per FR-604 to FR-619 (missing)
+- [x] T1606 [US1] #2615: `git/repo_trust.rs`: `RepoTrust` and `git_raw_for` (hooks and fsmonitor off, ssh command overridden) per FR-604 to FR-619 (missing)
+- [x] T1607 [US1] #2615: Route the repo-local git callers in `git/` through `git_raw_for`; trusted runs unchanged per FR-604 to FR-619 (missing)
+- [x] T1608 [US1] #2615: Personal Agent exempt from the rule per FR-604 to FR-619 (missing)
+- [x] T1609 [US1] #2615: `ipc/git_changes.rs`: `omp commit` generation returns `untrusted-project` per FR-604 to FR-619 (missing)
+- [ ] T1610 [US1] #2615: Make the WIP Rust core compile and pass `cargo fmt`, `clippy` and `test` for the touched modules per FR-604 to FR-619 (missing)
+- [ ] T1611 [US1] #2615: Set `branch_untrusted` when a Session is created on a fork pull request branch per FR-604 to FR-619 (missing)
+- [ ] T1612 [US1] #2615: New, added and cloned Projects start untrusted on every creation path per FR-604 to FR-619 (missing)
+- [ ] T1613 [US1] #2615: `src/shared/ipc-*.ts` and `src/tauri-bridge`: `Repository.trusted`, `Session.branchUntrusted`, `repositories.setTrusted` per FR-604 to FR-619 (missing)
+- [ ] T1614 [US1] #2615: Dev bridge and mock: `repositories.setTrusted` and the trust fields per FR-604 to FR-619 (missing)
+- [ ] T1615 [US1] #2615: Renderer: Project trust prompt (reusable dialog, focus trap and restore, neutral wording) per FR-604 to FR-619 (missing)
+- [ ] T1616 [US1] #2615: Renderer: Project row status and Trust control with an accessible name per FR-604 to FR-619 (missing)
+- [ ] T1617 [US1] #2615: Renderer: chat pane header notice and Trust this Project control per FR-604 to FR-619 (missing)
+- [ ] T1618 [US1] #2615: Refresh the Session list on a trust change per FR-604 to FR-619 (missing)
+- [ ] T1619 [US1] #2615: Rust tests: migration, default, `loads_project_config` truth table, fork branch, setTrusted rollback per FR-604 to FR-619 (missing)
+- [ ] T1620 [US1] #2615: Rust tests: overlay render and launch args for trusted and untrusted per FR-604 to FR-619 (missing)
+- [ ] T1621 [US1] #2615: Rust tests: `git_raw_for` argument lists, trusted run byte-identical per FR-604 to FR-619 (missing)
+- [ ] T1622 [US1] #2615: Renderer tests: prompt, header notice and row status, keyboard path per FR-604 to FR-619 (missing)
+- [ ] T1623 [US1] #2615: Run `pnpm typecheck`, `check:comment-density`, `check:file-size` and the renderer tests for the touched folders per FR-604 to FR-619 (missing)
+- [ ] T1624 [US1] #2615: Live check on a scratch debug build with its own `REFRACT_DATA_DIR`: SC-164 and SC-165 per FR-604 to FR-619 (missing)
+- [ ] T1625 [US1] #2615: Live check: SC-166 with an older registry file and SC-167 with a fork branch Session per FR-604 to FR-619 (missing)
+- [ ] T1626 [US1] #2615: Live check: SC-168 and SC-169 per FR-604 to FR-619 (missing)
+- [ ] T1627 [US1] #2615: Update `docs/PLAN.md` per FR-604 to FR-619 (missing)
+- [ ] T1628 [US1] #2615: Reviewer gate on the branch per FR-604 to FR-619 (missing)
+- [ ] T1629 [US1] #2615: Run `node scripts/ci-local.mjs` per FR-604 to FR-619 (missing)
