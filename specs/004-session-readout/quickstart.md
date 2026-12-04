@@ -32,13 +32,14 @@ These OMP facts are unverified and are checked before the work that depends on t
 1. Open a Session with uncommitted edits against its Base branch. Expect: the status line (the
    old chip row, renamed; 2026-10-15, issue #564 -- the Approval mode pill is no longer here, it
    is inside the message box instead, spec 001 FR-065) directly above the message box shows a
-   Changes chip matching the Session details card's figure (spec 001 FR-039), abbreviated for a
+   Changes chip reading "Changes 3 files +120 -40" ("Change 1 file +4 -0" for one file, "200+ files"
+   when capped) with the same figures as the Session details card (spec 001 FR-039), abbreviated for a
    very large count.
-2. Open a Session whose worktree or Base branch is missing. Expect: the Changes chip reads "Not
-   available" rather than a count or being hidden.
+2. Open a Session whose worktree or Base branch is missing. Expect: the Changes chip is hidden (the
+   details card still says "Not available"), never "Not available" in the status line.
 3. Start a turn and watch the row while it runs. Expect: a Turn time chip ticks up, a Context
    window usage chip shows used/window/percent abbreviated by the shared `k`/`m`/`b` formatter
-   with no literal word "tokens" (for example "44.8k/1m (4%)", issue #437), or "Not available" if
+   with no literal word "tokens" (for example "44.8k/1m (4%)", issue #437), or hidden if
    the agent never reports it, and visibly warns (text or icon, not colour alone) once usage
    nears the window's limit.
 4. Let the turn end. Expect: the Turn time chip disappears; Changes and Context window usage keep

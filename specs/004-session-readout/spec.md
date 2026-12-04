@@ -132,6 +132,22 @@ field whose bottom bar shows the mode, model, and agent.
   DISPLAYED percent instead (FR-003 amended): the warning must always agree with what the
   developer actually reads.
 
+### Session 2026-12-03 (issues #434 and #435, epic #2223; grilled by Skippy in Away Mode)
+
+- Q: #434: the Changes and Context usage readouts read "Not available" when they have no value.
+  Hide them instead? -> A: Yes, for these two only (FR-002, FR-003 amended). An enabled readout
+  with no value is hidden and returns when a value arrives. The row always holds the Approval
+  mode pill, so nothing jumps, and a readout appearing or disappearing is not announced. The
+  Session details card keeps its own "Not available" (spec 001 FR-039), so the reason stays
+  reachable. The low-memory notice, the model and effort readout and the Approval mode pill are
+  out of scope; the Session readout toggles (FR-012) still choose which readouts may appear.
+- Q: #435: what does the Changes readout say? -> A: `Changes 3 files +120 -40`, or `Change 1 file
+  +4 -0` for one file; zero files keeps the existing zero figure. Figures use the one shared
+  `k`/`m`/`b` formatter (`Changes 1.2k files +3k -500`). A count that stopped at the 200-file cap
+  reads `200+ files`, never an exact total (#2111). The accessible name carries the full figure
+  ("3 files changed, 120 lines added, 40 removed"), never colour alone. The details card keeps
+  `N files changed +A -D`; FR-002 no longer says the chip matches its string, only its figures.
+
 ### Session 2026-10-16 (status line type)
 
 - Q: Issue #928 (v0.3.0 feedback item 5): "Increase font size of composer status bar items" --
@@ -425,11 +441,11 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   come from git and GitHub rather than from the agent; Context window usage shows its last known
   reading; Turn time and Subagents are hidden, because both only mean something for a turn in
   progress.
-- The agent does not report context window usage at all: the chip is hidden, or shows "Not
-  available" if a reading was expected and never arrived.
-- The Session's Base branch no longer exists, or its worktree is missing: the Changes chip shows
-  "Not available" instead of a count or hiding, matching the Session details card (spec 001
-  FR-039).
+- The agent does not report context window usage at all, or a reading was expected and never
+  arrived: the Context window usage chip is hidden, with no "Not available" or "Context n/a" text.
+- The Session's Base branch no longer exists, its worktree is missing, or the count could not be
+  read: the Changes chip is hidden. The Session details card (spec 001 FR-039) still says "Not
+  available" there.
 - A change count (or the Context usage chip's token figures) is very large: it is shown
   abbreviated by the shared `k`/`m`/`b` formatter (FR-002, FR-003) rather than as an unbounded
   exact number -- 1,234 reads "1.2k". Rounding to one decimal can carry into the next suffix: for
@@ -561,15 +577,23 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   #564: the pill moves out of this row into the message box itself, spec 001 FR-065, and the row
   is renamed the status line.)
 - **FR-002**: The Changes chip MUST show the number of files changed and the total lines added
-  and removed for the Session's worktree against its Base branch, counting committed edits,
-  uncommitted edits, and new untracked files — the same figure the Session details card shows
-  (spec 001 FR-039); each figure MUST be abbreviated past 1,000 by the one shared formatter
-  FR-003 also uses (2026-10-15 grill, issue #437), so the two never show the same count two
-  different ways; when the Base branch no longer exists or the worktree is missing, the chip
-  MUST show "Not available".
+  and removed for the Session's worktree (the working tree against HEAD since #2111, the count the
+  Git changes panel shows). The visible text is `Changes 3 files +120 -40`, or `Change 1 file +4
+  -0` for exactly one file; a worktree with no changes keeps the existing zero figure. A count
+  that stopped at the 200-file cap MUST read `200+ files`, never a total shown as exact. Each
+  figure MUST be abbreviated past 1,000 by the one shared formatter FR-003 also uses (2026-10-15
+  grill, issue #437), so the status line and the Session details card never show the same count
+  two different ways. The accessible name MUST carry the full figure ("3 files changed, 120 lines
+  added, 40 removed"; "more than 200 files changed, at least 120 lines added, at least 40
+  removed" when capped); status never relies on colour. The Session details card keeps its own
+  wording, `N files changed +A -D` (spec 001 FR-039), with the same figures. When the chip has no
+  value (Base branch or worktree missing, count unreadable) it MUST be hidden, not show "Not
+  available" (2026-12-03 grill, issue #434).
 - **FR-003**: The Context window usage chip MUST show the tokens used, the context window size,
-  and the percentage used, for the Session's running agent; it MUST be hidden, or show "Not
-  available", when the agent does not report this; as usage nears the window's limit, the chip
+  and the percentage used, for the Session's running agent; it MUST be hidden whenever it has no
+  value (the agent does not report this, or a reading was expected and never arrived), never
+  showing "Not available" or "Context n/a" (2026-12-03 grill, issue #434); as usage nears the
+  window's limit, the chip
   MUST visibly warn using text or an icon, never color alone. The high-usage warning threshold
   (gate round 5, Flow LOW fix) is evaluated against the ROUNDED percentage actually shown, not
   the raw value underneath it -- a raw 89.5 to 89.99 rounds to the displayed "90%", and the
@@ -772,13 +796,13 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   smooth OKLCH blend between four per-theme context-usage tokens: 0% (muted grey), 30% (green),
   70% (amber), 100% (red), interpolated for every percent between and clamped at 100. The gauge
   icon stays muted; the 90%+ warning icon and the word "high" stay (colour is never the only
-  signal); "Not available" stays muted; the `sr-only` phrase is unchanged. Every blended colour
+  signal); the `sr-only` phrase is unchanged. Every blended colour
   MUST meet 4.5:1 against the composer background in every built-in theme, checked by
   `check:theme-contrast` at every 10% step. In forced-colors mode the colour is dropped and the
   icon and word carry the state.
 - **FR-034** (new, 2026-10-22, issue #1082): A 2px progress bar MUST sit under the Context usage
   figures, the readout's own width, filled to P% (clamped 0-100) in the FR-033 colour on a faint
-  track; decorative (`aria-hidden`), hidden with "Not available"; its width change respects
+  track; decorative (`aria-hidden`); its width change respects
   `prefers-reduced-motion`. It is on by default and turned off by a "Show context usage bar"
   switch in Settings > Chat, beside the other readout settings (`showContextUsageBar`, persisted
   in the Rust settings store).

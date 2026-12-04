@@ -290,10 +290,41 @@ export function DiffStatCounts({
 /** The main process stops counting files at this many (`MAX_FILES` in `git/changes_status.rs` and `git/diff_stat.rs`), so a partial stat means "more than this". */
 const DIFF_STAT_FILE_CAP = 200
 
-/** `"N files changed"`, singular for exactly one; `"200+ files changed"` once the cap stopped the count (#2111), where the raw count is a floor, not a total. */
+/** `"3 files"`, singular for exactly one; `"200+ files"` once the cap stopped the count (#2111), where the raw count is a floor, not a total. */
+function formatDiffStatFileCount(stat: DiffStat): string {
+  if (stat.partial) return `${DIFF_STAT_FILE_CAP}+ files`
+  return `${compactNumber(stat.files)} ${stat.files === 1 ? 'file' : 'files'}`
+}
+
+/** `"N files changed"`, singular for exactly one; `"200+ files changed"` once the cap stopped the count. */
 export function formatDiffStatFiles(stat: DiffStat): string {
-  if (stat.partial) return `${DIFF_STAT_FILE_CAP}+ files changed`
-  return `${compactNumber(stat.files)} ${stat.files === 1 ? 'file' : 'files'} changed`
+  return `${formatDiffStatFileCount(stat)} changed`
+}
+
+/** The status-line Changes readout text: `Changes 3 files +120 -40`, `Change 1 file +4 -0`; the details card keeps `DiffStatLine`'s own wording (issue #435). */
+export function DiffStatPill({ stat }: { stat: DiffStat }) {
+  return (
+    <span className="tabular-nums whitespace-nowrap">
+      {formatDiffStatPillLabel(stat)} <DiffStatCounts added={stat.additions} removed={stat.deletions} compact />
+    </span>
+  )
+}
+
+/** The visible words of the pill (`Changes 3 files`), which the accessible name must start with (WCAG 2.5.3). */
+export function formatDiffStatPillLabel(stat: DiffStat): string {
+  const label = !stat.partial && stat.files === 1 ? 'Change' : 'Changes'
+  return `${label} ${formatDiffStatFileCount(stat)}`
+}
+
+/** Full figure for the Changes readout's accessible name: `3 files changed, 120 lines added, 40 removed`; a capped count is a floor. */
+export function formatDiffStatPillAccessible(stat: DiffStat): string {
+  const filesPhrase = stat.partial
+    ? `more than ${FULL_NUMBER_FORMAT.format(DIFF_STAT_FILE_CAP)} files changed`
+    : `${FULL_NUMBER_FORMAT.format(stat.files)} ${stat.files === 1 ? 'file' : 'files'} changed`
+  const floor = stat.partial ? 'at least ' : ''
+  const added = FULL_NUMBER_FORMAT.format(stat.additions)
+  const removed = FULL_NUMBER_FORMAT.format(stat.deletions)
+  return `${filesPhrase}, ${floor}${added} ${stat.additions === 1 ? 'line' : 'lines'} added, ${floor}${removed} removed`
 }
 
 /** `"N files changed +A -D"` (see `formatDiffStatFiles`), each figure abbreviated past 1,000 by the shared `compactNumber` formatter (issue #437, 2026-10-15 grill: one shared lower-case k/m/b formatter for this, the Changes Readout and the Context usage Readout, so the Session details card and the status line never show the same figure two ways). */

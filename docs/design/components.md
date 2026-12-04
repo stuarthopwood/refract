@@ -198,7 +198,7 @@ Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the
 ## Diff stat
 
 Issue #925: wherever a change-count stat ("N files changed +A -D") shows -- the composer status
-line's Changes readout, the Session details card's identical diff line, the Pull requests
+line's Changes readout (its own "Changes 3 files +120 -40" wording, issue #435, same counts component), the Session details card's diff line, the Pull requests
 Changes tab's aggregate line and per-file diff header, and the chat transcript's own expanded
 diff header -- it renders through one shared `DiffStatCounts` component
 (`src/renderer/features/sessions/sessionDisplay.tsx`), never a per-surface copy. `+N` takes the

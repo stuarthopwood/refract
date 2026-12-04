@@ -857,3 +857,9 @@ driven this round: `cargo test`, `pnpm build`, and the live CDP verify script
 ## Phase 52: Convergence for issue #1735 (readout card announced on keyboard focus)
 
 - [x] T247 Add `aria-expanded` and an open-only `aria-describedby` (the card's `useId` id, set on `PopoverContent`) to the Todo and Agents readout chips via `useReadoutCard`'s `anchorAria`/`cardId` (`useReadoutCard.ts`, `Readouts.tsx`), per FR-031; no live region
+
+## Phase 53: Convergence for issues #434 and #435 (readout pills hide when empty, Changes reads files and lines)
+
+- [x] T248 Hide the Changes readout (`ChangesReadout` in `Readouts.tsx`) and the Context usage readout (`ContextUsageReadout.tsx`) when they have no value (`null` or `'not-available'`) instead of showing "Not available" / "Context n/a", and drop the now-unused null-figure branch of `ContextShakeMenu`, per FR-002, FR-003 (issue #434)
+- [x] T249 Add `DiffStatPill` and `formatDiffStatPillAccessible` to `sessionDisplay.tsx` so the Changes readout reads "Changes 3 files +120 -40" / "Change 1 file +4 -0" / "200+ files" with the shared `compactNumber` formatter and the full-figure accessible name; the details card's `DiffStatLine` keeps "N files changed +A -D", per FR-002 (issue #435)
+- [x] T250 Update the spec, quickstart, data-model and `docs/design` text that stated the old "Not available" rule, per FR-002, FR-003

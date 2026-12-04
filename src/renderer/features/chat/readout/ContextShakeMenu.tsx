@@ -46,7 +46,7 @@ const SHAKE_ACTIONS: ShakeAction[] = [
 const IDLE_REASON_ID = 'context-shake-idle-reason'
 
 /** Wraps the Context readout (`children`, a `ReadoutItem`) as the menu trigger. A `notice` adds a tooltip and an upstream-issue link, because a tooltip cannot hold a clickable link. */
-export function ContextShakeMenu({ sessionId, figure, notice, children }: { sessionId: string; figure: string | null; notice?: string; children: ReactNode }) {
+export function ContextShakeMenu({ sessionId, figure, notice, children }: { sessionId: string; figure: string; notice?: string; children: ReactNode }) {
   const idle = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status === 'idle')
   const [confirming, setConfirming] = useState<ShakeAction | null>(null)
   // Keeps the last action's text on screen while the dialog animates closed.
@@ -120,7 +120,7 @@ export function ContextShakeMenu({ sessionId, figure, notice, children }: { sess
             suppressTipRef.current = false
           }}
         >
-          {figure && <DropdownMenuLabel className="text-foreground">{figure}</DropdownMenuLabel>}
+          <DropdownMenuLabel className="text-foreground">{figure}</DropdownMenuLabel>
           {!idle && (
             <DropdownMenuLabel id={IDLE_REASON_ID} className="font-normal">
               Available when the session is idle
