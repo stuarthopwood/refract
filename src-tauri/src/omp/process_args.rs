@@ -16,6 +16,17 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
 }
 
+/// The `--config` pair that switches the Project's MCP configuration off. A launch without it
+/// would run what an untrusted Project names, so a failed write fails the launch.
+async fn untrusted_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
+    let path = super::untrusted_overlay::write(dir).await.map_err(|err| {
+        ProcessError::new(format!(
+            "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
+        ))
+    })?;
+    Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
 /// The `--config` pair that turns on omp's `goal` RPC. A failed write only costs the Goal mode, so
 /// it is a warning and the launch carries on.
 async fn goal_overlay_args(dir: &Path) -> Result<[String; 2], String> {
@@ -153,6 +164,10 @@ async fn build_args_in(
     if let Some(path) = &opts.restricted_config {
         args.push("--config".to_string());
         args.push(path.to_string_lossy().into_owned());
+    }
+    if opts.project_untrusted {
+        args.extend(untrusted_overlay_args(data_dir).await?);
+        args.push(super::untrusted_overlay::NO_EXTENSIONS_FLAG.to_string());
     }
     let (item_args, item_warnings) = preinstalled_args(data_dir, agent_config, ready).await;
     args.extend(item_args);

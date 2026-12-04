@@ -230,7 +230,7 @@ mod tests {
     #[tokio::test]
     async fn a_clean_pushed_worktree_has_no_work_and_a_dirty_one_has_uncommitted_work() {
         let (repo, _origin) = pushed_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
+        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
             .await
             .expect("create worktree");
 
@@ -250,7 +250,7 @@ mod tests {
     #[tokio::test]
     async fn a_worktree_with_a_local_commit_has_unpushed_work() {
         let (repo, _origin) = pushed_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
+        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
             .await
             .expect("create worktree");
         tokio::fs::write(added.worktree_path.join("new.txt"), b"x")

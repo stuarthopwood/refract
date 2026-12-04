@@ -215,7 +215,7 @@ mod tests {
     #[tokio::test]
     async fn delete_check_reports_uncommitted_files_and_no_upstream() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
+        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
             .await
             .expect("create worktree");
         tokio::fs::write(added.worktree_path.join("new.txt"), b"hi")
@@ -231,7 +231,7 @@ mod tests {
     #[tokio::test]
     async fn delete_check_excludes_staged_and_worktree_delete_lines_from_uncommitted_files() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
+        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
             .await
             .expect("create worktree");
         tokio::fs::remove_file(added.worktree_path.join("README.md"))
@@ -274,7 +274,7 @@ mod tests {
     #[tokio::test]
     async fn delete_check_for_session_falls_back_to_branch_graph_when_worktree_folder_is_gone() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
+        let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
             .await
             .expect("create worktree");
         let worktree_path = added.worktree_path.clone();

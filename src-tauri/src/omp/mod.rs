@@ -17,3 +17,4 @@ pub mod redact;
 pub mod restricted_overlay;
 pub mod token_guard;
 pub mod transcript;
+pub mod untrusted_overlay;

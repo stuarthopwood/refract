@@ -31,6 +31,9 @@ pub struct Repository {
     /// Folders omp always asks about for this Project's Sessions (#2525); absolute, validated on save.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restricted_folders: Vec<String>,
+    /// The developer trusted this Project's agent configuration; absent reads as untrusted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trusted: bool,
 }
 
 /// A Project colour: a named preset or a custom hex stored as typed (#887).
@@ -44,6 +47,8 @@ pub enum ProjectColor {
 #[path = "registry_delete_pending.rs"]
 mod delete_pending;
 pub use delete_pending::{DeletePending, DeleteResidue};
+#[path = "registry_trust.rs"]
+mod trust;
 
 /// A persisted Session. The stopped-on-request fields collapse absent/null into `None`: nothing
 /// reads the "explicitly null" state.
@@ -106,6 +111,9 @@ pub struct Session {
     /// Set before a delete removes anything; a restart resumes it (#657, FR-555).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_pending: Option<DeletePending>,
+    /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub branch_untrusted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

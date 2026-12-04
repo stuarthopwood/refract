@@ -55,7 +55,7 @@ async fn behind_counts_commits_only_after_a_fetch() {
     push(&rig.other).await;
 
     assert_eq!(behind_default(&rig.work, "main").await, Some(0));
-    assert!(fetch_default("behind-count", &rig.work, "main").await);
+    assert!(fetch_default("behind-count", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
     assert_eq!(behind_default(&rig.work, "main").await, Some(2));
 }
 
@@ -68,7 +68,7 @@ async fn a_failed_fetch_and_an_unknown_branch_give_no_count() {
     )
     .await;
 
-    assert!(!fetch_default("failed-fetch", &rig.work, "main").await);
+    assert!(!fetch_default("failed-fetch", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
     assert_eq!(behind_default(&rig.work, "no-such-branch").await, None);
     assert_eq!(behind_default(&rig.work, "-oops").await, None);
 }
@@ -79,7 +79,7 @@ async fn pull_on_the_default_branch_fast_forwards() {
     commit_file(&rig.other, "a.txt", "a\n").await;
     commit_file(&rig.other, "b.txt", "b\n").await;
     push(&rig.other).await;
-    assert!(fetch_default("fast-forward", &rig.work, "main").await);
+    assert!(fetch_default("fast-forward", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
 
     let outcome = merge_default(&rig.work, "main", true).await.unwrap();
 
@@ -101,7 +101,7 @@ async fn pull_on_a_feature_branch_makes_a_merge_commit() {
     commit_file(&rig.work, "mine.txt", "mine\n").await;
     commit_file(&rig.other, "theirs.txt", "theirs\n").await;
     push(&rig.other).await;
-    assert!(fetch_default("clean-merge", &rig.work, "main").await);
+    assert!(fetch_default("clean-merge", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
 
     let outcome = merge_default(&rig.work, "main", false).await.unwrap();
 
@@ -134,7 +134,7 @@ async fn a_conflicting_merge_is_aborted_and_names_the_files() {
     commit_file(&rig.work, "README.md", "mine\n").await;
     commit_file(&rig.other, "README.md", "theirs\n").await;
     push(&rig.other).await;
-    assert!(fetch_default("conflict", &rig.work, "main").await);
+    assert!(fetch_default("conflict", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
     let before = git_raw(&rig.work, &["rev-parse", "HEAD"], None)
         .await
         .stdout;
@@ -169,7 +169,7 @@ async fn a_fast_forward_that_cannot_happen_is_an_error_with_the_worktree_untouch
     commit_file(&rig.work, "local.txt", "local\n").await;
     commit_file(&rig.other, "remote.txt", "remote\n").await;
     push(&rig.other).await;
-    assert!(fetch_default("diverged", &rig.work, "main").await);
+    assert!(fetch_default("diverged", &rig.work, "main", crate::git::repo_trust::RepoTrust::Trusted).await);
 
     let err = merge_default(&rig.work, "main", true).await.unwrap_err();
 

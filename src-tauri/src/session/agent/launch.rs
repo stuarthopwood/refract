@@ -208,15 +208,24 @@ impl SessionAgent {
         work_dir: &Path,
     ) -> Option<(String, &'static str)> {
         let global = self.settings.lock().await.get().mcp_policy;
-        let (policy, data_dir) = {
+        let (policy, data_dir, loads_project_config) = {
             let registry = self.registry.lock().await;
-            let policy = crate::mcp_policy::launch_hook::stored_policy(
-                &global,
-                &registry.snapshot().repositories,
-                session,
-            );
-            (policy, registry.data_dir().to_path_buf())
+            let repositories = registry.snapshot().repositories;
+            let policy =
+                crate::mcp_policy::launch_hook::stored_policy(&global, &repositories, session);
+            let loads = session.loads_project_config(&repositories);
+            (policy, registry.data_dir().to_path_buf(), loads)
         };
+        // omp ignores the worktree's MCP file for an untrusted Project, so a policy cannot take effect there.
+        if !loads_project_config {
+            return (!policy.changes_nothing()).then(|| {
+                (
+                    "MCP policy not applied: this Project's agent configuration is not trusted."
+                        .to_string(),
+                    "info",
+                )
+            });
+        }
         let agent_dir = crate::omp::advisor_roster::agent_dir();
         let outcome = crate::mcp_policy::apply_for_launch(
             session,
@@ -247,6 +256,10 @@ impl SessionAgent {
         let policy_notice = self.apply_mcp_policy(session, &work_dir).await;
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
+        opts.project_untrusted = {
+            let repositories = self.registry.lock().await.snapshot().repositories;
+            !session.loads_project_config(&repositories)
+        };
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;

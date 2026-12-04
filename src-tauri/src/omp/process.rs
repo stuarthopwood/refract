@@ -70,6 +70,9 @@ pub struct OmpProcessOptions {
     pub extra_config: Option<PathBuf>,
     /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
     pub restricted_config: Option<PathBuf>,
+    /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
+    /// A launch in a Project folder sets it unless the developer trusted the Project.
+    pub project_untrusted: bool,
     /// Adds the `gh stack` block to the Session rules (#1867).
     pub stacked_prs: bool,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
@@ -89,6 +92,7 @@ impl OmpProcessOptions {
             plan_mode: false,
             extra_config: None,
             restricted_config: None,
+            project_untrusted: false,
             stacked_prs: false,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,

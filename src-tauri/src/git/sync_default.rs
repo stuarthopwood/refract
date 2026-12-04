@@ -10,6 +10,7 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 
 use super::git::{git_raw, git_raw_env, GitError, GitErrorCode, GitRawResult};
+use super::repo_trust::{git_raw_for, RepoTrust};
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 const COUNT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -81,7 +82,12 @@ async fn fetch_env(worktree: &Path) -> Vec<(&'static str, &'static str)> {
 
 /// Quiet-fetches `origin/<default>`; `true` when the fetch succeeded. `repo_key` names the
 /// repository so concurrent callers share one fetch.
-pub async fn fetch_default(repo_key: &str, worktree: &Path, default: &str) -> bool {
+pub async fn fetch_default(
+    repo_key: &str,
+    worktree: &Path,
+    default: &str,
+    trust: RepoTrust,
+) -> bool {
     if !usable(default) {
         return false;
     }
@@ -96,7 +102,7 @@ pub async fn fetch_default(repo_key: &str, worktree: &Path, default: &str) -> bo
             refspec.as_str(),
         ];
         let env = fetch_env(worktree).await;
-        git_raw_env(worktree, &args, &env, Some(FETCH_TIMEOUT))
+        git_raw_for(trust, worktree, &args, &env, Some(FETCH_TIMEOUT))
             .await
             .code
             == 0

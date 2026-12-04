@@ -31,7 +31,7 @@ async fn sessions_delete_leaves_a_saved_blob_file_in_place() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
+    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
         .await
         .expect("create worktree");
     let session = make_session(

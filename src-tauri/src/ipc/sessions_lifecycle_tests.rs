@@ -48,6 +48,7 @@ pub(super) fn make_repository(id: &str, path: &str) -> Repository {
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     }
 }
 
@@ -76,6 +77,7 @@ pub(super) fn make_session(
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -350,7 +352,7 @@ async fn sessions_delete_on_a_never_started_session_succeeds_with_a_harmless_no_
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
+    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
         .await
         .expect("create worktree");
     let session = make_session(
@@ -460,7 +462,7 @@ async fn sessions_delete_fires_the_worktree_released_hook_on_success() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
+    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
         .await
         .expect("create worktree");
     let session = make_session(
@@ -561,7 +563,7 @@ async fn sessions_delete_drops_the_sessions_group_from_the_agents_aggregate() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
+    let added = add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
         .await
         .expect("create worktree");
     let session = make_session(

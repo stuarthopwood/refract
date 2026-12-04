@@ -388,6 +388,18 @@ fn require_enabled(enabled: bool) -> Result<(), IpcError> {
     ))
 }
 
+/// `omp commit` loads the worktree's hooks and extensions and has no switch to stop that, so it
+/// only runs where the Project's agent configuration may load (FR-607).
+fn require_project_config_trusted(trusted: bool) -> Result<(), IpcError> {
+    if trusted {
+        return Ok(());
+    }
+    Err(IpcError::new(
+        "untrusted-project",
+        "Trust this Project to generate a commit message: the command runs the programs its folder names at startup.",
+    ))
+}
+
 /// Runs `omp commit --dry-run` on a throwaway index and resolves when the run ends; the user's
 /// staged selection is never touched. Refuses while the `aiCommitMessage` setting is off.
 pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -400,6 +412,15 @@ pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) ->
             "gitChanges.generateCommitMessage rejected an oversized sessionId",
         )?;
         require_enabled(state.settings.lock().await.ai_commit_message_enabled())?;
+        let loads_project_config = {
+            let registry = state.registry.lock().await.snapshot();
+            registry
+                .sessions
+                .iter()
+                .find(|s| s.id == session_id)
+                .is_some_and(|s| s.loads_project_config(&registry.repositories))
+        };
+        require_project_config_trusted(loads_project_config)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         let message = generate_commit_message(&session_id, &worktree_path)
             .await
