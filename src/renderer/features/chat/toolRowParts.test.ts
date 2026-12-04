@@ -38,6 +38,15 @@ describe('RowTrailing (#2189)', () => {
     it('keeps the lead column in the markup when there is no lead', () => {
       expect(render(toolRowMeta('done', undefined, undefined))).toContain('data-slot="row-lead"')
     })
+
+    it('separates the lead from the preceding text for screen readers', () => {
+      const html = render(createElement(RowTrailing, { icon: null, lead: createElement('b', null, 'lead'), duration: undefined }))
+      expect(html).toContain('<span class="sr-only">, </span><b>lead</b>')
+    })
+
+    it('adds no separator when there is no lead', () => {
+      expect(render(createElement(RowTrailing, { icon: null, duration: undefined }))).not.toContain('sr-only')
+    })
   })
 })
 

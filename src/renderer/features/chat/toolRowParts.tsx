@@ -146,6 +146,7 @@ export function RowTrailing({ icon, lead, duration }: { icon: React.ReactNode; l
         )}
       </DurationColumn>
       <span data-slot="row-lead" className={LEAD_COLUMN_CLASS}>
+        {lead !== undefined && lead !== null && lead !== false && <span className="sr-only">, </span>}
         {lead}
       </span>
     </span>

@@ -66,10 +66,20 @@ describe('CollapsedLine with a body that repeats its summary', () => {
 })
 
 describe('CollapsedLine meta and action (#2496)', () => {
-  const meta = renderToStaticMarkup(createElement(CollapsedLine, { icon: null, label: 'L', meta: 'm', action: createElement('i') }, createElement('p', null, 'b')))
-  it('centres the meta and the action on the first line box', () => {
-    expect(meta).toContain('flex h-5 shrink-0 items-center text-xs')
-    expect(meta).toContain('top-1 flex h-5 items-center')
-    expect(meta).not.toContain('translate-y-0.5')
+  const slot = (html: string, name: string): string => new RegExp(`<span data-slot="${name}"[^>]*>(.*?)</span>`).exec(html)?.[0] ?? ''
+  const expandable = renderToStaticMarkup(createElement(CollapsedLine, { icon: null, label: 'L', meta: 'm', action: createElement('i') }, createElement('p', null, 'b')))
+  const detailPath = renderToStaticMarkup(createElement(CollapsedLine, { icon: null, label: 'L', meta: 'm', action: createElement('i'), detail: 'boom', bodyAddsContent: false }))
+
+  it.each([
+    ['the expandable row', expandable],
+    ['the detail row', detailPath]
+  ])('renders the meta and exactly one action slot on %s', (_name, html) => {
+    expect(slot(html, 'collapsed-line-meta')).toContain('m')
+    expect(html.match(/data-slot="collapsed-line-action"/g)).toHaveLength(1)
+    expect(slot(html, 'collapsed-line-action')).toContain('<i>')
+  })
+
+  it('places the action slot after the meta in the same row', () => {
+    expect(expandable.indexOf('data-slot="collapsed-line-meta"')).toBeLessThan(expandable.indexOf('data-slot="collapsed-line-action"'))
   })
 })
