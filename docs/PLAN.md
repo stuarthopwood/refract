@@ -105,39 +105,39 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #2673 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** Managers run as child Sessions | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; needs #2672 |
 | p0 next | #2674 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** one shared checklist across the Session tree | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; needs #2672 |
 | p0 next | #2675 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** persona names and titles for Managers and Staff, with a tone setting; supersedes closed #2078 | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
-| p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); `todo`; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
+| p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); in PR (draft, gate PASS, live check pending): PR #2700; renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
 | p0 next | #2559 | **UI Polish, Checklist lists (p0, child of #2226):** dependency order, step numbers and "Can run in parallel" brackets; owns the shared helper | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p0 next | #2558 | **UI Polish, Checklist graph (p0, child of #2226):** highlight the dependency chain, status on nodes, tooltips, grouped cards and layer order | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2559 |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
 | p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
-| p1 later | #2556 | **Bug, Markdown editor (p1, child of #2222):** fenced code blocks show as raw text in the Rendered tab | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2556 | **Bug, Markdown editor (p1, child of #2222):** fenced code blocks show as raw text in the Rendered tab | Filed 2026-12-02 (Stuart); in PR (draft, gate PASS, live check pending): PR #2697; milestone `v1` |
 | p1 later | #2557 | **Bug, Subagents card (p1, child of #2222):** Stage titles repeat the brief's first line instead of a summary | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2615 | **Bug, Security (p1, milestone `v1`, child of #2614):** fix private security advisory GHSA-mx4w-42j4-jrp5 (High; details are in the advisory, not the issue) | Filed 2026-12-03 (security audit); `todo`; milestone `v1`; read the advisory before you start |
 | p1 later | #2631 | **Bug, Portable defaults (p1, child of #2630):** the Launch overlay sets a GitHub Copilot advisor model for every user | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2632 | **Bug, Portable defaults (p1, child of #2630):** the bundled safe-delete hook does not stop git discard commands | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2676 | **Bug, OMP transport (p1, child of #2231):** the readiness gate is pinned to 18.17 | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
-| p1 later | #2668 | **UI Polish, Subagents card (p1, child of #2222):** one style, and the strip and list scale to 100+ Stages | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2668 | **UI Polish, Subagents card (p1, child of #2222):** one style, and the strip and list scale to 100+ Stages | Filed 2026-12-04 (Stuart); in PR (draft, gate PASS, live check pending): PR #2698; milestone `v1` |
 | p1 later | #2670 | **Feat, Chat (p1, child of #2223):** automatic handoff for long conversations | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2483 | **UI Polish, Session list (p2, `design`, child of #2225):** move **Conversations** into a **History** icon popover and mute the delete icon | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2484 | **UI Polish, Session list (p2, `design`, child of #2225):** replace "New session from main" with "New conversation" in the Session menu | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2485 | **Feat, Terminal and code surfaces (p2, child of #2229):** bundle a Nerd Font symbols fallback so terminal and code glyphs render without a user-installed Nerd Font; #4 (font pickers, v3) was amended to cover the terminal | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2487 | **Bug, Settings (p2):** skill and hook descriptions are cut off at 200 characters | Filed 2026-12-01 (Stuart); `todo`; milestone `v1`; no epic |
-| p2 later | #2488 | **UI Polish, Settings (p2, `design`, child of #2229):** borderless groups and nav on a lower surface, with even padding | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
-| p2 later | #2489 | **UI Polish, Settings (p2, `design`, child of #2229):** widen the nav so labels stop wrapping | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
-| p2 later | #2497 | **Bug, Composer (p2, child of #1136):** the slash menu cuts off command names and descriptions | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2488 | **UI Polish, Settings (p2, `design`, child of #2229):** borderless groups and nav on a lower surface, with even padding | Filed 2026-12-01 (Stuart); in PR (draft, gate PASS, live check pending): PR #2696; milestone `v1` |
+| p2 later | #2489 | **UI Polish, Settings (p2, `design`, child of #2229):** widen the nav so labels stop wrapping | Filed 2026-12-01 (Stuart); in PR (draft, gate PASS, live check pending): PR #2696; milestone `v1` |
+| p2 later | #2497 | **Bug, Composer (p2, child of #1136):** the slash menu cuts off command names and descriptions | Filed 2026-12-01 (Stuart); in PR (draft, gate PASS, live check pending): PR #2699; milestone `v1` |
 | p2 later | #2531 | **UI Polish, Issue and PR lookup (p2, child of #2227):** match partial words, several words and small typos | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
-| p2 later | #2533 | **UI Polish, Agent log (p2, `design`, child of #2222):** status icons in one right-aligned column at every nesting depth | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2533 | **UI Polish, Agent log (p2, `design`, child of #2222):** status icons in one right-aligned column at every nesting depth | Filed 2026-12-02 (Stuart); in PR (draft, gate PASS, live check pending): PR #2701; milestone `v1` |
 | p2 later | #2535 | **UI Polish, Conversations (p2, `design`, child of #2225):** merge the Conversation tree into the Conversation history dialog | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2534 |
 | p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
-| p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); in PR (draft, gate PASS, live check pending): PR #2699; milestone `v1` |
 | p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
-| p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); `todo`; milestone `v1` |
+| p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); in PR (draft, gate PASS, live check pending): PR #2701; milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
 
@@ -283,6 +283,7 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p2 later | #2608 | **Bug, tests (v2):** flaky `subagents_synthesis` timeout test | Filed 2026-12-03; `todo`; v2 |
 | p2 later | #2528 | **Feat, OMP settings (p2, child of #2231):** show the effective value and its source in Settings | Filed 2026-12-02; `todo`; not in v1 |
 | p2 later | #2529 | **Feat, OMP settings (p2, child of #2231):** computer use per Session | Filed 2026-12-02; `todo`; not in v1 |
+| p2 later | #2695 | **Perf, Markdown editor (p2):** limit Markdown live preview decorations to the visible ranges | Filed 2026-12-04; `todo`; milestone `v2` |
 | p3 later | #2072 | **Chore, Chat pane (p3, `chore`):** one action state per pane (open, resume, recover, start new) and fix the Session open race | `in progress`: PR on branch `feat/2222-chat-pane` (spec 001 phase 192, with #468 as phase 193); renderer half of #706 |
 | p3 later | #2677 | **Chore, OMP transport (p3, child of #2231):** drop the `/slow` status | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2678 | **Chore, Token guard (p3, child of #2231):** token guard `maxEffortByModel` and `peerMessaging` | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
@@ -1805,3 +1806,5 @@ Also 2026-11-27 (Stuart): **#360** widened to Advisor blocks (one chat line heig
 Also 2026-11-27 (Stuart): **#2350** (`p1`, `bug`, child of #2226, milestone `v1`) Checklist: a plain `refract_checklist get` never clears the change hint. Decision: a plain `get` counts as seen; the Dev Team builds it right after #2318.
 
 Also 2026-11-30: epic **#1136** v1 scope is done; its v1 children #431, #525, #1827, #1865 and #2111 are all closed (#1865 merged via PR #2449, `afdd19e2e`).
+
+Status 2026-12-04: PRs #2696, #2697, #2698, #2699, #2700 and #2701 (draft, gate PASS) await one live check on a merged debug build.
