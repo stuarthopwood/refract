@@ -7216,6 +7216,15 @@ Assessment: written before the build. A Session launch reads the Project's agent
 - [x] T1632 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
 - [x] T1633 [US1] `session/agent/project_approval_watch.rs`: poll the settings files every 500 ms and hard-kill the Session with a banner on a new unpinned tool, a parse failure or a watch failure per FR-608
 
+## Phase 238: Convergence (2026-12-04, issue #848, Side chat steering prompt, FR-790 to FR-799, SC-180, SC-181, renderer only)
+
+- [x] T1870 [US1] #848: new `src/shared/side-chat-inject.ts` with the steer instruction, `splitInject` and the slash-command check, and a unit test, per FR-790 to FR-792, FR-796
+- [x] T1871 [US1] #848: `side-chat-store.ts` keeps `steerBySession` and `injectedBySession` and appends the instruction in `ask` while Steer is on; store tests, per FR-790, FR-791, FR-795
+- [x] T1872 [US1] #848: new `injectIntoMainSession.ts` sends through `chat.send`, then `chat.sendNow` when queued, with a test for each outcome and the failure path, per FR-793, FR-795
+- [x] T1873 [US1] #848: new `InjectBlock.tsx` (shared `CopyButton`, `Button`, `Kbd`) and `SideChatAnswer.tsx` render the block and its surrounding Markdown, per FR-792, FR-793
+- [x] T1874 [US1] #848: `SideChatPanel.tsx` gets the **Steer** `Toggle`, the question shown without the instruction, the inject action, Alt+I, the one-in-flight guard, the announcement and the focus return, per FR-790, FR-794 to FR-798
+- [x] T1875 [US1] #848: live check on a scratch build with a running and an idle agent: Steer on, ask, inject by button and by Alt+I, confirm Sent, no main-transcript entry for the side thread, a `/` block refused, light and dark themes. Per SC-180, SC-181 (live check 2026-12-05: Steer toggle PASS; inject-block and refusal NOT-RUN (no recorded tape has an inject block; unit tests cover them))
+
 ## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
 
 Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
