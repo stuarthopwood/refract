@@ -166,11 +166,27 @@ async function main() {
       if ((await toggleState()) !== String(on)) await cdp.click(TOGGLE);
       await cdp.waitFor(`${TOGGLE}.getAttribute('aria-checked') === ${JSON.stringify(String(on))}`, { timeoutMs: 10_000, label: `Use Managers ${on}` });
     };
+    /** Opens a Session row: expands a collapsed parent that hides it, scrolls it into view (the list scrolls), clicks it, and falls back to the DOM click when the pointer click lands elsewhere. */
     const openSession = async (id) => {
       const row = `document.querySelector('[data-session-open=${JSON.stringify(id)}]')`;
-      await cdp.click(row);
-      await cdp.waitFor(`${row}?.getAttribute('aria-current') === 'true'`, { timeoutMs: 10_000, label: `Session ${id} open` });
-      await sleep(400);
+      const isOpen = `${row}?.getAttribute('aria-current') === 'true'`;
+      if (!(await cdp.evaluate(`!!${row}`))) {
+        const parentId = (await rowOf(id))?.parentSessionId;
+        const parentName = parentId ? (await rowOf(parentId))?.name : null;
+        if (parentName) await cdp.evaluate(`(() => { const t = Array.from(document.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === ${JSON.stringify(`Expand ${parentName}`)}); t?.click(); })()`);
+        await cdp.waitFor(`!!${row}`, { timeoutMs: 20_000, label: `Session ${id} row mounted` });
+      }
+      for (const attempt of ['pointer', 'dom']) {
+        await cdp.evaluate(`${row}.scrollIntoView({ block: 'center' })`);
+        await sleep(300);
+        if (attempt === 'pointer') await cdp.click(row);
+        else await cdp.evaluate(`${row}.click()`);
+        if (await cdp.waitFor(isOpen, { timeoutMs: 6_000, label: `Session ${id} open (${attempt})` }).then(() => true, () => false)) {
+          await sleep(400);
+          return;
+        }
+      }
+      throw new Error(`Session ${id} did not become current after a pointer click and a DOM click`);
     };
     let callN = 0;
     const post = (toolName, args, pid) => {
