@@ -4,6 +4,7 @@
 // traits, so the tests drive `pass` with a fake clock and never sleep.
 
 use std::collections::HashSet;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -56,8 +57,9 @@ pub struct RaisedAlarm {
 
 /// Where alarms go and how a loaded Session id becomes a witness the store accepts.
 pub trait AlarmSink: Send + Sync + 'static {
-    /// `None` for a Session that is gone or being deleted; the scheduler skips it.
-    fn live(&self, session_id: &str) -> Option<LiveSession>;
+    /// `None` for a Session that is gone or being deleted; the scheduler skips it. Async because
+    /// the registry that answers is behind an async lock.
+    fn live(&self, session_id: &str) -> impl Future<Output = Option<LiveSession>> + Send;
     fn raise(&self, alarm: RaisedAlarm);
 }
 
@@ -235,7 +237,7 @@ fn fire(file: &mut ChecklistFile, now: i64, silent: bool) -> Vec<Fired> {
 pub async fn pass(
     store: &Arc<ChecklistStore>,
     clock: &dyn Clock,
-    sink: &dyn AlarmSink,
+    sink: &impl AlarmSink,
     seen: &mut HashSet<String>,
 ) -> Duration {
     let now = clock.now_ms();
@@ -243,7 +245,9 @@ pub async fn pass(
     seen.retain(|id| ids.contains(id));
     let mut next: Option<i64> = None;
     for id in ids {
-        let Some(live) = sink.live(&id) else { continue };
+        let Some(live) = sink.live(&id).await else {
+            continue;
+        };
         let silent = !seen.contains(&id);
         let Ok(found) = store.read(&live, |file| scan(file, now, silent)).await else {
             continue;

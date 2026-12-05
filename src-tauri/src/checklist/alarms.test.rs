@@ -45,7 +45,7 @@ impl TestSink {
 }
 
 impl AlarmSink for TestSink {
-    fn live(&self, id: &str) -> Option<LiveSession> {
+    async fn live(&self, id: &str) -> Option<LiveSession> {
         LiveSession::check(id, |_| true, |_| false).ok()
     }
     fn raise(&self, alarm: RaisedAlarm) {
@@ -94,7 +94,7 @@ impl Rig {
     }
 
     async fn edit(&self, change: impl FnOnce(&mut ChecklistFile) + Send + 'static) {
-        let live = self.sink.live("s1").unwrap();
+        let live = self.sink.live("s1").await.unwrap();
         self.store
             .apply(&live, |file| {
                 change(file);
@@ -116,7 +116,7 @@ impl Rig {
     }
 
     async fn timers(&self) -> Vec<TimerEntry> {
-        let live = self.sink.live("s1").unwrap();
+        let live = self.sink.live("s1").await.unwrap();
         self.store
             .read(&live, |file| file.timers.clone())
             .await

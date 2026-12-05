@@ -33,6 +33,8 @@ pub const COMMANDS_UPDATE: &str = "commands:update";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const ALARM_FIRED: &str = "alarm:fired";
 pub const UI_OPEN_SESSION: &str = "ui:open-session";
+/// The user clicked a checklist alarm's OS notification: `{ sessionId, itemId }`, after `ui:open-session`.
+pub const UI_REVEAL_CHECKLIST_ITEM: &str = "ui:reveal-checklist-item";
 pub const MEMORY_WARNING: &str = "memory:warning";
 pub const TOKEN_GUARD_LAUNCH_WARNING: &str = "token-guard:launch-warning";
 pub const TOKEN_GUARD_CALLS: &str = "token-guard:calls";
