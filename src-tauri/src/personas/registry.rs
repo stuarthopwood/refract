@@ -99,6 +99,36 @@ impl PersonaRegistry {
         )
     }
 
+    /// Registers a stored `persona` as running for `session` when its name is free in `project`,
+    /// so a Manager keeps the name it had; `false` when another entry holds it. Adopting what the
+    /// session already holds is a no-op that succeeds.
+    pub fn adopt_running(&mut self, project: &str, persona: &Persona, session: &str) -> bool {
+        self.expire((self.clock)());
+        let Some(key) = key_of(persona) else {
+            return false;
+        };
+        let held = self.projects.get(project).and_then(|entries| {
+            entries
+                .iter()
+                .find(|entry| entry.key == key || entry.persona.task_name == persona.task_name)
+        });
+        if let Some(entry) = held {
+            return matches!(&entry.state, State::Running { session: s } if s == session)
+                && entry.persona.task_name == persona.task_name;
+        }
+        self.projects
+            .entry(project.to_string())
+            .or_default()
+            .push(Entry {
+                key,
+                persona: persona.clone(),
+                state: State::Running {
+                    session: session.to_string(),
+                },
+            });
+        true
+    }
+
     /// Whether `task_name` is held, reserved or running, in `project`.
     pub fn holds(&self, project: &str, task_name: &str) -> bool {
         self.projects.get(project).is_some_and(|entries| {
@@ -186,6 +216,19 @@ fn pick_free(entries: &[Entry], tone: Tone) -> (&'static str, &'static str, Opti
         }
         suffix = Some(suffix.map_or(2, |n| n + 1));
     }
+}
+
+/// The registry key of a built persona: the lower-case first name and its numeral suffix, read back
+/// from the display name (`First Surname` or `First Surname N`).
+fn key_of(persona: &Persona) -> Option<(String, Option<u32>)> {
+    let words: Vec<&str> = persona.display_name.split_whitespace().collect();
+    let first = words.first()?.to_ascii_lowercase();
+    let suffix = if words.len() >= 3 {
+        words.last().and_then(|word| word.parse().ok())
+    } else {
+        None
+    };
+    Some((first, suffix))
 }
 
 #[cfg(test)]

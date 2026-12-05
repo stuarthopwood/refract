@@ -304,6 +304,7 @@ impl SessionAgent {
         drop(state);
         // The Agents panel's group header carries this status, and a stop drops the group.
         crate::session::subagents::notify_agents_aggregate(self);
+        crate::session::manager_personas::sync_with_status(self).await;
     }
 
     /// Writes the status under a lock the caller holds, atomically with other fields; the caller emits after.

@@ -41,6 +41,7 @@ fn make_session(id: &str, repository_id: &str) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -319,6 +320,38 @@ async fn parent_session_id_round_trips_and_is_omitted_when_none() {
         .await
         .unwrap();
     assert_eq!(text.matches("parentSessionId").count(), 1);
+}
+
+#[tokio::test]
+async fn a_manager_persona_is_stored_and_sent_in_the_shape_the_renderer_reads() {
+    let dir = fresh_dir();
+    let mut store = store_with(&dir, vec![make_session("m", "repo-1")]).await;
+    let persona = crate::personas::Persona {
+        task_name: "PriyaTestLead".to_string(),
+        display_name: "Priya Shah".to_string(),
+        title: "Engineering manager".to_string(),
+    };
+    let patch = SessionPatch {
+        persona: Some(persona.clone()),
+        ..Default::default()
+    };
+    store.update_session("m", patch).await.unwrap();
+    drop(store);
+
+    let reopened = RegistryStore::open(&dir).await.unwrap();
+    let session = reopened.get_session("m").unwrap();
+    assert_eq!(session.persona.as_ref(), Some(&persona));
+    let wire = serde_json::to_value(session).unwrap();
+    assert_eq!(
+        wire["persona"],
+        serde_json::json!({
+            "taskName": "PriyaTestLead",
+            "displayName": "Priya Shah",
+            "title": "Engineering manager",
+        })
+    );
+    let plain = serde_json::to_value(make_session("p", "repo-1")).unwrap();
+    assert!(plain.get("persona").is_none());
 }
 
 #[tokio::test]

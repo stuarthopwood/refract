@@ -12,6 +12,7 @@ use super::session_kind::{
     check_new_session, check_session_patch, personal_agent_protected, warn_duplicate_personal,
 };
 pub use super::session_kind::{ProjectBinding, SessionKind};
+use crate::personas::Persona;
 
 /// A persisted Repository; `remote` is computed on demand and never stored in `registry.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -115,6 +116,10 @@ pub struct Session {
     /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub branch_untrusted: bool,
+    /// A Manager's persona, kept across restarts so it is the same at every launch; absent for
+    /// every other Session, whose personas live only in the in-memory registry (#2675, FR-757).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<Persona>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,6 +170,8 @@ pub struct SessionPatch {
     pub archived_at: Option<Option<String>>,
     /// Tri-state (`Some(None)` = clear), written in the same update as `archived_at` (#476).
     pub archived_by: Option<Option<String>>,
+    /// Set only: a Manager keeps a persona for its life, and a new one replaces it (#2675).
+    pub persona: Option<Persona>,
     /// Tri-state (`Some(None)` = unhide) (#748).
     pub hidden_at: Option<Option<String>>,
     /// Set on every model pin and role un-pin (#741).
@@ -478,6 +485,9 @@ impl RegistryStore {
             }
             if let Some(value) = patch.parent_session_id {
                 session.parent_session_id = value;
+            }
+            if let Some(value) = patch.persona {
+                session.persona = Some(value);
             }
         }
         if let Err(err) = self.persist().await {

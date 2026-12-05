@@ -52,6 +52,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             hidden_at: None,
             delete_pending: None,
             branch_untrusted: false,
+            persona: None,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

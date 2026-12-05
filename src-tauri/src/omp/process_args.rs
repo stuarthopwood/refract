@@ -180,7 +180,10 @@ pub(super) async fn build_args(
     let guard =
         super::token_guard::args::launch_args(&data_dir, opts.stacked_prs, opts.staff_names).await;
     let agent_config = super::advisor_roster::agent_dir().map(|dir| dir.join("config.yml"));
-    build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await
+    let (mut args, warnings) =
+        build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await?;
+    args.extend(super::agent_name::launch_args(opts.agent_name.as_deref()).await);
+    Ok((args, warnings))
 }
 
 /// Split from `build_args` so a test can pass its own folders and the token guard result without

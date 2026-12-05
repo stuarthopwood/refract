@@ -84,6 +84,8 @@ pub struct OmpProcessOptions {
     pub stacked_prs: bool,
     /// Adds the persona staffing block to the Session rules (#2675).
     pub staff_names: bool,
+    /// The `taskName` of a Manager's persona, passed as `--agent-name` when the installed omp has the flag.
+    pub agent_name: Option<String>,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
     /// spawn cwd is its own home folder, which is the Personal Agent's cwd.
     pub pass_cwd_flag: bool,
@@ -107,6 +109,7 @@ impl OmpProcessOptions {
             project_tools: BTreeSet::new(),
             stacked_prs: false,
             staff_names: false,
+            agent_name: None,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
             ready_ceiling_ms: READY_CEILING_MS,
