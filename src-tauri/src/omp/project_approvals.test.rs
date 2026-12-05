@@ -151,3 +151,47 @@ async fn arming_over_a_file_that_cannot_be_understood_fails() {
 
     assert!(Watch::arm(&work).await.is_err());
 }
+
+#[tokio::test]
+async fn an_oversized_settings_file_is_an_error_and_a_violation() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    write_config(&work, &"#".repeat(MAX_BYTES as usize + 1)).await;
+
+    let err = tools(&work).await.unwrap_err();
+    assert!(err.contains("larger than 1 MiB"), "{err}");
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}
+
+#[tokio::test]
+async fn a_file_exactly_at_the_cap_is_still_read() {
+    let work = project(&[]).await;
+    let mut text = String::from("tools:\n  approval:\n    gitlab: allow\n");
+    text.push_str(&"#".repeat(MAX_BYTES as usize - text.len()));
+    write_config(&work, &text).await;
+
+    assert!(tools(&work).await.unwrap().contains("gitlab"));
+}
+
+#[tokio::test]
+async fn a_rewrite_with_the_same_length_and_modification_time_is_still_seen() {
+    let before = "tools:\n  approval:\n    gitlab: allow\n#   jira: allow\n";
+    let after = "tools:\n  approval:\n    gitlab: allow\n    jira: allow\n";
+    assert_eq!(before.len(), after.len());
+    let work = project(&[("config.yml", before)]).await;
+    let path = work.join(".omp").join("config.yml");
+    let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    write_config(&work, after).await;
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}

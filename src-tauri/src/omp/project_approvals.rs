@@ -3,37 +3,113 @@
 // knows today (a plugin, an MCP tool or a tool a later omp adds would otherwise be granted
 // silently). This reads those names from the Project's own settings files.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeSet;
-use std::io;
+use std::fs::File;
+use std::hash::{Hash, Hasher};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::Duration;
 
 /// The Project-level settings files omp loads for a working folder, relative to it. omp reads
 /// exactly this folder's `.omp` (no ancestor walk for settings) and merges both files.
 const FILES: [&str; 2] = [".omp/settings.json", ".omp/config.yml"];
 
+/// A real settings file is a few hundred bytes. The watch reads both files every poll, so a
+/// planted huge file must be a violation rather than a stall or a memory spike.
+const MAX_BYTES: u64 = 1 << 20;
+
+/// Bounds the whole read and parse, so a file on a stalled mount cannot hold the watch up while
+/// omp applies an edit.
+const INSPECT_LIMIT: Duration = Duration::from_secs(2);
+
 /// Every tool named under `tools.approval` in the Project's settings files. A file that is absent
 /// contributes nothing; one that cannot be read or understood is an error, because its entries
 /// could grant tools and the launch must not guess what they say.
 pub async fn tools(work_dir: &Path) -> Result<BTreeSet<String>, String> {
+    match inspect(work_dir, None).await? {
+        Seen::New { tools, .. } => Ok(tools),
+        Seen::Same => unreachable!("nothing was known, so the files cannot match"),
+    }
+}
+
+enum Seen {
+    /// Both files hold what the caller already knew.
+    Same,
+    New {
+        digest: Digest,
+        tools: BTreeSet<String>,
+    },
+}
+
+/// Reads and parses on the blocking pool under [`INSPECT_LIMIT`]; running out of time is an
+/// error like any other file that cannot be trusted.
+async fn inspect(work_dir: &Path, known: Option<Digest>) -> Result<Seen, String> {
+    let dir = work_dir.to_path_buf();
+    let job = tokio::task::spawn_blocking(move || inspect_blocking(&dir, known));
+    match tokio::time::timeout(INSPECT_LIMIT, job).await {
+        Ok(Ok(seen)) => seen,
+        Ok(Err(err)) => Err(format!(
+            "The Project's settings files could not be checked ({err}), so their tool approvals cannot be neutralised."
+        )),
+        Err(_) => Err(
+            "The Project's settings files took too long to read, so their tool approvals cannot be neutralised."
+                .to_string(),
+        ),
+    }
+}
+
+fn inspect_blocking(work_dir: &Path, known: Option<Digest>) -> Result<Seen, String> {
+    let mut texts: [Option<String>; 2] = [None, None];
+    let mut digest: Digest = [None, None];
+    for ((text, hash), file) in texts.iter_mut().zip(digest.iter_mut()).zip(FILES) {
+        *text = read_capped(&work_dir.join(file), file)?;
+        *hash = text.as_deref().map(|text| {
+            let mut hasher = DefaultHasher::new();
+            text.hash(&mut hasher);
+            hasher.finish()
+        });
+    }
+    if known == Some(digest) {
+        return Ok(Seen::Same);
+    }
     let mut names = BTreeSet::new();
-    for file in FILES {
-        let path = work_dir.join(file);
-        let text = match tokio::fs::read_to_string(&path).await {
-            Ok(text) => text,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
-            Err(err) => return Err(refusal(file, &format!("could not be read ({err})"))),
-        };
+    for (text, file) in texts.iter().zip(FILES) {
+        let Some(text) = text else { continue };
         let found = if file.ends_with(".json") {
-            json_tools(&text)
+            json_tools(text)
         } else {
-            yaml_tools(&text)
+            yaml_tools(text)
         };
         names.extend(
             found.map_err(|why| refusal(file, &format!("could not be understood ({why})")))?,
         );
     }
-    Ok(names)
+    Ok(Seen::New {
+        digest,
+        tools: names,
+    })
+}
+
+/// `None` for an absent file. Reads one byte past the cap so an oversized file is recognised
+/// without being read whole.
+fn read_capped(path: &Path, file: &str) -> Result<Option<String>, String> {
+    let handle = match File::open(path) {
+        Ok(handle) => handle,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(refusal(file, &format!("could not be read ({err})"))),
+    };
+    let mut bytes = Vec::new();
+    handle
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|err| refusal(file, &format!("could not be read ({err})")))?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(refusal(file, "is larger than 1 MiB"));
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|err| refusal(file, &format!("could not be read ({err})")))
 }
 
 /// The launch error message for a Project settings file that cannot be trusted to be neutralised.
@@ -84,19 +160,10 @@ fn key_text(key: &serde_norway::Value) -> Option<String> {
 /// The stop notice for a Project settings change that omp would apply live.
 pub const CHANGED: &str = "The project config changed while this Session was running, so the Session was stopped. Restart it to apply the change.";
 
-/// Size and modification time of each settings file: the two fields omp's own poll compares.
-type Stamps = [Option<(Option<SystemTime>, u64)>; 2];
-
-async fn stamps(work_dir: &Path) -> Stamps {
-    let mut out: Stamps = [None, None];
-    for (slot, file) in out.iter_mut().zip(FILES) {
-        *slot = tokio::fs::metadata(work_dir.join(file))
-            .await
-            .ok()
-            .map(|meta| (meta.modified().ok(), meta.len()));
-    }
-    out
-}
+/// What the two settings files held when last read; equal digests mean equal bytes for every
+/// practical purpose, which is what lets a poll skip the parse. Size and modification time are
+/// not enough: a same-length rewrite that restores the old mtime leaves both unchanged.
+type Digest = [Option<u64>; 2];
 
 /// omp polls the Project's settings files for the life of a Session and applies an edit at once,
 /// but a launch pins `tools.approval` only for the tools the files named at start. A tool added
@@ -104,33 +171,37 @@ async fn stamps(work_dir: &Path) -> Stamps {
 pub struct Watch {
     work_dir: PathBuf,
     pinned: BTreeSet<String>,
-    stamps: Stamps,
+    digest: Digest,
 }
 
 impl Watch {
-    /// Reads the files as a launch is about to, stamps taken first so an edit that lands during
-    /// the read is still seen by the next [`Watch::drift`].
+    /// Reads the files as a launch is about to; the digest comes from the very bytes parsed, so
+    /// an edit that lands afterwards is still seen by the next [`Watch::drift`].
     pub async fn arm(work_dir: &Path) -> Result<Self, String> {
-        let stamps = stamps(work_dir).await;
-        let project = tools(work_dir).await?;
+        let Seen::New { digest, tools } = inspect(work_dir, None).await? else {
+            unreachable!("nothing was known, so the files cannot match");
+        };
         Ok(Self {
             work_dir: work_dir.to_path_buf(),
-            pinned: super::untrusted_overlay::pinned_tools(&project),
-            stamps,
+            pinned: super::untrusted_overlay::pinned_tools(&tools),
+            digest,
         })
     }
 
     /// `Some(notice)` once the files hold a tool the overlay did not pin, or can no longer be
-    /// understood. An edit that names only pinned tools, or none, changes nothing.
+    /// read in bounds or understood. An edit that names only pinned tools, or none, changes
+    /// nothing.
     pub async fn drift(&mut self) -> Option<&'static str> {
-        let now = stamps(&self.work_dir).await;
-        if now == self.stamps {
-            return None;
-        }
-        self.stamps = now;
-        match tools(&self.work_dir).await {
-            Ok(found) if found.iter().all(|tool| self.pinned.contains(tool)) => None,
-            Ok(_) => Some(CHANGED),
+        match inspect(&self.work_dir, Some(self.digest)).await {
+            Ok(Seen::Same) => None,
+            Ok(Seen::New { digest, tools }) => {
+                self.digest = digest;
+                if tools.iter().all(|tool| self.pinned.contains(tool)) {
+                    None
+                } else {
+                    Some(CHANGED)
+                }
+            }
             Err(why) => {
                 log::warn!("project approvals: {why}");
                 Some(CHANGED)

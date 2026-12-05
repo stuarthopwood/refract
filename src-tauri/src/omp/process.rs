@@ -427,6 +427,13 @@ impl OmpProcess {
             .get_or_init(move || do_stop(inner))
             .await;
     }
+
+    /// Ends the process tree now (`taskkill /PID <pid> /T /F`), with no stdin close or grace.
+    /// For a process that must not keep running another moment; idempotent.
+    pub async fn kill(&self) {
+        self.inner.requested_stop.store(true, Ordering::SeqCst);
+        hard_kill(&self.inner).await;
+    }
 }
 
 async fn do_stop(inner: Arc<Inner>) {
