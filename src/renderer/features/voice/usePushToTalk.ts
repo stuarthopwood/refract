@@ -44,15 +44,15 @@ export function startPushToTalk(): () => void {
     syncEscape()
     const voice = useVoiceStore.getState()
     if (step.command === 'start' && sessionId) pending = voice.startRecording(sessionId)
-    else if (step.command === 'stop') void pending.then((started) => started && useVoiceStore.getState().stopRecording())
-    else if (step.command === 'cancel') void pending.then((started) => started && useVoiceStore.getState().cancelRecording())
+    else if (step.command === 'stop') void pending.then((started) => { if (started) void useVoiceStore.getState().stopRecording() })
+    else if (step.command === 'cancel') void pending.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
   }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.isComposing) return
     const { settings } = useSettingsStore.getState()
     if (!settings.voiceInputEnabled) return
-    if (!chordMatches(event, chordFromSetting(settings.voicePushToTalkKey))) return
+    if (!chordMatches(event, chordFromSetting(settings.voicePushToTalkKey ?? ''))) return
     const sessionId = useViewStore.getState().view === 'chat' ? frontSessionIdOf(useSplitStore.getState()) : null
     if (!sessionId) return
     event.preventDefault()
@@ -63,7 +63,7 @@ export function startPushToTalk(): () => void {
 
   const onKeyUp = (event: KeyboardEvent): void => {
     if (state.kind !== 'listening') return
-    if (keyupEndsChord(event, chordFromSetting(useSettingsStore.getState().settings.voicePushToTalkKey))) dispatch({ type: 'chordUp' })
+    if (keyupEndsChord(event, chordFromSetting(useSettingsStore.getState().settings.voicePushToTalkKey ?? ''))) dispatch({ type: 'chordUp' })
   }
 
   const onBlur = (): void => dispatch({ type: 'blur' })
