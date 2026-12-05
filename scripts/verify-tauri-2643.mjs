@@ -192,9 +192,10 @@ async function main() {
     const tabSel = (label) => `Array.from(document.querySelectorAll('section[aria-label="Checklist"] [role="tab"]')).find((t) => t.textContent.trim() === ${JSON.stringify(label)})`;
     const showTodo = async () => {
       const selected = `${tabSel('To do')}?.getAttribute('aria-selected') === 'true'`;
+      // The tab is selected when the panel mounts; a click aimed at it while the freshly opened pane is still laying out can land on another control and open another panel.
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (await cdp.waitFor(selected, { timeoutMs: 1500, label: 'To do tab selected' }).then(() => true, () => false)) return;
         await cdp.click(tabSel('To do')).catch(() => {});
-        if (await cdp.waitFor(selected, { timeoutMs: 4000, label: 'To do tab selected' }).then(() => true, () => false)) return;
       }
       const tabs = await cdp.evaluate(`Array.from(document.querySelectorAll('[role="tab"]')).map((t) => ({ text: t.textContent.trim(), sel: t.getAttribute('aria-selected'), inChecklist: !!t.closest('section[aria-label="Checklist"]'), rect: t.getBoundingClientRect().toJSON() }))`);
       await shot('x-tab-failure.png');
@@ -470,8 +471,9 @@ async function main() {
     const paneExpanded = () => cdp.evaluate(`${paneToggle}?.getAttribute('aria-expanded') ?? null`);
     if ((await paneExpanded()) === 'true') await cdp.click(paneToggle);
     await sleep(600);
-    const collapsed = (await paneExpanded()) === 'false' && (await cdp.evaluate(`!${SECTION}`));
-    check(collapsed, 'the right pane is collapsed (no Checklist panel in the page)', { expanded: await paneExpanded() });
+    // A collapsed pane stays mounted inside an inert wrapper, so "closed" means the Checklist section is absent or inert.
+    const collapsed = (await paneExpanded()) === 'false' && (await cdp.evaluate(`(() => { const s = ${SECTION}; return !s || !!s.closest('[inert]'); })()`));
+    check(collapsed, 'the right pane is collapsed (the Checklist panel is absent or inert)', { expanded: await paneExpanded() });
     const hiddenBefore = await railOf();
     const storedBefore = await overdueStored();
     await sleep(Math.max(0, r3At + 4000 - Date.now()));
@@ -480,7 +482,7 @@ async function main() {
     check(hiddenBefore === storedBefore && hiddenAfter === storedAfter && hiddenAfter > hiddenBefore, 'with the panel closed, the rail badge counts R3 as overdue after its due instant (no reopen needed)', { before: hiddenBefore, storedBefore, after: hiddenAfter, storedAfter, label: await rail() });
     await shot('c-r3-rail-collapsed.png');
     if ((await paneExpanded()) === 'false') await cdp.click(paneToggle);
-    await cdp.waitFor(`!!${SECTION}`, { timeoutMs: 10_000, label: 'Checklist panel reopened' });
+    await cdp.waitFor(`(() => { const s = ${SECTION}; return !!s && !s.closest('[inert]'); })()`, { timeoutMs: 10_000, label: 'Checklist panel reopened' });
     await showTodo();
 
     // The saved snooze on A2 fires at its time, and R2 alarms when due; a fresh snooze then re-alerts with no restart.
