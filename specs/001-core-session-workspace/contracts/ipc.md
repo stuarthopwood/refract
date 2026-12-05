@@ -105,6 +105,8 @@ For a `stopped` Session, `conversations.startNew` and `conversations.open` both 
 
 The tree commands report `entry-not-found` (`entryId` is not an entry of the current Conversation), `tree-failed` (OMP refused or answered unexpectedly, and the fallback for anything unmapped), and `ask-reanswer-unsupported` (the entry is an answered `ask` question, which cannot be re-answered by rewinding). They also use the shared `not-idle` and `agent-not-running`. A refused Fork never touches the registry. The session list (#472) reads `conversations.list` for each Session's nested Conversation list; that list is collapsed for a new Session, its open state is remembered per Session in memory, and a search never overrides it.
 
+The chat log's message actions (#2536, FR-577 to FR-589) add no request: Rewind to here, Edit and resend and Fork from here call `conversations.rewind` and `conversations.fork` with the entry ids from `conversations.tree`.
+
 ### Chat (FR-007 to FR-012, FR-017 to FR-019, FR-032, FR-033)
 
 | Method | Returns | Notes |

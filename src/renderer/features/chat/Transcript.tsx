@@ -42,6 +42,7 @@ import { type UserItem } from './UserMessageRow'
 import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
 import { loadEarlierAnnouncement, restoreScrollTop, windowTranscriptTurns } from './windowTranscriptTurns'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
+import { MessageActionsProvider } from './MessageActions'
 import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
 import { jumpToMessage } from '../chat-nav/jumpToMessage'
 import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
@@ -271,6 +272,7 @@ export function Transcript({
     setRevealedEarlier(true)
   }
   return (
+    <MessageActionsProvider sessionId={sessionId} items={items}>
     <LinkContext.Provider value={sessionId}>
     <MessageScrollerProvider autoScroll={!autoScrollSuppressed} defaultScrollPosition="end" scrollPreviousItemPeek={0}>
       <ChatNavBridge
@@ -463,5 +465,6 @@ export function Transcript({
       </MessageScroller>
     </MessageScrollerProvider>
     </LinkContext.Provider>
+    </MessageActionsProvider>
   )
 }

@@ -7177,6 +7177,48 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
 
+## Phase 225: Convergence (2026-12-04, issue #2536 under epic #2223, Rewind, Fork, Copy and Edit and resend on chat log messages, FR-577 to FR-589, SC-126 to SC-129, RENDERER only unless T1540 disproves the ordinal match)
+
+Assessment: written before the build. `window.refract.conversations.rewind` and `fork` exist (`ipc.ts:654`, `tauri-bridge/index.ts:245`) but are called only from `ConversationTreeDialog.tsx` (about lines 48-115, with the rewind confirmation and Summarise choice at about lines 215-236); `MessageMenu.tsx` has only Copy and a link action; transcript item ids are `h<index>` or a live message id, not entry ids. Three worker groups, each about 60 requests: **R1** logic (T1540 to T1546), **R2** UI (T1547 to T1553), **V** verify and docs (T1554 to T1558). There is no Rust group; T1541 adds Rust only if T1540 fails.
+
+- [X] T1540 [US1] #2536 (R1): live check passed by `scripts/verify-tauri-2536.mjs` (2026-12-05): the Nth transcript user turn is the Nth `user` entry on the leaf's path on a fresh Session, after a Rewind and after a live turn, so T1541 is not needed; fake-tape unit proof in `src/renderer/features/chat/messageEntry.test.ts`, per FR-580, US1/AC64
+
+- [X] T1541 [US1] #2536 (R1): not needed, T1540's live check passed (the ordinal match holds), per FR-580, US1/AC64
+
+- [X] T1542 [US1] #2536 (R1): new `src/renderer/features/chat/messageEntry.ts` with `entryForTurn(tree, items, item)` returning the tree entry or null by ordinal over the leaf's branch, never guessing, tested in `messageEntry.test.ts` for rewound, forked, empty and unmatched cases, per FR-580, US1/AC64 (missing)
+
+- [X] T1543 [US1] #2536 (R1): new `src/renderer/features/chat/useConversationActions.ts` holding the rewind and fork calls, `working`, the summarise choice, `actionError`, `applySnapshot`, `emitConversationsChanged`, `composerTextAfterRewind` and the idle-and-not-opening gate, extracted from `ConversationTreeDialog.tsx:48-115`, per FR-581, FR-582, FR-588, US1/AC64 (missing)
+
+- [X] T1544 [US1] #2536 (R1): switch `ConversationTreeDialog.tsx` to `useConversationActions` with no behaviour change; the existing tree dialog tests stay green unchanged, per FR-581, US1/AC64 (partial)
+
+- [X] T1545 [US1] #2536 (R1): an `editAndResend` action in the hook that rewinds, fills the composer through `useDraftStore` and focuses it without sending, and a `rewindToHere` that leaves the draft alone, tested in `useConversationActions.test.ts` with the draft store and a stubbed `window.refract`, per FR-584, FR-585, US1/AC64 (missing)
+
+- [X] T1546 [US1] #2536 (R1): a hook test for the not-idle and opening gates (reason `NOT_IDLE_TREE_REASON`), a refused action (`treeActionMessage`), and Fork opening the new Conversation, per FR-582, FR-586, FR-588, US1/AC65 (missing)
+
+- [X] T1547 [US1] #2536 (R2): extract the rewind confirmation (`ConfirmAlertDialog`, Summarise checkbox, Cancel summary, `FILES_NOT_CHANGED`) from `ConversationTreeDialog.tsx` into a shared `RewindConfirmDialog.tsx` used by the tree and the message actions, per FR-583, ADR 0003, US1/AC64 (missing)
+
+- [X] T1548 [US1] #2536 (R2): extend `MessageMenu.tsx` (and `TranscriptMenu.tsx` items via `actionMenuItem` from `features/palette/menuItems`) with Rewind to here, Fork from here, Edit and resend for user rows and Fork from here for agent rows, disabled with the reason as a description, built on `IconButton`, per FR-577 to FR-579, FR-582, US1/AC64 (missing)
+
+- [X] T1549 [US1] #2536 (R2): `UserMessageRow.tsx` passes its entry and the actions to `MessageMenu`; hide Rewind and Edit for turns with a `source`; keep the control from covering text at the narrowest width, per FR-577, FR-589, US1/AC64 (missing)
+
+- [X] T1550 [US1] #2536 (R2): `AgentMessageRow.tsx` passes Copy and Fork from here; no new actions on tool, note, advisory, ask or queued rows, per FR-579, US1/AC65 (missing)
+
+- [X] T1551 [US1] #2536 (R2): show the action's failure next to the message with `InlineStatus` and move focus back to the invoking control after the confirmation closes, per FR-588, US1/AC65 (missing)
+
+- [X] T1552 [US1] #2536 (R2): accessible names `Rewind to here: <snippet>` and so on, the reason through `aria-describedby`, and an a11y test next to `UserMessageRow` and `AgentMessageRow` tests (keyboard reach, names, disabled reason, Copy still enabled), per FR-588, FR-582, US1/AC65 (missing)
+
+- [X] T1553 [US1] #2536 (R2): `MessageMenu` and row tests: which rows show which actions, hidden when unmatched, confirmation then rewind then composer text for Edit and resend, per FR-578 to FR-580, FR-585, US1/AC64 (missing)
+
+- [x] T1554 [US1] #2536 (V): add the live scenario to `quickstart.md` and update `contracts/ipc.md` (no new request; says the message actions reuse `conversations.rewind` and `fork`) and `data-model.md` only if T1541 ran, per SC-126 to SC-129, US1/AC64 (missing)
+
+- [ ] T1555 [US1] #2536 (V): lane gate: `pnpm check:comment-density`, `check:file-size` (`ConversationTreeDialog.tsx` and `MessageMenu.tsx` stay under 600 lines), lint, typecheck and the chat feature tests; `cargo` only if T1541 ran, per ADR 0003 (missing)
+
+- [X] T1556 [US1] #2536 (V): live check on a scratch debug build passed (`scripts/verify-tauri-2536.mjs`, 67 checks, 2026-12-05): the four-action bar by hover and Tab, Edit and resend, Rewind to here, Fork from here, busy state, refusal, screenshots at normal and 560px width, per SC-126 to SC-129
+
+- [x] T1557 [US1] #2536 (V): the repo's own docs updates for user-visible behaviour (docs index and help text if a chat actions page exists), per FR-577 (missing)
+
+- [ ] T1558 [US1] #2536 (V): mark the story done in `docs/PLAN.md` after merge and confirm every acceptance criterion of the issue against the code, per FR-577 to FR-589, SC-126 to SC-129 (missing)
+
 ## Phase 230: Convergence (2026-12-04, issue #2559 under epic #2226, Checklist dependency order, step numbers and "Can run in parallel" brackets, FR-660 to FR-678, SC-158 to SC-163, RENDERER ONLY)
 
 Assessment: written before the build. Rows render in creation order (`ChecklistPanel.tsx:37-61`), show no number, and nothing marks steps that can run together; `layoutLayers` sits in `components/DependencyGraph.tsx:14-29` and is the only layer logic. There is no Rust or IPC change. The helper's API is fixed in plan.md "Amendment 2026-12-04" so #2642, #2643 and #2558 can be built against it. Tests are co-located and each guard is mutation-checked (testing rule V1).
