@@ -13,7 +13,7 @@ use crate::omp::config::{
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
-const MODEL_ROLE_IDS: [&str; 16] = [
+const MODEL_ROLE_IDS: [&str; 19] = [
     "default",
     "smol",
     "slow",
@@ -25,6 +25,9 @@ const MODEL_ROLE_IDS: [&str; 16] = [
     "memory",
     "task",
     "advisor",
+    "director",
+    "manager",
+    "staff",
     "image",
     "web",
     "speech",

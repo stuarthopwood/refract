@@ -403,6 +403,21 @@ async fn set_model_role_with_rejects_an_unknown_role_before_ever_calling_omp() {
 }
 
 #[tokio::test]
+async fn the_director_manager_and_staff_roles_are_written_like_any_other() {
+    for role in ["director", "manager", "staff"] {
+        let fake = FakeModelRolesExecutor::new(0, None);
+        let result = set_model_role_with(&fake, role, Some("anthropic/claude-sonnet-4-5"))
+            .await
+            .unwrap();
+        assert_eq!(
+            result.roles.get(role),
+            Some(&"anthropic/claude-sonnet-4-5".to_string()),
+            "{role}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn list_catalog_models_with_rejects_an_unknown_kind_before_ever_calling_omp() {
     let fake = FakeModelRolesExecutor::new(0, None);
     let err = list_catalog_models_with(&fake, "not-a-real-kind")
