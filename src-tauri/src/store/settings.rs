@@ -134,6 +134,7 @@ pub struct Settings {
     pub idle_stop_minutes: Option<u32>,
     /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
     pub mcp_policy: crate::mcp_policy::McpPolicy,
+    pub director_strict: bool,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -144,8 +145,9 @@ pub struct Settings {
 mod settings_parse;
 pub(crate) use settings_parse::sanitize_collapsed_ids;
 use settings_parse::{
-    clamp_pull_requests_list_width_px, default_session_list_collapse, parse_session_list_collapse,
-    parse_session_readout, parse_split_layout, PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT,
+    clamp_pull_requests_list_width_px, default_session_list_collapse,
+    parse_pull_requests_list_width_px, parse_session_list_collapse, parse_session_readout,
+    parse_split_layout,
 };
 #[path = "activity_text.rs"]
 mod activity_text;
@@ -182,6 +184,8 @@ pub mod session_cleanup;
 pub use session_cleanup::SessionCleanup;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
+#[path = "director_strict.rs"]
+mod director_strict;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
 #[path = "idle_stop.rs"]
@@ -310,11 +314,7 @@ impl SettingsStore {
             _ => default_session_list_collapse(),
         };
         // #930: one width for every Project; clamped rather than trusted.
-        let pull_requests_list_width_px = object
-            .get("pullRequestsListWidthPx")
-            .and_then(Value::as_i64)
-            .map(clamp_pull_requests_list_width_px)
-            .unwrap_or(PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT);
+        let pull_requests_list_width_px = parse_pull_requests_list_width_px(&object);
         let right_pane = right_pane::parse_from_disk(&object);
 
         let custom_theme = object
@@ -323,7 +323,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 43] = [
+        const KNOWN_FIELDS: [&str; 44] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -367,6 +367,7 @@ impl SettingsStore {
             session_cleanup::KEY,
             idle_stop::KEY,
             mcp_policy::KEY,
+            director_strict::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -418,6 +419,7 @@ impl SettingsStore {
             session_cleanup,
             idle_stop_minutes,
             mcp_policy,
+            director_strict: director_strict::parse(&object),
             extra,
         };
 
@@ -525,6 +527,7 @@ impl SettingsStore {
         session_cleanup::write(&mut map, self.data.session_cleanup);
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
+        director_strict::write(&mut map, self.data.director_strict);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,
