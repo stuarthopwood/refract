@@ -7181,7 +7181,7 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 
 Assessment: written before the build. `ChecklistItem` in `checklist/model.rs` and `shared/checklist.ts` has no time field; `FILE_VERSION` is 2; the status engine in `ops.rs` stamps nothing on `in_progress` or `complete`; `shell/notifications.rs` moves Session status only and registers no action buttons; nothing orders the list by time (#2559's dependency order is not in the tree yet, only `waitingOn`); the rail icon has no Checklist count. #2644 (run automatically) needs this phase's instants, `timers` list and scheduler, so they are shared, not private. #2642 (owners, Next, Mine) edits the same row, panel and view files: this phase stacks on it or rebases onto it, and the slots are separate (plan.md, Amendment 2026-12-04). Group B needs group A only for the shared fixture and the wire fields.
 
-- [ ] T1709 [US1] #2643: spec amendment (FR-640 to FR-659, SC-152 to SC-157, acceptance scenarios 74 to 77, edge cases and the Clarifications entry), plan.md amendment, data-model.md section and contract 2026-12-04. Per FR-640 to FR-659
+- [x] T1709 [US1] #2643: spec amendment (FR-640 to FR-659, SC-152 to SC-157, acceptance scenarios 74 to 77, edge cases and the Clarifications entry), plan.md amendment, data-model.md section and contract 2026-12-04. Per FR-640 to FR-659 (done 2026-12-05: verified present in `spec.md`, `plan.md`, `data-model.md` and `contracts/ipc.md`; every FR-640 to FR-659 and SC-152 to SC-157 appears in `spec.md`)
 
 ### Group A: RUST
 
