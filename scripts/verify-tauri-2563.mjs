@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// Live CDP check for the Auto-prewalk switch, styled notice rows and the suggest-mode ask (#2563, SC-130 to SC-134).
-// A fake omp plays the agent: `PREWALK_NOTICE:<key>` in a prompt makes it send that prewalk notice, `HOLD` keeps the turn open,
-// `GOAL_ON` makes a goal live, and `/prewalk` / `/prewalk off` get omp's command_output wording (verify-tauri-fake-omp-serve.mjs).
-// No real-model judge arm: the pill and `/prewalk` are driven through the fake. The image-prompt reason is driven by sending a PNG
-// through `chat.send`; NOT covered here: the real omp's own router.
-// Two launches, each with its own data dir and a scratch PI_CODING_AGENT_DIR beside it (the off->on migration runs only then):
-//   1: empty config store, Settings > Models reads On.   2: store seeded `prewalk.auto: off`, which becomes On once; the rest runs here.
+// Live CDP check for the Auto-prewalk switch, notice rows and suggest-mode ask, played by the fake omp (verify-tauri-fake-omp-serve.mjs).
+// Prompt markers: `PREWALK_NOTICE:<key>` sends that notice, `HOLD` keeps the turn open, `GOAL_ON` makes a goal live. No real omp router.
+// Two launches, each with a scratch PI_CODING_AGENT_DIR, because the off->on migration runs only then:
+//   1: empty config store reads On.   2: store seeded `prewalk.auto: off` becomes On once; the rest runs here.
 // Usage: REFRACT_2563_ROOT=<task folder> REFRACT_2563_EXE=<private exe copy> node scripts/verify-tauri-2563.mjs
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
