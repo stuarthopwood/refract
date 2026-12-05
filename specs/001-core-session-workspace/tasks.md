@@ -7164,6 +7164,17 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
+
+Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
+
+- [x] T1840 [US1] #2556: spec amendment, FR-760 to FR-766, SC-176, SC-177 and this phase. Per FR-760 to FR-766
+- [x] T1841 [US1] #2556: `livePreview.ts` draws a fenced block as a card (first and last line classes) and, off the caret, replaces the opening fence line with the language label widget and hides the closing fence line, per FR-760 to FR-762
+- [x] T1842 [US1] #2556: `editorTheme.ts` styles the card and label and exports `codeHighlight` (`--syntax-*` tokens), which `livePreview()` installs so the Source view is unchanged, per FR-760, FR-763
+- [x] T1843 [US1] #2556: co-located tests in `livePreview.test.ts`: card lines, label, hidden and shown fences, unnamed and unclosed fences, per FR-760 to FR-762
+- [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
+- [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
+- [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
 
 ## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
 
