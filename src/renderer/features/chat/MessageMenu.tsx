@@ -81,6 +81,7 @@ export function MessageMenu({ id, text, streaming = false, sessionId, align = 's
   }, [armed])
 
   const snippet = messageSnippet(text)
+  const copyLabel = snippet ? `Copy message: ${snippet}` : 'Copy message'
   const menuOpener = () => rowRef.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? null
   const items = (kind: MenuKind) => (
     <>
@@ -110,13 +111,13 @@ export function MessageMenu({ id, text, streaming = false, sessionId, align = 's
         {canCopy &&
           (armed ? (
             <>
-              <CopyButton getText={() => text} label="Copy message" announcement="Message copied" className={REVEAL_CLASS} />
+              <CopyButton getText={() => text} label={copyLabel} announcement="Message copied" className={REVEAL_CLASS} />
               {entry && entryActions && <EntryActionButtons actions={entry} set={entryActions} snippet={snippet} className={REVEAL_CLASS} />}
               <TranscriptKebab items={items} align={align} label={snippet ? `More actions for ${snippet}` : 'More actions'} className={REVEAL_CLASS} />
             </>
           ) : (
             <IconButton
-              label="Copy message"
+              label={copyLabel}
               size="icon-xs"
               className={cn('shrink-0', REVEAL_CLASS)}
               onClick={() => void copyLinkText(text, 'Message copied', NOTHING)}

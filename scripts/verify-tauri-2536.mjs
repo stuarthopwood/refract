@@ -318,7 +318,7 @@ async function main() {
         await pressTab(cdp);
         await sleep(120);
       }
-      check(JSON.stringify(order) === JSON.stringify(['Copy message', `Edit and resend: ${T.u3}`, `Rewind to here: ${T.u3}`, `Fork from here: ${T.u3}`]), `Tab reaches Copy, Edit and resend, Rewind and Fork in order (${JSON.stringify(order)})`);
+      check(JSON.stringify(order) === JSON.stringify([`Copy message: ${T.u3}`, `Edit and resend: ${T.u3}`, `Rewind to here: ${T.u3}`, `Fork from here: ${T.u3}`]), `Tab reaches Copy, Edit and resend, Rewind and Fork in order (${JSON.stringify(order)})`);
       await cdp.evaluate(`document.activeElement.blur()`);
 
       // Narrow width.
