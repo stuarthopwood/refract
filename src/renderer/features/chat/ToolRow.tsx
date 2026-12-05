@@ -329,7 +329,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
       {solo ? (
         soloHasBody ? <ToolCallBody item={last} label={toolLabel} /> : undefined
       ) : (
-        <SpineList gap="member">
+        <SpineList gap="member" className="mr-2">
           {group.items.map((item) => (
             <SpineItem key={item.id} isNew={isRunning && !seenIds.has(item.id)}>
               <ToolCallRow

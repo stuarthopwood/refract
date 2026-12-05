@@ -7165,6 +7165,18 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
 
+## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
+
+Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
+
+- [x] T1840 [US1] #2556: spec amendment, FR-760 to FR-766, SC-176, SC-177 and this phase. Per FR-760 to FR-766
+- [x] T1841 [US1] #2556: `livePreview.ts` draws a fenced block as a card (first and last line classes) and, off the caret, replaces the opening fence line with the language label widget and hides the closing fence line, per FR-760 to FR-762
+- [x] T1842 [US1] #2556: `editorTheme.ts` styles the card and label and exports `codeHighlight` (`--syntax-*` tokens), which `livePreview()` installs so the Source view is unchanged, per FR-760, FR-763
+- [x] T1843 [US1] #2556: co-located tests in `livePreview.test.ts`: card lines, label, hidden and shown fences, unnamed and unclosed fences, per FR-760 to FR-762
+- [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
+- [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
+- [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
 ## Phase 236: Convergence (2026-12-04, issue #2668 under epic #2222, one Subagents card and strip scaling, FR-770 to FR-776, SC-178 to SC-179, RENDERER)
 
 - [x] T1850 [US1] #2668: `TranscriptRow.tsx` and `Transcript.tsx` draw a Stage only in the per-turn chain card, one Stage or many; the inline `StageGroupRow` and its jump plumbing are removed, per FR-770
@@ -7173,4 +7185,20 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1853 [US1] #2668: `ListCardButton` `surface` variant becomes unboxed `divided`; chain card added to the allow-list in `docs/design/components.md`, per FR-773
 - [x] T1854 [US1] #2668: new `foldStages.ts` (`FOLD_ABOVE` 8, `RECENT_STAGES` 5) and `StageFoldRow.tsx`, per FR-774, FR-775
 - [x] T1855 [US1] #2668: unit tests in `ProgressStrip.test.ts`, `foldStages.test.ts` and `SubagentChainRow.test.ts`, per FR-776
-- [ ] T1856 [US1] #2668: live check on a debug build: a one-Stage turn and a 121-Stage turn at narrow and wide pane widths, per SC-178, SC-179
+- [x] T1856 [US1] #2668: live check on a debug build: a one-Stage turn and a 121-Stage turn at narrow and wide pane widths, per SC-178, SC-179 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
+
+- [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
+- [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
+- [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
+- [x] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784). (live check 2026-12-04, merged debug build, evidence in scratch)
+
+## Phase 239: Convergence (2026-12-04, issues #2533 and #2496 under epic #2222, collapsed-line status column and meta centring, FR-800 to FR-803, RENDERER)
+
+- [x] T1880 [US1] #2533: `toolRowParts.tsx` `RowTrailing`: icon first, then the duration column, then a fixed-width lead column, per FR-800, FR-802
+- [x] T1881 [US1] #2533: `ToolRow.tsx` nested `SpineList` gets `mr-2` so nested rows keep the parent's right edge, per FR-801
+- [x] T1882 [US1] #2496: `CollapsedLine.tsx` meta in a `flex h-5 items-center` box; action centred with `top-1 h-5` instead of `translate-y-0.5`, per FR-803
+- [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
+- [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
+- [x] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre (live check 2026-12-04, merged debug build, evidence in scratch)
