@@ -123,7 +123,7 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
         </>
       )}
       {timed && (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-2">
           <div className="flex items-center gap-2">
             <Switch id={`${id}-bell`} size="sm" checked={draft.bell} aria-label={`Bell for ${itemText}`} onCheckedChange={(bell) => onDraftChange({ bell })} />
             <FieldLabel htmlFor={`${id}-bell`}>Bell</FieldLabel>

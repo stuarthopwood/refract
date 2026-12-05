@@ -26,7 +26,7 @@ export function ChecklistAlarmToastView({ payload, onSnooze, onOpen }: Checklist
       data-slot="checklist-alarm-toast"
       role="group"
       aria-labelledby={headlineId}
-      className="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
+      className="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
     >
       <p id={headlineId} className="font-medium wrap-break-word">
         {alarmHeadline(payload)}
