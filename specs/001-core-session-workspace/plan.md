@@ -268,7 +268,7 @@ No violations; the Complexity Tracking table stays empty.
 
 ## Amendment 2026-12-04: Managers as child Sessions (issue #2673, epic #2671)
 
-**Summary**: a Director creates Manager child Sessions (FR-700 to FR-719, SC-176 to SC-181). A Manager is an ordinary child Session made by `refract_create_session` and marked `manager: true`; it launches with the `ToolProfile::Manager` variant #2672 reserved (FR-693), cannot create Sessions, cannot ask the developer, and its composer takes side questions only with **Tell the Director** as the way to instruct (FR-712 to FR-715). Checklist ownership (#2674) and persona names (#2675) are separate.
+**Summary**: a Director creates Manager child Sessions (FR-700 to FR-719, SC-182 to SC-187). A Manager is an ordinary child Session made by `refract_create_session` and marked `manager: true`; it launches with the `ToolProfile::Manager` variant #2672 reserved (FR-693), cannot create Sessions, cannot ask the developer, and its composer takes side questions only with **Tell the Director** as the way to instruct (FR-712 to FR-715). Checklist ownership (#2674) and persona names (#2675) are separate.
 
 **Evidence (read-only, 2026-12-04)**:
 - Child creation: `agent_tools/sessions_create.rs` (`create_with`, `check_tree`, `commit_create`, `Host::start(id, role, turn)`, `MAX_LIVE_SESSIONS = 6`), `agent_tools/tree_gate.rs` (one gate per Project), `store/session_tree.rs` (`MAX_DEPTH = 3`, `MAX_LIVE_CHILDREN = 4`, `validate_parent`), `store/registry.rs` (`Session.parent_session_id`, no role or tier marker).
@@ -297,7 +297,7 @@ No violations; the Complexity Tracking table stays empty.
 | IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 70). |
 | V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
 | Platform and Stack | Pass | No new dependency. |
-| Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-176 to SC-181). |
+| Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-182 to SC-187). |
 
 No violations; the Complexity Tracking table stays empty.
 
