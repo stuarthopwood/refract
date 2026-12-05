@@ -1,5 +1,4 @@
-import { useId } from 'react'
-import type { Ref } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
@@ -43,6 +42,8 @@ interface ItemFormProps {
   /** A send for this item is in flight. */
   inFlight: boolean
   textareaRef?: Ref<HTMLTextAreaElement>
+  /** The time box fields (#2643), mounted below the send row. */
+  timeFields?: ReactNode
   onModeChange: (mode: ItemFormMode) => void
   onTextChange: (text: string) => void
   onSend: () => void
@@ -50,7 +51,7 @@ interface ItemFormProps {
 }
 
 /** The one open form: ask the agent or give a value, with the byte count, the plain-text warning and the last outcome. */
-export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textareaRef, onModeChange, onTextChange, onSend, onClose }: ItemFormProps) {
+export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textareaRef, timeFields, onModeChange, onTextChange, onSend, onClose }: ItemFormProps) {
   const id = useId()
   const counterId = `${id}-counter`
   const reasonId = `${id}-reason`
@@ -125,6 +126,7 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
           {sendLabel(mode, agentRunning)}
         </Button>
       </div>
+      {timeFields}
     </form>
   )
 }

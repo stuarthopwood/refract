@@ -8,7 +8,7 @@ import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
 import { ParallelBracket } from '@/components/ParallelBracket'
-import type { Checklist } from '../../../../shared/checklist'
+import type { Checklist, ChecklistItem } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { useRepositoryAvatarUrl } from '../../chat/useRepositoryAvatarUrl'
 import { useRepositoryUserName } from '../../chat/useRepositoryUserName'
@@ -17,12 +17,14 @@ import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { listSegments } from './checklist-order'
+import { listSections } from './checklist-order'
 import { isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
+import { useOrderingNow } from './useOrderingNow'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
 import { useKeepRowFocus } from './useKeepRowFocus'
 
+const NO_ITEMS: readonly ChecklistItem[] = []
 // The agent has no avatar of its own yet, so its owner avatar is a bot icon named for the product.
 const AGENT_NAME = 'Refract'
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
@@ -42,21 +44,23 @@ interface ChecklistListProps {
   pending: Record<string, true>
   refusals: Record<string, ItemRefusal>
   onTick: (itemId: string) => void
+  /** The clock's `now` for the sort, from `useOrderingNow`, so it changes only when a step moves to another time group. */
+  now: number
 }
 
-/** The active checklist's rows for the chosen view in dependency order, keyed by item id so a row keeps its focus and state across updates. */
-export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, onTick }: ChecklistListProps) {
-  // Memoised so a tick or a refusal elsewhere never re-sorts the list; the graph draws its own layers.
-  const segments = useMemo(() => (view === 'graph' ? [] : listSegments(checklist.items, view)), [checklist.items, view])
+/** The active checklist's rows for the chosen view in dependency order under their time headings, keyed by item id so a row keeps its focus and state across updates. */
+export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, onTick }: ChecklistListProps) {
+  // Memoised so a refusal elsewhere never re-sorts the list, and `now` moves only when a step changes time group; the graph draws its own layers.
+  const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
   const nextId = useMemo(() => computeNextId(checklist.items), [checklist.items])
-  const listRef = useRef<HTMLOListElement>(null)
-  const focusKeeper = useKeepRowFocus(listRef, checklist.id, segments)
+  const listRef = useRef<HTMLDivElement>(null)
+  const focusKeeper = useKeepRowFocus(listRef, checklist.id, sections)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
     return <DependencyGraph items={checklist.items} nextId={nextId} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
   }
-  if (segments.length === 0) return <InlineStatus>{view === 'mine' ? 'None of the steps are yours.' : 'All items are complete.'}</InlineStatus>
+  if (sections.length === 0) return <InlineStatus>{view === 'mine' ? 'None of the steps are yours.' : 'All items are complete.'}</InlineStatus>
   const renderRow = (item: Checklist['items'][number]) => (
     <ChecklistRow
       key={item.id}
@@ -75,19 +79,26 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
   )
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
-    <ol ref={listRef} key={checklist.id} aria-label={checklist.title} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
-      {segments.map((segment) =>
-        segment.kind === 'row' ? (
-          renderRow(segment.item)
-        ) : (
-          <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
-            <ParallelBracket list ids={segment.ids}>
-              {segment.items.map(renderRow)}
-            </ParallelBracket>
-          </li>
-        )
-      )}
-    </ol>
+    <div ref={listRef} key={checklist.id} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
+      {sections.map((section) => (
+        <div key={section.heading ?? 'plain'}>
+          {section.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{section.heading}</h4>}
+          <ol aria-label={section.heading ?? (sections.length === 1 ? checklist.title : 'Complete')}>
+            {section.segments.map((segment) =>
+              segment.kind === 'row' ? (
+                renderRow(segment.item)
+              ) : (
+                <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
+                  <ParallelBracket list ids={segment.ids}>
+                    {segment.items.map(renderRow)}
+                  </ParallelBracket>
+                </li>
+              )
+            )}
+          </ol>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -126,6 +137,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
   const regionRef = useRef<HTMLElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const { checklist, toolUnavailable, loaded, error, errorCode, pending, refusals } = state
+  const now = useOrderingNow(checklist?.items ?? NO_ITEMS)
   const agentRunning = useSessionsStore((s) => (s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped') !== 'stopped')
   const repositoryId = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.repositoryId ?? null)
   const userName = useRepositoryUserName(repositoryId)
@@ -217,7 +229,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
             <InlineStatus>This checklist has no items yet.</InlineStatus>
           ) : (
             sessionId !== null && (
-              <ChecklistList sessionId={sessionId} checklist={checklist} view={view} agentRunning={agentRunning} userName={userName} userAvatarUrl={userAvatarUrl} pending={pending} refusals={refusals} onTick={onTick} />
+              <ChecklistList sessionId={sessionId} checklist={checklist} view={view} agentRunning={agentRunning} userName={userName} userAvatarUrl={userAvatarUrl} pending={pending} refusals={refusals} now={now} onTick={onTick} />
             )
           )
         ) : (

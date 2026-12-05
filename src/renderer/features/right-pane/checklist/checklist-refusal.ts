@@ -10,8 +10,11 @@ export const refusalTone = (refusal: ItemRefusal): 'notice' | 'error' => (refusa
  * Any other refusal shows Rust's own message.
  */
 export function refusalMessage(refusal: ItemRefusal): string {
+  if (refusal.code === 'invalid_time_box') return 'That time box was not accepted. Check the minutes, times and dates, then try again.'
+  if (refusal.code === 'invalid_alarm') return 'That alarm was not accepted. Warn me needs a whole number of minutes within the limit.'
   if (refusal.code !== 'item_changed') return refusal.message
   if (refusal.op === 'dependencies') return 'The agent changed this item. Check its dependencies, then try again if you still want to.'
+  if (refusal.op === 'time') return 'The agent changed this item. Check its time box, then try again if you still want to.'
   if (refusal.status === undefined) return 'The agent changed this item. Check it, then try again if you still want to.'
   const untick = refusal.op === 'untick'
   if (untick ? refusal.status !== 'complete' : refusal.status === 'complete') {

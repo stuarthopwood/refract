@@ -8,7 +8,7 @@ use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, OpKind, PendingComplete, SendAction, SendRecord,
     MAX_SEND_RECORDS,
 };
-use super::ops::{bump_rev, stamp};
+use super::ops::{bump_rev, stamp, stamp_times};
 
 /// Hashes send text so a record never stores the text itself.
 pub fn text_hash(text: &str) -> String {
@@ -121,8 +121,10 @@ pub fn accept_complete(
     let rev = bump_rev(list);
     let text = build(rev);
     let item = &mut list.items[idx];
-    item.previous_status = Some(item.status);
+    let was = item.status;
+    item.previous_status = Some(was);
     item.status = ItemStatus::InProgress;
+    stamp_times(item, was);
     item.status_rev = rev;
     stamp(item, rev, Actor::Developer);
     refresh_waiting(list);
@@ -146,7 +148,9 @@ pub fn accept_complete(
 fn restore_previous(list: &mut Checklist, idx: usize) {
     let rev = bump_rev(list);
     let item = &mut list.items[idx];
+    let was = item.status;
     item.status = item.previous_status.take().unwrap_or(ItemStatus::Upcoming);
+    stamp_times(item, was);
     item.status_rev = rev;
     item.rev = rev;
     refresh_waiting(list);

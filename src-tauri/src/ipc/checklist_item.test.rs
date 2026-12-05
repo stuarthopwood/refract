@@ -276,6 +276,25 @@ async fn emits_checklist_update_with_developer_actor() {
 }
 
 #[tokio::test]
+async fn the_panel_snapshot_carries_each_steps_time_box_bell_and_stamps() {
+    use crate::checklist::model::{Alarm, TimeBox};
+    let host = host(true, Ok(MessageDelivery::Sent));
+    let mut timed = item("i1");
+    timed.time_box = Some(TimeBox::Duration { minutes: 20 });
+    timed.alarm = Some(Alarm {
+        on: true,
+        warn_minutes: Some(5),
+    });
+    timed.started_at = Some("2026-12-04T10:00:00.000Z".into());
+    seed(&host, checklist(vec![timed])).await;
+    let out = crate::ipc::checklist::get_with(&host, "s1").await.unwrap();
+    let step = &out["checklist"]["items"][0];
+    assert_eq!(step["timeBox"], json!({"kind": "duration", "minutes": 20}));
+    assert_eq!(step["alarm"], json!({"on": true, "warnMinutes": 5}));
+    assert_eq!(step["startedAt"], json!("2026-12-04T10:00:00.000Z"));
+}
+
+#[tokio::test]
 async fn ask_emits_nothing_because_nothing_changed() {
     let host = host(true, Ok(MessageDelivery::Sent));
     seed(&host, checklist(vec![item("i1")])).await;
