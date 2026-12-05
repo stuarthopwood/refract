@@ -91,3 +91,11 @@ describe('RoleRow save status (#2002)', () => {
     expect(html).toContain('Could not save: omp config set failed')
   })
 })
+
+describe('RoleRow unset summary', () => {
+  it('says the role follows Task for an unset Staff row, not that the agent picks one', () => {
+    const html = render('staff', { value: undefined, roles: {}, unsetLabel: 'Follows Task' }, false)
+    expect(markupText(html)).toContain('Follows Task')
+    expect(html).not.toContain('picks one automatically')
+  })
+})
