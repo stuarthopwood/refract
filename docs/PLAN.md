@@ -74,7 +74,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 |---|---|---|---|
 | #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 38 | 6 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 17 | 8 |
-| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
+| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 30 | 11 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29; v2 scope done 2026-12-01) | 9 | 0 |
@@ -138,6 +138,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2699 (`ac9f16ff1`); milestone `v1` |
 | p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2717 | **Feat, Session list (p2, child of #2225):** Pull from origin in the Project title menu | Filed 2026-12-05 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); **Done**: merged via PR #2701 (`290c5c5a6`); milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
