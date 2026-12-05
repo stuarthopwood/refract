@@ -116,14 +116,26 @@ async function main() {
     const standard = launches().at(-1);
     check(standard && toolsOf(standard) === null, 'a Staff (Standard) launch passes no --tools, so every built-in tool stays', { argv: standard?.argv });
 
-    /** Types a slash command; a first Enter may only complete the command menu, so a second goes only if text is left. */
+    /** chat.send calls the app has finished, from its log. */
+    const chatSends = () => (readFileSync(path.join(ROOT, 'app.log'), 'utf8').match(/refract_request chat\.send ->/g) ?? []).length;
+    /**
+     * Types a slash command; a first Enter may only complete the command menu, so a second goes only if text is left.
+     * `/director` is held until the launch has settled its MCP tools (up to 20 s with no remembered list), and the composer
+     * keeps its draft until that send returns, so the next command is typed only once this one has.
+     */
     const slash = async (text) => {
+      const sendsBefore = chatSends();
       await cdp.typeIntoByLabel('Message', text);
       await sleep(400);
       await cdp.pressEnter();
       await sleep(900);
       const left = await cdp.evaluate(`document.querySelector('[aria-label="Message"]')?.value ?? ''`);
       if (left.trim() !== '') await cdp.pressEnter();
+      const deadline = Date.now() + 60_000;
+      while (chatSends() === sendsBefore) {
+        if (Date.now() > deadline) throw new Error(`${text}: chat.send never returned`);
+        await sleep(250);
+      }
     };
     const chipText = () => cdp.evaluate(`${MODE_CHIP}?.getAttribute('aria-label') ?? null`);
     const waitLaunches = async (count, label) => {
