@@ -4,6 +4,7 @@
 // and relaunches once with the names it saw.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::Path;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use tokio::time::Instant;
 use crate::omp::director_overlay::{denied, mcp_names, remember, remembered, Deny};
 use crate::omp::director_tools::ToolProfile;
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
-use crate::session::agent::{PendingRequest, SessionAgent};
+use crate::session::agent::{AgentError, PendingRequest, SessionAgent};
 use crate::store::registry::Session;
 
 /// How long a launch waits for omp's MCP servers to join before it goes with what it has.
@@ -129,14 +130,19 @@ async fn fetch(proc: &OmpProcess) -> Option<Option<BTreeSet<String>>> {
 
 /// Holds a Director launch until its MCP tools have joined, remembers what it saw, and returns
 /// whether the overlay missed a name so the launch must restart. The names are remembered first, so
-/// the relaunch's overlay covers them and the restart happens once.
-pub(in crate::session) async fn settle(proc: &OmpProcess, project: &str, cover: &Cover) -> bool {
+/// the relaunch's overlay covers them and the restart happens once. `poll` asks the process for its
+/// tools, so a test can answer without one.
+async fn settle<P, Fut>(mut poll: P, project: &str, cover: &Cover) -> bool
+where
+    P: FnMut() -> Fut,
+    Fut: Future<Output = Option<Option<BTreeSet<String>>>>,
+{
     let deadline = Instant::now() + JOIN_CEILING;
     let mut current = BTreeSet::new();
     let mut previous: Option<BTreeSet<String>> = None;
     let mut answered = false;
     let relaunch = loop {
-        match fetch(proc).await {
+        match poll().await {
             None => return false,
             Some(Some(names)) => {
                 answered = true;
@@ -169,25 +175,66 @@ pub(in crate::session) async fn settle_launch(
     cover: &Cover,
     allow_relaunch: bool,
 ) -> bool {
-    let restart = restarts(settle(proc, project, cover).await, allow_relaunch);
+    settle_then_release(
+        || fetch(proc),
+        project,
+        cover,
+        allow_relaunch,
+        || agent.with_working_mode_state(|s| s.set_settling_mcp(false)),
+    )
+    .await
+}
+
+async fn settle_then_release<P, Fut, R, RFut>(
+    poll: P,
+    project: &str,
+    cover: &Cover,
+    allow_relaunch: bool,
+    release: R,
+) -> bool
+where
+    P: FnMut() -> Fut,
+    Fut: Future<Output = Option<Option<BTreeSet<String>>>>,
+    R: FnOnce() -> RFut,
+    RFut: Future<Output = ()>,
+{
+    let restart = restarts(settle(poll, project, cover).await, allow_relaunch);
     if !restart {
-        agent
-            .with_working_mode_state(|s| s.set_settling_mcp(false))
-            .await;
+        release().await;
     }
     restart
 }
 
+/// A launch holds the first prompt while it settles, but a Session with no process has nothing to
+/// hold it for: the send path reports that itself.
+fn released(settling_mcp: bool, has_process: bool) -> bool {
+    !(settling_mcp && has_process)
+}
+
 /// Holds a send while a Director launch is still settling its MCP tools, so the first prompt is not
-/// written to a process that is about to be relaunched. Ends at the relaunch ceiling: a launch that
-/// never settles must not hold the developer's message for good.
-pub(in crate::session) async fn wait_for_settle(agent: &SessionAgent) {
-    super::director::wait_until(|| async {
+/// written to a process that is about to be relaunched. A launch still settling at the relaunch
+/// ceiling refuses the send: the prompt would reach a process that is about to be killed, or one
+/// whose MCP tools are not yet denied.
+pub(in crate::session) async fn wait_for_settle(agent: &SessionAgent) -> Result<(), AgentError> {
+    held_until_settled(|| {
         agent
-            .with_working_mode_and_status(|s, _, has_process| !(s.settling_mcp && has_process))
-            .await
+            .with_working_mode_and_status(|s, _, has_process| released(s.settling_mcp, has_process))
     })
-    .await;
+    .await
+}
+
+async fn held_until_settled<F, Fut>(released: F) -> Result<(), AgentError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    if super::director::wait_until(released).await {
+        return Ok(());
+    }
+    Err(AgentError::new(
+        "director-starting",
+        "Director is still starting; try again.",
+    ))
 }
 
 /// Whether a launch that missed a name restarts. Only the first launch may: the relaunch runs with the

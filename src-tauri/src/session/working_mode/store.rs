@@ -20,7 +20,9 @@ fn file() -> PathBuf {
 }
 
 // A test that switches modes through `set_mode` would otherwise write its Session into the real data
-// folder. The override is per thread, which is where a `#[tokio::test]` runs its futures.
+// folder. The override is per thread, which is where a `#[tokio::test]` runs its futures; a test that
+// calls `use_scratch_dir` must stay on the current-thread runtime (never `flavor = "multi_thread"`
+// or `tokio::spawn` onto another thread), or its writes leave the scratch folder.
 #[cfg(test)]
 thread_local! {
     static SCRATCH_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };

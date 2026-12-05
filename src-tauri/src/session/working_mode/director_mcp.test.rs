@@ -189,3 +189,166 @@ fn an_mcp_approval_is_refused_on_a_director_launch_in_every_approval_mode_unless
         );
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_send_to_a_session_with_no_process_is_not_held() {
+    let started = Instant::now();
+
+    held_until_settled(|| async { released(true, false) })
+        .await
+        .unwrap();
+
+    assert_eq!(started.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_send_is_released_the_moment_the_launch_settles() {
+    let polls = std::cell::Cell::new(0);
+
+    held_until_settled(|| {
+        polls.set(polls.get() + 1);
+        let settling = polls.get() < 4;
+        async move { released(settling, true) }
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(polls.get(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launch_still_settling_at_the_ceiling_refuses_the_send_instead_of_writing_it() {
+    let started = Instant::now();
+
+    let err = held_until_settled(|| async { released(true, true) })
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "director-starting");
+    assert!(err.message.contains("try again"));
+    assert!(started.elapsed() >= RELAUNCH_WAIT);
+}
+
+type Reply = Option<Option<BTreeSet<String>>>;
+
+/// Answers each poll in turn and repeats the last answer once the script runs out.
+fn scripted(script: Vec<Reply>) -> impl FnMut() -> std::future::Ready<Reply> {
+    let mut next = 0;
+    move || {
+        let reply = script[next.min(script.len() - 1)].clone();
+        next += 1;
+        std::future::ready(reply)
+    }
+}
+
+/// A launch's hold on first prompts, set as a launch with a cover sets it.
+struct Hold(std::cell::Cell<bool>);
+
+impl Hold {
+    fn new() -> Self {
+        Self(std::cell::Cell::new(true))
+    }
+
+    async fn release(&self) {
+        self.0.set(false);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launch_that_missed_nothing_remembers_what_it_saw_and_frees_the_hold() {
+    let project = "director-mcp-test-settle-clean";
+    let alpha = set(&["mcp__alpha__one"]);
+    let cover = Cover::new(Some(alpha.clone()), &none());
+    let hold = Hold::new();
+
+    let restart = settle_then_release(
+        scripted(vec![Some(Some(alpha.clone()))]),
+        project,
+        &cover,
+        true,
+        || hold.release(),
+    )
+    .await;
+
+    assert!(!restart);
+    assert!(!hold.0.get());
+    assert_eq!(remembered(project), Some(alpha));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launch_that_missed_a_name_keeps_the_hold_and_remembers_the_name_for_the_relaunch() {
+    let project = "director-mcp-test-settle-missed";
+    let both = set(&["mcp__alpha__one", "mcp__beta__two"]);
+    let cover = Cover::new(Some(set(&["mcp__alpha__one"])), &none());
+    let hold = Hold::new();
+
+    let restart = settle_then_release(
+        scripted(vec![Some(Some(both.clone()))]),
+        project,
+        &cover,
+        true,
+        || hold.release(),
+    )
+    .await;
+
+    assert!(restart);
+    assert!(hold.0.get(), "the relaunched process sets the hold again");
+    assert_eq!(remembered(project), Some(both));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_relaunched_launch_that_still_misses_a_name_frees_the_hold_instead_of_restarting() {
+    let project = "director-mcp-test-settle-second";
+    let both = set(&["mcp__alpha__one", "mcp__beta__two"]);
+    let cover = Cover::new(Some(set(&["mcp__alpha__one"])), &none());
+    let hold = Hold::new();
+
+    let restart = settle_then_release(
+        scripted(vec![Some(Some(both))]),
+        project,
+        &cover,
+        false,
+        || hold.release(),
+    )
+    .await;
+
+    assert!(!restart);
+    assert!(!hold.0.get());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_get_state_that_keeps_failing_holds_to_the_ceiling_then_frees_the_hold_remembering_nothing(
+) {
+    let project = "director-mcp-test-settle-failing";
+    let cover = Cover::new(None, &none());
+    let hold = Hold::new();
+    let started = Instant::now();
+
+    let restart = settle_then_release(scripted(vec![Some(None)]), project, &cover, true, || {
+        hold.release()
+    })
+    .await;
+
+    assert!(!restart);
+    assert!(!hold.0.get());
+    assert!(started.elapsed() >= JOIN_CEILING);
+    assert_eq!(remembered(project), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_cannot_answer_frees_the_hold_at_once() {
+    let project = "director-mcp-test-settle-gone";
+    let cover = Cover::new(None, &none());
+    let hold = Hold::new();
+    let started = Instant::now();
+
+    let restart = settle_then_release(scripted(vec![None]), project, &cover, true, || {
+        hold.release()
+    })
+    .await;
+
+    assert!(!restart);
+    assert!(!hold.0.get());
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert_eq!(remembered(project), None);
+}
