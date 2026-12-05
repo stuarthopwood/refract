@@ -11,8 +11,9 @@ use serde::Serialize;
 use super::changes_parse::{folder_for, parse_porcelain_v2, GitChangesGroup, ParsedEntry};
 use super::changes_score::{parse_numstat_map, score_untracked_file};
 use super::diff_stat::DiffStatResult;
-use super::git::{git, git_raw, git_raw_with_stdin, GitError, GitErrorCode};
+use super::git::{git, git_raw, GitError, GitErrorCode};
 use super::pathspec::validate_pathspec;
+use super::repo_trust::{git_raw_with_stdin_for, RepoTrust};
 use super::status::GitStatusMark;
 
 // `--untracked-files=all` lists each file in a new directory, since this panel is a flat list.
@@ -314,7 +315,12 @@ pub fn commit_args(amend: bool) -> Vec<&'static str> {
 
 /// `git commit -F -` reads the message from stdin, avoiding argv length limits. Author identity comes from git config.
 /// `amend` rewrites HEAD instead of adding a commit and refuses with `no-commits` when HEAD has none.
-pub async fn commit(worktree_path: &Path, message: &str, amend: bool) -> Result<(), GitError> {
+pub async fn commit(
+    trust: RepoTrust,
+    worktree_path: &Path,
+    message: &str,
+    amend: bool,
+) -> Result<(), GitError> {
     if amend {
         let head = git_raw(
             worktree_path,
@@ -331,7 +337,8 @@ pub async fn commit(worktree_path: &Path, message: &str, amend: bool) -> Result<
     }
     let args = commit_args(amend);
     // No timeout: killing a commit hook mid-run can leave the repo inconsistent (#464).
-    let result = git_raw_with_stdin(worktree_path, &args, message.as_bytes(), None).await;
+    let result =
+        git_raw_with_stdin_for(trust, worktree_path, &args, message.as_bytes(), None).await;
     if result.code != 0 {
         let detail = if !result.stderr.trim().is_empty() {
             result.stderr.trim()

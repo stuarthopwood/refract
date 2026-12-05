@@ -1,7 +1,8 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, highlightingFor } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { tags } from '@lezer/highlight'
 import { describe, expect, it, vi } from 'vitest'
 
 // The real module draws React cards, which pull the app's stores (and `window`) into a node run; the ranges are what matter here.
@@ -98,10 +99,120 @@ describe('previewEntries', () => {
     })
   })
 
-  it('draws a fenced block as code lines without hiding its fences', () => {
-    const entries = previewEntries(stateWith('```\na\n```\n\nafter', 14))
-    expect(entries.filter((e) => e.kind === 'line' && e.className === 'cm-md-codeblock').map((e) => e.from)).toEqual([0, 4, 6])
-    expect(hides(entries)).toEqual([])
+  describe('fenced code', () => {
+    const FENCED = '```typescript\nconst a = 1\n```\n\nafter'
+    const lines = (entries: PreviewEntry[]) => entries.flatMap((e) => (e.kind === 'line' && e.className.startsWith('cm-md-codeblock') ? [[e.from, e.className]] : []))
+    const fences = (entries: PreviewEntry[]) => entries.filter((e): e is Extract<PreviewEntry, { kind: 'fence' }> => e.kind === 'fence')
+
+    it('draws every line of the block as one card, rounded at the first and last line', () => {
+      expect(lines(previewEntries(stateWith('```\na\n```\n\nafter', 14)))).toEqual([
+        [0, 'cm-md-codeblock cm-md-codeblock-top'],
+        [4, 'cm-md-codeblock'],
+        [6, 'cm-md-codeblock cm-md-codeblock-bottom']
+      ])
+    })
+
+    it('hides both fences off the caret and labels the card with the fence language', () => {
+      const entries = previewEntries(stateWith(FENCED, FENCED.length))
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 0, to: 13, label: 'typescript' }])
+      expect(hides(entries)).toEqual([[26, 29]])
+    })
+
+    it('draws an unnamed fence with an empty label', () => {
+      expect(fences(previewEntries(stateWith('```\na\n```\n\nafter', 14)))).toEqual([{ kind: 'fence', from: 0, to: 3, label: '' }])
+    })
+
+    it('shows the fences while the caret is inside the block', () => {
+      const entries = previewEntries(stateWith(FENCED, 20))
+      expect(fences(entries)).toEqual([])
+      expect(hides(entries)).toEqual([])
+    })
+
+    it('keeps the last line of an unclosed fence as code', () => {
+      const entries = previewEntries(stateWith('text\n\n```js\nconst a = 1', 0))
+      expect(hides(entries)).toEqual([])
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 6, to: 11, label: 'js' }])
+    })
+
+    it('draws and hides a closed fence at the end of the document with no trailing newline', () => {
+      const text = 'before\n\n```js\nconst a = 1\n```'
+      const entries = previewEntries(stateWith(text, 0))
+      expect(lines(entries).map(([, c]) => c)).toEqual(['cm-md-codeblock cm-md-codeblock-top', 'cm-md-codeblock', 'cm-md-codeblock cm-md-codeblock-bottom'])
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 8, to: 13, label: 'js' }])
+      expect(hides(entries)).toEqual([[text.lastIndexOf('```'), text.length]])
+    })
+
+    it.each([
+      ['~~~', '~~~py\nx = 1\n~~~', 'py', 3],
+      ['four-backtick', '````md\n```\ninner\n```\n````', 'md', 4]
+    ])('treats a %s fence as one card, labelled with its language', (_name, block, label, markLength) => {
+      const text = `${block}\n\nafter`
+      const entries = previewEntries(stateWith(text, text.length))
+      const closeFrom = block.length - markLength
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 0, to: text.indexOf('\n'), label }])
+      expect(hides(entries)).toEqual([[closeFrom, block.length]])
+      expect(lines(entries)).toHaveLength(block.split('\n').length)
+    })
+
+    it('labels the card with the language only when the info string carries attributes', () => {
+      const text = '```js {1,3} title="x"\na\n```\n\nafter'
+      const entries = previewEntries(stateWith(text, text.length))
+      expect(fences(entries)).toEqual([expect.objectContaining({ label: 'js' })])
+      expect(entries).toContainEqual({ kind: 'line', from: 0, className: 'cm-md-codeblock cm-md-codeblock-top', attributes: { role: 'group', 'aria-label': 'js code block' } })
+    })
+
+    it('announces the language on the first line only, and not when the fences are showing or there is no language', () => {
+      const withAttributes = (entries: PreviewEntry[]) => entries.filter((e) => e.kind === 'line' && e.attributes)
+      expect(withAttributes(previewEntries(stateWith(FENCED, FENCED.length)))).toHaveLength(1)
+      expect(withAttributes(previewEntries(stateWith(FENCED, 20)))).toEqual([])
+      expect(withAttributes(previewEntries(stateWith('```\na\n```\n\nafter', 14)))).toEqual([])
+    })
+
+    it('starts the label at the backticks of an indented fence', () => {
+      const text = '  ```js\n  a\n  ```\n\nafter'
+      const entries = previewEntries(stateWith(text, text.length))
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 2, to: 7, label: 'js' }])
+      expect(hides(entries)).toEqual([[text.lastIndexOf('```'), text.lastIndexOf('```') + 3]])
+    })
+
+    it('starts the label at the backticks of a fence inside a list item, leaving the indent alone', () => {
+      const text = '- item\n\n  ```js\n  a\n  ```\n\nafter'
+      const entries = previewEntries(stateWith(text, text.length))
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: text.indexOf('```'), to: text.indexOf('```') + 5, label: 'js' }])
+      expect(hides(entries)).toEqual([[text.lastIndexOf('```'), text.lastIndexOf('```') + 3]])
+    })
+
+    it('starts the label at the backticks of a fence inside a blockquote, leaving the `> ` prefix alone', () => {
+      const text = '> ```js\n> a\n> ```\n\nafter'
+      const entries = previewEntries(stateWith(text, text.length))
+      expect(fences(entries)).toEqual([{ kind: 'fence', from: 2, to: 7, label: 'js' }])
+      expect(hides(entries)).toEqual([[0, 2], [14, 17]])
+    })
+
+    it('shows the fences with the caret at the start of the opening fence and at the end of the closing one, like inline marks', () => {
+      expect(fences(previewEntries(stateWith(FENCED, 0)))).toEqual([])
+      expect(fences(previewEntries(stateWith(FENCED, FENCED.indexOf('\n\nafter'))))).toEqual([])
+      expect(fences(previewEntries(stateWith(FENCED, FENCED.indexOf('\n\nafter') + 1)))).toHaveLength(1)
+    })
+
+    it('rounds a one-line card at both ends', () => {
+      expect(lines(previewEntries(stateWith('text\n\n```js', 0)))).toEqual([[6, 'cm-md-codeblock cm-md-codeblock-top cm-md-codeblock-bottom']])
+    })
+
+    it('rounds an empty card at its first and last line', () => {
+      expect(lines(previewEntries(stateWith('```\n```\n\nafter', 12)))).toEqual([
+        [0, 'cm-md-codeblock cm-md-codeblock-top'],
+        [4, 'cm-md-codeblock cm-md-codeblock-bottom']
+      ])
+    })
+
+    it('keeps every line of the card drawn while the fences are showing', () => {
+      expect(lines(previewEntries(stateWith(FENCED, 20))).map(([, c]) => c)).toEqual([
+        'cm-md-codeblock cm-md-codeblock-top',
+        'cm-md-codeblock',
+        'cm-md-codeblock cm-md-codeblock-bottom'
+      ])
+    })
   })
 
   it('draws nothing inside the ranges it is told to skip', () => {
@@ -134,6 +245,20 @@ describe('livePreview', () => {
     expect(serializeDoc(state)).toBe(crlf)
     const moved = state.update({ selection: EditorSelection.cursor(20) }).state
     expect(serializeDoc(moved)).toBe(crlf)
+  })
+
+  it('round-trips a fenced CRLF document byte for byte, whichever way the fences are drawn', () => {
+    const crlf = '# T\r\n\r\n```ts\r\nconst a = 1\r\n```\r\n\r\nafter\r\n'
+    const away = stateWith(crlf, 0, [livePreview()])
+    expect(serializeDoc(away)).toBe(crlf)
+    expect(serializeDoc(away.update({ selection: EditorSelection.cursor(away.doc.length) }).state)).toBe(crlf)
+    expect(serializeDoc(away.update({ selection: EditorSelection.cursor(12) }).state)).toBe(crlf)
+  })
+
+  it('includes the code highlighter that colours fenced code', () => {
+    const keyword = [tags.keyword]
+    expect(highlightingFor(stateWith('```js\nlet a\n```', 0), keyword)).toBeNull()
+    expect(highlightingFor(stateWith('```js\nlet a\n```', 0, [livePreview()]), keyword)).toEqual(expect.any(String))
   })
 
   it('redraws when the caret moves: the heading marker hides once the caret leaves its line', () => {

@@ -11,7 +11,6 @@ import { ThoughtRunRow } from './ThoughtRunRow'
 import { MidTurnProseRow } from './MidTurnProseRow'
 import { isMidTurnProse } from './groupMidTurnProse'
 import { isStageGroup } from './groupSubagentStages'
-import { StageGroupRow } from './SubagentChainRow'
 import { ToolGroupRow } from './ToolRow'
 import { AskToolRow, RequestItemRow } from './AskFormRows'
 import { UserMessageRow } from './UserMessageRow'
@@ -107,7 +106,8 @@ function TranscriptRowImpl({ receivedAt, ...rest }: TranscriptRowProps) {
 // tool item once it resolves (T072/T073); a decided approval keeps its one-line summary.
 function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: Omit<TranscriptRowProps, 'receivedAt'>) {
   if (isAdvisoryRun(item)) return <AdvisoryRunRow group={item} sessionId={sessionId ?? undefined} onReveal={onAdvisoryReveal} onQueuedAnnounce={onQueuedAnnounce} />
-  if (isStageGroup(item)) return <StageGroupRow group={item} sessionId={sessionId} />
+  // A Stage is drawn once, by the per-turn Subagents card; its in-flow group only carries the screen-reader announcement.
+  if (isStageGroup(item)) return null
   if (isToolGroup(item)) return isAgentSteerGroup(item) ? <AgentSteerRow item={item.items[0]!} /> : <ToolGroupRow group={item} shimmer={shimmer} />
   if (isThoughtRun(item)) return <ThoughtRunRow group={item} shimmer={shimmer} />
   if (isMidTurnProse(item)) return <MidTurnProseRow group={item} />
@@ -119,7 +119,7 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
 
     case 'assistant-text':
       return (
-        <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId}>
+        <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId} entryActions="fork">
           <Message>
             <MessageContent className="w-full">
               <AssistantMessageOrb itemId={item.id} sessionId={sessionId} />

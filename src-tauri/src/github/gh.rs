@@ -9,9 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::git::git::git_raw;
-
-/// Windows-only: `CREATE_NO_WINDOW` so no console flashes for the `gh` child.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::git::repo_trust::RepoTrust;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GhErrorCode {
@@ -94,9 +92,22 @@ pub(crate) fn resolve_gh() -> Result<std::path::PathBuf, ()> {
     CACHE.clone()
 }
 
-/// Runs `gh <args>` with no shell in `cwd`; fails only when `gh` is not found.
+/// Runs `gh <args>` with no shell in `cwd` as an untrusted Project: the git `gh` spawns gets the
+/// hardening of `git::repo_trust`. Fails only when `gh` is not found.
 /// `not_found_code` and `timeout` are overridable for `cli.rs` and `updates::gh_client` (#829).
 pub async fn gh_raw(
+    cwd: &Path,
+    args: &[&str],
+    not_found_code: Option<GhErrorCode>,
+    timeout: Duration,
+) -> Result<GhRawResult, GhError> {
+    gh_raw_for(RepoTrust::Untrusted, cwd, args, not_found_code, timeout).await
+}
+
+/// `gh_raw` for a Project whose trust the caller holds: a trusted Project's hooks and git config
+/// apply to the git `gh` runs, an untrusted one's do not.
+pub async fn gh_raw_for(
+    trust: RepoTrust,
     cwd: &Path,
     args: &[&str],
     not_found_code: Option<GhErrorCode>,
@@ -113,12 +124,7 @@ pub async fn gh_raw(
         )
     })?;
 
-    let mut command = tokio::process::Command::new(&gh_path);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .creation_flags(CREATE_NO_WINDOW);
-    command.kill_on_drop(true);
+    let mut command = super::gh_command::build(&gh_path, cwd, args, trust);
 
     let output_future = command.output();
     match tokio::time::timeout(timeout, output_future).await {

@@ -137,6 +137,7 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
         .unwrap();
 
     commit(
+        RepoTrust::Trusted,
         &repo,
         "Add staged file\n\nBody with \"quotes\" and 100% of it.",
         false,
@@ -159,7 +160,7 @@ async fn commit_records_a_multi_line_message_and_only_the_staged_files() {
 async fn committing_with_nothing_staged_reports_git_failed() {
     let repo = init_repo().await;
 
-    let err = commit(&repo, "empty", false)
+    let err = commit(RepoTrust::Trusted, &repo, "empty", false)
         .await
         .expect_err("nothing to commit");
 
@@ -211,9 +212,14 @@ async fn amending_with_a_message_only_rewrites_head_on_an_empty_index() {
     let repo = init_repo().await;
     let before = commit_count(&repo).await;
 
-    commit(&repo, "Reworded subject\n\nNew body", true)
-        .await
-        .expect("message-only amend");
+    commit(
+        RepoTrust::Trusted,
+        &repo,
+        "Reworded subject\n\nNew body",
+        true,
+    )
+    .await
+    .expect("message-only amend");
 
     assert_eq!(commit_count(&repo).await, before, "no commit is added");
     let message = git_out(&repo, &["log", "-1", "--format=%B"]).await;
@@ -227,7 +233,9 @@ async fn amending_folds_the_staged_files_into_head() {
     stage_files(&repo, &["late.txt".to_string()]).await.unwrap();
     let before = commit_count(&repo).await;
 
-    commit(&repo, "seed", true).await.expect("amend");
+    commit(RepoTrust::Trusted, &repo, "seed", true)
+        .await
+        .expect("amend");
 
     assert_eq!(commit_count(&repo).await, before);
     let files = git_out(&repo, &["show", "--name-only", "--format=", "HEAD"]).await;
@@ -240,7 +248,7 @@ async fn amending_a_branch_without_commits_is_refused_as_no_commits() {
     tokio::fs::create_dir_all(&dir).await.unwrap();
     crate::git::test_support::run_git(&dir, &["init", "--initial-branch=main", "-q"]).await;
 
-    let err = commit(&dir, "nothing to amend", true)
+    let err = commit(RepoTrust::Trusted, &dir, "nothing to amend", true)
         .await
         .expect_err("no commit to amend");
 

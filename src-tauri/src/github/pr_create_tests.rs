@@ -311,6 +311,7 @@ pub(super) fn input(stack_setting_on: bool) -> PrCreateInput<'static> {
         body: "Does x",
         draft: false,
         stack_setting_on,
+        trust: crate::git::repo_trust::RepoTrust::Trusted,
     }
 }
 

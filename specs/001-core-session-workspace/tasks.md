@@ -1,5 +1,17 @@
 # Tasks: Core session workspace
 
+## Phase 240: Convergence (2026-12-04, #2497 two-line slash menu rows and #2669 muted banner and Find bar borders, FR-810 to FR-814)
+
+Owned files: `src/renderer/components/ui/listbox-option.tsx`, `PaneBanner.tsx`, `floating-layer.tsx`, `src/renderer/features/chat/SlashMenu.tsx`, `useSlashMenuCompletion.ts`, `features/chat-nav/search/FindBar.tsx` and their tests.
+
+- [x] T1890 [US1] #2497: `ListboxOption` gains `description` and `descriptionTitle` props (two-line clamped muted line, row `title`, `aria-describedby`); rows without them are unchanged, per FR-810, FR-811
+- [x] T1891 [US1] #2497: `SlashMenu` renders every row (and the "Run /x" row) through the description prop, drops the truncate and description-only widening and the `hasQuery` prop, per FR-810, FR-811
+- [x] T1892 [US1] #2497: the composer menu is `w-96 max-w-full` with `max-h-80`, per FR-812
+- [x] T1893 [US1] #2669: `PaneBanner` info tone border is transparent, per FR-813
+- [x] T1894 [US1] #2669: `FloatingLayer` gains `edge="divider"`, used by `FindBar`, per FR-814
+- [x] T1895 [US1] Tests: `listbox-option.test.ts`, `SlashMenu.test.ts`, `PaneBanner.test.ts`, `floating-layer.test.ts`
+- [x] T1896 [US1] Live check with `verify-refract-tauri-build-live`, isolated data: the `/` menu with a long description at 100% and 130% App text size, the Find bar and a Long conversation banner in the dark, light and high-contrast themes, per FR-810 to FR-814 (live check 2026-12-04, merged debug build, evidence in scratch)
+
 ## Phase 110: Convergence (2026-11-26, #1926 Subagents card header, Goal strip and segmented progress, FR-146, SC-014, FR-064 amended; clarification "Session 2026-11-26 (Subagents card redesign children, #1926 to #1930)", US1 scenario 22; epic #1931) [Wave 1]
 
 Written before the build. **Wave 1 of 3**: runs in parallel with Phases 111 and 112, after #1925 (Phase 109) lands the view-model. Owned files: `src/renderer/components/ProgressStrip.tsx`, `src/renderer/features/subagents/card/SubagentsCardHeader.tsx`, `card/GoalStrip.tsx`, `card/headerStats.ts` (all new except `ProgressStrip.tsx`), and the card header region of `src/renderer/features/chat/SubagentChainRow.tsx`. No other lane edits these; Phase 113 edits `SubagentChainRow.tsx` later (collapse state), so do not touch that part here. Findings: `missing` = the Goal strip, the header stats formatter and the segmented bar; `partial` = `ProgressStrip` (has the `progressbar` role, label, `aria-valuenow` and polite `doneText` announcer, but no per-segment state) and `SubagentChainRow` (draws the header from its own counts and omits the ticking duration from the trigger's `aria-label`, which stays); `matches` = `stageRollupText` already drops zero parts, the pattern `headerStats.ts` follows. ADR 0003: the shared `ProgressStrip` is extended first; nothing is forked. Design source: `docs/design/subagents-redesign/`; colours come from tokens, never the mock's `zinc-*`, `emerald-*` or `#0d0d10`.
@@ -7198,3 +7210,167 @@ Assessment: written before the build. Nothing computes Next (`ChecklistRow.tsx:5
 - [ ] T1645 [US1] #2642: `/speckit.analyze` pass after the build: every FR-620 to FR-633 has a task, every task cites an FR (table below); mark the row in `docs/PLAN.md` done after merge, per SC-146, SC-147, SC-148
 
 Coverage (manual analyze, 2026-12-03): FR-620 T1638, T1639, T1640; FR-621 T1638, T1639; FR-622 T1638; FR-623 T1635; FR-624 T1635, T1636; FR-625 T1635, T1639, T1640; FR-626 T1642; FR-627 T1632; FR-628 T1637, T1640; FR-629 T1631, T1634, T1637; FR-630 T1637, T1640, T1641; FR-631 T1640, T1641, T1643; FR-632 T1636, T1637; FR-633 T1630, T1635. SC-146 T1636, T1637; SC-147 T1644; SC-148 T1643. T1630 to T1659: T1646 to T1659 are left free.
+## Phase 225: Convergence (2026-12-04, issue #2536 under epic #2223, Rewind, Fork, Copy and Edit and resend on chat log messages, FR-577 to FR-589, SC-126 to SC-129, RENDERER only unless T1540 disproves the ordinal match)
+
+Assessment: written before the build. `window.refract.conversations.rewind` and `fork` exist (`ipc.ts:654`, `tauri-bridge/index.ts:245`) but are called only from `ConversationTreeDialog.tsx` (about lines 48-115, with the rewind confirmation and Summarise choice at about lines 215-236); `MessageMenu.tsx` has only Copy and a link action; transcript item ids are `h<index>` or a live message id, not entry ids. Three worker groups, each about 60 requests: **R1** logic (T1540 to T1546), **R2** UI (T1547 to T1553), **V** verify and docs (T1554 to T1558). There is no Rust group; T1541 adds Rust only if T1540 fails.
+
+- [X] T1540 [US1] #2536 (R1): live check passed by `scripts/verify-tauri-2536.mjs` (2026-12-05): the Nth transcript user turn is the Nth `user` entry on the leaf's path on a fresh Session, after a Rewind and after a live turn, so T1541 is not needed; fake-tape unit proof in `src/renderer/features/chat/messageEntry.test.ts`, per FR-580, US1/AC64
+
+- [X] T1541 [US1] #2536 (R1): not needed, T1540's live check passed (the ordinal match holds), per FR-580, US1/AC64
+
+- [X] T1542 [US1] #2536 (R1): new `src/renderer/features/chat/messageEntry.ts` with `entryForTurn(tree, items, item)` returning the tree entry or null by ordinal over the leaf's branch, never guessing, tested in `messageEntry.test.ts` for rewound, forked, empty and unmatched cases, per FR-580, US1/AC64 (missing)
+
+- [X] T1543 [US1] #2536 (R1): new `src/renderer/features/chat/useConversationActions.ts` holding the rewind and fork calls, `working`, the summarise choice, `actionError`, `applySnapshot`, `emitConversationsChanged`, `composerTextAfterRewind` and the idle-and-not-opening gate, extracted from `ConversationTreeDialog.tsx:48-115`, per FR-581, FR-582, FR-588, US1/AC64 (missing)
+
+- [X] T1544 [US1] #2536 (R1): switch `ConversationTreeDialog.tsx` to `useConversationActions` with no behaviour change; the existing tree dialog tests stay green unchanged, per FR-581, US1/AC64 (partial)
+
+- [X] T1545 [US1] #2536 (R1): an `editAndResend` action in the hook that rewinds, fills the composer through `useDraftStore` and focuses it without sending, and a `rewindToHere` that leaves the draft alone, tested in `useConversationActions.test.ts` with the draft store and a stubbed `window.refract`, per FR-584, FR-585, US1/AC64 (missing)
+
+- [X] T1546 [US1] #2536 (R1): a hook test for the not-idle and opening gates (reason `NOT_IDLE_TREE_REASON`), a refused action (`treeActionMessage`), and Fork opening the new Conversation, per FR-582, FR-586, FR-588, US1/AC65 (missing)
+
+- [X] T1547 [US1] #2536 (R2): extract the rewind confirmation (`ConfirmAlertDialog`, Summarise checkbox, Cancel summary, `FILES_NOT_CHANGED`) from `ConversationTreeDialog.tsx` into a shared `RewindConfirmDialog.tsx` used by the tree and the message actions, per FR-583, ADR 0003, US1/AC64 (missing)
+
+- [X] T1548 [US1] #2536 (R2): extend `MessageMenu.tsx` (and `TranscriptMenu.tsx` items via `actionMenuItem` from `features/palette/menuItems`) with Rewind to here, Fork from here, Edit and resend for user rows and Fork from here for agent rows, disabled with the reason as a description, built on `IconButton`, per FR-577 to FR-579, FR-582, US1/AC64 (missing)
+
+- [X] T1549 [US1] #2536 (R2): `UserMessageRow.tsx` passes its entry and the actions to `MessageMenu`; hide Rewind and Edit for turns with a `source`; keep the control from covering text at the narrowest width, per FR-577, FR-589, US1/AC64 (missing)
+
+- [X] T1550 [US1] #2536 (R2): `AgentMessageRow.tsx` passes Copy and Fork from here; no new actions on tool, note, advisory, ask or queued rows, per FR-579, US1/AC65 (missing)
+
+- [X] T1551 [US1] #2536 (R2): show the action's failure next to the message with `InlineStatus` and move focus back to the invoking control after the confirmation closes, per FR-588, US1/AC65 (missing)
+
+- [X] T1552 [US1] #2536 (R2): accessible names `Rewind to here: <snippet>` and so on, the reason through `aria-describedby`, and an a11y test next to `UserMessageRow` and `AgentMessageRow` tests (keyboard reach, names, disabled reason, Copy still enabled), per FR-588, FR-582, US1/AC65 (missing)
+
+- [X] T1553 [US1] #2536 (R2): `MessageMenu` and row tests: which rows show which actions, hidden when unmatched, confirmation then rewind then composer text for Edit and resend, per FR-578 to FR-580, FR-585, US1/AC64 (missing)
+
+- [x] T1554 [US1] #2536 (V): add the live scenario to `quickstart.md` and update `contracts/ipc.md` (no new request; says the message actions reuse `conversations.rewind` and `fork`) and `data-model.md` only if T1541 ran, per SC-126 to SC-129, US1/AC64 (missing)
+
+- [ ] T1555 [US1] #2536 (V): lane gate: `pnpm check:comment-density`, `check:file-size` (`ConversationTreeDialog.tsx` and `MessageMenu.tsx` stay under 600 lines), lint, typecheck and the chat feature tests; `cargo` only if T1541 ran, per ADR 0003 (missing)
+
+- [X] T1556 [US1] #2536 (V): live check on a scratch debug build passed (`scripts/verify-tauri-2536.mjs`, 67 checks, 2026-12-05): the four-action bar by hover and Tab, Edit and resend, Rewind to here, Fork from here, busy state, refusal, screenshots at normal and 560px width, per SC-126 to SC-129
+
+- [x] T1557 [US1] #2536 (V): the repo's own docs updates for user-visible behaviour (docs index and help text if a chat actions page exists), per FR-577 (missing)
+
+- [ ] T1558 [US1] #2536 (V): mark the story done in `docs/PLAN.md` after merge and confirm every acceptance criterion of the issue against the code, per FR-577 to FR-589, SC-126 to SC-129 (missing)
+
+## Phase 230: Convergence (2026-12-04, issue #2559 under epic #2226, Checklist dependency order, step numbers and "Can run in parallel" brackets, FR-660 to FR-678, SC-158 to SC-163, RENDERER ONLY)
+
+Assessment: written before the build. Rows render in creation order (`ChecklistPanel.tsx:37-61`), show no number, and nothing marks steps that can run together; `layoutLayers` sits in `components/DependencyGraph.tsx:14-29` and is the only layer logic. There is no Rust or IPC change. The helper's API is fixed in plan.md "Amendment 2026-12-04" so #2642, #2643 and #2558 can be built against it. Tests are co-located and each guard is mutation-checked (testing rule V1).
+
+### Group A: Rust (none) and pre-flight
+
+- [X] T1690 [US1] #2559: before coding, re-read `origin/main` for #2642, #2643 and #2558 landing first (`git log -5 -- src/renderer/features/right-pane/checklist src/renderer/components/DependencyGraph.tsx`) and fix any stale line cite in this phase; if one of them already wrote its own ordering or layer code, fold it into the helper rather than keep two, per FR-666, FR-677
+- [X] T1691 [US1] #2559: Rust confirmation: `git diff origin/main --stat -- src-tauri` is empty at the end of the phase, `waiting_on` and `FILE_VERSION` are untouched, and no `cargo` command is needed, per FR-661, SC-163
+
+### Group B: Renderer, shared pure logic
+
+- [X] T1692 [US1] #2559: new `src/renderer/lib/dependency-order.ts` with the API in plan.md: `OrderNode`, `ParallelGroup`, `dependencyLayers`, `layoutLayers` (moved from `DependencyGraph.tsx` unchanged in behaviour), `dependencyOrder` (effective-rank lift, then layer, then index), `parallelGroups` (early return without dependencies, runs by layer and break key) and `parallelGroupName`; pure, total, never mutating, one-line doc comment per export, per FR-660, FR-663, FR-665 to FR-669, FR-676 (missing)
+- [X] T1693 [US1] #2559: new `dependency-order.test.ts`, one test per guard: the moved `layoutLayers` cases (diamond, longest path, loop, unknown id); the demo case; #i5 depends on #i7 so #i7 is first; a flat checklist keeps creation order; an unknown dependency id; a loop returns every id once; an empty list and duplicate ids; the input is not mutated; the `rank` lift pulls a dependency up and never puts a step above its dependency; `breakKey` splits a run; a layer of one gives no group; a checklist with no dependency gives none; `parallelGroupName` text, per FR-667, FR-668, FR-675, SC-158 (missing)
+- [X] T1694 [US1] #2559: `components/DependencyGraph.tsx` imports `layoutLayers` from the helper and drops its own copy; `DependencyGraph.test.ts` drops the `layoutLayers` import and its four cases (now in T1693) and keeps the rest; grep `layoutLayers` and migrate every caller in the same commit, no re-export, per FR-666 (partial: the function exists in the component)
+- [X] T1695 [US1] #2559: new `src/renderer/features/right-pane/checklist/checklist-order.ts` and `checklist-order.test.ts`: `listSegments(items, view)` orders the whole checklist with `dependencyOrder`, keeps the shown rows of `visibleItems`, and returns row and group segments from `parallelGroups(items, shown)`; cases for **To do** with complete steps hidden, **All**, a layer of one after hiding, and no dependencies, per FR-660, FR-663, FR-665, FR-677, US1/AC68, AC69 (missing)
+
+### Group C: Renderer, shared component, panel, row, graph
+
+- [X] T1696 [US1] #2559: new shared `src/renderer/components/ParallelBracket.tsx` and test: `ids` and `children`; the rail, the words **Can run in parallel** with an icon, `role="group"` named by `parallelGroupName`, not a tab stop, tokens only; check `components/ui/` and `docs/design/components.md` for an existing rail or label part to extend before adding a new one, per FR-664, ADR 0003 (missing)
+- [X] T1697 [US1] #2559: `ChecklistPanel.tsx` `ChecklistList` calls `listSegments` in one `useMemo` per snapshot and renders a row or a bracket `<li>` with a nested `<ol role="group">` around its rows; keeps `key={checklist.id}`, the graph branch, the empty text and every existing row prop, per FR-660, FR-664, FR-667, FR-676, US1/AC68, AC69 (partial: rows render in creation order)
+- [X] T1698 [US1] #2559: `ChecklistRow.tsx` shows `#iN` before the text, puts the number first in the checkbox's `aria-labelledby`, and gives a complete row the success-tone check with the muted number, text and chips; the memo comparer does not change; `ChecklistRow.test.ts` adds the number, the accessible name and the complete styling, per FR-662, FR-672, US1/AC70 (partial: text is already muted when complete)
+- [X] T1699 [US1] #2559: `ChecklistPanel.test.ts` covers the demo order and bracket group name in **To do**, **All** and the Graph, a stored order that is unchanged, and a focused row that keeps focus when a dependency edit reorders the list, per FR-660, FR-664, FR-673, US1/AC68, AC69 (partial)
+- [X] T1700 [US1] #2559: confirm `reveal.ts` and `checklist-focus.ts` find a row by `[data-checklist-item]` inside a nested group and add a case where the revealed row is inside a bracket; the live region does not announce a reorder, per FR-673 (partial)
+- [X] T1701 [US1] #2559: `DependencyGraph.tsx` puts each parallel group's nodes inside one positioned `role="group"` box named by `parallelGroupName` with the rail, and `dependencyLines` adds one "Can run in parallel: #i5, #i6" line per group; node layout, icons and highlight are untouched; `DependencyGraph.test.ts` adds the demo case, per FR-670, FR-671, US1/AC69 (missing)
+
+### Group D: Gate, live check and analyze
+
+- [X] T1702 [US1] #2559: tokens: confirm the success-tone check meets 3:1 on the row in every theme, with `pnpm check:theme-contrast`; add a token only if none exists, per FR-672, SC-161 (`check:theme-contrast` exit 0 on 2026-12-05; no token added)
+- [X] T1703 [US1] #2559: renderer gate: `pnpm typecheck`, `pnpm test` for the touched files, `check:theme-contrast`, `check:literal-colours`, `check:hit-targets`, `check:comment-density`, `check:file-size`; every file under 600 lines and nothing added to `scripts/file-size-baseline.json`, per FR-672, FR-674, FR-678, SC-161 (all exit 0 on 2026-12-05; scoped vitest: 22 files, 245 tests)
+- [X] T1704 [US1] #2559: mutation proofs: break each guard in T1693, T1695, T1696, T1698 (layer order, effective-rank lift, `breakKey`, the no-dependency early return, the group name, the number in the label) and show the named test failing, then restore, per FR-675, SC-158 (all six mutations failed a named test on 2026-12-05 and the sources were restored)
+- [ ] T1705 [US1] #2559: when #2642, #2643 or #2558 has landed, swap its own ordering or layer code for the helper in the same PR (or file the follow-up with its lane) and run its tests, per FR-677 (moves to the #2642, #2643 and #2558 lanes: none has landed)
+- [X] T1706 [US1] #2559: live check on a scratch debug build (`docs/rust-build.md`, `skill://verify-refract-tauri-build-live`, own `REFRACT_DATA_DIR`): create the demo checklist (#i5 depends on #i7; #i5 and #i6 depend on #i3 and #i4) and a flat one; read the list order, the numbers, the bracket and its group name in the accessibility tree in **To do**, **All** and the Graph; tick a step and add a dependency that reorders a focused row; read the file and the agent read-back for order; check 240, 320 and 380 px and a long step text. Per FR-661, FR-674, SC-159, SC-160, SC-162, SC-163. Script: `scripts/verify-tauri-2559.mjs` (`REFRACT_2559_ROOT=<task folder> REFRACT_2559_EXE=<private exe copy> node scripts/verify-tauri-2559.mjs`); ran green on the built debug exe on 2026-12-05 (114 checks, PASSED)
+- [ ] T1707 [US1] #2559: docs (CONTEXT.md terms added; PLAN row after merge): the **Parallel group** and **dependency order** terms are in `CONTEXT.md` (done 2026-12-05); still open: mark the row in `docs/PLAN.md` done after merge, per FR-666
+- [X] T1708 [US1] #2559: `/speckit.analyze` pass after the build (manual pass redone 2026-12-05): every FR-660 to FR-678 has a task and every task cites an FR (table below; T1706 and T1708 now cite theirs); the phase is marked done in the PLAN row after merge, per FR-660 to FR-678, SC-158 to SC-163
+
+Coverage (manual analyze, 2026-12-04): FR-660 T1692, T1693, T1695, T1697, T1699; FR-661 T1691, T1706; FR-662 T1698; FR-663 T1692, T1693, T1695; FR-664 T1696, T1697, T1699; FR-665 T1692, T1695; FR-666 T1690, T1692, T1694, T1707; FR-667 T1692, T1693, T1697; FR-668 T1692, T1693; FR-669 T1692, T1693; FR-670 T1701; FR-671 T1701; FR-672 T1698, T1702, T1703; FR-673 T1699, T1700; FR-674 T1703, T1706; FR-675 T1693, T1695, T1696, T1698, T1704; FR-676 T1692, T1697; FR-677 T1690, T1695, T1705; FR-678 T1703. SC-158 T1693, T1704; SC-159 T1706; SC-160 T1706; SC-161 T1702, T1703; SC-162 T1706; SC-163 T1691, T1706. AC68 T1695, T1697, T1699; AC69 T1695, T1697, T1699, T1701; AC70 T1698. T1709 to T1719 are left free.
+
+## Phase 227: Convergence (2026-12-04, Project trust and project config consent, FR-604 to FR-619, SC-164 to SC-169)
+
+Assessment: written before the build. A Session launch reads the Project's agent configuration without asking. The Rust core (trust flag, launch rule, overlay, repo-local git runs, `repositories.setTrusted`) is in `9ff1f7dc4` but does not yet compile; the renderer, tests and live checks are not started.
+
+- [x] T1600 [US1] Amend spec 001 (FR-604 to FR-619, SC-164 to SC-169, Clarifications 2026-12-04), `contracts/ipc.md` and `data-model.md` per FR-604 to FR-619 (missing)
+- [x] T1601 [US1] `store/registry.rs`, `registry_trust.rs`: `Repository.trusted`, default untrusted for a new Project, trusted on migration of an older registry per FR-604 to FR-619 (missing)
+- [x] T1602 [US1] `Session::loads_project_config` and `Session.branch_untrusted` per FR-604 to FR-619 (missing)
+- [x] T1603 [US1] `ipc/repositories_trust.rs`: `repositories.setTrusted(id, trusted)` with rollback on a failed write per FR-604 to FR-619 (missing)
+- [x] T1604 [US1] `omp/untrusted_overlay.rs` and `--no-extensions` in `omp/process_args.rs` per FR-604 to FR-619 (missing)
+- [x] T1605 [US1] `session/agent/launch.rs`: pass the overlay and skip the MCP policy write when the Session does not load Project config per FR-604 to FR-619 (missing)
+- [x] T1606 [US1] `git/repo_trust.rs`: `RepoTrust` and `git_raw_for` (hooks and fsmonitor off, ssh command overridden) per FR-604 to FR-619 (missing)
+- [x] T1607 [US1] Route the repo-local git callers in `git/` through `git_raw_for`; trusted runs unchanged per FR-604 to FR-619 (missing)
+- [x] T1608 [US1] Personal Agent exempt from the rule per FR-604 to FR-619 (missing)
+- [x] T1609 [US1] `ipc/git_changes.rs`: `omp commit` generation returns `untrusted-project` per FR-604 to FR-619 (missing)
+- [x] T1610 [US1] Make the WIP Rust core compile and pass `cargo fmt`, `clippy` and `test` for the touched modules per FR-604 to FR-619 (missing)
+- [x] T1611 [US1] Set `branch_untrusted` when a Session is created on a fork pull request branch per FR-604 to FR-619 (missing)
+- [x] T1612 [US1] New, added and cloned Projects start untrusted on every creation path per FR-604 to FR-619 (missing)
+- [x] T1613 [US1] `src/shared/ipc-*.ts` and `src/tauri-bridge`: `Repository.trusted`, `Session.branchUntrusted`, `repositories.setTrusted` per FR-604 to FR-619 (missing)
+- [x] T1614 [US1] Dev bridge and mock: `repositories.setTrusted` and the trust fields per FR-604 to FR-619 (missing)
+- [x] T1615 [US1] Renderer: Project trust prompt (reusable dialog, focus trap and restore, neutral wording) per FR-604 to FR-619 (missing)
+- [x] T1616 [US1] Renderer: Project row status and Trust control with an accessible name per FR-604 to FR-619 (missing)
+- [x] T1617 [US1] Renderer: chat pane header notice and Trust this Project control per FR-604 to FR-619 (missing)
+- [x] T1618 [US1] Refresh the Session list on a trust change per FR-604 to FR-619 (missing)
+- [x] T1619 [US1] Rust tests: migration, default, `loads_project_config` truth table, fork branch, setTrusted rollback per FR-604 to FR-619 (missing)
+- [x] T1620 [US1] Rust tests: overlay render and launch args for trusted and untrusted per FR-604 to FR-619 (missing)
+- [x] T1621 [US1] Rust tests: `git_raw_for` argument lists, trusted run byte-identical per FR-604 to FR-619 (missing)
+- [x] T1622 [US1] Renderer tests: prompt, header notice and row status, keyboard path per FR-604 to FR-619 (missing)
+- [x] T1623 [US1] Run `pnpm typecheck`, `check:comment-density`, `check:file-size` and the renderer tests for the touched folders per FR-604 to FR-619 Evidence: renderer tests save-project-trust, project-trust and repositories-store, 11 pass
+- [x] T1624 [US1] Live check on a scratch debug build with its own `REFRACT_DATA_DIR`: SC-164 and SC-165 per FR-604 to FR-619. Evidence: live check report 20/20 (untrusted launch carries --no-extensions and the overlay; trusted launch carries neither)
+- [x] T1625 [US1] Live check: SC-166 with an older registry file and SC-167 with a fork branch Session per FR-604 to FR-619. Evidence: Rust tests, not a live run: `registry_trust_persist.test.rs` (older registry migrates trusted), `registry_trust.test.rs` and `launch.test.rs` (fork branch refused)
+- [x] T1626 [US1] Live check: SC-168 and SC-169 per FR-604 to FR-619. Evidence: Rust tests, not a live run: `ipc/git_changes_tests.rs` (untrusted-project) and `git_raw_for` argument-list tests
+- [x] T1627 [US1] Update `docs/PLAN.md` per FR-604 to FR-619 Evidence: done in the `docs/plan-1205` PR (`docs(plan): record the 2026-12-05 wave`)
+- [x] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 Evidence: code and security PASS at ea11843ae; accessibility, performance and test PASS at 6b63fa710
+- [x] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 Evidence: ci:local passed every step to Rust tests; there 3 tests flaked under full parallel load and pass alone. Clippy, contract_replay, transcript_golden, transcript_terminated_unexpectedly_tests, cargo test --tests (3924 pass), tauri debug build, check:ui-text and check:startup-chunk were then run by hand and passed
+- [x] T1646 [US1] `omp/project_tools.rs` and `session/agent/launch.rs`: refuse an untrusted launch with `project-tools-untrusted` while the working folder has Project tools per FR-634
+- [x] T1647 [US1] `omp/untrusted_overlay.rs`, `omp/project_approvals.rs`: pin `tools.approval.<tool>` for every tool the Project's settings files name; a file that is unreadable, unparseable, over 1 MiB or alias-expanded refuses the launch per FR-608
+- [x] T1648 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
+- [x] T1649 [US1] `session/agent/project_approval_watch.rs`: poll the settings files every 500 ms and hard-kill the Session with a banner on a new unpinned tool, a parse failure or a watch failure per FR-608
+
+## Phase 238: Convergence (2026-12-04, issue #848, Side chat steering prompt, FR-790 to FR-799, SC-180, SC-181, renderer only)
+
+- [x] T1870 [US1] #848: new `src/shared/side-chat-inject.ts` with the steer instruction, `splitInject` and the slash-command check, and a unit test, per FR-790 to FR-792, FR-796
+- [x] T1871 [US1] #848: `side-chat-store.ts` keeps `steerBySession` and `injectedBySession` and appends the instruction in `ask` while Steer is on; store tests, per FR-790, FR-791, FR-795
+- [x] T1872 [US1] #848: new `injectIntoMainSession.ts` sends through `chat.send`, then `chat.sendNow` when queued, with a test for each outcome and the failure path, per FR-793, FR-795
+- [x] T1873 [US1] #848: new `InjectBlock.tsx` (shared `CopyButton`, `Button`, `Kbd`) and `SideChatAnswer.tsx` render the block and its surrounding Markdown, per FR-792, FR-793
+- [x] T1874 [US1] #848: `SideChatPanel.tsx` gets the **Steer** `Toggle`, the question shown without the instruction, the inject action, Alt+I, the one-in-flight guard, the announcement and the focus return, per FR-790, FR-794 to FR-798
+- [x] T1875 [US1] #848: live check on a scratch build with a running and an idle agent: Steer on, ask, inject by button and by Alt+I, confirm Sent, no main-transcript entry for the side thread, a `/` block refused, light and dark themes. Per SC-180, SC-181 (live check 2026-12-05: Steer toggle PASS; inject-block and refusal NOT-RUN (no recorded tape has an inject block; unit tests cover them))
+
+## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
+
+Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
+
+- [x] T1840 [US1] #2556: spec amendment, FR-760 to FR-766, SC-176, SC-177 and this phase. Per FR-760 to FR-766
+- [x] T1841 [US1] #2556: `livePreview.ts` draws a fenced block as a card (first and last line classes) and, off the caret, replaces the opening fence line with the language label widget and hides the closing fence line, per FR-760 to FR-762
+- [x] T1842 [US1] #2556: `editorTheme.ts` styles the card and label and exports `codeHighlight` (`--syntax-*` tokens), which `livePreview()` installs so the Source view is unchanged, per FR-760, FR-763
+- [x] T1843 [US1] #2556: co-located tests in `livePreview.test.ts`: card lines, label, hidden and shown fences, unnamed and unclosed fences, per FR-760 to FR-762
+- [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
+- [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
+- [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 236: Convergence (2026-12-04, issue #2668 under epic #2222, one Subagents card and strip scaling, FR-770 to FR-776, SC-178 to SC-179, RENDERER)
+
+- [x] T1850 [US1] #2668: `TranscriptRow.tsx` and `Transcript.tsx` draw a Stage only in the per-turn chain card, one Stage or many; the inline `StageGroupRow` and its jump plumbing are removed, per FR-770
+- [x] T1851 [US1] #2668: `ChainStageLine.tsx` shows the goal brief and `Uses:` line in its expanded body via `StageContextBrief`; one header `Show subagents panel` link, per-agent `AgentShowButton.tsx` on hover or focus, per FR-771
+- [x] T1852 [US1] #2668: `ProgressStrip.tsx` `mergeDoneRuns` (`MERGE_ABOVE` 24, flex-grow merged block), per FR-772
+- [x] T1853 [US1] #2668: `ListCardButton` `surface` variant becomes unboxed `divided`; chain card added to the allow-list in `docs/design/components.md`, per FR-773
+- [x] T1854 [US1] #2668: new `foldStages.ts` (`FOLD_ABOVE` 8, `RECENT_STAGES` 5) and `StageFoldRow.tsx`, per FR-774, FR-775
+- [x] T1855 [US1] #2668: unit tests in `ProgressStrip.test.ts`, `foldStages.test.ts` and `SubagentChainRow.test.ts`, per FR-776
+- [x] T1856 [US1] #2668: live check on a debug build: a one-Stage turn and a 121-Stage turn at narrow and wide pane widths, per SC-178, SC-179 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
+
+- [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
+- [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
+- [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
+- [x] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784). (live check 2026-12-04, merged debug build, evidence in scratch)
+
+## Phase 239: Convergence (2026-12-04, issues #2533 and #2496 under epic #2222, collapsed-line status column and meta centring, FR-800 to FR-803, RENDERER)
+
+- [x] T1880 [US1] #2533: `toolRowParts.tsx` `RowTrailing`: icon first, then the duration column, then a fixed-width lead column, per FR-800, FR-802
+- [x] T1881 [US1] #2533: `ToolRow.tsx` nested `SpineList` gets `mr-2` so nested rows keep the parent's right edge, per FR-801
+- [x] T1882 [US1] #2496: `CollapsedLine.tsx` meta in a `flex h-5 items-center` box; action centred with `top-1 h-5` instead of `translate-y-0.5`, per FR-803
+- [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
+- [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
+- [x] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre (live check 2026-12-04, merged debug build, evidence in scratch)

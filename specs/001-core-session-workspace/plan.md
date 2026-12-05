@@ -256,6 +256,75 @@ No violations; the Complexity Tracking table stays empty.
 If any of the three lands first, T1630 re-reads the changed files and the line cites above before coding, and the later PR carries the rebase. Files near their size cap: `ChecklistRow.tsx` and `ChecklistPanel.tsx` stay under 600 lines (new code goes in the two new files).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one new pure function with tests, `OwnerAvatar` built from shared parts; III. text plus icon, never colour alone; IV. `role="img"` wrapper because `UserAvatar` is `aria-hidden`; V. no new IPC, only a wider enum on an existing typed setter. No violations.
+## Amendment 2026-12-04: Message actions on the chat log (issue #2536)
+
+Reuses the Conversation tree backend; no new IPC request and no Rust unless T1540 disproves the ordinal match (FR-580). Files:
+
+- `src/renderer/features/chat/ConversationTreeDialog.tsx` (about 48-115 rewind, fork, summarise; 215-236 confirmation): logic moves to a new `useConversationActions.ts`, the confirmation to a new `RewindConfirmDialog.tsx`; the tree dialog uses both (T1543, T1544, T1547).
+- new `messageEntry.ts`: matches a transcript row to its tree entry by position on the leaf's branch (T1540, T1542). The ids in `TranscriptItem` are `h<index>` or live message ids (`omp/transcript.rs:1593`), so they cannot be used directly.
+- `MessageMenu.tsx`, `TranscriptMenu.tsx`, `UserMessageRow.tsx`, `AgentMessageRow.tsx`: extend the existing hover control with the actions, using `IconButton`, `actionMenuItem` and the shared dialog per ADR 0003 (T1548 to T1553).
+- `conversationTree.ts`: `NOT_IDLE_TREE_REASON`, `FILES_NOT_CHANGED`, `composerTextAfterRewind`, `treeActionMessage` are reused unchanged.
+
+IPC and contracts: unchanged (`conversations.rewind`, `conversations.fork`, `conversations.tree`); `contracts/ipc.md` gets a one-line note. `data-model.md` changes only if T1541 adds `entryId`. Verified live on a scratch build (T1556).
+
+## Amendment 2026-12-04: Checklist dependency order, step numbers and "Can run in parallel" brackets
+
+**Summary**: closes issue #2559 (epic #2226, p0). It owns the one helper that decides dependency layers, list order and parallel groups; the lists use it now, and #2642 (Next, **Mine**), #2643 (time headings) and #2558 (graph) are written against the API below (spec.md FR-660 to FR-678, Clarifications 2026-12-04 Checklist dependency order). Stuart's five grilled decisions are fixed; the rest is marked INFERENCE and is for him to veto. Renderer only: no Rust, IPC, file or data-model change.
+
+**Evidence (read at `origin/main` 55842d46d, 2026-12-04)**:
+- `components/DependencyGraph.tsx:14-29` holds `layoutLayers` (longest path from a root, with a loop guard). `:66` is its only non-test caller, `DependencyGraph.test.ts:4` the only other. The graph's nodes show `#id`; `:125-143` positions them absolutely, so a group wrapper needs a positioned box.
+- `checklist-view.ts` filters (`visibleItems`, `isHiddenByView`) and does not sort; `ChecklistPanel.tsx:37-61` maps `visibleItems(...)` to `ChecklistRow` in creation order inside one `<ol key={checklist.id}>`.
+- `ChecklistRow.tsx:51-119` renders no number; the text span is `text-muted-foreground` when complete (`:86`); the row memo (`:124-136`) compares `item.rev`, pending, refusal, `onTick`, ids, `agentRunning` and `waitingOn`, so a bracket must be a wrapper around rows, never a row prop.
+- `checklist-dependencies.ts` has `waitingOn`, `blockedBy`, `wouldCycle` and `highlightFor` but no order. `DependencyNode` there needs `status`; the new module needs only `{ id, dependsOn? }`.
+- `src/renderer/lib/` already holds the pure shared helpers; `components/` must not import `features/`, which is why the helper is not placed beside `checklist-dependencies.ts`.
+
+**Design: exported API of `src/renderer/lib/dependency-order.ts`** (the contract #2642, #2643 and #2558 use):
+
+```ts
+export interface OrderNode { id: string; dependsOn?: readonly string[] }
+export interface ParallelGroup { layer: number; ids: readonly string[] }
+
+/** Longest path from a root for every id; an unknown dependency is ignored and a loop still ends. */
+export function dependencyLayers(items: readonly OrderNode[]): Map<string, number>
+/** Ids per layer, in the order given inside a layer. Moved from DependencyGraph.tsx, behaviour unchanged. */
+export function layoutLayers(items: readonly OrderNode[]): string[][]
+/** Every item once, dependencies first: sorted by (effective rank, layer, creation index). */
+export function dependencyOrder<T extends OrderNode>(items: readonly T[], rank?: (item: T) => number): T[]
+/** Runs of two or more adjacent `shown` items in one layer and one break key; none when no item in `all` has a dependency. */
+export function parallelGroups<T extends OrderNode>(all: readonly T[], shown: readonly T[], breakKey?: (item: T) => string): ParallelGroup[]
+/** "Can run in parallel: #i5, #i6": the only builder of the group's accessible name and text line. */
+export function parallelGroupName(ids: readonly string[]): string
+```
+
+| Consumer | Calls | Notes |
+| --- | --- | --- |
+| #2559 lists | `dependencyOrder(items)`, then `parallelGroups(items, shown)` through `checklist-order.ts` | `listSegments(items, view)` returns rows and groups once per snapshot |
+| #2559 graph | `layoutLayers`, `parallelGroups(items, items)`, `parallelGroupName` | group wrapper and one text line per group only |
+| #2642 Next and **Mine** | `dependencyOrder(items)`, no `rank`, over the whole checklist | replaces the helper it was told to wait for (its T1630) |
+| #2643 time headings | `dependencyOrder(items, headingIndex)` and `parallelGroups(all, shown, headingName)` | the effective-rank lift is its "earliest group among itself and dependents" rule; it writes no ordering of its own |
+| #2558 columns and cards | `layoutLayers`, `parallelGroups`, `parallelGroupName` | one card per group; the highlight code stays its own |
+
+**Algorithm**: layers come from the existing longest-path walk (memoised, `trail` guard). `dependencyOrder` computes each step's effective rank in one pass from the deepest layer upwards (the lowest rank among itself and its dependents; with no `rank` every rank is 0) and sorts by (effective rank, layer, index), which is stable. Because a dependent is in a later layer and has an effective rank no lower than its dependency's, a dependency is always first. `parallelGroups` returns early when no item in `all` has a known dependency, then cuts `shown` into runs of equal layer and break key and keeps the runs of two or more.
+
+**Design: list, row and graph**:
+- `checklist-order.ts` (feature-local, new): `listSegments(items, view)` takes `visibleItems(items, view)` for the filter, orders the whole checklist with `dependencyOrder`, keeps the shown rows in that order and returns `({ kind: 'row', item } | { kind: 'group', ids, items })[]`. `ChecklistPanel` calls it in one `useMemo` per snapshot and maps segments to `ChecklistRow` or `ParallelBracket` around rows.
+- `ParallelBracket` (new shared component in `components/`): props `ids`, `children`; renders a rail, the words **Can run in parallel** with an icon, and `role="group"` with `aria-label={parallelGroupName(ids)}`. In the list it is the content of an `<li>` that holds a nested `<ol role="group">`, so `<ol>` keeps only `<li>` children; the live check (T1706) reads the accessibility tree and, if a screen reader reads the extra list level badly, drops the outer `<li>` role to `none`. Everything is built from tokens (`check:literal-colours`).
+- `ChecklistRow`: shows `#iN` in a small muted token before the text, adds it to the checkbox's `aria-labelledby` (number, then text), and gives a complete row the success-tone check with the existing muted text. The row's props and memo do not change, so no bracket or order state enters it.
+- `DependencyGraph`: imports `layoutLayers` from the helper; a group's nodes are positioned inside one absolutely placed `ParallelBracket`-styled box (rail, `role="group"`, name from `parallelGroupName`); `dependencyLines` gains one `parallelGroupName` line per group. #2558 restyles nodes and cards on top of it.
+
+**Order rule and the alternative**: layer first, creation order inside a layer. It makes the list equal the graph read column by column, and a parallel run always contiguous. The lowest-ready-number rule keeps the list nearer creation order, but a root created after a dependent (`[i1, i2 waits on i1, i3]`) would split layer 0 around `i2` and the bracket would miss a pair that can run together. Stuart's wording ("keep creation order otherwise") fits both; this is the one point to veto.
+
+**Overlap with #2642, #2643 and #2558 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2642 (owners, Next, Mine) | `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `checklist-view.ts`, `DependencyGraph.tsx` | This lane lands first and owns `dependency-order.ts`; #2642's T1630 re-reads it and uses the API above as is. Both add row props and panel code: a merge task, not a design change. |
+| #2643 (time boxes, headings) | `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `checklist-view.ts` | Replaces its own ordering function by `dependencyOrder(items, headingIndex)`; its brackets use `breakKey`. Its note that Next is computed on the stored order, not the display order, still holds (Next calls `dependencyOrder` with no `rank`). |
+| #2558 (graph) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs this lane. Owns node layout, status icons, highlight and the cards; this lane adds only the import move, the group wrapper and the text lines (T1701). Whichever lands second rebases that hunk. |
+
+Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
 
 ## Complexity Tracking
 

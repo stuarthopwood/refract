@@ -105,6 +105,8 @@ For a `stopped` Session, `conversations.startNew` and `conversations.open` both 
 
 The tree commands report `entry-not-found` (`entryId` is not an entry of the current Conversation), `tree-failed` (OMP refused or answered unexpectedly, and the fallback for anything unmapped), and `ask-reanswer-unsupported` (the entry is an answered `ask` question, which cannot be re-answered by rewinding). They also use the shared `not-idle` and `agent-not-running`. A refused Fork never touches the registry. The session list (#472) reads `conversations.list` for each Session's nested Conversation list; that list is collapsed for a new Session, its open state is remembered per Session in memory, and a search never overrides it.
 
+The chat log's message actions (#2536, FR-577 to FR-589) add no request: Rewind to here, Edit and resend and Fork from here call `conversations.rewind` and `conversations.fork` with the entry ids from `conversations.tree`.
+
 ### Chat (FR-007 to FR-012, FR-017 to FR-019, FR-032, FR-033)
 
 | Method | Returns | Notes |
@@ -205,6 +207,16 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 | `preinstalled.items.setEnabled(kind, name, enabled)` | `PreinstalledItem[]` | `kind` is `'skill'` or `'hook'`. Changes only the manifest flag; the file and its hash are untouched and the next Session start carries the change. Refuses a command, an unknown name and a missing argument. |
 | `preinstalled.items.reset(kind, name)` | `PreinstalledItem[]` | Rewrites a bundled skill or hook file with the bundle and clears its **Edited** state; the enabled flag stays. Refuses a command, an unknown name, one of the developer's own items and a missing argument with `invalid-argument`. |
 | `preinstalled.items.open(kind, origin, name)` | `void` | `origin` is `'default'` or `'user'`: a bundled and an own item can share a name, so the row is found by kind, origin and name. A skill's `SKILL.md` opens in the default editor; a hook's `.js` is shown in its folder, never opened, as opening it could run it. The path is resolved by Refract (the bundled file, or a scan of the developer's own folders only), never taken from the caller. `invalid-argument` for a bad `kind` or `origin` or a missing argument, `not-found` for an unlisted item, `open-failed` when the opener errors. |
+
+### Project trust (FR-604 to FR-619)
+
+`Repository` gains `trusted: boolean` (new, added and cloned Projects `false`; a Project from an older registry `true`) and `Session` gains `branchUntrusted: boolean` (a fork pull request branch Session). A Session loads Project config only when its Project is trusted and it is not `branchUntrusted`; the Personal Agent is exempt.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `repositories.setTrusted(id, trusted)` | `Repository` | Records the decision and refreshes the Session list. A running Session keeps its launch; the next launch reads the new value. Refuses an unknown id with `not-found` and restores the stored value when the write fails. |
+
+`omp commit` generation returns `untrusted-project` when the Session does not load Project config.
 
 ### Window (spec 001 T100, FR-057)
 

@@ -8,6 +8,8 @@ use crate::store::registry::RegistryStore;
 
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
+#[cfg(test)]
+pub(crate) mod list_changed;
 
 pub const SESSION_STATUS: &str = "session:status";
 pub const SESSION_ACTIVITY: &str = "session:activity";
@@ -219,6 +221,8 @@ impl EventSink {
 
     /// `session:list-changed`, no payload. Also prunes stale Session ids from the notification status map.
     pub fn emit_session_list_changed(&self) {
+        #[cfg(test)]
+        list_changed::record(&self.app_handle);
         self.send(SESSION_LIST_CHANGED, ());
         crate::shell::notifications::prune_deleted_sessions(self.registry.clone());
     }

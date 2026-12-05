@@ -244,7 +244,18 @@ pub async fn run_synthesis(
     selector: &str,
     input: &SynthesisInput,
 ) -> Option<Synthesis> {
-    run_synthesis_with(exec, selector, input, resolve_omp().ok().as_deref()).await
+    run_synthesis_with(exec, selector, input, shim_check_path().as_deref()).await
+}
+
+/// The `omp` path the batch-shim check reads. Tests give the synthesis calls a fake executor, and the
+/// process-wide cache they would read is briefly primed with a `.cmd` stub by the launch tests, which
+/// would make a parallel synthesis test skip its call.
+fn shim_check_path() -> Option<PathBuf> {
+    if cfg!(test) {
+        None
+    } else {
+        resolve_omp().ok()
+    }
 }
 
 /// `run_synthesis` with the resolved `omp` path given, so a test can choose it. An unresolved path
@@ -277,7 +288,7 @@ pub async fn run_card_summary(
         exec,
         selector,
         &build_card_prompt(agent),
-        resolve_omp().ok().as_deref(),
+        shim_check_path().as_deref(),
     )
     .await?;
     let parsed = parse_card_reply(&reply);
