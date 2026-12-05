@@ -5,6 +5,7 @@ import { ChevronRightIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { TruncatedText, useFocusVisibleWithin } from '@/components/TruncatedText'
 import { FileChipList } from '@/components/FileChip'
+import { PersonaName } from '@/components/PersonaName'
 import { SessionRefText } from '@/components/SessionRefText'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -14,6 +15,7 @@ import { ICON_SLOT_CLASS } from '../chat/CollapsedLine'
 import { STATUS_GLYPH } from '../chat/statusGlyph'
 import { ResultMarkdown } from './card/ResultMarkdown'
 import { agentElapsedText, agentsStatusText, finishedText, runningText, type AgentRow, type FinishedRow, type GroupRows } from './subagentPanelRows'
+import { agentDisplay } from './viewModel/agentDisplay'
 import { SubagentStatusIcon } from './subagentStatus'
 import { FILES_TOUCHED_LABEL, type SubAgentItem } from './viewModel'
 
@@ -49,6 +51,32 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
   return text ? <span className="shrink-0 tabular-nums text-muted-foreground">{text}</span> : null
 }
 
+/** A persona draws its display name and muted title; an agent without one keeps its own name, where a Session reference stays followable. */
+function AgentName({ summary, sessionId, focused }: { summary: AgentRow['summary']; sessionId: string; focused: boolean }) {
+  const name = summary.name ?? summary.nameOrTask
+  const display = agentDisplay(summary, name)
+  const background = summary.background && (
+    <>
+      {' '}
+      <span className="ml-2 text-xs font-normal text-muted-foreground">Background</span>
+    </>
+  )
+  if (display.title) {
+    return (
+      <PersonaName {...display} focused={focused} className="flex-1">
+        {background}
+      </PersonaName>
+    )
+  }
+  return (
+    <TruncatedText tooltip={name} className="flex-1" focused={focused}>
+      {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
+      <SessionRefText text={name} sessionId={sessionId} nested />
+      {background}
+    </TruncatedText>
+  )
+}
+
 type AgentItemProps = { row: AgentRow; sessionId: string; selected: boolean } & Pick<RowHandlers, 'rowRef' | 'onSelect'>
 
 const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, onSelect }: AgentItemProps) {
@@ -70,16 +98,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         <span className="flex shrink-0 items-center gap-1 text-xs">
           <SubagentStatusIcon status={summary.status} />
         </span>
-        <TruncatedText tooltip={summary.name ?? summary.nameOrTask} className="flex-1" focused={focused}>
-          {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
-          <SessionRefText text={summary.name ?? summary.nameOrTask} sessionId={sessionId} nested />
-          {summary.background && (
-            <>
-              {' '}
-              <span className="ml-2 text-xs text-muted-foreground">Background</span>
-            </>
-          )}
-        </TruncatedText>
+        <AgentName summary={summary} sessionId={sessionId} focused={focused} />
         <AgentElapsed summary={summary} />
       </Button>
     </li>
@@ -141,7 +160,7 @@ export function AgentDetailSummary({ agent }: { agent: SubAgentItem }) {
   const files = agent.filesTouched ?? []
   if (!outcome && files.length === 0) return null
   return (
-    <section aria-label={`${agent.name} details`} className="space-y-1 rounded-md bg-surface-1 p-2">
+    <section aria-label={`${agent.displayName} details`} className="space-y-1 rounded-md bg-surface-1 p-2">
       {outcome && <ResultMarkdown text={outcome} interactive className="break-words text-sm text-card-foreground" />}
       <FileChipList files={files} label={FILES_TOUCHED_LABEL} limit={files.length} />
     </section>

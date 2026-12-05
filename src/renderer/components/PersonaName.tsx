@@ -20,8 +20,8 @@ interface PersonaNameProps {
 
 /** The tooltip for a persona: who it is, and the OMP id the agent is known by. */
 export function personaTooltip({ displayName, title, ompId }: Pick<PersonaNameProps, 'displayName' | 'title' | 'ompId'>): string {
-  const who = title ? `${displayName}, ${title}` : displayName
-  return ompId ? `${who} (OMP id: ${ompId})` : who
+  if (!title) return displayName
+  return ompId ? `${displayName}, ${title} (OMP id: ${ompId})` : `${displayName}, ${title}`
 }
 
 export function PersonaName({ displayName, title, ompId, focused, className, children }: PersonaNameProps) {

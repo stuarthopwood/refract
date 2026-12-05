@@ -53,6 +53,12 @@ describe('stageRowModel', () => {
       expect(stageRowModel(view([agent(' gate ')], { cleanTitle: 'Gate' })).chipAgent).toBeNull()
       expect(stageRowModel(view([agent('Solo')], { cleanTitle: null })).chipAgent?.name).toBe('Solo')
     })
+
+    it('compares the shown display name to the Stage title, not the OMP name', () => {
+      const persona = agent('Flake2668', { displayName: 'Gate', title: 'Test lead' })
+      expect(stageRowModel(view([persona], { cleanTitle: 'Gate' })).chipAgent).toBeNull()
+      expect(stageRowModel(view([persona], { cleanTitle: 'Flake2668' })).chipAgent?.displayName).toBe('Gate')
+    })
   })
 
   describe('given several agents', () => {
