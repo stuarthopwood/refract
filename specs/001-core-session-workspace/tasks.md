@@ -7184,9 +7184,9 @@ Assessment: written before the build. Nothing computes Next (`ChecklistRow.tsx:5
 ### Group A: Rust (small)
 
 - [x] T1630 [US1] #2642: before coding, re-read `origin/main` for #2559 (dependency-order helper), #2558 and #2643 and fix any stale line cite in this phase; if the #2559 helper is not there, stop and rebase later rather than write a second ordering, per FR-633 (done 2026-12-05: the helper is `dependencyOrder` in `src/renderer/lib/dependency-order.ts` (PR #2689); cites below re-read at `origin/main` 3c7a64b29)
-- [ ] T1631 [US1] #2642: `src-tauri/src/store/checklist_view.rs` adds `Mine` to `ChecklistView` and `parse_str`; `src-tauri/src/ipc/settings_checklist_view.rs` accepts `'mine'` and the error text names all four; `checklist_view.test.rs` round-trips `mine` and still resets an unknown value to `todo`, per FR-629, US1/AC73 (missing)
-- [ ] T1632 [US1] #2642: `src-tauri/src/agent_tools/checklist_schema.rs` `description()` gains one sentence: Refract works out the Next step itself, set `next` only to override it; `checklist_schema.test.rs` keeps the cap test passing and asserts the sentence, per FR-627 (missing)
-- [ ] T1633 [US1] #2642: Rust lane gate: `cargo fmt`, `clippy`, `cargo test store::checklist_view agent_tools::checklist_schema` once the slot is free, per FR-629, FR-627
+- [x] T1631 [US1] #2642: `src-tauri/src/store/checklist_view.rs` adds `Mine` to `ChecklistView` and `parse_str`; `src-tauri/src/ipc/settings_checklist_view.rs` accepts `'mine'` and the error text names all four; `checklist_view.test.rs` round-trips `mine` and still resets an unknown value to `todo`, per FR-629, US1/AC73 (done 2026-12-05)
+- [x] T1632 [US1] #2642: `src-tauri/src/agent_tools/checklist_schema.rs` `description()` gains one sentence: Refract works out the Next step itself, set `next` only to override it; `checklist_schema.test.rs` keeps the cap test passing and asserts the sentence, per FR-627 (done 2026-12-05)
+- [x] T1633 [US1] #2642: Rust lane gate: `cargo fmt`, `clippy`, `cargo test store::checklist_view agent_tools::checklist_schema` once the slot is free, per FR-629, FR-627 (done 2026-12-05: fmt and `clippy --all-targets -D warnings` clean; 16 tests pass, 5 under `checklist_view` (the module is `store::settings::checklist_view`) and 11 under `agent_tools::checklist_schema`; `pnpm check:parity` green)
 
 ### Group B: Renderer, shared type and pure logic
 
