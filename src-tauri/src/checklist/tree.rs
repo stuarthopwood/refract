@@ -19,6 +19,17 @@ pub enum Role {
     ReadOnly,
 }
 
+impl Role {
+    /// The name a result gives the role.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Director => "director",
+            Self::Manager => "manager",
+            Self::ReadOnly => "read_only",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeCaller {
     /// The root Session, whose checklist file holds the one list.

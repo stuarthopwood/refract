@@ -5,10 +5,11 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use super::changes::{ChangeSet, UserChange};
+use super::changes::{ChangeSet, PeerChange, PeerSet, UserChange};
 use super::model::{Checklist, ChecklistItem, ItemStatus};
 use super::ops::{ChecklistError, ErrorCode};
 use super::time_box;
+use super::tree::Role;
 
 /// Total byte budget of a tool result.
 pub const RESULT_BUDGET_BYTES: usize = 7168;
@@ -97,22 +98,40 @@ pub fn full_item(item: &ChecklistItem, now_ms: i64) -> Value {
         insert_time(map, item, now_ms, false);
         map.remove("lastDeveloperOps");
         map.remove("statusRev");
+        // A tree caller gets `assignee` back from `page`; the rest never reaches the agent.
+        map.remove("assignee");
+        map.remove("updatedBySession");
     }
     value
 }
 
 /// Fills by bytes, not count, and always returns the first item: one full item fits the budget.
 pub fn items_page(items: &[&ChecklistItem], full: bool, now_ms: i64) -> (Vec<Value>, bool) {
+    page(items, full, now_ms, false, ITEMS_BUDGET_BYTES)
+}
+
+/// `tree` adds each item's `assignee`, which a Session outside a Director tree never sees; the
+/// bytes it adds are charged to `budget` like any other item field.
+fn page(
+    items: &[&ChecklistItem],
+    full: bool,
+    now_ms: i64,
+    tree: bool,
+    budget: usize,
+) -> (Vec<Value>, bool) {
     let mut page = Vec::new();
     let mut used = 0;
     for item in items {
-        let value = if full {
+        let mut value = if full {
             full_item(item, now_ms)
         } else {
             compact_item(item, now_ms)
         };
+        if let (true, Some(assignee), Some(map)) = (tree, &item.assignee, value.as_object_mut()) {
+            map.insert("assignee".into(), json!(assignee));
+        }
         let size = value.to_string().len() + usize::from(!page.is_empty());
-        if !page.is_empty() && used + size > ITEMS_BUDGET_BYTES {
+        if !page.is_empty() && used + size > budget {
             return (page, true);
         }
         used += size;
@@ -139,6 +158,14 @@ fn change_json(change: &UserChange) -> Value {
     Value::Object(out)
 }
 
+/// A caller in a Director tree's shared list: the role it holds there and the steps other
+/// Sessions' agents changed since it last saw the list, read before a plain `get` moves its
+/// watermark.
+pub struct TreeView {
+    pub role: Role,
+    pub peers: PeerSet,
+}
+
 /// Everything build_result needs to render a result.
 pub struct ResultInput<'a> {
     pub list: &'a Checklist,
@@ -150,12 +177,47 @@ pub struct ResultInput<'a> {
     /// The instant `timeState` is read at.
     pub now_ms: i64,
     pub changes: &'a ChangeSet,
+    /// `None` for a Session with its own list, whose result carries none of the tree fields.
+    pub tree: Option<TreeView>,
+}
+
+fn peer_json(change: &PeerChange) -> Value {
+    json!({
+        "rev": change.rev,
+        "itemId": change.item_id,
+        "by": change.by,
+        "status": tag(&change.status),
+    })
+}
+
+/// What only a tree caller is told: its role and the steps other Sessions' agents changed.
+fn tree_fields(tree: &TreeView) -> Map<String, Value> {
+    let peers = &tree.peers;
+    let mut out = Map::new();
+    out.insert("role".into(), json!(tree.role.as_str()));
+    out.insert(
+        "peerChanges".into(),
+        Value::Array(peers.changes.iter().map(peer_json).collect()),
+    );
+    out.insert("morePeerChanges".into(), json!(peers.more));
+    out
 }
 
 /// Renders a bounded result for the agent from the checklist and changes.
 pub fn build_result(input: &ResultInput) -> Value {
     let list = input.list;
-    let (items, more_items) = items_page(&input.items, input.full, input.now_ms);
+    let tree = input.tree.as_ref().map(tree_fields);
+    // The tree fields come out of the items' share, so the result never outgrows its budget.
+    let charged = tree.as_ref().map_or(0, |fields| {
+        serde_json::to_string(fields).map_or(0, |s| s.len())
+    });
+    let (items, more_items) = page(
+        &input.items,
+        input.full,
+        input.now_ms,
+        input.tree.is_some(),
+        ITEMS_BUDGET_BYTES.saturating_sub(charged),
+    );
     let mut out = Map::new();
     out.insert("checklistId".into(), json!(list.id));
     out.insert("rev".into(), json!(list.rev));
@@ -174,6 +236,7 @@ pub fn build_result(input: &ResultInput) -> Value {
         Value::Array(input.changes.changes.iter().map(change_json).collect()),
     );
     out.insert("moreChanges".into(), json!(input.changes.more));
+    out.extend(tree.into_iter().flatten());
     Value::Object(out)
 }
 

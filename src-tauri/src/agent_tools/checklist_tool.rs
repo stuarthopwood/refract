@@ -7,23 +7,23 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use serde::Deserialize;
 use serde_json::Value;
 
 use super::approval;
+use super::checklist_args::{offending_field, Args};
 use super::checklist_schema::CHECKLIST;
 use super::router::{ToolError, INVALID_INPUT};
 use crate::checklist::alarms::{Clock, SystemClock};
-use crate::checklist::changes::{acknowledge, issue_seen_rev, user_changes};
+use crate::checklist::changes::{acknowledge, issue_seen_rev, peer_changes, user_changes};
 use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
     CreateOutcome,
 };
 use crate::checklist::manager_ops::{apply_scoped, Caller};
 use crate::checklist::model::{Actor, Checklist, ChecklistFile};
-use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode, NewItem};
+use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
-use crate::checklist::result::{build_result, error_payload, none_result, ResultInput};
+use crate::checklist::result::{build_result, error_payload, none_result, ResultInput, TreeView};
 use crate::checklist::store::{ChecklistStore, LiveSession, StoreError};
 use crate::checklist::tree::{resolve, Role, TreeCaller};
 use crate::events::checklist_update_payload;
@@ -49,21 +49,6 @@ pub trait Host: Send + Sync {
     ) -> impl Future<Output = Result<(), ToolError>> + Send;
     /// Sends `checklist:update`. Owned and `'static` so the store's task can call it after a write.
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<Self>;
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Args {
-    action: String,
-    request_id: Option<String>,
-    title: Option<String>,
-    items: Option<Vec<NewItem>>,
-    replace: Option<bool>,
-    base_rev: Option<u64>,
-    ops: Option<Vec<Value>>,
-    item_id: Option<String>,
-    full: Option<bool>,
-    after: Option<String>,
 }
 
 /// What a store call produced: a result for the agent, and whether it changed the checklist.
@@ -96,36 +81,6 @@ fn invalid(field: &'static str) -> Value {
     )
 }
 
-/// The top-level argument that failed to decode, so the agent fixes the right one.
-fn offending_field(args: &Value) -> &'static str {
-    let Some(map) = args.as_object() else {
-        return "args";
-    };
-    if map.get("action").is_none_or(|v| !v.is_string()) {
-        return "action";
-    }
-    type Check = (&'static str, fn(&Value) -> bool);
-    let checks: [Check; 9] = [
-        ("requestId", from::<Option<String>>),
-        ("title", from::<Option<String>>),
-        ("items", from::<Option<Vec<NewItem>>>),
-        ("replace", from::<Option<bool>>),
-        ("baseRev", from::<Option<u64>>),
-        ("ops", from::<Option<Vec<Value>>>),
-        ("itemId", from::<Option<String>>),
-        ("full", from::<Option<bool>>),
-        ("after", from::<Option<String>>),
-    ];
-    checks
-        .iter()
-        .find(|(key, bad)| map.get(*key).is_some_and(bad))
-        .map_or("args", |(key, _)| *key)
-}
-
-fn from<T: serde::de::DeserializeOwned>(v: &Value) -> bool {
-    serde_json::from_value::<T>(v.clone()).is_err()
-}
-
 fn store_error(error: StoreError) -> ToolError {
     let (code, message) = match error {
         StoreError::UnknownSession | StoreError::Tombstoned => {
@@ -145,6 +100,7 @@ fn store_error(error: StoreError) -> ToolError {
 fn full_result(
     list: &Checklist,
     reader: &str,
+    role: Option<Role>,
     duplicate: bool,
     assigned: Option<(&'static str, &[String])>,
 ) -> Value {
@@ -157,6 +113,10 @@ fn full_result(
         full: false,
         now_ms: now_ms(),
         changes: &changes,
+        tree: role.map(|role| TreeView {
+            role,
+            peers: peer_changes(list, reader),
+        }),
     })
 }
 
@@ -172,19 +132,11 @@ fn done(list: &Checklist, value: Value, wrote: bool, opened: bool) -> Outcome {
 fn do_create(
     file: &mut ChecklistFile,
     reader: &str,
-    request_id: Option<&str>,
-    title: &str,
-    items: &[NewItem],
-    replace: bool,
+    role: Option<Role>,
+    args: &CreateArgs,
     approved: bool,
 ) -> Result<Outcome, ChecklistError> {
-    let args = CreateArgs {
-        request_id,
-        title,
-        items,
-        replace,
-    };
-    match create(file, &args, approved, &crate::ipc::now_iso8601())? {
+    match create(file, args, approved, &crate::ipc::now_iso8601())? {
         CreateOutcome::NeedsCard { developer_items } => Ok(Outcome::NeedsCard(developer_items)),
         CreateOutcome::Duplicate { ids } => {
             let list = file
@@ -193,7 +145,7 @@ fn do_create(
                 .expect("a duplicate has an active list");
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, true, Some(("ids", &ids)));
+            let value = full_result(list, reader, role, true, Some(("ids", &ids)));
             Ok(done(list, value, false, false))
         }
         CreateOutcome::Created { file: next, ids } => {
@@ -201,7 +153,7 @@ fn do_create(
             let list = file.active.as_mut().expect("a created file has a list");
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, false, Some(("ids", &ids)));
+            let value = full_result(list, reader, role, false, Some(("ids", &ids)));
             let out = done(list, value, true, true);
             clear_resolved(file);
             Ok(out)
@@ -217,6 +169,7 @@ fn do_update(
     base_rev: u64,
     ops: &[crate::checklist::ops::ChecklistOp],
 ) -> Result<Outcome, ChecklistError> {
+    let role = scope.map(|s| s.role);
     let Some(list) = file.active.as_mut() else {
         return Ok(Outcome::NoActive);
     };
@@ -226,7 +179,7 @@ fn do_update(
     {
         let seen = user_changes(list, reader).seen_rev;
         issue_seen_rev(list, reader, seen);
-        let value = full_result(list, reader, true, Some(("addedIds", &ids)));
+        let value = full_result(list, reader, role, true, Some(("addedIds", &ids)));
         return Ok(done(list, value, false, false));
     }
     let applied = match scope {
@@ -247,7 +200,13 @@ fn do_update(
     }
     let seen = user_changes(&next, reader).seen_rev;
     issue_seen_rev(&mut next, reader, seen);
-    let value = full_result(&next, reader, false, Some(("addedIds", &applied.added_ids)));
+    let value = full_result(
+        &next,
+        reader,
+        role,
+        false,
+        Some(("addedIds", &applied.added_ids)),
+    );
     let out = done(&next, value, true, false);
     *list = next;
     clear_resolved(file);
@@ -257,6 +216,7 @@ fn do_update(
 fn do_get(
     file: &mut ChecklistFile,
     reader: &str,
+    role: Option<Role>,
     base_rev: Option<u64>,
     item_id: Option<&str>,
     after: Option<&str>,
@@ -282,6 +242,8 @@ fn do_get(
         }
     }
     acknowledge(list, reader, base_rev);
+    // Read before a plain get's own acknowledgement moves the watermark past them.
+    let peers = role.map(|_| peer_changes(list, reader));
     let changes = user_changes(list, reader);
     issue_seen_rev(list, reader, changes.seen_rev);
     // A plain get has no quote to confirm receipt, so it counts as seen what its own result lists.
@@ -300,6 +262,9 @@ fn do_get(
         full: full || item_id.is_some(),
         now_ms: now_ms(),
         changes: &changes,
+        tree: role
+            .zip(peers)
+            .map(|(role, peers)| TreeView { role, peers }),
     });
     Ok(done(list, value, false, false))
 }
@@ -389,6 +354,7 @@ pub async fn checklist_with(
         Err(_) => return Ok(invalid(offending_field(args))),
     };
     let tree = host.tree_caller().await;
+    let role = tree.as_ref().map(|t| t.role);
     let target = tree
         .as_ref()
         .map_or_else(|| host.caller_id().to_string(), |t| t.home_id.clone());
@@ -421,15 +387,13 @@ pub async fn checklist_with(
                     .apply_detached_then(
                         live_again,
                         move |file| {
-                            do_create(
-                                file,
-                                &reader,
-                                request_id.as_deref(),
-                                &title,
-                                &items,
+                            let args = CreateArgs {
+                                request_id: request_id.as_deref(),
+                                title: &title,
+                                items: &items,
                                 replace,
-                                approved,
-                            )
+                            };
+                            do_create(file, &reader, role, &args, approved)
                         },
                         announce(host, &target),
                     )
@@ -497,6 +461,7 @@ pub async fn checklist_with(
                     do_get(
                         file,
                         &reader,
+                        role,
                         base_rev,
                         item_id.as_deref(),
                         after.as_deref(),

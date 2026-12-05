@@ -649,3 +649,43 @@ async fn a_session_outside_any_director_tree_keeps_its_own_list() {
     assert!(base.file_of("m1").exists());
     assert_eq!(rev_of_home(&director).await, 2);
 }
+
+#[tokio::test]
+async fn a_tree_caller_result_carries_role_assignee_and_peer_changes() {
+    let (base, director) = assigned_tree().await;
+    let manager = member(&base, "m1", Some(Role::Manager));
+    let seen = call(&manager, json!({ "action": "get" })).await["seenRev"].clone();
+    let own = json!({
+        "action": "update", "baseRev": seen,
+        "ops": [{ "op": "setStatus", "id": "i1", "status": "complete" }],
+    });
+    call(&manager, own).await;
+
+    let got = call(&director, json!({ "action": "get" })).await;
+
+    assert_eq!(got["role"], json!("director"), "{got}");
+    assert_eq!(got["items"][0]["assignee"], json!("m1"), "{got}");
+    assert!(got["items"][1].get("assignee").is_none(), "{got}");
+    assert_eq!(
+        got["peerChanges"],
+        json!([{ "rev": 3, "itemId": "i1", "by": "m1", "status": "complete" }]),
+        "{got}"
+    );
+    assert_eq!(
+        call(&manager, json!({ "action": "get" })).await["role"],
+        json!("manager")
+    );
+}
+
+#[tokio::test]
+async fn a_session_with_its_own_list_gets_no_tree_fields() {
+    let host = host(true);
+    call(&host, create_args("r1", false)).await;
+
+    let got = call(&host, json!({ "action": "get" })).await;
+
+    for key in ["role", "peerChanges", "morePeerChanges"] {
+        assert!(got.get(key).is_none(), "{key}: {got}");
+    }
+    assert!(got["items"][0].get("assignee").is_none());
+}
