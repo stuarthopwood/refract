@@ -239,3 +239,45 @@ async fn waiting_on_reaches_the_wire_not_the_disk_and_returns_after_a_restart() 
     let restarted = ChecklistStore::new(dir.path().to_path_buf());
     assert_eq!(waiting(&restarted).await.unwrap(), ["i1"]);
 }
+
+#[tokio::test]
+async fn forgetting_a_reader_drops_only_its_cursor_and_keeps_the_list() {
+    use crate::checklist::test_support::{checklist, item};
+    let dir = tempfile::tempdir().unwrap();
+    let store = ChecklistStore::new(dir.path().to_path_buf());
+    store
+        .apply(&live("home"), |f| {
+            let mut list = checklist(vec![item("i1")]);
+            list.cursor_mut("home").seen_rev = 1;
+            list.cursor_mut("m1").seen_rev = 1;
+            f.active = Some(list);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    store.forget_reader("home", "m1").await.unwrap();
+
+    let restarted = ChecklistStore::new(dir.path().to_path_buf());
+    let list = restarted
+        .read(&live("home"), |f| f.active.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!list.readers.contains_key("m1"));
+    assert_eq!(list.cursor("home").seen_rev, 1);
+    assert_eq!(list.items.len(), 1);
+}
+
+#[tokio::test]
+async fn forgetting_a_reader_of_a_missing_or_deleted_home_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ChecklistStore::new(dir.path().to_path_buf());
+
+    store.forget_reader("home", "m1").await.unwrap();
+    assert!(!dir.path().join("home.json").exists());
+
+    store.discard("home").await.unwrap();
+    store.forget_reader("home", "m1").await.unwrap();
+    assert!(!dir.path().join("home.json").exists());
+}

@@ -28,6 +28,54 @@ pub struct ChangeSet {
     pub seen_rev: u64,
 }
 
+/// Most peer changes one result lists; the newest win.
+pub const MAX_PEER_CHANGES: usize = 10;
+
+/// A step another Session's agent changed, named by id and Session only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerChange {
+    pub rev: u64,
+    pub item_id: String,
+    /// The Session whose agent last changed the step.
+    pub by: String,
+    pub status: ItemStatus,
+}
+
+/// The steps other Sessions changed, plus whether older ones were left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerSet {
+    pub changes: Vec<PeerChange>,
+    pub more: bool,
+}
+
+/// Pure: steps a Session other than `reader` last changed after the reader's `seenRev`, oldest
+/// first, so a Director learns of a Manager's progress. The reader's own changes and the
+/// developer's (which `user_changes` reports) are left out.
+pub fn peer_changes(list: &Checklist, reader: &str) -> PeerSet {
+    let seen = list.cursor(reader).seen_rev;
+    let mut all: Vec<PeerChange> = list
+        .items
+        .iter()
+        .filter(|i| i.rev > seen && i.updated_by == Actor::Agent)
+        .filter_map(|i| {
+            let by = i.updated_by_session.as_deref().filter(|by| *by != reader)?;
+            Some(PeerChange {
+                rev: i.rev,
+                item_id: i.id.clone(),
+                by: by.to_string(),
+                status: i.status,
+            })
+        })
+        .collect();
+    all.sort_by_key(|c| c.rev);
+    let more = all.len() > MAX_PEER_CHANGES;
+    let skip = all.len().saturating_sub(MAX_PEER_CHANGES);
+    PeerSet {
+        changes: all.split_off(skip),
+        more,
+    }
+}
+
 /// Pure: reading never moves the watermark. A lost result returns the same changes again for
 /// `update` and for a `get` that quotes `baseRev`; a lost plain `get` result can drop what it
 /// delivered (accepted trade-off). Each reader Session has its own watermark on a shared list.
