@@ -1,4 +1,4 @@
-// Spec 137 FR-013, FR-014, FR-018 to FR-020 (#2075): the chat hide/show rules are pure or store-only, so no DOM is needed.
+// The chat hide/show rules are pure or store-only, so no DOM is needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'
 import { useRightPaneStore } from '@/state/right-pane-store'

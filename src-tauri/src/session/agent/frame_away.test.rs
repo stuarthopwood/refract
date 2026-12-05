@@ -1,5 +1,5 @@
 // Away Mode answers every dialog and denies approvals; it never cancels, because a cancelled
-// dialog stops the agent's turn (#2031, ADR 0014, FR-151). Each answer also steers the agent.
+// dialog stops the agent's turn (#2031, ADR 0014). Each answer also steers the agent.
 
 use serde_json::{json, Value};
 
@@ -216,7 +216,7 @@ async fn away_denies_an_approval_at_once_and_steers() {
     fx.finish().await;
 }
 
-/// FR-010 (#1865): a goal changes nothing about how Away answers; the goal frame only feeds the pill.
+/// A goal changes nothing about how Away answers; the goal frame only feeds the pill.
 #[tokio::test]
 async fn away_answers_an_approval_the_same_way_while_a_goal_is_active() {
     let fx = away_fixture().await;

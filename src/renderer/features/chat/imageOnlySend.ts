@@ -6,7 +6,7 @@ import { stripFileAttachmentsMarkerForDisplay } from './anyFileAttachments'
 export const SECOND_IMAGE_ONLY_REFUSAL =
   'Only one image-only message can wait in the queue. Add some text, or send this once the queued image has gone.'
 
-/** FR-041: the ONE predicate Enter, the Send button's `aria-disabled` and its click all use. */
+/** The ONE predicate Enter, the Send button's `aria-disabled` and its click all use. */
 export function hasSendableContent(text: string, attachments: AttachmentsState): boolean {
   return text.trim() !== '' || attachments.images.length > 0
 }

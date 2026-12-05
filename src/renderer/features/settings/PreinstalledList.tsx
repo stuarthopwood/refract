@@ -1,4 +1,4 @@
-// One Settings group per kind (#2049, FR-314): its rows, with the open inline form directly under the row it edits.
+// One Settings group per kind (#2049): its rows, with the open inline form directly under the row it edits.
 import type { MutableRefObject, ReactNode } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'

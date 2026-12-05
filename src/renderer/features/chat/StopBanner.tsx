@@ -72,7 +72,7 @@ export function StopBanner(p: StopBannerProps) {
   const recovering = action === 'recovering'
   const startingNew = action === 'starting-new'
   const resuming = action === 'resuming'
-  // One pane action state: while any action runs or an open is in flight, every action button is disabled (FR-381, FR-387).
+  // One pane action state: while any action runs or an open is in flight, every action button is disabled.
   const busyAny = action !== 'idle' || p.deleting
   const text = bannerText(p.stopReason, p.stopDetail, p.showTerminatedTitle, p.pendingToolNames)
   const titleId = useId()

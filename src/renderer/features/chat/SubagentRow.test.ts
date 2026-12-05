@@ -119,7 +119,7 @@ describe('SubagentCardBody (#1928, FR-148)', () => {
     expect(html).not.toContain('flex min-w-0 flex-wrap items-center gap-1"')
   })
 
-  // #1864, FR-253/FR-258: the sub-card button holds the body, so its references are non-focusable spans; the panel's row is a div and links them.
+  // #1864: The sub-card button holds the body, so its references are non-focusable spans; the panel's row is a div and links them.
   it('links a reference in the role in the panel row, and keeps it a non-focusable span inside the sub-card button', () => {
     // Mutation: render the role as a string, or drop `nested` for the button case.
     const a = agent({ role: 'Fix #12', whatItDid: 'Done' })

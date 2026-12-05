@@ -1,4 +1,4 @@
-// A Session delete keeps the blobs saved for it (#431, FR-045), split from `sessions_lifecycle_tests.rs`
+// A Session delete keeps the blobs saved for it (#431), split from `sessions_lifecycle_tests.rs`
 // for the 600-line cap.
 
 use super::tests::{

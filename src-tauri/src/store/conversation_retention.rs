@@ -1,4 +1,4 @@
-// Opt-in Conversation retention (#2161, FR-189): `{ enabled, days }`; child module of `settings.rs`
+// Opt-in Conversation retention (#2161): `{ enabled, days }`; child module of `settings.rs`
 // for the size cap (#806). Off by default: nothing is ever deleted unless the user turns it on.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};

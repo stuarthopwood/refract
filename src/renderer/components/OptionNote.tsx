@@ -6,7 +6,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
-/** The host rejects a longer note (FR-134), so the editor stops typing here. */
+/** The host rejects a longer note, so the editor stops typing here. */
 export const OPTION_NOTE_MAX_LENGTH = 1000
 /** The counter only appears near the cap, where it matters. */
 const COUNTER_FROM = 900

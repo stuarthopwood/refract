@@ -257,7 +257,7 @@ async function main() {
       await shot(tableFile);
     }
 
-    // 6. Keyboard pass over the By-tool headers (SC-006, SC-007): Tab reaches the next header button, Enter sorts, aria-sort follows.
+    // 6. Keyboard pass over the By-tool headers: Tab reaches the next header button, Enter sorts, aria-sort follows.
     const headerButton = (label) => `Array.from((${toolTable}).querySelectorAll('th button')).find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
     await cdp.evaluate(`${headerButton('Errors')}.focus()`);
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode: 9, key: 'Tab', code: 'Tab' });

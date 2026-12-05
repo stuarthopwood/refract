@@ -1,5 +1,5 @@
 // Code-fence languages for the editor: each parser loads on the first fence that names it, never with the editor chunk
-// (FR-046). Adding a language is one entry here.
+//. Adding a language is one entry here.
 import { LanguageDescription } from '@codemirror/language'
 
 export const codeLanguages: LanguageDescription[] = [

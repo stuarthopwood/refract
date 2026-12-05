@@ -1,7 +1,7 @@
 import type { FilePreview } from '../../../../shared/model'
 import type { DiskConflict, EditorBuffer } from './editor-buffers'
 
-/** What the disk did to a tab that holds unsaved edits (FR-035, FR-042). A clean tab never has one: it reloads quietly. */
+/** What the disk did to a tab that holds unsaved edits. A clean tab never has one: it reloads quietly. */
 export type DiskChange = { kind: 'changed'; diskHash: string | null } | { kind: 'deleted' }
 
 interface DiskChangeInput {

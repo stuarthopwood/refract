@@ -1,4 +1,4 @@
-// A review thread's Reply and Resolve controls (spec 038 FR-009). Reply is a ghost toggle that
+// A review thread's Reply and Resolve controls. Reply is a ghost toggle that
 // opens the compact MarkdownEditor under the thread; the draft lives in PullRequestDetail (so it survives
 // a tab switch), not in the editor, so Esc or Cancel keeps it. Ctrl+Enter sends; a failure shows the exact error inline.
 import { useRef, useState } from 'react'

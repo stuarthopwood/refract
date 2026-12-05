@@ -1,4 +1,4 @@
-// #2075 FR-028: the Side chat draft lives in the store so a tab switch (panel unmount) keeps the unsent question.
+// #2075: The Side chat draft lives in the store so a tab switch (panel unmount) keeps the unsent question.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withSteerInstruction } from '../../shared/side-chat-inject'
 import { useSideChatStore } from './side-chat-store'

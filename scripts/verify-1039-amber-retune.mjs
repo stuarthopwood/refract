@@ -42,7 +42,7 @@ const THEMES = [
 // Set below the measured hue distance (~30.7) as a conservative margin, like verify-551's floor.
 const ACCENT_WARNING_HUE_FLOOR = 25;
 
-// Surface tokens must be pure neutral, identical to Default Dark's ladder (spec 007 FR-022).
+// Surface tokens must be pure neutral, identical to Default Dark's ladder.
 // `--muted`/`--accent`/`--secondary` alias `--surface-hover` (`--surface-3`), so one read covers them.
 const CYBER_AMBER_SURFACE_VARS = [
   ['--background', 'background-color'],
@@ -402,7 +402,7 @@ async function main() {
         shotNames.push(toastShot);
         await cdp.click(`(${freshToastExpr})?.querySelector('[data-close-button]')`);
         await cdp.waitFor(`!(${freshToastExpr})`, { timeoutMs: 5_000, label: `${theme.name}: refusal toast dismissed` });
-        // A refusal leaves the draft (FR-019); `clearField`'s Ctrl+A/Backspace was unreliable here, so use the native value setter.
+        // A refusal leaves the draft; `clearField`'s Ctrl+A/Backspace was unreliable here, so use the native value setter.
         await cdp.evaluate(`(() => { const el = document.querySelector('[aria-label="Message"]'); if (!el) return; Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await cdp.waitFor(`document.querySelector('[aria-label="Message"]')?.value === ''`, { timeoutMs: 5_000, label: `${theme.name}: composer draft cleared` });
 

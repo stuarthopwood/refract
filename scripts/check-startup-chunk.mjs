@@ -1,4 +1,4 @@
-// Fails when CodeMirror or Lezer code reaches the startup chunk graph of the built renderer (FR-046, SC-008): the editor
+// Fails when CodeMirror or Lezer code reaches the startup chunk graph of the built renderer: the editor
 // must stay behind the dynamic `import()` in `markdown-editor/loadEditor.ts`. Exit 1 on a leak or a stale marker list, 2 if
 // no build was found. Run after `vite build`; defaults to out/tauri-web.
 

@@ -120,7 +120,7 @@ export function SessionList() {
     setSearchOpen(false)
     filterToggleRef.current?.focus()
   }
-  // A Session created while a query is active may land outside the filter, and a child is announced under its parent (FR-012); neither reveals the row or moves focus (#559).
+  // A Session created while a query is active may land outside the filter, and a child is announced under its parent; neither reveals the row or moves focus (#559).
   // Detected from the Session list changing, so every creation path is covered.
   const previousSessionIdsRef = useRef(new Set(sessions.map((session) => session.id)))
   useEffect(() => {

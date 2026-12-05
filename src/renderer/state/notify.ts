@@ -112,7 +112,7 @@ export function notifyInfo(text: string): void {
   announceAssertive(text)
 }
 
-/** A neutral toast read out by sonner's own polite region and never by the assertive one: news that is welcome but must not interrupt (FR-275). */
+/** A neutral toast read out by sonner's own polite region and never by the assertive one: news that is welcome but must not interrupt. */
 export function notifyQuiet(text: string): void {
   toast(text, { id: `quiet:${text}`, closeButton: true })
 }

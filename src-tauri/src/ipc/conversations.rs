@@ -213,7 +213,7 @@ const PREVIEW_SCAN_HARD_CAP_BYTES: usize = 64 * 1024;
 const PREVIEW_MAX_LENGTH: usize = 120;
 const TITLE_MAX_LENGTH: usize = 60;
 
-/// A one-line title cut from the first user message (#440, FR-191): whitespace runs, line breaks
+/// A one-line title cut from the first user message (#440): whitespace runs, line breaks
 /// included, collapse to one space, and a cut text ends in an ellipsis. Empty when the message has no text.
 fn title_from_message(text: &str) -> String {
     let single_line = text.split_whitespace().collect::<Vec<_>>().join(" ");

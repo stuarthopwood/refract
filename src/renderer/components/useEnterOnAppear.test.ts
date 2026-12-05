@@ -1,4 +1,4 @@
-// Spec 001 FR-506 (#2110): only a row that arrived live a moment ago fades in; restored history never does.
+// Only a row that arrived live a moment ago fades in; restored history never does.
 import { describe, expect, it } from 'vitest'
 import { isFreshRow } from './useEnterOnAppear'
 

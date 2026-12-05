@@ -34,7 +34,7 @@ import {
   type EditState
 } from './markdownFormat'
 
-/** The Tab key indents, so the way out is stated where Indent is offered and again to a screen reader in the editor (FR-047). */
+/** The Tab key indents, so the way out is stated where Indent is offered and again to a screen reader in the editor. */
 export const ESCAPE_HINT = 'Press Escape, then Tab within two seconds, to leave the editor.'
 
 /** One toolbar button. `A` is the type of the entries of its `menu`: a button with a menu opens it instead of acting. */
@@ -68,7 +68,7 @@ export const MARKDOWN_ACTIONS: readonly MarkdownAction[] = [
   { id: 'task-list', label: 'Task list', Icon: ListChecks, apply: applyTaskList }
 ]
 
-/** The toolbar of FR-043, in its order. Outdent and Indent are the Tab keys, so Indent says how to leave the editor. */
+/** The toolbar of in its order. Outdent and Indent are the Tab keys, so Indent says how to leave the editor. */
 export const EDITOR_ACTIONS: readonly EditorAction[] = [
   {
     id: 'heading',

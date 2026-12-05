@@ -53,7 +53,6 @@ export function resumeHostedPanels(ids: readonly PanelId[]): void {
   if (ids.includes('subagents')) useSubagentPanelStore.getState().resume()
 }
 
-/** FR-005/FR-006: */
 export function toggleHostedPanelFromRail(id: PanelId, sessionId: string | null, opener?: HTMLElement | null): void {
   const { open, openPanelIds, activePanelId } = useRightPaneStore.getState()
   if (open && openPanelIds.includes(id) && activePanelId === id) closeHostedPanel(id)

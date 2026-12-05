@@ -1,4 +1,4 @@
-// Fixture for issue #1067 (Enter sends the oldest queued follow-up on a blank composer, FR-094).
+// Fixture for issue #1067 (Enter sends the oldest queued follow-up on a blank composer).
 // Hand-written against contracts/omp-usage.md ("Send a message, working", "Send now (steer)")
 // and session.jsonl's own standard start-up preamble -- not a sanitised real recording (no live
 // turn needs to run this long or queue this much on purpose). The turn deliberately never

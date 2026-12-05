@@ -1,5 +1,4 @@
-// The developer's own skills and hooks in their omp agent dir, listed for Settings (#2049, FR-314
-// to FR-316). Read-only: no function here opens a file for writing, since the dir belongs to the
+// The developer's own skills and hooks in their omp agent dir, listed for Settings (#2049). Read-only: no function here opens a file for writing, since the dir belongs to the
 // developer's own `omp` and Refract only points at it.
 
 use std::path::{Path, PathBuf};

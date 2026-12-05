@@ -1,4 +1,4 @@
-// The row menu's trust entry names the change it will make and flips the Project's trust (FR-616).
+// The row menu's trust entry names the change it will make and flips the Project's trust.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ setTrusted: vi.fn(), notifyPersistentError: vi.fn() }))

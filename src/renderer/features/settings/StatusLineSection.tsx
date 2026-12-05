@@ -1,4 +1,4 @@
-// Settings > Status line (formerly "Session readout", spec 004 FR-011 to FR-016): which readouts
+// Settings > Status line (formerly "Session readout"): which readouts
 // show in the chip row above the message box, and the current-work line. Each row carries the
 // readout's own icon from the shared `READOUT_KIND_ICONS` map.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
@@ -14,7 +14,7 @@ interface ReadoutToggleDescriptor {
   description: string
 }
 
-// FR-012: every ReadoutKind, in the chip row's own order.
+// Every ReadoutKind, in the chip row's own order.
 const CHIP_TOGGLES: ReadoutToggleDescriptor[] = [
   { kind: 'changes', label: 'Changes', description: "Files changed and lines added or removed against the Base branch." },
   {

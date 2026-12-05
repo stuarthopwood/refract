@@ -71,7 +71,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
           <SubagentStatusIcon status={summary.status} />
         </span>
         <TruncatedText tooltip={summary.name ?? summary.nameOrTask} className="flex-1" focused={focused}>
-          {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
+          {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop). */}
           <SessionRefText text={summary.name ?? summary.nameOrTask} sessionId={sessionId} nested />
           {summary.background && (
             <>

@@ -24,7 +24,7 @@ export function ChangesReadout({ sessionId }: { sessionId: string }) {
   const changes = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.changes)
   const onActivate = (event: MouseEvent<HTMLButtonElement>) =>
     openHostedPanel('git-changes', sessionId, { opener: event.currentTarget })
-  // No figure (worktree or Base branch missing, count unreadable) hides the chip; the details card still says why (spec 004 FR-002, #434).
+  // No figure (worktree or Base branch missing, count unreadable) hides the chip; the details card still says why (#434).
   if (changes === null || changes === 'not-available') return null
   return (
     <ReadoutItem

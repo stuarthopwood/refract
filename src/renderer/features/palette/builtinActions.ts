@@ -129,7 +129,7 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     label: 'Close chat pane',
     group: 'Chat pane',
     chord: ['Ctrl', 'W'],
-    // Hidden chat keeps its Sessions mounted but inert, so this chord must not run on them (FR-020).
+    // Hidden chat keeps its Sessions mounted but inert, so this chord must not run on them.
     when: () => {
       const { view, hasSession, hidden } = chatAreaState()
       return canToggleChat({ view, hasSession }) && !hidden
@@ -167,7 +167,7 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     group: 'Chat pane',
     chord: CHAT_TOGGLE_CHORD,
     keywords: ['toggle', 'hide', 'show', 'collapse', 'chat'],
-    // Same rule as the rail toggle: with no Session open there is nothing to hide, so no no-op entry (FR-020).
+    // Same rule as the rail toggle: with no Session open there is nothing to hide, so no no-op entry.
     when: () => {
       const { view, hasSession } = chatAreaState()
       return canToggleChat({ view, hasSession })

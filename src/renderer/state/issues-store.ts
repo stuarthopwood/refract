@@ -22,9 +22,9 @@ interface IssuesState {
   items: IssueListItem[]
   skipped: IssueSkippedProject[]
   fetchedAt: string | null
-  /** What the held rows were fetched for and when, so a remount can skip a fresh list (FR-180). */
+  /** What the held rows were fetched for and when, so a remount can skip a fresh list. */
   freshness: ListFreshness | null
-  /** The held rows came from the on-disk List cache and no fresh fetch has replaced them yet (FR-181 (c)). */
+  /** The held rows came from the on-disk List cache and no fresh fetch has replaced them yet. */
   stale: boolean
   loading: boolean
   error: IpcError | null
@@ -39,7 +39,7 @@ interface IssuesState {
   select(selected: { repositoryId: string; number: number } | null): void
   /** `allRepositoryIds` is every added Project, used when no Project is chosen. `submittedOnly` refetches with the applied search, leaving half-typed text unapplied. */
   refresh(allRepositoryIds: string[], submittedOnly?: boolean): Promise<void>
-  /** The list's mount and filter-change fetch: no call while the held rows are fresh for the current filters (FR-180). */
+  /** The list's mount and filter-change fetch: no call while the held rows are fresh for the current filters. */
   refreshIfStale(allRepositoryIds: string[]): Promise<void>
   /** Forgets freshness so the next mount fetches (the active account changed). */
   invalidateFreshness(): void

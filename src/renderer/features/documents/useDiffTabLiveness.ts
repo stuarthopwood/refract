@@ -10,7 +10,7 @@ import { snapshotForDiffTabs } from './diff-snapshot-selector'
 const DIFF_TAB_ID_SEPARATOR = '\n'
 
 /**
- * A diff tab that is not active has no mounted view, so its view cannot notice the file left every group (#2075 FR-012).
+ * A diff tab that is not active has no mounted view, so its view cannot notice the file left every group (#2075).
  * The shell runs this for the whole Session: it holds the watcher, keeps the snapshot loaded, and moves or kills every open diff tab.
  */
 export function useDiffTabLiveness(sessionId: string | null): void {

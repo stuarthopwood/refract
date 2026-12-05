@@ -1,4 +1,4 @@
-// FR-180: one freshness rule for the Pull requests and Issues lists.
+// One freshness rule for the Pull requests and Issues lists.
 import { describe, expect, it } from 'vitest'
 import { effectiveProjectIds, isFresh, LIST_FRESH_MS, listKey } from './list-freshness'
 

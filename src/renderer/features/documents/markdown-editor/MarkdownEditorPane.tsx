@@ -1,6 +1,6 @@
 // The Markdown tab's editor: one CodeMirror `EditorState` per tab, shown as the Rendered or the Source view by swapping one
-// `Compartment` (FR-036), so the caret, undo history and unsaved edits survive the toggle. This file is the editor chunk's
-// root: nothing in the startup chunk imports it, `loadEditor` fetches it on the first Markdown tab (FR-046).
+// `Compartment`, so the caret, undo history and unsaved edits survive the toggle. This file is the editor chunk's
+// root: nothing in the startup chunk imports it, `loadEditor` fetches it on the first Markdown tab.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { Compartment, type EditorState, type Extension } from '@codemirror/state'
@@ -156,7 +156,7 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    // A tab switched back to keeps its buffer's state: edits, undo history and caret (FR-041).
+    // A tab switched back to keeps its buffer's state: edits, undo history and caret.
     const kept = getBuffer(sessionId, tabId)?.state as EditorState | undefined
     const view = new EditorView({ state: kept ?? createState(live.current.text), parent: host })
     const env: Env = { sessionId, tabId, path, hintId, headerHeight: () => headerRef.current?.offsetHeight ?? 0, live, setPressed }
@@ -172,7 +172,7 @@ export function MarkdownEditorPane({ sessionId, tabId, path, text, hash, showSou
     }
   }, [sessionId, tabId, path])
 
-  // A clean tab follows the disk; a dirty one keeps its text until the disk-change bar's choice (FR-042, T035).
+  // A clean tab follows the disk; a dirty one keeps its text until the disk-change bar's choice (T035).
   useEffect(() => {
     const view = viewRef.current
     const env = envRef.current

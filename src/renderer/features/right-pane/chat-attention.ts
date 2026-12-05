@@ -1,4 +1,4 @@
-// Spec 137 FR-033 (#2075): the Chat pane toggle's attention badge. Pure helpers; the rail toggle wires them.
+// The Chat pane toggle's attention badge. Pure helpers; the rail toggle wires them.
 import type { SessionSummary } from '../../../shared/ipc'
 import { isNeedsYouSession } from '../sessions/sessionDisplay'
 import { needsYouLabel } from '../sessions/sessionTree'

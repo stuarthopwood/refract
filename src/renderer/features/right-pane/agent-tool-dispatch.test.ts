@@ -1,4 +1,4 @@
-// FR-204: the Agents panel is global, so an agent can reach it from any Session; every other panel still needs the front Session.
+// The Agents panel is global, so an agent can reach it from any Session; every other panel still needs the front Session.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionsStore, useSplitStore } from '@/state'
 import { isAvailable, openPanel } from './agent-tool-dispatch'

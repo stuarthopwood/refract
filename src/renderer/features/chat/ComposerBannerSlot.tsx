@@ -1,4 +1,4 @@
-// The one slot directly above the composer (#2169, FR-287 to FR-289, FR-292): the most severe live banner, and a **+N more**
+// The one slot directly above the composer (#2169): the most severe live banner, and a **+N more**
 // toggle that reveals the rest. The toggle has its own row outside the list, so keyboard focus survives a change of the top banner.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'

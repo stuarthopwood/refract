@@ -103,7 +103,7 @@ export function ToolCallDialog({ item, open, onOpenChange, returnFocusRef }: Too
         className="flex max-h-[85vh] flex-col sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           const row = returnFocusRef?.current
-          // FR-360: a row a streaming transcript replaced is gone, so focus the pane, never <body>.
+          // A row a streaming transcript replaced is gone, so focus the pane, never <body>.
           const target = row?.isConnected
             ? row
             : sessionId

@@ -251,7 +251,7 @@ async function main() {
 
     await cdp.screenshot(path.join(SHOTS_DIR, 'toast-warning.png'));
 
-    // A refusal leaves the draft untouched (FR-019), so Send again resends the same text.
+    // A refusal leaves the draft untouched, so Send again resends the same text.
     await cdp.clickByLabel('Send message');
     // The first toast is still on screen when the click lands, so `length === 1` is already true; let dismiss-then-create settle first.
     await sleep(1_000);

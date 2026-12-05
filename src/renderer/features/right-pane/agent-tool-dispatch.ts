@@ -9,7 +9,7 @@ type ToolInput = Record<string, unknown> | undefined
 /** Tells Rust the action is about to change files; resolves false when Rust refused. */
 export type StartedSignal = () => Promise<boolean>
 
-/** FR-016: the right pane shows the front Session only, so any other caller gets `panel_unavailable`. */
+/** The right pane shows the front Session only, so any other caller gets `panel_unavailable`. */
 function frontSessionCheck(sessionId: string): AgentToolOutcome | null {
   return focusedPaneSessionId() === sessionId ? null : fail('panel_unavailable', 'This Session is not the front Session, so its panels are not shown.')
 }
@@ -17,7 +17,7 @@ function frontSessionCheck(sessionId: string): AgentToolOutcome | null {
 /** Panels that read a Project's repository; a Personal Agent has none, so they are unavailable before any backend call. */
 const REPOSITORY_PANELS: Partial<Record<PanelId, true>> = { 'git-changes': true, 'file-explorer': true, 'pull-request': true, issue: true }
 
-/** The Agents panel lists every Session (FR-204), so it is never tied to the front Session. */
+/** The Agents panel lists every Session, so it is never tied to the front Session. */
 function isGlobalPanel(panelId: PanelId): boolean {
   return panelId === 'subagents'
 }

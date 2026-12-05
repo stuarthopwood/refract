@@ -1,4 +1,4 @@
-// The Changes tab (specs/003-pull-request-management FR-009, FR-011, T017): changed files, total
+// The Changes tab (specs/003-pull-request-management): changed files, total
 // additions/deletions, each file's diff via the existing `DiffView.tsx`'s `DiffViewFromPatch`,
 // and -- when a file's `patch` is `null` -- a truncation banner plus an "Open in browser" action
 // (a plain external link; Electron's existing `setWindowOpenHandler` routes it to
@@ -14,7 +14,7 @@ import { DiffStatCounts } from '@/features/sessions/sessionDisplay'
 interface ChangesTabProps {
   additions: number
   deletions: number
-  /** The pull request's own total changed-file count (FR-009); compared against `files.length`
+  /** The pull request's own total changed-file count; compared against `files.length`
    * to show a list-level truncation note when the REST files call itself failed entirely (its own
    * `--paginate` fix covers the common "more than one page" case -- this is the remaining,
    * rarer "REST call failed, fell back to the porcelain field" case, distinct from the existing

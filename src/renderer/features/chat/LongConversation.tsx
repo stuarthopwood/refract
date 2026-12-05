@@ -1,4 +1,4 @@
-// #1212 (spec 021, FR-014, FR-016, FR-020): the Status line's "Long conversation" readout and the
+// #1212 (spec 021): the Status line's "Long conversation" readout and the
 // pane banner repeating the offer (an entry in the composer banner slot), both with a real Hand off button. State is stated in text, not
 // colour. The screen-reader announcement is one visually hidden `role="status"` whose text only
 // changes when a threshold (300, 500) is crossed upward while mounted, so it is spoken once per

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check of #878 (editable Markdown file tabs, spec 137 T039, FR-035 to FR-048) against one scratch debug build.
+// Live CDP check of #878 (editable Markdown file tabs, spec 137 T039) against one scratch debug build.
 // Isolated per skill refract-tauri-live-check-isolation: scratch data/profile/import dirs, recorded fake omp, scratch git repo,
 // real registry.json hashed before and after. Runs no cargo: pass an already built exe.
 // Usage: node scripts/verify-tauri-878.mjs --exe <path to refract exe> [--port 9378] [--scratch <dir>]

@@ -5,8 +5,8 @@ import { activeTab, selectSessionTerminals, useTerminalStore } from '@/state/ter
 import { TerminalTabStrip } from './TerminalTabStrip'
 import { TerminalView } from './TerminalView'
 
-// The right-pane terminal: the Session's tabs and the one live view of the shown tab (spec 144 FR-001, FR-002).
-// Leaving the panel unmounts the view, which only detaches; no tab is ever closed from here (FR-008).
+// The right-pane terminal: the Session's tabs and the one live view of the shown tab.
+// Leaving the panel unmounts the view, which only detaches; no tab is ever closed from here.
 
 /** The size a first tab starts with; the view's `attach` sends the measured size straight after. */
 const INITIAL_COLS = 80

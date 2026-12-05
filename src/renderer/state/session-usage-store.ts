@@ -1,4 +1,4 @@
-// Per-Session usage for the right-pane Session usage panel (spec 070 FR-4, spec 123). Results are
+// Per-Session usage for the right-pane Session usage panel (spec 123). Results are
 // keyed by Session directory, Conversation (when scoped to one) and range, so switching panes or
 // toggles never shows another scope's figures. Separate from `useUsageStore`: the dashboard's
 // filters and results must not move when this panel does.

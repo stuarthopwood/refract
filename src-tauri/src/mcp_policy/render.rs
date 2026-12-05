@@ -16,7 +16,7 @@ pub const PROJECT_CONFIG_OFF_REASON: &str =
 pub const PLACEHOLDER_COMMAND: &str = "refract-mcp-disabled";
 
 /// Why omp would ignore the worktree file's entry for `name`, or `None` when it takes effect.
-/// A non-empty allowlist blocks only the servers it names (FR-243); a project config that is off
+/// A non-empty allowlist blocks only the servers it names; a project config that is off
 /// blocks every server.
 pub fn blocker(user: &UserServers, name: &str) -> Option<&'static str> {
     if !user.project_config_enabled {

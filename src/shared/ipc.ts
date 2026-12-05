@@ -286,7 +286,7 @@ export interface MergeInput {
   headBranch?: string;
 }
 
-/** `pullRequests.updateBranch` input; the head the viewer saw is checked before the update runs (FR-021). */
+/** `pullRequests.updateBranch` input; the head the viewer saw is checked before the update runs. */
 export interface UpdateBranchInput {
   method: 'merge' | 'rebase';
   expectedHeadSha: string;

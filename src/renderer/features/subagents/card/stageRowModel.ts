@@ -1,4 +1,4 @@
-// What a Stage header shows, derived from the shared view-model so the chat card and the panel agree (#1927, #1930, FR-147, FR-150).
+// What a Stage header shows, derived from the shared view-model so the chat card and the panel agree (#1927, #1930).
 import { formatElapsed } from '../../chat/formatElapsed'
 import { plainSummary, stageHeading } from '../../chat/stageMeta'
 import { SUBAGENT_STATUS_LABEL } from '../subagentStatus'
@@ -20,7 +20,7 @@ export function repeatsStageTitle(name: string, title: string | null | undefined
 }
 
 export interface StageRowModel {
-  /** The one agent a single-agent Stage names as quiet text; null for several agents, or when its name just repeats the Stage title (FR-176). */
+  /** The one agent a single-agent Stage names as quiet text; null for several agents, or when its name just repeats the Stage title. */
   chipAgent: SubAgentItem | null
   /** Agents in a parallel Stage; 0 when the Stage is not parallel, so no badge is drawn. */
   parallelCount: number

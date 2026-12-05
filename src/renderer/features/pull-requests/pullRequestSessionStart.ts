@@ -10,7 +10,7 @@ interface PullRequestStartHandlers {
 /**
  * The "New session" click on a pull request detail. An open Session is offered first, a fork gets its own
  * warning (it never loads Project config, so trust is not asked), and every other start waits behind the
- * Project trust prompt (FR-605).
+ * Project trust prompt.
  */
 export function requestPullRequestSession(ref: ItemRef, isFork: boolean, { warnFork, start }: PullRequestStartHandlers): void {
   if (findExistingSession(ref)) {

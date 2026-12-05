@@ -32,7 +32,7 @@ pub struct Repository {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restricted_folders: Vec<String>,
     /// The developer trusted this Project's agent configuration; absent reads as untrusted. Always
-    /// written, so a consumer never has to guess what an absent field means (FR-613).
+    /// written, so a consumer never has to guess what an absent field means.
     #[serde(default)]
     pub trusted: bool,
 }
@@ -109,7 +109,7 @@ pub struct Session {
     /// The parent Session when this is a Child Session; absent for a root Session (#1859).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<String>,
-    /// Set before a delete removes anything; a restart resumes it (#657, FR-555).
+    /// Set before a delete removes anything; a restart resumes it (#657).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_pending: Option<DeletePending>,
     /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.

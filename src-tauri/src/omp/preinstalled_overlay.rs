@@ -1,4 +1,4 @@
-// Pre-installed skills (#2047, FR-309): omp reads skills from `skills.customDirectories`, and a later
+// Pre-installed skills (#2047): omp reads skills from `skills.customDirectories`, and a later
 // `--config` overlay replaces that array, so the overlay carries the developer's own list first and
 // Refract's folder after it. `skills.ignoredSkills` is merged the same way. The developer's
 // `config.yml` is only read, never written.

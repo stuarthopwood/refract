@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for issue #1867 (stacked pull requests, SC-001..SC-006). A fake `gh` (verify-tauri-1867-fake-gh-logic.cjs,
+// Live CDP check for issue #1867 (stacked pull requests). A fake `gh` (verify-tauri-1867-fake-gh-logic.cjs,
 // run through the 1121 launcher shim) serves a 3-layer stack plus a plain pull request and records every argv, which is the
 // proof of what Merge ran. Launch 1: gh-stack outdated -> Install -> badge/layers/merge routing/toggle/exit 9.
 // Launch 2: gh-stack missing -> install callout in the Merge dialog.

@@ -84,7 +84,7 @@ describe('AgentsGroupSection', () => {
     expect(textOf(html)).toContain('Bg Background')
   })
 
-  // #1864, FR-258: the group header and each agent row are one button, so a reference in them is a non-focusable span.
+  // #1864: The group header and each agent row are one button, so a reference in them is a non-focusable span.
   it('shows a reference in the Session name or an agent name without adding a button or tab stop', () => {
     // Mutation: drop `nested` (a button inside the row button), or render the name as a plain string.
     const plain = render([subagentSummary({ nameOrTask: 'Fix the bug', id: 'a', status: 'running' })], { name: 'Fix the bug' })

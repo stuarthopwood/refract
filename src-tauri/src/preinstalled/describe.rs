@@ -1,4 +1,4 @@
-// The one-line text Settings shows for a bundled skill or hook (#2048, FR-313), read from the file
+// The one-line text Settings shows for a bundled skill or hook (#2048), read from the file
 // itself so a new bundle's wording needs no second copy in the table.
 
 use super::manifest::Kind;

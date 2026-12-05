@@ -30,7 +30,7 @@ export function needsExistingTabFocus(options: RowOpenOptions, existed: boolean)
   return existed && options.focus && !options.background
 }
 
-/** Opens a file row as a persistent tab (FR-005). */
+/** Opens a file row as a persistent tab. */
 export function openFileFromRow(sessionId: string, path: string, activation: RowActivation): void {
   const options = rowOpenOptions(activation)
   const announce = options.background ? `Opened ${path.split('/').pop() ?? path} in the background` : undefined

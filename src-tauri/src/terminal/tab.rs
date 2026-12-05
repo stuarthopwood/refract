@@ -273,7 +273,7 @@ impl Tab {
         Ok(self.info())
     }
 
-    /// The terminal's text for the agent (FR-020): the most recent command's output when prompt markers
+    /// The terminal's text for the agent: the most recent command's output when prompt markers
     /// name one and `mode` asks for it, otherwise the last 200 lines. ANSI stripped, capped to 32 KiB keeping
     /// the end.
     pub fn read_output(&self, mode: OutputMode) -> TerminalOutput {
@@ -354,7 +354,7 @@ impl Tab {
         lock(&self.pty).as_ref().and_then(Pty::pid)
     }
 
-    /// True while the shell has a child other than the console host (FR-013).
+    /// True while the shell has a child other than the console host.
     pub fn has_running_child(&self) -> bool {
         self.pid().is_some_and(child_tree::has_child_process)
     }

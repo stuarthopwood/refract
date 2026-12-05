@@ -280,7 +280,7 @@ const components: Components & Record<typeof ITEM_REF_TAG | typeof INFERENCE_TAG
     const streaming = React.useContext(StreamingContext)
     const sessionId = React.useContext(LinkContext)
     const { repositoryId: viewRepositoryId } = React.useContext(MarkdownOptionsContext)
-    // The Pull requests and Issues views have no Session, so their `repositoryId` prop gives `#123` its Project (FR-254).
+    // The Pull requests and Issues views have no Session, so their `repositoryId` prop gives `#123` its Project.
     const { repository } = useSessionRepository(sessionId, viewRepositoryId)
     return <ItemRefLink text={String(children)} repository={repository} sessionId={sessionId} streaming={streaming} />
   },

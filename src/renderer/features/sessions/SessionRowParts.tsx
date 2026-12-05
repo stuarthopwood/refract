@@ -11,7 +11,7 @@ import type { Repository } from '../../../shared/model'
 
 type RowState = ReturnType<typeof useSessionRowActions>
 
-/** A Session's branch in its row: the row is one button, so a reference in the name stays a non-focusable span (FR-258). */
+/** A Session's branch in its row: the row is one button, so a reference in the name stays a non-focusable span. */
 export function RowBranchText({ branch, repository, sessionId }: { branch: string; repository: Repository | undefined; sessionId: string }) {
   return <RefText text={branch} repository={repository} sessionId={sessionId} nested />
 }

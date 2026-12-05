@@ -1,4 +1,4 @@
-// Toolbar and shortcut commands (FR-043). Each is a pure function of the editor state that dispatches one transaction,
+// Toolbar and shortcut commands. Each is a pure function of the editor state that dispatches one transaction,
 // so it behaves the same in the Rendered and the Source view and can be tested without a DOM.
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, type ChangeSpec, type EditorState, type Line, type Transaction } from '@codemirror/state'
@@ -13,7 +13,7 @@ export type EditorCommand = (target: CommandTarget) => boolean
 const USER_EVENT = 'input.format'
 
 // Inserted line breaks must be the document's own: `state.toText` splits on `lineSeparator`, so a bare `\n` in a CRLF file
-// would stay inside one line and break the byte-for-byte save (FR-038).
+// would stay inside one line and break the byte-for-byte save.
 function selectedLines(state: EditorState): Line[] {
   const lines = new Map<number, Line>()
   for (const range of state.selection.ranges) {
@@ -217,7 +217,7 @@ export function activeFormats(state: EditorState): ActiveFormats {
   }
 }
 
-/** Bold, italic and link on the usual chords, in both views (FR-043). Tab and Shift+Tab indent through `indentWithTab`. */
+/** Bold, italic and link on the usual chords, in both views. Tab and Shift+Tab indent through `indentWithTab`. */
 export const markdownShortcuts: readonly KeyBinding[] = [
   { key: 'Mod-b', run: (view) => toggleBold(view), preventDefault: true },
   { key: 'Mod-i', run: (view) => toggleItalic(view), preventDefault: true },

@@ -404,7 +404,7 @@ fn require_enabled(enabled: bool) -> Result<(), IpcError> {
 }
 
 /// `omp commit` loads the worktree's hooks and extensions and has no switch to stop that, so it
-/// only runs where the Project's agent configuration may load (FR-607).
+/// only runs where the Project's agent configuration may load.
 fn require_project_config_trusted(trusted: bool) -> Result<(), IpcError> {
     if trusted {
         return Ok(());

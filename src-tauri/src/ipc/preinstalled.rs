@@ -1,5 +1,5 @@
-// `preinstalled.commands.*` (#2046, FR-304 to FR-307) list and edit the pre-installed commands;
-// `preinstalled.items.*` (#2047, #2049, FR-309, FR-311, FR-314 to FR-316) list, switch and reset the
+// `preinstalled.commands.*` (#2046) list and edit the pre-installed commands;
+// `preinstalled.items.*` (#2047, #2049) list, switch and reset the
 // skills and hooks. Every call returns the whole list, and a command mutation re-filters the slash
 // list of the open agents.
 

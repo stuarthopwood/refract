@@ -34,7 +34,7 @@ const ICON_CLASS = 'size-3.5 shrink-0'
 function StepGlyph({ step }: { step: SubStep }) {
   if (step.status === 'pending') return <CircleIcon aria-hidden className={cn(ICON_CLASS, 'text-muted-foreground')} />
   const { Icon, className } = STATUS_GLYPH[step.status === 'running' ? 'running' : step.isError ? 'error' : 'success-done']
-  // The running spinner is `accent-text`, the contrast-checked running tone on the card fill (#2318 FR-179), not `state-working`.
+  // The running spinner is `accent-text`, the contrast-checked running tone on the card fill (#2318), not `state-working`.
   return <Icon aria-hidden className={cn(ICON_CLASS, step.status === 'running' ? 'text-accent-text' : className, 'motion-reduce:animate-none')} />
 }
 

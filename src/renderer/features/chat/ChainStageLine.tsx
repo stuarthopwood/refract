@@ -16,12 +16,12 @@ import { useStickyDisclosure } from './useStickyDisclosure'
 import type { StageGroup } from './groupSubagentStages'
 import type { SubagentRowStatus } from '../subagents/subagentStatus'
 
-/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (FR-150 d). */
+/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (d). */
 export const stageToggleRowId = (stageId: string): string => `card:${stageId}`
 
 // A labelled `role="group"` per stage: `SpineList`'s `<ol>` only gives an unlabelled "1 of 2".
 // A running Stage opens, a settled all-succeeded one collapses, and one with a failed, cancelled or exited agent stays open so a failure is never hidden;
-// the developer's own toggle wins for the Session (FR-149).
+// the developer's own toggle wins for the Session.
 // The header and outcome always show, and the chevron is a plain button so automatic changes never move focus,
 // except an auto-collapse that would strand focus in the content, which hands it to the chevron.
 

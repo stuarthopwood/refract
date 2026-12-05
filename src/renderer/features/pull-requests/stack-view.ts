@@ -12,7 +12,7 @@ export function stackKey(repositoryId: string, number: number): string {
   return `${repositoryId}#${number}`
 }
 
-/** Until `gh stack` is `ready` Refract behaves as if the toggle were off (FR-012). */
+/** Until `gh stack` is `ready` Refract behaves as if the toggle were off. */
 export function stackFeatureOn(settingOn: boolean, state: GhStackState | null): boolean {
   return settingOn && state === 'ready'
 }

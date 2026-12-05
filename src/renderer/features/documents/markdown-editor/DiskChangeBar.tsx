@@ -13,7 +13,7 @@ interface DiskChangeBarProps {
   onSaveAs(): void
 }
 
-/** The alert for a tab with unsaved edits whose file changed or went away on disk. Nothing is overwritten until a button is pressed (FR-042). */
+/** The alert for a tab with unsaved edits whose file changed or went away on disk. Nothing is overwritten until a button is pressed. */
 export function DiskChangeBar({ change, busy, comparing, onReload, onKeepMine, onCompare, onSaveAs }: DiskChangeBarProps) {
   const guard = (action: () => void) => () => {
     if (!busy) action()

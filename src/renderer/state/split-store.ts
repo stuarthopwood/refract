@@ -14,13 +14,13 @@ interface SplitState {
   pristineIds: Set<string>
   /** Bumped only by `focusOther`, so DOM focus follows keyboard moves but not a click on the unfocused pane's row. */
   focusMoveSignal: number
-  /** "Open in split" / Ctrl+click (FR-001, FR-009, FR-012). */
+  /** "Open in split" / Ctrl+click. */
   openInSplit(sessionId: string): void
-  /** A plain session-row click (FR-008, FR-009). */
+  /** A plain session-row click. */
   replaceFocused(sessionId: string): void
-  /** Clicking or typing inside a pane (FR-006). */
+  /** Clicking or typing inside a pane. */
   focusPane(index: number): void
-  /** Flips focus to the other pane; a no-op when no split is open (FR-007). */
+  /** Flips focus to the other pane; a no-op when no split is open. */
   focusOther(): void
   /** Closes a pane; the other becomes the sole pane. Closing the only pane lands on the empty state (#621). */
   closePane(index: number): void
@@ -28,9 +28,9 @@ interface SplitState {
   setDividerPercent(percent: number, options?: { isUserInteraction: boolean }): void
   /** Clears one pane's pristine flag once a real action opens that session. */
   markOpened(sessionId: string): void
-  /** App start (FR-014): seeds a persisted split, marking both sessions pristine without starting them. */
+  /** App start: seeds a persisted split, marking both sessions pristine without starting them. */
   restoreFromSettings(split: SplitLayout | null): void
-  /** FR-016: closes the panes of deleted sessions; called after every `sessions.list()` refresh. */
+  /** Closes the panes of deleted sessions; called after every `sessions.list` refresh. */
   pruneDeleted(existingIds: Set<string>): void
 }
 
@@ -42,7 +42,7 @@ export function frontSessionIdOf({ paneSessionIds, focusedIndex }: Pick<SplitSta
 /** Split-view pane state: which sessions are shown, focus, and divider position. */
 export const useSplitStore = create<SplitState>((set, get) => {
   // `App.tsx` is the sole caller of `sessions.setVisible`: a store-driven call would clear unread
-  // on a pane hidden by the narrow-window collapse (FR-018).
+  // on a pane hidden by the narrow-window collapse.
 
   let persistTimer: number | undefined
 
@@ -102,7 +102,7 @@ export const useSplitStore = create<SplitState>((set, get) => {
   // so the view returns to chat from every other view, even on the no-op branches below; otherwise
   // a session opened while Issues, Usage, Settings or Pull Requests shows would stay hidden.
   // Every caller is an explicit selection (list row, notification, New session), so a hidden chat
-  // shows too (spec 137 FR-020); startup restore goes through `restoreFromSettings`, never here.
+  // shows too; startup restore goes through `restoreFromSettings`, never here.
   function targetSession(sessionId: string, replaceIndex: 0 | 1, mode: 'split' | 'replace'): void {
     if (useViewStore.getState().view !== 'chat') useViewStore.getState().openChat()
     showChatPane()
@@ -127,7 +127,7 @@ export const useSplitStore = create<SplitState>((set, get) => {
       return
     }
     if (sessionId === paneSessionIds[unfocusedIndex]) {
-      // FR-009: focus the existing pane instead of duplicating.
+      // Focus the existing pane instead of duplicating.
       set({ focusedIndex: unfocusedIndex, pristineIds })
       persist()
       return

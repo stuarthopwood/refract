@@ -438,7 +438,7 @@ async function main() {
     await cdp.typeIntoByLabel('Message', TURN_E_PROMPT);
     await cdp.clickByLabel('Send message');
     await cdp.waitFor(`(() => { const t = ${TRANSCRIPT}; return !!t && (t.textContent.match(/t632e-done/g) ?? []).length >= 2; })()`, { timeoutMs: 240_000, label: 'Turn (e) finished (subagent done, main agent replied)' });
-    // "Show subagents panel" renders only for TWO+ Stages (FR-065), so this single-subagent turn opens
+    // "Show subagents panel" renders only for TWO+ Stages, so this single-subagent turn opens
     // the panel via the readout bar's `SubagentsReadout` ("Open subagents panel (1 finished)").
     await cdp.clickByLabel('Open subagents panel', { prefix: true });
     await cdp.waitFor(`!!document.querySelector('[role="tree"][aria-label="Subagents"]')`, { timeoutMs: 15_000, label: 'Subagents panel open' });

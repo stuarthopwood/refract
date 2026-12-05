@@ -211,7 +211,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
 
   useEffect(() => {
     if (autoFocusOnMount) textareaRef.current?.focus()
-    // A controlled textarea doesn't default its caret to the end of a restored draft, so set it explicitly (FR-001).
+    // A controlled textarea doesn't default its caret to the end of a restored draft, so set it explicitly.
     const end = textareaRef.current?.value.length ?? 0
     textareaRef.current?.setSelectionRange(end, end)
     // Once per mount: the component remounts on Session change, and re-running would steal focus back.
@@ -290,7 +290,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       else openRoleSwitcher(sessionId)
       return
     }
-    // `/new <prompt>` cannot carry attachments or a slash command: refuse before a stopped Session starts its agent (#1827, FR-210).
+    // `/new <prompt>` cannot carry attachments or a slash command: refuse before a stopped Session starts its agent (#1827).
     // Persistent, like a failed send: the draft stays and the developer must act on it.
     const newPromptRefusal = isNewPromptCommand(modelsInvocation) ? sendRefusal(modelsInvocation, attachments) : undefined
     if (newPromptRefusal) return void notifyComposerRefusal(newPromptRefusal, sessionId)
@@ -582,7 +582,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
     await stopAndRestore(sessionId, () => textareaRef.current?.focus())
   }
 
-  /** Announces a chip silently dropped by `pruneDanglingChips`, which screen-reader users would otherwise miss (FR-014). */
+  /** Announces a chip silently dropped by `pruneDanglingChips`, which screen-reader users would otherwise miss. */
   function announceChipRemoval(removed: readonly PendingTextChip[]) {
     const [first] = removed
     if (!first) return
@@ -624,7 +624,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           const before = target.value
           const start = target.selectionStart
           const end = target.selectionEnd
-          // The cap applies per message, shared with pending files (FR-039).
+          // The cap applies per message, shared with pending files.
           const remainingSlots = remainingAttachmentSlots(sessionId)
           const capped = pathCandidates.slice(0, remainingSlots)
           const overflow = pathCandidates.slice(remainingSlots)
@@ -647,7 +647,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           if (attachedCount > 0) {
             announceAttachment(attachedCount === 1 ? 'Image attached from a file path.' : `${attachedCount} images attached from file paths.`)
           }
-          // Re-insert each candidate's RAW text so quoting and `file://` encoding aren't rewritten (FR-022).
+          // Re-insert each candidate's RAW text so quoting and `file://` encoding aren't rewritten.
           const unresolved = [...overflow, ...loopFailures.map((f) => f.candidate)].map((c) => c.raw)
           if (unresolved.length > 0) {
             const liveText = useDraftStore.getState().bySession[sessionId]?.text ?? ''
@@ -684,7 +684,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           }
           return
         }
-        // Mixed paste: the path stays in the draft; candidates resolve in the background and attach silently if they are images (FR-039).
+        // Mixed paste: the path stays in the draft; candidates resolve in the background and attach silently if they are images.
         const remainingSlots = remainingAttachmentSlots(sessionId)
         const capped = pathCandidates.slice(0, remainingSlots)
         const overflow = pathCandidates.slice(remainingSlots)
@@ -710,7 +710,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
               attachedCount === 1 ? 'Image attached from a file path in your message.' : `${attachedCount} images attached from file paths in your message.`
             )
           }
-          // Over-cap or unresolved paths get a quiet notice (FR-026); the path text stays in the draft.
+          // Over-cap or unresolved paths get a quiet notice; the path text stays in the draft.
           const skipped = overflow.length + failedCount
           if (skipped > 0) {
             const overflowText =
@@ -733,7 +733,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
 
     if (!isLargePaste(pastedText)) return // FR-010: at or under the threshold, paste as normal
 
-    // Collapse into a pending text chip with a short literal label (FR-011).
+    // Collapse into a pending text chip with a short literal label.
     event.preventDefault()
     const target = event.currentTarget
     const start = target.selectionStart
@@ -842,7 +842,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
               useDraftStore.getState().setText(sessionId, value)
               setSlashDismissed(false)
               scheduleGhostCheck(value, cursor)
-              // Drops chips whose label was broken or deleted, announced via the live region (FR-014).
+              // Drops chips whose label was broken or deleted, announced via the live region.
               const prunedChips = pruneDanglingChips(value, attachments.textChips)
               if (prunedChips.length !== attachments.textChips.length) {
                 announceChipRemoval(attachments.textChips.filter((chip) => !prunedChips.includes(chip)))

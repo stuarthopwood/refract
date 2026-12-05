@@ -1,4 +1,4 @@
-// #1864 (FR-253, FR-258): the header's PR, issue and touched-item badges carry an Item card reference but stay one button (#1745).
+// #1864: the header's PR, issue and touched-item badges carry an Item card reference but stay one button (#1745).
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -75,7 +75,7 @@ describe('ChatHeader item reference badges', () => {
   })
 })
 
-// #1639 (FR-341): the Remote access button exists only while omp reports a collab host; today it never does.
+// #1639: the Remote access button exists only while omp reports a collab host; today it never does.
 describe('ChatHeader Remote access gate', () => {
   it('Given a closed or unreported gate, Then showRemoteAccess is false', () => {
     expect(showRemoteAccess({ collabHostAvailable: false })).toBe(false)

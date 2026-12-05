@@ -1,4 +1,4 @@
-// "28s", "1m 14s", "2h 3m" (T076, FR-046). Split out of `Transcript.tsx` (issue #563) so the
+// "28s", "1m 14s", "2h 3m" (T076). Split out of `Transcript.tsx` (issue #563) so the
 // Subagent chain row and Stage group row (`SubagentChainRow.tsx`) can use the exact same
 // formatting without importing back from `Transcript.tsx` (which imports them to render),
 // avoiding a circular import the same way `toolStatus.tsx` was split out of `ToolRow.tsx` for.

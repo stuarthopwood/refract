@@ -18,15 +18,15 @@ export interface OpenDocumentResult extends OpenResult {
   existed: boolean
 }
 
-/** "Closed Foo.ts (20-tab limit)": the one wording for the polite region and the toast (FR-010). */
+/** "Closed Foo.ts (20-tab limit)": the one wording for the polite region and the toast. */
 function evictionMessage(tab: Pick<DocumentTab, 'path'>): string {
   return `Closed ${tab.path.split('/').pop()} (${MAX_DOCUMENT_TABS_PER_SESSION}-tab limit)`
 }
 
-/** The polite refusal when the cap is full of unsaved tabs (FR-041). */
+/** The polite refusal when the cap is full of unsaved tabs. */
 export const OPEN_REFUSED_MESSAGE = `Couldn't open the file: ${MAX_DOCUMENT_TABS_PER_SESSION} tabs are open and the others have unsaved changes. Save or close one first.`
 
-/** The one way a row, a tool or the agent opens a file or diff tab (FR-002, FR-005, FR-006, FR-010). */
+/** The one way a row, a tool or the agent opens a file or diff tab. */
 export function openDocument(
   sessionId: string,
   identity: DocumentTabIdentity,

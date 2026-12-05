@@ -55,7 +55,7 @@ export function IssueList() {
   const { refresh, refreshIfStale } = store
 
   // Fetches on open and on every filter change, unless the held rows are fresh for these filters
-  // (FR-180); never polled (spec 051). Refresh always fetches.
+  //; never polled (spec 051). Refresh always fetches.
   useEffect(() => {
     void refreshIfStale(allIds)
     // `allIds` is covered by `allIdsKey`.

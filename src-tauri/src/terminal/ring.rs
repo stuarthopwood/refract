@@ -1,4 +1,4 @@
-// Per-tab scrollback: a fixed-capacity byte ring (FR-010). It never leaves memory and is never persisted.
+// Per-tab scrollback: a fixed-capacity byte ring. It never leaves memory and is never persisted.
 // Offsets are absolute (bytes since the shell started) so most-recent-command markers can name a position
 // that stays meaningful after older bytes are dropped.
 

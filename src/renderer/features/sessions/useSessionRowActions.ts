@@ -162,7 +162,7 @@ export function useSessionRowActions(
     return true
   }
 
-  // Down, Up, Home, End, Right and Left in a tree group (FR-009). Bound to the open button and the toggle
+  // Down, Up, Home, End, Right and Left in a tree group. Bound to the open button and the toggle
   // only, not the `<li>`: the Radix menus portal but React events bubble, so a row-level handler would take
   // submenu arrows. Returns whether the key was handled.
   function handleTreeKeyDown(event: KeyboardEvent<HTMLElement>): boolean {

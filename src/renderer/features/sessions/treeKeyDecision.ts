@@ -1,4 +1,4 @@
-// What a tree-group key press does to the DOM, decided without touching it so the hook that applies it stays thin (#1862, FR-009).
+// What a tree-group key press does to the DOM, decided without touching it so the hook that applies it stays thin (#1862).
 import { treeKeyMove, type SessionTreeNode, type TreeKeyEvent } from './sessionTree'
 
 export interface TreeKeyDecision {

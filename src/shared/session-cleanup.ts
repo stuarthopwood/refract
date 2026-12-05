@@ -1,6 +1,6 @@
 // Session cleanup plan and summary shapes (#476), split out of `model.ts` for the size cap.
 
-/** Why a Session is left alone by a cleanup run (FR-272); each reason is shown as text beside the row. */
+/** Why a Session is left alone by a cleanup run; each reason is shown as text beside the row. */
 export type CleanupSkipReason = 'personal' | 'deleting' | 'running' | 'needs-you' | 'open-in-pane' | 'has-children' | 'pr-unavailable' | 'uncommitted' | 'unpushed' | 'holder' | 'failed';
 export interface CleanupArchiveRow { sessionId: string; title: string; branch: string; prNumber: number; prMergedAt: string; lastActivityAt: string; }
 export interface CleanupDeleteRow { sessionId: string; title: string; branch: string; archivedAt: string; }

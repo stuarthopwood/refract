@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Live CDP check of #938 items 2, 3 and 5 against a REAL ambient `omp` (only `REFRACT_DATA_DIR` is scratch):
 // no recorded fixture lists a builtin command with verified subcommands, and AGENTS.md forbids adding one.
-// FR-083: the Advisor row description mentions `/advisor on`.
-// FR-081: an unverified `/advisor` subcommand refuses with the real subcommand list; `/advisor on now` refuses as "doesn't take more text yet".
-// FR-082: the "Advisor disabled." notice really wraps in a narrow window (measured, not just a className check).
-// A missing `/advisor` fails FR-081/082 hard. Item 6 was resolved by static audit (research.md decision 18) and is only recorded.
+// The Advisor row description mentions `/advisor on`.
+// An unverified `/advisor` subcommand refuses with the real subcommand list; `/advisor on now` refuses as "doesn't take more text yet".
+// The "Advisor disabled." notice really wraps in a narrow window (measured, not just a className check).
+// A missing `/advisor` fails hard. Item 6 was resolved by static audit (research.md decision 18) and is only recorded.
 
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

@@ -1,5 +1,5 @@
 // `RefText` for a surface that knows its Session but not its Project: the Project is looked up the way
-// Markdown's reference renderer does (the Session, then its repository), so `#123` resolves against it (#1864, FR-256).
+// Markdown's reference renderer does (the Session, then its repository), so `#123` resolves against it (#1864).
 import { RefText, useInsideRefTextPlain } from './RefText'
 import { splitItemRefs } from './itemRefs'
 import { useSessionRepository } from './useSessionRepository'
@@ -8,7 +8,7 @@ interface SessionRefTextProps {
   text: string
   /** The Session the text belongs to; null (no Session) keeps a bare `#123` plain. */
   sessionId: string | null
-  /** The text sits inside a button or link (a whole-row action): no second tab stop (FR-258). */
+  /** The text sits inside a button or link (a whole-row action): no second tab stop. */
   nested?: boolean
 }
 

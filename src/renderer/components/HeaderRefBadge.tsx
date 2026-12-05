@@ -34,7 +34,7 @@ interface HeaderRefBadgeProps extends NameParts, Omit<ComponentProps<'button'>, 
   trailing?: ReactNode
   /** The item's own title, for the tooltip. */
   itemTitle?: string
-  /** When set, the reference text is an Item card trigger (FR-253); the badge button still takes the click (FR-258). */
+  /** When set, the reference text is an Item card trigger; the badge button still takes the click. */
   refScope?: { repository: Repository | undefined; sessionId: string }
 }
 

@@ -1,4 +1,4 @@
-// Spec 137 FR-016, FR-020 (#2075 T019): the chat toggle chord and the not-collapsed guards, driven through
+// The chat toggle chord and the not-collapsed guards, driven through
 // `useChordDispatcher` with real built-in actions. `useEffect` runs inline because the suites have no DOM.
 import type * as ReactModule from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -239,7 +239,7 @@ describe('the "Hide or show chat" palette entry (FR-020)', () => {
   })
 })
 
-// Spec 001 FR-400 (#453): Ctrl+B fires from the composer but yields to an editor that binds it and to a modal.
+// Ctrl+B fires from the composer but yields to an editor that binds it and to a modal.
 describe('Ctrl+B (Session list)', () => {
   const CTRL_B = { key: 'b', code: 'KeyB', ctrlKey: true }
 

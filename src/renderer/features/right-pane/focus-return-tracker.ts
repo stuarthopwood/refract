@@ -64,7 +64,7 @@ export interface OriginTracker {
 }
 
 /**
- * Tracks which panel row opened a document tab so closing the tab sends focus back (#2075 FR-005, FR-006). The panel is
+ * Tracks which panel row opened a document tab so closing the tab sends focus back (#2075). The panel is
  * unmounted while a document tab is active, so this lives outside it. One poll runs at a time: a newer close replaces it.
  */
 export function createOriginTracker(options: OriginTrackerOptions): OriginTracker {

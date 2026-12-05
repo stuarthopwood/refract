@@ -1,4 +1,4 @@
-// #1169 (FR-318 to FR-320): **Pull (n)** shows in the Git changes header and beside the composer branch label while
+// #1169: **Pull (n)** shows in the Git changes header and beside the composer branch label while
 // the Session's branch is behind `origin/<default>`. The count, the timer and the window-focus trigger live in
 // `sync-store.ts`; results are announced there, once, whichever of the two buttons ran the Pull.
 import { useEffect, useId } from 'react'

@@ -41,7 +41,7 @@ struct PolicyReply {
     /// Every Project that holds an override.
     projects: Vec<ProjectPolicy>,
     /// Set for a Project whose repository tracks its own `.omp/mcp.json`, which makes omp ignore
-    /// every switch here (FR-247).
+    /// every switch here.
     #[serde(skip_serializing_if = "Option::is_none")]
     unavailable_reason: Option<&'static str>,
     /// Rows for the asked Project with its effective switches, or for the global default.

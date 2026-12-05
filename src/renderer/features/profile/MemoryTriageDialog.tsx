@@ -37,7 +37,7 @@ export function MemoryTriageDialog({ open, onOpenChange, onCloseFocus }: MemoryT
   const stopAgent = useSessionsStore((state) => state.stopAgent)
   const repositories = useRepositoriesStore((state) => state.repositories)
   const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]))
-  // FR-037: idle-only; never a working, needs-you, stopped or paused Session.
+  // Idle-only; never a working, needs-you, stopped or paused Session.
   const idleSessions = sessions.filter(isIdleStoppable)
   const pausedSkippedText = pausedSkippedLine(countPausedIdle(sessions))
 

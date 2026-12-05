@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #2559 (Checklist dependency order, step numbers, "Can run in parallel" brackets; T1706).
+// Live CDP check for #2559 (Checklist dependency order, step numbers, "Can run in parallel" brackets).
 // A fake omp replays `refract_checklist` host_tool_call frames (the agent); the developer side is real CDP input on the panel.
 // Covers: the demo checklist (#i5 waits on #i7; #i5 and #i6 wait on #i3 and #i4) in To do, All and Graph (order, numbers, bracket
 // and its group name, read from the DOM and the accessibility tree); a real-click tick; an agent dependency edit that reorders a

@@ -1,6 +1,6 @@
 // A file tab's preview: the shared header with Open in VS Code/Reveal/Copy path and a Wrap toggle for text files, then the content. Wrap and
 // scroll are the tab's own state, owned by the document store; `FileTabView` wires them and the handlers. A Markdown tab has no Wrap or
-// Source button here: its editor pane carries its own Rendered/Source toggle (FR-036).
+// Source button here: its editor pane carries its own Rendered/Source toggle.
 import { FileIcon, FileWarningIcon, TriangleAlertIcon, WrapTextIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { DocumentHeader } from '@/components/DocumentHeader'

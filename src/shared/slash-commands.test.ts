@@ -170,7 +170,7 @@ describe('goal and prewalk slash commands', () => {
   });
 });
 
-// #1639 (FR-340): omp's TUI-only Remote access commands are never offered, whether or not omp advertises them.
+// #1639: omp's TUI-only Remote access commands are never offered, whether or not omp advertises them.
 describe('collab, join and leave slash commands', () => {
   const NAMES = ['collab', 'join', 'leave'];
 

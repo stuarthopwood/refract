@@ -23,7 +23,7 @@ pub struct AskAnswer {
     pub selected_options: Vec<String>,
     pub custom_input: Option<String>,
     pub notes: Vec<AskNote>,
-    /// Set when Away Mode answered, so a saved result still says who did (FR-139).
+    /// Set when Away Mode answered, so a saved result still says who did.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_away: bool,
 }

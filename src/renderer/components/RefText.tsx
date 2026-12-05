@@ -6,7 +6,7 @@ import { ItemRefLink } from './ItemRefLink'
 import { splitItemRefs } from './itemRefs'
 
 // A code block, inline code, a monospace tool target or an editable region wraps its subtree in
-// `RefTextPlain`; a `RefText` inside it cannot see its DOM ancestors, so it reads this instead (FR-256).
+// `RefTextPlain`; a `RefText` inside it cannot see its DOM ancestors, so it reads this instead.
 const PlainContext = React.createContext(false)
 
 export function RefTextPlain({ children }: { children: React.ReactNode }) {
@@ -20,13 +20,13 @@ export function useInsideRefTextPlain(): boolean {
 
 export interface RefTextProps {
   text: string
-  /** The Project the text belongs to; undefined links only `owner/repo#123` (FR-256). */
+  /** The Project the text belongs to; undefined links only `owner/repo#123`. */
   repository: Repository | undefined
   /** The Session the text belongs to; a click pins the item in that Session's right pane. */
   sessionId?: string | null
   /** The string, untouched: for monospace and editable text. */
   plain?: boolean
-  /** The text sits inside a button or link (a whole-row Session, Pull request or Issue): no second tab stop (FR-258). */
+  /** The text sits inside a button or link (a whole-row Session, Pull request or Issue): no second tab stop. */
   nested?: boolean
 }
 

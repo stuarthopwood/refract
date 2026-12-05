@@ -1,6 +1,6 @@
-// `listCache.json`: the last good default open Pull requests and Issues lists (FR-181 (b)), so a
+// `listCache.json`: the last good default open Pull requests and Issues lists, so a
 // cold start shows rows at once. Holds the wire result as the list handlers returned it; only the
-// default open key is ever written (FR-181 (d)), by the callers in `ipc/list_cache.rs`.
+// default open key is ever written, by the callers in `ipc/list_cache.rs`.
 
 use std::io;
 use std::path::Path;

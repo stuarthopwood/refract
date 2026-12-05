@@ -1,4 +1,4 @@
-// The pre-installed skills and hooks as Settings shows them (#2047, FR-309, FR-311): the manifest
+// The pre-installed skills and hooks as Settings shows them (#2047): the manifest
 // entry plus facts read from disk. Toggling changes only the manifest flag, never the file.
 
 use std::path::Path;

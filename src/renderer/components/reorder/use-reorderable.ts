@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 
-// Issue #730 (spec 001 FR-113, FR-116): one reorder implementation for any list of items, so the
+// Issue #730: one reorder implementation for any list of items, so the
 // right pane's icon rail now and #638's repository list later share it. Pointer drag after a few
 // pixels (a plain click is left alone), Esc cancels, Alt+Shift+Arrow moves the focused item (the
 // WCAG 2.5.7 alternative), every move is announced politely, and the moved item keeps focus. No

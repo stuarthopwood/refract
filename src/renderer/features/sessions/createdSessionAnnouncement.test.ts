@@ -1,4 +1,4 @@
-// #1862 FR-012: the creation announcement for a child, and the per-update decision of what to say, are pure.
+// #1862: The creation announcement for a child, and the per-update decision of what to say, are pure.
 import { describe, expect, it, vi } from 'vitest'
 
 // sessionDisplay.tsx imports the store barrel, whose dev hook needs `window`.

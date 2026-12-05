@@ -133,7 +133,7 @@ export function App() {
   }, [paneShown, showReadiness, view])
 
   // After the right-pane effect so a pane that mounts with chat hidden is sized before chat collapses.
-  // Showing chat expands it first, then the right pane returns to `widthPx` (FR-024).
+  // Showing chat expands it first, then the right pane returns to `widthPx`.
   useLayoutEffect(() => {
     const chat = chatPanelRef.current
     if (!chat) return
@@ -157,7 +157,7 @@ export function App() {
     // (e.g. an `sr-only` node at the end of a long scroller); with `h-screen overflow-hidden` none can
     // grow or scroll the document.
     <div className="relative flex h-screen flex-col overflow-hidden">
-      {/* Permanent drag strip (FR-057): first in DOM order so the later left-nav and chat header drag regions win where they overlap; the only drag source on the Readiness and empty-chat screens. */}
+      {/* Permanent drag strip: first in DOM order so the later left-nav and chat header drag regions win where they overlap; the only drag source on the Readiness and empty-chat screens. */}
       <div aria-hidden className="drag-region fixed left-0 top-0 -z-10 flex h-10 w-full">
         <div
           aria-hidden
@@ -165,7 +165,7 @@ export function App() {
           style={{ width: 'calc(100vw - env(titlebar-area-width, 100vw))' }}
         />
       </div>
-      {/* Spec 005 (FR-022): one shared live region for the whole split, outside both panes and
+      {/* Spec 005: one shared live region for the whole split, outside both panes and
           mounted whenever a split exists (even collapsed to one pane by the narrow-window
           rule), so a focus change -- including a narrow-window swap -- is announced exactly
           once (React only touches this text node when the computed string itself changes)
@@ -237,7 +237,7 @@ export function App() {
                 id={CHAT_PANEL_DOM_ID}
                 ref={viewRef}
                 className="h-full"
-                // Keeps the transcript from re-wrapping at 0 px, which loses its scroll position (SC-004).
+                // Keeps the transcript from re-wrapping at 0 px, which loses its scroll position.
                 style={{ width: heldChatContentWidth({ chatHidden, panelCollapsed: chatPanelCollapsed, lastWidthPx: chatWidthPx }) }}
                 inert={chatHidden}
                 aria-hidden={chatHidden || undefined}
@@ -316,7 +316,7 @@ export function App() {
                     </IconButton>
                     <ResizablePanel id="split-pane-1" defaultSize={`${100 - dividerPercent}%`} minSize={360}>
                       <ErrorBoundary>
-                        {/* Spec 012 (research.md decision 3, FR-008): the right-most pane's own
+                        {/* Spec 012 (research.md decision 3): the right-most pane's own
                             reading area, never paneA -- "one watermark, not one per pane". */}
                         <ChatPane sessionId={paneB} paneIndex={1} reservesWindowControls={!paneShown} showWatermark />
                       </ErrorBoundary>

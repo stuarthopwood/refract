@@ -1,4 +1,4 @@
-// Issue #1268 (spec 004 FR-050 to FR-053, split from the Context usage readout): the session's AI
+// Issue #1268 (split from the Context usage readout): the session's AI
 // credits, its own status line chip driven only by the "Show AI credits" setting and the credits
 // the Session reports (never by the context usage readout). A real `<button>` like `AdvisorReadout`
 // so it is keyboard-reachable without a made-up `role`; it does nothing on activation, the
@@ -11,7 +11,7 @@ import { READOUT_ITEM_BASE_CLASS, READOUT_ITEM_INTERACTIVE_ADDITIONS } from './R
 import { useCopilotPlanUsage } from './useCopilotPlanUsage'
 import { cn } from '@/lib/utils'
 
-/** #1238 (FR-050): "12 credits", "1 credit", "<1 credit" for a tiny non-zero spend. */
+/** #1238: "12 credits", "1 credit", "<1 credit" for a tiny non-zero spend. */
 function creditsText(credits: number): string {
   const whole = Math.round(credits)
   if (whole < 1) return credits > 0 ? '<1 credit' : '0 credits'

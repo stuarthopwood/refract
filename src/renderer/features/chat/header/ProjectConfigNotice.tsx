@@ -5,7 +5,7 @@ import { useRepositoriesStore } from '@/state'
 import type { Session } from '../../../../shared/model'
 
 /**
- * Says a Session did not load Project config (FR-609) and, unless its branch is from a fork,
+ * Says a Session did not load Project config and, unless its branch is from a fork,
  * offers Trust this Project. Trusting only affects Sessions launched afterwards.
  */
 export function ProjectConfigNotice({ session }: { session: Session }) {

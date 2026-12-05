@@ -1,4 +1,4 @@
-// Consent before loading a Project's agent configuration (FR-609): a repository the developer did
+// Consent before loading a Project's agent configuration: a repository the developer did
 // not trust can define programs in its own `.git` that git then runs. This is the one place that
 // switches them off for Refract's own git calls.
 

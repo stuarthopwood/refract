@@ -38,7 +38,7 @@ function entry(icon: LucideIcon, running: string, done: string, base: string): T
 
 const FIND_FILES = entry(FolderSearch, 'Finding files', 'Found files', 'Find files')
 
-// Issue #1208 (spec 022) and #469 (spec 023 FR-002, FR-003): the one sentence-case verb and icon
+// Issue #1208 (spec 022) and #469: the one sentence-case verb and icon
 // map for tool and thought labels, shared by the tool rows, the thought run row, the live
 // announcement, the icon tooltip and `ToolIcon`. There is no second map.
 export const TOOL_VERBS: Readonly<Record<string, ToolVerbEntry>> = Object.freeze({
@@ -73,13 +73,13 @@ export function toolVerbEntry(tool: string): ToolVerbEntry | undefined {
   return Object.hasOwn(TOOL_VERBS, tool) ? TOOL_VERBS[tool] : undefined
 }
 
-// FR-003: an unmapped tool id shown as itself in sentence case ("ask_user" -> "Ask user").
+// An unmapped tool id shown as itself in sentence case ("ask_user" -> "Ask user").
 export function sentenceCaseToolName(tool: string): string {
   const text = tool.replace(/[_-]/g, ' ').replace(/ {2,}/g, ' ').trim()
   return text === '' ? 'Tool' : text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// Spec 023 FR-003, FR-007: the running form while running, the done form when done, and the base
+// The running form while running, the done form when done, and the base
 // form for a call that did not complete (`error`, `exited`, `interrupted`, `cancelled`), so
 // "Failed Searched text" never claims work that did not happen. Thinking has no base form and
 // falls back to its done form. An unmapped tool shows its sentence-case name in every status.
@@ -91,7 +91,7 @@ export function toolVerb(tool: string, status: RowStatus): string {
   return verbs.base ?? verbs.done
 }
 
-// FR-006: an accessible name starts with the verb; a status word is kept as a prefix only when
+// An accessible name starts with the verb; a status word is kept as a prefix only when
 // the verb alone would hide it (failed, interrupted, stopped, agent exited, or a running tool
 // shown by its own name, whose label has no tense to carry "Running").
 export function toolAriaPrefix(status: RowStatus, tool: string): string | undefined {
@@ -100,7 +100,7 @@ export function toolAriaPrefix(status: RowStatus, tool: string): string | undefi
   return toolStatusLabel(status)
 }
 
-// FR-015: the live announcement for a call that just started ("Reading", or "Running mcp_fetch"
+// The live announcement for a call that just started ("Reading", or "Running mcp_fetch"
 // for a tool shown by its own name).
 export function toolRunningAnnouncement(tool: string): string {
   return [toolAriaPrefix('running', tool), toolVerb(tool, 'running')].filter(Boolean).join(' ')

@@ -41,7 +41,7 @@ export const useReadoutStore = create<ReadoutState>((set, get) => ({
   applySubagents: (sessionId, subagents) => {
     const current = get().bySession[sessionId] ?? EMPTY_READOUT_ENTRY
     set({ bySession: { ...get().bySession, [sessionId]: { readout: current.readout, subagents } } })
-    // An emptied list is a prune like any other (FR-204): the panel stays open on its empty state.
+    // An emptied list is a prune like any other: the panel stays open on its empty state.
     useSubagentPanelStore.getState().dropPrunedSelection(sessionId, subagents)
   }
 }))

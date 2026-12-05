@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #1085 (agent list retention, FR-201 to FR-207). Fixture: scripts/fixtures/omp-frames/stages-1085.jsonl.
+// Live CDP check for #1085 (agent list retention). Fixture: scripts/fixtures/omp-frames/stages-1085.jsonl.
 // Turn 1 leaves Stage 1 (alpha, finished) and Stage 2 (gamma, a background agent, still running). With the panel open and
 // Stage 1's row focused, turn 2 starts: Stage 1 must leave the panel, Stage 2 must stay, the pill must read "1 running",
 // the panel must stay open, and focus must land on the panel heading.

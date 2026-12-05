@@ -1,4 +1,4 @@
-// Settings > Sessions > Idle Sessions (#846, spec 145, FR-007): how long an idle Session's agent runs before Refract
+// Settings > Sessions > Idle Sessions (#846, spec 145): how long an idle Session's agent runs before Refract
 // stops it. Choosing a preset applies at once, like the other Settings selects; Custom reveals a minutes field.
 import { useEffect, useRef, useState } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'

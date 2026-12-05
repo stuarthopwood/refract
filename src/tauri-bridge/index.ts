@@ -1,4 +1,4 @@
-// `window.refract`: the sole renderer-to-backend bridge for the Tauri/Rust build (FR-009), built
+// `window.refract`: the sole renderer-to-backend bridge for the Tauri/Rust build, built
 // over `@tauri-apps/api`'s `invoke`/`listen`. `entry.ts` assigns this to `window.refract` before
 // importing the renderer's own entry point.
 
@@ -497,11 +497,11 @@ const refract: RefractApi = {
     planUsage: () => request<{ percentUsed: number } | null>(IPC_REQUESTS.COPILOT_PLAN_USAGE)
   },
 
-  // Synchronous by design (FR-011, research.md decision 4): called once from `main.tsx`'s very
+  // Synchronous by design (research.md decision 4): called once from `main.tsx`'s very
   // first lines, before React mounts, so the renderer's single JS thread blocks until the right
   // theme class is already known. Reads `window.__REFRACT_THEME_BOOTSTRAP__`, set by an
   // initialization script `lib.rs`'s `setup` hook registers BEFORE the window ever loads a page
-  // (FR-010) -- no IPC round trip.
+  // -- no IPC round trip.
   themeBootstrap: () => window.__REFRACT_THEME_BOOTSTRAP__ ?? { theme: 'dark' },
 
   accounts: {
@@ -588,7 +588,7 @@ const refract: RefractApi = {
   onUpdatesStateChanged: (handler) => on<UpdateState>(IPC_EVENTS.UPDATES_STATE_CHANGED, handler)
 }
 
-// Set by `lib.rs`'s `setup` hook via a `WebviewWindowBuilder` initialization script (FR-010),
+// Set by `lib.rs`'s `setup` hook via a `WebviewWindowBuilder` initialization script,
 // before any other renderer script runs -- `themeBootstrap` above reads it directly (no inline
 // cast) now that its shape is declared here.
 declare global {

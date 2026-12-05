@@ -30,7 +30,7 @@ const SECTIONS: { label: string; group: TabItem['kind'][] }[] = [
   { label: 'Diffs', group: ['diff'] }
 ]
 
-/** Lists every tab, scrolled-off ones included, and holds the bulk close actions (FR-008, FR-029). */
+/** Lists every tab, scrolled-off ones included, and holds the bulk close actions. */
 export function AllTabsMenu({ sessionId, items, labels, activeKey, onSelect }: AllTabsMenuProps) {
   const enabled = bulkCloseEnabled(items, activeKey, sessionId !== null)
   const radioItems = (group: TabItem['kind'][]) =>

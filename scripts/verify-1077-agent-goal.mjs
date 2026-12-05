@@ -242,7 +242,7 @@ async function main() {
     } else {
       findings.push(`Keyboard focus placed (${tabsUsed} real Tab press${tabsUsed === 1 ? '' : 'es'} from the toggle link) inside Stage A's own opened content (a CodeBlock's own Copy button or region).`);
       // The Copy button's Radix Tooltip opens on keyboard focus; the first Escape must dismiss only
-      // that Tooltip (FR-093, WCAG 1.4.13), the second closes the disclosure.
+      // that Tooltip (WCAG 1.4.13), the second closes the disclosure.
       const tooltipOpenedOnFocus = await cdp.evaluate(`!!document.querySelector('[data-slot="tooltip-content"]')`);
       if (tooltipOpenedOnFocus) {
         await pressEscape(cdp);

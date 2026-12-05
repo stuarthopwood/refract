@@ -1,4 +1,4 @@
-// The `<parent-session>` turn a child Session starts with (#2062, spec 001 FR-392). It carries the
+// The `<parent-session>` turn a child Session starts with (#2062). It carries the
 // parent's id and the tool to report back with; the parent's name is looked up for the chip, so it
 // is not in the model's text. It shares the escape table and the one-envelope rule with `envelope`,
 // so a body quoting any envelope tag can never close or forge another.

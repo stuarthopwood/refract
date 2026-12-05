@@ -11,7 +11,7 @@ export function totalSizeBytes(conversations: readonly ConversationInfo[]): numb
   return conversations.reduce((sum, conversation) => sum + conversation.sizeBytes, 0)
 }
 
-/** Why `conversation` cannot be deleted right now, or `null` when it can (FR-187). */
+/** Why `conversation` cannot be deleted right now, or `null` when it can. */
 export function deleteRefusal(conversation: ConversationInfo, sessionIdle: boolean): string | null {
   if (conversation.isCurrent) return CURRENT_CONVERSATION_REFUSAL
   if (!sessionIdle) return NOT_IDLE_REFUSAL

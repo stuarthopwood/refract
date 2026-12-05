@@ -128,7 +128,7 @@ impl TerminalManager {
     }
 
     /// True the first time it is asked of `session_id` in this run: that is when the Session's saved tabs
-    /// are restored (FR-016).
+    /// are restored.
     pub fn claim_restore(&self, session_id: &str) -> bool {
         self.tabs().restored.insert(session_id.to_string())
     }
@@ -224,8 +224,8 @@ impl TerminalManager {
             .collect()
     }
 
-    /// Closes one tab (FR-012). Without `force`, a shell with a running child is left alone and the caller
-    /// is told to ask the developer first (FR-013). A tab that is already gone counts as closed, so a double
+    /// Closes one tab. Without `force`, a shell with a running child is left alone and the caller
+    /// is told to ask the developer first. A tab that is already gone counts as closed, so a double
     /// click on the close button is harmless.
     pub fn close(&self, tab_id: &str, force: bool) -> CloseOutcome {
         let Some(tab) = self.find(tab_id) else {
@@ -247,7 +247,7 @@ impl TerminalManager {
         CloseOutcome::Closed
     }
 
-    /// Kills every shell tree and forgets every tab; the app-quit hook (FR-015). The saved tab list is left
+    /// Kills every shell tree and forgets every tab; the app-quit hook. The saved tab list is left
     /// alone so the next launch restores it.
     pub fn shutdown_all(&self) {
         let all = {
@@ -260,7 +260,7 @@ impl TerminalManager {
         }
     }
 
-    /// Ends every shell of an archived or deleted Session (FR-014). The Session counts as restored from
+    /// Ends every shell of an archived or deleted Session. The Session counts as restored from
     /// here on, so un-archiving it never brings its terminals back.
     pub fn close_session(&self, session_id: &str) {
         let removed = {
@@ -282,7 +282,7 @@ pub enum CloseOutcome {
     NeedsConfirm,
 }
 
-/// Archive and delete: ends the Session's shells and forgets its saved tabs, so nothing revives it (FR-014).
+/// Archive and delete: ends the Session's shells and forgets its saved tabs, so nothing revives it.
 pub async fn end_session(data_dir: &std::path::Path, session_id: &str) {
     manager().close_session(session_id);
     persist::forget_session(data_dir, session_id).await;

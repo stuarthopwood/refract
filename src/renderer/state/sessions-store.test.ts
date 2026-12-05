@@ -125,7 +125,7 @@ describe('useSessionsStore.archive', () => {
   });
 });
 
-// #1862 FR-006: only a collapsed parent that still has a live child keeps its saved collapse.
+// #1862: Only a collapsed parent that still has a live child keeps its saved collapse.
 function summary(id: string, over: Partial<SessionSummary> = {}): SessionSummary {
   return { id, repositoryId: 'r1', archivedAt: null, parentSessionId: null, ...over } as SessionSummary;
 }

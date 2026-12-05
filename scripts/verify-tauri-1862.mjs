@@ -212,7 +212,7 @@ async function main() {
     await switchTheme(cdp, 'dark', 'Dark');
     await cdp.waitFor(`!!document.querySelector(${q(g1.id)})`, { timeoutMs: 15_000, label: 'grandchild row mounted in the tree' });
 
-    // ---- SC-001/SC-002: levels, set sizes, default expanded, counts and from lines.
+    // ---- levels, set sizes, default expanded, counts and from lines.
     const rowP = await cdp.evaluate(readItem(P.id));
     const rowK1 = await cdp.evaluate(readItem(k1.id));
     const rowK2 = await cdp.evaluate(readItem(k2.id));
@@ -225,7 +225,7 @@ async function main() {
     const leaf = await cdp.evaluate(readItem(k2.id));
     check(leaf?.expanded === null, 'A leaf child carries no aria-expanded.', `leaf expanded attr: ${leaf?.expanded}`);
 
-    // ---- SC-007: default and minimum list widths, dark then light.
+    // ---- default and minimum list widths, dark then light.
     for (const [themeId, themeName] of [['dark', 'Dark'], ['light', 'Light']]) {
       if (themeId === 'light') await switchTheme(cdp, themeId, themeName);
       await shot(`01-tree-default-${themeId}.png`);
@@ -241,7 +241,7 @@ async function main() {
     }
     await switchTheme(cdp, 'dark', 'Dark');
 
-    // ---- SC-005: keyboard.
+    // ---- keyboard.
     const stepKey = async (label, key) => {
       await press(key);
       const reading = { step: label, key, focus: await activeSessionId(), P: (await cdp.evaluate(readItem(P.id)))?.expanded };
@@ -264,7 +264,7 @@ async function main() {
     check(end.focus !== null && end.focus !== home.focus && home.focus !== null, `End and Home reach different rows (${end.focus}, ${home.focus}).`, `end/home: ${JSON.stringify([end, home])}`);
     await shot('03-keyboard-focus.png');
 
-    // ---- SC-002/SC-003: collapse P while k1 is open, then k1 raises an approval card.
+    // ---- collapse P while k1 is open, then k1 raises an approval card.
     await openSession(k1.id);
     await cdp.click(toggleFor(P.name));
     await cdp.waitFor(`document.querySelector(${q(P.id)})?.getAttribute('aria-expanded') === 'false'`, { timeoutMs: 10_000, label: 'P collapsed by the toggle' });
@@ -294,7 +294,7 @@ async function main() {
     const m1 = await create(P2, { prompt: 'Do m1', name: 'm1' });
     await waitForSessionStatus(cdp, m1.id, 'idle');
 
-    // ---- SC-004: archive dialog. P2 has one running child: Escape, then Archive parent only.
+    // ---- archive dialog. P2 has one running child: Escape, then Archive parent only.
     const archiveFromMenu = async (sessionId) => {
       await rightClick(cdp, openButton(sessionId));
       await cdp.waitFor(`!!Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Archive')`, { timeoutMs: 10_000, label: 'row menu with Archive' });
@@ -350,8 +350,8 @@ async function main() {
     const q1 = await create(Q, { prompt: 'Do q1', name: 'q1' });
     await waitForSessionStatus(cdp, q1.id, 'idle');
 
-    // ---- SC-006: an agent-created child is announced once, polite, without moving focus. Only `yolo` skips the approval card
-    // (spec 131 FR-003), so each create is approved with a DOM click, which unlike a pointer click leaves focus where it was.
+    // ---- an agent-created child is announced once, polite, without moving focus. Only `yolo` skips the approval card
+    //, so each create is approved with a DOM click, which unlike a pointer click leaves focus where it was.
     await openSession(Q.id);
     const approveByDom = `(() => { const b = Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Approve'); b?.click(); return !!b; })()`;
     await cdp.evaluate(`(() => {
@@ -391,7 +391,7 @@ async function main() {
     check(!q3.isError && announcedQ3.length === 1 && announcedQ3[0].text.includes('(collapsed)'), `q3 under collapsed Q was announced once with "(collapsed)": "${announcedQ3[0]?.text}".`, `q3 announcements: ${JSON.stringify(live2)}`);
     await shot('09-collapsed-after-announcement.png');
 
-    // ---- SC-002: the collapsed state survives a restart.
+    // ---- the collapsed state survives a restart.
     await cdp.waitFor(`window.refract.settings.get ? true : true`, { timeoutMs: 5_000 });
     await sleep(1000);
     cdp.close();

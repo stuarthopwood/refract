@@ -46,7 +46,7 @@ export function rowIndex(groupIndex: number | null, i: number, starts: readonly 
 /**
  * Flat index the picker moves to for `key`, or null when the key is not navigation. `columnLengths` is each rendered
  * column's row count in DOM order. Up and Down stay inside a column, Left and Right keep the row index (clamped to the
- * target column's last row), and nothing wraps; moving to the row already focused returns that same index (FR-353).
+ * target column's last row), and nothing wraps; moving to the row already focused returns that same index.
  */
 export function themeNavTarget(key: string, flatIndex: number, columnLengths: readonly number[]): number | null {
   const total = columnLengths.reduce((sum, length) => sum + length, 0)

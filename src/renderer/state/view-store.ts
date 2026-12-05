@@ -14,7 +14,7 @@ export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number]
 export type ArchiveFilter = 'all' | 'active' | 'archived' | 'hidden'
 export type SortKey = 'recent' | 'name' | 'repo' | 'status'
 
-/** Spec 008 FR-025 "Manage sessions" screen filters (search/repository/archive/sort). Defined
+/** "Manage sessions" screen filters (search/repository/archive/sort). Defined
  *  here, not in `features/profile/manageSessionsHelpers.ts`, so the state layer never imports
  *  from a feature module -- the helpers, the screen, and the toolbar import this type (and
  *  `DEFAULT_FILTERS`) from here instead. */

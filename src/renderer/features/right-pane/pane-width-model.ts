@@ -1,4 +1,4 @@
-// Spec 137 FR-014, FR-022 to FR-024 (#2075; H3, M6): the pure rules behind the right pane's width
+// The pure rules behind the right pane's width
 // menus and resize handle, so they are testable without a DOM.
 import { RIGHT_PANE_MIN_WIDTH_PX } from '@/state/right-pane-store'
 
@@ -27,7 +27,7 @@ export function widthFits(widthPx: number, layout: PaneLayoutWidths | null): boo
   return layout === null || layout.groupWidthPx - layout.sessionListPx - CHAT_MIN_WIDTH_PX >= widthPx
 }
 
-/** The saved width clamped to the room chat leaves, never below the 240 px floor; `widthPx` itself stays authoritative (FR-024). */
+/** The saved width clamped to the room chat leaves, never below the 240 px floor; `widthPx` itself stays authoritative. */
 export function fittingWidth(widthPx: number, layout: PaneLayoutWidths | null): number {
   if (layout === null) return widthPx
   return Math.max(RIGHT_PANE_MIN_WIDTH_PX, Math.min(widthPx, layout.groupWidthPx - layout.sessionListPx - CHAT_MIN_WIDTH_PX))
@@ -48,7 +48,7 @@ export function choiceDisabled(input: { widthPx: number; canAct: boolean; layout
   return !input.canAct || !widthFits(input.widthPx, input.layout)
 }
 
-/** While chat is hidden the pane's width is the remainder, so the name never reports `widthPx` (FR-024). */
+/** While chat is hidden the pane's width is the remainder, so the name never reports `widthPx`. */
 export function resizeHandleName(input: { open: boolean; chatHidden: boolean; widthPx: number }): string {
   if (input.chatHidden) return 'Resize right pane, unavailable while chat is hidden'
   return input.open ? `Resize right pane, ${Math.round(input.widthPx)} pixels wide` : 'Resize right pane, collapsed'

@@ -37,7 +37,7 @@ function readCount(details: Record<string, unknown>): string | undefined {
   return lines.length > 0 ? plural(lines.length, 'line', 'lines') : undefined
 }
 
-/** FR-362: the muted count a finished `glob`, `grep` or `read` shows, read only from result shapes captured from OMP; `find`, `write` and any other shape give nothing. */
+/** The muted count a finished `glob`, `grep` or `read` shows, read only from result shapes captured from OMP; `find`, `write` and any other shape give nothing. */
 export function toolResultCountText(item: ToolItem): string | undefined {
   if (item.status !== 'done' || item.skill) return undefined
   const details = record(item.details)

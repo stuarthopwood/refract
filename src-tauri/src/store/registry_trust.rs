@@ -1,4 +1,4 @@
-// Consent before loading a Project's agent configuration (FR-604): the Project's trust flag and
+// Consent before loading a Project's agent configuration: the Project's trust flag and
 // the rule every launch and every `omp` or git call in a worktree reads.
 
 use super::{Registry, RegistryStore, Repository, Session, REGISTRY_VERSION};

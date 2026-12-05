@@ -116,7 +116,7 @@ export function initStores(): void {
     void useDeleteResidueStore.getState().deleteEnded(sessionId)
     showDeleteFailureToast({ id: sessionId, name }, error)
   })
-  // #476 (FR-275): one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
+  // #476: one quiet notice per run that did or found something, and the Settings "Last cleanup" copy.
   window.refract.onSessionCleanupSummary(handleSessionCleanupSummary)
   window.refract.onSessionActivity(({ sessionId, activity }) => {
     useSessionsStore.getState().applyActivity(sessionId, activity)
@@ -173,7 +173,7 @@ export function initStores(): void {
   window.refract.goal.onUpdate(({ sessionId, goal }) => {
     useGoalStore.getState().apply(sessionId, goal)
   })
-  // OMP answers an unknown prewalk model with `success: true`, so the pill state alone would never say why it did not arm (FR-009).
+  // OMP answers an unknown prewalk model with `success: true`, so the pill state alone would never say why it did not arm.
   window.refract.goal.onPrewalkFailed(({ message }) => {
     notifyPersistentError(message)
   })
@@ -236,7 +236,7 @@ export function initStores(): void {
     useAccountsStore.getState().setAddFlow(progress)
   })
 
-  // Deferred past the first frame: it spawns `gh`, and its result is what lets the sidebar PR count start. (FR-184)
+  // Deferred past the first frame: it spawns `gh`, and its result is what lets the sidebar PR count start.
   afterFirstFrame(() => {
     void loadInitialGithubAccounts().then((githubAccountsLoad) => {
       if (githubBroadcastReceived) return
@@ -292,7 +292,7 @@ export function initStores(): void {
     if (identity === lastActiveAccountIdentity) return
     lastActiveAccountIdentity = identity
     usePullRequestsStore.getState().clearActiveCounts()
-    // The held list rows belong to the old account (`@me`), so the next mount must fetch. (FR-180)
+    // The held list rows belong to the old account (`@me`), so the next mount must fetch.
     usePullRequestsStore.getState().invalidateFreshness()
     useIssuesStore.getState().invalidateFreshness()
     // Refetch immediately for the new account so the sidebar isn't blank until the next focus.

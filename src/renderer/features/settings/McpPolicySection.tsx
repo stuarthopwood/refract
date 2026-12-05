@@ -1,6 +1,6 @@
-// Settings > MCP servers (#2155, FR-242, FR-250): per server an Enabled switch and, for a server
+// Settings > MCP servers (#2155): per server an Enabled switch and, for a server
 // omp reads from its own files, an Instructions switch, for the global default or for one Project.
-// Tool counts only: the spec forbids a token estimate (SC-054). Each switch writes only its own field.
+// Tool counts only: the spec forbids a token estimate. Each switch writes only its own field.
 import { useEffect, useRef, useState } from 'react'
 import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { InlineStatus } from '@/components/InlineStatus'

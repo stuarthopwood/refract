@@ -1,5 +1,5 @@
 // `setTrusted` changes which Sessions load Project config, so a saved change must refresh the Session
-// list (FR-617), and a refused one must leave the Project as it was (FR-616).
+// list, and a refused one must leave the Project as it was.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repository } from '../../shared/model'
 

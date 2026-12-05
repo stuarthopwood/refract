@@ -1,4 +1,4 @@
-// The inline form that edits a command's description and prompt, or adds a command (#2049, FR-315, FR-316).
+// The inline form that edits a command's description and prompt, or adds a command (#2049).
 // Focus moves into the first field on open; the owner returns it to its button on close. A blocked Save names
 // the empty field and the backend's refusal shows under the fields, both until the next edit; Escape cancels
 // from anywhere in the form.

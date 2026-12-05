@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { focusNeighbourSessionRow } from '@/lib/focus'
 import { describeResidue, type DeleteResidue } from '../../../shared/ipc-worktree-hygiene'
 
-/** Line 2 of a Session row whose delete left something behind (FR-557): an icon and words, never colour alone. */
+/** Line 2 of a Session row whose delete left something behind: an icon and words, never colour alone. */
 export function DeleteResidueLine({ residue, className }: { residue: readonly DeleteResidue[]; className?: string }) {
   return (
     <span className={cn('flex min-w-0 items-center gap-1 text-xs', className)}>

@@ -22,7 +22,7 @@ import {
 import { useSessionsStore } from '../../state/sessions-store'
 import { HOSTED_PANELS, isPinnedPanelId, type PanelId } from './panel-registry'
 
-// Spec 024 FR-005 to FR-007 (#538): the single writer of `Settings.rightPane`, mirroring
+// The single writer of `Settings.rightPane`, mirroring
 // `pull-requests-layout-store.ts`'s debounced persist. `restoreRightPane` seeds the store from
 // the saved row without writing back; the subscription then saves only genuine changes.
 

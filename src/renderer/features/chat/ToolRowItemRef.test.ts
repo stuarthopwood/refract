@@ -1,4 +1,4 @@
-// #1864 (FR-253, FR-256, FR-258): a `#12` in a tool call's intent is a link nested in the row's own button; in the call's
+// #1864: a `#12` in a tool call's intent is a link nested in the row's own button; in the call's
 // target (a command, path or pattern) it stays plain text. The repo has no jsdom, so the row is rendered to a string.
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

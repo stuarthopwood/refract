@@ -94,7 +94,7 @@ export function AppearanceSection() {
           </div>
         </SettingsGroup>
         <SettingsGroup title="Activity">
-          {/* #526 (FR-111): the shared segmented `ToggleGroup` (ProviderSwitch,
+          {/* #526: the shared segmented `ToggleGroup` (ProviderSwitch,
               ManageSessionsToolbar) -- no one-off control. */}
           <SettingRow
             id="activity-text"
@@ -123,7 +123,7 @@ export function AppearanceSection() {
               <ToggleGroupItem value="playful">Playful</ToggleGroupItem>
             </ToggleGroup>
           </SettingRow>
-          {/* Issue #1242 (FR-042): also lets the user stop the looping shimmer (WCAG 2.2.2). */}
+          {/* Issue #1242: also lets the user stop the looping shimmer (WCAG 2.2.2). */}
           <SettingSwitchRow
             id="animated-status-text"
             label="Animated status text"

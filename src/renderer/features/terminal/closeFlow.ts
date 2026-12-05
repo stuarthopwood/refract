@@ -1,7 +1,7 @@
 import type { TabInfo, TerminalApi } from '../../../shared/ipc-terminal'
 import { closeTab } from './terminalTabs'
 
-// The close flow without React: an idle tab closes at once, a tab with a running job asks first (spec 144 FR-012).
+// The close flow without React: an idle tab closes at once, a tab with a running job asks first.
 // Kept apart from the dialog so the ordering of prompt, force-close and focus can be tested with a stubbed bridge.
 
 /** What the flow needs of the control that started the close; a real element satisfies it. */

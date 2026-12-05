@@ -1,4 +1,4 @@
-// One freshness rule for the Pull requests and Issues lists (issue #1894, FR-180): a list that
+// One freshness rule for the Pull requests and Issues lists (issue #1894): a list that
 // already holds rows for the same key, fetched under a minute ago, is shown as is on mount and
 // makes no `gh` call. A changed key (filter), Refresh and Show more always fetch.
 export const LIST_FRESH_MS = 60_000
@@ -29,7 +29,7 @@ export function isFresh(freshness: ListFreshness | null, key: string, nowMs: num
   return freshness !== null && freshness.key === key && nowMs - freshness.atMs < LIST_FRESH_MS
 }
 
-/** The default open list: every tab, open, every Project, no search and no label (FR-181 (d)); the only one prefetched or cached. */
+/** The default open list: every tab, open, every Project, no search and no label; the only one prefetched or cached. */
 export function isDefaultOpenList(s: {
   tab: string
   state: string

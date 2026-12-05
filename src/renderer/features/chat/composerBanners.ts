@@ -1,4 +1,4 @@
-// Pure model of the banner slot above the composer (#2169, FR-287 to FR-289); rendering lives in `ComposerBannerSlot.tsx`.
+// Pure model of the banner slot above the composer (#2169); rendering lives in `ComposerBannerSlot.tsx`.
 import type { FocusEventHandler, ReactNode } from 'react'
 import type { PaneBannerSeverity } from '@/components/PaneBanner'
 
@@ -19,7 +19,7 @@ export interface ComposerBanner {
   severity: PaneBannerSeverity
   title: ReactNode
   detail?: ReactNode
-  /** Each migrated banner passes the role it already had (FR-290); absent means the tone's default. */
+  /** Each migrated banner passes the role it already had; absent means the tone's default. */
   role?: string
   label?: string
   /** `data-slot` and `data-testid` that scripts and tests already select on. */

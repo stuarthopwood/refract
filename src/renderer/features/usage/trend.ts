@@ -1,4 +1,4 @@
-// Pure maths for the tile trends (#2037, FR-551): how a figure moved against the previous window of
+// Pure maths for the tile trends (#2037): how a figure moved against the previous window of
 // equal length. A tile with no prior window or no data on either side gets no trend rather than a
 // misleading "0%".
 import type { StatCardTrend } from '@/components/StatCard'

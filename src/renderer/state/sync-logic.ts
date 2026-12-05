@@ -1,7 +1,7 @@
 import type { PullDefaultResult, SessionSyncStatus, SyncBlockedReason } from '../../shared/ipc-session-sync'
 import type { SessionStatus } from '../../shared/model'
 
-/** Per-Session Pull state (#1169, FR-318 to FR-320); `behind` is `null` until a count succeeds, so nothing shows before then. */
+/** Per-Session Pull state (#1169); `behind` is `null` until a count succeeds, so nothing shows before then. */
 export interface SyncEntry {
   behind: number | null
   defaultBranch: string | null

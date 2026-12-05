@@ -1,4 +1,4 @@
-// Gate for non-visual startup work (FR-184, #1898): tasks queued with `afterFirstFrame` wait until the
+// Gate for non-visual startup work (#1898): tasks queued with `afterFirstFrame` wait until the
 // first frame has painted, so remote detection, the PR count and background refreshes never delay it.
 // main.tsx calls `openGateAfterFirstFrame()` right after rendering.
 

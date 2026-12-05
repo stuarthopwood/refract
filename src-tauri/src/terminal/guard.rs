@@ -1,4 +1,4 @@
-// Input validation for the `terminal.*` channels (FR-024): who may call, how big a name, size or write may
+// Input validation for the `terminal.*` channels: who may call, how big a name, size or write may
 // be, and how fast a tab may be fed. Pure functions; handlers apply them before touching a tab.
 // Messages never include terminal content.
 

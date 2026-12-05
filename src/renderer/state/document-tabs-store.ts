@@ -34,7 +34,7 @@ export interface OpenResult {
   id: string
   /** The tab closed to stay under the cap, for the caller to announce. */
   evicted: DocumentTab | null
-  /** At the cap with every other tab dirty: nothing opened, since a dirty tab is never evicted (FR-041). */
+  /** At the cap with every other tab dirty: nothing opened, since a dirty tab is never evicted. */
   refused?: true
 }
 
@@ -64,7 +64,7 @@ export function documentTabDomId(id: string): string {
   return `doc-tab-${(hash >>> 0).toString(36)}`
 }
 
-/** Dead tab first, then the least recently active; never the protected (active) tab or a dirty one (FR-041). */
+/** Dead tab first, then the least recently active; never the protected (active) tab or a dirty one. */
 export function pickEviction(tabs: readonly DocumentTab[], recency: readonly string[], protectedId: string | null): string | null {
   const candidates = tabs.filter((tab) => tab.id !== protectedId && !tab.dirty)
   const leastRecent = (list: DocumentTab[]) => list.reduce<DocumentTab | null>((best, tab) => (best === null || recency.indexOf(tab.id) < recency.indexOf(best.id) ? tab : best), null)

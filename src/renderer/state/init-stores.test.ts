@@ -26,7 +26,7 @@ import { useGitChangesStore } from './git-changes-store'
 import { initStores } from './init-stores'
 import { notifyPersistentError } from './notify'
 
-// The non-visual loads FR-184 defers: GitHub accounts (gates the PR count), update state, holiday overrides.
+// The non-visual loads defers: GitHub accounts (gates the PR count), update state, holiday overrides.
 const DEFERRED_CALLS = ['accounts.github.list', 'updates.getState', 'debug.getOverrides']
 
 let calls: string[] = []

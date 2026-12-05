@@ -1,5 +1,5 @@
 // Quit guard: closing the window or restarting for an update asks first when the renderer holds
-// unsaved Markdown edits (#878 FR-041), or when a Session removal is still running.
+// unsaved Markdown edits (#878), or when a Session removal is still running.
 // The removal prompt is a native dialog because the renderer may already be closing.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

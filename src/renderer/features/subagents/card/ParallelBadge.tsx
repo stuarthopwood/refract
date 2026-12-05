@@ -1,4 +1,4 @@
-// An unbordered fork glyph and the agent count, as a pill on a Stage header that runs several agents at once (#1927, #2318, FR-175).
+// An unbordered fork glyph and the agent count, as a pill on a Stage header that runs several agents at once (#1927, #2318).
 import { GitForkIcon } from 'lucide-react'
 
 export function parallelBadgeText(count: number): string {

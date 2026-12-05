@@ -53,7 +53,7 @@ function filesUnder(dir) {
   return out;
 }
 
-/** FR-007: the secret must not reach the app log or anything the app wrote to its data dir (UTF-8 and UTF-16LE). */
+/** The secret must not reach the app log or anything the app wrote to its data dir (UTF-8 and UTF-16LE). */
 function assertSecretNotPersisted(dataDir, logFile) {
   const needles = [Buffer.from(SECRET, 'utf8'), Buffer.from(SECRET, 'utf16le')];
   assert(existsSync(logFile) && statSync(logFile).size > 0, 'The app log exists and is non-empty, so the leak scan has something to read');

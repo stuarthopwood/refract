@@ -221,7 +221,7 @@ async function main() {
     );
 
     // Pasted in the page's own context: handlePaste can't tell a page-built ClipboardEvent from an OS paste.
-    // 11 files exercise the shared 10-cap (FR-039) and leave pending chips for the Remove check.
+    // 11 files exercise the shared 10-cap and leave pending chips for the Remove check.
     const pasteFileNames = Array.from({ length: 11 }, (_, i) => `pasted-${i}.txt`);
     await cdp.evaluate(
       `(() => {
@@ -341,7 +341,7 @@ async function main() {
     assertEqual(postClearToastCheck.topElementAtClickPoint, 'Send button itself', 'nothing covers Send once every toast has faded -- the real click below lands on the real button');
     await cdp.clickByLabel('Send message');
 
-    // Earlier toasts (D1/D4/FR-039) are still mounted, so snapshot them and count only text absent from the baseline as new.
+    // Earlier toasts (D1/D4) are still mounted, so snapshot them and count only text absent from the baseline as new.
     const toastBaseline = await cdp.evaluate(
       `Array.from(document.querySelectorAll('[role="status"],[data-sonner-toast]')).map((el) => el.textContent.trim())`
     );

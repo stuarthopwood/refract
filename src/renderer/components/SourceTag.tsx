@@ -1,4 +1,4 @@
-// The shared "where did this come from" tag (ADR 0003; issue #1041, spec 040 FR-008): a muted icon
+// The shared "where did this come from" tag (ADR 0003; issue #1041): a muted icon
 // plus word, with an optional hover tooltip. By default it is inert chrome: the icon is hidden from
 // assistive technology, it never takes focus, and it adds no layout box of its own, so a row's
 // own accessible name carries the same information.

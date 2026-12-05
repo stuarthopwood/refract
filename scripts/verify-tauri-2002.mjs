@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Live CDP check for #2002/#1940/#1765: Settings rows show their own save status, and opening Settings writes nothing.
 // Drives a scratch copy of the debug exe against the REAL omp with PI_CODING_AGENT_DIR on a scratch dir (the real ~/.omp is
-// never touched; without it a debug build skips the migration, FR-035). A forwarding omp shim fails every `config set` at
+// never touched; without it a debug build skips the migration). A forwarding omp shim fails every `config set` at
 // launch, then holds each for 1 s, so the first save retries the migration while it holds its lock (the #1940 case).
 // Usage: CARGO_TARGET_DIR=<shared target dir> REFRACT_2002_DIR=<task dir> node scripts/verify-tauri-2002.mjs
-// Proves: no "Saving..." on open (SC-010); "Saving..." on that row only (SC-011); then "Saved", cleared; no config.yml write.
+// Proves: no "Saving..." on open; "Saving..." on that row only; then "Saved", cleared; no config.yml write.
 
 import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

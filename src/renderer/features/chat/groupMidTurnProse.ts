@@ -4,7 +4,7 @@ import type { StageGroupedItem } from './groupSubagentStages'
 
 type AssistantTextItem = Extract<TranscriptItem, { kind: 'assistant-text' }>
 
-// An assistant text that is not the turn's last reply (#1236, spec 001 FR-117): always a group of
+// An assistant text that is not the turn's last reply (#1236): always a group of
 // one, so `TranscriptRow` has one component per kind and a block's position never changes how it
 // is keyed. Built from the item's own id, so the row keeps its identity while a block streams.
 export interface MidTurnProse {
@@ -17,7 +17,7 @@ export function isMidTurnProse(item: { kind: string }): item is MidTurnProse {
   return item.kind === 'mid-turn-prose'
 }
 
-// Short narration only (#1663, FR-117): a longer reply stays a normal reply even with more work after it.
+// Short narration only (#1663): a longer reply stays a normal reply even with more work after it.
 const NOTE_MAX_LINES = 3
 const NOTE_MAX_CHARS = 280
 

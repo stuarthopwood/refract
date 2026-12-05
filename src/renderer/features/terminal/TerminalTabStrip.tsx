@@ -14,7 +14,7 @@ import { useCloseFlow } from './ClosePrompt'
 import { panelDomId, renameOutcome, tabDomId, tabIndexForKey, tabMarker, type RenameEnd, type TabMarker } from './terminalTabs'
 import { returnFocus } from './terminalKeyboard'
 
-// The Session's terminal tabs. Only this Session's tabs appear; switching one never stops another (spec 144 FR-003, FR-009).
+// The Session's terminal tabs. Only this Session's tabs appear; switching one never stops another.
 
 const MARKER_DOT: Record<TabMarker['tone'], string> = {
   running: 'hidden',

@@ -92,7 +92,7 @@ export type PanelCount =
   | { kind: 'additions-deletions'; files: number; additions: number; deletions: number }
   | null
 
-/** Spec 024 FR-010: the figure a rail badge shows and the phrase its accessible name carries. */
+/** The figure a rail badge shows and the phrase its accessible name carries. */
 export function railCountLabel(count: PanelCount): { value: number; phrase: string } | null {
   if (!count) return null
   if (count.kind === 'running') return { value: count.value, phrase: `${count.value} running` }
@@ -100,7 +100,7 @@ export function railCountLabel(count: PanelCount): { value: number; phrase: stri
 }
 
 export interface PanelCountParts {
-  /** Always shown in full -- FR-012's "never the only signal" figure. */
+  /** Always shown in full -- its "never the only signal" figure. */
   number: string
   /** '' when the shape has no separate trailing word (`+a -d`, both numbers already). */
   word: string

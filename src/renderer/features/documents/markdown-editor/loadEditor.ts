@@ -1,4 +1,4 @@
-// The one place CodeMirror enters the app (FR-046, SC-008): a dynamic `import()` the first time a Markdown tab mounts.
+// The one place CodeMirror enters the app: a dynamic `import()` the first time a Markdown tab mounts.
 // A static import is impossible here by design, since it would pull the editor into the startup chunk.
 import type * as MarkdownEditorPaneModule from './MarkdownEditorPane'
 

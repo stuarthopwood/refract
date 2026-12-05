@@ -1,4 +1,4 @@
-// Spec 124 FR-019 (#1888): the renderer proceeds only on `accepted: true`; a failed IPC counts as a refusal.
+// The renderer proceeds only on `accepted: true`; a failed IPC counts as a refusal.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { signalStarted } from './agent-tools-bridge'
 import type { AgentToolCall } from '../../../shared/ipc'

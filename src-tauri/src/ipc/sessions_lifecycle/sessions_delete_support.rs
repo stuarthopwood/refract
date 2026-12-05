@@ -42,7 +42,7 @@ pub(crate) fn shares_session_dir(sessions: &[Session], session: &Session) -> boo
 /// the root itself, anything outside it and links, so the registry's hand-editable `sessionDir`
 /// cannot aim the delete elsewhere. A folder another Session still uses is left entirely alone,
 /// since its Conversation files belong to that Session too. Returns the folders it could not
-/// remove (logged, never swallowed), so the caller records `conversation` residue (#657, FR-556).
+/// remove (logged, never swallowed), so the caller records `conversation` residue (#657).
 pub(super) async fn delete_session_logs(
     session_dir: &str,
     shared: bool,

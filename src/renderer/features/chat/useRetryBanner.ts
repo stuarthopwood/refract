@@ -1,4 +1,4 @@
-// #1284 (spec 040 FR-001): the Retry banner shown while OMP retries a failing model call
+// #1284: the Retry banner shown while OMP retries a failing model call
 // ("Retrying, attempt N of M") with a Stop button that aborts the turn. OMP emits
 // `auto_retry_start`/`auto_retry_end` for retryable errors, which Rust folds into `readout.retry`
 // (`readout_activity.rs`); the Session row reads the same field. The current-work banner leaves

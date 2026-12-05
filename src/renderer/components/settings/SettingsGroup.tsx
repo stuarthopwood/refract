@@ -1,4 +1,4 @@
-// A titled Settings group (CONTEXT.md "Settings group"): a raised `Card` (FR-240) holding an `h3`
+// A titled Settings group (CONTEXT.md "Settings group"): a raised `Card` holding an `h3`
 // heading, an optional hint, and a stack of `SettingRow`s divided by `--divider`. Groups are
 // separated by whitespace only. `role="group"` is labelled by the heading.
 // `iconSlot` reserves the leading 16px icon column in every row, so labels stay aligned when only

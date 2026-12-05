@@ -1,4 +1,4 @@
-// Issue #687 (spec 004 FR-035 to FR-040): the one pure derive behind the current-work banner's
+// Issue #687: the one pure derive behind the current-work banner's
 // line and the Session row's Activity line (#526); neither re-derives priorities. Every
 // string that came from the agent (tool `intent`, todo task text, a target path) is untrusted:
 // it is reduced to plain text here, control characters stripped, and capped at
@@ -21,12 +21,12 @@ export const ACTIVITY_TEXT_MAX_CHARS = 160
 
 export type ActivityKind = 'needs-you' | 'retrying' | 'compacting' | 'todo' | 'intent' | 'tool' | 'working'
 
-/** #526 (spec 004 FR-041): the first pending request, reduced to what the needs-you line shows. */
+/** #526: the first pending request, reduced to what the needs-you line shows. */
 export type ActivityPending =
   | { kind: 'question'; text: string }
   | { kind: 'approval'; tool: string; target: string | null }
 
-/** #526 (FR-111): the app-wide "Activity text" setting; absent reads `'plain'`. */
+/** #526: the app-wide "Activity text" setting; absent reads `'plain'`. */
 export type ActivityText = 'plain' | 'playful'
 
 export interface ActivityInput {
@@ -42,7 +42,7 @@ export interface ActivityInput {
   compacting?: boolean
 }
 
-/** #526 (FR-109): the per-Session payload Rust pushes on `session:activity` and carries on
+/** #526: the per-Session payload Rust pushes on `session:activity` and carries on
  * `SessionSummary.activity` -- `ActivityInput` minus the renderer-side `needsYou`/`pending`. */
 export interface SessionActivity {
   runningSubagents: number
@@ -58,7 +58,7 @@ export interface Activity {
   text: string
 }
 
-/** #526 (FR-111): the Playful set, replacing only the `working` kind's "Working…". */
+/** #526: the Playful set, replacing only the `working` kind's "Working…". */
 export const PLAYFUL_PHRASES: readonly string[] = [
   'On it…',
   'Connecting the dots…',
@@ -151,7 +151,7 @@ export function deriveActivity(input: ActivityInput): Activity {
   if (input.retry) return text('retrying', `Retrying · attempt ${input.retry.attempt} of ${input.retry.maxAttempts}`)
   if (input.compacting) return text('compacting', 'Compacting context…')
   if (input.todo) return text('todo', `Task ${input.todo.number} of ${input.todo.total} · ${input.todo.content}`)
-  // FR-140: the line shows the intent's brief label with trailing full stops trimmed, as OMP's working
+  // The line shows the intent's brief label with trailing full stops trimmed, as OMP's working
   // message does (`normalizeIntent` after `toolIntentLabel`); the full intent is on the tool row.
   const intent = input.latestIntent ? sanitizeActivityText(toolIntentLabel(sanitizeActivityText(input.latestIntent, Infinity)).replace(/\s*\.+$/, '')) : ''
   if (intent) return { kind: 'intent', text: intent }

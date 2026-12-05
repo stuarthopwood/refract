@@ -52,7 +52,7 @@ export function PullRequestTitleText({ title, number, repositoryId }: { title: s
   )
 }
 
-/** The Overview description: GitHub Markdown whose `#123` references resolve against the repository (no Session here, FR-254). */
+/** The Overview description: GitHub Markdown whose `#123` references resolve against the repository (no Session here). */
 export function PullRequestDescription({ number, description, repositoryId }: { number: number; description: string; repositoryId: string }) {
   return <Markdown id={`pr-${number}-description`} text={description || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
 }

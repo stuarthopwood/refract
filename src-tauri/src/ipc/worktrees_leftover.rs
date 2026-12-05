@@ -1,4 +1,4 @@
-// `worktrees.leftoverList` and `worktrees.leftoverRemove` (#657, FR-566): what Refract left behind
+// `worktrees.leftoverList` and `worktrees.leftoverRemove` (#657): what Refract left behind
 // under each Project (worktree folders and generated-name branches no Session owns), and removing
 // one on request. Nothing here is a new delete primitive: a folder goes through the Session
 // delete's remover and a branch through its branch delete, behind the same holder and containment

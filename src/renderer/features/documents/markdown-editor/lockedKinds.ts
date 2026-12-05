@@ -1,4 +1,4 @@
-// The kinds of locked block (FR-044) and their names, apart from the CodeMirror and React code that draws them.
+// The kinds of locked block and their names, apart from the CodeMirror and React code that draws them.
 export type LockedKind = 'mermaid' | 'front-matter' | 'html' | 'footnote'
 
 export const LOCKED_TITLES: Record<LockedKind, string> = {
@@ -8,5 +8,5 @@ export const LOCKED_TITLES: Record<LockedKind, string> = {
   footnote: 'Footnote'
 }
 
-/** The accessible name of a card (FR-044). */
+/** The accessible name of a card. */
 export const lockedName = (kind: LockedKind): string => `${LOCKED_TITLES[kind]}, locked, Edit in Source`

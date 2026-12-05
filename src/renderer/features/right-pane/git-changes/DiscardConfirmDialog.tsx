@@ -54,7 +54,7 @@ export function discardCopy(request: DiscardRequest): DiscardCopy {
   }
 }
 
-/** The one confirmation every discard path shares: kebab, selection bar, folder header, Discard all, Explorer (#1839 FR-323). */
+/** The one confirmation every discard path shares: kebab, selection bar, folder header, Discard all, Explorer (#1839). */
 export function DiscardConfirmDialog({
   pending,
   busy,

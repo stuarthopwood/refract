@@ -1,4 +1,4 @@
-// #1864 (FR-256): the Project a Session belongs to; an explicit repositoryId wins. Renders a probe to a string (no jsdom).
+// #1864: the Project a Session belongs to; an explicit repositoryId wins. Renders a probe to a string (no jsdom).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

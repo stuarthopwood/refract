@@ -139,7 +139,7 @@ fn hinted<T: AsRef<str>>(problem: String, label: &str, allowed: impl Iterator<It
 
 /// Hand check of `type`, `required`, `properties`, `additionalProperties:false`, `enum` and
 /// `minimum`; the `jsonschema` crate is not a dependency. Properties named `path` must be
-/// worktree-relative (FR-017).
+/// worktree-relative.
 pub fn validate(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     if let Some(kind) = schema.get("type").and_then(Value::as_str) {
         if !type_matches(kind, value) {

@@ -1,5 +1,5 @@
-// Extra live checks for scripts/verify-tauri-008.mjs: menu arrow keys (FR-024), GitHub CLI states (FR-014), the
-// update entry (FR-021), dialog focus return and the Health check screenshot. Selectors are role/name based.
+// Extra live checks for scripts/verify-tauri-008.mjs: menu arrow keys, GitHub CLI states, the
+// update entry, dialog focus return and the Health check screenshot. Selectors are role/name based.
 import path from 'node:path';
 import { sleep } from './verify-tauri-cdp.mjs';
 import { pressKey, pressEscape } from './verify-tauri-session-list-helpers.mjs';
@@ -19,7 +19,7 @@ async function pickItem(cdp, text) {
   await cdp.click(`${MENU_ITEMS}.find((el) => el.textContent.trim().startsWith(${JSON.stringify(text)}))`);
 }
 
-/** FR-024: arrows walk the items, enter and leave the Theme submenu, Esc closes, focus returns to the profile item. */
+/** Arrows walk the items, enter and leave the Theme submenu, Esc closes, focus returns to the profile item. */
 export async function checkMenuKeyboard(cdp, { nameButton, assert }) {
   await openMenu(cdp, nameButton);
   await arrow(cdp, 'down');
@@ -50,7 +50,7 @@ export async function checkMenuKeyboard(cdp, { nameButton, assert }) {
   assert(await cdp.evaluate(`!document.querySelector('[role="menu"]') && document.activeElement === ${nameButton}`), 'Esc closes the menu and focus returns to the profile item (FR-024)');
 }
 
-/** FR-014 and FR-021: the first menu row and Manage accounts agree with the gh state; the update entry has a known verb. */
+/** The first menu row and Manage accounts agree with the gh state; the update entry has a known verb. */
 export async function checkGithubCliAndUpdate(cdp, { nameButton, assert, log }) {
   await openMenu(cdp, nameButton);
   const items = await cdp.evaluate(`${MENU_ITEMS}.map((el) => el.textContent.trim())`);

@@ -1,4 +1,4 @@
-// Spec 137 FR-022 to FR-024 (#2075; H3, M6): which width choices a window can take, and what the
+// Which width choices a window can take, and what the
 // handle and the checked preset report while chat is hidden.
 import { describe, expect, it } from 'vitest'
 import {

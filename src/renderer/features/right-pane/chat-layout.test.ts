@@ -1,4 +1,4 @@
-// Spec 137 FR-017, FR-018, FR-024, FR-034 (#2075; C1, H2): pane B survives a chat collapse because the
+// Pane B survives a chat collapse because the
 // width-0 report is ignored, so the split state and the visible-Session set stay as they were.
 import { describe, expect, it } from 'vitest'
 import { canShowSplit, chatPanelResizeAction, heldChatContentWidth, MIN_SPLIT_WIDTH_PX, nextChatWidth, rightPaneResizeAction, rightWidthToSync, visibleSessionIds } from './chat-layout'

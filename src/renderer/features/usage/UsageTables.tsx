@@ -70,7 +70,7 @@ export const ToolTable = ({ rows, loading }: BreakdownProps) => (
   <BreakdownTable title="By tool" columns={TOOL_COLUMNS} rows={rows} loading={loading} emptyText="No tool calls in this range." />
 )
 
-/** Absent when the window has no failed tool call (FR-020). */
+/** Absent when the window has no failed tool call. */
 export function ErrorCategoryTable({ rows, loading }: { rows: UsageErrorCategoryRow[]; loading?: boolean }) {
   const display = errorCategoryDisplayRows(rows)
   const table = useTable(ERROR_CATEGORY_COLUMNS, display, { key: 'count', dir: 'desc' })
@@ -89,7 +89,7 @@ export function ErrorCategoryTable({ rows, loading }: { rows: UsageErrorCategory
   )
 }
 
-/** Opens the Session when Refract knows it; otherwise the label is plain text (FR-014). */
+/** Opens the Session when Refract knows it; otherwise the label is plain text. */
 function SessionLabel({ row }: { row: UsageTopSession }) {
   const known = useSessionsStore((s) => row.conversationKnown && s.sessions.some((session) => session.id === row.sessionId))
   if (!known) return <>{row.label}</>

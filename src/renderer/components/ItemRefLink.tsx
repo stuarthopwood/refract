@@ -104,7 +104,7 @@ export interface ItemRefLinkProps {
   repository: Repository | undefined
   sessionId: string | null
   streaming?: boolean
-  /** Inside a button or link (FR-258): a non-focusable span with the hover card, so a click runs the enclosing action. */
+  /** Inside a button or link: a non-focusable span with the hover card, so a click runs the enclosing action. */
   nested?: boolean
 }
 
@@ -147,7 +147,7 @@ export function ItemRefLink({ text, repository, sessionId, streaming = false, ne
   const label = dropsHash ? <span className="whitespace-nowrap">{hashed}</span> : hashed
 
   const trigger = nested ? (
-    // No tab stop and no second interactive element: the enclosing row's button takes the click (FR-258).
+    // No tab stop and no second interactive element: the enclosing row's button takes the click.
     <span className={NESTED_CLASS} aria-describedby={open ? contentId : undefined}>
       {label}
     </span>

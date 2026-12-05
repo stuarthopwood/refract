@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #696 (FR-195..FR-198): the Conversation tree dialog in the header's Conversation switcher. The scratch debug
+// Live CDP check for #696: the Conversation tree dialog in the header's Conversation switcher. The scratch debug
 // exe runs against the fake `omp` in serve mode with a seeded tree (REFRACT_FAKE_OMP_TREE_SEED: a model_change root, messages and a
 // label entry), so get_tree / navigate_tree / fork / set_label answer like OMP 18.22.2. All data is scratch (REFRACT_DATA_DIR,
 // REFRACT_OMP_SESSIONS_DIR = the fake's serve root), never the real %APPDATA%\refract-tauri or ~/.omp.

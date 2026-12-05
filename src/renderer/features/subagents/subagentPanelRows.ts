@@ -1,5 +1,5 @@
 // The Agents panel's rows: one group per Session, its running agents and its failures listed, its successful finishes folded into
-// one line (#490, FR-205, FR-206). Pure so the grouping, the fold and the focus rules are tested without a DOM.
+// one line (#490). Pure so the grouping, the fold and the focus rules are tested without a DOM.
 import type { AgentsGroup } from '../../../shared/ipc'
 import type { SubagentSummary } from '../../../shared/model'
 import { NO_AGENTS_TEXT, runningAgentCount, visibleAgentGroups } from '@/state/agents-store'
@@ -142,7 +142,7 @@ export function pendingFocusTarget(groups: readonly GroupRows[], sessionId: stri
   return group.rows.some((candidate) => candidate.kind === 'finished') ? group.key : null
 }
 
-/** True when a row the developer was on has been pruned and nothing else holds focus, so it fell to the page body: only then does focus move to the panel heading, never away from another control (#1085, FR-203). */
+/** True when a row the developer was on has been pruned and nothing else holds focus, so it fell to the page body: only then does focus move to the panel heading, never away from another control (#1085). */
 export function focusLostToPrune(focusedKey: string | null, rows: readonly PanelRow[], activeIsBody: boolean): boolean {
   return focusedKey !== null && activeIsBody && !rows.some((row) => row.key === focusedKey)
 }

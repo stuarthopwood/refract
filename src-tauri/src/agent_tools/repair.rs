@@ -1,10 +1,10 @@
-// Closed-list repair of a `refract_*` call's arguments (#2053, FR-021): only slips whose intent is
+// Closed-list repair of a `refract_*` call's arguments (#2053): only slips whose intent is
 // unambiguous are fixed, so a repaired call never means something the model did not say.
 
 use serde_json::{Number, Value};
 
 /// Starts the extra result part that tells the model what was fixed. Shared with usage ingest,
-/// which flags a result carrying it (FR-022, FR-025).
+/// which flags a result carrying it.
 pub const REPAIR_NOTICE_PREFIX: &str = "refract-repaired:";
 pub const MAX_FIXES: usize = 8;
 /// A larger JSON string is left alone: parsing it would cost more than the call is worth.

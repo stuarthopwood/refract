@@ -1,4 +1,4 @@
-// Settings > Sessions > Session cleanup (#476, FR-269, FR-277, SC-059): the two periods, the manual
+// Settings > Sessions > Session cleanup (#476): the two periods, the manual
 // "Clean up now" and the last run. Choosing a period applies at once, like the other Settings selects.
 import { useEffect, useRef, useState } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'

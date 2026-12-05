@@ -17,7 +17,7 @@ export function isGenuineOpen(previous: TabSnapshot, sessionId: string | null, a
 
 export type OpenFocusTarget = 'tab' | 'content' | 'none'
 
-/** A keyboard-opened document tab takes focus itself, so Arrow keys and Delete work at once (FR-005); a panel keeps content focus, and a lone tab has no strip button to focus. */
+/** A keyboard-opened document tab takes focus itself, so Arrow keys and Delete work at once; a panel keeps content focus, and a lone tab has no strip button to focus. */
 export function openFocusTarget(genuineOpen: boolean, suppressed: boolean, activeKind: 'panel' | 'document' | undefined, layout: ShellLayout): OpenFocusTarget {
   if (!genuineOpen || suppressed) return 'none'
   return activeKind === 'document' && layout === 'tab-bar' ? 'tab' : 'content'

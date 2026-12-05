@@ -29,7 +29,7 @@ export function wasHiddenByFilter(text: string): boolean {
   return text.endsWith(HIDDEN_SUFFIX)
 }
 
-/** FR-012: a child's creation names its parent and says "(collapsed)" when the parent's children are hidden; it never expands the parent or moves focus. */
+/** A child's creation names its parent and says "(collapsed)" when the parent's children are hidden; it never expands the parent or moves focus. */
 export function createdChildAnnouncement(child: Pick<SessionSummary, 'name'>, parent: Pick<SessionSummary, 'name'>, collapsed: boolean): string {
   return `${child.name} created under ${parent.name}${collapsed ? ' (collapsed)' : ''}`
 }

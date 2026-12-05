@@ -1,4 +1,4 @@
-// Spec 060 FR-020: the "Tool errors by category" table. Kept apart from `UsageTables` so the row
+// The "Tool errors by category" table. Kept apart from `UsageTables` so the row
 // logic loads without the app stores in unit tests.
 import type { SortableColumn } from '@/components/SortableTable'
 import type { UsageErrorCategory, UsageErrorCategoryRow } from '../../../shared/ipc-usage'

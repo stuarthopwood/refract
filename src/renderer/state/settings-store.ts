@@ -27,7 +27,7 @@ interface SettingsState {
   setDetectImagePathsOnPaste(enabled: boolean): Promise<void>
   setShowContextUsageBar(enabled: boolean): Promise<void>
   setWordPredictionEnabled(enabled: boolean): Promise<void>
-  /** Issue #1205 (FR-107): resolves `true` on success, so **Don't show again** only toasts a real change. */
+  /** Issue #1205: resolves `true` on success, so **Don't show again** only toasts a real change. */
   setShowAgentStoppedBar(enabled: boolean): Promise<boolean>
   setSummariseAgentCards(enabled: boolean): Promise<boolean>
   setAiCommitMessage(enabled: boolean): Promise<boolean>

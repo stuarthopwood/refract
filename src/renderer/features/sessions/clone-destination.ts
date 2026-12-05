@@ -1,4 +1,4 @@
-// Pure helpers for the Clone dialog's destination field (spec 054 FR-033..FR-036). Paths are
+// Pure helpers for the Clone dialog's destination field. Paths are
 // handled as plain strings: the renderer never touches the file system, Rust validates.
 import { parentOf } from '@/lib/parent-path'
 

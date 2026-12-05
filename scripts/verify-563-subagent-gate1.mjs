@@ -242,7 +242,7 @@ async function main() {
     findings.push('Session created; REAL omp process attached (ambient signed-in profile, scratch cwd/worktree).');
 
     // "Ask" mode gates `task` behind an Allow-tool card per subagent batch. Switching to Auto via the IPC bridge raced the
-    // asynchronous restart (FR-020) and did not take effect in time, so a poller clicks every pending "Approve" instead.
+    // asynchronous restart and did not take effect in time, so a poller clicks every pending "Approve" instead.
     autoApprove = startAutoApprove(cdp);
 
     // ---- Scenario (a): 2 parallel task() calls then 1 serial -> chain row, pre-select, focus ----
@@ -283,7 +283,7 @@ async function main() {
       findings.push('Stage 1 had already settled by the time this script could poll for a Running state (real-model timing); the Running status word is instead captured from turn (b) below.');
     }
 
-    // The chain row only renders for 2+ Stages (FR-065); poll its "N stages, M agents" summary rather than a fixed wait.
+    // The chain row only renders for 2+ Stages; poll its "N stages, M agents" summary rather than a fixed wait.
     try {
       await cdp.waitFor(
         `(() => { const t = document.querySelector('[aria-label="Transcript"]'); return !!t && /\\d+\\s+stages,\\s+\\d+\\s+agents/.test(t.textContent); })()`,

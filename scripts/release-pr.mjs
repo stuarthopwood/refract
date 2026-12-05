@@ -1,4 +1,4 @@
-// Pure helpers for `release.mjs`'s release-PR route (#2128, spec 006 FR-036 to FR-040): argument
+// Pure helpers for `release.mjs`'s release-PR route (#2128): argument
 // parsing, the branch and PR preconditions, the step plans and every recovery message. No I/O,
 // so each rule has a unit test in `release-pr.test.mjs`.
 

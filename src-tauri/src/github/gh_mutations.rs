@@ -484,7 +484,7 @@ fn classify_merge_failure(stderr: &str, stdout: &str) -> GhError {
 }
 
 /// `expectedHeadOid` makes GitHub refuse the update if the head moved after the caller read it,
-/// so the head check and the update are one atomic call (FR-021); `gh pr update-branch` has no
+/// so the head check and the update are one atomic call; `gh pr update-branch` has no
 /// such pin. The variables are `-f` fields, never interpolated into the query.
 const UPDATE_BRANCH_MUTATION: &str = "mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $updateMethod: PullRequestBranchUpdateMethod!) { updatePullRequestBranch(input: {pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, updateMethod: $updateMethod}) { pullRequest { id } } }";
 

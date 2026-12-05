@@ -1,4 +1,4 @@
-// Which Sessions the low-memory Triage dialog may stop (FR-037, #1890).
+// Which Sessions the low-memory Triage dialog may stop (#1890).
 
 import type { SessionSummary } from '../../../shared/ipc'
 

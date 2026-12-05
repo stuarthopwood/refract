@@ -83,7 +83,7 @@ describe('AdvancedRow save state (#2002)', () => {
   })
 })
 
-// #1701 (FR-347): omp runs no idle compaction for an RPC Session, so no idle key may claim it does.
+// #1701: omp runs no idle compaction for an RPC Session, so no idle key may claim it does.
 describe('AdvancedRow idle compaction keys (#1701)', () => {
   const IDLE_KEYS = ['compaction.idleEnabled', 'compaction.idleThresholdTokens', 'compaction.idleTimeoutSeconds']
 
@@ -102,7 +102,7 @@ function keyInfo(key: string): TokenGuardKeyInfo {
   return info
 }
 
-// #2527 (FR-543): the strategy rows say what each choice does.
+// #2527: the strategy rows say what each choice does.
 describe('AdvancedRow cache warming rows (#2527)', () => {
   it.each(['providers.cacheWarming', 'providers.cacheWarmingStrategy'])('names and explains every choice of %s', (key) => {
     const info = keyInfo(key)
@@ -123,7 +123,7 @@ describe('AdvancedRow cache warming rows (#2527)', () => {
   })
 })
 
-// #2523 (FR-545): the spend limits are USD amount rows, unset by default.
+// #2523: the spend limits are USD amount rows, unset by default.
 describe('AdvancedRow spend limit rows (#2523)', () => {
   const cap = keyInfo('session.maxCost')
   const usdRow = (value: number | undefined): string =>

@@ -1,4 +1,4 @@
-// #2311 (FR-350): three 14rem theme columns and their gaps need ~704px, so the Appearance page must use the wide
+// #2311: three 14rem theme columns and their gaps need ~704px, so the Appearance page must use the wide
 // Settings page width; the default `max-w-2xl` (640px) wraps the Custom column under Light.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

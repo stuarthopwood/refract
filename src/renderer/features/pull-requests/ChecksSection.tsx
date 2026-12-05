@@ -1,4 +1,4 @@
-// The checks list the merge card's Checks column expands to (spec 038 FR-011, FR-012; spec 001 FR-264):
+// The checks list the merge card's Checks column expands to:
 // the checks grouped by outcome -- only Action required and Failing expanded; Pending, Successful, Neutral
 // and Skipped collapsed. Every row pairs its status icon with the outcome word (never colour
 // alone) and offers "Open details" through an https ExternalLink, as ChangesTab does (no IPC).

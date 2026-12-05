@@ -1,4 +1,4 @@
-// Spec 024 FR-001 to FR-003: the one collapse/expand action shared by the rail's toggle button and
+// The one collapse/expand action shared by the rail's toggle button and
 // the Ctrl+Shift+B shortcut, including the focus rules (collapsing with focus inside the pane
 // moves it to the active panel's rail button; expanding moves it into the active panel's content,
 // or the launcher when no panel is open).

@@ -6,7 +6,7 @@ import type { FileAttachFailureReason } from './anyFileAttachments'
 
 /** A resolved dropped item. */
 export interface ResolvedDropItem {
-  /** Basename only, never a full path (FR-029). */
+  /** Basename only, never a full path. */
   name: string
   filePath: string
 }

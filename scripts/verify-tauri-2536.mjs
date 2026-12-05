@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #2536 (FR-577..FR-589, SC-126..SC-129, T1540 live part, T1556): Rewind/Fork/Copy/Edit-and-resend on chat
+// Live CDP check for #2536 (live part): Rewind/Fork/Copy/Edit-and-resend on chat
 // log messages. The scratch debug exe runs against the fake `omp` in serve mode with a seeded tree (three user turns, two agent
 // replies, one live turn added by the Session) so get_tree/navigate_tree/fork answer like OMP 18.22.2. All data is scratch
 // (REFRACT_DATA_DIR, REFRACT_OMP_SESSIONS_DIR = the fake's serve root), never the real %APPDATA%\refract-tauri or ~/.omp.

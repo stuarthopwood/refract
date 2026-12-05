@@ -1,7 +1,7 @@
-// The centred launcher list (spec 013 FR-010, User Story 2): shown with the pane open and no
+// The centred launcher list (User Story 2): shown with the pane open and no
 // panel open -- a list of every available panel, each row a button with its icon, name, and
 // (where it has one) its live count. This is a valid, reachable, non-transient state: closing the
-// last open panel always lands here (FR-009), it never collapses the pane.
+// last open panel always lands here, it never collapses the pane.
 import { cn } from '@/lib/utils'
 import { DiffStatCounts } from '../sessions/sessionDisplay'
 import { formatPanelCount, usePanelCount, type HostedPanelDescriptor } from './panel-registry'

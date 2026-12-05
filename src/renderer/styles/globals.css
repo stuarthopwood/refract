@@ -297,7 +297,7 @@
   --font-weight-semibold: 500;
   --font-weight-bold: 600;
   --text-readout: 13px;
-  /* #360: the one chat body line height (FR-222). Markdown prose, tables, code blocks, tool-call
+  /* #360: the one chat body line height. Markdown prose, tables, code blocks, tool-call
    * output and Advisor blocks all use the generated `leading-chat` utility instead of a per-component
    * leading, so a message mixing prose, a table and a code block reads at one rhythm. */
   --leading-chat: 1.625;
@@ -660,7 +660,7 @@ samp {
   --ring: oklch(0.58 0 0);
   --active-indicator: oklch(0.58 0.22 264.376);
   /* Gate round 3 fix (Main, #1074 follow-up, item 4): the "Focused" badge's own
-   * `bg-active-indicator/20` tint is a coloured, non-neutral fill -- FR-023's "stays solid"
+   * `bg-active-indicator/20` tint is a coloured, non-neutral fill -- its "stays solid"
    * exception, same category as `--send-foreground`/`--composer-selection-fg`, not the
    * softened `--foreground` alias cascade. Plain solid white, same pattern every other
    * `-foreground` token on a coloured fill already uses. */
@@ -832,7 +832,7 @@ samp {
    * the binding constraint. */
   --composer-selection-bg: color-mix(in oklab, var(--accent-text) 50%, transparent);
   /* #1074 DECIDED (gate round 1): this is text on a coloured tint, not ambient UI chrome, so
-   * FR-023's "stays solid on a coloured fill" rule applies -- a literal solid near-white, not
+   * its "stays solid on a coloured fill" rule applies -- a literal solid near-white, not
    * `var(--accent-foreground)` (which now resolves through the translucent `--foreground`).
    * Same value `--foreground` held before #1074 softened it. */
   --composer-selection-fg: oklch(0.985 0 0);
@@ -844,7 +844,7 @@ samp {
    * colour here is already held to) -- issue #731 now aliases `--state-unread-response` back
    * onto it, the first session state this role covers. */
   --severity-success: var(--state-working);
-  /* #1082 (spec 004 FR-033): Context usage figures blend in OKLCH between these stops (0, 30,
+  /* #1082: Context usage figures blend in OKLCH between these stops (0, 30,
    * 70, 100%); the 0% stop carries the green hue at near-zero chroma so the blend never
    * swings through another hue. Chroma stays inside sRGB so the renderer's blend matches the gate's;
    * each blend is gated at 4.5:1 (context-usage-contrast.mjs). */
@@ -886,7 +886,7 @@ samp {
   --severity-warning-bg: color-mix(in oklab, var(--severity-warning) 12%, transparent);
   --severity-error-bg: color-mix(in oklab, var(--severity-error) 12%, transparent);
   --severity-info-bg: color-mix(in oklab, var(--severity-info) 12%, transparent);
-  /* GitHub alert blockquotes (spec 038, FR-004): layer 3 tokens defaulting to semantic roles. */
+  /* GitHub alert blockquotes (spec 038): layer 3 tokens defaulting to semantic roles. */
   --alert-note: var(--severity-info);
   --alert-tip: var(--severity-success);
   --alert-important: var(--accent-text);
@@ -966,7 +966,7 @@ samp {
    * `--muted-foreground` tier). Gate-fix (round 2, corrected again): the real binding case
    * across this whole story is Obsidian's OWN `muted-foreground` on `sidebar-border`-hover,
    * 5.64:1 (informational, `sidebarBorderContrastRows`) -- tighter than `--composer-selection-
-   * fg` (#1050/#1074 DECIDED, solid per FR-023's coloured-fill rule) on its own selection
+   * fg` (#1050/#1074 DECIDED, solid per the coloured-fill rule) on its own selection
    * highlight over the command pill, Nordic Frost 5.82:1, the tightest ENFORCED pair.
    * Every alias that resolves to `var(--foreground)` below (`--card-foreground`, `--popover-foreground`,
    * `--secondary-foreground`, `--accent-foreground`, `--sidebar-foreground`,
@@ -1057,7 +1057,7 @@ samp {
    * translucent accent-text tint, applied unconditionally, 50% alpha like Dark (#1084). */
   --composer-selection-bg: color-mix(in oklab, var(--accent-text) 50%, transparent);
   /* #1074 DECIDED (gate round 1): see Dark's own comment on this token for the full reasoning
-   * -- text on a coloured tint stays solid per FR-023. This preset's own old solid `--foreground`
+   * -- text on a coloured tint stays solid. This preset's own old solid `--foreground`
    * value, before #1074 softened it. */
   --composer-selection-fg: #F8FAFC;
   /* Severity roles (#550 item 2 + item 5): success/warning/info reuse the exact hues this
@@ -1069,7 +1069,7 @@ samp {
    * All four also clear the >=3:1 non-text floor against `--background`/`--surface-1`/
    * `--surface-2`. */
   --severity-success: oklch(0.71 0.17 162.48);
-  /* #1082 (spec 004 FR-033): Context usage figures blend in OKLCH between these stops (0, 30,
+  /* #1082: Context usage figures blend in OKLCH between these stops (0, 30,
    * 70, 100%); the 0% stop carries the green hue at near-zero chroma so the blend never
    * swings through another hue. Chroma stays inside sRGB so the renderer's blend matches the gate's;
    * each blend is gated at 4.5:1 (context-usage-contrast.mjs). */
@@ -1208,10 +1208,10 @@ samp {
   --agent-spinner-core: #9A68E4;
 }
 
-/* Spec 007 T015 (FR-008, FR-009, FR-010): a dedicated high-contrast dark preset, not a scaled
+/* A dedicated high-contrast dark preset, not a scaled
  * copy of `.theme-dark` above -- every value here is deliberately pushed further from its paired
  * background/foreground than `.theme-dark`'s own margins, verified pair-by-pair against WCAG AA
- * (4.5:1 text, 3:1 non-text/large-text) by `scripts/check-theme-contrast.mjs` (FR-008). The base
+ * (4.5:1 text, 3:1 non-text/large-text) by `scripts/check-theme-contrast.mjs`. The base
  * surface is pure black/white (`oklch(0 0 0)` / `oklch(1 0 0)`), matching `src/shared/themes.ts`'s
  * `dark-high-contrast` swatch comment, so every other token's margin is measured against the
  * starkest possible background this design system can express. */
@@ -1463,7 +1463,7 @@ samp {
    * "do not create a second set" rule, same as Dark). `--severity-info` is the one new colour,
    * verified >=3:1 against `--background` (12.45:1) and `--card`/`--popover` (11.80:1). */
   --severity-success: var(--state-working);
-  /* #1082 (spec 004 FR-033): Context usage figures blend in OKLCH between these stops (0, 30,
+  /* #1082: Context usage figures blend in OKLCH between these stops (0, 30,
    * 70, 100%); the 0% stop carries the green hue at near-zero chroma so the blend never
    * swings through another hue. Chroma stays inside sRGB so the renderer's blend matches the gate's;
    * each blend is gated at 4.5:1 (context-usage-contrast.mjs). */
@@ -1565,7 +1565,7 @@ samp {
    * `--muted-foreground` tier). Gate-fix (round 2, corrected again): the real binding case
    * across this whole story is Obsidian's OWN `muted-foreground` on `sidebar-border`-hover,
    * 5.64:1 (informational, `sidebarBorderContrastRows`) -- tighter than `--composer-selection-
-   * fg` (#1050/#1074 DECIDED, solid per FR-023's coloured-fill rule) on its own selection
+   * fg` (#1050/#1074 DECIDED, solid per the coloured-fill rule) on its own selection
    * highlight over the command pill, THIS preset 5.82:1, the tightest ENFORCED pair.
    * Every alias that resolves to `var(--foreground)` below (`--card-foreground`, `--popover-foreground`,
    * `--secondary-foreground`, `--accent-foreground`, `--sidebar-foreground`,
@@ -1699,7 +1699,7 @@ samp {
    * light, so 50% drops the 4.5:1 text floor over the pill to 4.19:1. */
   --composer-selection-bg: color-mix(in oklab, var(--accent-text) 42%, transparent);
   /* #1074 DECIDED (gate round 1): see Dark's own comment on this token for the full reasoning
-   * -- text on a coloured tint stays solid per FR-023. This preset's own old solid `--foreground`
+   * -- text on a coloured tint stays solid. This preset's own old solid `--foreground`
    * value, before #1074 softened it. */
   --composer-selection-fg: #eff7fb;
   /* Severity roles: success/warning/error share the same hue every other built-in theme uses
@@ -1709,7 +1709,7 @@ samp {
    * (7.16:1), `--surface-1`/card (6.48:1) and `--surface-2`/popover (5.64:1), fixing the mock's
    * "accent and info are the same sky blue" finding. */
   --severity-success: oklch(0.70 0.17 162.48);
-  /* #1082 (spec 004 FR-033): Context usage figures blend in OKLCH between these stops (0, 30,
+  /* #1082: Context usage figures blend in OKLCH between these stops (0, 30,
    * 70, 100%); the 0% stop carries the green hue at near-zero chroma so the blend never
    * swings through another hue. Chroma stays inside sRGB so the renderer's blend matches the gate's;
    * each blend is gated at 4.5:1 (context-usage-contrast.mjs). */
@@ -1990,7 +1990,7 @@ samp {
    * 4.5:1 text floor over the pill (4.96:1 at 50%). */
   --composer-selection-bg: color-mix(in oklab, var(--accent-text) 46%, transparent);
   /* #1074 DECIDED (gate round 1): see Dark's own comment on this token for the full reasoning
-   * -- text on a coloured tint stays solid per FR-023. Same literal as Dark's own (#1039:
+   * -- text on a coloured tint stays solid. Same literal as Dark's own (#1039:
    * Cyber Amber's surfaces/text are byte-identical to Default Dark's). */
   --composer-selection-fg: oklch(0.985 0 0);
   /* Severity roles: success/error keep the same green/red hue family every other built-in theme
@@ -2008,7 +2008,7 @@ samp {
    * own `--severity-error` uses, per #568/#529 decision 5 -- `--destructive`/`--state-stopped`
    * alias it already; `--pr-closed` below is updated to the same literal too. */
   --severity-success: oklch(0.70 0.17 162.48);
-  /* #1082 (spec 004 FR-033): Context usage figures blend in OKLCH between these stops (0, 30,
+  /* #1082: Context usage figures blend in OKLCH between these stops (0, 30,
    * 70, 100%); the 0% stop carries the green hue at near-zero chroma so the blend never
    * swings through another hue. Chroma stays inside sRGB so the renderer's blend matches the gate's;
    * each blend is gated at 4.5:1 (context-usage-contrast.mjs). */
@@ -2077,7 +2077,7 @@ samp {
 /* ===== Issue #1048: Holiday touches (ambient loops + spinner glyph) ======================
  * Per-holiday ambient loop layer (Full only, `HolidayAmbientLoop.tsx`): mounted in the SAME
  * `-z-10`/`isolate` background layer `BrandWatermark.tsx`'s own 'live' variant uses. Gate round
- * 3 fix (High, item 2, FR-008 regression): scoped to ONE pane's own transcript container
+ * 3 fix (High, item 2 regression): scoped to ONE pane's own transcript container
  * (`ChatPane.tsx`'s `showAmbientLoop` prop) -- never `ChatPane.tsx`'s own `!session` Empty
  * fallback, and never the whole chat
  * panel a round 2 hoist briefly spanned, which let it paint UNDER the composer. Painting BEHIND
@@ -2191,7 +2191,7 @@ samp {
     @apply bg-background text-foreground font-ui font-normal;
   }
 
-  /* Issue #1267 (spec 032 FR-004): non-white text renders one weight step heavier at every size
+  /* Issue #1267: non-white text renders one weight step heavier at every size
    * (300 -> 400, 400 -> 500, 500 -> 600; bold stays 600, the top of the scale). The weight tokens
    * are remapped on the coloured element, so an explicit `font-medium` there resolves one step up
    * too, while the unclassed weight is set here. This is the base layer, so an explicit weight
@@ -2509,7 +2509,7 @@ samp {
   }
 }
 
-/* Personal Agent orb (#2061, FR-238): the marks differ by shape, so motion is only extra. It runs while
+/* Personal Agent orb (#2061): the marks differ by shape, so motion is only extra. It runs while
  * a turn runs (`data-animated`), and rests on a static frame under reduced motion (the global rules above
  * collapse it) and forced colours. Slow, one pulse about every 1.6s, far under three flashes a second. */
 @keyframes agent-orb-spin {
@@ -2554,7 +2554,7 @@ samp {
 [data-secret-input]::-ms-reveal { display: none; }
 [data-secret-input]::-ms-clear { display: none; }
 
-/* #572 FR-054: `[role='checkbox']` added so the ask card's new tick-box rows are squared the
+/* #572: `[role='checkbox']` added so the ask card's new tick-box rows are squared the
  * same way every other choice/option/tab control already is -- a round dot against a square
  * tick is the shape cue that tells single choice from multiple choice apart (decision D9). */
 /* Issue #1122 (one selected-item style): `role='treeitem'` joins this list so the Explorer tree
@@ -2563,7 +2563,7 @@ samp {
  * surface uses, instead of keeping their own hand-rolled `rounded`/`rounded-md` shape. */
 :is([role='option'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='radio'], [role='checkbox'], [role='tab'], [role='treeitem'], [data-slot='toggle-group-item'], [data-choice-item]) { border-radius: 0; }
 
-/* The title bar merged into the app's own top row (spec 001 T100, FR-057): `.drag-region` marks
+/* The title bar merged into the app's own top row: `.drag-region` marks
  * the left nav header and the chat header as the window's draggable area; `.no-drag-region`
  * carves out their own interactive children (buttons, inputs, menus) so dragging still works
  * everywhere else in that row, matching Electron's `-webkit-app-region` contract. */
@@ -2611,7 +2611,7 @@ samp {
   height: 24px;
 }
 
-/* Issue #1242 (spec 004 FR-042): the one shared status-text shimmer (#1210 reuses it). A band
+/* Issue #1242: the one shared status-text shimmer (#1210 reuses it). A band
  * brighter than the text sweeps across a gradient clipped to the glyphs; the base stops are the
  * plain base colour (`--shimmer-base`, default the row's own text colour; `ShimmerText`'s `tone` sets it), so the text never drops below that colour's own contrast, and the
  * band is lighter/darker toward `--foreground`, never lower contrast. `background-position` is
@@ -2736,7 +2736,7 @@ samp {
     text-decoration: underline 2px solid;
   }
 }
-/* #1874 (FR-241): the card edge is a `ring` box-shadow, which forced colors removes; a strong-edged Card (the Settings group) keeps an outline. */
+/* #1874: the card edge is a `ring` box-shadow, which forced colors removes; a strong-edged Card (the Settings group) keeps an outline. */
 @media (forced-colors: active) {
   [data-slot='card'][data-edge='strong'] {
     outline: 1px solid CanvasText;

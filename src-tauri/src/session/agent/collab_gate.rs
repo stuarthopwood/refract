@@ -1,4 +1,4 @@
-// Remote access capability gate (#1639, FR-341): is an omp collab host surface reported over RPC?
+// Remote access capability gate (#1639): is an omp collab host surface reported over RPC?
 
 use super::super::commands::is_builtin_source;
 use serde_json::Value;

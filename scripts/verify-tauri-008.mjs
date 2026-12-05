@@ -65,7 +65,7 @@ async function runChecks(cdp, { repoDir }) {
   assert(GH_LABEL.test(label), 'profile item has an accessible name naming the GitHub state (FR-004, FR-005)');
   assert(visible.length > 0, 'profile item shows a visible name or "Sign in" (FR-004)');
 
-  // FR-005: keyboard order and visible focus on the profile item and the cog.
+  // Keyboard order and visible focus on the profile item and the cog.
   // Real Tab navigation so :focus-visible applies (a programmatic focus() would not match it).
   await cdp.evaluate(`(() => { document.activeElement?.blur(); return true; })()`);
   let focusedName = { name: null };
@@ -97,7 +97,7 @@ async function runChecks(cdp, { repoDir }) {
     assert((await cdp.evaluate(SCOPE_UNNAMED(`document.querySelector('[role="menu"]')`))).length === 0, `every menu item has a name in ${cls}`);
     await shot(cdp, `${cls}-profile-menu.png`);
 
-    // FR-019: Theme submenu is a real radio group with exactly one checked preset.
+    // Theme submenu is a real radio group with exactly one checked preset.
     await clickMenuItem(cdp, 'Theme');
     await cdp.waitFor(`document.querySelectorAll('[role="menuitemradio"]').length > 1`, { timeoutMs: 10_000, label: 'Theme submenu radios' });
     const radios = await cdp.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).map((r) => r.getAttribute('aria-checked'))`);
@@ -110,14 +110,14 @@ async function runChecks(cdp, { repoDir }) {
   }
   await setTheme(cdp, 'theme-dark');
 
-  // Cog opens Settings (FR-002).
+  // Cog opens Settings.
   await cdp.click(`document.querySelector('[aria-label="Settings"]')`);
   await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'Settings opened from the cog' });
   assert(await cdp.evaluate(`!!document.querySelector('[aria-label="Back to chat"]')`), 'the cog opens Settings (FR-002)');
   await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
   await cdp.waitFor(`!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'back to chat' });
 
-  // Manage accounts: GitHub and agent sections stay separate; the agent one is read-only (FR-016, FR-017 deferred).
+  // Manage accounts: GitHub and agent sections stay separate; the agent one is read-only (deferred).
   await openMenu(cdp);
   await clickMenuItem(cdp, 'Manage accounts');
   await cdp.waitFor(`!!document.querySelector('[role="dialog"]') && Array.from(document.querySelectorAll('[role="dialog"] h2, [role="dialog"] h3')).some((h) => /Agent provider/i.test(h.textContent))`, { timeoutMs: 20_000, label: 'Manage accounts with agent section' });
@@ -134,7 +134,7 @@ async function runChecks(cdp, { repoDir }) {
   await checkMenuKeyboard(cdp, { nameButton: NAME_BUTTON, assert });
   await checkGithubCliAndUpdate(cdp, { nameButton: NAME_BUTTON, assert, log });
 
-  // Keyboard shortcuts dialog (FR-020).
+  // Keyboard shortcuts dialog.
   await checkDialogFocusReturn(cdp, {
     nameButton: NAME_BUTTON, assert, itemText: 'Keyboard shortcuts', readyExpr: DIALOG_OPEN,
     inside: async () => assert((await cdp.evaluate(`document.querySelector('[role="dialog"]').innerText`)).includes('Keyboard shortcuts'), 'Keyboard shortcuts dialog opens (FR-020)')
@@ -147,7 +147,7 @@ async function runChecks(cdp, { repoDir }) {
     }
   });
 
-  // Manage sessions screen (FR-025).
+  // Manage sessions screen.
   const overflow = await cdp.evaluate(`(() => { const s = ${NAME_BUTTON}.querySelector('span.truncate'); return s ? getComputedStyle(s).textOverflow : 'none'; })()`);
   assert(overflow === 'ellipsis', 'the profile name truncates with an ellipsis (FR-028)');
   await openMenu(cdp);

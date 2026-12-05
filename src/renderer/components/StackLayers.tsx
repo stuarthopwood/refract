@@ -1,5 +1,5 @@
-// The layers of one stack, bottom first (#1867, FR-008): every other layer is an underlined link, the
-// current one is plain text with a "This pull request" tag. Status carries an icon plus a word, never colour alone (FR-030).
+// The layers of one stack, bottom first (#1867): every other layer is an underlined link, the
+// current one is plain text with a "This pull request" tag. Status carries an icon plus a word, never colour alone.
 import type { ComponentType } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'

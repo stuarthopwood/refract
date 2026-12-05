@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTerminalStore } from '@/state/terminal-store'
 import type { TabInfo } from '../../../shared/ipc-terminal'
 
-// A shell that ended or never started says so in words and offers a fresh one in the same tab (spec 144 FR-017, US5).
+// A shell that ended or never started says so in words and offers a fresh one in the same tab (US5).
 
 /** Words for a shell that is no longer running, or null while it is starting or running. */
 export function describeShellEnd(tab: TabInfo): { title: string; detail: string | null } | null {

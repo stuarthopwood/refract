@@ -1,7 +1,7 @@
 // The "GitHub" block at the top of the session list (#504, ui-architect ruling): Pull requests
-// (specs/003-pull-request-management FR-001) and Issues, kept apart from the Project groups below
+// (specs/003-pull-request-management) and Issues, kept apart from the Project groups below
 // by a divider. A `role="group"` inside the existing Sessions `<nav>` (never a nested landmark).
-// `aria-current` gives the open view a visible AND accessible signal, never colour alone (FR-030).
+// `aria-current` gives the open view a visible AND accessible signal, never colour alone.
 import { useEffect, type ComponentType, type ReactNode } from 'react'
 import { CircleDotIcon, GaugeIcon, GitPullRequestIcon, HouseIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'

@@ -1,4 +1,4 @@
-// #1864 (FR-254): a commit headline links through `RefText`; a comment or review body links through
+// #1864: a commit headline links through `RefText`; a comment or review body links through
 // `rehypeItemRefs` in Markdown, so each reference renders exactly once and never twice.
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

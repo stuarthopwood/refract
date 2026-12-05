@@ -4,7 +4,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { addToChat, askAgent } from './terminalAgent'
 
 // Right-click, Shift+F10 or the Menu key on the terminal. Both items act on the developer's own click and nothing here
-// runs by itself (spec 144 FR-018 to FR-021).
+// runs by itself.
 
 type Action = 'add' | 'ask'
 

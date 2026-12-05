@@ -1,4 +1,4 @@
-// FR-204: the Agents panel is global, so closing the pane of the Session it is bound to leaves it open.
+// The Agents panel is global, so closing the pane of the Session it is bound to leaves it open.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRightPaneStore, useSplitStore, useSubagentPanelStore } from '@/state'
 import { closeChatPane } from './closeChatPane'

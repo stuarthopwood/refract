@@ -1,6 +1,6 @@
-// Locked blocks (FR-044): Mermaid, YAML front matter, raw HTML and footnotes show in the Rendered view as one card that
+// Locked blocks: Mermaid, YAML front matter, raw HTML and footnotes show in the Rendered view as one card that
 // keeps its bytes. The card replaces the block visually only; the document still holds every byte, and Edit in Source
-// jumps to the block in the Source view. Raw HTML is never rendered, so nothing in a block can run (FR-045).
+// jumps to the block in the Source view. Raw HTML is never rendered, so nothing in a block can run.
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, Facet, StateField, type Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'

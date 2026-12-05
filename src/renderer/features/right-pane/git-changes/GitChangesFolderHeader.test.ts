@@ -1,4 +1,4 @@
-// #1839 FR-322: a folder header's Stage, Unstage and Discard act on its files only, and Conflicts rows get none. Renders to a string (no jsdom).
+// #1839: A folder header's Stage, Unstage and Discard act on its files only, and Conflicts rows get none. Renders to a string (no jsdom).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

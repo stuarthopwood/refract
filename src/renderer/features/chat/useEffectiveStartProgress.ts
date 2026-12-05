@@ -4,7 +4,7 @@ import type { SessionStartProgress } from '../../../shared/model'
 
 const STARTING_PLACEHOLDER: SessionStartProgress = { kind: 'waiting', elapsedMs: 0 }
 
-/** Issue #1205 (FR-106): */
+/** Issue #1205: */
 export function useEffectiveStartProgress(
   sessionId: string,
   status: string | undefined,

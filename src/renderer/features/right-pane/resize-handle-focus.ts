@@ -1,4 +1,4 @@
-// The resize handle stops being focusable while chat is hidden (spec 137 FR-024), so a drag or arrow-key
+// The resize handle stops being focusable while chat is hidden, so a drag or arrow-key
 // step that hides chat while the handle has focus would strand it; the rail Chat pane toggle takes it.
 
 /** Whether the handle holds focus. A blur that arrives because the handle just became disabled is not the user leaving it. */

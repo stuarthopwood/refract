@@ -1,4 +1,4 @@
-// Pure helpers for the Manage sessions screen (spec 008 FR-025, T026): filtering, sorting, and
+// Pure helpers for the Manage sessions screen (T026): filtering, sorting, and
 // the count/summary wording, kept tiny and exported as plain functions for a future test
 // (matching this spec's own small-renderer-helper convention, e.g.
 // src/renderer/lib/account-format.ts).
@@ -24,8 +24,7 @@ const STATUS_ORDER: Record<SessionDisplayStatus, number> = {
 }
 
 /** Filters, then sorts, `sessions` per `filters` -- never mutates the input array. Search matches
- *  the session's name OR branch, case-insensitive substring (FR-025's own "filters name and
- *  branch" requirement). */
+ * the session's name OR branch, case-insensitive substring. */
 export function filterAndSortSessions(
   sessions: ProjectSessionSummary[],
   repositories: Repository[],

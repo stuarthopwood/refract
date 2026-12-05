@@ -1,4 +1,4 @@
-// Window close with unsaved Markdown edits (spec 137 FR-041, #878): the backend holds the close back and
+// Window close with unsaved Markdown edits (#878): the backend holds the close back and
 // asks; this answers `allow` only once nothing unsaved is left or the user chose Don't save, so a
 // failed save or an unanswered prompt can never end the app with edits lost.
 import { create } from 'zustand'

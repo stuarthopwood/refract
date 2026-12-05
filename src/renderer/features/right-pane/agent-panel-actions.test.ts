@@ -1,4 +1,4 @@
-// Spec 124 FR-019, FR-021 (#1888): a mutating panel action tells Rust it is about to change files,
+// A mutating panel action tells Rust it is about to change files,
 // changes nothing when Rust refuses, and does not wait for the follow-up reload.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PANEL_ACTION_HANDLERS, type PanelActionContext } from './agent-panel-actions'

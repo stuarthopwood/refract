@@ -6,7 +6,7 @@ export interface FolderBucket {
   entries: GitChangesFileEntry[]
 }
 
-/** Buckets a group's rows by their own folder, root files first, then folders in path order (#1839, FR-322). */
+/** Buckets a group's rows by their own folder, root files first, then folders in path order (#1839). */
 export function groupByFolder(entries: readonly GitChangesFileEntry[]): FolderBucket[] {
   const byFolder = new Map<string, GitChangesFileEntry[]>()
   for (const entry of entries) {

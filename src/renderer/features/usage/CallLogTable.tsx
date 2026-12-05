@@ -1,5 +1,5 @@
 // Spec 060 S2-12: the per-call log. Sort and paging are server side (`usage.calls`), so the
-// shared `SortableTable` is controlled by the store. No prompt text exists in a row (FR-015).
+// shared `SortableTable` is controlled by the store. No prompt text exists in a row.
 import { useEffect } from 'react'
 import { SortableTable } from '@/components/SortableTable'
 import type { SortableColumn } from '@/components/SortableTable'

@@ -38,7 +38,7 @@ export async function trustProjectAndStart({ repositoryId, start }: UntrustedPro
   await start()
 }
 
-/** Starts the Session with the Project left untrusted (FR-612); it will not be asked again this run. */
+/** Starts the Session with the Project left untrusted; it will not be asked again this run. */
 export async function startWithoutTrusting({ repositoryId, start }: UntrustedProject): Promise<void> {
   askedRepositoryIds.add(repositoryId)
   await start()
@@ -47,7 +47,7 @@ export async function startWithoutTrusting({ repositoryId, start }: UntrustedPro
 /**
  * Entry point for every Session start in a Project (the quick create, the branch picker, the
  * palette and issue or pull request starts): the first start in a Project that is not trusted
- * asks for trust before it runs (FR-605); every other start runs at once.
+ * asks for trust before it runs; every other start runs at once.
  */
 export function requestProjectSessionStart(repositoryId: string, start: () => void | Promise<void>): void {
   const repository = useRepositoriesStore.getState().repositories.find((candidate) => candidate.id === repositoryId)

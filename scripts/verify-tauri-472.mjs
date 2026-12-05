@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #472 (FR-194..FR-196): the nested Conversation list under each Session row. Covers the default-collapsed
+// Live CDP check for #472: the nested Conversation list under each Session row. Covers the default-collapsed
 // row, the chevron with its 5-newest cap and "Show all (N)", activating and deleting entries, the arrow-key model, no chevron
 // on an archived Session, and the expand state surviving an app restart. All data is scratch (REFRACT_DATA_DIR, the recorded-
 // frame fake omp in serve mode), never the real %APPDATA%\refract-tauri or ~/.omp.

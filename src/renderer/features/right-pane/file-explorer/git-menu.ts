@@ -29,7 +29,7 @@ function filesOf(node: ExplorerNode, statusMap: GitStatusMap | undefined, lookup
   return group ? [{ path: node.path, group }] : []
 }
 
-/** The Stage, Unstage and Discard items one Explorer row offers (#1842 FR-325); empty for conflicted, ignored, unchanged or unplaceable rows. */
+/** The Stage, Unstage and Discard items one Explorer row offers (#1842); empty for conflicted, ignored, unchanged or unplaceable rows. */
 export function explorerGitItems(node: ExplorerNode, statusMap: GitStatusMap | undefined, lookup: GroupLookup): ExplorerGitItem[] {
   const files = filesOf(node, statusMap, lookup)
   const keys: ExplorerGitKey[] = []

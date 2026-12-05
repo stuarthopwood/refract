@@ -14,7 +14,7 @@ import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../share
 import { IconButton } from '@/components/IconButton'
 import type { DiscardRequest } from './discard-request'
 
-/** What a pointer or key gesture on a row means for the selection (#1839 FR-321). */
+/** What a pointer or key gesture on a row means for the selection (#1839). */
 export type SelectIntent = 'click' | 'toggle' | 'range' | 'extend-down' | 'extend-up'
 
 export function GitChangesFileRow({

@@ -145,7 +145,7 @@ const refreshHeld = () => {
   for (const sessionId of holders.keys()) void useSyncStore.getState().refresh(sessionId)
 }
 
-/** FR-319 triggers: refresh now (Session shown or panel opened), on window focus, and every 5 minutes while the window is visible. Returns the release. */
+/** triggers: refresh now (Session shown or panel opened), on window focus, and every 5 minutes while the window is visible. Returns the release. */
 export function acquireSyncTriggers(sessionId: string): () => void {
   if (holders.size === 0) window.addEventListener('focus', refreshHeld)
   holders.set(sessionId, (holders.get(sessionId) ?? 0) + 1)

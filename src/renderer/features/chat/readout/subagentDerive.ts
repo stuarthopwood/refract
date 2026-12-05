@@ -18,7 +18,7 @@ export function deriveSubagentSettledPhrase(counts: SubagentCount): string {
   return parts.join(', ')
 }
 
-/** The composer pill's own wording (#1085, FR-201): "N running" while any agent runs, else the
+/** The composer pill's own wording (#1085): "N running" while any agent runs, else the
  * last Stage's "N failed"/"N exited" so a failure is never silent, else empty (no pill). It never
  * says "finished" and never names a cancelled agent (a stop the user asked for). */
 export function deriveSubagentPhrase(counts: SubagentCount): string {

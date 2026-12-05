@@ -53,7 +53,7 @@ interface SubagentPanelState {
   selectSubagent(subagentId: string, key?: string | null, options?: { silent?: boolean }): Promise<string | null>
   applyPatch(sessionId: string, subagentId: string, ops: TranscriptOp[]): void
   reset(): void
-  /** Clears the selection and cached streams when the Session's Conversation is reset, so a reused subagent name never inherits the previous Conversation's stream. Never closes the global panel (FR-204). No-op for other Sessions. */
+  /** Clears the selection and cached streams when the Session's Conversation is reset, so a reused subagent name never inherits the previous Conversation's stream. Never closes the global panel. No-op for other Sessions. */
   resetForNewConversation(sessionId: string): void
   /** Clears the selection and its cached stream when a Stage prune removed the selected agent, keeping the panel open (#1085). No-op for other Sessions or a kept selection. */
   dropPrunedSelection(sessionId: string, remaining: readonly { id: string }[]): void

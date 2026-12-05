@@ -18,7 +18,7 @@ export function diffOpenAnnouncement(path: string, background: boolean): string 
   return background ? `Opened diff of ${path.split('/').pop() ?? path} in the background` : undefined
 }
 
-/** Opens a Git changes row as a persistent diff tab with the same opener rules as a file row (FR-006). */
+/** Opens a Git changes row as a persistent diff tab with the same opener rules as a file row. */
 export function openDiffFromRow(sessionId: string, group: GitChangesGroupKind, path: string, activation: RowActivation): void {
   const options = rowOpenOptions(activation)
   const result = openDocument(

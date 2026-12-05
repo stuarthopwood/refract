@@ -1,4 +1,4 @@
-// #1874 (FR-240): a Settings group is a raised card with its heading inside; groups are split by whitespace only.
+// #1874: a Settings group is a raised card with its heading inside; groups are split by whitespace only.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'

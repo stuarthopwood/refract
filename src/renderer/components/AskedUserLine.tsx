@@ -18,7 +18,7 @@ import {
   type AskedUserQuestion
 } from '@/features/chat/askedUserLine'
 
-/** The recommendation cue: a glyph FR-139 names, with the word beside it or, in the digest, for screen readers only. */
+/** The recommendation cue: a glyph names, with the word beside it or, in the digest, for screen readers only. */
 function RecommendedMark({ visibleText }: { visibleText: boolean }) {
   return (
     <span data-recommended-mark className="inline-flex shrink-0 items-baseline gap-1 text-xs font-medium text-severity-success">
@@ -95,7 +95,7 @@ interface AskedUserLineProps {
   ref?: React.Ref<HTMLDivElement>
 }
 
-/** The read-only card for a finished ask (FR-139): a header toggle over one digest line per question, or each question in full. */
+/** The read-only card for a finished ask: a header toggle over one digest line per question, or each question in full. */
 export function AskedUserLine({ model, defaultOpen = false, ref }: AskedUserLineProps) {
   const [open, setOpen] = React.useState(defaultOpen)
   const bodyId = React.useId()

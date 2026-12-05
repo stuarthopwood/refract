@@ -1,4 +1,4 @@
-// Spec 001 FR-400 (#453): the Session list toggle's focus rule and its no-list case; no DOM is needed.
+// The Session list toggle's focus rule and its no-list case; no DOM is needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'

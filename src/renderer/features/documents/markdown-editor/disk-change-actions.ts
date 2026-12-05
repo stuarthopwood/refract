@@ -1,4 +1,4 @@
-// The three answers the disk-change bar offers (FR-042) and Save as for a deleted file (FR-035). Each reads the disk first, so
+// The three answers the disk-change bar offers and Save as for a deleted file. Each reads the disk first, so
 // the choice is made against what is there now, not against the preview the bar was raised on.
 import { fileName } from '@/components/document-path'
 import { useAgentAnnouncementStore } from '@/state/agent-announcement-store'

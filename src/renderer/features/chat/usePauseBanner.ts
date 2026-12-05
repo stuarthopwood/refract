@@ -1,4 +1,4 @@
-// Pause mode (#477, #2169 FR-287): the "Pausing after this turn" banner. It used to sit at the top of the chat body
+// Pause mode (#477, #2169): the "Pausing after this turn" banner. It used to sit at the top of the chat body
 // (`PausedBody.tsx`), far from the composer; it is now an entry in the one slot above the composer.
 import { focusSessionPane } from '@/lib/focus'
 import { useSessionsStore } from '@/state'

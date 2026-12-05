@@ -8,7 +8,7 @@ import { TerminalContextMenu } from './TerminalContextMenu'
 import { useTerminalSession } from './useTerminalSession'
 import { panelDomId, tabDomId } from './terminalTabs'
 
-// The one live xterm view for the shown tab. The shell runs in Rust whether or not this is mounted (spec 144 FR-008).
+// The one live xterm view for the shown tab. The shell runs in Rust whether or not this is mounted.
 
 interface TerminalViewProps {
   sessionId: string

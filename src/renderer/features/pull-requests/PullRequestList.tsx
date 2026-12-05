@@ -45,7 +45,7 @@ export function PullRequestList() {
   const allIdsKey = allIds.join('|')
 
   // Fetches on open and on every filter change, unless the held rows are fresh for these filters
-  // (FR-180); never polled. A search applies on Enter, which calls the Refresh below.
+  //; never polled. A search applies on Enter, which calls the Refresh below.
   useEffect(() => {
     void refreshIfStale(allIds)
     // `allIds` is covered by `allIdsKey`.

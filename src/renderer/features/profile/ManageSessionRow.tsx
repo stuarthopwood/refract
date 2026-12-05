@@ -1,4 +1,4 @@
-// One row in the Manage sessions screen (spec 008 FR-025): the shared Session row in its table
+// One row in the Manage sessions screen: the shared Session row in its table
 // layout (#934, ADR 0003), with this screen's own open, announce and focus behaviour supplied as a
 // `SessionRowSurface`. The row, its actions and its menus are the sidebar list's own.
 import { useMemo } from 'react'

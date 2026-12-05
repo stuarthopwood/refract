@@ -1,4 +1,4 @@
-// FR-181 (b), (c): a cold start shows the on-disk default lists at once, marked stale, and the fresh
+// A cold start shows the on-disk default lists at once, marked stale, and the fresh
 // fetch swaps the rows in and clears the mark. Only the untouched default open lists take the cache.
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { useIssuesStore } from './issues-store'

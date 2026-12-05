@@ -1,5 +1,4 @@
-// Pre-installed commands (macros): validation, the effective list, and the edit operations (#2046,
-// FR-304 to FR-307). A macro is a prompt sent as the user's turn when its `/name` is typed.
+// Pre-installed commands (macros): validation, the effective list, and the edit operations (#2046). A macro is a prompt sent as the user's turn when its `/name` is typed.
 
 use std::collections::HashSet;
 

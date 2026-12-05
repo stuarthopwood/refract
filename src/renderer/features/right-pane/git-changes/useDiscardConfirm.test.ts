@@ -1,4 +1,4 @@
-// #1135 FR-323: every discard waits for one Confirm, runs its parts in order, and says what failed. The repo has no jsdom,
+// #1135: Every discard waits for one Confirm, runs its parts in order, and says what failed. The repo has no jsdom,
 // so `useState`/`useRef` are the render-less stand-ins from the fixtures and the dialog element's props are the observable output.
 import type { ComponentProps } from 'react'
 import type * as ReactModule from 'react'

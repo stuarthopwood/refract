@@ -9,7 +9,7 @@ import { focusNearestGroupTrigger } from './focus'
 import { runPathAction } from './git-path-actions'
 import type { DiscardRequest } from './discard-request'
 
-/** A folder inside one group (#1839 FR-322): stage, unstage or discard exactly the files listed under it, never the folder itself. */
+/** A folder inside one group (#1839): stage, unstage or discard exactly the files listed under it, never the folder itself. */
 export function GitChangesFolderHeader({
   sessionId,
   group,

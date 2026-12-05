@@ -1,4 +1,4 @@
-// Per sender-and-target rate limit for Session messages (#1858, FR-013). A send takes its slot
+// Per sender-and-target rate limit for Session messages (#1858). A send takes its slot
 // before delivery and gives it back if delivery fails, so a refused send never uses the allowance.
 
 use std::collections::{HashMap, VecDeque};

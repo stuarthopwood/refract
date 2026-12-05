@@ -1,8 +1,8 @@
-// Issue #1205 (FR-105, FR-107): the quiet "Agent stopped" banner directly above the composer, shown
-// while the shown Session's agent is stopped and no FR-034/FR-035 stop banner applies (that
+// Issue #1205: the quiet "Agent stopped" banner directly above the composer, shown
+// while the shown Session's agent is stopped and no stop banner applies (that
 // banner replaces it; `ChatPane.tsx` passes `allowed` false then, and while a start is running).
 // Plain text, never colour alone, and `role="region"` rather than a live region, so opening a
-// stopped Session announces nothing extra. **Start agent** is the explicit start (FR-104).
+// stopped Session announces nothing extra. **Start agent** is the explicit start.
 import { toast } from 'sonner'
 import { focusSessionPane } from '@/lib/focus'
 import { useSessionsStore, useSettingsStore, useSplitStore } from '@/state'

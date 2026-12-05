@@ -1,4 +1,4 @@
-// Spec 137 FR-020 (#2075): an explicit Session selection shows a hidden chat; a startup restore never does.
+// An explicit Session selection shows a hidden chat; a startup restore never does.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAgentAnnouncementStore } from './agent-announcement-store'
 import { useRightPaneStore } from './right-pane-store'

@@ -4,7 +4,7 @@ import type { GitChangesSnapshot } from '../../../../shared/model'
 import { planDiffRetargets } from './diff-retarget'
 import { moveDiffOrigin } from './diff-row-focus-return'
 
-/** Stage and unstage land here as a snapshot change, so a bulk action or the row menu moves open diff tabs the same way (FR-030). */
+/** Stage and unstage land here as a snapshot change, so a bulk action or the row menu moves open diff tabs the same way. */
 export function useDiffTabRetarget(sessionId: string | null, snapshot: GitChangesSnapshot | null): void {
   useEffect(() => {
     if (!sessionId || !snapshot) return

@@ -1,4 +1,4 @@
-// FR-567: once a Project has no Session left, its worktrees root is an empty shell. Only a
+// Once a Project has no Session left, its worktrees root is an empty shell. Only a
 // non-recursive `remove_dir` ever runs here, so a root that holds anything survives untouched.
 
 use std::path::Path;

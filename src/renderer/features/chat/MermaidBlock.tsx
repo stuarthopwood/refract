@@ -56,7 +56,7 @@ function mermaidDiagramTypeLabel(diagramType: string): string {
 }
 
 // Reads `accTitle`/`accDescr` back out of the SVG's `<title>`/`<desc>` (an <img> hides them) via an
-// inert DOMParser, to expose as the image's accessible name/description (FR-043).
+// inert DOMParser, to expose as the image's accessible name/description.
 function parseMermaidSvgMeta(svg: string): { title: string | null; desc: string | null } {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   const title = doc.documentElement.querySelector(':scope > title')?.textContent?.trim() || null

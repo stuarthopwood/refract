@@ -1,4 +1,4 @@
-// A launch in a Project the developer has not trusted (FR-609); a child of the launch tests so it
+// A launch in a Project the developer has not trusted; a child of the launch tests so it
 // shares their fixtures. The trusted launch's arguments are pinned by the plain-launch test above.
 
 use super::*;

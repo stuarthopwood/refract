@@ -1,4 +1,4 @@
-// Spec 137 FR-020 (#2075 T019): Ctrl+N's fallback tells the user how to pick a project through the chat-area
+// Ctrl+N's fallback tells the user how to pick a project through the chat-area
 // announcer, which App.tsx mounts outside the collapsible chat panel, so hidden chat must not change it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
