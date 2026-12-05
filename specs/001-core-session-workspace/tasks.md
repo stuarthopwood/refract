@@ -7207,7 +7207,6 @@ Assessment: written before the build, so every task is open except the spec amen
 - [x] T1745 [US1] #2672: mark the story done in `docs/PLAN.md` after merge and note that #2673, #2674 and #2675 build on `ToolProfile` (FR-693 to FR-695). Per FR-693
 - [x] T1746 [US1] #2672: spec amendment in `spec.md` (FR-680 to FR-699, SC-170 to SC-175, acceptance scenarios 71 to 75, the Clarifications 2026-12-04 entry), `plan.md`, `contracts/ipc.md`, `quickstart.md` and this phase; docs only, no code. Per FR-680 to FR-699
 
-<<<<<<< ours
 ## Phase 229: Convergence (2026-12-04, issue #2643 under epic #2226, Checklist time boxes, due times, windows and alarms, FR-640 to FR-659, SC-152 to SC-157, US1/AC74 to AC77; RUST group A, then RENDERER group B)
 
 Assessment: written before the build. `ChecklistItem` in `checklist/model.rs` and `shared/checklist.ts` has no time field; `FILE_VERSION` is 2; the status engine in `ops.rs` stamps nothing on `in_progress` or `complete`; `shell/notifications.rs` moves Session status only and registers no action buttons; nothing orders the list by time (#2559's dependency order is not in the tree yet, only `waitingOn`); the rail icon has no Checklist count. #2644 (run automatically) needs this phase's instants, `timers` list and scheduler, so they are shared, not private. #2642 (owners, Next, Mine) edits the same row, panel and view files: this phase stacks on it or rebases onto it, and the slots are separate (plan.md, Amendment 2026-12-04). Group B needs group A only for the shared fixture and the wire fields.
@@ -7451,7 +7450,6 @@ Assessment: written before the build. `livePreview.ts` hides every `CodeMark` ex
 - [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
 - [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
 - [x] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre (live check 2026-12-04, merged debug build, evidence in scratch)
-=======
 ## Phase 234: Convergence (2026-12-04, issue #2675 under epic #2671, agent personas, supersedes #2078, FR-740 to FR-759, SC-188 to SC-193, SPEC GATE, then RUST and RENDERER lanes)
 Assessment: written before the build, so every task is open except the spec amendment. T1810 is a gate for the Manager `--agent-name` path only (FR-754, FR-755); a failed gate drops that path to display-only and does not stop the rest. Rust lane A (T1811 to T1826) lands first; renderer lane B (T1827 to T1834) stacks on it because it needs the summary fields and settings. Builds on the Director seams (FR-693 to FR-695) and does not need #2673 to merge.
 - [ ] T1810 [US1] #2675: SPEC GATE, on omp 19.4.3 or newer (the installed 19.4.1 has no `--agent-name`; upgrade or use the pinned build), record in `docs/spike/FINDINGS.md` (next free item): (a) the flag name and the version that adds it; (b) the accepted charset and length of its value; (c) where the name shows (`get_state`, the `task` parent record, the transcript); (d) that a `task` call's `name` is kept exactly. If (a) fails, FR-755 already covers it: Managers get a display-only persona, record that and continue. Per FR-754, FR-755
@@ -7484,4 +7482,3 @@ Assessment: written before the build, so every task is open except the spec amen
 - [ ] T1837 [US1] #2675: close #2078 as superseded by #2675 and mark the story done in `docs/PLAN.md` after merge. Per FR-758
 - [x] T1838 [US1] #2675: spec amendment in `spec.md` (FR-740 to FR-759, SC-188 to SC-193, acceptance scenarios 84 to 87, the Clarifications 2026-12-04 entry), `plan.md`, `contracts/ipc.md`, `quickstart.md` and this phase; docs only, no code. Per FR-740 to FR-759
 - [ ] T1839 [US1] #2675: reserved for the PR-body gap list from T1836 and one re-run of the lane gates after a rebase onto `main` once #2672 has merged. Per FR-693 to FR-695
->>>>>>> theirs

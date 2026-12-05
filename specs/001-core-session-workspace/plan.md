@@ -268,7 +268,6 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
-<<<<<<< ours
 ## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
 
 **Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
@@ -369,7 +368,6 @@ export function parallelGroupName(ids: readonly string[]): string
 Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
-=======
 ## Amendment 2026-12-04: Agent personas (issue #2675, epic #2671, supersedes #2078)
 
 **Summary**: adds the **Agent personas** setting and **Tone**, the `refract_staff_names` host tool, a per-Project persona registry, display of a persona in the Subagents card, panel and chat rows, a persona on Manager Sessions passed with `--agent-name`, and Refract-assigned personas for fallback-named subagents (spec.md FR-740 to FR-759, SC-188 to SC-193, Clarifications 2026-12-04). Names come from local lists; no model call. It builds on the Director seams (FR-693 to FR-695) and changes none of Director mode.
@@ -410,7 +408,6 @@ Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (1
 | Development Workflow | Pass | Rust tests for registry, lists, titles and the tool; renderer tests for the view-model and display; verified in the running app (SC-190 to SC-193). |
 
 No violations; the Complexity Tracking table stays empty.
->>>>>>> theirs
 
 ## Complexity Tracking
 
