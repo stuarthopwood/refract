@@ -45,6 +45,7 @@ fn session_row(id: &str, session_dir: &Path, current: &Path) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -87,6 +88,7 @@ async fn rig(status: Option<SessionStatus>, session_dir_is_root: bool) -> Rig {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .unwrap();

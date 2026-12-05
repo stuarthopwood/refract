@@ -218,11 +218,12 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
     expect(openHostedPanel.mock.calls[0]![2].opener).not.toBeNull()
   })
 
-  it('is the surface card: a block button on bg-surface-1 with a divider edge, and only phrasing content inside it', () => {
+  it('is the unboxed divided row: a block button with no surface or edge of its own, and only phrasing content inside it', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
     const html = button(agent({ role: 'Gate', whatItDid: 'Flagged **one** [defect](https://x.test)', status: 'running', liveDetail: 'live', subSteps: [{ label: 'step', status: 'running' }] }))
-    expect(html).toContain('bg-surface-1')
-    expect(html).toContain('border-divider')
+    const shell = html.slice(0, html.indexOf('<button'))
+    expect(shell).not.toContain('bg-surface-1')
+    expect(shell).not.toContain('border-divider')
     const inside = html.slice(html.indexOf('<button'), html.indexOf('</button>'))
     expect(inside).toMatch(/^<button[^>]*class="[^"]*\bblock\b/)
     expect(inside).not.toMatch(/<(p|ul|ol|li|a)[ >]/)

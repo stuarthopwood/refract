@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::git::git::git_raw;
-use crate::git::test_support::{init_repo, run_git};
+use crate::git::repo_trust::RepoTrust;
+use crate::git::test_support::{init_repo, install_marker_hook, run_git};
 
 struct Rig {
     work: PathBuf,
@@ -35,10 +36,15 @@ async fn rig() -> Rig {
 
 impl Rig {
     fn ctx(&self) -> SyncContext {
+        self.ctx_with(RepoTrust::Trusted)
+    }
+
+    fn ctx_with(&self, trust: RepoTrust) -> SyncContext {
         SyncContext {
             worktree: self.work.clone(),
             repository_id: format!("sync-test-{}", uuid::Uuid::new_v4()),
             base_branch: "fallback-base".to_string(),
+            trust,
         }
     }
 
@@ -176,6 +182,44 @@ async fn pulling_on_the_checked_out_default_branch_fast_forwards() {
 }
 
 #[tokio::test]
+async fn a_trusted_pull_runs_the_repository_hooks() {
+    let rig = rig().await;
+    rig.publish("remote.txt").await;
+    let marker = install_marker_hook(&rig.work, "post-merge").await;
+
+    run_pull(
+        &rig.ctx_with(RepoTrust::Trusted),
+        &session_id(),
+        "main",
+        &idle,
+    )
+    .await
+    .unwrap();
+
+    assert!(marker.exists(), "the post-merge hook ran");
+}
+
+#[tokio::test]
+async fn an_untrusted_pull_still_merges_but_skips_the_repository_hooks() {
+    let rig = rig().await;
+    rig.publish("remote.txt").await;
+    let marker = install_marker_hook(&rig.work, "post-merge").await;
+
+    let pull = run_pull(
+        &rig.ctx_with(RepoTrust::Untrusted),
+        &session_id(),
+        "main",
+        &idle,
+    )
+    .await
+    .unwrap();
+
+    assert!(matches!(pull, Pull::Done(MergeOutcome::Merged { .. })));
+    assert!(rig.work.join("remote.txt").exists());
+    assert!(!marker.exists(), "the post-merge hook did not run");
+}
+
+#[tokio::test]
 async fn the_live_branch_decides_between_fast_forward_and_merge() {
     let rig = rig().await;
     run_git(&rig.work, &["switch", "-q", "-c", "feature"]).await;
@@ -241,6 +285,7 @@ async fn status_has_no_count_and_falls_back_to_the_base_branch_when_no_default_r
         worktree: work,
         repository_id: format!("sync-test-{}", uuid::Uuid::new_v4()),
         base_branch: "fallback-base".to_string(),
+        trust: RepoTrust::Trusted,
     };
 
     let status = sync_status(&ctx, &idle).await;

@@ -37,9 +37,18 @@ export const renderedTheme = EditorView.theme({
   '.cm-md-bullet': { color: 'var(--md-marker)', display: 'inline-block', width: '1em', textAlign: 'center' },
   '.cm-md-rule': { display: 'inline-block', width: '100%', borderTop: '1px solid var(--border)', verticalAlign: 'middle' },
   '.cm-md-rule-line': { color: 'var(--muted-foreground)' },
-  '.cm-md-codeblock': { fontFamily: CODE_FONT, backgroundColor: 'var(--code-block-bg)', padding: '0 0.5rem' },
+  '.cm-md-codeblock': { fontFamily: CODE_FONT, backgroundColor: 'var(--code-block-bg)', color: 'var(--code-block-fg)', padding: '0 0.75rem' },
+  '.cm-md-codeblock-top': { borderTopLeftRadius: '0.5rem', borderTopRightRadius: '0.5rem' },
+  '.cm-md-codeblock-bottom': { borderBottomLeftRadius: '0.5rem', borderBottomRightRadius: '0.5rem' },
+  '.cm-md-codelabel': { color: 'var(--md-code-label)', fontFamily: CODE_FONT, fontSize: '0.75em' },
   '.cm-md-table': { fontFamily: CODE_FONT },
-  '.cm-md-image': { color: 'var(--muted-foreground)', border: '1px dashed var(--border)', borderRadius: '0.25rem', padding: '0 0.25em' }
+  '.cm-md-image': { color: 'var(--muted-foreground)', border: '1px dashed var(--border)', borderRadius: '0.25rem', padding: '0 0.25em' },
+  // Forced colours drop the card fill, so the outline is what still marks the block's edge.
+  '@media (forced-colors: active)': {
+    '.cm-md-codeblock': { borderLeft: '1px solid CanvasText', borderRight: '1px solid CanvasText' },
+    '.cm-md-codeblock-top': { borderTop: '1px solid CanvasText' },
+    '.cm-md-codeblock-bottom': { borderBottom: '1px solid CanvasText' }
+  }
 })
 
 const markdownHighlight = HighlightStyle.define([
@@ -51,6 +60,19 @@ const markdownHighlight = HighlightStyle.define([
   { tag: [tags.link, tags.url], color: 'var(--accent-text)' },
   { tag: tags.monospace, color: 'var(--md-code-fg)' },
   { tag: tags.quote, color: 'var(--muted-foreground)' }
+])
+
+const syntaxColour = (name: string) => `var(--syntax-${name})`
+
+/** Colours for the code inside a Rendered fenced block, from the same per-theme tokens the chat's code blocks use. */
+export const codeHighlight = HighlightStyle.define([
+  { tag: tags.comment, color: syntaxColour('comment') },
+  { tag: [tags.keyword, tags.modifier, tags.self, tags.tagName], color: syntaxColour('keyword') },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: syntaxColour('function') },
+  { tag: [tags.string, tags.regexp, tags.special(tags.string), tags.attributeValue], color: syntaxColour('string') },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom, tags.typeName, tags.className, tags.namespace], color: syntaxColour('constant') },
+  { tag: [tags.propertyName, tags.attributeName], color: syntaxColour('parameter') },
+  { tag: [tags.punctuation, tags.operator], color: syntaxColour('punctuation') }
 ])
 
 /** Source view: monospace text, line numbers, Markdown highlighting and find and replace (FR-036). */

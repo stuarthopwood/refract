@@ -56,6 +56,7 @@ async fn state_with_project(label: &str, origin_url: Option<&str>) -> AppState {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");

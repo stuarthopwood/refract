@@ -13,6 +13,7 @@ use crate::git::changes_status::{
     commit as git_commit, read_changes_status, stage_files, unstage_files,
 };
 use crate::git::git::{GitError, GitErrorCode};
+use crate::git::repo_trust::RepoTrust;
 use crate::omp::commit_message::{
     cancel as cancel_commit_message, generate as generate_commit_message,
 };
@@ -108,6 +109,19 @@ pub(super) async fn session_context(
         binding.base_branch.to_string(),
         session.archived_at.is_some(),
     ))
+}
+
+/// Whether the Session's repository-local hooks may run: a fork branch stays untrusted whatever the
+/// Project's own decision.
+pub(super) async fn session_trust(
+    state: &AppState,
+    session_id: &str,
+) -> Result<RepoTrust, IpcError> {
+    let registry = state.registry.lock().await;
+    let session = registry
+        .get_session(session_id)
+        .ok_or_else(|| not_found("This Session no longer exists"))?;
+    Ok(registry.project_trust(session))
 }
 
 /// Stage, unstage and discard change only `.git` and the index, so no watcher notices them (#1842).
@@ -364,11 +378,12 @@ pub fn git_changes_commit(state: AppState, args: Vec<Value>) -> HandlerFuture {
         }
         let amend = parse_amend(&args)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
+        let trust = session_trust(&state, &session_id).await?;
         {
             let _guard = read_guard_bounded(&session_id)
                 .await
                 .map_err(map_git_error)?;
-            git_commit(&worktree_path, &message, amend)
+            git_commit(trust, &worktree_path, &message, amend)
                 .await
                 .map_err(map_git_error)?;
         }
@@ -388,6 +403,18 @@ fn require_enabled(enabled: bool) -> Result<(), IpcError> {
     ))
 }
 
+/// `omp commit` loads the worktree's hooks and extensions and has no switch to stop that, so it
+/// only runs where the Project's agent configuration may load (FR-607).
+fn require_project_config_trusted(trusted: bool) -> Result<(), IpcError> {
+    if trusted {
+        return Ok(());
+    }
+    Err(IpcError::new(
+        "untrusted-project",
+        "Trust this Project to generate a commit message: the command runs the programs its folder names at startup.",
+    ))
+}
+
 /// Runs `omp commit --dry-run` on a throwaway index and resolves when the run ends; the user's
 /// staged selection is never touched. Refuses while the `aiCommitMessage` setting is off.
 pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -400,6 +427,7 @@ pub fn git_changes_generate_commit_message(state: AppState, args: Vec<Value>) ->
             "gitChanges.generateCommitMessage rejected an oversized sessionId",
         )?;
         require_enabled(state.settings.lock().await.ai_commit_message_enabled())?;
+        require_project_config_trusted(session_trust(&state, &session_id).await?.is_trusted())?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
         let message = generate_commit_message(&session_id, &worktree_path)
             .await

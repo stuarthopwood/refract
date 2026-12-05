@@ -123,6 +123,7 @@ async fn repositories_rename_notifies_the_list_and_returns_the_updated_repositor
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -174,6 +175,7 @@ async fn repositories_rename_recomputes_the_real_remote_for_a_configured_origin(
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -228,13 +230,18 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");
 
+    let patient = SweepBounds {
+        check: Duration::from_secs(120),
+        deadline: Duration::from_secs(120),
+    };
     let (first, second) = tokio::join!(
-        repositories_remotes(state.clone(), vec![]),
-        repositories_remotes(state.clone(), vec![])
+        remotes_single_flight(state.clone(), patient),
+        remotes_single_flight(state.clone(), patient)
     );
     let first = first.expect("first remotes sweep must succeed");
     let second = second.expect("second remotes sweep must succeed");
@@ -267,6 +274,7 @@ async fn state_with_repository(dir: &std::path::Path) -> (AppState, std::path::P
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");

@@ -14,7 +14,8 @@ fn push_options_default_to_no_force_when_absent_or_null() {
         assert_eq!(
             parse_push_options(&args).unwrap(),
             PushOptions {
-                force_with_lease: false
+                force_with_lease: false,
+                ..PushOptions::default()
             }
         );
     }

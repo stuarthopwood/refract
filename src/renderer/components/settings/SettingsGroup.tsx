@@ -33,11 +33,11 @@ export function SettingsGroup({ title, description, headingId, headingRef, descr
   const descriptionElementId = descriptionId ?? `${generatedId}-description`
   return (
     <Card
-      edge="strong"
+      edge="none"
       role="group"
       aria-labelledby={headingElementId}
       aria-describedby={description ? descriptionElementId : undefined}
-      className={cn('mb-6 gap-0 px-(--card-spacing) pb-0 last:mb-0', className)}
+      className={cn('mb-6 gap-0 bg-sidebar px-(--card-spacing) last:mb-0', className)}
     >
       <h3 ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1} id={headingElementId} className="text-sm font-medium">
         {title}

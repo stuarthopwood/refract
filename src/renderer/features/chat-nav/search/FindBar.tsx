@@ -77,6 +77,7 @@ export function FindBar({ sessionId }: { sessionId: string }) {
       role="search"
       aria-label="Find in chat"
       data-chat-find=""
+      edge="divider"
       className="inset-e-4 top-2 w-[min(30rem,calc(100%-2rem))]"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
