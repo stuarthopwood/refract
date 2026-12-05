@@ -417,6 +417,27 @@ async fn the_director_manager_and_staff_roles_are_written_like_any_other() {
     }
 }
 
+#[test]
+fn staff_follows_task_unless_it_has_its_own_model() {
+    let roles = |pairs: &[(&str, &str)]| -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(role, model)| (role.to_string(), model.to_string()))
+            .collect()
+    };
+    let cases: [(&[(&str, &str)], Option<&str>); 6] = [
+        (&[("staff", "a/s"), ("task", "a/t")], Some("a/s")),
+        (&[("task", "a/t")], Some("a/t")),
+        (&[("staff", "  "), ("task", "a/t")], Some("a/t")),
+        (&[("staff", "a/s")], Some("a/s")),
+        (&[("default", "a/d")], None),
+        (&[], None),
+    ];
+    for (pairs, want) in cases {
+        assert_eq!(staff_model(&roles(pairs)), want, "{pairs:?}");
+    }
+}
+
 #[tokio::test]
 async fn list_catalog_models_with_rejects_an_unknown_kind_before_ever_calling_omp() {
     let fake = FakeModelRolesExecutor::new(0, None);
