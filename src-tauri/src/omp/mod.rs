@@ -5,6 +5,7 @@ pub mod config;
 pub mod curated;
 pub mod diff;
 pub mod director_tools;
+pub mod director_overlay;
 pub mod goal_overlay;
 pub mod image_store;
 pub mod images;

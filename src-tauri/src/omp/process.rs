@@ -70,6 +70,8 @@ pub struct OmpProcessOptions {
     pub tool_profile: super::director_tools::ToolProfile,
     /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
     pub extra_config: Option<PathBuf>,
+    /// MCP tool names a Director launch denies by exact name (#2672, ADR 0025); empty passes no overlay.
+    pub mcp_deny: BTreeSet<String>,
     /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
     pub restricted_config: Option<PathBuf>,
     /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
@@ -98,6 +100,7 @@ impl OmpProcessOptions {
             tool_profile: super::director_tools::ToolProfile::Standard,
             extra_config: None,
             restricted_config: None,
+            mcp_deny: BTreeSet::new(),
             project_untrusted: false,
             project_tools: BTreeSet::new(),
             stacked_prs: false,

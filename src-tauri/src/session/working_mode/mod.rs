@@ -4,6 +4,7 @@
 pub mod away;
 mod away_form;
 mod director;
+pub(in crate::session) mod director_mcp;
 mod store;
 
 pub(in crate::session) use director::profile_for_launch;

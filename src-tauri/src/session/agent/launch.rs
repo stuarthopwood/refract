@@ -244,6 +244,7 @@ impl SessionAgent {
         (notice, true)
     }
 
+    /// Launches, and relaunches once when a Director launch found an MCP tool its overlay did not deny.
     pub(super) async fn launch(
         &self,
         session: &Session,
@@ -251,6 +252,22 @@ impl SessionAgent {
         pass_cwd_flag: bool,
         failure_prefix: &str,
     ) -> Result<(), AgentError> {
+        let first = self.launch_attempt(session, work_dir.clone(), pass_cwd_flag, failure_prefix, true);
+        if first.await? {
+            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false).await?;
+        }
+        Ok(())
+    }
+
+    /// `Ok(true)`: the process was stopped so the caller launches again with the overlay it learned.
+    async fn launch_attempt(
+        &self,
+        session: &Session,
+        work_dir: PathBuf,
+        pass_cwd_flag: bool,
+        failure_prefix: &str,
+        allow_relaunch: bool,
+    ) -> Result<bool, AgentError> {
         // A new life clears the previous life's stop marker.
         self.clear_stopped_on_request_marker().await;
         // Every life is a fresh run of the Conversation, so it hears the Checklist once, after a plain relaunch too.
@@ -288,6 +305,8 @@ impl SessionAgent {
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
         opts.tool_profile =
             crate::session::working_mode::profile_for_launch(self, director_strict).await;
+        let project = crate::session::working_mode::director_mcp::project_key(session, &work_dir);
+        let mcp_cover = crate::session::working_mode::director_mcp::prepare(&mut opts, &project);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
         let tool_access = {
             let registry = self.registry.lock().await;
@@ -434,6 +453,15 @@ impl SessionAgent {
                 return Err(AgentError::new("reattach-failed", detail));
             }
         };
+        // Holds the first prompt while omp's MCP servers join; one restart when the overlay missed a tool.
+        if let Some(cover) = &mcp_cover {
+            let missed = crate::session::working_mode::director_mcp::settle(&proc, &project, cover);
+            if missed.await && allow_relaunch {
+                self.state.lock().await.process = None;
+                proc.stop().await;
+                return Ok(true);
+            }
+        }
         let ask_dialog_enabled = send_set_ask_dialog(self, &proc).await;
         enable_message_deltas(&proc).await;
         let manager = self.tool_manager();
@@ -523,7 +551,7 @@ impl SessionAgent {
         // A choice made while stopped applies before the first prompt.
         crate::session::pending_selection::drain(self).await;
         crate::session::working_mode::on_launched(self).await;
-        Ok(())
+        Ok(false)
     }
 
     /// Closes stdin, waits for a graceful exit, then force-kills the process tree.

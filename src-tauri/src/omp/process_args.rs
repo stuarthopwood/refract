@@ -38,6 +38,25 @@ fn tools_args_for(
     }
 }
 
+/// The `--config` pair that denies the developer's MCP tools to a Director launch, or nothing for
+/// another profile or when no name is known. A failed write fails the launch: without it the
+/// Director would see tools `--tools` cannot limit.
+async fn director_overlay_args(
+    dir: &Path,
+    profile: ToolProfile,
+    denied: &BTreeSet<String>,
+) -> Result<Vec<String>, ProcessError> {
+    if !matches!(profile, ToolProfile::Director { .. }) || denied.is_empty() {
+        return Ok(Vec::new());
+    }
+    let path = super::director_overlay::write(dir, denied).await.map_err(|err| {
+        ProcessError::new(format!(
+            "OmpProcess: Director mode needs its MCP tool policy file and it could not be written ({err}); not launching without it"
+        ))
+    })?;
+    Ok(vec!["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
 /// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
 /// run code, and the tool approvals the Project names, to the developer's global values, plus a
 /// warning when some could not be read. A launch without it would run what an untrusted Project
@@ -193,6 +212,7 @@ async fn build_args_in(
         args.extend(plan_overlay_args(data_dir).await?);
     }
     args.extend(tools_args(opts.tool_profile)?);
+    args.extend(director_overlay_args(data_dir, opts.tool_profile, &opts.mcp_deny).await?);
     match goal_overlay_args(data_dir).await {
         Ok(pair) => args.extend(pair),
         Err(warning) => {
@@ -224,3 +244,7 @@ pub(super) fn trust_system_ca(command: &mut tokio::process::Command) {
 #[cfg(test)]
 #[path = "process_args.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "process_args_director.test.rs"]
+mod director_tests;

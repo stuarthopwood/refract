@@ -1,0 +1,165 @@
+// Director launches deny the developer's MCP tools by exact name (#2672, ADR 0025, FR-687). omp
+// connects MCP servers after it is ready, so a Project's tool names are only known from a launch that
+// has already run. A launch that finds a name its overlay did not cover holds the first prompt, waits
+// for the servers to join, and relaunches once with the names it saw.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::json;
+use tokio::time::Instant;
+
+use crate::omp::director_overlay::{denied, mcp_names, remember, remembered};
+use crate::omp::director_tools::ToolProfile;
+use crate::omp::process::{OmpProcess, OmpProcessOptions};
+use crate::session::agent::{PendingRequest, SessionAgent};
+use crate::store::registry::Session;
+
+/// How long a launch waits for omp's MCP servers to join before it goes with what it has.
+const JOIN_CEILING: Duration = Duration::from_secs(20);
+const POLL_EVERY: Duration = Duration::from_millis(500);
+const STATE_TIMEOUT_MS: u64 = 10_000;
+
+/// What a launch's overlay covers, and what the Project's last launch saw.
+pub(in crate::session) struct Cover {
+    remembered: Option<BTreeSet<String>>,
+    covered: BTreeSet<String>,
+}
+
+impl Cover {
+    fn new(remembered: Option<BTreeSet<String>>, allow: &BTreeSet<String>) -> Self {
+        let mut covered = remembered.clone().unwrap_or_default();
+        covered.extend(allow.iter().cloned());
+        Self {
+            remembered,
+            covered,
+        }
+    }
+
+    fn has_unseen(&self, current: &BTreeSet<String>) -> bool {
+        !current.is_subset(&self.covered)
+    }
+}
+
+/// The names the developer opted in to. The setting that fills it is not built yet, so none are.
+fn opted_in() -> BTreeSet<String> {
+    BTreeSet::new()
+}
+
+/// A Project's key: the repository, else the working folder (the Personal Agent has none).
+pub(in crate::session) fn project_key(session: &Session, work_dir: &Path) -> String {
+    session
+        .repository_id
+        .clone()
+        .unwrap_or_else(|| work_dir.to_string_lossy().into_owned())
+}
+
+/// Sets the launch's denied names and says what they cover; `None` for a profile with no overlay.
+pub(in crate::session) fn prepare(opts: &mut OmpProcessOptions, project: &str) -> Option<Cover> {
+    if !matches!(opts.tool_profile, ToolProfile::Director { .. }) {
+        return None;
+    }
+    let allow = opted_in();
+    let cover = Cover::new(remembered(project), &allow);
+    opts.mcp_deny = denied(&cover.covered, &allow);
+    Some(cover)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Wait,
+    Done { relaunch: bool },
+}
+
+/// One poll's verdict. A name outside the overlay needs a relaunch once the list has stopped
+/// changing; with none, the launch is done as soon as every name seen before is back.
+fn step(cover: &Cover, current: &BTreeSet<String>, previous: Option<&BTreeSet<String>>) -> Step {
+    if cover.has_unseen(current) {
+        return if previous == Some(current) {
+            Step::Done { relaunch: true }
+        } else {
+            Step::Wait
+        };
+    }
+    match &cover.remembered {
+        Some(seen_before) if seen_before.is_subset(current) => Step::Done { relaunch: false },
+        _ => Step::Wait,
+    }
+}
+
+/// `None` when the process cannot answer, which ends the wait: it is gone or going.
+async fn fetch(proc: &OmpProcess) -> Option<Option<BTreeSet<String>>> {
+    let reply = proc
+        .request(json!({ "type": "get_state" }), STATE_TIMEOUT_MS)
+        .await
+        .ok()?;
+    let ok = reply.get("success").and_then(|v| v.as_bool()) == Some(true);
+    Some(ok.then(|| mcp_names(reply.get("data").unwrap_or(&json!(null)))))
+}
+
+/// Holds a Director launch until its MCP tools have joined, remembers what it saw, and returns
+/// whether the overlay missed a name so the launch must restart. The names are remembered first, so
+/// the relaunch's overlay covers them and the restart happens once.
+pub(in crate::session) async fn settle(proc: &OmpProcess, project: &str, cover: &Cover) -> bool {
+    let deadline = Instant::now() + JOIN_CEILING;
+    let mut current = BTreeSet::new();
+    let mut previous: Option<BTreeSet<String>> = None;
+    let mut answered = false;
+    let relaunch = loop {
+        match fetch(proc).await {
+            None => return false,
+            Some(Some(names)) => {
+                answered = true;
+                current = names;
+                if let Step::Done { relaunch } = step(cover, &current, previous.as_ref()) {
+                    break relaunch;
+                }
+                previous = Some(current.clone());
+            }
+            Some(None) => {}
+        }
+        if Instant::now() >= deadline {
+            break cover.has_unseen(&current);
+        }
+        tokio::time::sleep(POLL_EVERY).await;
+    };
+    if answered {
+        remember(project, &current);
+    }
+    relaunch
+}
+
+/// A Director launch already denies every MCP tool it knows by name; an approval request for one is
+/// a tool the overlay missed, so it is refused too. Yolo skips every approval, as it does for omp.
+fn refuses(tool: &str, launched_director: bool, yolo: bool) -> bool {
+    launched_director && !yolo && tool.starts_with(crate::omp::director_overlay::MCP_PREFIX)
+}
+
+pub(in crate::session) async fn on_request(agent: &SessionAgent, request: &PendingRequest) {
+    let PendingRequest::Approval {
+        request_id, tool, ..
+    } = request
+    else {
+        return;
+    };
+    super::ensure_loaded(agent).await;
+    let launched_director = agent.with_working_mode_state(|s| s.launched_director).await;
+    if !refuses(tool, launched_director, agent.tool_is_yolo().await) {
+        return;
+    }
+    match agent
+        .answer_request(request_id.clone(), json!({ "approve": false }))
+        .await
+    {
+        Ok(()) => {
+            let text = format!("Director mode refused {tool}: a Director does not use MCP tools. Staff can.");
+            agent.lane_notice(text, "info").await;
+        }
+        Err(err) => log::warn!("director: could not refuse {tool}: {err}"),
+    }
+}
+
+#[cfg(test)]
+#[path = "director_mcp.test.rs"]
+mod tests;

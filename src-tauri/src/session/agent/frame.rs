@@ -213,6 +213,7 @@ impl SessionAgent {
             DialogClassification::Request(request) => {
                 // push_pending_request handles the row, NeedsYou, and the emit in one call.
                 self.push_pending_request(request.clone()).await;
+                crate::session::working_mode::director_mcp::on_request(self, &request).await;
                 crate::session::working_mode::away::on_request(self, request).await;
             }
         }

@@ -307,6 +307,7 @@ async fn check_omp_signed_in() -> Check {
         plan_mode: false,
         tool_profile: Default::default(),
         extra_config: None,
+        mcp_deny: Default::default(),
         restricted_config: None,
         project_untrusted: false,
         project_tools: Default::default(),
