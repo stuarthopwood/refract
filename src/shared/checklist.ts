@@ -78,6 +78,21 @@ export interface ChecklistItem {
   startedAt?: string;
   /** Stamped on `complete`; cleared on a reopen. */
   completedAt?: string;
+  /** The Manager Session that owns this step in a Director tree; omitted when unassigned (the Director's) and never `null`. */
+  assignee?: string;
+  /** The Session whose call last changed the step; omitted until a tree member changes it. */
+  updatedBySession?: string;
+}
+
+/** The role a `refract_checklist` result reports for its caller in a Director tree. */
+export type ChecklistRole = 'director' | 'manager';
+
+/** A step another Manager changed since the caller last read, as a `refract_checklist` result lists it beside `userChanges`. */
+export interface PeerChange {
+  id: string;
+  /** The Session id of the Manager that made the change. */
+  by: string;
+  status: ItemStatus;
 }
 
 /** A removed item's id, kept so the agent can be told it is gone. */
@@ -210,6 +225,8 @@ export const ITEM_KEYS = key<ChecklistItem>({
   alarm: true,
   startedAt: true,
   completedAt: true,
+  assignee: true,
+  updatedBySession: true,
 });
 /** Property names of a last-developer-op entry. */
 export const LAST_DEVELOPER_OP_KEYS = key<LastDeveloperOp>({ kind: true, rev: true, fields: true });
