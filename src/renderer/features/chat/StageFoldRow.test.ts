@@ -62,7 +62,11 @@ describe('StageFoldRow', () => {
     const stages = foldedStages(3)
     const button = buttonOf(render(stages))
     expect(button).not.toContain('aria-label')
-    expect(button.replace(/<[^>]*>/g, '').trim()).toBe(foldLabel(stages))
+    const visibleText = button
+      .split('>')
+      .map((part) => part.split('<')[0])
+      .join('')
+    expect(visibleText.trim()).toBe(foldLabel(stages))
   })
 
   it("follows the developer's own toggle: open shows the Stage lines and flips aria-expanded", () => {
