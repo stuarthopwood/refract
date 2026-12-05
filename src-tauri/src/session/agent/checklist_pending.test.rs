@@ -8,7 +8,7 @@ use crate::checklist::model::{ChecklistFile, ItemStatus, SendAction, MAX_SEND_RE
 use crate::checklist::records::{accept_complete, add_send_record};
 use crate::checklist::store::LiveSession;
 use crate::checklist::test_support::{checklist, item};
-use crate::session::agent::pause_subagents::fixture::{fixture_with, Fixture, Stub};
+use crate::session::agent::pause_subagents::fixture::{fixture_with, Fixture, Stub, POLLS};
 use crate::session::agent::SessionStatus;
 
 fn user_frame(text: &str) -> Value {
@@ -176,7 +176,7 @@ async fn stop_settles_a_queued_unstarted_complete() {
     // `stop` waits for the Session to go idle, so run it aside and release it afterwards.
     let agent = fx.agent.clone();
     let stopping = tokio::spawn(async move { agent.stop().await });
-    for _ in 0..200 {
+    for _ in 0..POLLS {
         if status(&file(&fx).await) == ItemStatus::Upcoming {
             break;
         }

@@ -11,26 +11,33 @@ type Modes = BTreeMap<String, WorkingMode>;
 
 static STORE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+#[cfg(not(test))]
 fn file() -> PathBuf {
-    #[cfg(test)]
-    if let Some(scratch) = SCRATCH_DIR.with(|dir| dir.borrow().clone()) {
-        return scratch.join("working-modes.json");
-    }
     crate::data_dir().join("working-modes.json")
 }
 
-// A test that switches modes through `set_mode` would otherwise write its Session into the real data
-// folder. The override is per thread, which is where a `#[tokio::test]` runs its futures; a test that
-// calls `use_scratch_dir` must stay on the current-thread runtime (never `flavor = "multi_thread"`
-// or `tokio::spawn` onto another thread), or its writes leave the scratch folder.
+#[cfg(test)]
+fn file() -> PathBuf {
+    SCRATCH_FILE.with(|slot| {
+        slot.borrow_mut()
+            .get_or_insert_with(|| crate::test_scratch::path("working-modes.json"))
+            .clone()
+    })
+}
+
+// A test must never read or write the real data folder, not even one that only resolves a Session's
+// tree, so a thread that names no folder gets its own temporary one. The file is per thread, which
+// is where a `#[tokio::test]` runs its futures; a test must stay on the current-thread runtime
+// (never `flavor = "multi_thread"` or `tokio::spawn` onto another thread), or its Sessions are
+// looked up in another thread's file.
 #[cfg(test)]
 thread_local! {
-    static SCRATCH_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static SCRATCH_FILE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
 pub(super) fn use_scratch_dir(dir: PathBuf) {
-    SCRATCH_DIR.with(|slot| *slot.borrow_mut() = Some(dir));
+    SCRATCH_FILE.with(|slot| *slot.borrow_mut() = Some(dir.join("working-modes.json")));
 }
 
 pub(super) async fn load(session_id: &str) -> Option<WorkingMode> {

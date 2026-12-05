@@ -128,12 +128,10 @@ pub fn user_changes(list: &Checklist, reader: &str) -> ChangeSet {
 }
 
 /// Raises the reader's `seenRev` to the one the agent quoted, clamped to what Rust issued it and to
-/// `rev`, so quoting `rev` after an overflow cannot skip undelivered changes. A plain `get`
-/// passes the `seenRev` of its own result, because a finished Checklist never prompts a quote and
-/// the hint would otherwise repeat on every message; a lost plain `get` result can therefore drop
-/// the changes it delivered. Call it on the checklist the call's own op produced, so both reach
-/// the file in one write. A removal record is kept until every reader has passed it, so a shared
-/// list never drops one a slower reader has not seen.
+/// `rev`, so quoting `rev` after an overflow cannot skip undelivered changes. A plain `get` passes
+/// its own result's `seenRev`, since a finished Checklist never prompts a quote; a lost plain `get`
+/// result can therefore drop what it delivered. Call it on the checklist the call's own op produced,
+/// so both reach the file in one write. A removal record stays until every reader has passed it.
 pub fn acknowledge(list: &mut Checklist, reader: &str, quoted: Option<u64>) {
     if let Some(quoted) = quoted {
         let reach = quoted

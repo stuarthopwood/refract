@@ -7,12 +7,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 // CAPS-BEGIN: `src/shared/checklist.test.ts` reads this block as text; keep one `pub const NAME: type = value;` per line.
-/// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; version 3 added
-/// item `timeBox`, `alarm`, `startedAt` and `completedAt` and the file's `timers`; version 4 added
-/// item `assignee` and `updatedBySession` and replaced the list's `agentSeenRev` and `issuedSeenRev`
-/// with `readers`, one cursor per reader Session. An older file reads unchanged (each new field
-/// defaults to absent or empty, and the legacy cursors seed the owning Session's reader entry) and
-/// is rewritten as version 4 on its next save.
+/// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; 3 added `timeBox`,
+/// `alarm`, `startedAt`, `completedAt` and the file's `timers`; 4 added `assignee` and
+/// `updatedBySession` and replaced the list's `agentSeenRev` and `issuedSeenRev` with `readers`, one
+/// cursor per reader Session. An older file reads unchanged and is rewritten as version 4 on its
+/// next save.
 pub const FILE_VERSION: u32 = 4;
 /// Byte cap for an item's text.
 pub const MAX_TEXT_BYTES: usize = 200;
