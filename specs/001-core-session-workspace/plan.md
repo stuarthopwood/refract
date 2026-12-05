@@ -226,6 +226,40 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Auto-prewalk switch and styled notice rows
+
+**Summary**: closes issue #2563 (Decided Stuart 2026-12-04, three rounds; spec.md FR-590 to FR-603, SC-130 to SC-134, acceptance scenarios 66 to 69, Clarifications 2026-12-04). Settings > Models gets an **Auto-prewalk** Off / Suggest / On control (default **On**) writing OMP's `prewalk.auto`; the forced-off overrides go; OMP's `source: "prewalk"` notices are kept in the transcript and drawn as styled rows with role chips. In Suggest mode the `suggested` row asks "I feel this should be planned out first then implemented. Would you like me to do that?" through a new shared inline Yes/No row (`BinaryAskRow`, the simple binary ask): **Yes** stops the turn, arms prewalk and resends the prompt; **No** dismisses.
+
+**Evidence (read on `8c6a64fee`)**:
+- `src-tauri/src/omp/token_guard/values.rs`: `KEYS` has no `prewalk.auto`; `write_key` writes `prewalk.auto: off` after `prewalk.enabled` is set false (about lines 419-421). `overlay.rs` `render` does the same for the legacy overlay (about lines 83-84).
+- `src-tauri/src/omp/transcript.rs`: `apply_frame_items` turns every `notice` frame into a sourceless item through `push_notice(..., None)`; `NoticeSource` has only `Extension`; `src/shared/model.ts` mirrors it.
+- `src-tauri/src/session/prewalk.rs` reads `source: prewalk` notices only for the pill state; it does not shape the transcript and stays unchanged.
+- `token_guard/migrate.rs` already has a marker-flag catch-up for `providers.cacheRetention` (#2209); this reuses its pattern.
+- `src/shared/tokenGuard.ts` rows feed Settings > Advanced; the Advisor model is outside them with its own row (`AdvisorModelRow.tsx`). Auto-prewalk follows that shape. `prewalk.enabled` ("Start Sessions with prewalk") stays an Advanced row.
+- OMP 19.4.1 binary strings give the five notice shapes (contracts/ipc.md, Auto-prewalk).
+- Arm path for **Yes** (read on `9cd0866eb`): `features/sessions/prewalkActions.ts` `setPrewalk(sessionId, true)` sends OMP's `/prewalk` through `chat.send`; the Prewalk pill's `applyChoice` in `GoalPrewalkMenu.model.ts` calls it only when the state is not already `armed`, and `goalPrewalkItems` holds the blocked reasons (agent stopped, a goal exists). `chat.stop` plus `restoreQueuedMessages` in `restoreQueue.ts` is what the Stop button does. `TurnErrorRow.tsx` is the precedent for resending a prompt: it finds the preceding `user` item, resends text only, refuses attachments, and reads `status === 'working'` from the sessions store.
+- No shared binary-choice row exists in `src/renderer/components/` (`AskChoiceGroup` and `AskFormFooter` serve the multi-option ask card). The repo has no jsdom, so component tests render to a string and the click and focus rules live in pure helpers, as `AskChoiceGroup.test.ts` does.
+
+**Files to change**:
+- Rust group: `omp/token_guard/values.rs`, `overlay.rs`, `migrate.rs`, `omp/transcript.rs` (a small mapping helper in a new `omp/transcript/` file if the size gate demands it), and their test files.
+- Renderer group: `src/shared/model.ts`, `frames.ts`, `tokenGuard.ts`, new `src/shared/prewalkNotice.ts`; the Settings > Advanced changed-rows helper; new `PrewalkAutoRow.tsx` beside `AdvisorModelRow.tsx` and one line in `ModelRolesSection.tsx`; new `PrewalkNoticeRow.tsx` in `features/chat/` and one dispatch line in `NoticeRow.tsx`. For the binary ask: new `src/renderer/components/BinaryAskRow.tsx` (and its test), a small answers store in `src/renderer/state/` keyed by Session and item id, new `features/chat/prewalkSuggestAsk.ts` (the disabled-reason order, the resendable prompt, and the stop, arm, resend sequence) with its test, `PrewalkNoticeRow.tsx` rendering `suggested` through `BinaryAskRow`, and a `docs/design/components.md` entry.
+- `contracts/ipc.md`: new "Auto-prewalk" section.
+
+**Contract change**: no new request. `tokenGuard.get/set/reset` carry the string key `prewalk.auto`; transcript notice items may carry `source: "prewalk"`. **Yes** reuses `chat.stop` and `chat.send` only (contracts/ipc.md, Auto-prewalk).
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The judge and the arm stay OMP's; Refract only writes the config key and draws OMP's own notice. |
+| II. RPC wire contract | Pass | Reads the documented `notice` frame fields `message`, `level` and `source`; unrecognised text has a raw-text fallback. |
+| IV. Evidence before design | Pass | The five shapes come from the OMP 19.4.1 binary strings; the live check re-reads them. |
+| V. Tauri security baseline | Pass | The renderer never writes OMP's config directly; `source` is mapped from one exact value, never forwarded as-is. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Verified by running the app (quickstart), with focused unit tests for the parser and the catch-up. |
+
+No violations; the Complexity Tracking table stays empty.
+
 ## Amendment 2026-12-04: Director mode (issue #2672, epic #2671)
 
 **Summary**: adds a `director` Working mode, `/director`, a Strict setting and the `director`, `manager` and `staff` model roles (spec.md FR-680 to FR-699, SC-170 to SC-175, Clarifications 2026-12-04). The Director's read-only limit is a launch `--tools` allow-list, so write and shell tools are absent from its tool list; the prompt instruction only steers (FR-683, FR-684). Staff are `task` subagents. Managers (#2673), the shared checklist (#2674) and persona names (#2675) are separate issues and get seams only (FR-693 to FR-695).

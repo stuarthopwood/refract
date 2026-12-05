@@ -19,6 +19,7 @@ import { CHAT_MODEL_ROLES, MODEL_KIND_ROLES, ROLE_CATALOG_KIND } from '../../../
 import type { CatalogKind, ModelRoleId } from '../../../shared/model'
 import { defaultProvider, providersInCatalog } from './modelProviderFilter'
 import { AdvisorModelRow } from './AdvisorModelRow'
+import { PrewalkAutoRow } from './PrewalkAutoRow'
 import { ProviderSwitch } from './ProviderSwitch'
 import { CATALOG_KIND_LABEL, RoleCatalogStatus } from './RoleCatalogStatus'
 import { RoleRow } from './RoleRow'
@@ -308,6 +309,9 @@ export function ModelRolesSection() {
             }}
           />
           {ROLE_GROUPS.map(renderGroup)}
+          <SettingsGroup title="Auto-prewalk">
+            <PrewalkAutoRow announcePolite={announcePolite} />
+          </SettingsGroup>
         </>
       )}
     </SettingsPage>

@@ -11,11 +11,22 @@ import { createTree } from './verify-tauri-fake-omp-tree.mjs';
 
 const MODEL = { provider: 'example-provider', id: 'example-model-1', name: 'Example Model One' };
 
+/** The five prewalk notices of OMP 19.4.1 (src/shared/prewalkNotice.ts) plus one text no parser knows. */
+const PREWALK_NOTICES = {
+  armed: `Prewalk: armed for ${MODEL.provider}/${MODEL.id} \u2014 will switch at the first edit/write once the todo list exists.`,
+  direct: 'Auto-prewalk: direct (prewalk 0.21)',
+  primary: 'Auto-prewalk: primary (prewalk 0.35)',
+  'below-threshold': 'Auto-prewalk: prewalk 0.55 (below threshold)',
+  suggested: 'Auto-prewalk: prewalk 0.82',
+  unknown: 'Auto-prewalk: the router is warming up'
+};
+
 /** `2026-11-19T10:15:30.123Z` as omp names files: `:` and `.` become `-`. */
 export const fileStamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
 export function createServe({ emit, root, cwd, pid, env }) {
   const dir = path.join(root, path.basename(cwd));
+  let prewalkArmed = false;
   mkdirSync(dir, { recursive: true });
   appendFileSync(path.join(root, 'serve-procs.jsonl'), `${JSON.stringify({ pid, cwd, dir })}\n`);
   let lastMs = 0;
@@ -73,8 +84,19 @@ export function createServe({ emit, root, cwd, pid, env }) {
     switch (cmd.type) {
       case 'negotiate_protocol':
         return reply({ data: { protocolVersion: 2 } });
-      case 'set_ask_dialog':
-        return reply({ data: { enabled: true } });
+      case 'set_ask_dialog': {
+        reply({ data: { enabled: true } });
+        // Opt-in `REFRACT_FAKE_OMP_SERVE_COMMANDS` is the builtin list omp reports after set_ask_dialog, as `name=sub|sub,...`; without it a slash command is refused as commands-unavailable.
+        const entries = (env.REFRACT_FAKE_OMP_SERVE_COMMANDS ?? '').split(',').filter(Boolean);
+        if (entries.length > 0) {
+          const commands = entries.map((entry) => {
+            const [name, subs = ''] = entry.split('=');
+            return { name, description: `Fake ${name} command`, source: 'builtin', subcommands: subs.split('|').filter(Boolean).map((sub) => ({ name: sub, description: `Fake ${sub}` })) };
+          });
+          emit({ type: 'available_commands_update', commands });
+        }
+        return;
+      }
       case 'get_state': {
         // A scratch file of tool names stands in for the MCP tools omp reports after its servers join; read per reply so a check changes it between launches.
         const dumpFile = env.REFRACT_FAKE_OMP_SERVE_DUMP_TOOLS_FILE;
@@ -117,13 +139,33 @@ export function createServe({ emit, root, cwd, pid, env }) {
         turnId = cmd.id;
         reply(held ? { queued: true } : {});
         const text = typeof cmd.message === 'string' ? cmd.message : '';
+        const slashPrewalk = /^\/prewalk( off)?$/.exec(text.trim());
+        if (slashPrewalk) {
+          // omp answers the slash command with command_output and runs no agent turn (wording from fixtures/omp-frames/prewalk-695.jsonl).
+          const wasArmed = prewalkArmed;
+          prewalkArmed = !slashPrewalk[1];
+          emit({ type: 'command_output', text: prewalkArmed ? 'Prewalk on: switching to example-model-1 at the next edit/write (todo-gated).' : wasArmed ? 'Prewalk off: staying on example-model-1.' : 'Prewalk already off' });
+          emit({ id: turnId, type: 'prompt_result', agentInvoked: false, status: 'completed', sessionSettled: true });
+          emit({ type: 'session_settled' });
+          return;
+        }
         emit({ type: 'agent_start' });
-        const message = { role: 'user', content: [{ type: 'text', text }], timestamp: 0 };
+        const images = Array.isArray(cmd.images) ? cmd.images : [];
+        const message = { role: 'user', content: [{ type: 'text', text }, ...images], timestamp: 0 };
         emit({ type: 'message_start', messageId: `msg-u${messageCount}`, message });
         emit({ type: 'message_end', messageId: `msg-u${messageCount}`, message });
         if (tree) tree.addMessage(message);
         else appendFileSync(current, `${JSON.stringify({ type: 'message', message })}\n`);
         messageCount += 1;
+        // `PREWALK_NOTICE:<key>` in a prompt makes omp send that prewalk notice (#2563); `GOAL_ON` first makes a goal live.
+        // Once armed, a `suggested` marker answers `armed` instead, as omp does after the Yes path's `/prewalk`.
+        if (text.includes('GOAL_ON')) emit({ type: 'goal_updated', goal: { objective: 'Ship the prewalk check', status: 'active' } });
+        const marker = /PREWALK_NOTICE:([a-z-]+)/.exec(text);
+        if (marker) {
+          const key = marker[1] === 'suggested' && prewalkArmed ? 'armed' : marker[1];
+          if (PREWALK_NOTICES[key]) emit({ type: 'notice', level: 'info', source: 'prewalk', message: PREWALK_NOTICES[key] });
+          if (key === 'armed') prewalkArmed = true;
+        }
         if (text.includes('HOLD')) held = true;
         else settle('completed');
         return;
