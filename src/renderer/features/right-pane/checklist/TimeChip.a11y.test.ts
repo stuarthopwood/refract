@@ -3,6 +3,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
@@ -15,7 +16,13 @@ const running = (started: number): ChecklistItem =>
   makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress', startedAt: minutesAgo(started), timeBox: { kind: 'duration', minutes: 15 } })
 
 const row = (item: ChecklistItem): string =>
-  renderToStaticMarkup(createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: false, onTick: () => {} })))
+  renderToStaticMarkup(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract', pending: false, onTick: () => {} }))
+    )
+  )
 
 const chip = (html: string): string => /<span data-slot="checklist-time-chip"[\s\S]*?<\/span><\/span>/.exec(html)?.[0] ?? ''
 const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()

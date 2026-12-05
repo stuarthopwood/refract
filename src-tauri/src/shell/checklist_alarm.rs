@@ -114,7 +114,7 @@ impl AlarmSink for ShellSink {
         LiveSession::check(
             session_id,
             |_| known,
-            |id| crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting(id),
+            crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting,
         )
         .ok()
     }

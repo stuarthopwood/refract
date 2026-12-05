@@ -87,7 +87,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
     return (
       <>
         <UserMessageTime at={item.at} hide={hideTime} />
-        <MessageMenu id={item.id} text={bodyText} align="end">
+        <MessageMenu id={item.id} text={bodyText} align="end" entryActions={source ? 'fork' : 'full'}>
           {contextLines.map((line, index) => (
             <NoticeRow key={index} level="info" text={line.text} context={line.kind} />
           ))}
@@ -126,7 +126,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
       )}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
-      <MessageMenu id={item.id} text={bodyText} align="end">
+      <MessageMenu id={item.id} text={bodyText} align="end" entryActions={source ? 'fork' : 'full'}>
       <Message align="end">
         <MessageAvatar aria-hidden>
           {sender ? (

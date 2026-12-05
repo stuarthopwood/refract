@@ -208,6 +208,13 @@ pnpm build        # must pass before a change lands on main
 
 1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
 
+**Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
+
+1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).
+2. Choose **Edit and resend**, confirm. Expect: the Conversation ends before that message, its text sits unsent in the focused composer, files unchanged. **Rewind to here** leaves a typed draft untouched (FR-583 to FR-585).
+3. Choose **Fork from here** on a message. Expect: a new current Conversation up to it; the original is still in the switcher (FR-586).
+4. Send a long task and open a message's actions while it runs. Expect: Rewind, Fork and Edit are disabled with the not-idle reason, Copy works (FR-582, FR-587).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:

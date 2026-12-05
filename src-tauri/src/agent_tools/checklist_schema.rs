@@ -21,11 +21,12 @@ that is theirs. Keep it current in the same turn as the work: before you start a
 `upcoming` straight to `complete`. Set `blocked` when it stalls (say why in your reply); add \
 and remove steps as the scope changes, and before ending a turn make the checklist match what is \
 done. A step you hand to a subagent is yours to update, from the subagent's result when it arrives. \
-A step cannot start while a step in its `dependsOn` is unfinished. A `timeBox` (a duration that \
-starts at `in_progress`, a due time or a window) puts a countdown on a step; the bell is off by \
-default for steps you time, so set `alarm` only if the developer asked. If this Session is in plan \
-mode and the call is refused or fails, leave plan mode to edit the checklist; the developer can \
-still tick it in the panel."
+A step cannot start while a step in its `dependsOn` is unfinished. Refract works out the Next step \
+itself: set `next` only to override it. A `timeBox` (a duration that starts at `in_progress`, a due \
+time or a window) puts a countdown on a step; the bell is off by default for steps you time, so set \
+`alarm` only if the developer asked. If this Session is in plan mode \
+and the call is refused or fails, leave plan mode to edit the checklist; the developer can still \
+tick it in the panel."
 }
 
 fn owner() -> Value {

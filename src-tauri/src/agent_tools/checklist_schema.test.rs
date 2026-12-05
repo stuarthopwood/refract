@@ -105,7 +105,13 @@ fn description_carries_keep_current_guidance_under_the_cap() {
     ] {
         assert!(text.contains(phrase), "missing: {phrase}");
     }
-    assert!(text.len() <= 2400, "description is {} bytes", text.len());
+    assert!(text.len() <= 2000, "description is {} bytes", text.len());
+}
+
+#[test]
+fn description_says_refract_works_out_next_and_next_only_overrides() {
+    assert!(description()
+        .contains("Refract works out the Next step itself: set `next` only to override it"));
 }
 
 #[test]

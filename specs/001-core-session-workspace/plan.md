@@ -226,6 +226,48 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
+
+**Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
+
+**Evidence (read at `origin/main` 3c7a64b29, 2026-12-05, after #2559 landed as PR #2689)**:
+- `src-tauri/src/checklist/model.rs:44-50,66-70` has `ItemStatus::Next` and `ItemOwner { Agent, Human, Either }`; nothing derives Next. No Rust change is needed for Next, so `model.rs` and the file schema stay as they are.
+- `ChecklistRow.tsx:56` sets `aria-current` from `status === 'next'`; `checklist-status.ts:19` gives `next` the icon, colour and a visible word. Both change to follow the computed Next.
+- `item-controls.ts:18` is the only place `owner` is read in the renderer (it gates **Do it**).
+- `UserAvatar.tsx:26` is `aria-hidden`, so the owner name goes on a wrapper with `role="img"`. `Transcript.tsx:165-166` takes the name and image from `useRepositoryUserName` (a private function at `Transcript.tsx:62`, so T1640 moves it to `features/chat/useRepositoryUserName.ts` for both callers) and `useRepositoryAvatarUrl`; `UserMessageRow.tsx:137` shows the pattern. `components/ui/avatar.tsx:73` already has `AvatarGroup`, used for the overlapped Either pair. No agent avatar exists yet (#2683 is your own avatar, #2510 names the Personal Agent), hence the bot-icon fallback.
+- `ChecklistView` is `'todo' | 'all' | 'graph'` in `src/shared/checklistView.ts:2`, `store/checklist_view.rs:9` and `ipc/settings_checklist_view.rs:18`; an unknown stored value already falls back to `todo` (`store/checklist_view.rs:29-33`). `checklist-view.ts` holds `visibleItems` and `isHiddenByView`; `ChecklistPanel.tsx:194` builds `FilterTabs` from `VIEW_TABS` (lines 23-27).
+
+**Design**:
+- **Pure Next function** `computeNextId(items): string | null` in a new `checklist-next.ts` beside `checklist-dependencies.ts`: it takes the ids in dependency order (`dependencyOrder` in `src/renderer/lib/dependency-order.ts`, merged by #2559), skips complete, `in_progress` and `blocked` steps and any step with an incomplete dependency, and returns the first `next` step if any qualify (the agent override), else the first `upcoming`. A loop in the data is not followed (the existing cycle guard). `ChecklistPanel` calls it once per snapshot and passes `nextId` to the rows and the graph.
+- **Row**: a new `ChecklistRow` prop `isNext` replaces `status === 'next'` for `aria-current` and for the badge; a stored `next` step that is not the badge holder renders as Upcoming through a small `displayStatus(item, nextId)` in `checklist-status.ts`, so the status glyph map keeps its five entries.
+- **Owner avatar**: new feature-local `OwnerAvatar.tsx` (`owner`, `userName`, `userAvatarUrl`, `agentName`), the single place that maps owner to avatar and name; the panel resolves the user name and image once with the same two hooks the transcript uses and passes them down. Built from `UserAvatar` and `AvatarGroup`, not a new avatar (ADR 0003).
+- **Mine**: `'mine'` added to the TypeScript type, the Rust enum (`#[serde(rename_all = "kebab-case")]` already writes it as `mine`) and the `parse_str` and IPC error text; `visibleItems` and `isHiddenByView` handle it; `ChecklistPanel` adds the tab and the empty message.
+- **Graph**: `DependencyGraph` gains an optional `nextId`, which marks that node with a "Next" text marker and ", next" in its accessible name. No layout change.
+- **Agent text**: one sentence added to `agent_tools/checklist_schema.rs` `description()`, inside the cap its test enforces.
+
+**Overlap with #2643, #2558 and #2559 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2559 (dependency order, parallel bracket) | `checklist-dependencies.ts`, `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `DependencyGraph.tsx` (`layoutLayers`) | Landed first (PR #2689); it owns the dependency-order helper `src/renderer/lib/dependency-order.ts`, and `checklist-order.ts` builds the list segments from it. T1630 re-read it on 2026-12-05 and this lane uses it as is: no second ordering. |
+| #2558 (graph nodes, cards, hover) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs #2559. Owns node layout and the status text; this lane adds only the `nextId` prop and marker (T1642), so whichever of the two lands second rebases that one hunk. |
+| #2643 (time boxes, due, overdue, bell) | `ChecklistRow.tsx`, `checklist-status.ts`, `checklist-view.ts`, `ChecklistPanel.tsx`, `model.rs` | #2643 adds row chips and fields to `model.rs`; this lane does not touch `model.rs`. Both add props to `ChecklistRow` and sort rules to the list: the order is a merge task, not a design change. Overdue sorting (#2643) applies to the list order and Next is computed over dependency order, so an overdue step above a dependency still never takes the badge ahead of it. |
+
+If any of the three lands first, T1630 re-reads the changed files and the line cites above before coding, and the later PR carries the rebase. Files near their size cap: `ChecklistRow.tsx` and `ChecklistPanel.tsx` stay under 600 lines (new code goes in the two new files).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one new pure function with tests, `OwnerAvatar` built from shared parts; III. text plus icon, never colour alone; IV. `role="img"` wrapper because `UserAvatar` is `aria-hidden`; V. no new IPC, only a wider enum on an existing typed setter. No violations.
+
+## Amendment 2026-12-04: Message actions on the chat log (issue #2536)
+
+Reuses the Conversation tree backend; no new IPC request and no Rust unless T1540 disproves the ordinal match (FR-580). Files:
+
+- `src/renderer/features/chat/ConversationTreeDialog.tsx` (about 48-115 rewind, fork, summarise; 215-236 confirmation): logic moves to a new `useConversationActions.ts`, the confirmation to a new `RewindConfirmDialog.tsx`; the tree dialog uses both (T1543, T1544, T1547).
+- new `messageEntry.ts`: matches a transcript row to its tree entry by position on the leaf's branch (T1540, T1542). The ids in `TranscriptItem` are `h<index>` or live message ids (`omp/transcript.rs:1593`), so they cannot be used directly.
+- `MessageMenu.tsx`, `TranscriptMenu.tsx`, `UserMessageRow.tsx`, `AgentMessageRow.tsx`: extend the existing hover control with the actions, using `IconButton`, `actionMenuItem` and the shared dialog per ADR 0003 (T1548 to T1553).
+- `conversationTree.ts`: `NOT_IDLE_TREE_REASON`, `FILES_NOT_CHANGED`, `composerTextAfterRewind`, `treeActionMessage` are reused unchanged.
+
+IPC and contracts: unchanged (`conversations.rewind`, `conversations.fork`, `conversations.tree`); `contracts/ipc.md` gets a one-line note. `data-model.md` changes only if T1541 adds `entryId`. Verified live on a scratch build (T1556).
+
 ## Amendment 2026-12-04: Checklist dependency order, step numbers and "Can run in parallel" brackets
 
 **Summary**: closes issue #2559 (epic #2226, p0). It owns the one helper that decides dependency layers, list order and parallel groups; the lists use it now, and #2642 (Next, **Mine**), #2643 (time headings) and #2558 (graph) are written against the API below (spec.md FR-660 to FR-678, Clarifications 2026-12-04 Checklist dependency order). Stuart's five grilled decisions are fixed; the rest is marked INFERENCE and is for him to veto. Renderer only: no Rust, IPC, file or data-model change.
@@ -291,7 +333,7 @@ None.
 
 ## Amendment 2026-12-04: Checklist time boxes, due times, windows and alarms (issue #2643, epic #2226)
 
-**Scope.** Three optional kinds of time box on a Checklist step (duration, due time, window), a countdown chip, a bell that raises an OS notification and an in-app toast with snoozes, overdue ordering, time groups and a rail badge, plus time taken on every step. Spec: FR-640 to FR-659; tasks: Phase 229 (T1660 to T1689). Docs only until the build starts. Stuart grilled the issue on 2026-12-03; the design below that the issue leaves open is Decided in Away Mode and provisional.
+**Scope.** Three optional kinds of time box on a Checklist step (duration, due time, window), a countdown chip, a bell that raises an OS notification and an in-app toast with snoozes, overdue ordering, time groups and a rail badge, plus time taken on every step. Spec: FR-640 to FR-659; tasks: Phase 229 (T1664 to T1689 and T1709 to T1712). Docs only until the build starts. Stuart grilled the issue on 2026-12-03; the design below that the issue leaves open is Decided in Away Mode and provisional.
 
 **Time model (the base #2644 builds on).**
 - On the item: `timeBox` (`duration {minutes}` | `due {at}` | `window {start, end}`), `alarm {on, warnMinutes}`, `startedAt`, `completedAt`. Instants are absolute UTC strings, so a restart needs no recomputation: state is always a pure function of the item and `now` (`checklist/time_box.rs`, mirrored in `time-box.ts` over one golden fixture).
@@ -302,7 +344,7 @@ None.
 
 **Ordering.** Display only, in `checklist-time-order.ts`: a step takes the earliest group (Overdue, Today, Later, No date) among itself and everything that waits on it, so a dependency is pulled up and a step never sits above one it waits on. #2559's dependency order is not in the tree (only `waitingOn`), so the function takes `waitingOn` as its input and the stored order as the tie-break, which keeps it correct whichever way #2559 lands.
 
-**Overlap with #2642 (owners, Next badge, Mine).** Both edit `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `checklist-view.ts`, `ItemForm.tsx` and `src/shared/checklist.ts`, and both add tests beside them. #2642 has no spec commit on `origin/main` yet (its branch `feat/2642-checklist-owners` is at `origin/main`), so there is no number clash in spec 001 now; acceptance scenarios 64 to 67 here may need renumbering on merge. Mitigations: every addition here is a new file plus one mount line; the chip, bell, toast and headings use their own slots; **Mine** filters before `orderByTime`; the Next badge uses stored order, so a time heading never moves it (FR-659, T1685). Merge #2642 first if it is ready (its change is smaller), then rebase this; T1685 is the check.
+**Overlap with #2642 (owners, Next badge, Mine).** Both edit `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `checklist-view.ts`, `ItemForm.tsx` and `src/shared/checklist.ts`, and both add tests beside them. #2642 has no spec commit on `origin/main` yet (its branch `feat/2642-checklist-owners` is at `origin/main`), so there is no number clash in spec 001 now; acceptance scenarios here are 74 to 77. Mitigations: every addition here is a new file plus one mount line; the chip, bell, toast and headings use their own slots; **Mine** filters before `orderByTime`; the Next badge uses stored order, so a time heading never moves it (FR-659, T1685). Merge #2642 first if it is ready (its change is smaller), then rebase this; T1685 is the check.
 
 **Constitution check.**
 
