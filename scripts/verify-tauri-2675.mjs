@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, clickQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -171,7 +171,10 @@ async function main() {
     const repoDir = makeScratchRepo(path.join(ROOT, 'repo', 'verify-2675'), 'verify-2675');
     const repoName = path.basename(repoDir);
     await addRepository(cdp, repoDir);
-    await createSessionViaQuickCreate(cdp, repoName);
+    await clickQuickCreate(cdp, repoName);
+    const decline = `Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent.trim() === 'Start without trusting')`;
+    await cdp.waitFor(`!!${decline}`, { timeoutMs: 15_000, label: 'trust prompt' });
+    await cdp.click(decline);
     await cdp.waitFor(`(() => { const m = document.querySelector('[aria-label="Message"]'); return !!m && !m.disabled; })()`, { timeoutMs: 60_000, label: 'composer enabled' });
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
