@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import type { SideChatRecord } from '../../shared/frames'
+import { withSteerInstruction } from '../../shared/side-chat-inject'
 
 /** Shared wording for the "side chat history is still loading" hint and the `/btw` toast. */
 export const SIDE_CHAT_LOADING_HINT = 'Side chat is still loading its history.'
@@ -44,9 +45,15 @@ interface SideChatThreadState {
   bySession: Record<string, SideChatSessionState>
   /** Held here, not in the panel, so a tab switch (unmount) keeps the unsent question (#2075 FR-028). Not cleared with the thread. */
   draftBySession: Record<string, string>
+  /** Steer toggle per Session: while on, each question asks for an `<inject>` steering prompt. Survives a tab switch like the draft. */
+  steerBySession: Record<string, boolean>
+  /** Record ids whose `<inject>` block was already sent to the main session; a block sends once. */
+  injectedBySession: Record<string, string[]>
+  setSteer(sessionId: string, on: boolean): void
+  markInjected(sessionId: string, recordId: string): void
   setDraft(sessionId: string, text: string): void
-  /** Drops the drafts of every Session not in `keepIds`. */
-  pruneDrafts(keepIds: Set<string>): void
+  /** Drops the drafts, Steer choices and sent-block records of every Session not in `keepIds`. */
+  pruneSessions(keepIds: Set<string>): void
   loadHistory(sessionId: string): Promise<void>
   ask(sessionId: string, question: string): Promise<void>
   cancel(sessionId: string): Promise<void>
@@ -67,6 +74,12 @@ function isRunningStatus(status: SideChatRecord['status']): boolean {
 function computeRunning(records: SideChatRecord[]): boolean {
   return records.some((record) => isRunningStatus(record.status))
 }
+
+/** The same object when every key is kept, so an unchanged prune does not re-render subscribers. */
+function keepOnly<T>(record: Record<string, T>, keepIds: Set<string>): Record<string, T> {
+  const entries = Object.entries(record).filter(([id]) => keepIds.has(id))
+  return entries.length === Object.keys(record).length ? record : Object.fromEntries(entries)
+}
 function stripInternalPrefix(message: string): string {
   // Internal `SessionAgent <uuid>:` / `OmpProcess:` prefixes must not leak into user-facing toasts.
   return message.replace(/^(SessionAgent [^:]+|OmpProcess):\s*/, '')
@@ -75,6 +88,23 @@ function stripInternalPrefix(message: string): string {
 export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
   bySession: {},
   draftBySession: {},
+  steerBySession: {},
+  injectedBySession: {},
+
+  setSteer(sessionId, on) {
+    set((state) => {
+      if ((state.steerBySession[sessionId] ?? false) === on) return state
+      return { steerBySession: { ...state.steerBySession, [sessionId]: on } }
+    })
+  },
+
+  markInjected(sessionId, recordId) {
+    set((state) => {
+      const current = state.injectedBySession[sessionId] ?? []
+      if (current.includes(recordId)) return state
+      return { injectedBySession: { ...state.injectedBySession, [sessionId]: [...current, recordId] } }
+    })
+  },
 
   setDraft(sessionId, text) {
     set((state) => {
@@ -85,11 +115,13 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     })
   },
 
-  pruneDrafts(keepIds) {
+  pruneSessions(keepIds) {
     set((state) => {
-      const entries = Object.entries(state.draftBySession).filter(([id]) => keepIds.has(id))
-      if (entries.length === Object.keys(state.draftBySession).length) return state
-      return { draftBySession: Object.fromEntries(entries) }
+      const draftBySession = keepOnly(state.draftBySession, keepIds)
+      const steerBySession = keepOnly(state.steerBySession, keepIds)
+      const injectedBySession = keepOnly(state.injectedBySession, keepIds)
+      if (draftBySession === state.draftBySession && steerBySession === state.steerBySession && injectedBySession === state.injectedBySession) return state
+      return { draftBySession, steerBySession, injectedBySession }
     })
   },
 
@@ -160,7 +192,9 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     const epoch = currentSideChatEpoch(sessionId)
     // `running` is set when the request is sent so the panel shows "Thinking" while in flight.
     set((state) => ({ bySession: { ...state.bySession, [sessionId]: { ...before, running: true } } }))
-    const result = await window.refract.sideChat.ask(sessionId, question, recordId)
+    // Until RPC `btw` takes an `inject` flag the instruction rides on the question; here so `/btw`, retry and the panel agree.
+    const asked = get().steerBySession[sessionId] ? withSteerInstruction(question) : question
+    const result = await window.refract.sideChat.ask(sessionId, asked, recordId)
     const stale = epoch !== currentSideChatEpoch(sessionId)
     if (!result.ok) {
       // The question belonged to the Conversation just left: no toast and no `set` (its entry is gone).
@@ -215,9 +249,14 @@ export const useSideChatStore = create<SideChatThreadState>((set, get) => ({
     // Bump before the delete so in-flight loads/asks skip their `set`.
     bumpSideChatEpoch(sessionId)
     set((state) => {
-      const next = { ...state.bySession }
-      delete next[sessionId]
-      return { bySession: next }
+      const bySession = { ...state.bySession }
+      delete bySession[sessionId]
+      // Record ids and the Steer choice belong to the Conversation just left.
+      const steerBySession = { ...state.steerBySession }
+      delete steerBySession[sessionId]
+      const injectedBySession = { ...state.injectedBySession }
+      delete injectedBySession[sessionId]
+      return { bySession, steerBySession, injectedBySession }
     })
   },
 
