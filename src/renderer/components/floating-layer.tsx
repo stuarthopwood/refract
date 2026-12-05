@@ -7,12 +7,14 @@ export interface FloatingLayerProps extends React.ComponentProps<'div'> {
   visible?: boolean
   /** No box of its own (border, surface, shadow, padding): children carry their own surface, and the layer itself never intercepts the pointer. */
   bare?: boolean
+  /** The divider is a decorative edge; the search field inside carries the control border (see `scripts/theme-contrast-pairs.mjs`). */
+  edge?: 'default' | 'divider'
 }
 
 /** A small floating layer on the elevated surface with the shared floating-layer shadow, faded
  * in and out over 120 ms (instant under reduced motion). Position it with `className`; put any
  * controls in it as children. Hover and focus-within keep it shown; a hidden layer keeps receiving the pointer so hovering it brings it back. */
-export function FloatingLayer({ visible = true, bare = false, className, ...props }: FloatingLayerProps) {
+export function FloatingLayer({ visible = true, bare = false, edge = 'default', className, ...props }: FloatingLayerProps) {
   return (
     <div
       data-slot="floating-layer"
@@ -22,7 +24,7 @@ export function FloatingLayer({ visible = true, bare = false, className, ...prop
         'hover:opacity-100 focus-within:opacity-100',
         bare
           ? 'pointer-events-none *:pointer-events-auto'
-          : 'rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+          : cn('rounded-md border bg-popover p-1 text-popover-foreground shadow-md', edge === 'divider' ? 'border-divider' : 'border-border'),
         visible ? 'opacity-100' : 'opacity-0',
         className
       )}
