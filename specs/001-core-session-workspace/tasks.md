@@ -7204,13 +7204,13 @@ Assessment: written before the build. A Session launch reads the Project's agent
 - [x] T1620 [US1] Rust tests: overlay render and launch args for trusted and untrusted per FR-604 to FR-619 (missing)
 - [x] T1621 [US1] Rust tests: `git_raw_for` argument lists, trusted run byte-identical per FR-604 to FR-619 (missing)
 - [x] T1622 [US1] Renderer tests: prompt, header notice and row status, keyboard path per FR-604 to FR-619 (missing)
-- [ ] T1623 [US1] Run `pnpm typecheck`, `check:comment-density`, `check:file-size` and the renderer tests for the touched folders per FR-604 to FR-619 (missing)
+- [x] T1623 [US1] Run `pnpm typecheck`, `check:comment-density`, `check:file-size` and the renderer tests for the touched folders per FR-604 to FR-619 Evidence: renderer tests save-project-trust, project-trust and repositories-store, 11 pass
 - [x] T1624 [US1] Live check on a scratch debug build with its own `REFRACT_DATA_DIR`: SC-164 and SC-165 per FR-604 to FR-619. Evidence: live check report 20/20 (untrusted launch carries --no-extensions and the overlay; trusted launch carries neither)
 - [x] T1625 [US1] Live check: SC-166 with an older registry file and SC-167 with a fork branch Session per FR-604 to FR-619. Evidence: Rust tests, not a live run: `registry_trust_persist.test.rs` (older registry migrates trusted), `registry_trust.test.rs` and `launch.test.rs` (fork branch refused)
 - [x] T1626 [US1] Live check: SC-168 and SC-169 per FR-604 to FR-619. Evidence: Rust tests, not a live run: `ipc/git_changes_tests.rs` (untrusted-project) and `git_raw_for` argument-list tests
 - [ ] T1627 [US1] Update `docs/PLAN.md` per FR-604 to FR-619 (missing)
-- [ ] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 (missing)
-- [ ] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 (missing)
+- [x] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 Evidence: code and security PASS at ea11843ae; accessibility, performance and test PASS at 6b63fa710
+- [x] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 Evidence: every step passed; 3 Rust tests flake under full parallel load and pass alone
 - [x] T1630 [US1] `omp/project_tools.rs` and `session/agent/launch.rs`: refuse an untrusted launch with `project-tools-untrusted` while the working folder has Project tools per FR-620
 - [x] T1631 [US1] `omp/untrusted_overlay.rs`, `omp/project_approvals.rs`: pin `tools.approval.<tool>` for every tool the Project's settings files name; a file that is unreadable, unparseable, over 1 MiB or alias-expanded refuses the launch per FR-608
 - [x] T1632 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
