@@ -4,6 +4,7 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
+import { assigneeLabel } from './checklist-assignee'
 import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
@@ -50,6 +51,7 @@ interface ChecklistListProps {
 
 /** The active checklist's rows for the chosen view in dependency order under their time headings, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, onTick }: ChecklistListProps) {
+  const sessions = useSessionsStore((state) => state.sessions)
   // Memoised so a refusal elsewhere never re-sorts the list, and `now` moves only when a step changes time group; the graph draws its own layers.
   const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
@@ -72,6 +74,7 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
       userName={userName}
       userAvatarUrl={userAvatarUrl}
       agentName={AGENT_NAME}
+      assigneeName={item.assignee === undefined ? undefined : assigneeLabel(item.assignee, sessions)}
       pending={pending[item.id] === true}
       refusal={refusals[item.id]}
       onTick={onTick}

@@ -36,6 +36,8 @@ interface ChecklistRowProps {
   userName?: string
   userAvatarUrl?: string
   agentName: string
+  /** The Manager name for the item's `assignee` in a Director tree; absent when the step has none. */
+  assigneeName?: string
   onTick: (itemId: string) => void
 }
 
@@ -47,7 +49,7 @@ function showHighlight(sessionId: string, itemId: string): void {
 }
 
 /** One checklist item: tick, text, status with icon and word, who completed it, its value, and why a tick was refused. */
-function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, isNext, userName, userAvatarUrl, agentName, onTick }: ChecklistRowProps) {
+function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, isNext, userName, userAvatarUrl, agentName, assigneeName, onTick }: ChecklistRowProps) {
   const id = useId()
   const numberId = `${id}-number`
   const textId = `${id}-text`
@@ -60,9 +62,12 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const showWord = glyphShowsWord && status !== 'next'
   const ownerId = `${id}-owner`
   const badgeId = `${id}-next`
+  const yoursId = `${id}-yours`
+  // The marker is text, never colour alone (FR-738); a step assigned to another Manager shows that name instead.
+  const assignedHere = item.assignee !== undefined && item.assignee === sessionId
   const completedBy = complete ? (item.completedBy ?? item.updatedBy) : undefined
   const statusId = `${id}-status`
-  const describedBy = [ownerId, isNext ? badgeId : null, showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
+  const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
 
   return (
@@ -110,7 +115,12 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
           </span>
         </span>
         <span className="flex flex-wrap items-center gap-1">
-          <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} />
+          <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
+          {assignedHere && (
+            <span id={yoursId} data-slot="assigned-to-open-session" className="text-xs font-medium text-foreground">
+              Yours
+            </span>
+          )}
           {isNext && (
             <span id={badgeId} data-slot="next-badge" className={cn('inline-flex items-center gap-1 text-xs', CHECKLIST_STATUS_GLYPH.next.className)}>
               <CHECKLIST_STATUS_GLYPH.next.Icon aria-hidden className="size-4 shrink-0" />
@@ -174,6 +184,7 @@ export const ChecklistRow = memo(
     a.userName === b.userName &&
     a.userAvatarUrl === b.userAvatarUrl &&
     a.agentName === b.agentName &&
+    a.assigneeName === b.assigneeName &&
     // Rust derives `waitingOn` per snapshot, so it can change while this item's own revision does not.
     (a.item.waitingOn ?? []).join() === (b.item.waitingOn ?? []).join()
 )

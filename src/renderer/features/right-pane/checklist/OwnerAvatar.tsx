@@ -15,18 +15,21 @@ export interface OwnerAvatarProps {
   userAvatarUrl?: string
   /** The Session's agent name; until it has its own avatar the agent shows a bot icon, not a letter. */
   agentName: string
+  /** The Manager the step is assigned to in a Director tree (#2674); shown after the owner as an avatar and its name. */
+  assigneeName?: string
   /** Lets a row point `aria-describedby` at the name. */
   id?: string
 }
 
-export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, id }: OwnerAvatarProps) {
-  const label = OWNER_LABEL[owner]
+export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigneeName, id }: OwnerAvatarProps) {
+  const ownerLabel = OWNER_LABEL[owner]
+  const label = assigneeName === undefined ? ownerLabel : `${ownerLabel}, assigned to ${assigneeName}`
   const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} />
   const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} />
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
-        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex shrink-0">
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex min-w-0 shrink-0 items-center gap-1">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
@@ -34,6 +37,14 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, id }: O
               {you}
               {agent}
             </AvatarGroup>
+          )}
+          {assigneeName !== undefined && (
+            <>
+              <UserAvatar size="xs" name={assigneeName} />
+              <span data-slot="assignee-name" className="max-w-40 truncate text-xs text-muted-foreground">
+                {assigneeName}
+              </span>
+            </>
           )}
         </div>
       </TooltipTrigger>

@@ -20,7 +20,7 @@ vi.mock('@/components/UserAvatar', async (importActual) => {
   const actual = await importActual<typeof UserAvatarModule>()
   return { UserAvatar: (props: UserAvatarProps) => createElement(Fragment, null, createElement('i', { 'data-src': props.src }), createElement(actual.UserAvatar, props)) }
 })
-const render = (owner: ItemOwner, extra: { userName?: string; userAvatarUrl?: string } = {}): string =>
+const render = (owner: ItemOwner, extra: { userName?: string; userAvatarUrl?: string; assigneeName?: string } = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(OwnerAvatar, { owner, agentName: 'Refract', userName: 'Stuart Hopwood', ...extra })))
 
 describe('OwnerAvatar', () => {
@@ -65,5 +65,24 @@ describe('OwnerAvatar', () => {
 
   it('a_missing_user_name_still_names_the_wrapper_without_throwing', () => {
     expect(render('human', { userName: undefined })).toContain('aria-label="Yours"')
+  })
+
+  it('an_assignee_shows_its_avatar_and_name_beside_the_owner_in_the_one_named_image', () => {
+    const html = render('agent', { assigneeName: 'Priya Shah' })
+    expect(html).toMatch(/data-slot="assignee-name"[^>]*>Priya Shah</)
+    expect(html).toContain('data-glyph="PS"')
+    expect(html).toContain('lucide-bot')
+    expect(html.match(/role="img"/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="Agent&#x27;s, assigned to Priya Shah"')
+  })
+
+  it('an_ended_manager_is_named_in_text', () => {
+    expect(render('human', { assigneeName: 'Ended Manager' })).toMatch(/data-slot="assignee-name"[^>]*>Ended Manager</)
+  })
+
+  it('no_assignee_adds_no_name_or_second_avatar', () => {
+    const html = render('agent')
+    expect(html).not.toContain('assignee-name')
+    expect(html).not.toContain('assigned to')
   })
 })
