@@ -7181,9 +7181,9 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 
 Assessment: written before the build. `window.refract.conversations.rewind` and `fork` exist (`ipc.ts:654`, `tauri-bridge/index.ts:245`) but are called only from `ConversationTreeDialog.tsx` (about lines 48-115, with the rewind confirmation and Summarise choice at about lines 215-236); `MessageMenu.tsx` has only Copy and a link action; transcript item ids are `h<index>` or a live message id, not entry ids. Three worker groups, each about 60 requests: **R1** logic (T1540 to T1546), **R2** UI (T1547 to T1553), **V** verify and docs (T1554 to T1558). There is no Rust group; T1541 adds Rust only if T1540 fails.
 
-- [ ] T1540 [US1] #2536 (R1): prove the row-to-entry match: with a fake-omp tape of three user turns and two agent replies, a test in a new `src/renderer/features/chat/messageEntry.test.ts` feeds `conversations.tree` entries and the transcript items, and a live check on a scratch build confirms the Nth user turn is the Nth `user` entry on the leaf's path after a Rewind and after a live turn; write the result into FR-580, per FR-580, US1/AC64 (partial: the fake-tape unit proof is done in messageEntry.test.ts; the live scratch-build check of the Nth user turn after a Rewind and after a live turn is left to the V group, and FR-580 stays as written until it runs)
+- [X] T1540 [US1] #2536 (R1): live check passed by `scripts/verify-tauri-2536.mjs` (2026-12-05): the Nth transcript user turn is the Nth `user` entry on the leaf's path on a fresh Session, after a Rewind and after a live turn, so T1541 is not needed; fake-tape unit proof in `src/renderer/features/chat/messageEntry.test.ts`, per FR-580, US1/AC64
 
-- [ ] T1541 [US1] #2536 (R1, conditional on T1540 failing): add an `entryId` to the `User` and `AssistantText` transcript items in `src-tauri/src/omp/transcript.rs` (set from the get_messages history and live frames), `src/shared/model.ts` and `data-model.md`, with cargo tests for `items_from_history`; skip and mark `[X] not needed` when T1540 passes, per FR-580, US1/AC64 (missing)
+- [X] T1541 [US1] #2536 (R1): not needed, T1540's live check passed (the ordinal match holds), per FR-580, US1/AC64
 
 - [X] T1542 [US1] #2536 (R1): new `src/renderer/features/chat/messageEntry.ts` with `entryForTurn(tree, items, item)` returning the tree entry or null by ordinal over the leaf's branch, never guessing, tested in `messageEntry.test.ts` for rewound, forked, empty and unmatched cases, per FR-580, US1/AC64 (missing)
 
@@ -7213,7 +7213,7 @@ Assessment: written before the build. `window.refract.conversations.rewind` and 
 
 - [ ] T1555 [US1] #2536 (V): lane gate: `pnpm check:comment-density`, `check:file-size` (`ConversationTreeDialog.tsx` and `MessageMenu.tsx` stay under 600 lines), lint, typecheck and the chat feature tests; `cargo` only if T1541 ran, per ADR 0003 (missing)
 
-- [ ] T1556 [US1] #2536 (V): live check on a scratch debug build (own `REFRACT_DATA_DIR`, per the scratch rules): the four-action bar by hover and Tab, Edit and resend, Rewind to here, Fork from here, busy state, refusal, screenshots at normal and narrow width, per SC-126 to SC-129 (missing)
+- [X] T1556 [US1] #2536 (V): live check on a scratch debug build passed (`scripts/verify-tauri-2536.mjs`, 67 checks, 2026-12-05): the four-action bar by hover and Tab, Edit and resend, Rewind to here, Fork from here, busy state, refusal, screenshots at normal and 560px width, per SC-126 to SC-129
 
 - [x] T1557 [US1] #2536 (V): the repo's own docs updates for user-visible behaviour (docs index and help text if a chat actions page exists), per FR-577 (missing)
 

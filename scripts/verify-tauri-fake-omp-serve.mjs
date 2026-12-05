@@ -4,6 +4,7 @@
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
 // A prompt sent while a turn is held answers `queued`, as omp does (#2013).
 // `REFRACT_FAKE_OMP_TREE_SEED` (see fake-omp-tree.mjs) seeds a tree answering `get_tree`/`navigate_tree`/`fork`/`set_label` (#696).
+// `REFRACT_FAKE_OMP_TREE_REFUSALS`: a scratch file of N refusals for `navigate_tree`/`fork` on an idle tree (#2536).
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,6 +70,7 @@ export function createServe({ emit, root, cwd, pid, env }) {
     if (tree && held && (cmd.type === 'navigate_tree' || cmd.type === 'fork')) {
       return refuse(`Cannot ${cmd.type === 'fork' ? 'fork' : 'navigate'} the session while session maintenance or user work is still running`, 'session_busy');
     }
+    if (tree && (cmd.type === 'navigate_tree' || cmd.type === 'fork') && takeFrom(env.REFRACT_FAKE_OMP_TREE_REFUSALS)) return refuse('fixture refused the tree action');
     switch (cmd.type) {
       case 'negotiate_protocol':
         return reply({ data: { protocolVersion: 2 } });
