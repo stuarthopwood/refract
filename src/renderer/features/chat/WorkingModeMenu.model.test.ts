@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WORKING_MODES } from '../../../shared/workingMode'
-import { MODE_ITEMS, modeTriggerLabel } from './WorkingModeMenu.model'
+import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './WorkingModeMenu.model'
 
 describe('Director in the working-mode picker (FR-680, FR-698)', () => {
   it('lists every working mode once, with Director last', () => {
@@ -28,5 +28,15 @@ describe('Director in the working-mode picker (FR-680, FR-698)', () => {
     for (const mode of WORKING_MODES.filter((candidate) => candidate !== 'director')) {
       expect(modeTriggerLabel(mode, true)).toBeUndefined()
     }
+  })
+
+  it('Given a Manager, Then the picker offers every mode except Director (FR-707)', () => {
+    const values = modeItemsFor({ manager: true }).map((item) => item.value)
+    expect(values).toEqual(WORKING_MODES.filter((mode) => mode !== 'director'))
+  })
+
+  it('Given a Session that is not a Manager, Then the picker still offers Director', () => {
+    expect(modeItemsFor({ manager: false })).toBe(MODE_ITEMS)
+    expect(modeItemsFor(undefined)).toBe(MODE_ITEMS)
   })
 })

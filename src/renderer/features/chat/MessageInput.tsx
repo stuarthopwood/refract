@@ -19,7 +19,7 @@ import {
 } from '@/components/ComposerBox'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, SIDE_CHAT_LOADING_HINT, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useRightPaneStore, useSessionsStore, useSettingsStore, useSideChatStore, useSplitStore, useViewStore } from '@/state'
+import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useViewStore } from '@/state'
 import type { SessionStatusEvent, SlashCommand } from '../../../shared/ipc'
 import { isWakeableStop } from '../../../shared/idleStop'
 import { describeStopReason } from './ChatPane'
@@ -72,6 +72,9 @@ import type { QueuedMessages } from './useQueuedMessages'
 import { computeEnterSendsQueuedFollowUp } from './enterSendsQueuedFollowUp'
 import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, sendFailureRecovery, sendRefusal } from './newPromptCommand'
 import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
+import { askSideQuestion } from './sideQuestion'
+import { composerModeFor, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
+import { ManagerComposerBar } from './ManagerComposerBar'
 
 type StopReason = SessionStatusEvent['stopReason']
 
@@ -117,6 +120,7 @@ interface MessageInputProps {
 
 export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribedById, autoFocusOnMount, queued }: MessageInputProps) {
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped')
+  const sideQuestion = useSessionsStore((s) => composerModeFor(s.sessions.find((x) => x.id === sessionId)) === 'side-question')
   // A Session being deleted must not take a send: its worktree is going away and the backend refuses it too.
   const deleting = useSessionsStore((s) => s.deletingIds.has(sessionId))
   // Turns off path-based image-attach detection; a pasted clipboard image is unaffected (#514).
@@ -281,6 +285,12 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
     if (imageOnly && isImageOnlyQueued(followUp, steering)) return void toast.error(SECOND_IMAGE_ONLY_REFUSAL)
     // Send bypasses `scheduleGhostCheck`, so a shown suggestion would outlive it without this (#358/#359).
     clearGhostState()
+    // A Manager's composer only asks side questions: never a send, a steer or a command (FR-712, FR-714).
+    if (sideQuestion) {
+      const refusal = sideQuestionRefusal(draftText, attachments.images.length + attachments.files.length > 0)
+      if (refusal) return void notifyComposerRefusal(refusal, sessionId)
+      return askSideQuestion({ sessionId, question: substituteChips(draftText, attachments.textChips).trim(), status, releaseSendGuard, onAsked: clearGhostState })
+    }
     // Issue #762: bare `/models` opens Settings > Model roles; bare `/role` (#766) opens the switcher.
     const modelsInvocation = parseSlashCommand(draftText)
     const bareCommand = attachments.images.length === 0 && attachments.files.length === 0 && modelsInvocation?.rest === ''
@@ -330,42 +340,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
         toast.error("Side questions don't support attachments. Remove them and try again.")
         return
       }
-      // Single-flight, as on the panel's own Send button.
-      if (useSideChatStore.getState().bySession[sessionId]?.running) {
-        toast.error('A side question is already running for this Session.')
-        return
-      }
-      // A bare `/btw` only opens the panel, so it sits above the `!loaded` gate.
-      if (slashInvocation.rest.length === 0) {
-        useRightPaneStore.getState().openPanel('side-chat')
-        useDraftStore.getState().clear(sessionId)
-        clearGhostState()
-        return
-      }
-      // Asking before `loadHistory` finishes would start a fresh topic; open the panel without stealing focus.
-      // The toast appends its own retry guidance (WCAG 3.3.3) to the shared hint.
-      if (!useSideChatStore.getState().bySession[sessionId]?.loaded) {
-        useRightPaneStore.getState().openPanel('side-chat', { focus: false })
-        const sideChatState = useSideChatStore.getState().bySession[sessionId]
-        const toastMessage = sideChatState?.loadError
-          ? 'Side chat history could not be loaded.'
-          : status === 'stopped'
-            ? 'Side chat is available once the Session is running.'
-            : `${SIDE_CHAT_LOADING_HINT} Try again in a moment.`
-        toast.error(toastMessage)
-        return
-      }
-      useRightPaneStore.getState().openPanel('side-chat')
-      // Clear only after `ask` resolves so a failed RPC doesn't lose the typed text.
-      // The guard covers only start and send: `ask` runs for the whole reply, and a second `/btw` has its own running toast above.
-      releaseSendGuard()
-      try {
-        await useSideChatStore.getState().ask(sessionId, slashInvocation.rest)
-        useDraftStore.getState().clear(sessionId)
-        clearGhostState()
-      } catch {
-        // `ask` already surfaced the failure via toast; keep the draft so the question is not lost.
-      }
+      await askSideQuestion({ sessionId, question: slashInvocation.rest, status, releaseSendGuard, onAsked: clearGhostState })
       return
     }
     // #926 (D4 HIGH): a slash command with a pending file would append the marker text, which OMP rejects as unsupported-arguments.
@@ -804,7 +779,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
         {sending ? 'Sending…' : ''}
       </p>
       <DraftClearedCue active={draftClearedCue} text={text} />
-      <ComposerBox>
+      {sideQuestion && <ManagerComposerBar sessionId={sessionId} />}
+      <ComposerBox accent={sideQuestion}>
         <ComposerCodePreview text={text} enabled={!disabled} />
         <ComposerField disabled={disabled}>
           {showSlashMenu && (
@@ -832,7 +808,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
               hashControls: hashPicker.controls,
               hashActiveDescendant: hashPicker.activeDescendant
             })}
-            aria-label="Message"
+            aria-label={sideQuestion ? SIDE_QUESTION_LABEL : 'Message'}
             aria-describedby={describedByIds}
             spellCheck={!commandToken} // FR-092, #1050: off while the draft starts with a recognised command
             value={text}
@@ -873,15 +849,19 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
                 COMPOSER_TEXT_CLASS
               )}
             >
-              <span className="min-w-0 truncate">{enterQueuedFollowUp.applies ? 'Enter: send next queued' : 'Message the agent'}</span>
-              <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
-                <SlashIcon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">for commands</span>
-              </span>
-              <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
-                <TypeIcon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">Markdown supported</span>
-              </span>
+              <span className="min-w-0 truncate">{sideQuestion ? SIDE_QUESTION_LABEL : enterQueuedFollowUp.applies ? 'Enter: send next queued' : 'Message the agent'}</span>
+              {!sideQuestion && (
+                <>
+                  <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
+                    <SlashIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">for commands</span>
+                  </span>
+                  <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
+                    <TypeIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">Markdown supported</span>
+                  </span>
+                </>
+              )}
             </div>
           )}
           {ghost && ghost.text === text && (

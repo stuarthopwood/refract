@@ -129,7 +129,7 @@ export type IpcErrorCode =
   | 'commit-message-failed' | 'cancelled' // gitChanges.generateCommitMessage: no usable message; the run was cancelled
   | 'push-rejected' // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
   | 'confirm-required' // sessions.delete: the worktree holds more than the counts the developer confirmed
-  | 'not-leftover'; // sessions.removeLeftoverWorktree: the folder or branch is gone or a Session now owns it
+  | 'not-leftover' | 'session_not_running' | 'not-a-manager'; // not-leftover: sessions.removeLeftoverWorktree finds the folder or branch gone or a Session owning it; the others are sessions.tellDirector (Director not running, Session not a Manager)
 
 export interface IpcError {
   code: IpcErrorCode;

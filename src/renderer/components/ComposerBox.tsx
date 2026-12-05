@@ -38,14 +38,16 @@ export function ComposerTextarea({ className, actionCount = 2, ...props }: Compo
 }
 
 /** The box: border, radius and fill from the per-theme composer tokens. The ring shows only on the
- * textarea's own `:focus-visible`; each control inside draws its own focus outline. Holds a
+ * textarea's own `:focus-visible`; each control inside draws its own focus outline. `accent` keeps the
+ * focus-coloured border always on, for a mode that needs a visible cue beside its text label. Holds a
  * `ComposerField` and optionally a `ComposerFooter`. */
-export function ComposerBox({ children, className, onKeyDown }: { children: ReactNode; className?: string; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
+export function ComposerBox({ children, className, accent, onKeyDown }: { children: ReactNode; className?: string; accent?: boolean; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
   return (
     <div
       onKeyDown={onKeyDown}
       className={cn(
         'flex flex-col gap-1 rounded-lg border border-composer-border bg-composer-background pt-1 has-[textarea:focus-visible]:border-composer-focus has-[textarea:focus-visible]:ring-(length:--focus-ring-width) has-[textarea:focus-visible]:ring-composer-ring',
+        accent && 'border-composer-focus',
         className
       )}
     >
