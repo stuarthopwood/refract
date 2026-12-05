@@ -71,6 +71,7 @@ pub mod sessions_cleanup;
 pub mod sessions_delete_residue;
 pub mod sessions_lifecycle;
 pub mod sessions_sync;
+pub mod sessions_tell_director;
 pub mod sessions_visibility;
 pub mod settings;
 pub mod settings_agent_personas;
@@ -212,6 +213,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
     settings_use_managers::register(dispatcher);
+    sessions_tell_director::register(dispatcher);
     settings_agent_personas::register(dispatcher);
     settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);

@@ -833,3 +833,98 @@ async fn a_caller_that_becomes_a_manager_while_the_card_is_open_creates_nothing(
     assert_eq!(session_count(&h).await, 1);
     assert!(h.started.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_manager_at_depth_two_is_refused_although_a_plain_session_there_may_create() {
+    let rows = vec![row("top", "repo", None), manager_row("me", Some("top"))];
+    let h = Arc::new(manager_host(rows).await);
+    let sessions = h.registry.lock().await.snapshot().sessions;
+    assert!(
+        crate::store::session_tree::depth_of(&sessions, "me")
+            < crate::store::session_tree::MAX_DEPTH
+    );
+    assert_eq!(
+        code(create_with(&h, &json!({ "prompt": "p" })).await),
+        MANAGER_CANNOT_CREATE
+    );
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 2);
+    assert!(h.started.lock().unwrap().is_empty());
+    let plain = Arc::new(
+        host(vec![
+            row("top", "repo", None),
+            row("me", "repo", Some("top")),
+        ])
+        .await,
+    );
+    assert!(create_with(&plain, &json!({ "prompt": "p" })).await.is_ok());
+}
+
+fn director_with_managers(managers: usize) -> Vec<Session> {
+    let mut rows = me();
+    for n in 0..managers {
+        rows.push(manager_row(&format!("m{n}"), Some("me")));
+    }
+    rows
+}
+
+#[tokio::test]
+async fn a_fifth_manager_gets_child_limit_and_nothing_is_created_but_an_archived_one_frees_a_slot()
+{
+    let h = Arc::new(host(director_with_managers(4)).await);
+    let args = json!({ "prompt": "p", "manager": true });
+    assert_eq!(code(create_with(&h, &args).await), "child_limit");
+    assert_eq!(session_count(&h).await, 5);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+    h.registry
+        .lock()
+        .await
+        .update_session(
+            "m0",
+            crate::store::registry::SessionPatch {
+                archived_at: Some(Some("2026-01-02T00:00:00.000Z".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(create_with(&h, &args).await.is_ok());
+}
+
+#[tokio::test]
+async fn managers_count_toward_the_four_child_limit_of_ordinary_children_too() {
+    let h = Arc::new(host(director_with_managers(4)).await);
+    assert_eq!(
+        code(create_with(&h, &json!({ "prompt": "p" })).await),
+        "child_limit"
+    );
+    assert_eq!(session_count(&h).await, 5);
+}
+
+#[tokio::test]
+async fn a_project_at_six_live_sessions_refuses_a_manager_with_session_limit_and_no_card() {
+    let mut rows = me();
+    rows.push(manager_row("m0", Some("me")));
+    for n in 0..4 {
+        rows.push(row(&format!("o{n}"), "repo", None));
+    }
+    let h = Arc::new(manager_host(rows).await);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), "session_limit");
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 6);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_director_with_managers_may_still_make_an_ordinary_child() {
+    let h = Arc::new(host(director_with_managers(3)).await);
+    let out = create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(out["parentId"], "me");
+    let sessions = h.registry.lock().await.snapshot().sessions;
+    let child = sessions.iter().find(|s| s.id == out["id"]).unwrap();
+    assert!(!child.manager);
+    assert_eq!(h.started.lock().unwrap()[0].1, None);
+    assert!(h.personas.lock().unwrap().is_empty());
+}
