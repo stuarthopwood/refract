@@ -32,6 +32,7 @@ mod handoff;
 mod handoff_queue;
 mod lane_support;
 mod launch;
+mod launch_failure;
 mod launch_listener;
 mod launch_support;
 pub mod pause;
