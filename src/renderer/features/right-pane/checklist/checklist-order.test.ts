@@ -24,6 +24,17 @@ describe('listSegments', () => {
     expect(shape(listSegments(demo, 'todo'))).toEqual([['i3', 'i4', 'i7'], ['i2', 'i5', 'i6']])
   })
 
+  it('mine_lists_your_steps_in_dependency_order_with_layers_read_over_the_whole_checklist', () => {
+    const items = [
+      makeItem({ id: 'i1', owner: 'agent' }),
+      makeItem({ id: 'i2', owner: 'human', dependsOn: ['i1'] }),
+      makeItem({ id: 'i3', owner: 'either' }),
+      makeItem({ id: 'i4', owner: 'human', dependsOn: ['i1'] })
+    ]
+    // i1 is the agent's, so it is not listed; i2 and i4 stay one layer, which i3 does not share.
+    expect(shape(listSegments(items, 'mine'))).toEqual(['i3', ['i2', 'i4']])
+  })
+
   it('a_layer_left_with_one_shown_step_is_a_plain_row', () => {
     const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' }), makeItem({ id: 'c', dependsOn: ['a'] })]
     expect(shape(listSegments(items, 'todo'))).toEqual(['b', 'c'])
