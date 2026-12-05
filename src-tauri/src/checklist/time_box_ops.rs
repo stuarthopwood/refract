@@ -5,7 +5,10 @@
 
 use serde_json::{Map, Value};
 
-use super::model::{Alarm, TimeBox, DEFAULT_WARN_MINUTES, MAX_DURATION_MINUTES, MAX_WARN_MINUTES};
+use super::model::{
+    Actor, Alarm, ChecklistItem, TimeBox, DEFAULT_WARN_MINUTES, MAX_DURATION_MINUTES,
+    MAX_WARN_MINUTES,
+};
 use super::ops::{ChecklistError, ErrorCode};
 use super::time_box::iso;
 use crate::usage::timeutil::parse_iso_ms;
@@ -94,6 +97,49 @@ pub fn validate_alarm(value: &Value) -> Result<Option<Alarm>, ChecklistError> {
         on,
         warn_minutes: Some(warn_minutes),
     }))
+}
+
+/// A validated `timeBox` and `alarm` waiting to be written. Both are checked before either is
+/// applied, so a refused call leaves the item as it was. The outer `Option` is "was it sent", the
+/// inner one is "`kind: none` clears it".
+pub struct TimeFields {
+    time_box: Option<Option<TimeBox>>,
+    alarm: Option<Option<Alarm>>,
+}
+
+/// Checks the two raw values an `add` or `edit` carried; the first bad one refuses the call.
+pub fn validate_time_fields(
+    time_box: Option<&Value>,
+    alarm: Option<&Value>,
+) -> Result<TimeFields, ChecklistError> {
+    Ok(TimeFields {
+        time_box: time_box.map(validate_time_box).transpose()?,
+        alarm: alarm.map(validate_alarm).transpose()?,
+    })
+}
+
+impl TimeFields {
+    /// Writes what was sent and returns the wire names of the fields the caller named. The first
+    /// time a box is set with no bell stored or sent, the bell is created: on for the developer,
+    /// off for the agent, so the agent never makes the app ring unasked (FR-648).
+    pub fn apply(self, item: &mut ChecklistItem, actor: Actor) -> Vec<&'static str> {
+        let mut changed = Vec::new();
+        if let Some(time_box) = self.time_box {
+            item.time_box = time_box;
+            changed.push("timeBox");
+            if item.time_box.is_some() && item.alarm.is_none() && self.alarm.is_none() {
+                item.alarm = Some(Alarm {
+                    on: actor == Actor::Developer,
+                    warn_minutes: Some(DEFAULT_WARN_MINUTES),
+                });
+            }
+        }
+        if let Some(alarm) = self.alarm {
+            item.alarm = alarm;
+            changed.push("alarm");
+        }
+        changed
+    }
 }
 
 #[cfg(test)]

@@ -87,6 +87,8 @@ fn forty_first_item_too_large() {
         agent_completable: None,
         group: None,
         depends_on: None,
+        time_box: None,
+        alarm: None,
     };
     assert_eq!(
         add_item(&mut list, None, &new, 2, Actor::Agent),
@@ -154,6 +156,8 @@ fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
         agent_completable: None,
         group: None,
         depends_on,
+        time_box: None,
+        alarm: None,
     }
 }
 
@@ -245,4 +249,59 @@ fn remove_clears_the_id_from_dependents_and_the_id_is_not_reused() {
     assert_eq!(list.items[0].rev, 5);
     let id = add_item(&mut list, None, &new_with("n", None), 6, Actor::Agent).unwrap();
     assert_eq!(id, "i3");
+}
+
+#[test]
+fn set_status_stamps_started_at_and_completed_at_and_reopen_clears_them() {
+    let mut it = item("i1");
+
+    set_status(&mut it, ItemStatus::InProgress, 2, Actor::Developer);
+    let started = it.started_at.clone();
+    assert!(started.is_some());
+    assert_eq!(it.completed_at, None);
+
+    set_status(&mut it, ItemStatus::Complete, 3, Actor::Developer);
+    assert_eq!(
+        it.started_at, started,
+        "the stretch is kept to read the time taken"
+    );
+    assert!(it.completed_at.is_some());
+
+    // Reopen returns to in_progress: a new stretch begins, the finish is cleared.
+    set_status(&mut it, ItemStatus::Upcoming, 4, Actor::Developer);
+    assert_eq!(it.status, ItemStatus::InProgress);
+    assert_eq!(it.completed_at, None);
+    assert!(it.started_at.is_some());
+}
+
+#[test]
+fn leaving_in_progress_for_another_status_clears_started_at() {
+    let mut it = item("i1");
+    set_status(&mut it, ItemStatus::InProgress, 2, Actor::Agent);
+
+    set_status(&mut it, ItemStatus::Blocked, 3, Actor::Agent);
+
+    assert_eq!(it.started_at, None);
+    assert_eq!(it.completed_at, None);
+}
+
+#[test]
+fn ticking_a_step_that_was_never_in_progress_has_no_started_at() {
+    let mut it = item("i1");
+
+    set_status(&mut it, ItemStatus::Complete, 2, Actor::Developer);
+
+    assert_eq!(it.started_at, None);
+    assert!(it.completed_at.is_some());
+}
+
+#[test]
+fn a_status_that_does_not_change_keeps_the_stamps() {
+    let mut it = item("i1");
+    set_status(&mut it, ItemStatus::InProgress, 2, Actor::Agent);
+    let started = it.started_at.clone();
+
+    set_status(&mut it, ItemStatus::InProgress, 3, Actor::Agent);
+
+    assert_eq!(it.started_at, started);
 }
