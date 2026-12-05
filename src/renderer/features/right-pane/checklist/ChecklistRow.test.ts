@@ -84,7 +84,7 @@ describe('ChecklistRow', () => {
     for (const [owner, label] of [['human', 'Yours'], ['agent', "Agent's"], ['either', 'Either of you']] as const) {
       const html = render(makeItem({ id: 'a', owner }))
       const ownerId = /aria-describedby="([^"\s]+)/.exec(tickTag(html))?.[1] ?? ''
-      const escaped = label.replace("'", '&#x27;')
+      const escaped = label.replaceAll("'", '&#x27;')
       expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${escaped}"`))
     }
   })

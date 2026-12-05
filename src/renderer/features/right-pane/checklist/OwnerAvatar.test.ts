@@ -31,9 +31,9 @@ describe('OwnerAvatar', () => {
   ] as const)('%s_is_one_image_named_%s', (owner, name) => {
     const html = render(owner)
     expect(OWNER_LABEL[owner]).toBe(name)
-    expect(html).toContain(`data-slot="tooltip-content">${name.replace("'", '&#x27;')}<`)
+    expect(html).toContain(`data-slot="tooltip-content">${name.replaceAll("'", '&#x27;')}<`)
     expect(html.match(/role="img"/g)).toHaveLength(1)
-    expect(html).toContain(`aria-label="${name.replace("'", '&#x27;')}"`)
+    expect(html).toContain(`aria-label="${name.replaceAll("'", '&#x27;')}"`)
   })
 
   it('the_wrapper_is_not_a_tab_stop', () => {
