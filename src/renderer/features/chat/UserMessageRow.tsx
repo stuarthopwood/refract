@@ -108,7 +108,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
             </div>
           )}
           {item.images && item.images.length > 0 && <MessageImageGrid images={item.images} className="mb-2" />}
-          {/* The row's own Session, so a reference in the sent text resolves against that Session's Project and pins in its pane (FR-255); the composer's field stays plain (FR-256). */}
+          {/* The row's own Session, so a reference in the sent text resolves against that Session's Project and pins in its pane; the composer's field stays plain. */}
           {body.trim() !== '' && (
             <LinkContext.Provider value={sessionId}>
               <Markdown id={item.id} text={body} variant="chat" className="text-chat-user-bubble-fg" />

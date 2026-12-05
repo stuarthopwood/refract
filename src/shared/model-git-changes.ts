@@ -6,15 +6,15 @@
 import type { GitStatusMark } from './model';
 
 /** Spec 018 slice 1 (data-model.md "Git changes group"), issue #464: the four fixed buckets
- * every non-ignored `git status --porcelain=v2` entry sorts into exactly once (FR-002). */
+ * every non-ignored `git status --porcelain=v2` entry sorts into exactly once. */
 export type GitChangesGroupKind = 'conflicts' | 'staged' | 'changes' | 'untracked';
 
 /** Spec 018 slice 1 (data-model.md "Git changes file row"): one path's display state for the
  * Git changes panel -- `folder` is the path's own POSIX-relative containing directory (`''` for
- * a top-level entry, matching `FileTreeNode.path`'s own convention, FR-005). `mark` reuses
+ * a top-level entry, matching `FileTreeNode.path`'s own convention). `mark` reuses
  * `GitStatusMark` unchanged (research.md decision 2); `additions`/`deletions` follow
  * `diff_stat.rs`'s own `MAX_FILES` cap, `partial` marking THIS file's own count as not fully
- * computed (FR-019) -- the row itself still renders and is still fully operable either way. */
+ * computed -- the row itself still renders and is still fully operable either way. */
 export interface GitChangesFileEntry {
   path: string;
   folder: string;
@@ -24,7 +24,7 @@ export interface GitChangesFileEntry {
   partial: boolean;
 }
 
-/** Spec 018 slice 1 (data-model.md "Git changes header", FR-014): the panel's own branch-line
+/** Spec 018 slice 1 (data-model.md "Git changes header"): the panel's own branch-line
  * data, reusing `SessionDetailsCard.tsx`'s branch-line shape (`GitBranchIcon` + branch + muted
  * "from {base}"). `baseBranch` is the Session's own already-stored `Session.baseBranch`, never
  * re-derived from git status. `aheadBehind` is `null` when there is no upstream -- the ahead/

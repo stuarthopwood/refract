@@ -275,7 +275,7 @@ async function stackBStages(env) {
     if (STAGES.has('5')) {
       await openSettingsSection(cdp, 'Advanced', 'Prompt cache');
       const rows = await cdp.evaluate(`(() => { const labelEls = Array.from(document.querySelectorAll('[id^="advanced-providers.cacheWarming"][id$="-label"]')); const rows = labelEls.map((e) => ({ key: e.id.replace(/^advanced-/, '').replace(/-label$/, ''), label: e.textContent.trim() })); return { keys: rows.map((r) => r.key), labels: rows.map((r) => r.label), extended: /extended.?context/i.test(document.body.innerText) }; })()`);
-      // FR-543 names three keys; the strategy key's row ships beside them, so the check requires the three and tolerates the fourth.
+      // names three keys; the strategy key's row ships beside them, so the check requires the three and tolerates the fourth.
       const REQUIRED = ['providers.cacheWarming', 'providers.cacheWarmingCompactPercent', 'providers.cacheWarmingCompactTokens'];
       check(REQUIRED.every((k) => rows.keys.includes(k)) && new Set(rows.labels).size === rows.labels.length && rows.labels.every(Boolean), '#2527: the three FR-543 cache-warming rows are present with distinct labels', rows);
       check(!rows.extended, '#2527: no extended-context row', rows);

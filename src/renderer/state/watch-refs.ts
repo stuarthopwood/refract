@@ -1,7 +1,7 @@
 import { useGitChangesStore } from './git-changes-store'
 
 // A watcher is per Session, but the file explorer, Git changes panel and the file and diff tabs all need it live. One
-// count per watcher kind keeps the last view to leave from stopping it under the others (#2075 FR-012, FR-032).
+// count per watcher kind keeps the last view to leave from stopping it under the others (#2075).
 // The stop waits one tick: React runs a swapped view's cleanups before the next view's effects in one commit, and an
 // immediate stop would restart the Rust watcher and drop the git snapshot on every explorer/tab switch.
 

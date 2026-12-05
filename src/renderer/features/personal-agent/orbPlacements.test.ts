@@ -1,5 +1,5 @@
 // No jsdom: each placement is rendered to a string over mocked stores. Covers the Personal-only gate and the
-// per-placement switch for the chat, composer and Session row placements (#2061, FR-236, FR-237).
+// per-placement switch for the chat, composer and Session row placements (#2061).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useStageToggleStore } from '@/state'
 
 export interface StickyDisclosureOptions {
-  /** Default `true`: an auto-open stays open once seen. `false` makes the open state follow `autoOpen` both ways (the Subagents card closes a Stage when it settles, FR-149). */
+  /** Default `true`: an auto-open stays open once seen. `false` makes the open state follow `autoOpen` both ways (the Subagents card closes a Stage when it settles). */
   latch?: boolean
 }
 

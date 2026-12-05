@@ -78,7 +78,7 @@ export interface ProjectListPaneProps<Tab extends string> {
   /** Blurs the rows behind a Loading card while refetching, when rows are already shown. */
   blurWhileLoading?: boolean
   loading: boolean
-  /** The rows are the on-disk List cache's, shown until the fresh fetch lands: a quiet "refreshing" hint replaces the Loading card and the blur (FR-181 (c)). */
+  /** The rows are the on-disk List cache's, shown until the fresh fetch lands: a quiet "refreshing" hint replaces the Loading card and the blur. */
   stale?: boolean
   fetchedAt: string | null
   error: IpcError | null

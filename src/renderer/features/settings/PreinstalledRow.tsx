@@ -1,4 +1,4 @@
-// One pre-installed or developer-added item (#2049, FR-314): the name and description, then every state as
+// One pre-installed or developer-added item (#2049): the name and description, then every state as
 // text (never colour alone), the path of a developer's file, and the row's buttons. Each button's visible text
 // is its action; a hidden suffix names the item, so the accessible name always contains the visible text.
 import type { Ref } from 'react'

@@ -1,4 +1,4 @@
-// `/new <prompt>` composer rules (#1827, FR-208 to FR-210).
+// `/new <prompt>` composer rules (#1827).
 import { describe, expect, it } from 'vitest'
 import { parseSlashCommand } from '../../../shared/slash-commands'
 import {

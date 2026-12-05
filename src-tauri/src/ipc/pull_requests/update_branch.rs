@@ -1,4 +1,4 @@
-// IPC handler for `pullRequests.updateBranch` (the merge card's Update branch, FR-261). Split from
+// IPC handler for `pullRequests.updateBranch` (the merge card's Update branch). Split from
 // `handlers.rs` for the 600-line cap.
 
 use std::path::Path;
@@ -72,7 +72,7 @@ fn check_open(fresh_state: &str) -> Result<(), IpcError> {
 }
 
 /// The head check is the mutation's own `expectedHeadOid`, so a head that moves after the
-/// staleness read is still refused by GitHub as `stale` (atomic, FR-021).
+/// staleness read is still refused by GitHub as `stale` (atomic).
 async fn update_branch_in(
     repository_id: &str,
     repo_path: &Path,

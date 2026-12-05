@@ -1,4 +1,4 @@
-// The trust choice in the add and clone flows (FR-605): one checkbox, off by default, with the
+// The trust choice in the add and clone flows: one checkbox, off by default, with the
 // plain-words risk line beneath it so the developer reads what ticking it allows.
 import { CHECKBOX_BOX_CLASS, CHECKBOX_LIST_ITEM_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { TRUST_DEFAULT_LINE, TRUST_RISK_LINE } from '@/lib/project-trust'

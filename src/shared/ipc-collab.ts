@@ -1,4 +1,4 @@
-// Remote access gate (#1639, FR-341): whether this Session's omp reports an RPC collab host surface.
+// Remote access gate (#1639): whether this Session's omp reports an RPC collab host surface.
 // Kept out of ipc.ts, which is at its file-size cap.
 
 export {};

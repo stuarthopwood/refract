@@ -108,7 +108,7 @@ export function NewSessionDialog({ repository, trigger, open: controlledOpen, on
       await requestSessionFromItem(itemRef)
       return
     }
-    // The first start in an untrusted Project asks for trust first (FR-605); the dialog stays open under the prompt.
+    // The first start in an untrusted Project asks for trust first; the dialog stays open under the prompt.
     requestProjectSessionStart(repository.id, async () => {
       setSubmitting(true)
       setError(null)

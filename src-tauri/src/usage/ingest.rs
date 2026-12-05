@@ -201,7 +201,7 @@ fn text_parts(message: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|p| p.get("text").and_then(Value::as_str))
 }
 
-/// A `refract_*` result whose final text part is the repair notice (FR-022). The notice is always
+/// A `refract_*` result whose final text part is the repair notice. The notice is always
 /// appended after the tool's own output, so an earlier part that merely starts the same way is
 /// the tool's output, not a notice. The part is counted as a flag only.
 fn carries_repair_notice(message: &Value) -> bool {

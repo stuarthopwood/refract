@@ -30,7 +30,7 @@ export function ComposerBranchLabel({ sessionId }: { sessionId: string }) {
             data-composer-branch
             aria-label={`Branch: ${label}. Open Git changes panel`}
             aria-describedby={undefined}
-            // Spec 019 FR-006: `flex: 1 1 0` with `max-width: max-content` never forces the row to
+            // `flex: 1 1 0` with `max-width: max-content` never forces the row to
             // wrap on its own length and yields space before any sibling; `min-w-16` keeps a few
             // characters visible before the row wraps it onto its own line instead.
             className={cn(PICKER_TRIGGER_CLASS, 'min-w-16 max-w-max flex-[1_1_0%] shrink')}

@@ -1,5 +1,5 @@
 // A simulated version bump over one data folder: an edited default of each kind (command, skill,
-// hook) must survive, in the order `prepare` runs install then reconcile (#2049, FR-316).
+// hook) must survive, in the order `prepare` runs install then reconcile (#2049).
 
 use super::bundled::BundledItem;
 use super::commands::{effective, save_command};

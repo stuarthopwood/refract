@@ -1,4 +1,4 @@
-// Spec 137 FR-014, FR-018 to FR-020 (#2075): the one hide/show action for the Chat pane area, shared
+// The one hide/show action for the Chat pane area, shared
 // by the rail toggle, the palette, the "Right pane width" menus and Ctrl+Shift+H. It mirrors
 // `toggle-right-pane.ts`, including the focus rules.
 import { isFocusStranded } from '@/lib/focus'
@@ -22,7 +22,7 @@ const TRANSCRIPT_SELECTOR = '[role="region"][aria-label="Transcript"]'
 const LAUNCHER_SELECTOR = '[data-panel-launcher] button'
 const RIGHT_PANE_SHELL_SELECTOR = '[data-right-pane-shell]'
 
-/** Other views and a chat view with no Session (it renders Home) always show the chat area; the stored preference is untouched (FR-013). */
+/** Other views and a chat view with no Session (it renders Home) always show the chat area; the stored preference is untouched. */
 export function effectiveChatCollapsed(chatCollapsed: boolean, view: MainView, hasSession: boolean): boolean {
   return chatCollapsed && view === 'chat' && hasSession
 }
@@ -84,7 +84,7 @@ function readFocus(): { focusInChat: boolean; focusLost: boolean } {
   return { focusInChat: Boolean(active?.closest(CHAT_AREA_SELECTOR)), focusLost: isFocusStranded(active, null) }
 }
 
-/** Hides the chat area; `setChatCollapsed(true)` opens the right pane in the same update, so both are never hidden (FR-018). */
+/** Hides the chat area; `setChatCollapsed(true)` opens the right pane in the same update, so both are never hidden. */
 export function hideChatPane(options: ChatPaneToggleOptions = {}): void {
   const store = useRightPaneStore.getState()
   const hasSession = useSplitStore.getState().paneSessionIds.length > 0
@@ -95,7 +95,7 @@ export function hideChatPane(options: ChatPaneToggleOptions = {}): void {
   moveFocus(target)
 }
 
-/** Chat takes its width first: a window with no room left for the pane shows chat alone, tabs and `widthPx` kept (FR-014). */
+/** Chat takes its width first: a window with no room left for the pane shows chat alone, tabs and `widthPx` kept. */
 export function showChatPane(options: ChatPaneToggleOptions = {}): void {
   const store = useRightPaneStore.getState()
   if (!store.chatCollapsed) return

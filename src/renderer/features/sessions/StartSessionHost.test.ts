@@ -1,4 +1,4 @@
-// The first start in an untrusted Project asks for trust before anything runs (FR-605, T1622). The repo has no
+// The first start in an untrusted Project asks for trust before anything runs. The repo has no
 // jsdom and Radix portals render nothing on the server, so the Radix parts become plain elements while the
 // real `ConfirmAlertDialog` and the real request store run; each rendered tree is walked for its buttons.
 import type * as StartSessionRequestModule from './startSessionRequest'

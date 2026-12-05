@@ -1,5 +1,5 @@
 // `listCache.read`, and the write-behind the list handlers call for the default open key only
-// (FR-181 (b), (d)). A cache failure is logged and never reaches the renderer: the list handlers
+//. A cache failure is logged and never reaches the renderer: the list handlers
 // and the cold start both work without it.
 
 use std::collections::HashSet;

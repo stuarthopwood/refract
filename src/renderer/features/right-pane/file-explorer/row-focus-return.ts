@@ -15,7 +15,7 @@ function explorerShowing(): boolean {
 
 const tracker = createOriginTracker({ isShowing: explorerShowing, focusTarget: (_sessionId, path) => focusExplorerRow(path) })
 
-/** Remembers which explorer row opened a tab, so closing it can send focus back (FR-005). */
+/** Remembers which explorer row opened a tab, so closing it can send focus back. */
 export function rememberRowOrigin(sessionId: string, tabId: string, path: string): void {
   tracker.remember(sessionId, tabId, path)
 }

@@ -1,4 +1,4 @@
-// Settings > Sessions > Conversation cleanup (#2161, FR-189/FR-190). Nothing runs automatically: each
+// Settings > Sessions > Conversation cleanup (#2161). Nothing runs automatically: each
 // cleanup is previewed and then confirmed by hand; the log sweep only ever offers folders Refract can
 // tie to a deleted Session.
 import { SettingRow } from '@/components/settings/SettingRow'

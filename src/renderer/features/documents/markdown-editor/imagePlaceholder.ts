@@ -1,4 +1,4 @@
-// Images in the Rendered view (FR-045): nothing loads, local or remote, so each shows its alt text in a placeholder, as the
+// Images in the Rendered view: nothing loads, local or remote, so each shows its alt text in a placeholder, as the
 // chat does. The source `![alt](url)` shows again while the caret is on it.
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, StateField, type Range } from '@codemirror/state'

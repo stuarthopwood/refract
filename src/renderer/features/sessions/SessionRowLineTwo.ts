@@ -6,7 +6,7 @@ export type LineTwoKind = 'delete-incomplete' | 'deleting' | 'start-progress' | 
 /**
  * The row's line 2 is one slot; the first match wins (#567). Only a Personal Agent row with no branch that is not a
  * tree parent has nothing to show (#2152), so it takes `none` and drops to one line; a branchless Project row keeps its slot.
- * A delete that left residue (FR-557) outranks `deleting`: the marked row is listed as deleting too, but nothing is running.
+ * A delete that left residue outranks `deleting`: the marked row is listed as deleting too, but nothing is running.
  */
 export function lineTwoKind(
   session: SessionSummary,

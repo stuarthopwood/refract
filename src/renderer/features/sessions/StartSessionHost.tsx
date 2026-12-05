@@ -9,7 +9,7 @@ import {
   useStartSessionRequestStore
 } from './startSessionRequest'
 
-/** Prompts for the cases that need a decision before a Session starts: an existing Session, a fork (#1310), or the first start in a Project not yet trusted (FR-605). */
+/** Prompts for the cases that need a decision before a Session starts: an existing Session, a fork (#1310), or the first start in a Project not yet trusted. */
 export function StartSessionHost() {
   const pending = useStartSessionRequestStore((s) => s.pending)
   const clear = useStartSessionRequestStore((s) => s.clear)

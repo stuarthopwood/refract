@@ -1,4 +1,4 @@
-// Release gate (spec 146 FR-008): the signed installer must carry exactly the committed CI certificate, and
+// Release gate: the signed installer must carry exactly the committed CI certificate, and
 // `signature.rs` must already pin it, or every client would reject the update. Exits 0 only then; otherwise
 // prints one reason line and exits 1.
 //   node scripts/release-verify-signature.mjs --installer <setup.exe> --cer <.cer> --pins <signature.rs> [--import-root]

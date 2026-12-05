@@ -1,4 +1,4 @@
-// The `listCache.read` contract (issue #1895, spec 001 FR-181 (b), (c)): the last good default open
+// The `listCache.read` contract (issue #1895): the last good default open
 // Pull requests and Issues lists, read once at startup so a cold start shows rows before `gh`
 // answers. Every text field came from GitHub and is untrusted: render it as text, never as markup.
 import type { Result } from './ipc';

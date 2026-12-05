@@ -1,5 +1,5 @@
 // The repo has no jsdom: the picker is rendered to a string with a stubbed theme store. Keyboard moves are covered by
-// themeNavTarget; a server render has no layout, so stacking, clipping and scroll position are live-checked (T1098).
+// themeNavTarget; a server render has no layout, so stacking, clipping and scroll position are live-checked.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

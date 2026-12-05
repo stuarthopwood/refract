@@ -6,7 +6,7 @@ export interface AgentOrbInput {
   status: SessionStatus
   /** The latest transcript item is a thinking item. */
   thinking: boolean
-  /** The latest transcript item is a turn error: the source `TurnErrorRow` shows (#2061, FR-235). */
+  /** The latest transcript item is a turn error: the source `TurnErrorRow` shows (#2061). */
   turnError: boolean
 }
 

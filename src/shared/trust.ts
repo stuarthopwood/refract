@@ -1,4 +1,4 @@
-// Consent fields for a Project's own agent configuration (FR-604). Kept apart from `model.ts`,
+// Consent fields for a Project's own agent configuration. Kept apart from `model.ts`,
 // which sits at its line cap; `Repository` and `SessionBase` extend these.
 
 export interface ProjectTrustFields {

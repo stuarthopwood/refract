@@ -68,9 +68,9 @@ interface PullRequestsState {
   /** Rows asked for, 50 to 200; "Show more" raises it by 50. */
   limit: number
   fetchedAt: string | null
-  /** What the held rows were fetched for and when, so a remount can skip a fresh list (FR-180). */
+  /** What the held rows were fetched for and when, so a remount can skip a fresh list. */
   freshness: ListFreshness | null
-  /** The held rows came from the on-disk List cache and no fresh fetch has replaced them yet (FR-181 (c)). */
+  /** The held rows came from the on-disk List cache and no fresh fetch has replaced them yet. */
   stale: boolean
   loading: boolean
   error: IpcError | null
@@ -85,7 +85,7 @@ interface PullRequestsState {
   openPullRequest(repositoryId: string, number: number): void
   /** `allRepositoryIds` is every added Project, used when no Project is chosen. */
   refresh(allRepositoryIds: string[], more?: boolean): Promise<void>
-  /** The list's mount and filter-change fetch: no call while the held rows are fresh for the current filters (FR-180). */
+  /** The list's mount and filter-change fetch: no call while the held rows are fresh for the current filters. */
   refreshIfStale(allRepositoryIds: string[]): Promise<void>
   /** Forgets freshness so the next mount fetches (the active account changed). */
   invalidateFreshness(): void
@@ -114,7 +114,7 @@ let activeCountSequence = 0
 let activeCountInFlight: { key: string; promise: Promise<void> } | null = null
 
 type ListAcrossResult = Result<{ items: PullRequestAcrossItem[]; hasMore: boolean; skipped: IssueSkippedProject[]; fetchedAt: string }>
-// The default open search (the badge's key) in flight: the badge fetch and the list's default fetch share one request. (FR-183)
+// The default open search (the badge's key) in flight: the badge fetch and the list's default fetch share one request.
 let defaultSearchInFlight: { key: string; request: Promise<ListAcrossResult> } | null = null
 
 function sharedDefaultSearch(allRepositoryIds: string[]): Promise<ListAcrossResult> {
@@ -233,7 +233,7 @@ export const usePullRequestsStore = create<PullRequestsState>((set, get) => ({
     set(more ? { loading: true, error: null } : { loading: true, error: null, appliedQuery: query, limit })
     let result: Result<{ items: PullRequestAcrossItem[]; hasMore: boolean; skipped: IssueSkippedProject[]; fetchedAt: string }>
     try {
-      // On default filters this is the badge's search too: join a badge fetch already in flight instead of spawning a second `gh search prs`. (FR-183)
+      // On default filters this is the badge's search too: join a badge fetch already in flight instead of spawning a second `gh search prs`.
       result =
         !more && sharesActiveCountSearch({ tab, state, repositoryIds, query, limit }, allRepositoryIds)
           ? await sharedDefaultSearch(allRepositoryIds)

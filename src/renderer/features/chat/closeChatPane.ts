@@ -14,7 +14,7 @@ export function closeChatPane(paneIndex: number): void {
   const activeBefore = document.activeElement
   const wasInsideClosedPaneOrBody = (paneEl?.contains(activeBefore) ?? false) || activeBefore === document.body
 
-// The Agents panel is global (FR-204): closing a Session's pane leaves it open.
+// The Agents panel is global: closing a Session's pane leaves it open.
   useSplitStore.getState().closePane(paneIndex)
 
   if (session) {

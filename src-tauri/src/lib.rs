@@ -329,7 +329,7 @@ pub fn run() {
             session::cleanup::scheduler::spawn(managed.app_state.clone());
             session::idle_reaper::spawn(managed.app_state.session_manager.clone());
 
-            // Non-visual setup runs after the window shows so it never delays the first frame (FR-184 (a)).
+            // Non-visual setup runs after the window shows so it never delays the first frame.
             show_then_spawn(|| window.show(), post_show_setup(managed.app_state.clone()))?;
             startup.mark("window shown");
             startup.log();
@@ -366,7 +366,7 @@ pub fn run() {
             let update_state = update_state_for_exit.clone();
             let updates_dir = data_dir_for_exit.join("updates");
             tauri::async_runtime::spawn(async move {
-                // Every shell and its children end with the app (FR-015); the saved tab list stays for relaunch.
+                // Every shell and its children end with the app; the saved tab list stays for relaunch.
                 terminal::manager().shutdown_all();
                 let _ = tokio::time::timeout(
                     std::time::Duration::from_secs(15),
@@ -400,7 +400,7 @@ pub fn run() {
     });
 }
 
-/// Work the first frame does not need: runs after the window shows (FR-184 (a)).
+/// Work the first frame does not need: runs after the window shows.
 async fn post_show_setup(state: AppState) {
     // The logger plugin is up only now; `RegistryStore::open` runs before it.
     state.registry.lock().await.warn_duplicate_personal();

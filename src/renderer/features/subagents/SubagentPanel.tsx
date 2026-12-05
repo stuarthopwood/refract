@@ -61,7 +61,7 @@ export function SubagentPanel({ sessionId }: { sessionId: string | null }) {
   const treeHostRef = useRef<HTMLDivElement>(null)
   const { trackFocus, releaseFocus } = usePanelFocusRecovery(focusRows, rowRefs, treeHostRef)
 
-  // The same view-model the chat card reads, so the detail shows the one outcome and file list both surfaces share (FR-150).
+  // The same view-model the chat card reads, so the detail shows the one outcome and file list both surfaces share.
   const selectedAgent = useMemo(() => {
     const summary = findSelectedSummary(boundSummaries, selection)
     if (!summary) return undefined
@@ -106,7 +106,7 @@ export function SubagentPanel({ sessionId }: { sessionId: string | null }) {
 
   return (
     <LinkContext.Provider value={sessionId}>
-      {/* FR-024: a vertical split, groups above stream -- the FileExplorerPanel.tsx tree/preview precedent. */}
+      {/* A vertical split, groups above stream -- the FileExplorerPanel.tsx tree/preview precedent. */}
       <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
         <ResizablePanel defaultSize="60%" minSize="20%">
           <ScrollArea viewportRef={treeHostRef} className="h-full">

@@ -22,7 +22,7 @@ impl SessionAgent {
         self.answer_request_as(request_id, answer, false).await
     }
 
-    /// Away Mode's answer; the only caller that sets `by_away` (FR-139).
+    /// Away Mode's answer; the only caller that sets `by_away`.
     pub(in crate::session) async fn answer_request_by_away(
         &self,
         request_id: String,

@@ -1,4 +1,4 @@
-// Settings > Projects > Project trust (FR-606): one switch per Project for whether its own agent
+// Settings > Projects > Project trust: one switch per Project for whether its own agent
 // configuration may load when a Session starts. Off is the default for a new Project; a change
 // reaches Sessions launched afterwards, never one already running.
 import { InlineStatus } from '@/components/InlineStatus'

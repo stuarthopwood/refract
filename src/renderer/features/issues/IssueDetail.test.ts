@@ -1,4 +1,4 @@
-// #1864 (FR-254): the detail title links `#123` references; the issue's own number stays plain text.
+// #1864: the detail title links `#123` references; the issue's own number stays plain text.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

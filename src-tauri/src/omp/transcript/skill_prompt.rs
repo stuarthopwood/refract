@@ -17,7 +17,7 @@ pub(super) fn try_build_skill_prompt(
     custom_type: &str,
     message: &Value,
 ) -> Option<TranscriptItem> {
-    // FR-063 wants `attribution: "user"`; a message that omits it is still accepted rather than
+    // wants `attribution: "user"`; a message that omits it is still accepted rather than
     // regressing to the raw-text Notice if an OMP version drops the field.
     let agent_attributed = message
         .get("attribution")

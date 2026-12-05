@@ -1,4 +1,4 @@
-// #1864 (FR-255): the Git changes branch line shows a reference in the branch name as a link. Renders to a string (no jsdom).
+// #1864: the Git changes branch line shows a reference in the branch name as a link. Renders to a string (no jsdom).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

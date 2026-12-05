@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #947 (fuzzy slash-command search, FR-074) and #938 items 1 and 4 (slash subcommand step; a command reply must not stretch the previous turn's time).
+// Live CDP check for #947 (fuzzy slash-command search) and #938 items 1 and 4 (slash subcommand step; a command reply must not stretch the previous turn's time).
 // Drives a REAL `omp` on the ambient profile; only `REFRACT_DATA_DIR` is scratch. Queries are built from the install's real command list (not hardcoded),
 // ranked against an independent JS port of `src/shared/slashCommandSearch.ts`.
 
@@ -108,7 +108,7 @@ async function main() {
     });
     findings.push('Session created; REAL omp process attached (ambient signed-in profile, scratch cwd/worktree).');
 
-    // ---- (0) Bare "/" lists every command (FR-032, FR-074); also reads the real command list that later sections reuse. ----
+    // ---- (0) Bare "/" lists every command; also reads the real command list that later sections reuse. ----
     await cdp.click(`document.querySelector('[aria-label="Message"]')`);
     await cdp.send('Input.insertText', { text: '/' });
     await cdp.waitFor(`!!document.querySelector('ul[aria-label="Slash commands"]')`, { timeoutMs: 15_000, label: 'Slash menu mounted for bare "/"' });
@@ -125,7 +125,7 @@ async function main() {
     }
     await cdp.screenshot(path.join(SHOTS_DIR, '00-bare-slash-lists-every-command.png'));
 
-    // ---- (1) Fuzzy ranking (#947, FR-074): one algorithmic query per tier, checked against an independent port of the scorer ----
+    // ---- (1) Fuzzy ranking (#947): one algorithmic query per tier, checked against an independent port of the scorer ----
     const tierQueries = buildTierQueries(realCommands);
     for (const [tierName, query] of Object.entries(tierQueries)) {
       if (!query) {
@@ -313,7 +313,7 @@ async function main() {
     // ---- (2) Subcommand step (#938 item 1), in `runSubcommandStepChecks` (verify-947-938-helpers.mjs) for the 600-line cap ----
     await runSubcommandStepChecks(cdp, { SHOTS_DIR, findings, failures, notExercised });
 
-    // ---- (3) A command reply must not stretch the previous turn's total-time line (#938 item 4, FR-046) ----
+    // ---- (3) A command reply must not stretch the previous turn's total-time line (#938 item 4) ----
     await clearComposer(cdp);
     await cdp.typeIntoByLabel('Message', "Reply with exactly the single word 't947turn' and nothing else.");
     await cdp.clickByLabel('Send message');

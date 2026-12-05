@@ -227,7 +227,7 @@ async fn write_change(
 }
 
 /// What a read reports while the migration has not finished: the legacy values, and no `omp` call.
-/// Only launch (`lib.rs`) and the first save run the migration, so opening Settings writes nothing (FR-040).
+/// Only launch (`lib.rs`) and the first save run the migration, so opening Settings writes nothing.
 async fn pending_global(dir: &Path) -> Global {
     Global {
         values: legacy::effective(dir).await,

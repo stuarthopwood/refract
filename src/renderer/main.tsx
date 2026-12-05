@@ -47,5 +47,5 @@ createRoot(container).render(
   </StrictMode>
 )
 
-// Non-visual startup work queued by `initStores` (remote detection, GitHub accounts and the PR count, updates) starts after this first frame. (FR-184)
+// Non-visual startup work queued by `initStores` (remote detection, GitHub accounts and the PR count, updates) starts after this first frame.
 openGateAfterFirstFrame()

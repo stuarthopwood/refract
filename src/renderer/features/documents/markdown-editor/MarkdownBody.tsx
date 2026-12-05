@@ -1,5 +1,5 @@
 // A Markdown tab's body in the startup chunk: the read-only rendering with a "Loading editor" status until the editor chunk
-// arrives (FR-046), then the editor. It imports no CodeMirror; `loadEditor` is the only door to the editor chunk.
+// arrives, then the editor. It imports no CodeMirror; `loadEditor` is the only door to the editor chunk.
 import { useEffect, useState } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Markdown } from '@/features/chat/Markdown'

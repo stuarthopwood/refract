@@ -1,4 +1,4 @@
-// #1864 (FR-255, FR-258): in both Session row layouts the branch reference sits inside the row's own button, so it is
+// #1864: in both Session row layouts the branch reference sits inside the row's own button, so it is
 // a non-focusable span. The row's behaviour hooks and dialogs are stubbed because they need a DOM; the layout runs for real.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

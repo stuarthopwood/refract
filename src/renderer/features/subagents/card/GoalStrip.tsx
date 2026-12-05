@@ -1,5 +1,5 @@
-// The Subagents card's Goal strip (FR-146 b): the view-model's `overallGoal` under the header, or nothing.
-// It never derives a fallback; the view-model owns that (FR-145), so an absent goal leaves no gap.
+// The Subagents card's Goal strip (b): the view-model's `overallGoal` under the header, or nothing.
+// It never derives a fallback; the view-model owns that, so an absent goal leaves no gap.
 import { TargetIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SessionRefText } from '@/components/SessionRefText'

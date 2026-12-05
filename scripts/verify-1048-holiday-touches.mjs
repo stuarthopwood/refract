@@ -250,7 +250,7 @@ async function main() {
     assertEqual(batStackingCheck.parentIsolation, 'isolate', "Ambient loop layer's positioned ancestor computed isolation is isolate (the -10 z-index genuinely creates a BEHIND stacking context, not a no-op)");
 
     // With a full draft in the composer, no bat's resting or flight-end rect (offset
-    // `translate(120px, 6px)`) may intersect the composer rect (FR-008).
+    // `translate(120px, 6px)`) may intersect the composer rect.
     await cdp.typeIntoByLabel('Message', 'A full draft of several lines of text, long enough to grow the composer box taller than its single-line resting height, so the geometry check below exercises its real expanded size.\nA second line.\nA third line.');
     await settleForScreenshot(cdp);
     const composerFlightSafety = await cdp.evaluate(`(() => {

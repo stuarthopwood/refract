@@ -1,4 +1,4 @@
-// The Chat pane toggle: the second fixed rail button, under the Right pane toggle (spec 137 FR-015, FR-033).
+// The Chat pane toggle: the second fixed rail button, under the Right pane toggle.
 import { useEffect, useRef } from 'react'
 import { MessageSquareXIcon, MessagesSquareIcon } from 'lucide-react'
 import { RailIconButton } from '@/components/RailIconButton'

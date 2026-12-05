@@ -1,4 +1,4 @@
-// SYNTHESIZED, not captured live: issue #1085 (agent list retention, FR-201 to FR-207). Turn 1 spawns
+// SYNTHESIZED, not captured live: issue #1085 (agent list retention). Turn 1 spawns
 // two Stages from two assistant messages: Stage 1 is one agent ("alpha") that finishes inside its own
 // task() call, Stage 2 is one BACKGROUND agent ("gamma") that is still running when the turn settles.
 // Turn 2 then starts: at its `agent_start` the finished Stage must leave the panel and the readout pill

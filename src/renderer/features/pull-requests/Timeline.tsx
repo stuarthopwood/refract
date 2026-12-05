@@ -1,5 +1,5 @@
-// The Overview tab's ordered timeline (specs/003-pull-request-management FR-008, T016; restyled
-// by spec 038 FR-001 to FR-003): a 1px history line down the left, consecutive commits grouped
+// The Overview tab's ordered timeline (specs/003-pull-request-management restyled
+// by): a 1px history line down the left, consecutive commits grouped
 // under an "N commits" heading, and comments, reviews and review threads as cards. Entries are
 // rendered by `TimelineCards.tsx`; reply/resolve controls live in `ThreadReply.tsx`.
 import type { ReactNode } from 'react'
@@ -16,7 +16,7 @@ interface TimelineProps {
   replyDrafts: Record<string, string>
   onReplyDraftChange(threadId: string, value: string): void
   /** Re-fetches `pullRequests.detail` after a reply/resolve/unresolve succeeds, so the timeline
-   * and staleness cache both reflect the new state without a manual refresh (FR-018). */
+   * and staleness cache both reflect the new state without a manual refresh. */
   onChanged(): void
 }
 

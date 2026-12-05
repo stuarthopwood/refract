@@ -1,5 +1,5 @@
-// Shapes the Rust previews and run results of the two opt-in cleanups (#2161: old Conversations, FR-189;
-// orphan OMP log folders, FR-190) into one list the shared preview dialog renders.
+// Shapes the Rust previews and run results of the two opt-in cleanups (#2161: old Conversations;
+// orphan OMP log folders) into one list the shared preview dialog renders.
 import { formatByteSize } from '@/lib/formatBytes'
 import type { RetentionPreview, SessionLogsSweepPreview } from '../../../shared/model'
 

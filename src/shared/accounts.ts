@@ -4,7 +4,7 @@
 // existing `from '../shared/ipc'` import site keeps working unchanged.
 
 /** spec 008 data-model.md: one GitHub CLI account across every signed-in host; never includes
- * a token (FR-012, constitution V). `displayName`/`avatarDataUrl` come from `profileCache.json`,
+ * a token (constitution V). `displayName`/`avatarDataUrl` come from `profileCache.json`,
  * refreshed opportunistically (research.md decision 5) -- both `null` until first fetched, in
  * which case the UI shows `login` and initials respectively. */
 export interface GitHubAccount {
@@ -29,7 +29,7 @@ export interface OmpProviderState {
 }
 
 /** spec 008 contracts/ipc.md `accounts:github-add-progress`: the add-account flow's one-time
- * code and progress (FR-009), pushed until the flow completes, is cancelled, or fails. */
+ * code and progress, pushed until the flow completes, is cancelled, or fails. */
 export interface GitHubAddFlowProgress {
   flowId: string;
   code: string;

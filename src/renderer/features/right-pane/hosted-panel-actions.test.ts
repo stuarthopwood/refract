@@ -1,4 +1,4 @@
-// FR-207 (#490): opening the Agents panel for a Session asks it to scroll that Session's group into view.
+// Opening the Agents panel for a Session asks it to scroll that Session's group into view.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSubagentPanelStore } from '@/state'
 import { closeHostedPanel, openHostedPanel } from './hosted-panel-actions'

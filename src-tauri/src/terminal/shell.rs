@@ -1,4 +1,4 @@
-// Which shell a terminal tab starts (FR-005, R-4): PowerShell 7 when it is on `PATH`, else Windows
+// Which shell a terminal tab starts (R-4): PowerShell 7 when it is on `PATH`, else Windows
 // PowerShell, else `%COMSPEC%`. Lookups go through `ShellEnv` so tests need no real shells.
 
 use std::ffi::OsString;

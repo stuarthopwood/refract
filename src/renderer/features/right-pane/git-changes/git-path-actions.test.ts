@@ -1,4 +1,4 @@
-// #1839 FR-321/FR-322: Stage and Unstage from a selection bar or folder header go to the matching store action, announce once, and only
+// #1839: Stage and Unstage from a selection bar or folder header go to the matching store action, announce once, and only
 // move focus after a success. The store, announcer and focus helper are the boundary.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

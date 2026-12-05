@@ -1,4 +1,4 @@
-// The latest Session cleanup run (#476, FR-275), for the Settings "Last cleanup" line. Main keeps the
+// The latest Session cleanup run (#476), for the Settings "Last cleanup" line. Main keeps the
 // record; this is the renderer's copy, loaded once and replaced by each `sessions:cleanup-summary`.
 import { create } from 'zustand'
 import type { CleanupSummary } from '../../shared/session-cleanup'

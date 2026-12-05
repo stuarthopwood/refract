@@ -118,7 +118,7 @@ function OptionLabel({ option, labelId, descId, reasonId, refs }: { option: AskC
   return (
     <>
       <span id={labelId} className="col-start-2 min-w-0 break-words">
-        {/* The row is itself the button, so the reference inside it is a non-focusable span (FR-258). */}
+        {/* The row is itself the button, so the reference inside it is a non-focusable span. */}
         {refs ? <RefText text={option.label} repository={refs.repository} sessionId={refs.sessionId} nested /> : option.label}
         {option.recommended && <RecommendedBadge reason={option.reason} />}
       </span>

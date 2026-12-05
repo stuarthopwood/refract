@@ -1,4 +1,4 @@
-// Planning with a one-shot repair (#2053, FR-021): the one place a `refract_*` call's arguments
+// Planning with a one-shot repair (#2053): the one place a `refract_*` call's arguments
 // may change, so the plan, the approval card and the renderer all see the repaired input.
 
 use serde_json::Value;

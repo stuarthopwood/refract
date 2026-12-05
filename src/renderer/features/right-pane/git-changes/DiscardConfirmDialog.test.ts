@@ -1,4 +1,4 @@
-// #1135 FR-323: the wording of the one discard confirmation. Renders to a string (no jsdom); Radix portals render nothing on the
+// #1135: The wording of the one discard confirmation. Renders to a string (no jsdom); Radix portals render nothing on the
 // server, so `ConfirmAlertDialog` is a stand-in that prints the props it was given.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

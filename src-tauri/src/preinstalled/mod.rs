@@ -1,4 +1,4 @@
-// Pre-installed commands, skills and hooks that ship with Refract (#2046, FR-303 to FR-307).
+// Pre-installed commands, skills and hooks that ship with Refract (#2046).
 
 use std::path::Path;
 

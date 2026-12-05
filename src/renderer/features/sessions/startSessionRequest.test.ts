@@ -1,5 +1,5 @@
-// Every Session start in a Project asks for trust first when the Project is untrusted (FR-605),
-// once per app run (FR-612); a fork pull request never offers trust (FR-609).
+// Every Session start in a Project asks for trust first when the Project is untrusted,
+// once per app run; a fork pull request never offers trust.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from '../../../shared/model'
 

@@ -1,4 +1,4 @@
-// #1864 (FR-254, FR-258): the row is one button, so its title and number reference render as non-focusable
+// #1864: the row is one button, so its title and number reference render as non-focusable
 // spans. Rendered to a string (no jsdom); the click is checked on the element tree.
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

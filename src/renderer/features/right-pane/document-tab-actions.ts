@@ -7,7 +7,7 @@ export type BulkCloseAction = 'others' | 'all' | 'stale'
 
 const SCOPE: Record<BulkCloseAction, string> = { others: 'other', all: 'file and diff', stale: 'no-longer-changed' }
 
-/** "Closed 3 other tabs": every bulk close says how many tabs it took (FR-029). */
+/** "Closed 3 other tabs": every bulk close says how many tabs it took. */
 export function bulkCloseAnnouncement(action: BulkCloseAction, count: number): string {
   return `Closed ${count} ${SCOPE[action]} ${count === 1 ? 'tab' : 'tabs'}`
 }

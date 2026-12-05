@@ -6,7 +6,7 @@ import type { TabInfo } from '../../../shared/ipc-terminal'
 import { createCloseController, type FocusTarget } from './closeFlow'
 import { focusStranded } from './terminalKeyboard'
 
-// Closing a tab ends its shell, so a tab with a running job asks first; an idle tab closes at once (spec 144 FR-012).
+// Closing a tab ends its shell, so a tab with a running job asks first; an idle tab closes at once.
 
 interface ClosePromptProps {
   tab: TabInfo | null

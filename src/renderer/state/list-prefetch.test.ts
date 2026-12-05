@@ -1,4 +1,4 @@
-// FR-181 (a): the default open lists are fetched into memory on idle, and the later mount reuses them.
+// The default open lists are fetched into memory on idle, and the later mount reuses them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAccountsStore } from './accounts'
 import { useIssuesStore } from './issues-store'

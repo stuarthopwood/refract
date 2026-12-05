@@ -1,4 +1,4 @@
-// Settings > Personal Agent (#2061, FR-237): one switch per place the state orb shows. Each
+// Settings > Personal Agent (#2061): one switch per place the state orb shows. Each
 // writes only its own field and applies at once.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'

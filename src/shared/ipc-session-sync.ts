@@ -3,7 +3,7 @@ import type { Result } from './ipc';
 /** Why Pull is disabled: an agent turn is running, or the worktree holds uncommitted changes. */
 export type SyncBlockedReason = 'turn-running' | 'dirty';
 
-/** `sessions.syncStatus` result (#1169, FR-318 to FR-320). */
+/** `sessions.syncStatus` result (#1169). */
 export interface SessionSyncStatus {
   /** `git rev-list --count HEAD..origin/<default>`; `null` when the fetch or the count failed, so the renderer shows nothing. */
   behind: number | null;

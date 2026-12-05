@@ -1,4 +1,4 @@
-// #1862 FR-009: the decision behind the tree keys is pure, so it is tested over plain Sessions with no DOM.
+// #1862: The decision behind the tree keys is pure, so it is tested over plain Sessions with no DOM.
 import { describe, expect, it, vi } from 'vitest'
 
 // sessionDisplay.tsx (pulled in by sessionTree.ts) imports the store barrel, whose dev hook needs `window`.

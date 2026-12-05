@@ -1,4 +1,4 @@
-// Finding the locked blocks (FR-044): Mermaid, YAML front matter, raw HTML and footnotes. Pure state in, ranges out, so
+// Finding the locked blocks: Mermaid, YAML front matter, raw HTML and footnotes. Pure state in, ranges out, so
 // it is tested without a DOM and shared by the live preview, the image placeholders and the cards.
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'

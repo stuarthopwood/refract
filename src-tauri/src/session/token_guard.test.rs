@@ -1,4 +1,4 @@
-// FR-347 (#1701, T1086): pins the existing `/shake` hold after omp's maintenance-paused notice.
+// Pins the existing `/shake` hold after omp's maintenance-paused notice.
 
 use super::*;
 use crate::omp::token_guard::shake::SHAKE_REGROWTH_TOKENS;

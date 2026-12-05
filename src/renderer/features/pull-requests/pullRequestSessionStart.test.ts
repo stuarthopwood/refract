@@ -1,5 +1,5 @@
-// The pull request detail's "New session" must ask for Project trust like every other start (FR-605);
-// a fork never loads Project config, so it gets only its own warning (FR-609).
+// The pull request detail's "New session" must ask for Project trust like every other start;
+// a fork never loads Project config, so it gets only its own warning.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({

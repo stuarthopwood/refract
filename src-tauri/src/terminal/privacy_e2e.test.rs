@@ -1,4 +1,4 @@
-// SC-005 end to end: a marker printed through a real tab must not appear in the data dir or in anything
+// end to end: a marker printed through a real tab must not appear in the data dir or in anything
 // logged. The source scan that backs this up is in `privacy.test.rs`.
 
 use std::path::{Path, PathBuf};

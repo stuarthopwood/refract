@@ -1,4 +1,4 @@
-// Issue #1238 (spec 004 FR-051): the user's individual Copilot plan usage for the Context usage
+// Issue #1238: the user's individual Copilot plan usage for the Context usage
 // chip's tooltip. One shared 5-minute cache (the Rust side caches too), so several open Sessions
 // and every settle share one lookup. `null` = unavailable.
 import { useEffect, useState } from 'react'

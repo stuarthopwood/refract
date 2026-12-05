@@ -1,5 +1,5 @@
 // Which subagents a Session keeps: running ones plus the current turn's finished ones, whole Stages
-// at a time, and the counts behind the composer pill (#1085, FR-201 to FR-203).
+// at a time, and the counts behind the composer pill (#1085).
 
 use std::collections::HashSet;
 

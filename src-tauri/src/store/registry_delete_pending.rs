@@ -1,4 +1,4 @@
-// The delete-pending marker on a Session's registry row (#657, FR-555, FR-561). Each method
+// The delete-pending marker on a Session's registry row (#657). Each method
 // persists once and rolls the in-memory change back on a failed write, as `remove_session` does.
 
 use serde::{Deserialize, Serialize};

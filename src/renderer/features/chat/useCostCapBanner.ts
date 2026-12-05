@@ -1,4 +1,4 @@
-// #2523 (spec 001 FR-545 to FR-547): the banner shown after a prompt was refused because the
+// #2523: the banner shown after a prompt was refused because the
 // Session's spend reached the global `session.maxCost`. Rust folds omp's `cost_cap` prompt error into
 // `readout.costCap` and a per-refusal `readout.costCapCount` (`session/readout_activity.rs`) and clears
 // both on the next agent start, so the banner stays until the user raises the cap here or sends again.

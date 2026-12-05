@@ -1,4 +1,4 @@
-// FR-180: a remount inside the freshness window makes no `gh` call; stale, a changed filter and
+// A remount inside the freshness window makes no `gh` call; stale, a changed filter and
 // an explicit Refresh each make one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIST_FRESH_MS } from './list-freshness'

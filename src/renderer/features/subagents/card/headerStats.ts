@@ -1,4 +1,4 @@
-// The Subagents card header's text and segment states as pure functions over the view-model's counts (FR-146),
+// The Subagents card header's text and segment states as pure functions over the view-model's counts,
 // so the chat card and the panel word them identically and the wording is testable without rendering.
 import type { ProgressSegmentState } from '@/components/ProgressStrip'
 import { formatElapsed } from '../../chat/formatElapsed'

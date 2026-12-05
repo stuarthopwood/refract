@@ -31,7 +31,7 @@ pub(crate) async fn archive_core(
         .get_or_create_agent(id)
         .shutdown()
         .await;
-    // A shell started in the worktree would hold it open, and restoring must not revive it (FR-014).
+    // A shell started in the worktree would hold it open, and restoring must not revive it.
     crate::terminal::end_session(&state.data_dir, id).await;
     // Clears any stale pid record.
     crate::process::pid_records::remove_process_records_for_session(id).await;

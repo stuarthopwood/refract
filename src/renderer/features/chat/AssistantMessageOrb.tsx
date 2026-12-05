@@ -2,7 +2,7 @@ import { useTranscriptStore } from '@/state'
 import { AgentOrb } from '@/features/personal-agent/AgentOrb'
 import { useAgentOrb, usePersonalAgentSession } from '@/features/personal-agent/useAgentOrb'
 
-/** The Personal Agent's orb above its newest reply (#2061, FR-236); older replies stay plain so a long transcript never shows a column of orbs. Renders nothing for a Project Session or with the Chat switch off. */
+/** The Personal Agent's orb above its newest reply (#2061); older replies stay plain so a long transcript never shows a column of orbs. Renders nothing for a Project Session or with the Chat switch off. */
 export function AssistantMessageOrb({ itemId, sessionId }: { itemId: string; sessionId: string | null }) {
   const session = usePersonalAgentSession(sessionId)
   const orb = useAgentOrb(session, 'chat')

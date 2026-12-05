@@ -88,7 +88,7 @@ export const PAIRS = [
   // `--input` is the border of every Input/Textarea/Select/outline control.
   { fg: 'input', bg: 'background', min: 3 },
   // Control-edge tokens (`--border-strong` aliases `--border`); the 'token missing' path fires if a theme omits one.
-  // #1874 (FR-241): `border` on `background` is also the Settings group card's edge (`Card edge="strong"` is `ring-border`) on the page, and
+  // #1874: `border` on `background` is also the Settings group card's edge (`Card edge="strong"` is `ring-border`) on the page, and
   // `border` on `card` below is the same edge against the card fill, so no second pair is needed.
   { fg: 'border', bg: 'background', min: 3 },
   { fg: 'border', bg: 'card', min: 3 },
@@ -139,7 +139,7 @@ export const PAIRS = [
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 1.39 },
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'chat-card-bg', bg: 'background', min: 1.04 },
-  // #2318 (FR-179, SC-023): the redesigned Subagents card. Titles and the 78% `--chat-foreground` outcome text sit on the card fill and on
+  // #2318: the redesigned Subagents card. Titles and the 78% `--chat-foreground` outcome text sit on the card fill and on
   // the sub-card's `--surface-1` step; muted labels, the green tick and the running accent text share those two surfaces.
   { fg: 'chat-foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
   { fg: 'chat-foreground', bg: 'surface-1', min: 4.5 },
@@ -327,9 +327,9 @@ export const PAIRS = [
   { fg: 'session-row-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-meta-fg', bg: 'session-row-hover-bg', min: 4.5 },
   { fg: 'session-row-selected-fg', bg: 'session-row-selected-bg', min: 4.5 },
-  // #2061 (FR-238): the Personal Agent orb tints its mark with these tokens; the Session row paints it on the hover and selected fills (the chat, composer and status line sit on `--background`, covered above).
+  // #2061: the Personal Agent orb tints its mark with these tokens; the Session row paints it on the hover and selected fills (the chat, composer and status line sit on `--background`, covered above).
   ...['state-idle', 'state-working', 'state-needs-you', 'destructive'].flatMap((fg) => ['session-row-hover-bg', 'session-row-selected-bg'].map((bg) => ({ fg, bg, min: 3 }))),
-  // #2169 (FR-291): the composer-stack banner's detail text (`muted-foreground`) on each severity tint over the pane; the title (`foreground`) and the severity icon are gated by the severity loop in check-theme-contrast.mjs.
+  // #2169: the composer-stack banner's detail text (`muted-foreground`) on each severity tint over the pane; the title (`foreground`) and the severity icon are gated by the severity loop in check-theme-contrast.mjs.
   ...['warning', 'error', 'info'].map((severity) => ({ fg: 'muted-foreground', bg: `severity-${severity}-bg`, on: 'background', min: 4.5 })),
   { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
   // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.

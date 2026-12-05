@@ -1,4 +1,4 @@
-// The inline raise in the spend-cap banner (#2523, FR-545 to FR-547): one amount field and a button that
+// The inline raise in the spend-cap banner (#2523): one amount field and a button that
 // write the global `session.maxCost` through the token guard store. omp reads the new value on its next
 // request, so the refused prompt can be sent again without a restart.
 import { useEffect, useId, useState } from 'react'

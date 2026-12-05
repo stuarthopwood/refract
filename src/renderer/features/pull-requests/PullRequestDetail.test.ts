@@ -1,5 +1,5 @@
-// #1864 (FR-254): the detail title and description link `#123` through the repository, since the view has no Session.
-// #1880 (FR-259, FR-264): the merge card shows for an open pull request only, above the description.
+// #1864: the detail title and description link `#123` through the repository, since the view has no Session.
+// #1880: the merge card shows for an open pull request only, above the description.
 import { createElement } from 'react'
 import type * as ReactModule from 'react'
 import type * as PrImagesModule from './prImages'

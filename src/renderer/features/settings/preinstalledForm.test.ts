@@ -1,4 +1,4 @@
-// The inline command form's pure handlers (#2049, FR-315, FR-316): counter, Save payload and key handling.
+// The inline command form's pure handlers (#2049): counter, Save payload and key handling.
 import { describe, expect, it } from 'vitest'
 import { canSubmit, formKeyAction, missingFieldsText, overLimitStatus, promptCounterText, PROMPT_LIMIT, toInput } from './preinstalledForm'
 

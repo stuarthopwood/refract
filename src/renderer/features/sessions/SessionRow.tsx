@@ -167,7 +167,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           : lineTwo === 'activity'
             ? (activityText ?? undefined)
             : undefined,
-    // The count and the "from" line are in the sr-only description, not the name, so the name stays short (FR-008).
+    // The count and the "from" line are in the sr-only description, not the name, so the name stays short.
     props.tree ? treeDescription(props.tree) : props.from ? fromLabelText(props.from) : null
   ]
     .filter((part): part is string => Boolean(part))

@@ -1,7 +1,7 @@
-// The non-drag way to resize the right pane (spec 013 FR-025, WCAG 2.5.7): one list of width
+// The non-drag way to resize the right pane (WCAG 2.5.7): one list of width
 // choices rendered by two shells, the resize handle's context menu (right-click, Shift+F10 or the
 // menu key) and the app menu bar's "Right pane width" dropdown (AppMenuBar.tsx), so the two never drift.
-// While chat is hidden the pane's width is the remainder, so "Show chat" replaces the presets (spec 137 FR-024).
+// While chat is hidden the pane's width is the remainder, so "Show chat" replaces the presets.
 import { Maximize2Icon, MessagesSquareIcon, Minimize2Icon, PanelRightCloseIcon, PanelRightIcon } from 'lucide-react'
 import {
   ContextMenuItem,

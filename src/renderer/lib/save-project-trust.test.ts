@@ -1,4 +1,4 @@
-// The one place a trust decision is saved: a failed save is shown, never silent (FR-616).
+// The one place a trust decision is saved: a failed save is shown, never silent.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ setTrusted: vi.fn(), notifyPersistentError: vi.fn() }))

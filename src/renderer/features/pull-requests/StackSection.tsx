@@ -1,4 +1,4 @@
-// The detail header's stack block (#1867, FR-008): position badge plus a link to every layer.
+// The detail header's stack block (#1867): position badge plus a link to every layer.
 import { StackBadge } from '@/components/StackBadge'
 import { StackLayers } from '@/components/StackLayers'
 import { usePullRequestsStore, useViewStore } from '@/state'

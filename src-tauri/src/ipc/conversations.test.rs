@@ -96,7 +96,7 @@ async fn size_bytes_stays_zero_when_sizes_are_not_requested() {
     assert_eq!(list[0].size_bytes, 0);
 }
 
-// ---- titles cut from the first user message (#440, FR-191) ----
+// ---- titles cut from the first user message (#440) ----
 
 fn user_line(text: &str) -> String {
     serde_json::json!({ "type": "message", "message": { "role": "user", "content": text } })

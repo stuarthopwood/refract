@@ -1,4 +1,4 @@
-// The one shared status-text shimmer wrapper (ADR 0003; issue #1242, spec 004 FR-042; #1210 reuses
+// The one shared status-text shimmer wrapper (ADR 0003; issue #1242; #1210 reuses
 // it). Renders its text with the `.text-shimmer` utility (`globals.css`) only while `active`, the
 // Settings > Appearance "Animated status text" switch is on, and the window is visible. Reduced
 // motion and forced colours are handled in CSS. The text itself is never changed, so a screen

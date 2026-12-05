@@ -1,5 +1,5 @@
 // One-off sweep of OMP session log folders left behind by Sessions deleted before `sessions.delete`
-// removed them (#2161, FR-190). `sessionLogs.sweepPreview` lists them, `sessionLogs.sweepRun`
+// removed them (#2161). `sessionLogs.sweepPreview` lists them, `sessionLogs.sweepRun`
 // deletes them; both are user-triggered. A folder is an orphan only when it is encoded from a path
 // under a registered Project's worktrees root, no Session owns it, and no worktree that could have
 // produced it still exists. Every delete goes through `remove_tree` against the sessions root.

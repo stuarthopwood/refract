@@ -11,7 +11,7 @@ export function describeUnsaved(paths: readonly string[]): string {
   return `You have unsaved changes in ${noun}: ${names}${more}. Closing without saving discards them.`
 }
 
-/** The Save / Don't save / Cancel question for closing tabs with unsaved Markdown edits (FR-041). Mounted once, with the tab strip. */
+/** The Save / Don't save / Cancel question for closing tabs with unsaved Markdown edits. Mounted once, with the tab strip. */
 export function DocumentClosePrompt() {
   const { pending, busy, error } = useClosePromptStore()
   const many = (pending?.documents.length ?? 0) > 1

@@ -5,7 +5,7 @@ import { DiscardConfirmDialog } from './DiscardConfirmDialog'
 import { discardCount, discardFailureMessage, discardParts, requestFromParts, type DiscardRequest } from './discard-request'
 
 /**
- * Gates every discard behind one confirmation (#1839 FR-323). `returnFocus` runs when the dialog closes so focus
+ * Gates every discard behind one confirmation (#1839). `returnFocus` runs when the dialog closes so focus
  * lands on the control that opened it, or the nearest sensible element once that control's row is gone.
  */
 export function useDiscardConfirm(sessionId: string): {

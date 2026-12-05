@@ -1,11 +1,11 @@
-// Pure wording and counting for Session cleanup (#476, FR-274, FR-275, FR-277): the period choices, the
+// Pure wording and counting for Session cleanup (#476): the period choices, the
 // skip reasons as text, the dialog's counts and the notice a run posts. No React, so it is tested directly.
 import { formatByteSize } from '@/lib/formatBytes'
 import type { IpcError } from '../../../shared/ipc'
 import type { SessionCleanupSettings } from '../../../shared/model'
 import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../shared/session-cleanup'
 
-/** Mirrors the Rust allow-lists (FR-269); main rejects any other value as `invalid-argument`. */
+/** Mirrors the Rust allow-lists; main rejects any other value as `invalid-argument`. */
 export const ARCHIVE_PERIOD_DAYS: readonly (number | null)[] = [null, 1, 3, 7, 14, 30]
 export const DELETE_PERIOD_DAYS: readonly (number | null)[] = [null, 7, 14, 30, 60, 90]
 
@@ -139,7 +139,7 @@ export function heldBackNote(heldBack: number): string | null {
   return `${plural(heldBack, 'more ticked Session waits', 'more ticked Sessions wait')} for the next cleanup.`
 }
 
-/** The one quiet notice for a run (FR-275); `null` when there is nothing worth saying. Each part is its own sentence. */
+/** The one quiet notice for a run; `null` when there is nothing worth saying. Each part is its own sentence. */
 export function summaryNotice(summary: CleanupSummary): string | null {
   const parts: string[] = []
   if (summary.archived > 0) {

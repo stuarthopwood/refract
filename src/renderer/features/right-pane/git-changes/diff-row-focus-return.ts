@@ -39,7 +39,7 @@ const tracker = createOriginTracker({
   }
 })
 
-/** Remembers which Git changes row opened a diff tab, so closing it can send focus back (FR-006). */
+/** Remembers which Git changes row opened a diff tab, so closing it can send focus back. */
 export function rememberDiffOrigin(sessionId: string, tabId: string, group: GitChangesGroupKind, path: string): void {
   tracker.remember(sessionId, tabId, encodeOrigin(group, path))
 }

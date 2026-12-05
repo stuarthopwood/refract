@@ -33,7 +33,7 @@ import type { SideChatRecord } from '../../../../shared/frames'
 const EMPTY_RECORDS: SideChatRecord[] = []
 const EMPTY_IDS: string[] = []
 
-/** Text for the polite live region, announced once when a record settles, never per streamed token (FR-012); `null` means nothing to announce. */
+/** Text for the polite live region, announced once when a record settles, never per streamed token; `null` means nothing to announce. */
 function announcementFor(status: SideChatRecord['status'], error: string | undefined): string | null {
   switch (status) {
     case 'complete':
@@ -100,7 +100,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   const sessionStatus = useSessionsStore((s) => s.sessions.find((session) => session.id === sessionId)?.status)
   const sideChatFocusRequestId = useRightPaneStore((s) => s.sideChatFocusRequestId)
 
-  // FR-004: `get_btw_history` once per Session per app run.
+  // `get_btw_history` once per Session per app run.
   useEffect(() => {
     if (!sessionId || loaded) return
     void loadHistory(sessionId)
@@ -119,8 +119,8 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
     records.forEach((record) => seenIdsRef.current.add(record.id))
   }, [sessionId, loaded, records])
 
-  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open).
-  // The served id lives in the store, not here: arrowing onto the Side chat tab remounts this panel and must leave focus on the tab (FR-413).
+  // Focus the composer whenever the panel is named (the request id bumps on every open).
+  // The served id lives in the store, not here: arrowing onto the Side chat tab remounts this panel and must leave focus on the tab.
   // The textarea is never disabled, so no `loaded` gate: it could defer focus indefinitely (WCAG 2.4.3/3.2.2).
   useEffect(() => scheduleSideChatFocus(sideChatFocusRequestId, () => textareaRef.current?.focus()), [sideChatFocusRequestId])
 
@@ -136,7 +136,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   }
 
   // Announces once per record that settles from `running`, or arrives already-terminal (an `ask` race or fast model);
-  // `seenIdsRef` tells that apart from an old history row (FR-012).
+  // `seenIdsRef` tells that apart from an old history row.
   useEffect(() => {
     const prev = prevStatusesRef.current
     let transitioned: SideChatRecord | undefined

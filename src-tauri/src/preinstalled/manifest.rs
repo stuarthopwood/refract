@@ -1,4 +1,4 @@
-// The pre-installed manifest, `<data_dir>/preinstalled/manifest.json` (#2046, FR-303, FR-304).
+// The pre-installed manifest, `<data_dir>/preinstalled/manifest.json` (#2046).
 // One static mutex serialises every read-modify-write, so two writers never lose an update.
 
 use std::fmt;

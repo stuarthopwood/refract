@@ -1,4 +1,4 @@
-// Consent before a Project's own config loads (FR-604..FR-619). The words and the rules live here
+// Consent before a Project's own config loads. The words and the rules live here
 // once so the start dialog, the add and clone flows, the Project row, the chat header and Settings
 // cannot drift.
 import type { Repository, Session } from '../../shared/model'
@@ -29,7 +29,7 @@ export function isProjectTrusted(repository: Pick<Repository, 'trusted'> | null 
 }
 
 /**
- * The chat header's notice for a Session that does not load Project config (FR-609): `canTrust` is
+ * The chat header's notice for a Session that does not load Project config: `canTrust` is
  * false on a fork branch, which trust cannot lift. Null when config loads, and for the Personal
  * Agent, which has no Project.
  */

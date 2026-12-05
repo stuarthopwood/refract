@@ -181,7 +181,7 @@ async fn a_start_is_refused_when_the_restricted_folders_overlay_cannot_be_built(
     assert!(err.message.contains("restricted folders"), "{err:?}");
 }
 
-/// The launch marks the process `project_untrusted` from this answer alone (FR-606).
+/// The launch marks the process `project_untrusted` from this answer alone.
 async fn launch_loads_project_config(
     agent: &SessionAgent,
     id: &str,

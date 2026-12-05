@@ -1,4 +1,4 @@
-// The Settings section ids are a closed list (#2049, FR-314): the nav, the palette and `openSettings` all read it.
+// The Settings section ids are a closed list (#2049): the nav, the palette and `openSettings` all read it.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SETTINGS_SECTIONS } from '@/features/settings/SettingsNav'
 import { SETTINGS_SECTION_IDS, useViewStore } from './view-store'

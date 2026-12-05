@@ -7,7 +7,7 @@ import type { DiscardRequest } from './discard-request'
 import { focusNearestGroupTrigger } from './focus'
 import { runPathAction } from './git-path-actions'
 
-/** The bar a multi-row selection opens (#1839 FR-321): the count, then Stage or Unstage, Discard and Clear. Never shown for Conflicts. */
+/** The bar a multi-row selection opens (#1839): the count, then Stage or Unstage, Discard and Clear. Never shown for Conflicts. */
 export function GitSelectionBar({
   sessionId,
   group,

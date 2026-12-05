@@ -37,7 +37,7 @@ export function classifyRun(run) {
     : { outcome: OUTCOMES.CHANGED, reason: 'observable changed after the edit and not in the control' };
 }
 
-// FR-003: live only if two consecutive runs agree the key changed; unusable, unstable or disagreeing runs downgrade.
+// Live only if two consecutive runs agree the key changed; unusable, unstable or disagreeing runs downgrade.
 export function deriveVerdict(runs) {
   const classified = (runs ?? []).map(classifyRun);
   const outcomes = classified.map((c) => c.outcome);

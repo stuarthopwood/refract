@@ -31,7 +31,7 @@ export function IssueTitle({ repositoryId, title, number }: { repositoryId: stri
   )
 }
 
-/** The issue description: GitHub Markdown whose `#123` references resolve against the repository (no Session here, FR-254). */
+/** The issue description: GitHub Markdown whose `#123` references resolve against the repository (no Session here). */
 export function IssueBody({ id, body, repositoryId }: { id: string; body: string; repositoryId: string }) {
   return <Markdown id={id} text={body || '_No description._'} githubStyle resolveImage={resolvePullRequestImage} repositoryId={repositoryId} />
 }

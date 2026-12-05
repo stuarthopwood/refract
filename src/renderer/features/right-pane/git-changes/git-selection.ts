@@ -1,6 +1,6 @@
 import type { GitChangesGroupKind } from '../../../../shared/model'
 
-/** The rows picked in ONE group (#1839, FR-321). `anchor` is where Shift+click and Shift+Arrow measure from. */
+/** The rows picked in ONE group (#1839). `anchor` is where Shift+click and Shift+Arrow measure from. */
 export interface GitSelection {
   group: GitChangesGroupKind | null
   paths: readonly string[]

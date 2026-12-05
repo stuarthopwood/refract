@@ -1,4 +1,4 @@
-// #1864 (FR-256): under RefTextPlain a SessionRefText stays text. Renders to a string (no jsdom).
+// #1864: under RefTextPlain a SessionRefText stays text. Renders to a string (no jsdom).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

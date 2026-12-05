@@ -1,4 +1,4 @@
-// #1663 / FR-117: only short narration that has more of the turn after it collapses to a Note row.
+// #1663 /: only short narration that has more of the turn after it collapses to a Note row.
 import { describe, expect, it } from 'vitest'
 import type { AdvisoryRun } from './groupAdvisoryItems'
 import type { StageGroupedItem } from './groupSubagentStages'

@@ -1,4 +1,4 @@
-// Saves a Markdown tab's buffer through `fileExplorer.writeFile` (FR-039, FR-040, FR-042). No CodeMirror import: the
+// Saves a Markdown tab's buffer through `fileExplorer.writeFile`. No CodeMirror import: the
 // buffer's `read()` already goes through `serializeDoc`, and a close prompt saves tabs whose editor is not mounted.
 import { toast } from 'sonner'
 import { fileName } from '@/components/document-path'

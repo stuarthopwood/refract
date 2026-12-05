@@ -1,4 +1,4 @@
-// Worktree hygiene wire types (#657, FR-557): what a Session delete could not finish.
+// Worktree hygiene wire types (#657): what a Session delete could not finish.
 
 export const IPC_WORKTREE_HYGIENE_REQUESTS = {
   SESSIONS_DELETE_RESIDUE: 'sessions.deleteResidue',

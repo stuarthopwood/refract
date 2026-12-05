@@ -1,4 +1,4 @@
-// Background clones (spec 054 FR-020..FR-030): one loading toast per clone, driven by the
+// Background clones: one loading toast per clone, driven by the
 // `repositories:clone-progress` event. The Clone dialog closes the moment a clone starts, so this
 // module (not a component) owns each clone's toast for its whole life.
 import type { CloneProgressEvent, CloneStage } from '../../shared/ipc-repositories-clone'
@@ -82,7 +82,7 @@ export interface StartCloneInput {
   trust: boolean
 }
 
-/** Destination refusals the dialog shows inline (FR-027) instead of as a toast. */
+/** Destination refusals the dialog shows inline instead of as a toast. */
 const INLINE_DESTINATION_CODES = new Set<string>(['destination-not-empty', 'destination-in-use'])
 
 export type StartCloneResult = { started: true } | { started: false; inlineError: string | null }

@@ -1,4 +1,4 @@
-// The Overview timeline's entries (spec 038 FR-001 to FR-003): commits are unboxed single rows on
+// The Overview timeline's entries: commits are unboxed single rows on
 // the history line; comments, reviews and threads are cards with a soft `border-divider` hung off
 // it. Card headers carry the shared Avatar, login, a muted "Bot" badge, and -- for the signed-in
 // viewer -- an viewer tint plus a "You" badge (text, never colour alone). All Markdown goes

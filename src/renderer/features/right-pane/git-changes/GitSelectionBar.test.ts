@@ -1,4 +1,4 @@
-// #1839 FR-321: the selection bar offers Stage/Unstage, Discard and Clear for Changes, Staged and Untracked, never for Conflicts, and clears
+// #1839: The selection bar offers Stage/Unstage, Discard and Clear for Changes, Staged and Untracked, never for Conflicts, and clears
 // the selection only after a successful Stage or Unstage. `useState`/`useRef` are the fixtures' render-less stand-ins (no jsdom), so the
 // component renders to a string and its handlers are reached through the element tree it returns.
 import { Children, createElement, isValidElement, type ComponentProps, type ReactNode } from 'react'

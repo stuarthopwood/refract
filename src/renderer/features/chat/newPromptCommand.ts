@@ -1,4 +1,4 @@
-// `/new <prompt>` composer rules (#1827, FR-208 to FR-210): pure so they are tested without mounting the composer.
+// `/new <prompt>` composer rules (#1827): pure so they are tested without mounting the composer.
 import { parseSlashCommand } from '../../../shared/slash-commands'
 import type { ParsedSlashCommand } from '../../../shared/slash-commands'
 
@@ -27,7 +27,7 @@ export function slashAttachmentRefusal(
 ): string | undefined {
   if (!invocation) return undefined
   if (attachments.files.length > 0) return SLASH_FILES_REFUSAL
-  // Images already ride `chat.send` for ordinary slash commands; only `/new <prompt>` cannot carry them (FR-210).
+  // Images already ride `chat.send` for ordinary slash commands; only `/new <prompt>` cannot carry them.
   if (isNewPromptCommand(invocation) && attachments.images.length > 0) return SLASH_FILES_REFUSAL
   return undefined
 }
@@ -41,7 +41,7 @@ export function sendRefusal(
   return slashAttachmentRefusal(invocation, attachments)
 }
 
-/** The draft to restore after an `AfterNew` failure: the prompt alone, so a retry never starts another Conversation (FR-209). */
+/** The draft to restore after an `AfterNew` failure: the prompt alone, so a retry never starts another Conversation. */
 export function promptWithoutNewCommand(draftText: string): string {
   return parseSlashCommand(draftText)?.rest ?? draftText
 }
@@ -61,7 +61,7 @@ export type SendFailureRecovery =
 
 /**
  * What the composer does after `chat.send` fails. `AfterNew` means the new Conversation exists: the bare prompt goes
- * back (FR-209) unless the user kept typing, and the old scroll position is gone for good. Any other failure of a
+ * back unless the user kept typing, and the old scroll position is gone for good. Any other failure of a
  * `/new` leaves the old Conversation, so its scroll position comes back.
  */
 export function sendFailureRecovery(failure: {

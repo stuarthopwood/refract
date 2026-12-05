@@ -1,4 +1,4 @@
-// Settings > Projects > Restricted folders (#2525, FR-534): the folders omp always asks about for
+// Settings > Projects > Restricted folders (#2525): the folders omp always asks about for
 // one Project's Sessions. The list is stored on the Project and written into each Session's launch
 // overlay, so a change reaches Sessions launched afterwards, never one already running.
 import { useState } from 'react'

@@ -1,4 +1,4 @@
-// `repositories.setTrusted` (FR-605): the argument checks, the unknown-Project refusal and the
+// `repositories.setTrusted`: the argument checks, the unknown-Project refusal and the
 // notice that makes the Session list re-read the decision.
 
 use serde_json::json;

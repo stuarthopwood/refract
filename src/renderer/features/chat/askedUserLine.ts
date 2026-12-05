@@ -1,4 +1,4 @@
-// The view model of the Asked-user line (FR-139): the one shape every finished ask is mapped onto,
+// The view model of the Asked-user line: the one shape every finished ask is mapped onto,
 // and the pure header and digest wording rules, so the component only lays text out.
 
 export type AskedUserStatus = 'answered' | 'answered-by-away' | 'cancelled' | 'timed-out' | 'not-answered'

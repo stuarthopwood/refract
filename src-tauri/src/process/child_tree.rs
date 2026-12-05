@@ -1,4 +1,4 @@
-// Child-process inspection for terminal tabs (FR-012, FR-013): does a shell have a running child, and kill a
+// Child-process inspection for terminal tabs: does a shell have a running child, and kill a
 // shell with everything below it. Descendants are matched by parent pid plus the creation-time check
 // `pid_records.rs` applies, so a recycled pid is never mistaken for a child. The ConPTY host
 // (`conhost.exe` / `OpenConsole.exe`) is not a child the user started, so it is never counted.

@@ -45,7 +45,7 @@ pub fn policed_tools() -> impl Iterator<Item = &'static str> {
 }
 
 /// Plan mode is a strong default, not a sandbox: a tool the user allowlisted in omp's own settings,
-/// a remembered `bash` approval or an MCP / `xd://` device that writes still can (ADR 0014, FR-152).
+/// a remembered `bash` approval or an MCP / `xd://` device that writes still can (ADR 0014).
 pub fn render() -> String {
     let mut out = String::from("tools:\n  approval:\n");
     for tool in WRITE_TOOLS {

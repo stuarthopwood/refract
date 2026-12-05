@@ -1,4 +1,4 @@
-// SC-005: terminal bytes never leave the app except to the renderer's channel. This is the source scan: it
+// Terminal bytes never leave the app except to the renderer's channel. This is the source scan: it
 // fails when a function handling a buffer (or any file on the byte path) could log, print or panic with it.
 // `privacy_e2e.test.rs` runs the same promise end to end.
 

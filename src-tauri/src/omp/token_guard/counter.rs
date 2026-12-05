@@ -1,4 +1,4 @@
-// Model-call counter per Conversation (#1212, spec 021 FR-013): one call is one completed
+// Model-call counter per Conversation (#1212): one call is one completed
 // assistant `message_end`. Pure logic and state; `session::token_guard` drives it from frames.
 
 use serde_json::Value;

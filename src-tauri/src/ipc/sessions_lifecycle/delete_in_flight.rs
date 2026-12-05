@@ -121,7 +121,7 @@ pub fn start(
 }
 
 /// Runs the removal to its end and reports the outcome; the startup resume awaits it so marked
-/// rows go one at a time (FR-558).
+/// rows go one at a time.
 pub(super) async fn finish(
     state: AppState,
     session: Session,

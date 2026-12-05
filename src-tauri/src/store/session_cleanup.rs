@@ -1,4 +1,4 @@
-// Session cleanup settings (#476, FR-269): when merged-PR Sessions are archived and archived
+// Session cleanup settings (#476): when merged-PR Sessions are archived and archived
 // ones deleted. Child module of `settings.rs` for the size cap (#806). `None` means Never.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -108,7 +108,7 @@ impl SettingsStore {
         self.persist_whole(next).await
     }
 
-    /// The only write `sessions.cleanupPreview` makes; the renderer cannot set it (FR-274).
+    /// The only write `sessions.cleanupPreview` makes; the renderer cannot set it.
     /// `period` is the delete period the listed plan used: it is re-checked here under the
     /// settings lock, so a period changed while the plan was built cannot be marked as listed.
     /// Returns the new settings, or `None` when nothing needed writing.

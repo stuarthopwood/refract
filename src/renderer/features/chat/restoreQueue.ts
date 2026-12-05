@@ -1,5 +1,5 @@
 // Spec 030 (#517): Stop returns every queued message to the composer. Shared by the Stop button
-// and Ctrl+Shift+X so both behave the same (FR-006).
+// and Ctrl+Shift+X so both behave the same.
 import { toast } from 'sonner'
 import { IMAGE_ONLY_QUEUE_TEXT, notify, useDraftStore } from '@/state'
 import type { StopResult } from '../../../shared/stop-result'

@@ -1,4 +1,4 @@
-// Issue #1082 (spec 004 FR-033): the Context usage figures take a colour blended in OKLCH between
+// Issue #1082: the Context usage figures take a colour blended in OKLCH between
 // four per-theme tokens (`--context-usage-0/-30/-70/-100`), the same way the renderer's
 // `color-mix(in oklch, ...)` does (`contextUsageColor.ts`). Every blend sampled at each 10% step
 // must meet 4.5:1 against the surface the readout sits on: the page `--background`, and the

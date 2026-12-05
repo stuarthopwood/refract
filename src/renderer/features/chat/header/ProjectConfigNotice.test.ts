@@ -1,4 +1,4 @@
-// The chat header says when a Session did not load Project config (FR-609) and offers Trust this
+// The chat header says when a Session did not load Project config and offers Trust this
 // Project, except on a fork branch, which trust cannot lift. The repo has no jsdom, so it renders to a string.
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

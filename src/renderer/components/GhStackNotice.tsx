@@ -1,4 +1,4 @@
-// The "gh-stack is not installed / needs updating" prompt with its Install button (#1867, FR-012),
+// The "gh-stack is not installed / needs updating" prompt with its Install button (#1867),
 // shared by the Merge dialog (callout) and the Settings row (inline) so both read one state.
 import { LayersIcon } from 'lucide-react'
 import { Alert, AlertActions, AlertDescription, AlertTitle } from '@/components/ui/alert'

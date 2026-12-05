@@ -125,7 +125,7 @@ pub(crate) async fn delete_core(
         .get_or_create_agent(id)
         .shutdown()
         .await;
-    // Terminal shells hold the worktree's cwd too, and must be gone before the cwd-holder check (FR-014).
+    // Terminal shells hold the worktree's cwd too, and must be gone before the cwd-holder check.
     crate::terminal::end_session(&state.data_dir, id).await;
 
     // A refused Delete restarts a Session that was running before the call (#891).

@@ -1,7 +1,7 @@
 import type { TabInfo, TabState, TerminalApi, TerminalCloseResult } from '../../../shared/ipc-terminal'
 import { NAME_MAX_CHARS } from '../../../shared/terminalLimits'
 
-// Pure rules behind the tab strip, kept out of the component so they run without a browser (spec 144 FR-003, FR-009, FR-012).
+// Pure rules behind the tab strip, kept out of the component so they run without a browser.
 
 export interface TabMarker {
   /** Spoken after the tab name; `null` for a healthy running shell, which needs no extra word. */

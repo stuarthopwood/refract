@@ -1,4 +1,4 @@
-// FR-140: the row reads the brief label of a call's intent; the full intent is in the row's
+// The row reads the brief label of a call's intent; the full intent is in the row's
 // accessible name and its expanded body. The repo has no jsdom, so the collapsed row and the
 // expanded body are each rendered to a string.
 import { createElement, type ReactNode } from 'react'

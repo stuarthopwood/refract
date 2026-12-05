@@ -52,7 +52,7 @@ describe('ProjectListPane first load', () => {
   })
 })
 
-// FR-181 (c): cached rows show at once with a quiet "refreshing" hint, not the Loading card or the blur.
+// Cached rows show at once with a quiet "refreshing" hint, not the Loading card or the blur.
 describe('ProjectListPane stale rows', () => {
   const rows = createElement('div', { 'data-testid': 'row' }, 'cached row')
 

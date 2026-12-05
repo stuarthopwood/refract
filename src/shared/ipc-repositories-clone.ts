@@ -62,7 +62,7 @@ export interface SettingsCloneApi {
 
 declare module './model' {
   interface Settings {
-    /** Spec 054 FR-035: the parent folder the Clone dialog prefills; absent or `null` when unset. */
+    /** The parent folder the Clone dialog prefills; absent or `null` when unset. */
     defaultCloneFolder?: string | null
   }
 }

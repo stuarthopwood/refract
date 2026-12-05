@@ -56,7 +56,7 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
   // The sub-card button (`interactive` false) holds this body, and a button may hold only phrasing content: spans (`block`/`flex`), never `p`/`ul`/`li`,
   // so its outcome is plain text there; the panel's tree row is a `div` and keeps the shared Markdown. Inside that button a reference is `nested`
-  // (no second tab stop, FR-258); the agent's name is an identifier, so it stays plain.
+  // (no second tab stop); the agent's name is an identifier, so it stays plain.
   const nested = !interactive
   return (
     <span className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>

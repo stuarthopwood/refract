@@ -1,4 +1,4 @@
-// The one agent of a single-agent Stage, named as quiet monospace text on the Stage header: no border, no repeated tick (#2318, FR-176).
+// The one agent of a single-agent Stage, named as quiet monospace text on the Stage header: no border, no repeated tick (#2318).
 // It takes the accent text colour while the agent runs.
 import { cn } from '@/lib/utils'
 import { SUBAGENT_STATUS_LABEL } from '../subagentStatus'

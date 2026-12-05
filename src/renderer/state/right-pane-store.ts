@@ -15,7 +15,7 @@ interface RightPaneState {
   /** The panel half of the selection: the last active panel, still set while a document tab is selected. The selected tab itself is derived (`resolveActiveTab`), never stored. */
   activePanelId: PanelId | null
   panelOrder: string[]
-  /** Never true while `open` is false: the chat and the pane are never both hidden (FR-018). */
+  /** Never true while `open` is false: the chat and the pane are never both hidden. */
   chatCollapsed: boolean
   /** Bumped by every `openPanel('side-chat')` that asks for focus. */
   sideChatFocusRequestId: number

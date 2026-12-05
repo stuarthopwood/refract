@@ -36,7 +36,7 @@ export interface ReadinessProps {
   onReadyChange?: (ready: boolean) => void
 }
 
-// The launch screen (docs/DESIGN.md "First run and empty states", FR-036): git, OMP on the supported
+// The launch screen (docs/DESIGN.md "First run and empty states"): git, OMP on the supported
 // version, OMP signed in, run one after another on every launch and stopped at the first failure.
 // Shown as a horizontal stepper; the selected step's detail sits below it.
 export function Readiness({ onReadyChange }: ReadinessProps) {

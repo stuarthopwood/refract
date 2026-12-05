@@ -58,7 +58,7 @@ export function SessionTreeList({ nodes, repository, label }: { nodes: readonly 
 
 /**
  * A group in which no listed Session has a listed child keeps its plain list, but a top-level row whose
- * parent is archived, hidden or filtered out still shows its "from" line (FR-003).
+ * parent is archived, hidden or filtered out still shows its "from" line.
  */
 export function SessionFlatList({ sessions, repository, label }: { sessions: readonly SessionSummary[]; repository: Repository; label: string }) {
   const sessionsById = useSessionsById()

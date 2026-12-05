@@ -13,7 +13,7 @@ import { toolAriaPrefix } from './toolVerbs'
 // Spec 023 research Decision 6: the pieces a tool row and a tool group row both assemble (the
 // raw-id summary, the trailing status meta and the accessible name), kept out of `ToolRow.tsx`.
 
-// FR-012: "Show tool names on rows" (`transcriptDisplay.toolNames`), off by default.
+// "Show tool names on rows" (`transcriptDisplay.toolNames`), off by default.
 export function useShowToolNames(): boolean {
   return useSettingsStore((state) => state.settings.transcriptDisplay?.toolNames === true)
 }
@@ -43,7 +43,7 @@ export function toolTargetDisplay(
   }
 }
 
-// FR-007: a non-empty intent is the label; whitespace-only counts as absent.
+// A non-empty intent is the label; whitespace-only counts as absent.
 export function hasIntent(intent: string | undefined): boolean {
   return !!intent?.trim()
 }
@@ -65,7 +65,7 @@ export function ToolTarget({ className, inline, children }: { className?: string
   const wrapped = React.useContext(SummaryWrapContext) || inline === true
   return (
     <InlineCode data-slot="tool-target" className={cn(TARGET_CHIP_CLASS, wrapped ? TARGET_WRAPPED_CLASS : TARGET_COLLAPSED_CLASS, className)}>
-      {/* A command, path or pattern is code: a reference in it stays plain (FR-256). */}
+      {/* A command, path or pattern is code: a reference in it stays plain. */}
       <RefTextPlain>{children}</RefTextPlain>
     </InlineCode>
   )
@@ -76,8 +76,8 @@ export function toolTargetChip(text: string | undefined): React.ReactNode | unde
   return text ? <ToolTarget>{text}</ToolTarget> : undefined
 }
 
-// FR-253: the label is the call's own prose (the intent), so its references link. It sits in the row's trigger button, so it is nested
-// (FR-258); a label with no reference stays a string, which keeps its `title`.
+// The label is the call's own prose (the intent), so its references link. It sits in the row's trigger button, so it is nested
+//; a label with no reference stays a string, which keeps its `title`.
 export function toolLabelNode(label: string, sessionId: string | null): React.ReactNode {
   return splitItemRefs(label) ? <SessionRefText text={label} sessionId={sessionId} nested /> : label
 }
@@ -107,7 +107,7 @@ function RawIdSummary({ rawId, children }: { rawId: string; children: React.Reac
   )
 }
 
-// FR-010, FR-006: the summary slot reads the raw tool id (only while the setting is on, muted like
+// The summary slot reads the raw tool id (only while the setting is on, muted like
 // the target), then the target (already a chip, or plain for a skill name).
 export function toolRowSummary(rawId: string | undefined, target: React.ReactNode): React.ReactNode | undefined {
   const hasTarget = target !== undefined && target !== null && target !== ''
@@ -130,7 +130,7 @@ export function DurationColumn({ className, children, ...rest }: React.Component
 // Fixed slot for a count, diff stat or failure text; it sits after the icon so its width never moves the icon.
 const LEAD_COLUMN_CLASS = 'inline-block min-w-[9ch] shrink-0 whitespace-nowrap text-left'
 
-// FR-001, FR-010, #2189: the trailing slot every status-bearing row shares: the status icon first, then the duration column,
+// #2189: the trailing slot every status-bearing row shares: the status icon first, then the duration column,
 // then the lead text (a group's "2 failed", a call's diff stat). Both columns keep their width when empty, so the icon
 // lines up on every row and at every nesting depth.
 export function RowTrailing({ icon, lead, duration }: { icon: React.ReactNode; lead?: React.ReactNode; duration?: React.ReactNode }) {
@@ -157,9 +157,9 @@ export function toolRowMeta(status: RowStatus, lead: React.ReactNode | undefined
   return <RowTrailing icon={<StatusIcon status={status} />} lead={lead} duration={duration} />
 }
 
-// FR-015: spec 022's status prefix (only where the label cannot carry the status), the label, the
+// The status prefix (only where the label cannot carry the status), the label, the
 // raw id while the setting is on, then the target. A running call's intent already reads as its
-// own progress, so it takes no "Running" prefix. FR-140: a call's full intent stands in for its
+// own progress, so it takes no "Running" prefix. A call's full intent stands in for its
 // brief label, so it is part of the accessible name and never hover-only.
 export function toolAriaHead(
   status: RowStatus,
@@ -174,7 +174,7 @@ export function toolAriaHead(
   return [prefix, intentShown ? intent?.trim() : label, rawId, target].filter(Boolean).join(' ')
 }
 
-// FR-140: the row shows the brief label, so the expanded row carries the full intent when it says more.
+// The row shows the brief label, so the expanded row carries the full intent when it says more.
 export function fullIntentLine(intent: string | undefined, label: string): string | undefined {
   const full = intent?.trim()
   return full && full !== label ? full : undefined

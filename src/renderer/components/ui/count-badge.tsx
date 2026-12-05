@@ -1,5 +1,5 @@
 // A small count pill pinned to the top-right corner of its (relatively positioned) parent, such
-// as an icon-rail button (spec 024 FR-010). Over 9 reads "9+". The parent's accessible name must
+// as an icon-rail button. Over 9 reads "9+". The parent's accessible name must
 // carry the count, so the pill itself is aria-hidden.
 import { cn } from '@/lib/utils'
 

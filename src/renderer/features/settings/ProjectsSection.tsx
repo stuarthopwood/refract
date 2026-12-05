@@ -1,4 +1,4 @@
-// Settings > Projects (spec 054 FR-035, UI ruling from ui-architect-v3): the folder the Clone from
+// Settings > Projects (UI ruling from ui-architect-v3): the folder the Clone from
 // GitHub dialog prefills. Saves immediately; Clear is always shown and disabled while unset.
 import { FolderOpenIcon } from 'lucide-react'
 import { SettingRow } from '@/components/settings/SettingRow'

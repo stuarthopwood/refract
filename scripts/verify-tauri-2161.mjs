@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #2161 (FR-186..FR-190): sizes and total in the history dialog, deleting a non-current
+// Live CDP check for #2161: sizes and total in the history dialog, deleting a non-current
 // Conversation (confirm, freed space, file and attachments gone), the current-Conversation refusal, and the
 // two Settings > Sessions cleanup previews (which must delete nothing). Every step also asserts the disk.
 // All data is scratch (REFRACT_DATA_DIR, REFRACT_OMP_SESSIONS_DIR, the recorded-frame fake omp), never the

@@ -2,8 +2,7 @@ import { toast } from 'sonner'
 import { useDraftStore } from '@/state/draft-store'
 import { OUTPUT_CAP_BYTES } from '../../../shared/terminalLimits'
 
-// The only code that turns terminal output into a message, and only on the developer's click (spec 144 FR-018 to
-// FR-021, SC-006). Nothing here runs on its own.
+// The only code that turns terminal output into a message, and only on the developer's click. Nothing here runs on its own.
 
 const KIB = 1024
 const encoder = new TextEncoder()

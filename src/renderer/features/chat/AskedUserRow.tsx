@@ -12,7 +12,7 @@ interface AskedUserRowProps {
   intentId?: string
 }
 
-/** A finished `ask` or `refract_ask` row: the one Asked-user line, fed by whichever adapter reads this call (FR-139). An answered row opens by default unless the user turned that off (#1747). */
+/** A finished `ask` or `refract_ask` row: the one Asked-user line, fed by whichever adapter reads this call. An answered row opens by default unless the user turned that off (#1747). */
 export function AskedUserRow({ item, sessionId, intentId }: AskedUserRowProps) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   useClaimAskFormFocus(rootRef, sessionId, intentId)

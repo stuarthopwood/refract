@@ -1,4 +1,4 @@
-// Maps a finished `ask` / `refract_ask` tool row onto the Asked-user line's model (FR-139); a field a
+// Maps a finished `ask` / `refract_ask` tool row onto the Asked-user line's model; a field a
 // source lacks is left out, never invented. The HTML-form ask has its own reader.
 
 import type { AskQuestion, TranscriptItem } from '../../../shared/model'

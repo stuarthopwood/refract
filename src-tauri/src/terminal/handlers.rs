@@ -132,7 +132,7 @@ async fn list(state: &AppState, args: &[Value]) -> HandlerResult {
     Ok(json!({ "tabs": tabs, "activeTabId": active_tab_id }))
 }
 
-/// The first time a Session is used in a run, starts fresh shells for the tabs saved for it (FR-016).
+/// The first time a Session is used in a run, starts fresh shells for the tabs saved for it.
 async fn restore_saved(state: &AppState, session_id: &str) {
     if !manager().claim_restore(session_id) {
         return;

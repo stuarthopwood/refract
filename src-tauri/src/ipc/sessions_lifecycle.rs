@@ -186,7 +186,7 @@ async fn insert_session(
 }
 
 /// Removes a worktree whose Session row could not be written. A failed removal is logged with the
-/// leftover path and named in the error the developer sees, never discarded (#657, FR-559).
+/// leftover path and named in the error the developer sees, never discarded (#657).
 pub(crate) async fn roll_back_created_worktree(
     repo_path: &Path,
     worktree_path: &Path,
@@ -455,7 +455,7 @@ use sessions_delete_support::WORKTREE_RELEASED_HOOK_CALLS;
 
 // The background half of `sessions.delete`: in-flight set and the spawned removal.
 pub(crate) mod delete_in_flight;
-// Marker, step order and startup resume of a delete (#657, FR-555 to FR-558).
+// Marker, step order and startup resume of a delete (#657).
 pub(crate) mod delete_pending;
 
 #[cfg(test)]

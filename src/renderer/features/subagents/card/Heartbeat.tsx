@@ -5,7 +5,7 @@ export function heartbeatText(liveDetail: string | undefined): string | null {
 
 // No live region (it would flood screen readers on every frame; the Stage settle is announced elsewhere)
 // and no client staleness timer (an invented threshold would be a new product rule). A span, not a `p`, because the
-// sub-card button holds it; the dot is `accent-text` (the contrast-checked running tone, #2318 FR-179).
+// sub-card button holds it; the dot is `accent-text` (the contrast-checked running tone, #2318).
 export function Heartbeat({ liveDetail }: { liveDetail: string | undefined }) {
   const text = heartbeatText(liveDetail)
   if (text == null) return null

@@ -1,8 +1,8 @@
-// The "Review" header action's entry point (specs/003-pull-request-management FR-015, FR-017,
+// The "Review" header action's entry point (specs/003-pull-request-management,
 // T020): offers all three verdicts (Comment, Approve, Request changes) with an optional body.
 // Only Approve and Request changes go through an `AlertDialog` confirmation (`DeleteDialog.tsx`'s
 // pattern) naming the pull request and the exact action first; Comment submits immediately, with
-// no confirmation (FR-017 names only approve, request changes, and merge).
+// no confirmation (names only approve, request changes, and merge).
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
@@ -29,7 +29,7 @@ export interface ReviewDialogProps {
   /** High remediation (accessibility-auditor): this dialog's own opening "Review" button -- see
    * `MergeDialog.tsx`'s identical props for the exact reasoning (Radix can't restore focus to a
    * now-disabled trigger). Unlike Merge, a successful review never disables this trigger --
-   * `reviewDisabledReason` is state-only (draft/closed/merged, FR-019), so this fallback is only
+   * `reviewDisabledReason` is state-only (draft/closed/merged), so this fallback is only
    * ever reached if that state changes from OUTSIDE this dialog (e.g. someone else closes the
    * pull request) while it's open; see ReviewDialog.tsx's own round-4 correction below. */
   restoreFocusTo: RefObject<HTMLButtonElement | null>
@@ -219,7 +219,7 @@ export function ReviewDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {/* FR-017: approve/request-changes each require an explicit confirmation naming the pull
+      {/* Approve/request-changes each require an explicit confirmation naming the pull
           request and the exact action, before the review is submitted. */}
       <ConfirmAlertDialog
         open={open && confirming}

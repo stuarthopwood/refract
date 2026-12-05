@@ -123,7 +123,7 @@ export interface McpPolicyView {
   global: McpPolicy;
   projects: McpProjectPolicy[];
   servers: McpServerRow[];
-  /** Set when the asked Project's repository owns its `.omp/mcp.json`, so no switch here has an effect (FR-247). */
+  /** Set when the asked Project's repository owns its `.omp/mcp.json`, so no switch here has an effect. */
   unavailableReason?: string | null;
 }
 
@@ -537,7 +537,7 @@ export interface ConversationTreeEntry {
 /** `leafId` is the entry the Conversation currently ends at, or null when it has no message yet. */
 export interface ConversationTree { leafId: string | null; entries: ConversationTreeEntry[]; }
 
-/** Opt-in Conversation retention (#2161, FR-189): off by default; `days` is clamped to 1..3650 by Rust. */
+/** Opt-in Conversation retention (#2161): off by default; `days` is clamped to 1..3650 by Rust. */
 export interface ConversationRetention { enabled: boolean; days: number; }
 export const DEFAULT_CONVERSATION_RETENTION: Readonly<ConversationRetention> = Object.freeze({ enabled: false, days: 90 });
 /** Mirrors the Rust clamp in `conversation_retention.rs`; the Settings field uses them as its bounds. */
@@ -552,7 +552,7 @@ export interface OrphanLogFolder { folder: string; sizeBytes: number; }
 export interface SessionLogsSweepPreview { folders: OrphanLogFolder[]; totalBytes: number; }
 export interface SessionLogsSweepRun { deleted: number; failed: number; bytesFreed: number; }
 
-/** Session cleanup (#476, FR-269): `null` means Never. Main owns the allowed values and `deleteListed` (FR-274). */
+/** Session cleanup (#476): `null` means Never. Main owns the allowed values and `deleteListed`. */
 export interface SessionCleanupSettings { archiveAfterDays: number | null; deleteAfterDays: number | null; deleteListed: boolean; }
 export const DEFAULT_SESSION_CLEANUP: Readonly<SessionCleanupSettings> = Object.freeze({ archiveAfterDays: 7, deleteAfterDays: null, deleteListed: false });
 

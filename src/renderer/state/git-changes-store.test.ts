@@ -1,4 +1,4 @@
-// Spec 124 FR-021 (#1888): an agent-driven stage or unstage returns once git answers; the
+// An agent-driven stage or unstage returns once git answers; the
 // follow-up reload still runs but is not awaited. The panel's own path keeps awaiting it.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GROUP_OPEN, useGitChangesStore } from './git-changes-store'
@@ -39,7 +39,7 @@ describe('useGitChangesStore.stage', () => {
   })
 })
 
-// #1839 FR-323: discard is destructive, so the store sends exactly the chosen file paths and nothing else.
+// #1839: Discard is destructive, so the store sends exactly the chosen file paths and nothing else.
 describe('useGitChangesStore.discard', () => {
   it('sends_the_group_and_exactly_the_chosen_paths_then_reloads', async () => {
     const result = await useGitChangesStore.getState().discard('discards', 'changes', ['a.txt', 'src/b.ts'], { awaitRefresh: false })
@@ -81,7 +81,7 @@ describe('useGitChangesStore folder open state', () => {
   })
 })
 
-// #2075 FR-028: switching tabs unmounts the panel, whose last-watcher cleanup calls `forgetSession`.
+// #2075: Switching tabs unmounts the panel, whose last-watcher cleanup calls `forgetSession`.
 describe('useGitChangesStore group open state', () => {
   beforeEach(() => useGitChangesStore.setState({ groupOpenBySession: {}, commitDraftsBySession: {} }))
 

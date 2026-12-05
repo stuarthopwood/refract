@@ -8,7 +8,7 @@ export interface ToolIconProps {
   className?: string
 }
 
-// Spec 023 FR-001, FR-015, FR-021 (research Decision 7): the one shared tool glyph. The caller
+// (research Decision 7): the one shared tool glyph. The caller
 // resolves the icon from the verb map, so this component never imports feature code. Decorative
 // only: the label and the tooltip carry the tool's meaning, so the glyph is hidden from
 // assistive technology.

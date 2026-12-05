@@ -41,7 +41,7 @@ export function envWithPath(extra, pathValue) {
   return env;
 }
 
-/** How long this machine's own pwsh (with the user's profile, as the terminal runs it) takes to start and exit: the floor under SC-001's 2 s. */
+/** How long this machine's own pwsh (with the user's profile, as the terminal runs it) takes to start and exit: the floor under its 2 s. */
 export function pwshStartupMs() {
   const t0 = Date.now();
   const r = spawnSync('pwsh', ['-NoLogo', '-Command', 'exit'], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });

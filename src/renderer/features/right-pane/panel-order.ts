@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useRightPaneStore } from '@/state'
 import { HOSTED_PANELS, type HostedPanelDescriptor, type PanelId } from './panel-registry'
 
-// Issue #730 (spec 001 FR-112 to FR-116): the user's panel order, read by the icon rail and the
+// Issue #730: the user's panel order, read by the icon rail and the
 // launcher. The saved array is raw (it may hold ids this build does not register, and lack ids
 // for panels added since it was saved); every read merges it with the default order.
 

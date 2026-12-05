@@ -1,4 +1,4 @@
-// `sessions.deleteResidue` (#657, FR-557, FR-562): what each unfinished delete still holds.
+// `sessions.deleteResidue` (#657): what each unfinished delete still holds.
 
 use serde_json::Value;
 

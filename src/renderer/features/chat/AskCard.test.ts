@@ -116,7 +116,7 @@ describe('AskCard item references (#1864, FR-253)', () => {
     const row = rowOf(render(SINGLE), 0)
     expect(row).toContain('<span class="sr-only">#</span>12')
     expect(row).toContain('data-item-type="unknown"')
-    // A second interactive element inside the row would be a second tab stop (FR-258).
+    // A second interactive element inside the row would be a second tab stop.
     expect(row).not.toMatch(/<button|<a[ >]|tabindex/i)
   })
 

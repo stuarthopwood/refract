@@ -1,6 +1,6 @@
 // The shared progress strip (spec 060 S2-04, ADR 0003): a labelled `role="progressbar"` with a numeric value,
 // plus a polite live region that announces `doneText` once when it completes. The label is the visible text; the
-// bar is a shape cue (fill over a bordered track), or, with `segments`, a slim row of aria-hidden blocks (FR-146, FR-175).
+// bar is a shape cue (fill over a bordered track), or, with `segments`, a slim row of aria-hidden blocks.
 // Above `MERGE_ABOVE` segments each run of done ones merges into one block that grows with its count and is the only block allowed to compress.
 // `segmentLabels` adds a Tooltip per block and one sr-only list the bar points to with `aria-describedby`.
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'

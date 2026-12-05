@@ -1,4 +1,4 @@
-// #1169 FR-320: the three visible states of the Pull button. The repo has no jsdom, so it renders to a string.
+// #1169: The three visible states of the Pull button. The repo has no jsdom, so it renders to a string.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

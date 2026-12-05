@@ -1,4 +1,4 @@
-// The confirm dialog for archiving a Session that has live descendants (#1862, FR-010): the shared
+// The confirm dialog for archiving a Session that has live descendants (#1862): the shared
 // ConfirmAlertDialog with its secondary action, fed by `useArchiveSession`.
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import type { ArchiveDialogControls } from './useArchiveSession'

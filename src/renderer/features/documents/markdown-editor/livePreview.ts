@@ -1,5 +1,5 @@
-// The Rendered view's decoration layer (FR-036): syntax hidden off the caret, formatting drawn over the source text. Only
-// decorations are added; the document is never changed, so Source view and saving see the same bytes (FR-038).
+// The Rendered view's decoration layer: syntax hidden off the caret, formatting drawn over the source text. Only
+// decorations are added; the document is never changed, so Source view and saving see the same bytes.
 // `previewEntries` is the pure part (state in, entries out); `livePreview` turns them into CodeMirror decorations.
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { EditorState, StateField, type Extension, type Range } from '@codemirror/state'

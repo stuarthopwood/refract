@@ -16,7 +16,7 @@ export interface ToolGroup {
   id: string
   tool: string
   items: ToolItem[]
-  /** FR-365: a run of `read`, `grep`, `glob` and `find` calls holding at least two different tools. */
+  /** A run of `read`, `grep`, `glob` and `find` calls holding at least two different tools. */
   explored?: true
 }
 
@@ -51,7 +51,7 @@ function isFailedRefractAsk(item: ToolItem): boolean {
 
 // Merges adjacent `tool` items sharing a tool name into a `ToolGroup`, always wrapping even a run of
 // one so a focused/expanded row keeps focus when a second call arrives. A run of `read`, `grep`, `glob`
-// and `find` calls with two or more different tools is one `explored` group (FR-365). `ask` and skill `read`s
+// and `find` calls with two or more different tools is one `explored` group. `ask` and skill `read`s
 // never group (grouping boundaries). A hidden tool's failure notice is emitted in place without
 // flushing the run, so it can precede the merged group in `result` (accepted trade-off).
 export function groupToolItems(items: TranscriptItem[]): GroupedTranscriptItem[] {

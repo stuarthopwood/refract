@@ -1,4 +1,4 @@
-// Issue #521 (spec 001 FR-540): `get_state.usageLimit` as a read-only chip beside the context usage chip.
+// Issue #521: `get_state.usageLimit` as a read-only chip beside the context usage chip.
 // OMP reports it only for a Claude subscription, so absence is the normal case and renders nothing.
 import { TriangleAlertIcon } from 'lucide-react'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'

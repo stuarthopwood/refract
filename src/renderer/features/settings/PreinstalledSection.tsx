@@ -1,4 +1,4 @@
-// Settings > Commands, skills and hooks (#2049, FR-303, FR-314 to FR-317): what Refract ships and the developer's
+// Settings > Commands, skills and hooks (#2049): what Refract ships and the developer's
 // own, one list per kind. Edit on a command opens an inline form; on a skill or hook it opens the file. A reset
 // or a delete asks first. Focus returns to the row's Edit button when a form or dialog closes, and to the page
 // heading when a Retry brings the list back.

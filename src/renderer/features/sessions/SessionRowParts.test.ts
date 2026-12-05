@@ -1,4 +1,4 @@
-// #1864 (FR-255, FR-258): a row's branch is one non-interactive span, because the row is itself one button.
+// #1864: a row's branch is one non-interactive span, because the row is itself one button.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

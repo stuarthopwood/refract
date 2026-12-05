@@ -1,9 +1,9 @@
-// The right pane's resize handle (spec 013 FR-025, WCAG 2.5.7). react-resizable-panels already
+// The right pane's resize handle (WCAG 2.5.7). react-resizable-panels already
 // gives it Arrow-key steps, Home/End jumps to the limits and double-click to reset to the panel's
 // default size; this adds the current width to its accessible name and a context menu (right-click,
 // Shift+F10 or the menu key all fire `contextmenu`) offering the preset widths and Hide/Show chat.
 // While chat is hidden the handle is disabled, so its menu is pointer-only (right-click) there; "Show chat" stays
-// reachable from the keyboard through the rail Chat pane toggle, the palette and Ctrl+Shift+H (spec 137 FR-024).
+// reachable from the keyboard through the rail Chat pane toggle, the palette and Ctrl+Shift+H.
 import { useEffect, useRef } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ResizableHandle } from '@/components/ui/resizable'

@@ -75,7 +75,7 @@ export const codeHighlight = HighlightStyle.define([
   { tag: [tags.punctuation, tags.operator], color: syntaxColour('punctuation') }
 ])
 
-/** Source view: monospace text, line numbers, Markdown highlighting and find and replace (FR-036). */
+/** Source view: monospace text, line numbers, Markdown highlighting and find and replace. */
 export const sourceLayer: Extension = [
   EditorView.theme({ '.cm-content': { fontFamily: CODE_FONT } }),
   lineNumbers(),

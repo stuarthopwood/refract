@@ -1,5 +1,4 @@
-// Step runner and startup resume for a Session delete that is marked on its registry row (#657,
-// FR-556, FR-558): worktree and branch, then Conversation files, then the row.
+// Step runner and startup resume for a Session delete that is marked on its registry row (#657): worktree and branch, then Conversation files, then the row.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -138,7 +137,7 @@ fn settle_counts(
 }
 
 /// Marks the row before anything is touched, with the counts the developer is confirming; a
-/// failed write refuses the delete and changes nothing (FR-555). Returns the marker it replaced,
+/// failed write refuses the delete and changes nothing. Returns the marker it replaced,
 /// which a retried row has.
 pub(super) async fn mark(
     state: &AppState,
@@ -298,7 +297,7 @@ async fn remove_conversation_files(
     delete_session_logs(session_dir, shared, &root).await
 }
 
-/// Resumes every row still marked, one at a time, without asking again (FR-558). Runs after the
+/// Resumes every row still marked, one at a time, without asking again. Runs after the
 /// first frame, so a slow disk never delays it.
 pub async fn resume_pending(state: AppState) {
     let rows = state.registry.lock().await.delete_pending_sessions();

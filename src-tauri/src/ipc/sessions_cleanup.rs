@@ -1,4 +1,4 @@
-// IPC handlers for Session cleanup (#476, FR-271 to FR-275): `sessions.cleanupPreview`,
+// IPC handlers for Session cleanup (#476): `sessions.cleanupPreview`,
 // `sessions.cleanupRun` and `sessions.cleanupLast`. The summary event is posted by `run_cleanup`.
 use serde_json::Value;
 
@@ -60,7 +60,7 @@ fn parse_run_args(args: &[Value]) -> Result<CleanupIds, IpcError> {
     })
 }
 
-/// A dry run. Its one write is `deleteListed`, which is what lets a scheduled run delete (FR-274).
+/// A dry run. Its one write is `deleteListed`, which is what lets a scheduled run delete.
 /// It is set only when the plan lists something to delete, and only for the delete period the plan
 /// used. A failed write leaves the plan valid: the scheduler then just waits for the next preview.
 pub fn sessions_cleanup_preview(state: AppState, _args: Vec<Value>) -> HandlerFuture {

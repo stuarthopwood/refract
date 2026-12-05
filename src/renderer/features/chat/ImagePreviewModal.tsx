@@ -7,7 +7,7 @@ export interface ImagePreviewModalProps {
   trigger: React.ReactElement<{ onClick?: React.MouseEventHandler }>
 }
 
-/** FR-004, FR-016: the full-size preview of a pending pasted image, now the shared `ImageViewer`.
+/** The full-size preview of a pending pasted image, now the shared `ImageViewer`.
  * `trigger` is the thumbnail button itself; Radix returns focus to it on close. */
 export function ImagePreviewModal({ attachment, trigger }: ImagePreviewModalProps) {
   const [open, setOpen] = React.useState(false)

@@ -37,7 +37,7 @@ export function ContextUsageReadout({ sessionId }: { sessionId: string }) {
       if (useModelRolesStore.getState().catalogErrors.chat) catalogRefreshed = false
     })
   }, [sessionId, model?.id])
-  // No reading hides the chip instead of showing "Context n/a" (spec 004 FR-003, #434).
+  // No reading hides the chip instead of showing "Context n/a" (#434).
   if (contextUsage === null || contextUsage === 'not-available') return null
   const suspect = findSuspectWindow(catalog, model)
   const notice = suspect ? suspectWindowNote(suspect) : undefined

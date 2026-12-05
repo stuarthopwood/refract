@@ -1,6 +1,6 @@
-// Idle prefetch of the default open Pull requests and Issues lists (issue #1895, FR-181 (a)): once
+// Idle prefetch of the default open Pull requests and Issues lists (issue #1895): once
 // GitHub is ready and Projects are loaded, fetch both lists into memory while nothing is waiting
-// on them, so the first open shows rows at once (the mount reuses them under FR-180).
+// on them, so the first open shows rows at once (the mount reuses them under).
 import { useAccountsStore } from './accounts'
 import { isDefaultOpenList } from './list-freshness'
 import { useIssuesStore } from './issues-store'

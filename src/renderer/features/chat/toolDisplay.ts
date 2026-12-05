@@ -4,8 +4,8 @@ import type { RowStatus } from './toolStatus'
 import { sentenceCaseToolName, toolVerb, toolVerbEntry } from './toolVerbs'
 
 // Spec 023 research Decision 5: the per-call view of a tool, derived from its id and target and
-// never stored. `key` groups rows (FR-013), `entryTool` picks the verb map entry, `icon` is the
-// leading glyph, and `rawId` is the tooltip and "Show tool names on rows" text (FR-011).
+// never stored. `key` groups rows, `entryTool` picks the verb map entry, `icon` is the
+// leading glyph, and `rawId` is the tooltip and "Show tool names on rows" text.
 export interface ToolDisplay {
   key: string
   entryTool: string
@@ -90,7 +90,7 @@ export function resolveToolDisplay(tool: string, target?: string): ToolDisplay {
   return { key: tool, entryTool: tool, icon: iconFor(tool), rawId: tool }
 }
 
-// FR-004, FR-005, FR-007: an MCP tool reads as its name after `mcp__` in sentence case ("Tool"
+// An MCP tool reads as its name after `mcp__` in sentence case ("Tool"
 // when empty), never split into server and tool (#1226); every other tool reads as its map form
 // for the status, or its sentence-case name when unmapped.
 function toolVerbLabel(entryTool: string, status: RowStatus): string {
@@ -98,7 +98,7 @@ function toolVerbLabel(entryTool: string, status: RowStatus): string {
   return toolVerb(entryTool, status)
 }
 
-// FR-007, FR-140: the row label is the brief label of the call's intent when it has one, otherwise
+// The row label is the brief label of the call's intent when it has one, otherwise
 // the tool's verb.
 export function toolRowLabel(tool: string, target: string | undefined, intent: string | undefined, status: RowStatus): string {
   const trimmed = intent?.trim()

@@ -223,7 +223,7 @@ fn detail_with_review_state(
 
 #[test]
 fn should_offer_update_branch_from_the_base_comparison_whatever_the_merge_state() {
-    // A behind PR that is BLOCKED or DIRTY still offers Update branch (FR-261).
+    // A behind PR that is BLOCKED or DIRTY still offers Update branch.
     for status in ["BEHIND", "BLOCKED", "DIRTY", "CLEAN", "UNKNOWN"] {
         assert!(
             map_behind_base(Some(3), status),

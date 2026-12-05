@@ -1,4 +1,4 @@
-// Starts Session cleanup runs (#476, FR-271, FR-275): about a minute after startup, then every six
+// Starts Session cleanup runs (#476): about a minute after startup, then every six
 // hours, only while Refract is open. One process-wide flag is shared with the IPC so a manual run
 // and a scheduled one can never overlap.
 

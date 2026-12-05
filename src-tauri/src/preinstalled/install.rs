@@ -1,4 +1,4 @@
-// Writes the bundled skill and hook files under `<root>/preinstalled/` (#2047, FR-308, FR-309).
+// Writes the bundled skill and hook files under `<root>/preinstalled/` (#2047).
 // The root is always an argument: no code path here takes the agent dir, so the developer's own
 // `omp` is never touched. A file is replaced only when it is still the previous bundle (by hash).
 

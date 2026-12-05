@@ -1,4 +1,4 @@
-// What a screen reader and a keyboard-only user get from the editor (FR-047, SC-009): the textbox name, the Tab-escape hint
+// What a screen reader and a keyboard-only user get from the editor: the textbox name, the Tab-escape hint
 // and a scroll margin so the caret never sits under the sticky toolbar.
 import { EditorView } from '@codemirror/view'
 import type { Extension } from '@codemirror/state'

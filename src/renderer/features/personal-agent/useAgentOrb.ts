@@ -9,7 +9,7 @@ export const ORB_SETTING_KEY = {
   row: 'personalAgentOrbRow'
 } as const satisfies Record<AgentOrbPlacement, keyof Settings>
 
-/** An older settings file lacks the keys, and a missing key reads as on (FR-237). */
+/** An older settings file lacks the keys, and a missing key reads as on. */
 export function orbPlacementEnabled(settings: Pick<Settings, (typeof ORB_SETTING_KEY)[AgentOrbPlacement]>, placement: AgentOrbPlacement): boolean {
   return settings[ORB_SETTING_KEY[placement]] ?? true
 }

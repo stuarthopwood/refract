@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { TabInfo, TerminalTabStateEvent } from '../../shared/ipc-terminal'
 
 // Tab metadata per Session, fed by `terminal.list` and `terminal:tab-state`. Output never lands here: it streams
-// from Rust straight into the one live xterm instance, so a flooding shell cannot re-render the panel. (spec 144, FR-010)
+// from Rust straight into the one live xterm instance, so a flooding shell cannot re-render the panel. (spec 144)
 
 export interface SessionTerminals {
   tabs: TabInfo[]

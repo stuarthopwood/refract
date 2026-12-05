@@ -1,4 +1,4 @@
-// The Session usage right-pane panel (spec 070 FR-4): usage for the focused Session only, from the
+// The Session usage right-pane panel: usage for the focused Session only, from the
 // per-Session store. Mounted only while the panel is active, so mount starts the rescan and
 // unmount stops it, like the Usage view.
 import { useEffect, useMemo } from 'react'

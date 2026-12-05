@@ -1,4 +1,4 @@
-// #526 (FR-110, spec 004 FR-041): the one hold-and-rotate hook behind both Activity surfaces --
+// #526: the one hold-and-rotate hook behind both Activity surfaces --
 // the current-work banner (`CurrentWorkBanner.tsx`) and the Session row's line 2
 // (`SessionRow.tsx` via `useSessionRowActivity.ts`). Extracted from the banner's former private
 // `useHeldText`, so the two surfaces can never pace or phrase the same activity differently.

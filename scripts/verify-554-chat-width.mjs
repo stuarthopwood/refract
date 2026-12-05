@@ -103,7 +103,7 @@ async function measureLayout(cdp) {
     const viewport = column?.parentElement;
     const composer = ${COMPOSER_BOX_FINDER};
     const rect = (el) => el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width } : null;
-    // viewport.clientWidth excludes its own scrollbar (FR-053's themed scrollbar reserves about
+    // viewport.clientWidth excludes its own scrollbar (the themed scrollbar reserves about
     // 8px); getBoundingClientRect().width does not -- comparing the column (a child that fills
     // the CONTENT box) against the viewport's own outer box overstates the gap by the scrollbar
     // width. clientLeft/clientTop account for the left/top border, kept separate from the rect

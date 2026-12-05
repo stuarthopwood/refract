@@ -25,7 +25,7 @@ const GLYPH_KEY_BY_STATUS: Record<SubagentRowStatus, StatusGlyphKey> = {
 export const SUBAGENT_ERROR_TEXT_CLASS = 'text-severity-error'
 
 // Takes `counts`, not a derived status, so both call sites share one "any member failed" rule. Success has no text colour:
-// titles stay foreground and the tick alone carries green (FR-175, #2318).
+// titles stay foreground and the tick alone carries green (#2318).
 export function subagentStatusTextClass(counts: Record<SubagentRowStatus, number>): string | undefined {
   return counts.failed > 0 ? SUBAGENT_ERROR_TEXT_CLASS : undefined
 }

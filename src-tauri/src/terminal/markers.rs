@@ -1,4 +1,4 @@
-// Most-recent-command output (FR-020, R-6). PowerShell tabs print OSC 133 `A` (prompt start) at every prompt;
+// Most-recent-command output (R-6). PowerShell tabs print OSC 133 `A` (prompt start) at every prompt;
 // the scanner records where each one ends as an absolute stream offset, and the extractor turns those into
 // the byte range of the last command's output. Everything else here is plain text clean-up for the model.
 // No terminal bytes are logged here.

@@ -126,7 +126,7 @@ function CommonMenuItems({
         <KeyboardIcon aria-hidden />
         Keyboard shortcuts
       </DropdownMenuItem>
-      {/* Update entry (issue #569, spec 008 FR-021, T024b): always present, fixed between
+      {/* Update entry (issue #569): always present, fixed between
           Keyboard shortcuts and Health check per FR-018. */}
       <UpdateMenuItem onUpdateNow={onUpdateNow} />
       <DropdownMenuItem onSelect={onHealthCheck}>

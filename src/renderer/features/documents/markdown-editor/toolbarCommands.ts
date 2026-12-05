@@ -1,4 +1,4 @@
-// The toolbar's buttons mapped to commands (FR-043). Apart from the pane so a test can hold the map to `EDITOR_ACTIONS`
+// The toolbar's buttons mapped to commands. Apart from the pane so a test can hold the map to `EDITOR_ACTIONS`
 // without loading the editor view, the locked-block cards or the save path.
 import { indentLess, indentMore } from '@codemirror/commands'
 import {

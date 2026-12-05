@@ -3,7 +3,7 @@
 // update state through the helpers here, so the three can never disagree.
 import type { UpdateState } from '../../shared/updates'
 
-/** FR-017/data-model.md "unavailableReason": `checker.rs`'s `Outcome::Unavailable` always
+/** The "unavailableReason": `checker.rs`'s `Outcome::Unavailable` always
  * commits this alongside `phase: 'idle'`, never `'failed'` -- a GitHub-unreachable check is
  * "nothing new to report", not a failure, so it renders as its own idle-with-a-note state,
  * separate from the `'failed'` one. Plain-words explanation, never the raw enum value, matching

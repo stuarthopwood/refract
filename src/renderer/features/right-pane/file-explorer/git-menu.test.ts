@@ -1,4 +1,4 @@
-// #1842 FR-325: which Git items an Explorer row offers, exactly which paths each item takes, and what choosing one does.
+// #1842: Which Git items an Explorer row offers, exactly which paths each item takes, and what choosing one does.
 import { describe, expect, it } from 'vitest'
 import type { GitChangesGroupKind, GitChangesSnapshot, GitStatusMap } from '../../../../shared/model'
 import { groupLookup } from './git-actions'

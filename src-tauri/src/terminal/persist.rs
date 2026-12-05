@@ -1,6 +1,6 @@
 // The one thing the terminal saves: each Session's tab list (name, working folder, shell kind, order) in
-// `<data_dir>/terminal_tabs.json`, so a relaunch can start fresh shells in the same places (FR-016). Nothing
-// the shell printed or was sent, and no pid or environment, is ever written (FR-011).
+// `<data_dir>/terminal_tabs.json`, so a relaunch can start fresh shells in the same places. Nothing
+// the shell printed or was sent, and no pid or environment, is ever written.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -160,7 +160,7 @@ pub async fn save_live(data_dir: &Path, live: impl FnOnce() -> BTreeMap<String, 
     }
 }
 
-/// Drops a Session's saved tabs (archive and delete end its shells for good, FR-014).
+/// Drops a Session's saved tabs (archive and delete end its shells for good).
 pub async fn forget_session(data_dir: &Path, session_id: &str) {
     let _guard = WRITE_LOCK.lock().await;
     let mut saved = match read(data_dir, None).await {

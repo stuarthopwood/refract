@@ -33,7 +33,7 @@ interface GitChangesStoreState {
   bySession: Record<string, GitChangesSessionState>
   commitDraftsBySession: Record<string, { subject: string; body: string }>
   commitGenerationBySession: Record<string, CommitGeneration>
-  /** Held here, not in the panel, so a tab switch (unmount) keeps which groups the user collapsed (#2075 FR-028). */
+  /** Held here, not in the panel, so a tab switch (unmount) keeps which groups the user collapsed (#2075). */
   groupOpenBySession: Record<string, Record<GitChangesGroupKind, boolean>>
   /** Present while "Amend last commit" is ticked: the draft typed before the prefill, put back on untick. */
   amendBySession: Record<string, { savedDraft: { subject: string; body: string } }>

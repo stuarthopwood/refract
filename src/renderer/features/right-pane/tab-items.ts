@@ -24,7 +24,7 @@ export function tabDomIds(key: TabKey): { tabId: string; panelId: string } {
   return { tabId, panelId: `${tabId}-panel` }
 }
 
-/** Names the close button from what it closes: "Close index.ts file", "Close Git changes panel" (FR-007). */
+/** Names the close button from what it closes: "Close index.ts file", "Close Git changes panel". */
 export function closeButtonLabel(item: TabItem, name: string): string {
   return `Close ${name} ${item.kind}`
 }

@@ -1,4 +1,4 @@
-// The bottom comment box (spec 038 FR-010, #1387): the full MarkdownEditor with a "Post comment" primary
+// The bottom comment box (#1387): the full MarkdownEditor with a "Post comment" primary
 // action and, while the pull request is open or draft, a ghost "Close pull request" beside it at the
 // trailing edge that confirms through the shared ConfirmAlertDialog naming the pull request.
 // The draft text lives in PullRequestDetail so it survives a tab switch. Only the latest

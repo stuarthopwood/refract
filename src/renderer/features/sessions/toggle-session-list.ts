@@ -1,4 +1,4 @@
-// Spec 001 FR-400 (#453): the one collapse/expand action for the left pane (the Session list), run by Ctrl+B.
+// The one collapse/expand action for the left pane (the Session list), run by Ctrl+B.
 import { createRef } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { animatePanelToggle } from '@/features/right-pane/panel-toggle-motion'

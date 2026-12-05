@@ -187,7 +187,7 @@ async function main() {
     check(!!announcedPause?.some((t) => t.includes('Pause cancelled 2 subagents')), '4. While Paused the cancel notice is announced by the polite live region', announcedPause);
     await shoot(cdp, '02-paused-both-subagents-cancelled-notice.png');
 
-    // The Subagents panel shows them as Cancelled (FR-009).
+    // The Subagents panel shows them as Cancelled.
     // The Paused overlay covers the readout chip, so open the panel from the right rail.
     await cdp.click(`document.querySelector('[data-rail-button="subagents"]')`);
     const panelOpen = await cdp.waitFor(`!!document.querySelector('[role="tree"][aria-label="Subagents"]')`, { timeoutMs: 15_000, label: 'Subagents panel' }).catch(() => false);

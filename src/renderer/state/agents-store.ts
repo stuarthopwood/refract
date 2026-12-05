@@ -36,7 +36,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
     })
     const current = get().groups
     if (groups.length !== current.length || groups.some((group, index) => group !== current[index])) set({ groups })
-    // The selection follows its Session: archive or delete removes the group, and the panel stays open (FR-204).
+    // The selection follows its Session: archive or delete removes the group, and the panel stays open.
     const bound = useSubagentPanelStore.getState().sessionId
     if (bound && !groups.some((group) => group.sessionId === bound)) {
       useSubagentPanelStore.getState().clearSelectionForSession(bound)

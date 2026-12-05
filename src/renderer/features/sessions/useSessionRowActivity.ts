@@ -1,4 +1,4 @@
-// #526 (FR-108, FR-110, US5/AC9): the Session row's Activity line text -- the same shared derive
+// #526 (US5/AC9): the Session row's Activity line text -- the same shared derive
 // and hold as the current-work banner, fed by `SessionSummary.activity` (patched live from
 // `session:activity`). Always passes the current todo: the todo pin affects the banner only.
 import { useHeldActivityText, usePendingActivity } from '@/features/chat/useHeldActivityText'

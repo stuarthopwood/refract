@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for issue #1242 (spec 004 FR-039, FR-042): the composer status text is 14px, in
+// Live CDP check for issue #1242: the composer status text is 14px, in
 // the accent text colour, raised about 4px, and shimmers only while the Session is working.
 // Driven by the same `current-work-687` fake-omp tape as `verify-687-current-work-banner.mjs`.
 // Order: working (shimmer on, geometry) -> reduced motion emulated (static) -> Settings switch off

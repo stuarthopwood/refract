@@ -153,7 +153,7 @@ async function assertPanelStructure(cdp, findings, failures, themeName) {
   }
 }
 
-/** Checks the "Up next" Todo phases (FR-079) below the Subagent chain in the CHAT pane. Reads the real
+/** Checks the "Up next" Todo phases below the Subagent chain in the CHAT pane. Reads the real
  * `ul[aria-labelledby]` `li` children (a whole-transcript substring match could never fail), locates the
  * `<ul>` via its heading, compares each `li` exactly, and checks the wrapper follows the chain row's
  * "Show subagents panel" button in document order. */

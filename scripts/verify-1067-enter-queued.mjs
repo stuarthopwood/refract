@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #1067: Enter on a blank composer sends the oldest queued follow-up (FR-094).
+// Live CDP check for #1067: Enter on a blank composer sends the oldest queued follow-up.
 // Uses the fake-omp tape (scripts/fixtures/omp-frames/README.md documents the 1067 tape); step numbers below match the (N) comments.
 // Slash-menu, ghost-text and IME combinations with a blank composer are unreachable in the shipped build (see `notExercised`).
 
@@ -389,7 +389,7 @@ async function main() {
       'Enter with typed text sent no new promote_queued_message command'
     );
 
-    // (9) Enter on an unmatched slash command sends nothing. This is the ordinary unknown-command refusal, not FR-094's slash-menu guard (unreachable, see `notExercised`).
+    // (9) Enter on an unmatched slash command sends nothing. This is the ordinary unknown-command refusal, not its slash-menu guard (unreachable, see `notExercised`).
     const beforeSlash = debugLogContent(debugLogPath);
     await cdp.typeIntoByLabel('Message', '/zzz1067notarealcommand');
     await cdp.waitFor(`!!document.querySelector('ul[role="listbox"]') || !!document.querySelector('[aria-hidden="true"].bg-popover')`, { timeoutMs: 5_000, label: 'Slash menu open (unmatched command)' });

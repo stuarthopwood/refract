@@ -43,7 +43,7 @@ const EMPTY_SESSION_STATE: SideChatSessionState = {
 
 interface SideChatThreadState {
   bySession: Record<string, SideChatSessionState>
-  /** Held here, not in the panel, so a tab switch (unmount) keeps the unsent question (#2075 FR-028). Not cleared with the thread. */
+  /** Held here, not in the panel, so a tab switch (unmount) keeps the unsent question (#2075). Not cleared with the thread. */
   draftBySession: Record<string, string>
   /** Steer toggle per Session: while on, each question asks for an `<inject>` steering prompt. Survives a tab switch like the draft. */
   steerBySession: Record<string, boolean>

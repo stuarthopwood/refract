@@ -1,4 +1,4 @@
-// The date rules of Session cleanup (#476, FR-268, FR-272, FR-273). Pure: no clock, no I/O.
+// The date rules of Session cleanup (#476). Pure: no clock, no I/O.
 // `None` days is Never, and any timestamp that does not parse reads as "not due", so a damaged
 // row is never archived or deleted on a guess.
 

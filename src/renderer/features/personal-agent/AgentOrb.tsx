@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { agentOrbAnimates, type AgentOrbState } from './agentOrbState'
 
-// Colour tints the mark but never tells the states apart: every state has its own shape (#2061, FR-238).
+// Colour tints the mark but never tells the states apart: every state has its own shape (#2061).
 const TONE: Record<AgentOrbState, string> = {
   idle: 'text-state-idle',
   thinking: 'text-state-working',
@@ -46,7 +46,7 @@ const MARKS: Record<AgentOrbState, React.ReactNode> = {
   )
 }
 
-/** The Personal Agent's decorative state mark (#2061, FR-234). `aria-hidden`: the state text lives in the existing accessible status text, so nothing is announced twice. */
+/** The Personal Agent's decorative state mark (#2061). `aria-hidden`: the state text lives in the existing accessible status text, so nothing is announced twice. */
 export function AgentOrb({ state, className }: { state: AgentOrbState; className?: string }) {
   return (
     <svg

@@ -1,5 +1,5 @@
-// One row in the pull request list (specs/003-pull-request-management FR-005, T013): title,
-// number, check status (icon + text, never colour alone -- FR-030), repository, time since last
+// One row in the pull request list (specs/003-pull-request-management): title,
+// number, check status (icon + text, never colour alone --), repository, time since last
 // updated, and author.
 import {
   GitMergeIcon,
@@ -30,7 +30,7 @@ interface PullRequestRowProps {
 export { CHECK_STATE_DISPLAY, type CheckDisplay, type CheckStateDisplay } from './check-display'
 import type { CheckStateDisplay } from './check-display'
 
-/** High remediation (accessibility-auditor, FR-007/FR-030): open/draft/closed/merged was never
+/** High remediation (accessibility-auditor): open/draft/closed/merged was never
  * visibly conveyed anywhere -- neither the list row nor the detail header. Icon + text, same
  * "never colour alone" rule `CHECK_STATE_DISPLAY` already follows. */
 export const PULL_REQUEST_STATE_DISPLAY: Record<PullRequestState, CheckStateDisplay> = {

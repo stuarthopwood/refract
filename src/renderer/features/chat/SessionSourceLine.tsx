@@ -19,7 +19,7 @@ export function useParentChipShown(parentId: string, sessionId?: string | null):
 
 /**
  * "From Session <name>" above a user turn another Session sent (#1858, ADR 0008), or "From parent
- * Session <name>" above a child Session's first turn (#2062, spec 001 FR-395). A parent turn carries
+ * Session <name>" above a child Session's first turn (#2062). A parent turn carries
  * only the id, so its name is read from the Session list: it shows the parent's current name, and
  * "(deleted)" once the parent is gone.
  */

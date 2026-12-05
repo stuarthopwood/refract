@@ -8,7 +8,7 @@ export interface LabelledTab {
   path: string
   /** A diff whose file is no longer changed; named in the accessible name, since italics alone are not a cue. */
   dead?: boolean
-  /** A Markdown tab with unsaved edits; named in the accessible name beside its dot (FR-041). */
+  /** A Markdown tab with unsaved edits; named in the accessible name beside its dot. */
   dirty?: boolean
 }
 
@@ -16,7 +16,7 @@ function lastSegments(path: string, depth: number): string {
   return path.split('/').slice(-depth).join('/')
 }
 
-/** Same-named files in different folders extend their path just far enough to differ (FR-025). */
+/** Same-named files in different folders extend their path just far enough to differ. */
 export function documentTabLabels(tabs: readonly LabelledTab[]): string[] {
   const pathsByName = new Map<string, Set<string>>()
   for (const { path } of tabs) {
@@ -41,7 +41,7 @@ export interface TabCounts {
   deletions: number
 }
 
-/** "Diff, Button.tsx, staged, +12 −3, no longer changed": type first, then group, counts and staleness (FR-026). */
+/** "Diff, Button.tsx, staged, +12 −3, no longer changed": type first, then group, counts and staleness. */
 export function documentTabAccessibleName(tab: LabelledTab, label: string, counts?: TabCounts): string {
   const parts = tab.kind === 'file' ? ['File', label] : ['Diff', label]
   if (tab.kind === 'diff' && tab.group) parts.push(diffGroupLabel(tab.group).toLowerCase())

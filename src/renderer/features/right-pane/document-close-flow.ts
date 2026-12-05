@@ -1,4 +1,4 @@
-// The Save / Don't save / Cancel question every document close path asks when a tab holds unsaved edits (FR-041).
+// The Save / Don't save / Cancel question every document close path asks when a tab holds unsaved edits.
 // A close is handed in as a `proceed` callback so each path (close button, Delete, middle-click, the bulk closes) keeps
 // its own bookkeeping and only gains the question; nothing closes until the user has answered.
 import { create } from 'zustand'

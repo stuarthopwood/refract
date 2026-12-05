@@ -1,4 +1,4 @@
-// Issue #1205 (FR-107): Settings > Sessions. "Show the Agent stopped bar" only hides the bar
+// Issue #1205: Settings > Sessions. "Show the Agent stopped bar" only hides the bar
 // above the composer (`useAgentStoppedBanner.ts`); a stopped Session still always opens history-only.
 import { useEffect } from 'react'
 import { GhStackNotice } from '@/components/GhStackNotice'

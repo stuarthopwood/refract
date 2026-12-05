@@ -1,7 +1,7 @@
 // Per-launch omp `--config` overlay: pre-approves the Refract host tools (Refract raises its own
 // card for mutating actions), turns native `ask` off (`refract_ask` replaces it), turns on RPC
 // intent tracing, which omp v19 left off by default, and forces `collab.autoStart` off so a
-// user's own `config.yml` can never make a Session host a collab room (#1639, FR-344).
+// user's own `config.yml` can never make a Session host a collab room (#1639).
 
 use std::io;
 use std::path::{Path, PathBuf};

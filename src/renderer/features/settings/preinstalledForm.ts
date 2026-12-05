@@ -1,4 +1,4 @@
-// Pure handlers for the inline command form (#2049, FR-315, FR-316), testable without a DOM.
+// Pure handlers for the inline command form (#2049), testable without a DOM.
 import type { PreinstalledCommandInput } from '../../../shared/ipc-preinstalled'
 
 /** The longest prompt the backend accepts, in characters; the backend refuses a longer one with its own text. */

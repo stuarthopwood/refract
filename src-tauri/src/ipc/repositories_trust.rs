@@ -1,5 +1,5 @@
 // `repositories.setTrusted`: the developer's consent to load a Project's agent configuration
-// (FR-605). Kept apart from `repositories.rs` (#806). A running Session keeps the launch it
+//. Kept apart from `repositories.rs` (#806). A running Session keeps the launch it
 // started with; the next launch reads the new decision.
 
 use serde_json::Value;

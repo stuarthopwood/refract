@@ -14,7 +14,7 @@ import { readTerminalTheme } from './terminalTheme'
 import { opensContextMenu } from './terminalKeyboard'
 
 // One live xterm instance shows the active tab. Rust owns the shell and keeps the last 2 MiB; switching tab, Panel or
-// Session detaches and re-attaches, and the ring replay rebuilds the screen (spec 144 FR-008). Nothing here closes a tab.
+// Session detaches and re-attaches, and the ring replay rebuilds the screen. Nothing here closes a tab.
 
 /** Lines the view keeps above the screen. The authoritative scrollback is Rust's ring; this is only the visible cache. */
 export const VIEW_SCROLLBACK_LINES = 5000
@@ -102,7 +102,7 @@ export function createTerminalLink(
     const view = new Uint8Array(frame)
     if (view[0] !== FRAME_TAG_DATA || view.length < 2) return
     const payload = view.subarray(1)
-    // Ack from the write callback, not on arrival: the reader only pauses while xterm is genuinely behind (SC-003).
+    // Ack from the write callback, not on arrival: the reader only pauses while xterm is genuinely behind.
     surface.write(payload, () => {
       if (frameGeneration !== generation) return
       unacked += payload.length

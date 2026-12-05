@@ -219,7 +219,7 @@ export function stageRollupText(counts: Record<SubagentRowStatus, number>, total
   return [isRunning ? `${counts.finished} of ${total} done` : `${counts.finished} done`, ...shortfallParts(counts)].join(', ')
 }
 
-/** The line a parallel Stage draws under its title: "1/3 done" while it runs, nothing once everyone finished, only the shortfall ("1 failed") otherwise (#2318, FR-176). */
+/** The line a parallel Stage draws under its title: "1/3 done" while it runs, nothing once everyone finished, only the shortfall ("1 failed") otherwise (#2318). */
 export function stageOutcomeText(counts: Record<SubagentRowStatus, number>, total: number, isRunning: boolean): string {
   return [...(isRunning ? [`${counts.finished}/${total} done`] : []), ...shortfallParts(counts)].join(', ')
 }

@@ -1,4 +1,4 @@
-// Pure row model for Settings > Commands, skills and hooks (#2049, FR-314 to FR-317): one shape for a
+// Pure row model for Settings > Commands, skills and hooks (#2049): one shape for a
 // command, skill or hook, and `rowState` decides every text and control a row shows so the markup holds no logic.
 import type { PreinstalledCommand, PreinstalledItem } from '../../../shared/ipc-preinstalled'
 

@@ -39,7 +39,7 @@ function AgentLabel({ from, to, suffix }: { from: string; to: string; suffix?: s
 }
 
 // One collapsed line per IRC-style message between a subagent and the main agent, or between
-// subagents (T079, FR-048, issue #838): a direction glyph, "<sender> to <recipient>" in the
+// subagents (issue #838): a direction glyph, "<sender> to <recipient>" in the
 // agent-message colour, and a muted one-line preview, expanding to the full message as plain
 // text. Never grouped (`groupToolItems` only ever sees `tool` items) and never hidden.
 export function AgentMessageRow({ item }: { item: AgentMessageItem }) {

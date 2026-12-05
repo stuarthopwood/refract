@@ -207,7 +207,7 @@ async fn sessions_of(host: &impl Host) -> Vec<Session> {
     host.registry().lock().await.snapshot().sessions
 }
 
-/// The text the child's first turn carries: the parent envelope (spec 001 FR-392), which the
+/// The text the child's first turn carries: the parent envelope, which the
 /// transcript shows as a chip; a root Session gets the bare prompt.
 pub fn first_turn(parent_id: Option<&str>, prompt: &str) -> String {
     match parent_id {

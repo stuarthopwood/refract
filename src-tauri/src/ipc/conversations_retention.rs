@@ -1,4 +1,4 @@
-// Opt-in Conversation retention (#2161, FR-189): `conversations.retentionPreview` lists what the
+// Opt-in Conversation retention (#2161): `conversations.retentionPreview` lists what the
 // setting would delete, `conversations.retentionRun` deletes it. Both are user-triggered, read the
 // stored setting, and do nothing while it is off. Age is the file's modified time; every delete goes
 // through `delete_conversation_core`, so it keeps all of that command's refusals.

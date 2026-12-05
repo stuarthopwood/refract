@@ -1,4 +1,4 @@
-// #1864 (FR-254, FR-258): the row's button holds the title and number references as non-focusable spans, so a
+// #1864: the row's button holds the title and number references as non-focusable spans, so a
 // click anywhere runs the row action. Rendered to a string (no jsdom); the click is checked on the element tree.
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
