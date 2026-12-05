@@ -267,6 +267,14 @@ _Avoid_: team lead, sub-director
 An OMP **Subagent** that the **Director** (or a **Manager**) starts with the `task` tool to do the work. Staff keep their normal tools, `edit`, `write` and `bash` included: the Director's tool list does not reach them. Refract starts no Staff process of its own. A blank `staff` model role follows the `task` role.
 _Avoid_: worker, child agent (a **Child Session** is a different thing)
 
+**Agent persona**:
+A display name and a title that Refract gives an agent, such as "Priya Shah, Test lead" (#2675, ADR 0026). It is chosen from local lists, unique among the running agents of a **Project**, and shown in the Subagents card, the **Subagent panel** and chat rows, and beside a Manager's **Session** name. The agent reserves it with the `refract_staff_names` tool before it spawns and uses the returned task name. It is display only: ids and the `omp` name are unchanged, and the `omp` id shows in the tooltip. Settings > Sessions > Agent personas turns it off, and then every surface shows the original names.
+_Avoid_: nickname, agent name (the `omp` name), avatar
+
+**Tone**:
+The Settings choice (Sessions, Agent personas) between **Serious**, **Normal** (default) and **Silly** for the names and titles an **Agent persona** gets (#2675). It applies to the next reservation and never renames a running agent.
+_Avoid_: mood, style, theme
+
 **Subagent chain**:
 The per-turn summary row listing a turn's **Stages** and their agents with status and duration (issue #563); its stage-to-stage list is also connected by a **Spine** (issue #565).
 _Avoid_: DAG, gate topology, pipeline
