@@ -128,4 +128,12 @@ describe('listSections', () => {
       ['No date', ['y']]
     ])
   })
+
+  it('mine_filters_before_the_time_headings_so_an_agent_step_adds_no_heading_and_pulls_nothing', () => {
+    const items = [due('agent_late', local(11, 0), { owner: 'agent' }), due('mine_today', local(18, 0), { owner: 'human' }), makeItem({ id: 'mine_plain', owner: 'either' })]
+    expect(listSections(items, 'mine', NOW).map((section) => [section.heading, shape(section.segments)])).toEqual([
+      ['Today', ['mine_today']],
+      ['No date', ['mine_plain']]
+    ])
+  })
 })
