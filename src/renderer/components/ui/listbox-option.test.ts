@@ -5,6 +5,9 @@ import { describe, expect, test, vi } from 'vitest'
 import { hasClassToken } from '@/components/ui/classToken'
 import { ListboxOption, type ListboxOptionProps } from './listbox-option'
 
+// The component now calls `useId`, which needs a render; the handler tests call it as a plain function.
+vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useId: () => 'generated' }))
+
 type RowProps = { onMouseDown(event: { preventDefault(): void }): void; onClick?: () => void; onMouseMove?: () => void; className: string }
 
 function rowProps(props: Partial<ListboxOptionProps> = {}): RowProps {
@@ -61,5 +64,48 @@ describe('ListboxOption', () => {
     expect(unchecked).not.toContain('<svg')
     const checked = renderToStaticMarkup(createElement(ListboxOption, { active: false, selected: true, selectedMark: 'check', children: 'row' }))
     expect(checked).toContain('<svg')
+  })
+
+  test('Given a description, Then it is a clamped second line, the row title and its accessible description', () => {
+    const html = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: false, description: 'Start a goal', children: '/goal' }))
+    expect(html).toContain('title="Start a goal"')
+    expect(html).toContain('aria-describedby="a-description"')
+    expect(html).toMatch(/<span id="a-description" class="line-clamp-2[^"]*">Start a goal<\/span>/)
+    expect(html).not.toContain('truncate')
+  })
+
+  test('Given a title override, Then it wins over the description for the row title only', () => {
+    const html = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: false, description: 'Send now', descriptionTitle: 'Run /x now', children: 'Run /x' }))
+    expect(html).toContain('title="Run /x now"')
+    expect(html).toContain('>Send now</span>')
+  })
+
+  test('Given no description, Then the row has no title or described-by', () => {
+    const html = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: false, children: 'row' }))
+    expect(html).not.toContain('title=')
+    expect(html).not.toContain('aria-describedby')
+  })
+
+  test.each(['', '   '])('Given a blank description %j, Then it is absent: no span, title or described-by', (description) => {
+    const html = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: false, description, children: 'row' }))
+    expect(html).not.toContain('a-description')
+    expect(html).not.toContain('title=')
+    expect(html).not.toContain('aria-describedby')
+    expect(html).not.toContain('line-clamp-2')
+  })
+
+  test('Given a description and no id, Then a generated id still links the row to it', () => {
+    const html = renderToStaticMarkup(createElement(ListboxOption, { active: false, description: 'Why', children: 'row' }))
+    expect(html).toContain('aria-describedby="generated-description"')
+    expect(html).toContain('<span id="generated-description"')
+  })
+
+  test('Given the active row, Then the description inherits the active foreground, and an idle row keeps the muted one', () => {
+    const active = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: true, description: 'Why', children: 'row' }))
+    expect(active).toMatch(/<span id="a-description" class="[^"]*text-current opacity-80/)
+    expect(active).not.toContain('text-muted-foreground')
+    const idle = renderToStaticMarkup(createElement(ListboxOption, { id: 'a', active: false, description: 'Why', children: 'row' }))
+    expect(idle).toContain('text-muted-foreground')
+    expect(idle).not.toContain('opacity-80')
   })
 })

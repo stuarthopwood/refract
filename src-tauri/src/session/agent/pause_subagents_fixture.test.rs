@@ -135,6 +135,7 @@ fn session_row(id: &str, repo: &str, dir: &std::path::Path) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -173,6 +174,7 @@ pub(in crate::session::agent) async fn fixture_with(stub: Stub<'_>) -> Fixture {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .unwrap();

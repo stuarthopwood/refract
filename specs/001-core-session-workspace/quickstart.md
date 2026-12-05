@@ -215,6 +215,13 @@ pnpm build        # must pass before a change lands on main
 4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
 5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
 
+**Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
+
+1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).
+2. Choose **Edit and resend**, confirm. Expect: the Conversation ends before that message, its text sits unsent in the focused composer, files unchanged. **Rewind to here** leaves a typed draft untouched (FR-583 to FR-585).
+3. Choose **Fork from here** on a message. Expect: a new current Conversation up to it; the original is still in the switcher (FR-586).
+4. Send a long task and open a message's actions while it runs. Expect: Rewind, Fork and Edit are disabled with the not-idle reason, Copy works (FR-582, FR-587).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:

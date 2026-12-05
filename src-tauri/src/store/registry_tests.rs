@@ -16,6 +16,7 @@ fn make_repository(id: &str, path: &str) -> Repository {
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     }
 }
 
@@ -39,6 +40,7 @@ fn make_session(id: &str, repository_id: &str) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -457,6 +459,8 @@ mod archived_by;
 mod delete_pending_tests;
 #[path = "registry_restricted.test.rs"]
 mod restricted;
+#[path = "registry_trust_persist.test.rs"]
+mod trust_persist;
 fn disabled_policy() -> crate::mcp_policy::McpPolicy {
     let mut policy = crate::mcp_policy::McpPolicy::default();
     policy.servers.insert(

@@ -248,6 +248,7 @@ const REQUEST_LANES = {
   REPOSITORIES_REMOVE: 'R2',
   REPOSITORIES_RENAME: 'R2',
   REPOSITORIES_SET_COLOR: 'R2', // #887, ipc/repositories_color.rs
+  REPOSITORIES_SET_TRUSTED: 'R2', // ipc/repositories_trust.rs, Project trust (FR-604 to FR-619)
   REPOSITORIES_SET_RESTRICTED_FOLDERS: 'R2', // #2525, ipc/repositories_restricted.rs
   REPOSITORIES_BRANCHES: 'R2',
   REPOSITORIES_REMOTES: 'R2', // explicitly named in R2's work description

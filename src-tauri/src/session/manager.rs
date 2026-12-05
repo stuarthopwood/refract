@@ -450,6 +450,7 @@ impl SessionManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::repo_trust::RepoTrust;
     use crate::git::test_support::init_repo;
     use crate::git::worktrees::add_worktree_with_generated_name;
     use crate::store::registry::{RegistryStore, Session};
@@ -490,6 +491,7 @@ mod tests {
             archived_by: None,
             hidden_at: None,
             delete_pending: None,
+            branch_untrusted: false,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,
@@ -505,10 +507,10 @@ mod tests {
     #[tokio::test]
     async fn summaries_reports_the_right_stop_reason_for_every_session_sharing_one_repository() {
         let repo = init_repo().await;
-        let healthy = add_worktree_with_generated_name(&repo, "main")
+        let healthy = add_worktree_with_generated_name(&repo, "main", RepoTrust::Trusted)
             .await
             .expect("create healthy worktree");
-        let hand_emptied = add_worktree_with_generated_name(&repo, "main")
+        let hand_emptied = add_worktree_with_generated_name(&repo, "main", RepoTrust::Trusted)
             .await
             .expect("create hand-emptied worktree");
         tokio::fs::remove_file(hand_emptied.worktree_path.join(".git"))
@@ -527,6 +529,7 @@ mod tests {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         };
         registry_store
             .add_repository(repository)

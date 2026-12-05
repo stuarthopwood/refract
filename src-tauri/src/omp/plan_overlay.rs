@@ -39,6 +39,11 @@ const PROMPT_TOOLS: [&str; 19] = [
     "vibe_send",
 ];
 
+/// Every tool name plan mode sets a policy for; the untrusted-Project overlay pins the same names.
+pub fn policed_tools() -> impl Iterator<Item = &'static str> {
+    WRITE_TOOLS.into_iter().chain(PROMPT_TOOLS)
+}
+
 /// Plan mode is a strong default, not a sandbox: a tool the user allowlisted in omp's own settings,
 /// a remembered `bash` approval or an MCP / `xd://` device that writes still can (ADR 0014, FR-152).
 pub fn render() -> String {

@@ -8,6 +8,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use super::git::{build_git_command, GitRawResult};
+use super::repo_trust::RepoTrust;
 
 const CHUNK_BYTES: usize = 64 * 1024;
 /// Git's own error text is short; the rest of stderr is drained and dropped.
@@ -42,7 +43,7 @@ pub async fn git_stream_env(
     timeout: Option<Duration>,
     mut sink: impl FnMut(&[u8]) -> bool,
 ) -> (GitRawResult, bool) {
-    let mut command = match build_git_command(cwd, args) {
+    let mut command = match build_git_command(RepoTrust::Untrusted, cwd, args) {
         Ok(command) => command,
         Err(result) => return (result, false),
     };

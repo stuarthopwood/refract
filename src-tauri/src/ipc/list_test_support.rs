@@ -77,6 +77,7 @@ pub(crate) async fn state_with_projects(label: &str, projects: &[(&str, &str)]) 
                 color: None,
                 mcp_policy: None,
                 restricted_folders: Vec::new(),
+                trusted: false,
             })
             .await
             .expect("add_repository");
