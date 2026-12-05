@@ -56,4 +56,11 @@ describe('Feature: a Manager composer says it asks without steering', () => {
     expect(html).not.toContain(SIDE_QUESTION_LABEL)
     expect(html).not.toContain('Tell the Director')
   })
+
+  it('Scenario: the sr-only hint offers slash commands to a normal Session but not to a Manager', () => {
+    expect(render(false)).toContain('Type slash for commands.')
+    const html = render(true)
+    expect(html).toContain('Esc clears the draft. Markdown is supported.')
+    expect(html).not.toContain('Type slash for commands')
+  })
 })

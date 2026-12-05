@@ -21,3 +21,9 @@ export const TELL_DIRECTOR_LABEL = 'Tell the Director'
 export function sideQuestionRefusal(text: string, hasAttachments: boolean): string | undefined {
   return hasAttachments || parseSlashCommand(text) !== undefined ? SIDE_QUESTION_REFUSAL : undefined
 }
+
+/** The screen-reader-only hint under an empty composer; slash commands are only offered where they are accepted (FR-714). */
+export function composerSrHint(sideQuestion: boolean, enterQueuedFollowUp: boolean): string {
+  const slash = sideQuestion ? '' : ' Type slash for commands.'
+  return `${enterQueuedFollowUp ? 'Enter sends the next queued message. ' : ''}Esc clears the draft. Markdown is supported.${slash}`
+}

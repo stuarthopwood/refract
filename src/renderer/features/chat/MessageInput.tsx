@@ -73,7 +73,7 @@ import { computeEnterSendsQueuedFollowUp } from './enterSendsQueuedFollowUp'
 import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, sendFailureRecovery, sendRefusal } from './newPromptCommand'
 import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
 import { askSideQuestion } from './sideQuestion'
-import { composerModeFor, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
+import { composerModeFor, composerSrHint, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
 import { ManagerComposerBar } from './ManagerComposerBar'
 
 type StopReason = SessionStatusEvent['stopReason']
@@ -763,7 +763,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           : ''}
       </span>
       <span id={composerHintId} className="sr-only">
-        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Esc clears the draft. Markdown is supported. Type slash for commands.' : 'Esc clears the draft. Markdown is supported. Type slash for commands.') : ''}
+        {!disabled && text === '' ? composerSrHint(sideQuestion, enterQueuedFollowUp.applies) : ''}
       </span>
       <ComposerStatusLine sessionId={sessionId} textareaRef={textareaRef} />
       <AttachmentStrip

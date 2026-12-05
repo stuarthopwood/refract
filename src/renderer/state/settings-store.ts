@@ -87,7 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
   checklistView: DEFAULT_CHECKLIST_VIEW,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
   wordPredictionEnabled: true,
-  useManagers: true
+  useManagers: true,
   agentPersonas: true,
   agentPersonaTone: 'normal'
 }
