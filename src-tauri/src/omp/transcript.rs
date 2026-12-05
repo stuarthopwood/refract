@@ -37,6 +37,7 @@ mod turn_error;
 use turn_error::{build_turn_error_item, current_turn_has_error};
 mod stream_delta;
 use stream_delta::DeltaStream;
+mod notice_source;
 #[cfg(test)]
 mod notice_source_tests;
 
@@ -222,6 +223,8 @@ impl TranscriptItem {
 pub enum NoticeSource {
     /// An OMP extension's `ctx.ui.notify` request.
     Extension,
+    /// OMP's own auto-prewalk notice (info level, `source: "prewalk"` on the frame, #2563).
+    Prewalk,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1416,7 +1419,8 @@ fn apply_frame_items(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            push_notice(items, has_user_acted, level, message, None)
+            let source = notice_source::from_frame(level, frame);
+            push_notice(items, has_user_acted, level, message, source)
         }
         _ => items,
     }
@@ -1435,8 +1439,8 @@ fn unused_notice_id(items: &[Arc<TranscriptItem>], prefix: &str) -> String {
     }
 }
 
-/// Appends a notice row, or bumps an identical earlier warning's `×N`. Only Refract's own code
-/// passes a `source`; no inbound OMP frame field can set it (#2114).
+/// Appends a notice row, or bumps an identical earlier warning's `×N`. An inbound OMP frame can set
+/// only `NoticeSource::Prewalk`, through `notice_source::from_frame`; `Extension` is Refract's own (#2114, #2563).
 fn push_notice(
     mut items: Vec<Arc<TranscriptItem>>,
     has_user_acted: bool,

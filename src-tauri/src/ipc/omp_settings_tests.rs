@@ -90,7 +90,7 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("token-guard-migration.json"),
-        r#"{"cacheRetentionApplied":true}"#,
+        r#"{"cacheRetentionApplied":true,"prewalkAutoApplied":true}"#,
     )
     .unwrap();
     dir
@@ -134,7 +134,7 @@ async fn a_guarded_key_refreshes_the_legacy_overlay_and_a_plain_key_does_not() {
     write_legacy(&dir, &values::defaults()).await.unwrap();
     let before = overlay_text(&dir);
     assert!(
-        before.contains("prewalk:\n  auto: \"off\"\n  enabled: false"),
+        before.contains("prewalk:\n  auto: \"on\"\n  enabled: false"),
         "{before}"
     );
     let omp = FakeOmp::new();
@@ -145,8 +145,14 @@ async fn a_guarded_key_refreshes_the_legacy_overlay_and_a_plain_key_does_not() {
 
     assert_eq!(omp.sets(), vec![set_call("prewalk.enabled", "true")]);
     let after = overlay_text(&dir);
-    assert!(after.contains("prewalk:\n  enabled: true"), "{after}");
-    assert!(!after.contains("prewalk:\n  enabled: false"), "{after}");
+    assert!(
+        after.contains("prewalk:\n  auto: \"on\"\n  enabled: true"),
+        "{after}"
+    );
+    assert!(
+        !after.contains("prewalk:\n  auto: \"on\"\n  enabled: false"),
+        "{after}"
+    );
     let list = curated::cached_list().unwrap();
     assert_eq!(
         curated::snapshot(&list, Vec::new()).rows["prewalk.enabled"].value,
@@ -199,14 +205,7 @@ async fn a_guarded_reset_writes_the_guards_default_through_the_guard() {
     apply(&omp, &dir, None, false, "prewalk.enabled", None)
         .await
         .unwrap();
-    // Only the token guard silences the judge when prewalk goes off.
-    assert_eq!(
-        omp.sets(),
-        vec![
-            set_call("prewalk.enabled", "false"),
-            set_call("prewalk.auto", "\"off\"")
-        ]
-    );
+    assert_eq!(omp.sets(), vec![set_call("prewalk.enabled", "false")]);
     values::forget();
 }
 

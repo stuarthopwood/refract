@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliesToNewSessionsOnly, MAX_USD, parseUsd, TOKEN_GUARD_KEYS } from './tokenGuard'
+import { appliesToNewSessionsOnly, describePrewalkAuto, MAX_USD, parseUsd, PREWALK_AUTO_KEY, PREWALK_AUTO_VALUES, TOKEN_GUARD_KEYS, toPrewalkAuto } from './tokenGuard'
 
 // The keys OMP reloads into a running Session (#1765, #1935 probes); every other key waits for a new one.
 const LIVE_KEYS = [
@@ -68,5 +68,24 @@ describe('parseUsd', () => {
 
   it.each(['0', '0.00', '-3', '1e3', '1.234', 'abc', '1,000', String(MAX_USD + 1)])('refuses %s, which the backend would reject or round', (draft) => {
     expect(parseUsd(draft)).toBeUndefined()
+  })
+})
+
+describe('prewalk.auto', () => {
+  it('is not an Advanced row, and waits for a new Session', () => {
+    expect(TOKEN_GUARD_KEYS.some((info) => info.key === PREWALK_AUTO_KEY)).toBe(false)
+    expect(appliesToNewSessionsOnly(PREWALK_AUTO_KEY)).toBe(true)
+  })
+
+  it('reads every stored choice as itself and an unset or unknown value as On', () => {
+    for (const value of PREWALK_AUTO_VALUES) expect(toPrewalkAuto(value)).toBe(value)
+    expect(toPrewalkAuto(undefined)).toBe('on')
+    expect(toPrewalkAuto('maybe')).toBe('on')
+    expect(toPrewalkAuto(true)).toBe('on')
+  })
+
+  it('names a stored escalate, which the row never offers', () => {
+    expect(describePrewalkAuto('escalate')).toBe('Escalate')
+    expect(describePrewalkAuto('suggest')).toBe('Suggest')
   })
 })
