@@ -1,4 +1,5 @@
 use super::*;
+use crate::omp::director_tools::ToolProfile;
 
 #[test]
 fn plan_mode_adds_a_plan_only_instruction() {
@@ -418,4 +419,111 @@ async fn a_director_session_carries_the_instruction_on_prompts_but_not_on_slash_
         )
     );
     assert_eq!(command, "/compact");
+}
+
+fn director_state(mode: WorkingMode, launched_director: bool) -> State {
+    State {
+        launched_director,
+        ..state(mode, false)
+    }
+}
+
+#[test]
+fn entering_director_restarts_an_idle_process_and_leaving_restarts_it_again() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, entered) = decide(&mut s, WorkingMode::Director, SessionStatus::Idle, true);
+    assert!(matches!(entered, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Director);
+
+    // The relaunch records the profile it started with.
+    s.launched_director = true;
+    let (_, left) = decide(&mut s, WorkingMode::Interactive, SessionStatus::Idle, true);
+    assert!(matches!(left, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+}
+
+#[test]
+fn a_director_switch_mid_turn_waits_for_the_settle_then_restarts_once() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Director, SessionStatus::Working, true);
+    assert!(matches!(applied, Applied::Pending));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+
+    assert_eq!(settle_pending(&mut s), Some((WorkingMode::Director, true)));
+    assert_eq!(settle_pending(&mut s), None);
+}
+
+#[test]
+fn a_director_switch_during_start_leaves_the_new_process_stale() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Director, SessionStatus::Stopped, false);
+    assert!(matches!(applied, Applied::Switched));
+    assert!(launch_is_stale(&s));
+}
+
+#[test]
+fn a_director_launch_matches_the_mode_and_strict_never_makes_it_stale() {
+    assert!(!launch_is_stale(&director_state(
+        WorkingMode::Director,
+        true
+    )));
+    assert!(launch_is_stale(&director_state(
+        WorkingMode::Director,
+        false
+    )));
+    assert!(launch_is_stale(&director_state(
+        WorkingMode::Interactive,
+        true
+    )));
+    assert_eq!(
+        director::profile_for(true, false),
+        ToolProfile::Director { strict: false }
+    );
+    assert_eq!(
+        director::profile_for(true, true),
+        ToolProfile::Director { strict: true }
+    );
+    assert_eq!(director::profile_for(false, true), ToolProfile::Standard);
+}
+
+#[test]
+fn away_from_director_keeps_the_profile_and_leaving_returns_to_director() {
+    let mut s = director_state(WorkingMode::Director, true);
+    let (_, entered) = decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(
+        matches!(entered, Applied::Switched),
+        "no restart: the limit stays on"
+    );
+    assert!(s.wants_director());
+    assert!(!launch_is_stale(&s));
+
+    // A waiting restart while leaving Away holds the mode at Director, not Interactive.
+    let (_, left) = decide(&mut s, WorkingMode::Plan, SessionStatus::Working, true);
+    assert!(matches!(left, Applied::Pending));
+    assert_eq!(s.mode, WorkingMode::Director);
+    assert!(!s.away_from_director);
+}
+
+#[test]
+fn away_from_interactive_never_takes_the_director_profile() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(matches!(applied, Applied::Switched));
+    assert!(!s.wants_director());
+}
+
+#[test]
+fn an_unexpected_exit_drops_a_director_away_to_interactive() {
+    let mut s = director_state(WorkingMode::Away, true);
+    s.away_from_director = true;
+
+    assert_eq!(drop_away(&mut s), (true, true));
+
+    assert_eq!(s.mode, WorkingMode::Interactive);
+    assert!(!s.away_from_director);
+    assert_eq!(
+        drop_away(&mut s),
+        (false, false),
+        "Interactive is left alone"
+    );
 }
