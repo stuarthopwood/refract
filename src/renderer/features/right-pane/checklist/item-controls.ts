@@ -14,6 +14,9 @@ export const derivePresentation = (item: ChecklistItem): ItemPresentation => {
   return needsValueToTick(item) ? 'awaiting_input' : 'plain'
 }
 
+/** The Session a send-a-turn action goes to: the step's Manager when it has one, else the Session whose panel is open. Only the target changes; no control is hidden or disabled by `assignee`, because the developer's authority is never scoped by role. */
+export const itemTargetSession = (item: Pick<ChecklistItem, 'assignee'>, openSessionId: string): string => item.assignee ?? openSessionId
+
 /** Whether "Do this item" is shown at all; an item the agent is on stays shown, disabled. */
 export const showsDoItem = (item: ChecklistItem): boolean => item.agentCompletable && item.owner !== 'human' && item.status !== 'complete'
 

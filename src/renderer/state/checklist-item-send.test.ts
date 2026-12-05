@@ -155,4 +155,22 @@ describe('sendItemAction', () => {
 
     expect(selectSessionChecklist(useChecklistStore.getState(), 's1').announcement).toBeNull()
   })
+
+  it.each(['ask', 'complete'] as const)('a_%s_goes_to_the_steps_assignee_while_the_panels_session_keeps_the_draft', async (action) => {
+    useChecklistStore.getState().applyUpdate({ sessionId: 's1', checklist: makeChecklist({ rev: 4, items: [makeItem({ id: 'a', assignee: 'm2' })] }), by: 'developer' })
+    itemMessage.mockResolvedValue({ ok: true, value: { delivery: 'sent', checklist: makeChecklist({ rev: 5, items: [makeItem({ id: 'a', assignee: 'm2' })] }) } })
+
+    expect(await send(action, action === 'ask' ? 'why?' : undefined, true)).toBe(true)
+
+    expect(itemMessage).toHaveBeenCalledWith('m2', 'p1', 'a', 4, action, action === 'ask' ? 'why?' : undefined)
+    expect(drafts.getState().notes[key]).toMatchObject({ kind: 'delivery', delivery: 'sent' })
+  })
+
+  it('an_unassigned_step_goes_to_the_open_session', async () => {
+    itemMessage.mockResolvedValue({ ok: true, value: { delivery: 'sent', checklist: makeChecklist({ rev: 4 }) } })
+
+    await send('complete', undefined, true)
+
+    expect(itemMessage.mock.calls[0]?.[0]).toBe('s1')
+  })
 })

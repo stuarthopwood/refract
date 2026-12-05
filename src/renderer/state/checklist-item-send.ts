@@ -1,6 +1,6 @@
 import type { Checklist } from '../../shared/checklist'
 import type { ChecklistItemAction } from '../../shared/ipc-checklist'
-import { refusalLine, type NoteStamp } from '../features/right-pane/checklist/item-controls'
+import { itemTargetSession, refusalLine, type NoteStamp } from '../features/right-pane/checklist/item-controls'
 import { draftKey, useChecklistDraftsStore } from './checklist-drafts'
 import { selectSessionChecklist, useChecklistStore } from './checklist-store'
 
@@ -63,7 +63,9 @@ export async function sendItemAction({ sessionId, itemId, action, text, agentRun
     return finish({ kind: 'delivery', delivery: 'saved' })
   }
 
-  const result = await window.refract.checklist.itemMessage(sessionId, checklist.id, itemId, checklist.rev, action, text)
+  // The list is shared in a Director tree, so the turn goes to the step's Manager; the panel's own session still keys the drafts and the store.
+  const target = itemTargetSession(checklist.items.find((candidate) => candidate.id === itemId) ?? {}, sessionId)
+  const result = await window.refract.checklist.itemMessage(target, checklist.id, itemId, checklist.rev, action, text)
   // The Session refused the send after Rust stored a value, so a value stays saved only on this branch.
   if (!result.ok) {
     await resync(sessionId, result.error.code)
