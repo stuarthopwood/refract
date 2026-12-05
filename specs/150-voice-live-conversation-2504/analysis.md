@@ -9,6 +9,7 @@
 | A5 | Low | T209 touches `live.rs`, `session.rs` and `main.rs` and carries the largest test list in lane A. | Accepted: the pieces it wires (T203 to T208) are each pure and tested alone, so T209 only tests routing with fakes. If a worker finds it exceeds the 600-line cap it splits `session.rs` first (AGENTS.md rule). |
 | A6 | Low | `T223` depends on where Rust sees the Session status change, which this spec did not read. | Accepted as a named GAP inside T223 ("read where Rust emits session status changes first"); the renderer path (T233) covers the same cause until then. |
 | A7 | Low | The plan's Constitution check marks Principle V PASS on an INFERENCE about `sonora` adding no capability. | Accepted: stated as INFERENCE in the plan and in SC-008, and T202 and T241 turn it into evidence (build, sign, diff of `capabilities` and `tauri.conf.json`). |
+| A8 | Medium | The plan (risk 10) and tasks (T223, T231) cite "clarification 26" (a run Stop does not end the conversation) but the spec's clarifications stopped at 25. | Fixed: clarification 26 added to the spec. |
 
 ## Coverage
 
