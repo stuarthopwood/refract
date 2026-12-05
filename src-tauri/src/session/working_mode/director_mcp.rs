@@ -20,6 +20,16 @@ use crate::store::registry::Session;
 const JOIN_CEILING: Duration = Duration::from_secs(20);
 const POLL_EVERY: Duration = Duration::from_millis(500);
 const STATE_TIMEOUT_MS: u64 = 10_000;
+/// Covers the process coming back up after the first launch is stopped.
+const RELAUNCH_MARGIN: Duration = Duration::from_secs(15);
+
+/// How long a send or a mode switch waits for a Director launch to settle and, if it missed a name, to
+/// relaunch: a settle poll that is still in flight at the ceiling, the old process's stop, and the new
+/// process's start. Derived so that lengthening any of them lengthens the wait.
+pub(super) const RELAUNCH_WAIT: Duration = JOIN_CEILING
+    .saturating_add(Duration::from_millis(STATE_TIMEOUT_MS))
+    .saturating_add(Duration::from_millis(crate::omp::process::STOP_GRACE_MS))
+    .saturating_add(RELAUNCH_MARGIN);
 
 /// What a launch's overlay covers, and what the Project's last launch saw.
 pub(in crate::session) struct Cover {

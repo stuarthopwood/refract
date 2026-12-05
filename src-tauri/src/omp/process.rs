@@ -26,7 +26,7 @@ use crate::process::executables;
 const READY_PROMPT_AFTER_MS: u64 = 60_000;
 const READY_CEILING_MS: u64 = 180_000;
 const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 60_000;
-const STOP_GRACE_MS: u64 = 10_000;
+pub(crate) const STOP_GRACE_MS: u64 = 10_000;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 const STDERR_FAILURE_TAIL_BYTES: usize = 2 * 1024;
 const OMP_LOG_READ_WINDOW_BYTES: u64 = 64 * 1024;

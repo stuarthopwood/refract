@@ -9,6 +9,8 @@ use std::time::Duration;
 use crate::omp::director_tools::ToolProfile;
 use crate::session::agent::{AgentError, SessionAgent};
 
+use super::director_mcp::RELAUNCH_WAIT;
+
 /// The launch profile for a mode that wants (`director`) or does not want the Director tool list. `strict`
 /// only changes the list, never whether a launch is stale, so a Strict change waits for the next launch.
 pub(super) fn profile_for(director: bool, strict: bool) -> ToolProfile {
@@ -33,9 +35,6 @@ pub(in crate::session) async fn profile_for_launch(
         .await
 }
 
-/// How long `enter` waits for the relaunch a switch caused. It covers the MCP settle's own 20 s
-/// ceiling plus the one relaunch that follows it; a failed relaunch never finishes.
-const RELAUNCH_WAIT: Duration = Duration::from_secs(45);
 const RELAUNCH_POLL: Duration = Duration::from_millis(100);
 
 /// Whether the Session is in Director mode now, loading the stored mode first. Away entered from
