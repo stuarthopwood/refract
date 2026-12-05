@@ -8,19 +8,14 @@ fn pretty(file: &ChecklistFile) -> String {
 }
 
 #[test]
-fn golden_fixture_round_trips_byte_equal() {
-    let file: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
-    assert_eq!(pretty(&file), FIXTURE.replace("\r\n", "\n"));
-}
-
-#[test]
-fn version_three_fixture_round_trips_byte_equal() {
-    let fixture = include_str!("fixtures/checklist-v3.json");
+fn version_four_fixture_round_trips_byte_equal() {
+    let fixture = include_str!("fixtures/checklist-v4.json");
     let mut file: ChecklistFile = serde_json::from_str(fixture).unwrap();
     // `waitingOn` is derived, never read from disk, so it is recomputed before the comparison.
     crate::checklist::dependencies::refresh_file_waiting(&mut file);
     assert_eq!(file.version, FILE_VERSION);
     assert_eq!(file.timers.len(), 1);
+    assert_eq!(file.active.as_ref().unwrap().readers.len(), 2);
     assert_eq!(pretty(&file), fixture.replace("\r\n", "\n"));
 }
 

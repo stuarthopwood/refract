@@ -2,7 +2,7 @@ use super::*;
 use crate::checklist::changes::user_changes;
 use crate::checklist::model::{Alarm, ChecklistFile, TimeBox};
 use crate::checklist::store::LiveSession;
-use crate::checklist::test_support::{checklist, item};
+use crate::checklist::test_support::{checklist, item, READER};
 
 fn file_with(items: Vec<crate::checklist::model::ChecklistItem>) -> ChecklistFile {
     let mut file = ChecklistFile::empty();
@@ -142,7 +142,7 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
     let before = store
         .read(&live("s1"), |f| {
             let list = f.active.clone().unwrap();
-            (list.rev, user_changes(&list).changes.len())
+            (list.rev, user_changes(&list, READER).changes.len())
         })
         .await
         .unwrap();
@@ -166,7 +166,11 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
     let after = store
         .read(&live("s1"), |f| {
             let list = f.active.clone().unwrap();
-            (list.rev, user_changes(&list).changes.len(), f.timers.len())
+            (
+                list.rev,
+                user_changes(&list, READER).changes.len(),
+                f.timers.len(),
+            )
         })
         .await
         .unwrap();

@@ -10,6 +10,7 @@ import {
   ITEM_STATUSES,
   LAST_DEVELOPER_OP_KEYS,
   PENDING_COMPLETE_KEYS,
+  READER_CURSOR_KEYS,
   RECENT_REQUEST_KEYS,
   REMOVED_KEYS,
   SEND_RECORD_KEYS,
@@ -22,25 +23,34 @@ const read = (name: string): string => readFileSync(fileURLToPath(new URL(name, 
 
 const file = JSON.parse(read('fixtures/checklist-v1.json')) as ChecklistFile;
 const fileV2 = JSON.parse(read('fixtures/checklist-v2.json')) as ChecklistFile;
-const fileV3 = JSON.parse(read('fixtures/checklist-v3.json')) as ChecklistFile;
+const fileV4 = JSON.parse(read('fixtures/checklist-v4.json')) as ChecklistFile;
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort();
 const union = (rows: object[]): string[] => sorted(new Set(rows.flatMap((row) => Object.keys(row))));
 
 describe('checklist mirror', () => {
   it('fixture_parses_with_every_key', () => {
-    const checklists = [file.active!, ...file.archived, fileV2.active!, fileV3.active!];
+    const checklists = [
+      file.active!,
+      ...file.archived,
+      fileV2.active!,
+      fileV4.active!,
+      ...fileV4.archived,
+    ];
     const items = checklists.flatMap((c) => c.items);
-    // Versions 1 and 2 predate `timers`; only the current version carries every file key.
-    expect(sorted(Object.keys(fileV3))).toEqual(sorted(FILE_KEYS));
-    expect(fileV3.version).toBe(CHECKLIST_CAPS.fileVersion);
-    for (const c of checklists) expect(sorted(Object.keys(c))).toEqual(sorted(CHECKLIST_KEYS));
+    // Versions 1 to 3 predate `readers`; only the current version carries every file and list key.
+    expect(sorted(Object.keys(fileV4))).toEqual(sorted(FILE_KEYS));
+    expect(fileV4.version).toBe(CHECKLIST_CAPS.fileVersion);
+    for (const c of [fileV4.active!, ...fileV4.archived]) {
+      expect(sorted(Object.keys(c))).toEqual(sorted(CHECKLIST_KEYS));
+    }
     expect(union(items)).toEqual(sorted(ITEM_KEYS));
     expect(union(items.flatMap((i) => i.lastDeveloperOps))).toEqual(sorted(LAST_DEVELOPER_OP_KEYS));
     expect(union(checklists.flatMap((c) => c.removed))).toEqual(sorted(REMOVED_KEYS));
     expect(union(checklists.flatMap((c) => c.recentRequests))).toEqual(sorted(RECENT_REQUEST_KEYS));
     expect(union(file.sendRecords)).toEqual(sorted(SEND_RECORD_KEYS));
     expect(union(file.pendingComplete)).toEqual(sorted(PENDING_COMPLETE_KEYS));
-    expect(union(fileV3.timers)).toEqual(sorted(TIMER_ENTRY_KEYS));
+    expect(union(fileV4.timers)).toEqual(sorted(TIMER_ENTRY_KEYS));
+    expect(union(Object.values(fileV4.active!.readers))).toEqual(sorted(READER_CURSOR_KEYS));
   });
 
   it('status_and_owner_sets_match', () => {

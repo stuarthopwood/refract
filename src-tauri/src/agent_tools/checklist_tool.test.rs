@@ -367,7 +367,9 @@ fn many_items_args(count: usize) -> Value {
 async fn hint_of(host: &FakeHost) -> Option<String> {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
-        .read(&live, crate::checklist::hint::checklist_hint)
+        .read(&live, |file| {
+            crate::checklist::hint::checklist_hint(file, "s1")
+        })
         .await
         .unwrap()
 }
@@ -375,7 +377,9 @@ async fn hint_of(host: &FakeHost) -> Option<String> {
 async fn agent_seen_of(host: &FakeHost) -> u64 {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
-        .read(&live, |file| file.active.as_ref().unwrap().agent_seen_rev)
+        .read(&live, |file| {
+            file.active.as_ref().unwrap().cursor("s1").seen_rev
+        })
         .await
         .unwrap()
 }

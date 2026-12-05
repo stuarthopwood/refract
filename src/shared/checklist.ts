@@ -109,14 +109,20 @@ export interface RecentRequest {
   addedIds: string[];
 }
 
+/** What one reader Session has been told: its confirmed developer-change watermark and the highest one a result handed it. */
+export interface ReaderCursor {
+  seenRev: number;
+  issuedSeenRev: number;
+}
+
 /** One checklist with its items and the bookkeeping that separates agent and developer edits. */
 export interface Checklist {
   id: string;
   title: string;
   rev: number;
   nextItemSeq: number;
-  agentSeenRev: number;
-  issuedSeenRev: number;
+  /** Keyed by reader Session id; a Session with no entry has seen nothing. */
+  readers: Record<string, ReaderCursor>;
   createdAt: string;
   items: ChecklistItem[];
   removed: RemovedEntry[];
@@ -153,7 +159,7 @@ export interface ChecklistFile {
 
 /** Rust `MAX_*` constants in `checklist/model.rs`, camelCased (`MAX_TEXT_BYTES` -> `maxTextBytes`). */
 export const CHECKLIST_CAPS = {
-  fileVersion: 3,
+  fileVersion: 4,
   maxTextBytes: 200,
   maxTitleBytes: 120,
   maxGroupBytes: 60,
@@ -193,13 +199,14 @@ export const CHECKLIST_KEYS = key<Checklist>({
   title: true,
   rev: true,
   nextItemSeq: true,
-  agentSeenRev: true,
-  issuedSeenRev: true,
+  readers: true,
   createdAt: true,
   items: true,
   removed: true,
   recentRequests: true,
 });
+/** Property names of a reader's cursor. */
+export const READER_CURSOR_KEYS = key<ReaderCursor>({ seenRev: true, issuedSeenRev: true });
 /** Property names of an item, checked against the fixture. */
 export const ITEM_KEYS = key<ChecklistItem>({
   id: true,

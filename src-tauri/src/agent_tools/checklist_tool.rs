@@ -127,10 +127,11 @@ fn store_error(error: StoreError) -> ToolError {
 
 fn full_result(
     list: &Checklist,
+    reader: &str,
     duplicate: bool,
     assigned: Option<(&'static str, &[String])>,
 ) -> Value {
-    let changes = user_changes(list);
+    let changes = user_changes(list, reader);
     build_result(&ResultInput {
         list,
         duplicate,
@@ -153,6 +154,7 @@ fn done(list: &Checklist, value: Value, wrote: bool, opened: bool) -> Outcome {
 
 fn do_create(
     file: &mut ChecklistFile,
+    reader: &str,
     request_id: Option<&str>,
     title: &str,
     items: &[NewItem],
@@ -172,17 +174,17 @@ fn do_create(
                 .active
                 .as_mut()
                 .expect("a duplicate has an active list");
-            let seen = user_changes(list).seen_rev;
-            issue_seen_rev(list, seen);
-            let value = full_result(list, true, Some(("ids", &ids)));
+            let seen = user_changes(list, reader).seen_rev;
+            issue_seen_rev(list, reader, seen);
+            let value = full_result(list, reader, true, Some(("ids", &ids)));
             Ok(done(list, value, false, false))
         }
         CreateOutcome::Created { file: next, ids } => {
             *file = *next;
             let list = file.active.as_mut().expect("a created file has a list");
-            let seen = user_changes(list).seen_rev;
-            issue_seen_rev(list, seen);
-            let value = full_result(list, false, Some(("ids", &ids)));
+            let seen = user_changes(list, reader).seen_rev;
+            issue_seen_rev(list, reader, seen);
+            let value = full_result(list, reader, false, Some(("ids", &ids)));
             let out = done(list, value, true, true);
             clear_resolved(file);
             Ok(out)
@@ -192,6 +194,7 @@ fn do_create(
 
 fn do_update(
     file: &mut ChecklistFile,
+    reader: &str,
     request_id: Option<&str>,
     base_rev: u64,
     ops: &[crate::checklist::ops::ChecklistOp],
@@ -203,21 +206,21 @@ fn do_update(
         .and_then(|id| recorded_ids(list, id))
         .map(<[String]>::to_vec)
     {
-        let seen = user_changes(list).seen_rev;
-        issue_seen_rev(list, seen);
-        let value = full_result(list, true, Some(("addedIds", &ids)));
+        let seen = user_changes(list, reader).seen_rev;
+        issue_seen_rev(list, reader, seen);
+        let value = full_result(list, reader, true, Some(("addedIds", &ids)));
         return Ok(done(list, value, false, false));
     }
-    let applied = crate::checklist::agent_ops::apply_agent(list, base_rev, ops)?;
+    let applied = crate::checklist::agent_ops::apply_agent(list, reader, base_rev, ops)?;
     let mut next = applied.checklist;
-    acknowledge(&mut next, Some(base_rev));
+    acknowledge(&mut next, reader, Some(base_rev));
     if let Some(id) = request_id {
         let rev = next.rev;
         record_request(&mut next, id, rev, applied.added_ids.clone());
     }
-    let seen = user_changes(&next).seen_rev;
-    issue_seen_rev(&mut next, seen);
-    let value = full_result(&next, false, Some(("addedIds", &applied.added_ids)));
+    let seen = user_changes(&next, reader).seen_rev;
+    issue_seen_rev(&mut next, reader, seen);
+    let value = full_result(&next, reader, false, Some(("addedIds", &applied.added_ids)));
     let out = done(&next, value, true, false);
     *list = next;
     clear_resolved(file);
@@ -226,6 +229,7 @@ fn do_update(
 
 fn do_get(
     file: &mut ChecklistFile,
+    reader: &str,
     base_rev: Option<u64>,
     item_id: Option<&str>,
     after: Option<&str>,
@@ -250,12 +254,12 @@ fn do_get(
             return Err(unknown(id));
         }
     }
-    acknowledge(list, base_rev);
-    let changes = user_changes(list);
-    issue_seen_rev(list, changes.seen_rev);
+    acknowledge(list, reader, base_rev);
+    let changes = user_changes(list, reader);
+    issue_seen_rev(list, reader, changes.seen_rev);
     // A plain get has no quote to confirm receipt, so it counts as seen what its own result lists.
     if base_rev.is_none() {
-        acknowledge(list, Some(changes.seen_rev));
+        acknowledge(list, reader, Some(changes.seen_rev));
     }
     let items = list.items[start..]
         .iter()
@@ -356,6 +360,7 @@ pub async fn checklist_with(
             loop {
                 let (request_id, title, items) =
                     (args.request_id.clone(), title.clone(), items.clone());
+                let reader = host.caller_id().to_string();
                 let live_again = live_session(host).await?;
                 let outcome = store
                     .apply_detached_then(
@@ -363,6 +368,7 @@ pub async fn checklist_with(
                         move |file| {
                             do_create(
                                 file,
+                                &reader,
                                 request_id.as_deref(),
                                 &title,
                                 &items,
@@ -404,10 +410,11 @@ pub async fn checklist_with(
                 ));
             }
             let request_id = args.request_id.clone();
+            let reader = host.caller_id().to_string();
             store
                 .apply_detached_then(
                     live_session(host).await?,
-                    move |file| do_update(file, request_id.as_deref(), base_rev, &ops),
+                    move |file| do_update(file, &reader, request_id.as_deref(), base_rev, &ops),
                     announce(host),
                 )
                 .await
@@ -419,9 +426,17 @@ pub async fn checklist_with(
                 args.after.clone(),
                 args.full.unwrap_or(false),
             );
+            let reader = host.caller_id().to_string();
             store
                 .apply_detached(live_session(host).await?, move |file| {
-                    do_get(file, base_rev, item_id.as_deref(), after.as_deref(), full)
+                    do_get(
+                        file,
+                        &reader,
+                        base_rev,
+                        item_id.as_deref(),
+                        after.as_deref(),
+                        full,
+                    )
                 })
                 .await
         }

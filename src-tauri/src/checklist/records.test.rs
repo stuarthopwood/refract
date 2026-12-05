@@ -4,7 +4,7 @@ use super::*;
 use crate::checklist::agent_ops::apply_agent;
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::ChecklistItem;
-use crate::checklist::test_support::{checklist, get, item, op};
+use crate::checklist::test_support::{checklist, get, item, op, READER};
 
 fn add(file: &mut ChecklistFile, n: u64) {
     add_send_record(
@@ -157,9 +157,9 @@ fn accepted(status: ItemStatus) -> (ChecklistFile, u64) {
 fn agent(file: &mut ChecklistFile, value: serde_json::Value) {
     let mut list = file.active.clone().unwrap();
     // The agent has read every rev so far, so its `baseRev` is not clamped below an item's rev.
-    list.issued_seen_rev = list.rev;
+    list.cursor_mut(READER).issued_seen_rev = list.rev;
     file.active = Some(
-        apply_agent(&list, list.rev, &[op(value)])
+        apply_agent(&list, READER, list.rev, &[op(value)])
             .unwrap()
             .checklist,
     );

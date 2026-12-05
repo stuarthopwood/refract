@@ -7,7 +7,7 @@ use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::{
     Actor, Alarm, ItemOwner, ItemStatus, LastDeveloperOp, OpKind, TimeBox,
 };
-use crate::checklist::test_support::{checklist, item, op};
+use crate::checklist::test_support::{checklist, item, op, READER};
 use crate::checklist::time_box::iso;
 
 /// Every byte of a worst-case item: maximum keys and flags, a four-digit rev, and 60 bytes of
@@ -41,7 +41,7 @@ fn worst_changes(list: &mut Checklist) -> ChangeSet {
             fields: vec!["text".into(), "group".into()],
         }];
     }
-    user_changes(list)
+    user_changes(list, READER)
 }
 
 fn size(value: &Value) -> usize {
@@ -88,7 +88,7 @@ fn values_never_inlined() {
     assert!(!compact.to_string().contains("hunter2"));
 
     let list = checklist(vec![it]);
-    let set = user_changes(&list);
+    let set = user_changes(&list, READER);
     assert!(!result_for(&list, &set).to_string().contains("hunter2"));
     assert_eq!(compact_item(&item("i2"), 0)["hasValue"], false);
 }
@@ -114,7 +114,7 @@ fn items_budget_3948() {
 #[test]
 fn create_40_items_lists_all_ids_and_first_11_items() {
     let list = worst_list(40);
-    let out = result_for(&list, &user_changes(&list));
+    let out = result_for(&list, &user_changes(&list, READER));
     assert_eq!(out["ids"].as_array().unwrap().len(), 40);
     assert_eq!(out["items"].as_array().unwrap().len(), 11);
     assert_eq!(out["moreItems"], true);

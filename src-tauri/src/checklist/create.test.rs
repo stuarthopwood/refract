@@ -14,6 +14,7 @@ fn new_item(text: &str) -> NewItem {
         depends_on: None,
         time_box: None,
         alarm: None,
+        assignee: None,
     }
 }
 

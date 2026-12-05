@@ -36,11 +36,14 @@ pub enum ErrorCode {
     WaitingOnDependency,
     InvalidTimeBox,
     InvalidAlarm,
+    NotAssignee,
+    ReadOnlyRole,
+    InvalidAssignee,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 21] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -59,6 +62,9 @@ impl ErrorCode {
         Self::WaitingOnDependency,
         Self::InvalidTimeBox,
         Self::InvalidAlarm,
+        Self::NotAssignee,
+        Self::ReadOnlyRole,
+        Self::InvalidAssignee,
     ];
 
     /// The wire name of the code.
@@ -82,6 +88,9 @@ impl ErrorCode {
             Self::WaitingOnDependency => "waiting_on_dependency",
             Self::InvalidTimeBox => "invalid_time_box",
             Self::InvalidAlarm => "invalid_alarm",
+            Self::NotAssignee => "not_assignee",
+            Self::ReadOnlyRole => "read_only_role",
+            Self::InvalidAssignee => "invalid_assignee",
         }
     }
 }
@@ -149,6 +158,8 @@ pub struct NewItem {
     pub depends_on: Option<Vec<String>>,
     pub time_box: Option<Value>,
     pub alarm: Option<Value>,
+    /// The Manager Session that owns the step; the Director's own tree list leaves it out.
+    pub assignee: Option<String>,
 }
 
 /// `Edit` carries the fixed fields so the engines can answer `field_locked` for them instead of
@@ -192,6 +203,18 @@ pub enum ChecklistOp {
         id: String,
         value: String,
     },
+    /// `assignee: null` clears the step back to the Director. The key is required so a dropped
+    /// field cannot clear an assignment by accident.
+    Assign {
+        id: String,
+        #[serde(deserialize_with = "nullable")]
+        assignee: Option<String>,
+    },
+}
+
+/// Makes a present-but-null key distinct from a missing one, which serde's `Option` would merge.
+fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(d)
 }
 
 impl ChecklistOp {
@@ -203,7 +226,8 @@ impl ChecklistOp {
             | Self::Move { id, .. }
             | Self::Remove { id }
             | Self::SetStatus { id, .. }
-            | Self::SetValue { id, .. } => Some(id),
+            | Self::SetValue { id, .. }
+            | Self::Assign { id, .. } => Some(id),
         }
     }
 }
@@ -371,6 +395,8 @@ pub fn add_item(
         alarm: None,
         started_at: None,
         completed_at: None,
+        assignee: new.assignee.clone(),
+        updated_by_session: None,
     };
     time.apply(&mut item, actor);
     list.items.insert(at, item);
@@ -488,6 +514,33 @@ pub fn move_item(
         None => list.items.len(),
     };
     list.items.insert(at, item);
+    Ok(())
+}
+
+/// Whether the id is shaped like a Session id is all this checks; that it names a live child is
+/// the scoped engine's call, which alone knows the tree.
+pub fn check_assignee_shape(assignee: &str) -> Result<(), ChecklistError> {
+    if assignee.is_empty() {
+        return Err(ChecklistError::field(
+            ErrorCode::InvalidAssignee,
+            "assignee",
+        ));
+    }
+    Ok(())
+}
+
+/// `None` hands the step back to the Director.
+pub fn assign_item(
+    item: &mut ChecklistItem,
+    assignee: Option<&str>,
+    rev: u64,
+    actor: Actor,
+) -> Result<(), ChecklistError> {
+    if let Some(assignee) = assignee {
+        check_assignee_shape(assignee)?;
+    }
+    item.assignee = assignee.map(str::to_string);
+    stamp(item, rev, actor);
     Ok(())
 }
 

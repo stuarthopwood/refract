@@ -203,6 +203,9 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::WaitingOnDependency => "The item waits on unfinished items. Finish the items it depends on first, or edit its dependsOn.",
         ErrorCode::InvalidTimeBox => "timeBox is not valid. Use {kind:\"duration\",minutes:1-10080}, {kind:\"due\",at}, {kind:\"window\",start,end} or {kind:\"none\"}.",
         ErrorCode::InvalidAlarm => "alarm is not valid. Use {on:boolean,warnMinutes:0-1440} or {kind:\"none\"}.",
+        ErrorCode::NotAssignee => "That step is not assigned to your Session. Nothing was applied; change only your own steps.",
+        ErrorCode::ReadOnlyRole => "Your Session's role cannot make this call. Ask the Director's Session to do it.",
+        ErrorCode::InvalidAssignee => "assignee must be the id of a live Manager Session under this Director, or null to clear it.",
     }
 }
 

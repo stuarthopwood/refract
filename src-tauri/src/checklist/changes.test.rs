@@ -4,7 +4,7 @@ use super::*;
 use crate::checklist::agent_ops::apply_agent;
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::ops::{find, remove_item, ErrorCode};
-use crate::checklist::test_support::{checklist, item, op};
+use crate::checklist::test_support::{checklist, item, op, READER};
 
 fn dev(list: &Checklist, value: serde_json::Value) -> Checklist {
     apply_developer(list, list.rev, &op(value))
@@ -30,7 +30,7 @@ fn user_changes_oldest_first_names_only() {
     );
     let list = dev(&list, json!({"op": "remove", "id": "i2"}));
 
-    let set = user_changes(&list);
+    let set = user_changes(&list, READER);
     let revs: Vec<_> = set.changes.iter().map(|c| c.rev).collect();
     assert!(revs.windows(2).all(|w| w[0] <= w[1]), "{revs:?}");
     let ops: Vec<_> = set
@@ -58,11 +58,12 @@ fn agent_changes_are_not_reported() {
     let list = two_items();
     let applied = apply_agent(
         &list,
+        READER,
         list.rev,
         &[op(json!({"op": "setStatus", "id": "i1", "status": "next"}))],
     )
     .unwrap();
-    assert!(user_changes(&applied.checklist).changes.is_empty());
+    assert!(user_changes(&applied.checklist, READER).changes.is_empty());
 }
 
 #[test]
@@ -71,42 +72,42 @@ fn lost_result_returns_same_changes_again() {
         &two_items(),
         json!({"op": "setStatus", "id": "i1", "status": "complete"}),
     );
-    assert_eq!(user_changes(&list), user_changes(&list));
-    assert_eq!(list.agent_seen_rev, 0);
-    assert_eq!(user_changes(&list).changes.len(), 1);
+    assert_eq!(user_changes(&list, READER), user_changes(&list, READER));
+    assert_eq!(list.cursor(READER).seen_rev, 0);
+    assert_eq!(user_changes(&list, READER).changes.len(), 1);
 }
 
 #[test]
 fn seen_rev_raises_to_min_base_issued() {
     let mut list = two_items();
     list.rev = 10;
-    list.issued_seen_rev = 6;
-    acknowledge(&mut list, Some(4));
-    assert_eq!(list.agent_seen_rev, 4);
+    list.cursor_mut(READER).issued_seen_rev = 6;
+    acknowledge(&mut list, READER, Some(4));
+    assert_eq!(list.cursor(READER).seen_rev, 4);
     // Quoting past what was issued is clamped to the issued mark.
-    acknowledge(&mut list, Some(9));
-    assert_eq!(list.agent_seen_rev, 6);
+    acknowledge(&mut list, READER, Some(9));
+    assert_eq!(list.cursor(READER).seen_rev, 6);
     // Never lowered.
-    acknowledge(&mut list, Some(2));
-    acknowledge(&mut list, None);
-    assert_eq!(list.agent_seen_rev, 6);
+    acknowledge(&mut list, READER, Some(2));
+    acknowledge(&mut list, READER, None);
+    assert_eq!(list.cursor(READER).seen_rev, 6);
 }
 
 #[test]
 fn seen_rev_never_above_rev() {
     let mut list = two_items();
     list.rev = 10;
-    list.issued_seen_rev = 50;
-    acknowledge(&mut list, Some(40));
-    assert_eq!(list.agent_seen_rev, 10);
+    list.cursor_mut(READER).issued_seen_rev = 50;
+    acknowledge(&mut list, READER, Some(40));
+    assert_eq!(list.cursor(READER).seen_rev, 10);
 }
 
 #[test]
 fn issued_seen_rev_only_rises() {
     let mut list = two_items();
-    issue_seen_rev(&mut list, 7);
-    issue_seen_rev(&mut list, 3);
-    assert_eq!(list.issued_seen_rev, 7);
+    issue_seen_rev(&mut list, READER, 7);
+    issue_seen_rev(&mut list, READER, 3);
+    assert_eq!(list.cursor(READER).issued_seen_rev, 7);
 }
 
 #[test]
@@ -118,7 +119,7 @@ fn twenty_changes_cap_sets_more_changes() {
             json!({"op": "setStatus", "id": format!("i{n}"), "status": "next"}),
         );
     }
-    let set = user_changes(&list);
+    let set = user_changes(&list, READER);
     assert_eq!(set.changes.len(), 20);
     assert!(set.more);
     let last = set.changes.last().unwrap().rev;
@@ -126,9 +127,9 @@ fn twenty_changes_cap_sets_more_changes() {
     assert!(set.seen_rev < list.rev);
 
     // Quoting the returned seenRev delivers the rest, in order and without a gap.
-    list.issued_seen_rev = set.seen_rev;
-    acknowledge(&mut list, Some(set.seen_rev));
-    let rest = user_changes(&list);
+    list.cursor_mut(READER).issued_seen_rev = set.seen_rev;
+    acknowledge(&mut list, READER, Some(set.seen_rev));
+    let rest = user_changes(&list, READER);
     assert_eq!(rest.changes.len(), 5);
     assert!(!rest.more);
     assert_eq!(rest.seen_rev, list.rev);
@@ -143,12 +144,12 @@ fn quoting_rev_after_overflow_cannot_skip_changes() {
             json!({"op": "setStatus", "id": format!("i{n}"), "status": "next"}),
         );
     }
-    let set = user_changes(&list);
-    list.issued_seen_rev = set.seen_rev;
+    let set = user_changes(&list, READER);
+    list.cursor_mut(READER).issued_seen_rev = set.seen_rev;
     let rev = list.rev;
-    acknowledge(&mut list, Some(rev));
-    assert_eq!(list.agent_seen_rev, set.seen_rev);
-    assert_eq!(user_changes(&list).changes.len(), 5);
+    acknowledge(&mut list, READER, Some(rev));
+    assert_eq!(list.cursor(READER).seen_rev, set.seen_rev);
+    assert_eq!(user_changes(&list, READER).changes.len(), 5);
 }
 
 #[test]
@@ -156,9 +157,9 @@ fn removed_pruned_at_or_below_seen_rev() {
     let list = dev(&two_items(), json!({"op": "remove", "id": "i1"}));
     let mut list = dev(&list, json!({"op": "remove", "id": "i2"}));
     assert_eq!(list.removed.len(), 2);
-    list.issued_seen_rev = list.rev;
+    list.cursor_mut(READER).issued_seen_rev = list.rev;
     let rev = list.removed[0].rev;
-    acknowledge(&mut list, Some(rev));
+    acknowledge(&mut list, READER, Some(rev));
     assert_eq!(list.removed.len(), 1);
     assert_eq!(list.removed[0].id, "i2");
 }
@@ -185,25 +186,31 @@ fn watermark_persisted_with_own_op() {
         json!({"op": "setStatus", "id": "i1", "status": "complete"}),
     );
     let rev = list.rev;
-    issue_seen_rev(&mut list, rev);
+    issue_seen_rev(&mut list, READER, rev);
     let quoted = list.rev;
 
     let mut applied = apply_agent(
         &list,
+        READER,
         quoted,
         &[op(json!({"op": "setValue", "id": "i2", "value": "v"}))],
     )
     .unwrap()
     .checklist;
-    acknowledge(&mut applied, Some(quoted));
-    assert_eq!(applied.agent_seen_rev, quoted);
+    acknowledge(&mut applied, READER, Some(quoted));
+    assert_eq!(applied.cursor(READER).seen_rev, quoted);
     assert_eq!(get_value(&applied, "i2"), Some("v"));
-    assert!(user_changes(&applied).changes.is_empty());
+    assert!(user_changes(&applied, READER).changes.is_empty());
 
     // A refused call returns no checklist, so its watermark never reaches the file.
-    let refused = apply_agent(&list, quoted, &[op(json!({"op": "remove", "id": "i9"}))]);
+    let refused = apply_agent(
+        &list,
+        READER,
+        quoted,
+        &[op(json!({"op": "remove", "id": "i9"}))],
+    );
     assert!(refused.is_err());
-    assert_eq!(list.agent_seen_rev, 0);
+    assert_eq!(list.cursor(READER).seen_rev, 0);
 }
 
 fn get_value<'a>(list: &'a Checklist, id: &str) -> Option<&'a str> {

@@ -30,9 +30,9 @@ pub struct ChangeSet {
 
 /// Pure: reading never moves the watermark. A lost result returns the same changes again for
 /// `update` and for a `get` that quotes `baseRev`; a lost plain `get` result can drop what it
-/// delivered (accepted trade-off).
-pub fn user_changes(list: &Checklist) -> ChangeSet {
-    let seen = list.agent_seen_rev;
+/// delivered (accepted trade-off). Each reader Session has its own watermark on a shared list.
+pub fn user_changes(list: &Checklist, reader: &str) -> ChangeSet {
+    let seen = list.cursor(reader).seen_rev;
     let mut all = Vec::new();
     for item in &list.items {
         for record in item.last_developer_ops.iter().filter(|r| r.rev > seen) {
@@ -79,24 +79,29 @@ pub fn user_changes(list: &Checklist) -> ChangeSet {
     }
 }
 
-/// Raises `agentSeenRev` to the `seenRev` the agent quoted, clamped to what Rust issued and to
+/// Raises the reader's `seenRev` to the one the agent quoted, clamped to what Rust issued it and to
 /// `rev`, so quoting `rev` after an overflow cannot skip undelivered changes. A plain `get`
 /// passes the `seenRev` of its own result, because a finished Checklist never prompts a quote and
 /// the hint would otherwise repeat on every message; a lost plain `get` result can therefore drop
 /// the changes it delivered. Call it on the checklist the call's own op produced, so both reach
-/// the file in one write.
-pub fn acknowledge(list: &mut Checklist, quoted: Option<u64>) {
+/// the file in one write. A removal record is kept until every reader has passed it, so a shared
+/// list never drops one a slower reader has not seen.
+pub fn acknowledge(list: &mut Checklist, reader: &str, quoted: Option<u64>) {
     if let Some(quoted) = quoted {
-        let reach = quoted.min(list.issued_seen_rev).min(list.rev);
-        list.agent_seen_rev = list.agent_seen_rev.max(reach);
+        let reach = quoted
+            .min(list.cursor(reader).issued_seen_rev)
+            .min(list.rev);
+        let cursor = list.cursor_mut(reader);
+        cursor.seen_rev = cursor.seen_rev.max(reach);
     }
-    let seen = list.agent_seen_rev;
+    let seen = list.readers.values().map(|c| c.seen_rev).min().unwrap_or(0);
     list.removed.retain(|r| r.rev > seen);
 }
 
 /// Records the `seenRev` a result carries; written before the result is sent.
-pub fn issue_seen_rev(list: &mut Checklist, seen_rev: u64) {
-    list.issued_seen_rev = list.issued_seen_rev.max(seen_rev);
+pub fn issue_seen_rev(list: &mut Checklist, reader: &str, seen_rev: u64) {
+    let cursor = list.cursor_mut(reader);
+    cursor.issued_seen_rev = cursor.issued_seen_rev.max(seen_rev);
 }
 
 #[cfg(test)]

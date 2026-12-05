@@ -4,7 +4,7 @@ use super::*;
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::Actor;
 use crate::checklist::model::Checklist;
-use crate::checklist::test_support::{checklist, completed, item, op};
+use crate::checklist::test_support::{checklist, completed, item, op, READER};
 
 fn developer(list: &Checklist, value: serde_json::Value) -> Checklist {
     apply_developer(list, list.rev, &op(value))
@@ -24,7 +24,7 @@ fn hint_has_ids_and_ops_only_never_text_or_values() {
     first.text = "SECRET-TEXT".into();
     let mut list = checklist(vec![first, item("i2"), item("i3")]);
     list.title = "SECRET-TITLE".into();
-    list.agent_seen_rev = list.rev;
+    list.cursor_mut(READER).seen_rev = list.rev;
     let list = developer(
         &list,
         json!({"op": "setStatus", "id": "i2", "status": "complete"}),
@@ -38,7 +38,7 @@ fn hint_has_ids_and_ops_only_never_text_or_values() {
         json!({"op": "edit", "id": "i1", "text": "SECRET-EDIT"}),
     );
 
-    let hint = checklist_hint(&file_of(list)).unwrap();
+    let hint = checklist_hint(&file_of(list), READER).unwrap();
 
     assert_eq!(
         hint,
@@ -55,12 +55,12 @@ fn hint_empty_when_agent_seen() {
         &list,
         json!({"op": "setStatus", "id": "i1", "status": "complete"}),
     );
-    assert!(checklist_hint(&file_of(list.clone())).is_some());
+    assert!(checklist_hint(&file_of(list.clone()), READER).is_some());
 
-    list.agent_seen_rev = list.rev;
+    list.cursor_mut(READER).seen_rev = list.rev;
 
-    assert_eq!(checklist_hint(&file_of(list)), None);
-    assert_eq!(checklist_hint(&ChecklistFile::empty()), None);
+    assert_eq!(checklist_hint(&file_of(list), READER), None);
+    assert_eq!(checklist_hint(&ChecklistFile::empty(), READER), None);
 }
 
 #[test]

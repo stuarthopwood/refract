@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 use super::dependencies::repair_after_load;
-use super::model::{ChecklistFile, FILE_VERSION};
+use super::model::{Checklist, ChecklistFile, FILE_VERSION};
 
 const KEEP_CORRUPT: usize = 3;
 
@@ -56,6 +56,15 @@ pub async fn load(file: &Path) -> Result<ChecklistFile, LoadError> {
     match parsed.and_then(|v| serde_json::from_value::<ChecklistFile>(v).ok()) {
         Some(mut loaded) => {
             loaded.version = FILE_VERSION;
+            // The file is named after its Session, which is the one reader a pre-tree list had.
+            let owner = file.file_stem().map(|s| s.to_string_lossy().into_owned());
+            if let (Some(list), Some(owner)) = (loaded.active.as_mut(), owner) {
+                list.seed_legacy_reader(&owner);
+            }
+            loaded
+                .archived
+                .iter_mut()
+                .for_each(Checklist::drop_legacy_cursors);
             repair_after_load(&mut loaded);
             Ok(loaded)
         }

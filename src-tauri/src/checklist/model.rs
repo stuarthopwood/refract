@@ -2,13 +2,18 @@
 // names are the protocol's contract and `src/shared/checklist.ts` mirrors them by hand. The golden
 // fixture ties the two sides, so a key added here fails the TypeScript test until it is mirrored.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 // CAPS-BEGIN: `src/shared/checklist.test.ts` reads this block as text; keep one `pub const NAME: type = value;` per line.
 /// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; version 3 added
-/// item `timeBox`, `alarm`, `startedAt` and `completedAt` and the file's `timers`. An older file reads
-/// unchanged (each new field defaults to absent or empty) and is rewritten as version 3 on its next save.
-pub const FILE_VERSION: u32 = 3;
+/// item `timeBox`, `alarm`, `startedAt` and `completedAt` and the file's `timers`; version 4 added
+/// item `assignee` and `updatedBySession` and replaced the list's `agentSeenRev` and `issuedSeenRev`
+/// with `readers`, one cursor per reader Session. An older file reads unchanged (each new field
+/// defaults to absent or empty, and the legacy cursors seed the owning Session's reader entry) and
+/// is rewritten as version 4 on its next save.
+pub const FILE_VERSION: u32 = 4;
 /// Byte cap for an item's text.
 pub const MAX_TEXT_BYTES: usize = 200;
 /// Byte cap for a checklist title.
@@ -196,6 +201,12 @@ pub struct ChecklistItem {
     /// Stamped on `complete`; cleared on a reopen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<String>,
+    /// The Manager Session that owns the step in a Director tree; absent when the Director owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    /// The Session whose agent last changed the step; absent until a tree member changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_by_session: Option<String>,
 }
 
 /// A retired item id. The id is never reused (the counter only rises); this list is only for the
@@ -217,6 +228,16 @@ pub struct RecentRequest {
     pub added_ids: Vec<String>,
 }
 
+/// What one reader Session has been told: `seen_rev` is the watermark of developer changes it has
+/// confirmed, `issued_seen_rev` the highest watermark a result handed it. Several agents read one
+/// tree list, so each keeps its own pair.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderCursor {
+    pub seen_rev: u64,
+    pub issued_seen_rev: u64,
+}
+
 /// One checklist: title, items, revision and the bookkeeping that keeps agent and developer edits apart.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,8 +246,15 @@ pub struct Checklist {
     pub title: String,
     pub rev: u64,
     pub next_item_seq: u64,
-    pub agent_seen_rev: u64,
-    pub issued_seen_rev: u64,
+    /// Keyed by reader Session id; a Session with no entry has seen nothing.
+    #[serde(default)]
+    pub readers: BTreeMap<String, ReaderCursor>,
+    /// Versions 1 to 3 kept one pair of cursors on the list. They are read so an older file can
+    /// seed its Session's reader entry, and never written back.
+    #[serde(default, rename = "agentSeenRev", skip_serializing)]
+    legacy_agent_seen_rev: Option<u64>,
+    #[serde(default, rename = "issuedSeenRev", skip_serializing)]
+    legacy_issued_seen_rev: Option<u64>,
     pub created_at: String,
     pub items: Vec<ChecklistItem>,
     pub removed: Vec<RemovedEntry>,
@@ -302,13 +330,42 @@ impl Checklist {
             title,
             rev: 0,
             next_item_seq: 1,
-            agent_seen_rev: 0,
-            issued_seen_rev: 0,
+            readers: BTreeMap::new(),
+            legacy_agent_seen_rev: None,
+            legacy_issued_seen_rev: None,
             created_at,
             items: Vec::new(),
             removed: Vec::new(),
             recent_requests: Vec::new(),
         }
+    }
+
+    /// The reader's cursor, all zero for a Session that has not read the list.
+    pub fn cursor(&self, reader: &str) -> ReaderCursor {
+        self.readers.get(reader).copied().unwrap_or_default()
+    }
+
+    /// The reader's cursor for update, created on first use.
+    pub fn cursor_mut(&mut self, reader: &str) -> &mut ReaderCursor {
+        self.readers.entry(reader.to_string()).or_default()
+    }
+
+    /// Moves the pre-version-4 cursors into `reader`'s entry: the list was that Session's own.
+    pub fn seed_legacy_reader(&mut self, reader: &str) {
+        let seen = self.legacy_agent_seen_rev.take();
+        let issued = self.legacy_issued_seen_rev.take();
+        if seen.is_none() && issued.is_none() {
+            return;
+        }
+        let cursor = self.cursor_mut(reader);
+        cursor.seen_rev = cursor.seen_rev.max(seen.unwrap_or(0));
+        cursor.issued_seen_rev = cursor.issued_seen_rev.max(issued.unwrap_or(0));
+    }
+
+    /// Forgets the pre-version-4 cursors of a list that is archived, which nobody reads.
+    pub fn drop_legacy_cursors(&mut self) {
+        self.legacy_agent_seen_rev = None;
+        self.legacy_issued_seen_rev = None;
     }
 }
 

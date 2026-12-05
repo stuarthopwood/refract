@@ -89,6 +89,7 @@ fn forty_first_item_too_large() {
         depends_on: None,
         time_box: None,
         alarm: None,
+        assignee: None,
     };
     assert_eq!(
         add_item(&mut list, None, &new, 2, Actor::Agent),
@@ -136,16 +137,73 @@ fn add_op_unknown_owner_invalid_input() {
 }
 
 #[test]
-fn error_code_all_has_eighteen() {
-    assert_eq!(ErrorCode::ALL.len(), 18);
+fn error_code_all_has_twenty_one() {
+    assert_eq!(ErrorCode::ALL.len(), 21);
     let names: std::collections::HashSet<_> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 21);
     assert_eq!(
         ErrorCode::NotAgentCompletable.as_str(),
         "not_agent_completable"
     );
     assert_eq!(ErrorCode::InvalidTimeBox.as_str(), "invalid_time_box");
     assert_eq!(ErrorCode::InvalidAlarm.as_str(), "invalid_alarm");
+    assert_eq!(ErrorCode::NotAssignee.as_str(), "not_assignee");
+    assert_eq!(ErrorCode::ReadOnlyRole.as_str(), "read_only_role");
+    assert_eq!(ErrorCode::InvalidAssignee.as_str(), "invalid_assignee");
+}
+
+#[test]
+fn assign_op_decodes_a_session_id_or_null_and_needs_the_key() {
+    let set = decode_op(&json!({"op": "assign", "id": "i1", "assignee": "m1"})).unwrap();
+    assert_eq!(
+        set,
+        ChecklistOp::Assign {
+            id: "i1".into(),
+            assignee: Some("m1".into())
+        }
+    );
+    let clear = decode_op(&json!({"op": "assign", "id": "i1", "assignee": null})).unwrap();
+    assert_eq!(
+        clear,
+        ChecklistOp::Assign {
+            id: "i1".into(),
+            assignee: None
+        }
+    );
+    assert_eq!(
+        decode_op(&json!({"op": "assign", "id": "i1"})),
+        Err(invalid("op"))
+    );
+    assert_eq!(set.target_id(), Some("i1"));
+}
+
+#[test]
+fn add_op_decodes_assignee_and_stamps_it_on_the_item() {
+    let op = decode_op(&json!({"op": "add", "item": {"text": "t", "assignee": "m1"}})).unwrap();
+    let ChecklistOp::Add { item, .. } = op else {
+        panic!("not an add");
+    };
+    let mut list = checklist(vec![]);
+    let id = add_item(&mut list, None, &item, 2, Actor::Agent).unwrap();
+    assert_eq!(list.items[0].id, id);
+    assert_eq!(list.items[0].assignee.as_deref(), Some("m1"));
+}
+
+#[test]
+fn assign_item_sets_clears_and_stamps_and_refuses_an_empty_id() {
+    let mut one = item("i1");
+    assign_item(&mut one, Some("m1"), 4, Actor::Agent).unwrap();
+    assert_eq!((one.assignee.as_deref(), one.rev), (Some("m1"), 4));
+    assign_item(&mut one, None, 5, Actor::Agent).unwrap();
+    assert_eq!((one.assignee.as_deref(), one.rev), (None, 5));
+    assert_eq!(
+        assign_item(&mut one, Some(""), 6, Actor::Agent),
+        Err(ChecklistError::field(
+            ErrorCode::InvalidAssignee,
+            "assignee"
+        ))
+    );
+    assert_eq!(one.rev, 5);
 }
 
 fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
@@ -158,6 +216,7 @@ fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
         depends_on,
         time_box: None,
         alarm: None,
+        assignee: None,
     }
 }
 
