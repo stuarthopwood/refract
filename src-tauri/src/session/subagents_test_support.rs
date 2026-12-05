@@ -16,6 +16,15 @@ pub(crate) struct AgentFixture {
 
 /// Builds an agent for a fresh Session; `visible` decides whether `subagents:update` is pushed live.
 pub(crate) async fn agent_fixture(visible: bool) -> AgentFixture {
+    fixture_for(visible, false).await
+}
+
+/// Like `agent_fixture`, with the Session's row marked as a Manager (#2673).
+pub(crate) async fn manager_fixture() -> AgentFixture {
+    fixture_for(false, true).await
+}
+
+async fn fixture_for(visible: bool, manager: bool) -> AgentFixture {
     let id = format!("session-synth-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("refract-synth-hook-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
@@ -57,7 +66,7 @@ pub(crate) async fn agent_fixture(visible: bool) -> AgentFixture {
             hidden_at: None,
             delete_pending: None,
             branch_untrusted: false,
-            manager: false,
+            manager,
             persona: None,
             paused_held: None,
             current_turn_subagents: None,

@@ -555,6 +555,8 @@ impl Host for AppHost {
                 .await
                 .map_err(fail)?;
         }
+        let first_turn =
+            crate::session::working_mode::decorate_first_turn(&child, first_turn).await;
         child.send_session_message(first_turn).await.map_err(fail)?;
         Ok(())
     }
