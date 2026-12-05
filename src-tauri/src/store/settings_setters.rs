@@ -143,4 +143,28 @@ impl SettingsStore {
         };
         self.persist_whole(next).await
     }
+
+    /// An unrecognised `kind` is a no-op; the IPC handler validates it first.
+    pub async fn set_readout_visibility(
+        &mut self,
+        kind: &str,
+        visible: bool,
+    ) -> std::io::Result<Settings> {
+        let mut readout = self.data.session_readout.clone();
+        match kind {
+            "changes" => readout.changes = visible,
+            "context-usage" => readout.context_usage = visible,
+            "turn-time" => readout.turn_time = visible,
+            "current-time" => readout.current_time = visible,
+            "subagents" => readout.subagents = visible,
+            "todo-progress" => readout.todo_progress = visible,
+            "current-work" => readout.current_work = visible,
+            _ => return Ok(self.data.clone()),
+        }
+        let next = Settings {
+            session_readout: readout,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
 }
