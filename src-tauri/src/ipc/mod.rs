@@ -34,6 +34,7 @@ pub mod conversations_size;
 pub mod conversations_tree;
 pub mod copilot_plan;
 pub mod debug;
+mod director_command;
 pub mod file_attachments;
 pub mod file_explorer;
 pub mod files;
