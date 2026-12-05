@@ -1,4 +1,4 @@
-// #2672 (FR-685): Strict shrinks the Director's tool list to what Staff report; it takes effect at the next Director launch.
+// Strict shrinks the Director's tool list to what Staff report; it takes effect at the next Director launch.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'

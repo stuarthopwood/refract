@@ -82,7 +82,7 @@ export const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRo
   { title: 'Model kinds', roles: ['image', 'web', 'speech', 'dictation', 'judge'] }
 ]
 
-// Only the links the probe confirmed (omp-probe.md) name a fallback; Staff follows Task by Refract's own rule (FR-689).
+// Only the links the probe confirmed (omp-probe.md) name a fallback; Staff follows Task by Refract's own rule.
 // Every other unset role is described by OMP picking one automatically.
 export function unsetLabelFor(role: ModelRoleId): string {
   if (role === 'staff') return 'Follows Task'

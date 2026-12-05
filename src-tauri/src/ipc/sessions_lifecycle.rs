@@ -138,9 +138,10 @@ async fn insert_session(
             ));
         }
     }
-    let added = add_worktree_with_generated_name(repo_path, base_branch)
-        .await
-        .map_err(map_git_error)?;
+    let added =
+        add_worktree_with_generated_name(repo_path, base_branch, repository.repo_trust(false))
+            .await
+            .map_err(map_git_error)?;
     let now = now_iso8601();
     let session = Session {
         id: uuid::Uuid::new_v4().to_string(),
@@ -161,6 +162,7 @@ async fn insert_session(
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -424,9 +426,15 @@ pub fn sessions_recreate_worktree(state: AppState, args: Vec<Value>) -> HandlerF
         );
         // Stop the git-changes panel's separate watcher too (#464).
         crate::fs::git_changes_watch_state::stop_watcher(&id);
-        recreate_worktree(repo_path, Path::new(binding.worktree_path), binding.branch)
-            .await
-            .map_err(map_git_error)?;
+        let trust = session.project_trust(std::slice::from_ref(&repository));
+        recreate_worktree(
+            repo_path,
+            Path::new(binding.worktree_path),
+            binding.branch,
+            trust,
+        )
+        .await
+        .map_err(map_git_error)?;
         worktree_guard.finish(crate::fs::explorer_watch_state::WorktreeOperationOutcome::Reset);
         state.session_manager.notify_list_changed();
         Ok(Value::Null)

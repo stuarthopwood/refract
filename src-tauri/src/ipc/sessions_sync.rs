@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use crate::fs::worktree_access::write_guard_bounded;
 use crate::git::git::{GitError, GitErrorCode};
+use crate::git::repo_trust::RepoTrust;
 use crate::git::sync_default::{
     behind_default, current_branch, fetch_default, is_dirty, merge_default, MergeMode, MergeOutcome,
 };
@@ -31,6 +32,8 @@ struct SyncContext {
     repository_id: String,
     /// Fallback name when the default branch cannot be resolved.
     base_branch: String,
+    /// An untrusted Project, or a fork branch, runs git without its hooks.
+    trust: RepoTrust,
 }
 
 /// What a Pull did; `Blocked` means nothing was fetched into the worktree or merged.
@@ -58,10 +61,12 @@ async fn sync_context(state: &AppState, session_id: &str) -> Result<SyncContext,
         .get_session(session_id)
         .ok_or_else(|| not_found(format!("Session not found: {session_id}")))?;
     let binding = super::project_session::repo_binding(session)?;
+    let trust = registry.project_trust(session);
     Ok(SyncContext {
         worktree: PathBuf::from(binding.worktree_path),
         repository_id: binding.repository_id.to_string(),
         base_branch: binding.base_branch.to_string(),
+        trust,
     })
 }
 
@@ -101,7 +106,7 @@ where
             "blockedReason": blocked,
         });
     };
-    let fetched = fetch_default(&ctx.repository_id, &ctx.worktree, &default).await;
+    let fetched = fetch_default(&ctx.repository_id, &ctx.worktree, &default, ctx.trust).await;
     let behind = if fetched {
         behind_default(&ctx.worktree, &default).await
     } else {
@@ -129,7 +134,7 @@ where
         return Ok(Pull::Blocked(reason));
     }
     // The fetch writes only remote-tracking refs, so it stays outside the write guard.
-    if !fetch_default(&ctx.repository_id, &ctx.worktree, default).await {
+    if !fetch_default(&ctx.repository_id, &ctx.worktree, default, ctx.trust).await {
         return Err(map_git_error(GitError::new(
             GitErrorCode::GitFailed,
             format!("Could not fetch origin/{default}"),
@@ -146,6 +151,7 @@ where
         &ctx.worktree,
         default,
         on_default(&ctx.worktree, default).await,
+        ctx.trust,
     )
     .await
     .map_err(map_git_error)?;

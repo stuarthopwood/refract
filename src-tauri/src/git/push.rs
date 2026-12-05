@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use crate::fs::worktree_access::with_read_guard;
 
-use super::git::{git_raw, git_raw_env, GitError, GitErrorCode, GitRawResult};
+use super::git::{git_raw, GitError, GitErrorCode, GitRawResult};
+use super::repo_trust::{git_raw_for, RepoTrust};
 use super::sync_default::current_branch;
 use super::worktrees::branch_exists;
 
@@ -18,10 +19,12 @@ const PUSH_ENV: &[(&str, &str)] = &[("GIT_TERMINAL_PROMPT", "0")];
 const LOCAL_REMOTE: &str = ".";
 const FIRST_PUSH_REMOTE: &str = "origin";
 
-/// What the caller asked of a push. Force is always with a lease, never a bare `--force`.
+/// What the caller asked of a push. Force is always with a lease, never a bare `--force`. `trust`
+/// decides whether the Project's pre-push hook (Git LFS) runs; it defaults to not running.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PushOptions {
     pub force_with_lease: bool,
+    pub trust: RepoTrust,
 }
 
 /// The remote and branch the checked-out branch tracks.
@@ -259,7 +262,7 @@ pub async fn push(session_id: &str, worktree: &Path, options: PushOptions) -> Re
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = with_read_guard(
         session_id,
-        git_raw_env(worktree, &args, PUSH_ENV, Some(PUSH_TIMEOUT)),
+        git_raw_for(options.trust, worktree, &args, PUSH_ENV, Some(PUSH_TIMEOUT)),
     )
     .await?;
     if result.code == 0 {

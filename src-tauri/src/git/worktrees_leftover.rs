@@ -334,9 +334,13 @@ mod tests {
     #[tokio::test]
     async fn scan_project_finds_an_unowned_folder_and_branch_but_not_a_live_session() {
         let repo = init_repo().await;
-        let owned = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create worktree");
+        let owned = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         let root = worktrees_root(&repo);
         let orphan_folder = root.join("quiet-owl");
         tokio::fs::create_dir_all(&orphan_folder).await.unwrap();
@@ -363,9 +367,13 @@ mod tests {
     async fn scan_project_reports_a_registered_worktree_without_a_session_as_a_folder_not_a_branch()
     {
         let repo = init_repo().await;
-        let unowned = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create worktree");
+        let unowned = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
 
         let scan = scan_project(&repo, &[], &[], Duration::ZERO)
             .await

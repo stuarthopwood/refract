@@ -326,6 +326,7 @@ pub fn run() {
 
             shell::notifications::init(app.handle());
             shell::alarms::spawn(app.handle().clone(), managed.app_state.settings.clone());
+            shell::checklist_alarm::spawn(app.handle().clone(), managed.app_state.clone());
             session::cleanup::scheduler::spawn(managed.app_state.clone());
             session::idle_reaper::spawn(managed.app_state.session_manager.clone());
 

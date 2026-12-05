@@ -50,6 +50,7 @@ async fn manager_with(rows: Vec<Session>) -> Arc<SessionManager> {
                 color: None,
                 mcp_policy: None,
                 restricted_folders: Vec::new(),
+                trusted: false,
             })
             .await
             .unwrap();

@@ -219,6 +219,14 @@ _Avoid_: Plan (for the Checklist), todo list, task list
 One step of a **Checklist**, with a stable id that is never reused, a status, an owner (agent, human or either), an optional value and a flag for whether the agent can complete it. The owner, the value requirement and the agent-completable flag are fixed when the item is created; to change one, remove the item and add it again. A completed item is frozen for the agent, and only the developer can reopen it. Ids are per **Session**. Messages about a step name its id. A **Checklist item** is not a **Todo task**.
 _Avoid_: Todo task, task, step (in UI text), plan item
 
+**Dependency order**:
+The order a **Checklist**'s items are listed in the lists and the Graph (issue #2559): an item comes after every item it lists in `dependsOn`, ties keep the stored order, and each item shows its step number. The stored order is not changed; this is a display order only.
+_Avoid_: Sort order, priority
+
+**Parallel group**:
+Items of a **Checklist** that share the same dependencies and so can run at the same time (issue #2559). The lists draw them in one bracket labelled "Can run in parallel" and the accessibility tree names the group.
+_Avoid_: Batch, swimlane
+
 **Waiting**:
 The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Do this item** button is disabled. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
 _Avoid_: Blocked (for a derived wait), pending
@@ -236,12 +244,28 @@ _Avoid_: Version, sequence number
 _Avoid_: Plan tool, todo tool
 
 **Working mode**:
-How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill` or `away` (see **Away Mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's.
+How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill`, `away` or `director` (see **Away Mode** and **Director mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's.
 _Avoid_: Plan (for the Checklist), OMP plan mode (for Refract's plan mode), agent mode
 
 **Away Mode**:
 The **Working mode** for when the developer is not at the computer. Refract answers every question and approval for the agent so the turn keeps going, and never cancels one: a choice takes its first option, a yes-or-no question gets No, an approval is denied, and a form is submitted with its defaults. Each automatic action is tagged as coming from Away Mode and told to the agent with a reason, and the developer sees them in a "While you were away" summary on return. The agent is also told it is unattended, so it does not ask and decides on its own judgement (#2031, #2236, ADR 0014).
 _Avoid_: unattended mode, auto mode, autopilot
+
+**Director mode**:
+The **Working mode** where the **Session**'s agent, the **Director**, delegates and cannot change anything itself (#2672, ADR 0025). Refract restricts the tool list when it launches `omp` (`--tools`): the Director keeps the read tools, `web_search`, `task`, `wait` and `todo`, and has no `edit`, `write`, `bash`, `eval` or other tool that changes files or runs commands. A hidden instruction steers the model; only the tool list is the limit. **Strict** is a global setting that also removes the read tools, so the Director sees only what **Staff** report. Switching in or out restarts `omp` once, after the turn settles, because the tool list is fixed at launch. Unlike Plan mode, this limit is not an approval policy ([ADR 0015](docs/adr/0015-plan-mode-is-an-approval-policy.md)).
+_Avoid_: read-only mode (the Director can still read and delegate), supervisor mode
+
+**Director**:
+The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It is also the model role `director` in Settings > Models.
+_Avoid_: lead agent, orchestrator
+
+**Manager**:
+The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager breaks a Director's brief into work for **Staff** and reports back to the Director. In #2672 Manager is only the model role `manager`, stored and shown in Settings > Models; #2673 builds the launch.
+_Avoid_: team lead, sub-director
+
+**Staff**:
+An OMP **Subagent** that the **Director** (or a **Manager**) starts with the `task` tool to do the work. Staff keep their normal tools, `edit`, `write` and `bash` included: the Director's tool list does not reach them. Refract starts no Staff process of its own. A blank `staff` model role follows the `task` role.
+_Avoid_: worker, child agent (a **Child Session** is a different thing)
 
 **Subagent chain**:
 The per-turn summary row listing a turn's **Stages** and their agents with status and duration (issue #563); its stage-to-stage list is also connected by a **Spine** (issue #565).

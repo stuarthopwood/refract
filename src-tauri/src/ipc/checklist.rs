@@ -173,6 +173,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("checklist.get", checklist_get);
     d.register("checklist.mutate", checklist_mutate);
     super::checklist_item::register(d);
+    super::checklist_snooze::register(d);
 }
 
 fn checklist_get(state: AppState, args: Vec<Value>) -> HandlerFuture {

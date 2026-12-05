@@ -8,6 +8,7 @@ import { ChecklistItemControlsView } from './ChecklistItemControls'
 import { ChecklistRow } from './ChecklistRow'
 import { describeAgentChange } from './checklist-announcements'
 import { makeChecklist, makeItem } from './checklist-fixtures'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { ItemNoteLine } from './ItemForm'
 
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
@@ -35,7 +36,13 @@ const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =
   )
 
 const row = (item: ChecklistItem): string =>
-  renderToStaticMarkup(createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: false, onTick: () => {} })))
+  renderToStaticMarkup(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract', pending: false, onTick: () => {} }))
+    )
+  )
 
 const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const note = (n: ItemNote): string => renderToStaticMarkup(createElement(ItemNoteLine, { note: n }))

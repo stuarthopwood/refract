@@ -1,17 +1,23 @@
 // Checklist panel channels (#2011). `ipc.ts` is at its line cap.
 
 import type { Result } from './ipc'
-import type { Actor, Checklist, ItemOwner, ItemStatus } from './checklist'
+import type { Actor, Alarm, Checklist, ItemOwner, ItemStatus, TimeBox } from './checklist'
 
 export const IPC_CHECKLIST_REQUESTS = {
   CHECKLIST_GET: 'checklist.get',
   CHECKLIST_MUTATE: 'checklist.mutate',
-  CHECKLIST_ITEM_MESSAGE: 'checklist.itemMessage'
+  CHECKLIST_ITEM_MESSAGE: 'checklist.itemMessage',
+  CHECKLIST_SNOOZE: 'checklist.snooze'
 } as const
 
 export const IPC_CHECKLIST_EVENTS = {
-  CHECKLIST_UPDATE: 'checklist:update'
+  CHECKLIST_UPDATE: 'checklist:update',
+  CHECKLIST_ALARM: 'checklist:alarm',
+  UI_REVEAL_CHECKLIST_ITEM: 'ui:reveal-checklist-item'
 } as const
+
+/** What an `add` or `edit` sets for time: `{ kind: 'none' }` clears the box. */
+export type TimeBoxInput = TimeBox | { kind: 'none' }
 
 /** The item an `add` op creates; omitted fields take the engine's defaults. */
 export interface ChecklistNewItem {
@@ -21,6 +27,8 @@ export interface ChecklistNewItem {
   agentCompletable?: boolean
   group?: string
   dependsOn?: string[]
+  timeBox?: TimeBoxInput
+  alarm?: Alarm
 }
 
 /** One developer edit; `after` null or absent places the item last. */
@@ -36,6 +44,8 @@ export type ChecklistOp =
       agentCompletable?: boolean
       /** Replaces the list; `[]` clears it. */
       dependsOn?: string[]
+      timeBox?: TimeBoxInput
+      alarm?: Alarm
     }
   | { op: 'move'; id: string; after?: string | null }
   | { op: 'remove'; id: string }
@@ -78,6 +88,30 @@ export interface ChecklistUpdatePayload {
   opened?: true
 }
 
+/** `checklist.snooze` answer: the instant the step's alarm sounds again. */
+export interface ChecklistSnoozed {
+  snoozedUntil: string
+}
+
+/** The only snooze lengths the engine accepts. */
+export type SnoozeMinutes = 5 | 15
+
+/** `checklist:alarm`: a timed step's bell fired, either ahead of the due instant or at it. */
+export interface ChecklistAlarmPayload {
+  sessionId: string
+  checklistId: string
+  itemId: string
+  kind: 'warning' | 'due'
+  text: string
+  dueAt: string
+}
+
+/** `ui:reveal-checklist-item`: the user clicked an alarm's OS notification; the Session is already switched. */
+export interface ChecklistRevealPayload {
+  sessionId: string
+  itemId: string
+}
+
 /** `checklist.get`: the Session's active checklist (null when it has none) and the tool-refused flag. */
 export interface ChecklistGetResult {
   checklist: Checklist | null
@@ -104,7 +138,11 @@ export interface ChecklistApi {
     action: ChecklistItemAction,
     text?: string
   ): Promise<Result<ChecklistItemMessageResult>>
+  /** Re-alerts after 5 or 15 minutes; never changes the checklist `rev`. */
+  snooze(sessionId: string, checklistId: string, itemId: string, minutes: SnoozeMinutes): Promise<Result<ChecklistSnoozed>>
   onUpdate(handler: (payload: ChecklistUpdatePayload) => void): () => void
+  onAlarm(handler: (payload: ChecklistAlarmPayload) => void): () => void
+  onReveal(handler: (payload: ChecklistRevealPayload) => void): () => void
 }
 
 declare module './ipc' {

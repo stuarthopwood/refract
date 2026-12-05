@@ -48,7 +48,8 @@ export function GroupHeaderTrigger({
   marker,
   activeSessions = NO_ACTIVE_SESSIONS,
   containsOpenSession,
-  color
+  color,
+  status
 }: {
   label: string
   count?: number
@@ -63,6 +64,7 @@ export function GroupHeaderTrigger({
   /** This (closed) Group contains the currently visible Session. */
   containsOpenSession?: boolean
   color?: string
+  status?: string
 }) {
   const pathId = useId()
   const hasTooltip = Boolean(tooltip) || activeSessions.length > 0
@@ -72,6 +74,7 @@ export function GroupHeaderTrigger({
     count !== undefined ? String(count) : null,
     tooltip,
     activeSessionsAccessibleText(activeSessions),
+    status,
     marker?.label,
     containsOpenSession ? 'contains open session' : null
   ].filter((part): part is string => Boolean(part))
@@ -103,6 +106,11 @@ export function GroupHeaderTrigger({
       <ChevronRightIcon aria-hidden className="size-4 shrink-0 transition-transform group-aria-expanded/trigger:rotate-90" />
       {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
       <span className="truncate" title={hasTooltip ? undefined : title}>{label}</span>
+      {status && (
+        <Badge aria-hidden variant="secondary" className="shrink-0">
+          {status}
+        </Badge>
+      )}
       {/* #567 decision 5: a separate `tabular-nums` count, never `Archived (N)` in brackets. */}
       {count !== undefined && <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>}
       {/* Issue #1854: sits in the flow beside the label, so the Waiting marker below keeps its `ml-auto` column (#908). The list is in the trigger's accessible name and tooltip. */}

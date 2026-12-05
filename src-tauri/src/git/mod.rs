@@ -18,6 +18,7 @@ pub mod issue_branch;
 pub mod pathspec;
 pub mod push;
 pub mod remote;
+pub mod repo_trust;
 pub mod status;
 pub mod sync_default;
 #[cfg(test)]

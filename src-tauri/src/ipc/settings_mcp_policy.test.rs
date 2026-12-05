@@ -37,6 +37,7 @@ async fn add_project(state: &AppState, id: &str) {
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -227,6 +228,7 @@ async fn a_project_whose_repository_tracks_its_own_file_carries_the_reason() {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .unwrap();

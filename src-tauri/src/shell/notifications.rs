@@ -53,14 +53,17 @@ pub fn init(app: &AppHandle) {
         if performed.action_id() != "tap" {
             return;
         }
-        let Some(session_id) = performed
-            .notification()
-            .and_then(|n| n.extra().get("sessionId"))
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-        else {
+        let extra = |key: &str| {
+            performed
+                .notification()
+                .and_then(|n| n.extra().get(key))
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+        };
+        let Some(session_id) = extra("sessionId") else {
             return;
         };
+        let item_id = extra("itemId");
         let Some(window) = app_for_action.get_webview_window("main") else {
             return;
         };
@@ -75,6 +78,10 @@ pub fn init(app: &AppHandle) {
             UI_OPEN_SESSION,
             serde_json::json!({ "sessionId": session_id }),
         );
+        // A checklist alarm names its step too, so the panel can scroll to it.
+        if let Some(item_id) = item_id {
+            super::checklist_alarm::reveal(&app_for_action, &session_id, &item_id);
+        }
     });
 }
 

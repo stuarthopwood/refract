@@ -240,3 +240,81 @@ fn remove_clears_dependents_records_their_edit_and_never_reuses_the_id() {
     .unwrap();
     assert_eq!(added.added_ids, ["i3"]);
 }
+
+#[test]
+fn developer_add_with_a_box_rings_by_default_and_edit_lists_the_fields() {
+    use crate::checklist::model::{Alarm, TimeBox};
+    let list = checklist(vec![item("i1")]);
+    let added = run(
+        &list,
+        list.rev,
+        json!({"op": "add", "item": {"text": "t", "timeBox": {"kind": "duration", "minutes": 15}}}),
+    )
+    .unwrap();
+    let made = get(&added.checklist, &added.added_ids[0]);
+    assert_eq!(made.time_box, Some(TimeBox::Duration { minutes: 15 }));
+    assert_eq!(
+        made.alarm,
+        Some(Alarm {
+            on: true,
+            warn_minutes: Some(5)
+        })
+    );
+
+    let mut seen = added.checklist.clone();
+    seen.agent_seen_rev = seen.rev;
+    let edited = run(
+        &seen,
+        seen.rev,
+        json!({"op": "edit", "id": "i1", "timeBox": {"kind": "duration", "minutes": 5}, "alarm": {"on": false, "warnMinutes": 1}}),
+    )
+    .unwrap()
+    .checklist;
+    let it = get(&edited, "i1");
+    assert_eq!(
+        it.alarm.as_ref().map(|a| (a.on, a.warn_minutes)),
+        Some((false, Some(1)))
+    );
+    let named = &crate::checklist::changes::user_changes(&edited).changes;
+    let fields = named
+        .iter()
+        .find(|c| c.item_id == "i1")
+        .unwrap()
+        .fields
+        .clone();
+    assert_eq!(fields, vec!["timeBox".to_string(), "alarm".to_string()]);
+
+    let cleared = run(
+        &edited,
+        edited.rev,
+        json!({"op": "edit", "id": "i1", "timeBox": {"kind": "none"}}),
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(get(&cleared, "i1").time_box, None);
+}
+
+#[test]
+fn a_bad_box_or_alarm_refuses_the_edit_and_leaves_the_checklist_untouched() {
+    let list = checklist(vec![item("i1")]);
+    for (bad, expected) in [
+        (
+            json!({"timeBox": {"kind": "duration", "minutes": 0}}),
+            ErrorCode::InvalidTimeBox,
+        ),
+        (json!({"alarm": {"on": "yes"}}), ErrorCode::InvalidAlarm),
+        // The good text is not applied when the box beside it is refused.
+        (
+            json!({"text": "kept out", "timeBox": {"kind": "soon"}}),
+            ErrorCode::InvalidTimeBox,
+        ),
+    ] {
+        let mut value = json!({"op": "edit", "id": "i1"});
+        value
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        assert_eq!(run(&list, list.rev, value).unwrap_err().code, expected);
+    }
+    assert_eq!(get(&list, "i1").text, "step i1");
+}

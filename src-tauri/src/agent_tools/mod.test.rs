@@ -42,6 +42,39 @@ fn every_depth_registers_every_session_tool() {
 }
 
 #[test]
+fn director_and_strict_launches_still_register_the_delegation_and_reporting_tools() {
+    use crate::omp::director_tools::{allow_list, ToolProfile};
+    let access = ToolAccess::for_depth(1);
+    let required = [
+        "refract_create_session",
+        "refract_send_session_message",
+        "refract_checklist",
+        "refract_ask",
+    ];
+    for profile in [
+        ToolProfile::Standard,
+        ToolProfile::Director { strict: false },
+        ToolProfile::Director { strict: true },
+    ] {
+        // The host tools come from `tools_for`, not from `--tools`, so no profile may name or drop them.
+        for tool in allow_list(profile).unwrap_or_default() {
+            assert!(!tool.starts_with(TOOL_PREFIX), "{profile:?}: {tool}");
+        }
+        let names = tools_for(access);
+        let defs = host_tool_defs(access);
+        let rendered = overlay::render(access);
+        for tool in required {
+            assert!(names.contains(&tool), "{profile:?}: {tool}");
+            assert!(
+                defs.iter().any(|d| d["name"] == tool),
+                "{profile:?}: {tool}"
+            );
+            assert!(rendered.contains(tool), "{profile:?}: {tool}");
+        }
+    }
+}
+
+#[test]
 fn the_session_in_the_registry_decides_the_depth_it_is_launched_with() {
     use crate::store::registry::Session;
     let row = |id: &str, parent: Option<&str>| -> Session {

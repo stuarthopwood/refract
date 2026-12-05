@@ -24,7 +24,7 @@ describe('PaneBanner tones', () => {
     ['error', 'text-destructive', 'border-severity-error', 'bg-severity-error-bg'],
     ['warning', 'text-severity-warning', 'border-severity-warning', 'bg-severity-warning-bg'],
     ['paused', 'text-state-paused', 'border-border', 'bg-muted'],
-    ['info', 'text-severity-info', 'border-severity-info', 'bg-severity-info-bg']
+    ['info', 'text-severity-info', 'border-transparent', 'bg-severity-info-bg']
   ] as [PaneBannerSeverity, string, string, string][])('paints the %s tone with its icon colour, and its tint and border only when framed', (severity, icon, border, tint) => {
     const plain = render({ severity, title: 'T' })
     expect(plain).toContain(icon)

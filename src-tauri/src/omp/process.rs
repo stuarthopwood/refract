@@ -4,7 +4,7 @@
 mod latency;
 pub use latency::RpcSample;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,7 +26,7 @@ use crate::process::executables;
 const READY_PROMPT_AFTER_MS: u64 = 60_000;
 const READY_CEILING_MS: u64 = 180_000;
 const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 60_000;
-const STOP_GRACE_MS: u64 = 10_000;
+pub(crate) const STOP_GRACE_MS: u64 = 10_000;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 const STDERR_FAILURE_TAIL_BYTES: usize = 2 * 1024;
 const OMP_LOG_READ_WINDOW_BYTES: u64 = 64 * 1024;
@@ -66,10 +66,20 @@ pub struct OmpProcessOptions {
     pub no_session: bool,
     /// Launches in plan mode: write tools denied and `bash` asks, since rpc-ui has no plan toggle (#433, #2116).
     pub plan_mode: bool,
+    /// The tool list the launch limits `omp` to; `Standard` passes no `--tools`.
+    pub tool_profile: super::director_tools::ToolProfile,
     /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
     pub extra_config: Option<PathBuf>,
+    /// MCP tool names a Director launch denies by exact name, with their Project; empty passes no overlay.
+    pub mcp_deny: super::director_overlay::Deny,
     /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
     pub restricted_config: Option<PathBuf>,
+    /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
+    /// A launch in a Project folder sets it unless the developer trusted the Project.
+    pub project_untrusted: bool,
+    /// The tools the untrusted Project's settings files give an approval policy, read once by
+    /// the launch so the overlay pins what the watch expects.
+    pub project_tools: BTreeSet<String>,
     /// Adds the `gh stack` block to the Session rules (#1867).
     pub stacked_prs: bool,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
@@ -87,8 +97,12 @@ impl OmpProcessOptions {
             omp_path: None,
             no_session: false,
             plan_mode: false,
+            tool_profile: super::director_tools::ToolProfile::Standard,
             extra_config: None,
             restricted_config: None,
+            mcp_deny: Default::default(),
+            project_untrusted: false,
+            project_tools: BTreeSet::new(),
             stacked_prs: false,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
@@ -422,6 +436,13 @@ impl OmpProcess {
             .stop_cell
             .get_or_init(move || do_stop(inner))
             .await;
+    }
+
+    /// Ends the process tree now (`taskkill /PID <pid> /T /F`), with no stdin close or grace.
+    /// For a process that must not keep running another moment; idempotent.
+    pub async fn kill(&self) {
+        self.inner.requested_stop.store(true, Ordering::SeqCst);
+        hard_kill(&self.inner).await;
     }
 }
 
