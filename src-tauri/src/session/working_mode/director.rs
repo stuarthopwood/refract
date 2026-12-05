@@ -1,8 +1,9 @@
-// Director mode (#2672, ADR 0025). The hidden instruction steers the model; the limit itself is the
-// tool list the process is launched with.
+// Director mode. The hidden instruction steers the model; the limit itself is the tool list the
+// process is launched with.
 
 pub(super) const INSTRUCTION: &str = "Director mode is on: you cannot edit files or run commands. Break the request into tasks and delegate each change to Staff with the task tool, then read what they report back and check it against the request. Use the Refract session tools to start or message other Sessions. Say plainly when a Staff report does not show the work done.";
 
+use std::future::Future;
 use std::time::Duration;
 
 use super::WorkingMode;
@@ -10,7 +11,7 @@ use crate::omp::director_tools::ToolProfile;
 use crate::session::agent::{AgentError, SessionAgent};
 
 /// The launch profile for a mode that wants (`director`) or does not want the Director tool list. `strict`
-/// only changes the list, never whether a launch is stale, so a Strict change waits for the next launch (FR-685).
+/// only changes the list, never whether a launch is stale, so a Strict change waits for the next launch.
 pub(super) fn profile_for(director: bool, strict: bool) -> ToolProfile {
     if director {
         ToolProfile::Director { strict }
@@ -37,11 +38,12 @@ pub(in crate::session) async fn profile_for_launch(
 const RELAUNCH_WAIT: Duration = Duration::from_secs(30);
 const RELAUNCH_POLL: Duration = Duration::from_millis(100);
 
-/// Whether the Session is in Director mode now, loading the stored mode first.
+/// Whether the Session is in Director mode now, loading the stored mode first. Away entered from
+/// Director counts: it keeps the Director tool list, so it is still Director's to switch off.
 pub async fn is_on(agent: &SessionAgent) -> bool {
     super::ensure_loaded(agent).await;
     agent
-        .with_working_mode_state(|s| s.mode == WorkingMode::Director)
+        .with_working_mode_state(|s| s.wants_director())
         .await
 }
 
@@ -59,10 +61,20 @@ pub enum Entered {
 pub async fn enter(agent: &SessionAgent) -> Result<Entered, AgentError> {
     let live = agent.has_process().await;
     let reply = super::set_mode(agent, "director").await?;
-    if reply.get("pending").and_then(|p| p.as_bool()) == Some(true) {
+    let pending = reply.get("pending").and_then(|p| p.as_bool()) == Some(true);
+    entered(live, pending, || relaunch_settled(agent)).await
+}
+
+/// What a switch leaves: held for the turn, ready at once, or ready once the relaunch has settled.
+async fn entered<F, Fut>(live: bool, pending: bool, settled: F) -> Result<Entered, AgentError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    if pending {
         return Ok(Entered::AfterTurn);
     }
-    if live && !relaunched(agent).await {
+    if live && !wait_until(settled).await {
         return Err(AgentError::new(
             "director-restart-timeout",
             "Director mode is on, but the Session did not restart in time, so your message was not sent.",
@@ -71,14 +83,23 @@ pub async fn enter(agent: &SessionAgent) -> Result<Entered, AgentError> {
     Ok(Entered::Ready)
 }
 
-/// Polls until the process matches the mode and no restart is in flight; `false` on timeout.
-async fn relaunched(agent: &SessionAgent) -> bool {
+/// Whether the process matches the mode and no restart is in flight.
+async fn relaunch_settled(agent: &SessionAgent) -> bool {
+    let settled = agent
+        .with_working_mode_state(|s| !super::launch_is_stale(s) && !s.restarting)
+        .await;
+    settled && agent.has_process().await
+}
+
+/// Polls `settled` until it holds; `false` on timeout.
+async fn wait_until<F, Fut>(mut settled: F) -> bool
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
     let deadline = tokio::time::Instant::now() + RELAUNCH_WAIT;
     loop {
-        let settled = agent
-            .with_working_mode_state(|s| !super::launch_is_stale(s) && !s.restarting)
-            .await;
-        if settled && agent.has_process().await {
+        if settled().await {
             return true;
         }
         if tokio::time::Instant::now() >= deadline {
@@ -87,3 +108,7 @@ async fn relaunched(agent: &SessionAgent) -> bool {
         tokio::time::sleep(RELAUNCH_POLL).await;
     }
 }
+
+#[cfg(test)]
+#[path = "director.test.rs"]
+mod tests;

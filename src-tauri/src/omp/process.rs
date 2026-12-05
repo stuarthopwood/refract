@@ -66,12 +66,12 @@ pub struct OmpProcessOptions {
     pub no_session: bool,
     /// Launches in plan mode: write tools denied and `bash` asks, since rpc-ui has no plan toggle (#433, #2116).
     pub plan_mode: bool,
-    /// The tool list the launch limits `omp` to; `Standard` passes no `--tools` (#2672, ADR 0025).
+    /// The tool list the launch limits `omp` to; `Standard` passes no `--tools`.
     pub tool_profile: super::director_tools::ToolProfile,
     /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
     pub extra_config: Option<PathBuf>,
-    /// MCP tool names a Director launch denies by exact name (#2672, ADR 0025); empty passes no overlay.
-    pub mcp_deny: BTreeSet<String>,
+    /// MCP tool names a Director launch denies by exact name, with their Project; empty passes no overlay.
+    pub mcp_deny: super::director_overlay::Deny,
     /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
     pub restricted_config: Option<PathBuf>,
     /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
@@ -100,7 +100,7 @@ impl OmpProcessOptions {
             tool_profile: super::director_tools::ToolProfile::Standard,
             extra_config: None,
             restricted_config: None,
-            mcp_deny: BTreeSet::new(),
+            mcp_deny: Default::default(),
             project_untrusted: false,
             project_tools: BTreeSet::new(),
             stacked_prs: false,

@@ -1,7 +1,7 @@
-// Director mode keeps the developer's MCP tools out of reach (#2672, ADR 0025). `--tools` does not
-// limit MCP tools and `--no-tools` would strip Staff of theirs, so the launch denies each MCP tool
-// by exact name instead; omp ignores a `mcp__*` wildcard key. The names are not known until omp has
-// connected its MCP servers, so they are remembered per Project from the launch before.
+// Director mode keeps the developer's MCP tools out of reach. `--tools` does not limit MCP tools and
+// `--no-tools` would strip Staff of theirs, so the launch denies each MCP tool by exact name
+// instead; omp ignores a `mcp__*` wildcard key. The names are not known until omp has connected
+// its MCP servers, so they are remembered per Project from the launch before.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -10,7 +10,33 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
-const FILE_NAME: &str = "director-mode-approval.yml";
+/// The denied names of one Director launch and the Project they belong to. The file name carries the
+/// Project, so two Projects launching together never overwrite each other's file.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Deny {
+    pub project: String,
+    pub names: BTreeSet<String>,
+}
+
+impl Deny {
+    pub fn new(project: &str, names: BTreeSet<String>) -> Self {
+        Self {
+            project: project.to_string(),
+            names,
+        }
+    }
+}
+
+/// FNV-1a, because the file name must be the same on every launch and `DefaultHasher` makes no such promise.
+fn stable_hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn file_name(project: &str) -> String {
+    format!("director-mode-approval-{:016x}.yml", stable_hash(project))
+}
 
 /// How omp names an MCP tool: `mcp__<server>__<tool>`.
 pub const MCP_PREFIX: &str = "mcp__";
@@ -45,14 +71,14 @@ pub fn render(denied: &BTreeSet<String>) -> String {
     out
 }
 
-pub fn path(dir: &Path) -> PathBuf {
-    dir.join(FILE_NAME)
+pub fn path(dir: &Path, project: &str) -> PathBuf {
+    dir.join(file_name(project))
 }
 
-/// Writes the overlay atomically, unchanged content left alone, and returns its path.
-pub async fn write(dir: &Path, denied: &BTreeSet<String>) -> io::Result<PathBuf> {
-    let file = path(dir);
-    super::token_guard::write_atomic_if_changed(&file, render(denied).as_bytes()).await?;
+/// Writes the Project's overlay atomically, unchanged content left alone, and returns its path.
+pub async fn write(dir: &Path, deny: &Deny) -> io::Result<PathBuf> {
+    let file = path(dir, &deny.project);
+    super::token_guard::write_atomic_if_changed(&file, render(&deny.names).as_bytes()).await?;
     Ok(file)
 }
 

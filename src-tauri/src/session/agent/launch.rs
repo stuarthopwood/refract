@@ -463,7 +463,7 @@ impl SessionAgent {
         // Holds the first prompt while omp's MCP servers join; one restart when the overlay missed a tool.
         if let Some(cover) = &mcp_cover {
             let missed = crate::session::working_mode::director_mcp::settle(&proc, &project, cover);
-            if missed.await && allow_relaunch {
+            if crate::session::working_mode::director_mcp::restarts(missed.await, allow_relaunch) {
                 self.state.lock().await.process = None;
                 proc.stop().await;
                 return Ok(true);

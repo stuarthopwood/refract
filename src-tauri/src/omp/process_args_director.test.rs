@@ -1,7 +1,10 @@
 use super::*;
 
-fn names(list: &[&str]) -> BTreeSet<String> {
-    list.iter().map(ToString::to_string).collect()
+fn names(list: &[&str]) -> Deny {
+    Deny::new(
+        "project-a",
+        list.iter().map(ToString::to_string).collect::<BTreeSet<_>>(),
+    )
 }
 
 fn scratch(label: &str) -> std::path::PathBuf {

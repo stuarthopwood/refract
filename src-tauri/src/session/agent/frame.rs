@@ -441,3 +441,7 @@ mod away_tests;
 #[cfg(test)]
 #[path = "frame_commands.test.rs"]
 mod commands_tests;
+
+#[cfg(test)]
+#[path = "frame_director.test.rs"]
+mod director_tests;

@@ -441,28 +441,28 @@ pub(in crate::session) async fn on_turn_settled(agent: &SessionAgent) {
     }
 }
 
-/// Drops Away to Interactive in `s`; returns whether it was Away and whether it began in Director.
-fn drop_away(s: &mut State) -> (bool, bool) {
+/// Ends Away in `s` and returns whether it was Away. Away entered from Director goes back to Director, as
+/// leaving Away by choice does: dropping to Interactive would let the next launch run without the limit.
+fn drop_away(s: &mut State) -> bool {
     let away = s.mode == WorkingMode::Away;
-    let director = away && s.away_from_director;
     if away {
-        s.mode = WorkingMode::Interactive;
+        s.mode = if s.away_from_director {
+            WorkingMode::Director
+        } else {
+            WorkingMode::Interactive
+        };
         s.away_from_director = false;
     }
-    (away, director)
+    away
 }
 
-/// An unexpected exit drops Away back to Interactive, as a restart would.
+/// An unexpected exit ends Away, as a restart would. The stored mode needs no write: Away is never stored,
+/// and one entered from Director was stored as Director.
 pub(in crate::session) async fn on_exit(agent: &SessionAgent, requested: bool) {
     if requested {
         return;
     }
-    let (was_away, was_director) = agent.with_working_mode_state(drop_away).await;
-    if was_director {
-        // Away was stored as Director so a restart keeps the limit; the drop to Interactive must be stored too.
-        store::save(agent.session_id(), WorkingMode::Interactive).await;
-    }
-    if was_away {
+    if agent.with_working_mode_state(drop_away).await {
         away::summarise(agent).await;
         agent.emit_status().await;
     }

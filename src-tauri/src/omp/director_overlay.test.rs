@@ -63,11 +63,40 @@ fn remembered_names_accumulate_per_project_and_none_means_never_seen() {
 async fn writes_the_overlay_file_and_returns_its_path() {
     let dir = crate::test_scratch::path(format!("director-overlay-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let names = set(&["mcp__alpha__one"]);
+    let deny = Deny::new("project-a", set(&["mcp__alpha__one"]));
 
-    let file = write(&dir, &names).await.unwrap();
+    let file = write(&dir, &deny).await.unwrap();
 
-    assert_eq!(file, path(&dir));
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), render(&names));
+    assert_eq!(file, path(&dir, "project-a"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), render(&deny.names));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn two_projects_write_their_own_files_and_neither_overwrites_the_other() {
+    let dir = crate::test_scratch::path(format!("director-overlay-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let first = Deny::new("project-a", set(&["mcp__alpha__one"]));
+    let second = Deny::new("project-b", set(&["mcp__beta__two"]));
+
+    let first_file = write(&dir, &first).await.unwrap();
+    let second_file = write(&dir, &second).await.unwrap();
+
+    assert_ne!(first_file, second_file);
+    assert_eq!(std::fs::read_to_string(&first_file).unwrap(), render(&first.names));
+    assert_eq!(std::fs::read_to_string(&second_file).unwrap(), render(&second.names));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_projects_file_name_is_the_same_on_every_launch() {
+    let dir = Path::new("data");
+
+    assert_eq!(path(dir, "repo-1"), path(dir, "repo-1"));
+    assert_ne!(path(dir, "repo-1"), path(dir, "repo-2"));
+    // Pinned: a changed hash would orphan every file written before it.
+    assert_eq!(
+        path(dir, "repo-1").file_name().unwrap().to_string_lossy(),
+        "director-mode-approval-acd7f4645d3c38b3.yml"
+    );
 }

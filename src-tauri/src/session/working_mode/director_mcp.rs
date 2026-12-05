@@ -1,7 +1,7 @@
-// Director launches deny the developer's MCP tools by exact name (#2672, ADR 0025, FR-687). omp
-// connects MCP servers after it is ready, so a Project's tool names are only known from a launch that
-// has already run. A launch that finds a name its overlay did not cover holds the first prompt, waits
-// for the servers to join, and relaunches once with the names it saw.
+// Director launches deny the developer's MCP tools by exact name. omp connects MCP servers after it
+// is ready, so a Project's tool names are only known from a launch that has already run. A launch
+// that finds a name its overlay did not cover holds the first prompt, waits for the servers to join,
+// and relaunches once with the names it saw.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::json;
 use tokio::time::Instant;
 
-use crate::omp::director_overlay::{denied, mcp_names, remember, remembered};
+use crate::omp::director_overlay::{denied, mcp_names, remember, remembered, Deny};
 use crate::omp::director_tools::ToolProfile;
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::agent::{PendingRequest, SessionAgent};
@@ -62,7 +62,7 @@ pub(in crate::session) fn prepare(opts: &mut OmpProcessOptions, project: &str) -
     }
     let allow = opted_in();
     let cover = Cover::new(remembered(project), &allow);
-    opts.mcp_deny = denied(&cover.covered, &allow);
+    opts.mcp_deny = Deny::new(project, denied(&cover.covered, &allow));
     Some(cover)
 }
 
@@ -73,8 +73,19 @@ enum Step {
 }
 
 /// One poll's verdict. A name outside the overlay needs a relaunch once the list has stopped
-/// changing; with none, the launch is done as soon as every name seen before is back.
-fn step(cover: &Cover, current: &BTreeSet<String>, previous: Option<&BTreeSet<String>>) -> Step {
+/// changing; with none, the launch is done as soon as every name seen before is back. At the ceiling
+/// the launch goes with what it has and relaunches only for a name the overlay missed.
+fn step(
+    cover: &Cover,
+    current: &BTreeSet<String>,
+    previous: Option<&BTreeSet<String>>,
+    expired: bool,
+) -> Step {
+    if expired {
+        return Step::Done {
+            relaunch: cover.has_unseen(current),
+        };
+    }
     if cover.has_unseen(current) {
         return if previous == Some(current) {
             Step::Done { relaunch: true }
@@ -83,8 +94,10 @@ fn step(cover: &Cover, current: &BTreeSet<String>, previous: Option<&BTreeSet<St
         };
     }
     match &cover.remembered {
-        Some(seen_before) if seen_before.is_subset(current) => Step::Done { relaunch: false },
-        _ => Step::Wait,
+        // A name the Project had last time is not back yet: its servers are still joining.
+        Some(seen_before) if !seen_before.is_subset(current) => Step::Wait,
+        // The tool list has answered and shows nothing outstanding, so a Project with no MCP tools is not held.
+        _ => Step::Done { relaunch: false },
     }
 }
 
@@ -112,7 +125,8 @@ pub(in crate::session) async fn settle(proc: &OmpProcess, project: &str, cover: 
             Some(Some(names)) => {
                 answered = true;
                 current = names;
-                if let Step::Done { relaunch } = step(cover, &current, previous.as_ref()) {
+                let expired = Instant::now() >= deadline;
+                if let Step::Done { relaunch } = step(cover, &current, previous.as_ref(), expired) {
                     break relaunch;
                 }
                 previous = Some(current.clone());
@@ -130,8 +144,14 @@ pub(in crate::session) async fn settle(proc: &OmpProcess, project: &str, cover: 
     relaunch
 }
 
+/// Whether a launch that missed a name restarts. Only the first launch may: the relaunch runs with the
+/// missed names in its overlay, and a second restart would never end if a name kept turning up late.
+pub(in crate::session) fn restarts(missed: bool, allow_relaunch: bool) -> bool {
+    missed && allow_relaunch
+}
+
 /// A Director launch already denies every MCP tool it knows by name; an approval request for one is
-/// a tool the overlay missed, so it is refused too. Yolo skips every approval, as it does for omp.
+/// a tool the overlay missed, so it is refused too. Yolo asks nothing, so there is nothing to refuse.
 fn refuses(tool: &str, launched_director: bool, yolo: bool) -> bool {
     launched_director && !yolo && tool.starts_with(crate::omp::director_overlay::MCP_PREFIX)
 }

@@ -513,19 +513,64 @@ fn away_from_interactive_never_takes_the_director_profile() {
 }
 
 #[test]
-fn an_unexpected_exit_drops_a_director_away_to_interactive() {
+fn an_unexpected_exit_returns_a_director_away_to_director_so_the_next_launch_keeps_the_limit() {
     let mut s = director_state(WorkingMode::Away, true);
     s.away_from_director = true;
 
-    assert_eq!(drop_away(&mut s), (true, true));
+    assert!(drop_away(&mut s));
+
+    assert_eq!(s.mode, WorkingMode::Director);
+    assert!(!s.away_from_director);
+    assert!(s.wants_director());
+    assert!(!launch_is_stale(&s), "the Director process is kept");
+    assert!(!drop_away(&mut s), "Director is left alone");
+    assert_eq!(s.mode, WorkingMode::Director);
+}
+
+#[test]
+fn an_unexpected_exit_drops_an_ordinary_away_to_interactive() {
+    let mut s = director_state(WorkingMode::Away, false);
+
+    assert!(drop_away(&mut s));
 
     assert_eq!(s.mode, WorkingMode::Interactive);
-    assert!(!s.away_from_director);
-    assert_eq!(
-        drop_away(&mut s),
-        (false, false),
-        "Interactive is left alone"
-    );
+    assert!(!drop_away(&mut s));
+}
+
+#[test]
+fn switching_director_off_from_away_that_began_in_director_restarts_into_interactive() {
+    let mut s = director_state(WorkingMode::Director, true);
+    decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(s.wants_director(), "is_on reads this");
+
+    let (_, applied) = decide(&mut s, WorkingMode::Interactive, SessionStatus::Idle, true);
+
+    assert!(matches!(applied, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+    assert!(!s.wants_director());
+}
+
+#[tokio::test]
+async fn is_director_is_true_in_director_and_in_away_entered_from_it_only() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    let probe = |mode, from_director| {
+        fx.agent.with_working_mode_state(move |s| {
+            s.loaded = true;
+            s.mode = mode;
+            s.away_from_director = from_director;
+        })
+    };
+
+    for (mode, from_director, want) in [
+        (WorkingMode::Director, false, true),
+        (WorkingMode::Away, true, true),
+        (WorkingMode::Away, false, false),
+        (WorkingMode::Plan, false, false),
+        (WorkingMode::Interactive, false, false),
+    ] {
+        probe(mode, from_director).await;
+        assert_eq!(is_director(&fx.agent).await, want, "{mode:?} {from_director}");
+    }
 }
 
 #[tokio::test]

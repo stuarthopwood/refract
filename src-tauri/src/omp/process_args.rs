@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::director_overlay::Deny;
 use super::director_tools::{allow_list, ToolProfile};
 use super::preinstalled_overlay;
 use super::process::{OmpProcessOptions, ProcessError};
@@ -20,7 +21,7 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
 
 /// The `--tools <list>` pair for a profile, or nothing for `Standard`. A Director launch without
 /// its list would give the agent every tool, so a profile that limits tools but has no list fails
-/// the launch (ADR 0025).
+/// the launch.
 fn tools_args(profile: ToolProfile) -> Result<Vec<String>, ProcessError> {
     tools_args_for(profile, allow_list(profile))
 }
@@ -44,12 +45,12 @@ fn tools_args_for(
 async fn director_overlay_args(
     dir: &Path,
     profile: ToolProfile,
-    denied: &BTreeSet<String>,
+    deny: &Deny,
 ) -> Result<Vec<String>, ProcessError> {
-    if !matches!(profile, ToolProfile::Director { .. }) || denied.is_empty() {
+    if !matches!(profile, ToolProfile::Director { .. }) || deny.names.is_empty() {
         return Ok(Vec::new());
     }
-    let path = super::director_overlay::write(dir, denied).await.map_err(|err| {
+    let path = super::director_overlay::write(dir, deny).await.map_err(|err| {
         ProcessError::new(format!(
             "OmpProcess: Director mode needs its MCP tool policy file and it could not be written ({err}); not launching without it"
         ))
