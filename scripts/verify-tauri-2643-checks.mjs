@@ -43,8 +43,10 @@ export async function checkRowBell({ cdp, check, shot, call, pid, rowSel, itemId
 /** The pane is open on another panel, so the Checklist panel is not visible: the rail badge alone must count a step once it is due. */
 export async function checkRailWithOtherPanel({ cdp, check, shot, section, paneExpanded, railOf, overdueStored, dueAt, showTodo, rail }) {
   const rightPanel = (panelId) => `document.querySelector('[data-rail-button=${JSON.stringify(panelId)}]')`;
+  // `aria-pressed` on a rail button means the panel is among the open tabs, so the Checklist button stays pressed; its section going hidden is the selection signal.
+  await cdp.evaluate(`${rightPanel('session-usage')}?.scrollIntoView({ block: 'nearest' })`);
   await cdp.click(rightPanel('session-usage'));
-  await cdp.waitFor(`${rightPanel('session-usage')}?.getAttribute('aria-pressed') === 'true' && ${rightPanel('checklist')}?.getAttribute('aria-pressed') === 'false'`, { timeoutMs: 10_000, label: 'Session usage panel selected' });
+  await cdp.waitFor(`${rightPanel('session-usage')}?.getAttribute('aria-pressed') === 'true' && (() => { const s = ${section}; return !s || !s.checkVisibility({ visibilityProperty: true }) || !!s.closest('[inert],[hidden]'); })()`, { timeoutMs: 10_000, label: 'Session usage panel selected, Checklist panel hidden' });
   const hidden = await cdp.evaluate(`(() => { const s = ${section}; return !s || !s.checkVisibility({ visibilityProperty: true }) || !!s.closest('[inert],[hidden]'); })()`);
   check(hidden && (await paneExpanded()) === 'true', 'the pane is open on another panel (Session usage) and the Checklist panel is not visible', { expanded: await paneExpanded(), checklistHidden: hidden });
   const before = await railOf();

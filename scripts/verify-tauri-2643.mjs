@@ -564,8 +564,9 @@ async function main() {
     items = await liveItems();
     const rest = items.filter((i) => i.status !== 'complete' && i.timeBox).map((i) => i.text);
     await checkGroupsAndRail(`phase D, boxes left on [${rest.join(', ')}]`);
-    const clr5 = await update(items.filter((i) => i.status !== 'complete' && i.timeBox).map((i) => ({ op: 'edit', id: i.id, timeBox: { kind: 'none' } })));
-    check(ok(clr5), 'agent cleared every remaining time box', clr5.body);
+    // The row-bell check edits S4 as the developer, so the agent may no longer touch it (developer_item); its box stays.
+    const clr5 = await update(items.filter((i) => i.status !== 'complete' && i.timeBox && !i.editedByDeveloper).map((i) => ({ op: 'edit', id: i.id, timeBox: { kind: 'none' } })));
+    check(ok(clr5), 'agent cleared every remaining time box it owns', clr5.body);
     await sleep(1000);
     await checkGroupsAndRail('phase D, no unfinished step has a box');
     await shot('d-final.png');
