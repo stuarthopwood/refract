@@ -56,8 +56,7 @@ for (const f of [recordFile, callsFile, debugLog]) writeFileSync(f, '');
 
 const AGENTS_PILL = `Array.from(document.querySelectorAll('[data-slot="readout-chip"]')).find((el) => (el.getAttribute('aria-label') ?? '').startsWith('Open subagents panel'))`;
 const CARD = `document.querySelector('[data-slot="agents-card"]')`;
-const PANEL = `document.querySelector('[role="tree"][aria-label="Subagents"]')`;
-const TOOLTIP = `document.querySelector('[data-slot="tooltip-content"]')`;
+const PANEL = `document.querySelector('[data-panel-heading]')?.parentElement`;
 
 let pid = null;
 let callCount = 0;
@@ -115,16 +114,19 @@ const panelNames = async (cdp) => {
   return cdp.evaluate(`Array.from((${PANEL}).querySelectorAll('span.truncate')).map((el) => el.textContent.trim()).filter(Boolean)`);
 };
 
-/** Hovers the panel span that starts with `prefix` and returns the tooltip text it opens, or null. */
+/** Hovers the panel span that starts with `prefix` and returns the text of the tooltip that names it, or null; other tooltips (a toolbar button's) are ignored. */
 async function panelTooltip(cdp, prefix) {
   await ensurePanel(cdp);
   const finder = `Array.from((${PANEL}).querySelectorAll('span.truncate')).find((el) => el.textContent.trim().startsWith(${JSON.stringify(prefix)}))`;
+  const tip = `Array.from(document.querySelectorAll('[data-slot="tooltip-content"]')).find((el) => el.textContent.trim().startsWith(${JSON.stringify(prefix)}))`;
   await moveAway(cdp);
+  await cdp.evaluate(`(${finder})?.scrollIntoView({ block: 'center' })`);
+  await sleep(300);
   const c = await centerOf(cdp, finder);
   await moveTo(cdp, c.x - 3, c.y);
   await moveTo(cdp, c.x, c.y);
-  await cdp.waitFor(`!!(${TOOLTIP})`, { timeoutMs: 4_000, label: `tooltip for ${prefix}` }).catch(() => {});
-  const text = await cdp.evaluate(`(${TOOLTIP})?.textContent?.trim() ?? null`);
+  await cdp.waitFor(`!!(${tip})`, { timeoutMs: 4_000, label: `tooltip for ${prefix}` }).catch(() => {});
+  const text = await cdp.evaluate(`(${tip})?.textContent?.trim() ?? null`);
   await moveAway(cdp);
   return text;
 }
