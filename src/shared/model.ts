@@ -142,6 +142,7 @@ export interface Settings {
   personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
+  directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; expandedConversationSessionIds: string[]; }
@@ -159,7 +160,7 @@ export type ModelRoleId =
   | 'tiny'
   | 'memory'
   | 'task'
-  | 'advisor' | 'widget'
+  | 'advisor' | 'widget' | 'director' | 'manager' | 'staff'
   | 'image'
   | 'web'
   | 'speech'
@@ -167,7 +168,7 @@ export type ModelRoleId =
   | 'judge';
 
 /** Chat roles (`omp://models.md`): accept ordinary chat models (`tiny`/`memory` also accept `tiny`-catalog ones). */
-export const CHAT_MODEL_ROLES: readonly ModelRoleId[] = ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'widget', 'memory', 'task', 'advisor'];
+export const CHAT_MODEL_ROLES: readonly ModelRoleId[] = ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'widget', 'memory', 'task', 'advisor', 'director', 'manager', 'staff'];
 
 /** Model-kind roles (`omp://models.md`): each selects a different catalog kind's runner. */
 export const MODEL_KIND_ROLES: readonly ModelRoleId[] = ['image', 'web', 'speech', 'dictation', 'judge'];
@@ -193,7 +194,7 @@ export const ROLE_CATALOG_KIND: Record<ModelRoleId, CatalogKind> = {
   memory: 'chat',
   task: 'chat',
   advisor: 'chat',
-  widget: 'chat',
+  widget: 'chat', director: 'chat', manager: 'chat', staff: 'chat',
   image: 'image',
   web: 'search',
   speech: 'tts',

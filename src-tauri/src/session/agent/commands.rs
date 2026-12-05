@@ -68,6 +68,8 @@ pub const NATIVE_RESERVED_COMMANDS: &[&str] = &[
     "role",
     // Handled natively in `ipc::chat`: `/goal <objective>` starts a goal; omp never sees the text.
     "goal",
+    // Handled natively in `ipc::director_command`: switches Director mode; omp never sees the text.
+    "director",
     // Remote access (#1639): omp's `/collab`, `/join` and `/leave` are TUI-only, so over RPC they would
     // reach the model as plain text; they are never offered, sent or taken by a macro.
     "collab",
@@ -92,6 +94,10 @@ const NATIVE_BUILT_COMMANDS: &[(&str, &str)] = &[
     // Handled in the renderer; still reserved so `chat.send` refuses it if it arrives.
     ("models", "Open model role settings"),
     ("goal", "Start a goal the agent works toward across turns"),
+    (
+        "director",
+        "Switch to a read-only Director that delegates to Staff",
+    ),
 ];
 
 /// Names and aliases the agent reports on builtin sources, including builtins `filter_supported_commands`

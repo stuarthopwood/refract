@@ -59,6 +59,11 @@ impl SessionAgent {
         self.state.lock().await.launched_mode == ApprovalMode::Auto
     }
 
+    /// The `mcp__` tool names the developer opted in to for Director launches, from Settings > Sessions.
+    pub(in crate::session) async fn director_mcp_allow(&self) -> Vec<String> {
+        self.settings.lock().await.get().director.mcp_allow
+    }
+
     pub async fn tool_raise_approval(&self, request: PendingRequest) {
         self.push_pending_request(request).await;
     }

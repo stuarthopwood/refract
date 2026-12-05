@@ -208,6 +208,13 @@ pnpm build        # must pass before a change lands on main
 
 1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
 
+**Director mode (FR-680 to FR-699, SC-170 to SC-175, issue #2672)**
+1. On a scratch build with its own data dir, open a Session and type `/director`. Expect: the mode chip reads Director, `omp` restarts once after the turn settles, and the Session's active tool list (ask the agent to list its tools, or read `get_state`) has `read`, `task`, `wait`, `todo` and the Refract host tools but no `edit`, `write`, `ast_edit` or `bash` (FR-680, FR-684, SC-170, SC-172).
+2. Ask the Director to add a line to a scratch file. Expect: it starts a `task` Staff subagent, the Subagents card shows it, the file changes, and the Director's own tool list is unchanged (FR-686, FR-688, SC-170).
+3. Turn **Strict Director** on in Settings > Sessions and restart the Session. Expect: the Director lists no `read`, `grep`, `glob`, `find`, `ast_grep` or `web_search`; with Strict off it lists them again after the next launch (FR-685, SC-171).
+4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
+5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
+
 **Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
 
 1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).

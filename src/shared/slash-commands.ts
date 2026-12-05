@@ -45,6 +45,7 @@ export const NATIVE_RESERVED_COMMANDS: Readonly<Record<string, true>> = {
   models: true,
   role: true,
   goal: true,
+  director: true,
   // Remote access (#1639): TUI-only in omp, so over RPC they would reach the model as plain text.
   collab: true,
   join: true,
@@ -60,6 +61,7 @@ export const NATIVE_BUILT_COMMANDS: readonly SlashCommandDescriptor[] = [
   },
   { name: 'btw', description: 'Ask the agent a side question', source: 'native' },
   { name: 'goal', description: 'Start a goal the agent works toward across turns', source: 'native' },
+  { name: 'director', description: 'Switch to a read-only Director that delegates to Staff', source: 'native' },
 ];
 
 // OMP reports `source` as 'builtin', 'file', 'skill', 'extension' or 'custom'; the last four are non-builtin (#760, #2088).

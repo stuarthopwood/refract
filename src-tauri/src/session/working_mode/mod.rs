@@ -1,9 +1,14 @@
-// Per-Session working mode (#433): Interactive, Plan, Grill, Away. Approval mode stays app-wide.
+// Per-Session working mode (#433): Interactive, Plan, Grill, Away, Director. Approval mode stays app-wide.
 // Plan needs an OMP restart (rpc-ui has no plan toggle), so a change mid-turn waits for the settle.
 
 pub mod away;
 mod away_form;
+mod director;
+pub(in crate::session) mod director_mcp;
 mod store;
+
+pub(in crate::session) use director::profile_for_launch;
+pub use director::{enter as enter_director, is_on as is_director, Entered};
 
 use std::sync::Arc;
 
@@ -25,6 +30,7 @@ pub enum WorkingMode {
     Plan,
     Grill,
     Away,
+    Director,
 }
 
 impl WorkingMode {
@@ -42,6 +48,7 @@ impl WorkingMode {
             "plan" => Some(Self::Plan),
             "grill" => Some(Self::Grill),
             "away" => Some(Self::Away),
+            "director" => Some(Self::Director),
             _ => None,
         }
     }
@@ -58,9 +65,26 @@ pub struct State {
     /// reads the latest mode when it starts, and `on_launched` catches a change that lands later.
     restarting: bool,
     away: away::Log,
+    /// Whether the process now running was launched with the Director tool list.
+    launched_director: bool,
+    /// Away was entered from Director, so Away keeps the Director profile and leaving it returns there.
+    away_from_director: bool,
+    /// A Director launch holds its first prompt while omp's MCP servers join. Set with the process, so a
+    /// send or a mode switch cannot slip in before the launch has settled.
+    settling_mcp: bool,
 }
 
 impl State {
+    /// Director, or Away entered from Director: the launch keeps the Director tool list either way.
+    fn wants_director(&self) -> bool {
+        self.mode == WorkingMode::Director
+            || (self.mode == WorkingMode::Away && self.away_from_director)
+    }
+
+    pub(in crate::session) fn set_settling_mcp(&mut self, on: bool) {
+        self.settling_mcp = on;
+    }
+
     pub(in crate::session) fn insert_wire(&self, obj: &mut Map<String, Value>) {
         obj.insert("workingMode".to_string(), json!(self.mode));
         if let Some(pending) = self.pending {
@@ -149,6 +173,11 @@ pub(in crate::session) async fn launched_plan(agent: &SessionAgent) -> bool {
     agent.with_working_mode_state(|s| s.launched_plan).await
 }
 
+/// Whether the process now running was launched with the Director tool list.
+pub(in crate::session) async fn launched_director(agent: &SessionAgent) -> bool {
+    agent.with_working_mode_state(|s| s.launched_director).await
+}
+
 /// Marks a fixture agent as launched in plan mode or not, without the persistence `set_mode` does.
 #[cfg(test)]
 pub(crate) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool) {
@@ -165,16 +194,40 @@ pub(crate) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool)
         .await;
 }
 
+/// Marks a fixture agent as launched in Director mode or not, without the persistence `set_mode` does.
+#[cfg(test)]
+pub(crate) async fn set_launched_director_for_test(agent: &SessionAgent, director: bool) {
+    agent
+        .with_working_mode_state(|s| {
+            s.loaded = true;
+            s.launched_plan = false;
+            s.launched_director = director;
+            s.mode = if director {
+                WorkingMode::Director
+            } else {
+                WorkingMode::Interactive
+            };
+        })
+        .await;
+}
+
+/// Keeps this test thread's mode changes out of the real data folder.
+#[cfg(test)]
+pub(crate) fn keep_modes_in_scratch_for_test(dir: std::path::PathBuf) {
+    store::use_scratch_dir(dir);
+}
+
 fn instruction_for(mode: WorkingMode) -> Option<&'static str> {
     match mode {
         WorkingMode::Plan => Some(PLAN_INSTRUCTION),
         WorkingMode::Grill => Some(GRILL_INSTRUCTION),
         WorkingMode::Away => Some(AWAY_INSTRUCTION),
+        WorkingMode::Director => Some(director::INSTRUCTION),
         WorkingMode::Interactive => None,
     }
 }
 
-/// Appends the hidden Plan, Grill or Away instruction; the transcript cuts it back off.
+/// Appends the hidden Plan, Grill, Away or Director instruction; the transcript cuts it back off.
 pub(in crate::session) async fn decorate_prompt(agent: &SessionAgent, text: String) -> String {
     ensure_loaded(agent).await;
     let mode = agent.with_working_mode_state(|s| s.mode).await;
@@ -190,7 +243,7 @@ pub(in crate::session) async fn decorate_prompt(agent: &SessionAgent, text: Stri
 }
 
 fn launch_is_stale(s: &State) -> bool {
-    (s.mode == WorkingMode::Plan) != s.launched_plan
+    (s.mode == WorkingMode::Plan) != s.launched_plan || s.wants_director() != s.launched_director
 }
 
 /// A plan switch made while OMP was starting saw no process, so it asked for no restart; once the new
@@ -209,6 +262,18 @@ async fn relaunch_if_stale(agent: &SessionAgent, restart: impl FnOnce(&SessionAg
     stale
 }
 
+/// What goes to disk for `target`: Away entered from Director is stored as Director, so a restart keeps the limit.
+async fn stored_mode(agent: &SessionAgent, target: WorkingMode) -> WorkingMode {
+    let from_director = agent
+        .with_working_mode_state(|s| s.away_from_director)
+        .await;
+    if from_director {
+        WorkingMode::Director
+    } else {
+        target
+    }
+}
+
 /// Records `target` in `s` and says what the switch needs. A restart is only for a process that is already
 /// recorded: one still starting reads the mode when it launches, or is caught by `on_launched` if it did not.
 fn decide(
@@ -222,19 +287,26 @@ fn decide(
     if previous == target {
         return (previous, Applied::Same);
     }
-    // Leaving Away takes effect at once, even when the plan switch must wait.
-    let current = if previous == WorkingMode::Away {
-        WorkingMode::Interactive
-    } else {
-        previous
+    let was_director = s.wants_director();
+    // Leaving Away takes effect at once, even when the restart must wait; it returns to Director if Away began there.
+    let current = match previous {
+        WorkingMode::Away if s.away_from_director => WorkingMode::Director,
+        WorkingMode::Away => WorkingMode::Interactive,
+        other => other,
     };
-    let needs_restart = has_process && (target == WorkingMode::Plan) != s.launched_plan;
+    let target_director =
+        target == WorkingMode::Director || (target == WorkingMode::Away && was_director);
+    let needs_restart = has_process
+        && ((target == WorkingMode::Plan) != s.launched_plan
+            || target_director != s.launched_director);
     if needs_restart && matches!(status, SessionStatus::Working | SessionStatus::NeedsYou) {
         s.mode = current;
+        s.away_from_director = false;
         s.pending = Some(target);
         return (previous, Applied::Pending);
     }
     s.mode = target;
+    s.away_from_director = target == WorkingMode::Away && was_director;
     let applied = if needs_restart {
         Applied::Restart
     } else {
@@ -263,7 +335,7 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
         away::summarise(agent).await;
     }
     if !matches!(applied, Applied::Pending) {
-        store::save(agent.session_id(), target).await;
+        store::save(agent.session_id(), stored_mode(agent, target).await).await;
     }
     agent.emit_status().await;
     if matches!(applied, Applied::Restart) {
@@ -358,17 +430,21 @@ fn restart(agent: &SessionAgent) {
 /// Applies a waiting switch to `s`: the target and whether it needs a restart, or `None` when nothing waits.
 fn settle_pending(s: &mut State) -> Option<(WorkingMode, bool)> {
     let target = s.pending.take()?;
+    let was_director = s.wants_director();
     s.mode = target;
-    Some((target, (target == WorkingMode::Plan) != s.launched_plan))
+    s.away_from_director = target == WorkingMode::Away && was_director;
+    let needs_restart = (target == WorkingMode::Plan) != s.launched_plan
+        || s.wants_director() != s.launched_director;
+    Some((target, needs_restart))
 }
 
-/// Applies a waiting plan switch once the turn has settled.
+/// Applies a waiting plan or Director switch once the turn has settled.
 pub(in crate::session) async fn on_turn_settled(agent: &SessionAgent) {
     let applied = agent.with_working_mode_state(settle_pending).await;
     let Some((target, needs_restart)) = applied else {
         return;
     };
-    store::save(agent.session_id(), target).await;
+    store::save(agent.session_id(), stored_mode(agent, target).await).await;
     agent.emit_status().await;
     if needs_restart {
         restart(agent);
@@ -378,21 +454,28 @@ pub(in crate::session) async fn on_turn_settled(agent: &SessionAgent) {
     }
 }
 
-/// An unexpected exit drops Away back to Interactive, as a restart would.
+/// Ends Away in `s` and returns whether it was Away. Away entered from Director goes back to Director, as
+/// leaving Away by choice does: dropping to Interactive would let the next launch run without the limit.
+fn drop_away(s: &mut State) -> bool {
+    let away = s.mode == WorkingMode::Away;
+    if away {
+        s.mode = if s.away_from_director {
+            WorkingMode::Director
+        } else {
+            WorkingMode::Interactive
+        };
+        s.away_from_director = false;
+    }
+    away
+}
+
+/// An unexpected exit ends Away, as a restart would. The stored mode needs no write: Away is never stored,
+/// and one entered from Director was stored as Director.
 pub(in crate::session) async fn on_exit(agent: &SessionAgent, requested: bool) {
     if requested {
         return;
     }
-    let was_away = agent
-        .with_working_mode_state(|s| {
-            let away = s.mode == WorkingMode::Away;
-            if away {
-                s.mode = WorkingMode::Interactive;
-            }
-            away
-        })
-        .await;
-    if was_away {
+    if agent.with_working_mode_state(drop_away).await {
         away::summarise(agent).await;
         agent.emit_status().await;
     }
