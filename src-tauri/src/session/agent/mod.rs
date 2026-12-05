@@ -527,8 +527,7 @@ impl SessionAgent {
         }
     }
 
-    /// Settles matching running `subagent` rows in one diff, so the chain row follows the Agents
-    /// summaries (#1437). Each entry is `(tool_call_id, spec_index, outcome, duration_ms)`.
+    /// Settles running `subagent` rows in one diff (#1437); an entry is `(tool_call_id, spec_index, outcome, duration_ms)`.
     pub(super) async fn settle_transcript_subagents(
         &self,
         settles: &[(String, u32, ProgressOutcome, Option<i64>)],

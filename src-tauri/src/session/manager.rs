@@ -34,8 +34,7 @@ pub struct SessionManager {
     pub(super) personas: super::manager_personas::PersonaSlot,
 }
 
-/// Caps concurrent `git worktree list` calls across repositories.
-/// Unbounded concurrency would spike git and antivirus load.
+/// Caps concurrent `git worktree list` calls across repositories; unbounded would spike git load.
 const WORKTREE_LIST_CONCURRENCY: usize = 4;
 
 /// Lists each distinct repository's worktrees once, not once per Session.
