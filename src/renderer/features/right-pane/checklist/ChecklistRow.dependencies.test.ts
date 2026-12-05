@@ -6,9 +6,16 @@ import { makeItem } from './checklist-fixtures'
 import { canDoItem, doItemHint, doItemLabel } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { useChecklistHighlightStore } from '@/state/checklist-highlight'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const render = (item: ChecklistItem) =>
-  renderToStaticMarkup(createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'c1', agentRunning: true, pending: false, onTick: vi.fn() }))
+  renderToStaticMarkup(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'c1', agentRunning: true, isNext: false, agentName: 'Refract', pending: false, onTick: vi.fn() })
+    )
+  )
 
 // Reads the text a browser would show by dropping everything between a `<` and its `>`; a character scan, not a regex, so no partial tag survives.
 function visibleText(html: string): string {

@@ -15,16 +15,18 @@ export interface OwnerAvatarProps {
   userAvatarUrl?: string
   /** The Session's agent name; until it has its own avatar the agent shows a bot icon, not a letter. */
   agentName: string
+  /** Lets a row point `aria-describedby` at the name. */
+  id?: string
 }
 
-export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName }: OwnerAvatarProps) {
+export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, id }: OwnerAvatarProps) {
   const label = OWNER_LABEL[owner]
   const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} />
   const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} />
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
-        <div role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex shrink-0">
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex shrink-0">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
