@@ -4,10 +4,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { nextAnnouncement, ProgressStrip, SEGMENT_CLASS, type ProgressStripProps } from './ProgressStrip'
+import { MERGE_ABOVE, mergeDoneRuns, nextAnnouncement, ProgressStrip, SEGMENT_CLASS, type ProgressSegmentState, type ProgressStripProps, type SegmentBlock } from './ProgressStrip'
 
 function render(props: Partial<ProgressStripProps> = {}) {
-  return renderToStaticMarkup(createElement(ProgressStrip, { value: 1, max: 4, label: '1/4 done', ...props }))
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ProgressStrip, { value: 1, max: 4, label: '1/4 done', ...props })))
 }
 
 describe('ProgressStrip segments', () => {
@@ -112,6 +112,78 @@ describe('ProgressStrip segmentLabels (FR-216)', () => {
     const html = renderLabelled()
     expect(html).toMatch(/data-segment="done"[^>]*class="[^"]*before:-bottom-2/)
     expect(html).not.toContain('before:-inset-y-2')
+  })
+})
+
+describe('mergeDoneRuns (#2668)', () => {
+  const runLabel = (count: number) => `${count} done`
+  const states = (blocks: SegmentBlock[]) => blocks.map((block) => `${block.state}${block.count > 1 ? `x${block.count}` : ''}`)
+
+  it('keeps one block per segment up to the limit', () => {
+    // Mutation: merge at `>=` instead of `>`.
+    const segments: ProgressSegmentState[] = Array.from({ length: MERGE_ABOVE }, () => 'done')
+    expect(mergeDoneRuns(segments, undefined, runLabel)).toHaveLength(MERGE_ABOVE)
+  })
+
+  it('merges each run of consecutive done segments above the limit, and never a running or queued one', () => {
+    // Mutation: merge across a running or queued segment, or merge those states too.
+    const segments: ProgressSegmentState[] = [...Array.from<ProgressSegmentState>({ length: 20 }).fill('done'), 'queued', 'done', 'done', 'running', 'queued', 'done']
+    expect(states(mergeDoneRuns(segments, undefined, runLabel))).toEqual(['donex20', 'queued', 'donex2', 'running', 'queued', 'done'])
+  })
+
+  it('labels a merged run by its count and a single block by its own label', () => {
+    const labels = Array.from({ length: 26 }, (_, index) => `Stage ${index + 1}`)
+    const segments: ProgressSegmentState[] = [...Array.from<ProgressSegmentState>({ length: 24 }).fill('done'), 'running', 'queued']
+    const blocks = mergeDoneRuns(segments, labels, runLabel)
+    expect(blocks.map((block) => block.label)).toEqual(['24 done', 'Stage 25', 'Stage 26'])
+  })
+
+  it('draws a merged run as one block that grows with its count', () => {
+    // Mutation: drop the flex-grow, so a 100-Stage run shrinks to one equal block.
+    const segments: ProgressSegmentState[] = [...Array.from<ProgressSegmentState>({ length: 30 }).fill('done'), 'running']
+    const html = render({ segments, value: 30, max: 31 })
+    expect(html.match(/data-segment=/g)).toHaveLength(2)
+    expect(html).toMatch(/data-segment="done" data-count="30" style="flex-grow:30"/)
+  })
+
+  it('merges exactly MERGE_ABOVE + 1 all-done segments into one labelled block with its count', () => {
+    // Mutation: merge at `>=`, or forget the run's count and tooltip text.
+    const segments: ProgressSegmentState[] = Array.from<ProgressSegmentState>({ length: MERGE_ABOVE + 1 }).fill('done')
+    const labels = segments.map((_, index) => `Stage ${index + 1}`)
+    const blocks = mergeDoneRuns(segments, labels, runLabel)
+    expect(blocks).toEqual([{ state: 'done', count: 25, label: '25 done' }])
+    const html = render({ segments, segmentLabels: labels, value: 25, max: 25, runLabel })
+    expect(html.match(/data-segment=/g)).toHaveLength(1)
+    expect(html).toContain('data-count="25"')
+    expect(html.match(/data-state=/g)).toHaveLength(1)
+  })
+
+  it('leaves a not-done segment between done runs as its own block, whatever its place', () => {
+    // Mutation: merge across a queued segment, which is how a failed Stage reads.
+    const segments: ProgressSegmentState[] = Array.from<ProgressSegmentState>({ length: 27 }).fill('done')
+    segments[0] = 'queued'
+    segments[13] = 'queued'
+    segments[26] = 'queued'
+    expect(states(mergeDoneRuns(segments, undefined, runLabel))).toEqual(['queued', 'donex12', 'queued', 'donex12', 'queued'])
+  })
+
+  it('returns no blocks for no segments, and draws none', () => {
+    expect(mergeDoneRuns([], undefined, runLabel)).toEqual([])
+    expect(render({ segments: [], value: 0, max: 0 })).not.toContain('data-segment')
+  })
+
+  it('keeps a floor under every non-done block in a long chain, and lets only a merged run shrink to nothing', () => {
+    // Mutation: give every block `min-w-0` again, so 30 running and queued Stages shrink out of sight.
+    const segments: ProgressSegmentState[] = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 'running' : 'queued'))
+    const nonDone = [...render({ segments, value: 0, max: 30 }).matchAll(/data-segment="(?:running|queued)"[^>]*class="([^"]*)"/g)].map((match) => match[1]!)
+    expect(nonDone).toHaveLength(30)
+    for (const className of nonDone) {
+      expect(className).toMatch(/\bmin-w-px\b/)
+      expect(className).not.toMatch(/\bmin-w-0\b/)
+    }
+    const merged = render({ segments: [...Array.from<ProgressSegmentState>({ length: 25 }).fill('done'), 'running'], value: 25, max: 26 })
+    expect(merged.match(/data-segment="done"[^>]*class="([^"]*)"/)![1]).toMatch(/\bmin-w-0\b/)
+    expect(merged.match(/data-segment="running"[^>]*class="([^"]*)"/)![1]).toMatch(/\bmin-w-px\b/)
   })
 })
 

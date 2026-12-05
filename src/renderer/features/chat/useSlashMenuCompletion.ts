@@ -42,7 +42,7 @@ export interface UseSlashMenuCompletionResult {
   slashMatches: SlashMenuRow[]
   showSlashMenu: boolean
   slashMenuKey: string | null
-  slashMenuViewProps: { labelPrefix: string; ariaLabel: string; noMatchesText: string; hasQuery: boolean }
+  slashMenuViewProps: { labelPrefix: string; ariaLabel: string; noMatchesText: string }
   slashAnnouncement: string
   handleSlashMenuSelect: (command: SlashCommand, options?: SlashMenuSelectOptions) => { sendText: string } | undefined
   handleSlashMenuKey: (key: string, shiftKey: boolean, activeIndex: number) => { sendText: string } | undefined | 'unhandled'
@@ -77,8 +77,7 @@ export function useSlashMenuCompletion({
         ? 'No matching subcommands'
         : awaitingCommands && commands.length === 0
           ? 'Starting agent…'
-          : 'No matching commands',
-    hasQuery: (slashMenuState?.query ?? '') !== ''
+          : 'No matching commands'
   }
 
   const [slashAnnouncement, announceSlashResultCount] = useClearedAnnouncement()
