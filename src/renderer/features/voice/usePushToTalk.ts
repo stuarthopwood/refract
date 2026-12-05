@@ -1,0 +1,99 @@
+import { useEffect } from 'react'
+import { useSettingsStore } from '@/state/settings-store'
+import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
+import { useViewStore } from '@/state/view-store'
+import { useVoiceStore } from '@/state/voice-store'
+import type { IpcError } from '../../../shared/ipc'
+import type { VoiceStatus } from '../../../shared/ipc-voice'
+import { chordMatches } from '../palette/actionRegistry'
+import { chordFromSetting, keyupEndsChord } from './voiceChord'
+import { PTT_IDLE, pttReduce, type BackendPhase, type PttEvent, type PttState } from './pushToTalkMachine'
+
+// A failed start or a lost device sets `lastError`, which outranks the (already cleared) recording phase.
+function backendPhase(state: { lastError: IpcError | null; status: VoiceStatus | null }): BackendPhase {
+  if (state.lastError) return 'error'
+  return state.status?.recording?.phase ?? 'idle'
+}
+
+/** The chord listeners; returns the disposer. Settings are read per event so a rebinding needs no remount. */
+export function startPushToTalk(): () => void {
+  let state: PttState = PTT_IDLE
+  // The start request in flight: a release or cancel before it resolves must wait for the backend to accept it.
+  let pending: Promise<boolean> = Promise.resolve(false)
+  let escapeAttached = false
+
+  // Capture phase plus stopPropagation keeps Escape from reaching MessageInput, whose Esc clears the draft (FR-005).
+  const onEscape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    dispatch({ type: 'escape' })
+  }
+
+  function syncEscape(): void {
+    const wanted = state.kind === 'listening'
+    if (wanted === escapeAttached) return
+    escapeAttached = wanted
+    if (wanted) window.addEventListener('keydown', onEscape, true)
+    else window.removeEventListener('keydown', onEscape, true)
+  }
+
+  function dispatch(event: PttEvent, sessionId?: string): void {
+    const step = pttReduce(state, event)
+    state = step.state
+    syncEscape()
+    const voice = useVoiceStore.getState()
+    if (step.command === 'start' && sessionId) pending = voice.startRecording(sessionId)
+    else if (step.command === 'stop') void pending.then((started) => started && useVoiceStore.getState().stopRecording())
+    else if (step.command === 'cancel') void pending.then((started) => started && useVoiceStore.getState().cancelRecording())
+  }
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return
+    const { settings } = useSettingsStore.getState()
+    if (!settings.voiceInputEnabled) return
+    if (!chordMatches(event, chordFromSetting(settings.voicePushToTalkKey))) return
+    const sessionId = useViewStore.getState().view === 'chat' ? frontSessionIdOf(useSplitStore.getState()) : null
+    if (!sessionId) return
+    event.preventDefault()
+    // Auto-repeat of a held chord must not restart a recording that just ended.
+    if (event.repeat) return
+    dispatch({ type: 'chordDown' }, sessionId)
+  }
+
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (state.kind !== 'listening') return
+    if (keyupEndsChord(event, chordFromSetting(useSettingsStore.getState().settings.voicePushToTalkKey))) dispatch({ type: 'chordUp' })
+  }
+
+  const onBlur = (): void => dispatch({ type: 'blur' })
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') dispatch({ type: 'blur' })
+  }
+
+  let lastPhase = backendPhase(useVoiceStore.getState())
+  const stopStore = useVoiceStore.subscribe((next) => {
+    const phase = backendPhase(next)
+    if (phase === lastPhase) return
+    lastPhase = phase
+    dispatch({ type: 'statusChanged', phase })
+  })
+
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onBlur)
+  document.addEventListener('visibilitychange', onVisibility)
+  return () => {
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', onKeyUp)
+    window.removeEventListener('blur', onBlur)
+    document.removeEventListener('visibilitychange', onVisibility)
+    if (escapeAttached) window.removeEventListener('keydown', onEscape, true)
+    stopStore()
+  }
+}
+
+/** Mounted once in the app shell. */
+export function usePushToTalk(): void {
+  useEffect(() => startPushToTalk(), [])
+}
