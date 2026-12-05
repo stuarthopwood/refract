@@ -7164,6 +7164,7 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1537 [US1] #657: `scripts/check-scratch-folder.mjs` allowlists `scratch/legacy_sweep.rs` and `store/tmp_sweep.rs` with their counts and a reason, with a gate test, per FR-300, FR-301, FR-573
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
+
 ## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
 
 Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
@@ -7175,6 +7176,16 @@ Assessment: written before the build. `livePreview.ts` hides every `CodeMark` ex
 - [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
 - [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
 - [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 236: Convergence (2026-12-04, issue #2668 under epic #2222, one Subagents card and strip scaling, FR-770 to FR-776, SC-178 to SC-179, RENDERER)
+
+- [x] T1850 [US1] #2668: `TranscriptRow.tsx` and `Transcript.tsx` draw a Stage only in the per-turn chain card, one Stage or many; the inline `StageGroupRow` and its jump plumbing are removed, per FR-770
+- [x] T1851 [US1] #2668: `ChainStageLine.tsx` shows the goal brief and `Uses:` line in its expanded body via `StageContextBrief`; one header `Show subagents panel` link, per-agent `AgentShowButton.tsx` on hover or focus, per FR-771
+- [x] T1852 [US1] #2668: `ProgressStrip.tsx` `mergeDoneRuns` (`MERGE_ABOVE` 24, flex-grow merged block), per FR-772
+- [x] T1853 [US1] #2668: `ListCardButton` `surface` variant becomes unboxed `divided`; chain card added to the allow-list in `docs/design/components.md`, per FR-773
+- [x] T1854 [US1] #2668: new `foldStages.ts` (`FOLD_ABOVE` 8, `RECENT_STAGES` 5) and `StageFoldRow.tsx`, per FR-774, FR-775
+- [x] T1855 [US1] #2668: unit tests in `ProgressStrip.test.ts`, `foldStages.test.ts` and `SubagentChainRow.test.ts`, per FR-776
+- [x] T1856 [US1] #2668: live check on a debug build: a one-Stage turn and a 121-Stage turn at narrow and wide pane widths, per SC-178, SC-179 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
 
 ## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
 
