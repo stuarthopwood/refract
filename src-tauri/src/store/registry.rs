@@ -115,6 +115,10 @@ pub struct Session {
     /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub branch_untrusted: bool,
+    /// A Manager Session (#2673): a Director's child that owns one goal; written once, with the row.
+    /// Old rows read `false`.
+    #[serde(default)]
+    pub manager: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

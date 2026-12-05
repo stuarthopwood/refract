@@ -37,16 +37,37 @@ fn strict_list_is_task_wait_todo() {
 }
 
 #[test]
-fn no_director_entry_can_change_a_file_or_run_a_command() {
-    for strict in [false, true] {
-        let list = allow_list(ToolProfile::Director { strict }).unwrap();
-        for tool in list {
+fn no_director_or_manager_entry_can_change_a_file_or_run_a_command() {
+    let profiles = [
+        ToolProfile::Director { strict: false },
+        ToolProfile::Director { strict: true },
+        ToolProfile::Manager,
+    ];
+    for profile in profiles {
+        for tool in allow_list(profile).unwrap() {
             assert!(
                 !MUTATING.contains(&tool),
-                "{tool} would let the Director change things"
+                "{tool} would let a {profile:?} change things"
             );
         }
     }
+}
+
+#[test]
+fn manager_gets_the_non_strict_director_list_so_it_can_delegate_to_staff() {
+    let manager = allow_list(ToolProfile::Manager).unwrap();
+    assert_eq!(
+        manager,
+        allow_list(ToolProfile::Director { strict: false }).unwrap()
+    );
+    assert!(manager.contains(&"task") && manager.contains(&"wait"));
+}
+
+#[test]
+fn only_director_and_manager_profiles_hide_the_developers_mcp_tools() {
+    assert!(!ToolProfile::Standard.limits_mcp());
+    assert!(ToolProfile::Director { strict: true }.limits_mcp());
+    assert!(ToolProfile::Manager.limits_mcp());
 }
 
 #[test]

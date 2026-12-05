@@ -499,6 +499,7 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             hidden_at: None,
             delete_pending: None,
             branch_untrusted: from_fork,
+            manager: false,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

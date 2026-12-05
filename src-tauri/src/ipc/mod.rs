@@ -94,6 +94,7 @@ pub mod settings_session_cleanup;
 pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
+pub mod settings_use_managers;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -209,6 +210,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
+    settings_use_managers::register(dispatcher);
     settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);

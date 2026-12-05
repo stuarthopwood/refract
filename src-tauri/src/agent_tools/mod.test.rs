@@ -98,10 +98,50 @@ fn the_session_in_the_registry_decides_the_depth_it_is_launched_with() {
 }
 
 #[test]
+fn a_manager_is_registered_every_tool_but_the_question_tool() {
+    let mut manager = ToolAccess::for_depth(2);
+    manager.manager = true;
+    let ordinary = tools_for(ToolAccess::for_depth(2));
+
+    let names = tools_for(manager);
+
+    assert!(!names.contains(&"refract_ask"));
+    assert!(!overlay::render(manager).contains("refract_ask"));
+    assert!(host_tool_defs(manager)
+        .iter()
+        .all(|d| d["name"] != "refract_ask"));
+    let rest: Vec<_> = ordinary
+        .into_iter()
+        .filter(|t| *t != "refract_ask")
+        .collect();
+    assert_eq!(names, rest);
+}
+
+#[test]
+fn the_row_flag_decides_which_launched_sessions_are_managers() {
+    use crate::store::registry::Session;
+    let row = |id: &str, manager: bool| -> Session {
+        serde_json::from_value(json!({
+            "id": id, "repositoryId": "r", "name": id, "branch": id, "baseBranch": "main",
+            "worktreePath": id, "sessionDir": null, "currentConversation": null,
+            "lastMessageCount": null, "createdAt": "t", "lastActivityAt": "t",
+            "archivedAt": null, "manager": manager
+        }))
+        .unwrap()
+    };
+    let rows = [row("m", true), row("o", false)];
+
+    assert!(ToolAccess::for_session(&rows, "m").manager);
+    assert!(!ToolAccess::for_session(&rows, "o").manager);
+    assert!(!ToolAccess::for_session(&rows, "missing").manager);
+}
+
+#[test]
 fn child_sessions_get_no_tools() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
+        manager: false,
     };
     assert!(tools_for(access).is_empty());
     assert!(host_tool_defs(access).is_empty());
@@ -112,6 +152,7 @@ fn child_role_gets_no_checklist_tool() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
+        manager: false,
     };
     assert!(!tools_for(access).contains(&"refract_checklist"));
     assert!(host_tool_defs(access)
@@ -131,6 +172,7 @@ fn child_sessions_are_never_offered_the_session_tools() {
     let access = ToolAccess {
         role: Role::Child,
         depth: 2,
+        manager: false,
     };
     let offered = tools_for(access);
     for tool in sessions::SESSION_TOOLS {

@@ -489,6 +489,19 @@ async fn a_strict_director_launch_passes_only_delegation_tools() {
     assert_eq!(pairs(&args, "--tools"), vec!["task,wait,todo".to_string()]);
 }
 
+#[tokio::test]
+async fn a_manager_launch_passes_the_director_tool_list() {
+    let manager = launch_args_for(ToolProfile::Manager, "tools-manager")
+        .await
+        .unwrap();
+    let director = launch_args_for(ToolProfile::Director { strict: false }, "tools-director-2")
+        .await
+        .unwrap();
+
+    assert_eq!(pairs(&manager, "--tools"), pairs(&director, "--tools"));
+    assert_eq!(pairs(&manager, "--tools").len(), 1, "{manager:?}");
+}
+
 #[test]
 fn a_director_profile_with_no_list_fails_the_launch() {
     let profile = ToolProfile::Director { strict: false };

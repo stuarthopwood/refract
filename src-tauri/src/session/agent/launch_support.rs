@@ -2,11 +2,25 @@
 
 use serde_json::{json, Value};
 
+use crate::omp::director_tools::ToolProfile;
 use crate::omp::process::{ApprovalMode as ProcApprovalMode, OmpProcess};
 use crate::store::registry::Session;
 use crate::store::settings::ApprovalMode;
 
 use super::{SessionAgent, DEFAULT_REQUEST_TIMEOUT_MS, MAX_MESSAGE_PAGES, MESSAGES_PAGE_SIZE};
+
+/// The tool profile this launch uses. A Manager's row decides, so every launch and relaunch keeps it
+/// whatever mode the Session was left in; any other Session follows its working mode.
+pub(super) async fn launch_tool_profile(
+    agent: &SessionAgent,
+    session: &Session,
+    strict: bool,
+) -> ToolProfile {
+    if session.manager {
+        return ToolProfile::Manager;
+    }
+    crate::session::working_mode::profile_for_launch(agent, strict).await
+}
 
 /// `RegistryStoreError` has no `Display` impl, so its message is mapped by hand here.
 pub(super) fn registry_store_error_message(
