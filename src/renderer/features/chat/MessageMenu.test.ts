@@ -56,11 +56,15 @@ describe('message menu Copy accessible name', () => {
     expect(labels(render('  Fix the\n  login   bug ', armed))).toEqual(['Copy message: Fix the login bug'])
   })
 
-  it.each([
-    ['unarmed placeholder', false],
-    ['armed CopyButton', true]
-  ])('%s offers no Copy button for an empty or whitespace-only message', (_, armed) => {
-    for (const text of ['', '   ', '\n\t \n']) expect(labels(render(text, armed))).toEqual([])
+  // Entry actions mount only in the armed branch, so this label proves the armed render was taken.
+  it('the armed render mounts the entry actions the placeholder lacks', () => {
+    expect(labels(render('Fix the login bug', true, 'full'))).toContain('Edit and resend: Fix the login bug')
+    expect(labels(render('Fix the login bug', false, 'full'))).not.toContain('Edit and resend: Fix the login bug')
+  })
+
+  it.each(['', '   ', '\n\t \n'])('offers no Copy button for the empty message %j, armed or not', (text) => {
+    expect(labels(render(text, false))).toEqual([])
+    expect(labels(render(text, true))).toEqual([])
   })
 
   it('a long message is cut to the same snippet on Copy, Edit and resend, Rewind and Fork', () => {
