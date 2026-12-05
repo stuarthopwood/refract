@@ -21,9 +21,11 @@ that is theirs. Keep it current in the same turn as the work: before you start a
 `upcoming` straight to `complete`. Set `blocked` when it stalls (say why in your reply); add \
 and remove steps as the scope changes, and before ending a turn make the checklist match what is \
 done. A step you hand to a subagent is yours to update, from the subagent's result when it arrives. \
-A step cannot start while a step in its `dependsOn` is unfinished. If this Session is in plan mode \
-and the call is refused or fails, leave plan mode to edit the checklist; the developer can still \
-tick it in the panel."
+A step cannot start while a step in its `dependsOn` is unfinished. A `timeBox` (a duration that \
+starts at `in_progress`, a due time or a window) puts a countdown on a step; the bell is off by \
+default for steps you time, so set `alarm` only if the developer asked. If this Session is in plan \
+mode and the call is refused or fails, leave plan mode to edit the checklist; the developer can \
+still tick it in the panel."
 }
 
 fn owner() -> Value {
@@ -43,7 +45,9 @@ fn new_item() -> Value {
             "requiresValue": { "type": "boolean", "description": "The developer must supply a value before it can be completed." },
             "agentCompletable": { "type": "boolean", "description": "Marks a step the developer may ask you to finish with a \"complete this step\" send; it does not stop you setting it complete yourself." },
             "group": { "type": "string", "description": "Optional heading to group steps under." },
-            "dependsOn": depends_on()
+            "dependsOn": depends_on(),
+            "timeBox": time_box(),
+            "alarm": alarm()
         },
         "required": ["text"],
         "additionalProperties": false
@@ -56,6 +60,35 @@ fn depends_on() -> Value {
         "maxItems": crate::checklist::model::MAX_DEPENDS_ON,
         "items": { "type": "string" },
         "description": "Ids of steps that must be complete before this one starts; on an edit, [] clears them."
+    })
+}
+
+fn time_box() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "enum": ["duration", "due", "window", "none"] },
+            "minutes": { "type": "integer", "minimum": 1, "description": "duration: minutes the step may run once in_progress." },
+            "at": { "type": "string", "description": "due: an ISO 8601 UTC instant." },
+            "start": { "type": "string", "description": "window: ISO 8601 UTC start." },
+            "end": { "type": "string", "description": "window: ISO 8601 UTC end, after start." }
+        },
+        "required": ["kind"],
+        "additionalProperties": false,
+        "description": "A time box for the step; on an edit {\"kind\":\"none\"} clears it."
+    })
+}
+
+fn alarm() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "enum": ["none"], "description": "Only {\"kind\":\"none\"}: clears the bell." },
+            "on": { "type": "boolean", "description": "Whether the bell rings." },
+            "warnMinutes": { "type": "integer", "minimum": 0, "description": "Minutes before the due instant to warn; 0 for no warning." }
+        },
+        "additionalProperties": false,
+        "description": "The step's bell. Off by default when you set a time box; the developer's own steps default on."
     })
 }
 
@@ -74,7 +107,9 @@ fn op() -> Value {
             "group": { "type": "string" },
             "dependsOn": depends_on(),
             "status": { "type": "string", "enum": ["upcoming", "next", "in_progress", "blocked", "complete"] },
-            "value": { "type": "string" }
+            "value": { "type": "string" },
+            "timeBox": time_box(),
+            "alarm": alarm()
         },
         "required": ["op"],
         "additionalProperties": false

@@ -6,8 +6,9 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use super::changes::{ChangeSet, UserChange};
-use super::model::{Checklist, ChecklistItem};
+use super::model::{Checklist, ChecklistItem, ItemStatus};
 use super::ops::{ChecklistError, ErrorCode};
+use super::time_box;
 
 /// Total byte budget of a tool result.
 pub const RESULT_BUDGET_BYTES: usize = 7168;
@@ -33,8 +34,39 @@ fn preview(text: &str) -> (&str, bool) {
     (&text[..end], true)
 }
 
+/// What the clock says about a step's box, read from the same engine the scheduler uses. `raw` adds
+/// the stored fields a compact item otherwise leaves out; a full item already carries them.
+fn insert_time(out: &mut Map<String, Value>, item: &ChecklistItem, now_ms: i64, raw: bool) {
+    if item.time_box.is_some() {
+        if raw {
+            out.insert("timeBox".into(), tag(&item.time_box));
+            if item.alarm.is_some() {
+                out.insert("alarm".into(), tag(&item.alarm));
+            }
+            if let Some(at) = &item.started_at {
+                out.insert("startedAt".into(), json!(at));
+            }
+            if let Some(at) = &item.completed_at {
+                out.insert("completedAt".into(), json!(at));
+            }
+        }
+        if let Some(due) = time_box::due_at(item) {
+            out.insert("dueAt".into(), json!(time_box::iso(due)));
+        }
+        out.insert(
+            "timeState".into(),
+            json!(time_box::state(item, now_ms).as_str()),
+        );
+    }
+    if item.status == ItemStatus::Complete {
+        if let Some(seconds) = time_box::time_taken_seconds(item) {
+            out.insert("timeTakenSeconds".into(), json!(seconds));
+        }
+    }
+}
+
 /// A value is never inlined, only its presence and size; `get { itemId }` reads it whole.
-pub fn compact_item(item: &ChecklistItem) -> Value {
+pub fn compact_item(item: &ChecklistItem, now_ms: i64) -> Value {
     let (text, truncated) = preview(&item.text);
     let mut out = Map::new();
     out.insert("id".into(), json!(item.id));
@@ -53,14 +85,16 @@ pub fn compact_item(item: &ChecklistItem) -> Value {
     }
     out.insert("updatedBy".into(), tag(&item.updated_by));
     out.insert("editedByDeveloper".into(), json!(item.edited_by_developer));
+    insert_time(&mut out, item, now_ms, true);
     Value::Object(out)
 }
 
 /// The stored item for `get { full }` and `get { itemId }`, less the change record the agent
 /// reads through `userChanges` instead.
-pub fn full_item(item: &ChecklistItem) -> Value {
+pub fn full_item(item: &ChecklistItem, now_ms: i64) -> Value {
     let mut value = tag(item);
     if let Some(map) = value.as_object_mut() {
+        insert_time(map, item, now_ms, false);
         map.remove("lastDeveloperOps");
         map.remove("statusRev");
     }
@@ -68,14 +102,14 @@ pub fn full_item(item: &ChecklistItem) -> Value {
 }
 
 /// Fills by bytes, not count, and always returns the first item: one full item fits the budget.
-pub fn items_page(items: &[&ChecklistItem], full: bool) -> (Vec<Value>, bool) {
+pub fn items_page(items: &[&ChecklistItem], full: bool, now_ms: i64) -> (Vec<Value>, bool) {
     let mut page = Vec::new();
     let mut used = 0;
     for item in items {
         let value = if full {
-            full_item(item)
+            full_item(item, now_ms)
         } else {
-            compact_item(item)
+            compact_item(item, now_ms)
         };
         let size = value.to_string().len() + usize::from(!page.is_empty());
         if !page.is_empty() && used + size > ITEMS_BUDGET_BYTES {
@@ -113,13 +147,15 @@ pub struct ResultInput<'a> {
     pub assigned: Option<(&'static str, &'a [String])>,
     pub items: Vec<&'a ChecklistItem>,
     pub full: bool,
+    /// The instant `timeState` is read at.
+    pub now_ms: i64,
     pub changes: &'a ChangeSet,
 }
 
 /// Renders a bounded result for the agent from the checklist and changes.
 pub fn build_result(input: &ResultInput) -> Value {
     let list = input.list;
-    let (items, more_items) = items_page(&input.items, input.full);
+    let (items, more_items) = items_page(&input.items, input.full, input.now_ms);
     let mut out = Map::new();
     out.insert("checklistId".into(), json!(list.id));
     out.insert("rev".into(), json!(list.rev));
@@ -172,7 +208,7 @@ pub fn message(code: ErrorCode) -> &'static str {
 
 /// Lists the items the error is about when any still exist, else the first page of the checklist,
 /// so the agent can re-plan without another `get`.
-pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>) -> Value {
+pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>, now_ms: i64) -> Value {
     let mut error = Map::new();
     error.insert("code".into(), json!(err.code.as_str()));
     error.insert("message".into(), json!(message(err.code)));
@@ -194,7 +230,7 @@ pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>) -> Value {
         } else {
             named
         };
-        let (items, more) = items_page(&shown, false);
+        let (items, more) = items_page(&shown, false, now_ms);
         out.insert("items".into(), Value::Array(items));
         out.insert("moreItems".into(), json!(more));
     }
