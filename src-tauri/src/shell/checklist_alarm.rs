@@ -7,7 +7,8 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::checklist::alarms::{self, AlarmKind, AlarmSink, Clock, RaisedAlarm, SystemClock};
 use crate::checklist::store::LiveSession;
-use crate::events::{emit, UI_REVEAL_CHECKLIST_ITEM};
+use crate::checklist::time_box::iso;
+use crate::events::{emit, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
 use crate::ipc::AppState;
 
 const MINUTE_MS: i64 = 60_000;
@@ -29,6 +30,22 @@ fn body(alarm: &RaisedAlarm, now_ms: i64) -> String {
 /// While the window has focus the in-app toast shows instead, so the OS one would only repeat it.
 fn should_notify(window_focused: bool) -> bool {
     !window_focused
+}
+
+/// The `checklist:alarm` body, which the panel turns into the in-app toast.
+fn payload(alarm: &RaisedAlarm) -> serde_json::Value {
+    let kind = match alarm.kind {
+        AlarmKind::Warning => "warning",
+        AlarmKind::Due => "due",
+    };
+    serde_json::json!({
+        "sessionId": alarm.session_id,
+        "checklistId": alarm.checklist_id,
+        "itemId": alarm.item_id,
+        "kind": kind,
+        "text": alarm.item_text,
+        "dueAt": alarm.due_ms.map(iso).unwrap_or_default(),
+    })
 }
 
 /// Tells the renderer which step the clicked notification was about. The Session is already open.
@@ -103,6 +120,7 @@ impl AlarmSink for ShellSink {
     }
 
     fn raise(&self, alarm: RaisedAlarm) {
+        emit(&self.app, CHECKLIST_ALARM, payload(&alarm));
         let sink = self.clone();
         tauri::async_runtime::spawn(async move { sink.show(&alarm).await });
     }

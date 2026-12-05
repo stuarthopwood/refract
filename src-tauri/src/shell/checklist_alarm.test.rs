@@ -36,3 +36,12 @@ fn the_os_notification_is_skipped_only_while_the_window_has_focus() {
     assert!(!should_notify(true));
     assert!(should_notify(false));
 }
+
+#[test]
+fn the_toast_payload_carries_the_step_its_kind_and_the_due_instant() {
+    let payload = payload(&alarm(AlarmKind::Warning, Some(100 * M)));
+    assert_eq!(payload["kind"], "warning");
+    assert_eq!(payload["itemId"], "i1");
+    assert_eq!(payload["text"], "Ship the build");
+    assert_eq!(payload["dueAt"], iso(100 * M));
+}

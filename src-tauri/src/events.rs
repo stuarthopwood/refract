@@ -32,6 +32,8 @@ pub const REQUEST_RESOLVED: &str = "request:resolved";
 pub const COMMANDS_UPDATE: &str = "commands:update";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const ALARM_FIRED: &str = "alarm:fired";
+/// A timed step's bell fired: `{ sessionId, checklistId, itemId, kind, text, dueAt }`.
+pub const CHECKLIST_ALARM: &str = "checklist:alarm";
 pub const UI_OPEN_SESSION: &str = "ui:open-session";
 /// The user clicked a checklist alarm's OS notification: `{ sessionId, itemId }`, after `ui:open-session`.
 pub const UI_REVEAL_CHECKLIST_ITEM: &str = "ui:reveal-checklist-item";

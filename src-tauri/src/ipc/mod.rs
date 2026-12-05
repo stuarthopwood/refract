@@ -25,6 +25,7 @@ pub mod chat;
 pub mod chat_pause;
 pub mod checklist;
 pub mod checklist_item;
+pub mod checklist_snooze;
 pub mod clipboard;
 pub mod conversations;
 pub mod conversations_core;
