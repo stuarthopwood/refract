@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, PanelLeftIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, XIcon } from 'lucide-react'
+import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, MicIcon, PanelLeftIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, XIcon } from 'lucide-react'
 import { canTogglePause, setAllPaused, setSessionPaused } from '@/features/chat/pauseActions'
 import { closeChatPane } from '@/features/chat/closeChatPane'
 import { stopAndRestore } from '@/features/chat/restoreQueue'
@@ -9,7 +9,8 @@ import { canToggleSessionList, toggleSessionList } from '@/features/sessions/tog
 import { focusedPaneRepository, focusedPaneSessionId, newSessionInFocusedPane } from '@/features/sessions/newSessionInFocusedPane'
 import { useItemSessionDialogStore } from '@/features/sessions/ItemSessionDialogHost'
 import { focusSessionPane } from '@/lib/focus'
-import { useRightPaneStore, useSessionsStore, useSplitStore, useThemeStore, useViewStore } from '@/state'
+import { useRightPaneStore, useSessionsStore, useSettingsStore, useSplitStore, useThemeStore, useViewStore } from '@/state'
+import { useVoiceStore } from '@/state/voice-store'
 import { registerActions, type PaletteAction } from './actionRegistry'
 import { usePaletteStore } from './paletteStore'
 
@@ -211,6 +212,20 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     keywords: ['appearance', 'custom theme', 'recover'],
     when: () => true,
     run: () => void useThemeStore.getState().resetToDark()
+  },
+  {
+    id: 'dictate',
+    icon: MicIcon,
+    label: 'Dictate (start or stop)',
+    group: 'Message box',
+    keywords: ['voice', 'speech', 'microphone', 'push to talk'],
+    when: () => useSettingsStore.getState().settings.voiceInputEnabled === true && useVoiceStore.getState().status?.model === 'ready',
+    run: () => {
+      const voice = useVoiceStore.getState()
+      if (voice.activeSessionId) return void voice.stopRecording()
+      const id = focusedPaneSessionId()
+      if (id) void voice.startRecording(id)
+    }
   }
 ]
 

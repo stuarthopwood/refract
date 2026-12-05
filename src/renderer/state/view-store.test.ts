@@ -17,6 +17,12 @@ describe('settings sections', () => {
     expect(SETTINGS_SECTIONS.find((section) => section.id === 'preinstalled')?.label).toBe('Commands, skills and hooks')
   })
 
+  it('lists the Voice section straight after Notifications', () => {
+    const ids = SETTINGS_SECTIONS.map((section) => section.id)
+    expect(ids.indexOf('voice')).toBe(ids.indexOf('notifications') + 1)
+    expect(SETTINGS_SECTIONS.find((section) => section.id === 'voice')?.label).toBe('Voice')
+  })
+
   it('opens the preinstalled section when asked and falls back to Appearance for an unknown id', () => {
     useViewStore.getState().openSettings('preinstalled')
     expect(useViewStore.getState().settingsSection).toBe('preinstalled')
