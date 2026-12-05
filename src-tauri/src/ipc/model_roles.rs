@@ -13,7 +13,7 @@ use crate::omp::config::{
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
-const MODEL_ROLE_IDS: [&str; 16] = [
+const MODEL_ROLE_IDS: [&str; 19] = [
     "default",
     "smol",
     "slow",
@@ -25,6 +25,9 @@ const MODEL_ROLE_IDS: [&str; 16] = [
     "memory",
     "task",
     "advisor",
+    "director",
+    "manager",
+    "staff",
     "image",
     "web",
     "speech",
@@ -451,6 +454,16 @@ pub fn model_roles_list_catalog(_state: AppState, args: Vec<Value>) -> HandlerFu
             .map_err(|err| to_ipc_error(&err))?;
         Ok(serde_json::to_value(entries).expect("ModelCatalogEntry is always JSON-serialisable"))
     })
+}
+
+/// The role whose model Staff subagents run on: `staff` when set, otherwise `task`, so a blank
+/// Staff row follows Task. `None` when neither is set. Blank values count as unset.
+pub fn staff_model(roles: &HashMap<String, String>) -> Option<&str> {
+    ["staff", "task"]
+        .into_iter()
+        .filter_map(|role| roles.get(role))
+        .map(|selector| selector.trim())
+        .find(|selector| !selector.is_empty())
 }
 
 // Tests live in a sibling file to keep this file under the 600-line cap.

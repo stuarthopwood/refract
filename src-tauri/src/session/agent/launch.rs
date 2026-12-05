@@ -15,6 +15,7 @@ use crate::git::worktree_validity::{worktree_is_valid, WorktreeValidity};
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::side_chat::reset_after_start_with_conversation;
 use crate::session::termination;
+use crate::session::working_mode::director_mcp;
 use crate::store::registry::{Session, SessionPatch};
 use crate::store::session_kind::personal_home_folder;
 
@@ -201,22 +202,36 @@ impl SessionAgent {
     }
 
     /// Writes the Session's effective MCP policy before launch; the outcome never blocks the
-    /// start, and one that left the policy unapplied comes back as a notice to append later.
+    /// start, and one that left the policy unapplied comes back as a notice to append later. The
+    /// second value is whether the Project's configuration loads, read under the same lock as the
+    /// policy so the launch reuses one answer.
     async fn apply_mcp_policy(
         &self,
         session: &Session,
         work_dir: &Path,
-    ) -> Option<(String, &'static str)> {
+    ) -> (Option<(String, &'static str)>, bool) {
         let global = self.settings.lock().await.get().mcp_policy;
-        let (policy, data_dir) = {
+        let (policy, data_dir, loads_project_config) = {
             let registry = self.registry.lock().await;
             let policy = crate::mcp_policy::launch_hook::stored_policy(
                 &global,
-                &registry.snapshot().repositories,
+                registry.repositories(),
                 session,
             );
-            (policy, registry.data_dir().to_path_buf())
+            let loads = registry.loads_project_config(session);
+            (policy, registry.data_dir().to_path_buf(), loads)
         };
+        // omp ignores the worktree's MCP file for an untrusted Project, so a policy cannot take effect there.
+        if !loads_project_config {
+            let notice = (!policy.changes_nothing()).then(|| {
+                (
+                    "MCP policy not applied: this Project's agent configuration is not trusted."
+                        .to_string(),
+                    "info",
+                )
+            });
+            return (notice, false);
+        }
         let agent_dir = crate::omp::advisor_roster::agent_dir();
         let outcome = crate::mcp_policy::apply_for_launch(
             session,
@@ -226,9 +241,11 @@ impl SessionAgent {
             &policy,
         )
         .await;
-        crate::mcp_policy::launch_hook::launch_notice(&outcome)
+        let notice = crate::mcp_policy::launch_hook::launch_notice(&outcome);
+        (notice, true)
     }
 
+    /// Launches, and relaunches once when a Director launch found an MCP tool its overlay did not deny.
     pub(super) async fn launch(
         &self,
         session: &Session,
@@ -236,6 +253,29 @@ impl SessionAgent {
         pass_cwd_flag: bool,
         failure_prefix: &str,
     ) -> Result<(), AgentError> {
+        let first = self.launch_attempt(
+            session,
+            work_dir.clone(),
+            pass_cwd_flag,
+            failure_prefix,
+            true,
+        );
+        if first.await? {
+            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// `Ok(true)`: the process was stopped so the caller launches again with the overlay it learned.
+    async fn launch_attempt(
+        &self,
+        session: &Session,
+        work_dir: PathBuf,
+        pass_cwd_flag: bool,
+        failure_prefix: &str,
+        allow_relaunch: bool,
+    ) -> Result<bool, AgentError> {
         // A new life clears the previous life's stop marker.
         self.clear_stopped_on_request_marker().await;
         // Every life is a fresh run of the Conversation, so it hears the Checklist once, after a plain relaunch too.
@@ -244,12 +284,35 @@ impl SessionAgent {
         self.settle_checklist_all().await;
 
         // Before the launch arguments are built, so omp reads the worktree file on this start.
-        let policy_notice = self.apply_mcp_policy(session, &work_dir).await;
-        let approval_mode = self.settings.lock().await.get().approval_mode;
-        let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
+        let (policy_notice, loads_project_config) = self.apply_mcp_policy(session, &work_dir).await;
+        // omp cannot be told to skip a Project's custom tools, so an untrusted launch must not
+        // reach them.
+        if !loads_project_config {
+            if let Some(location) = crate::omp::project_tools::blocking_location(&work_dir).await {
+                let message = crate::omp::project_tools::refusal_message(location);
+                return Err(self
+                    .fail_start("project-tools-untrusted", failure_prefix, &message)
+                    .await);
+            }
+        }
+        let approval_watch = self
+            .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
+            .await?;
+        let settings = self.settings.lock().await.get();
+        let mut opts =
+            OmpProcessOptions::new(work_dir.clone(), to_process_mode(settings.approval_mode));
+        opts.project_untrusted = !loads_project_config;
+        opts.project_tools = approval_watch
+            .as_ref()
+            .map(|watch| watch.project_tools().clone())
+            .unwrap_or_default();
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
+        opts.tool_profile =
+            crate::session::working_mode::profile_for_launch(self, settings.director.strict).await;
+        let project = director_mcp::project_key(session, &work_dir);
+        let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
         let tool_access = {
             let registry = self.registry.lock().await;
@@ -348,9 +411,9 @@ impl SessionAgent {
                     "SessionAgent: start cancelled",
                 ));
             }
-            let detail = format!("{failure_prefix}{}", err.message);
-            self.record_start_failure(&detail).await;
-            return Err(AgentError::new("start-failed", detail));
+            return Err(self
+                .fail_start("start-failed", failure_prefix, &err.message)
+                .await);
         }
         // Clears any start-progress stage as soon as the ready frame arrives.
         crate::session::start_queue::clear_stage_on_ready(self).await;
@@ -368,9 +431,12 @@ impl SessionAgent {
         {
             let mut state = self.state.lock().await;
             state.process = Some(proc.clone());
+            state.working_mode.set_settling_mcp(mcp_cover.is_some());
             // A new process life starts with no turn in flight.
             state.turn_abort_requested = false;
         }
+        // Once `process` is set, so the watch ends with this life.
+        self.watch_project_approvals(&proc, approval_watch);
 
         let state_data = match self.attach_and_verify(&proc, session).await {
             Ok(data) => {
@@ -405,6 +471,15 @@ impl SessionAgent {
                 .map(|m| (m.checklists().as_ref(), session.id.as_str())),
         )
         .await;
+        // After the host tools: omp's MCP servers join about 15 s after `set_host_tools`, so settling
+        // earlier would see an empty list. Before the first prompt is released.
+        if let Some(cover) = &mcp_cover {
+            if director_mcp::settle_launch(self, &proc, &project, cover, allow_relaunch).await {
+                self.state.lock().await.process = None;
+                proc.stop().await;
+                return Ok(true);
+            }
+        }
         // Compares the pre-launch count with the observed state before `sync_from_state` re-baselines it.
         let rebaseline_notice = session
             .current_conversation
@@ -440,8 +515,8 @@ impl SessionAgent {
             state.status = SessionStatus::Idle;
             state.stop_reason = None;
             state.stop_detail = None;
-            state.launched_mode = approval_mode;
-            state.pending_mode = if current_mode == approval_mode {
+            state.launched_mode = settings.approval_mode;
+            state.pending_mode = if current_mode == settings.approval_mode {
                 None
             } else {
                 Some(current_mode)
@@ -483,41 +558,7 @@ impl SessionAgent {
         // A choice made while stopped applies before the first prompt.
         crate::session::pending_selection::drain(self).await;
         crate::session::working_mode::on_launched(self).await;
-        Ok(())
-    }
-
-    /// Fails the attempt when a concurrent exit cleared `state.process` mid-launch. A
-    /// requested stop ends stopped, not start-failed.
-    async fn fail_if_process_changed(
-        &self,
-        proc: &Arc<OmpProcess>,
-        failure_prefix: &str,
-    ) -> Result<(), AgentError> {
-        if self.state.lock().await.process.as_ref().map(Arc::as_ptr) == Some(Arc::as_ptr(proc)) {
-            return Ok(());
-        }
-        if self.state.lock().await.stop_requested {
-            self.mark_stopped_not_started().await;
-            return Err(AgentError::new(
-                "not-started",
-                "SessionAgent: stop requested during launch",
-            ));
-        }
-        let detail = format!("{failure_prefix}agent exited during start");
-        self.record_start_failure(&detail).await;
-        Err(AgentError::new("start-failed", detail))
-    }
-
-    /// Adds an error notice and sets `start-failed`, so a failed start never leaves a blank chat.
-    /// `pub(in crate::session)`: also called from `session::start_queue`.
-    pub(in crate::session) async fn record_start_failure(&self, detail: &str) {
-        self.append_notice(detail.to_string(), "error").await;
-        self.set_status(
-            SessionStatus::Stopped,
-            Some("start-failed"),
-            Some(detail.to_string()),
-        )
-        .await;
+        Ok(false)
     }
 
     /// Closes stdin, waits for a graceful exit, then force-kills the process tree.

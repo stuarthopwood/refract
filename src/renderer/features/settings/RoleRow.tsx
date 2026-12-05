@@ -83,7 +83,7 @@ export function RoleRow({
 
   const note = (
     <>
-      <RoleCurrentModel id={`${selectId}-current`} current={current} catalogLoaded={catalogStatus === 'loaded'} />
+      <RoleCurrentModel id={`${selectId}-current`} current={current} unsetLabel={unsetLabel} catalogLoaded={catalogStatus === 'loaded'} />
       {saveError && <SaveStatus id={saveErrorId} state="error" error={saveError} />}
       {!saveError && overrideNote && (
         <p id={overrideNoteId} className="text-xs text-muted-foreground">

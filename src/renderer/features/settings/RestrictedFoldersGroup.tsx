@@ -2,7 +2,7 @@
 // one Project's Sessions. The list is stored on the Project and written into each Session's launch
 // overlay, so a change reaches Sessions launched afterwards, never one already running.
 import { useState } from 'react'
-import { FolderListEditor } from '@/components/FolderListEditor'
+import { StringListEditor } from '@/components/StringListEditor'
 import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
 import { SettingRow } from '@/components/settings/SettingRow'
@@ -45,11 +45,12 @@ export function RestrictedFoldersGroup() {
       )}
       {repository !== null && (
         <div className="py-4">
-          <FolderListEditor
+          <StringListEditor
             key={repository.id}
             label={`Restricted folders for ${repository.name}`}
-            folders={repository.restrictedFolders ?? []}
+            items={repository.restrictedFolders ?? []}
             onChange={(next) => setRestrictedFolders(repository.id, next)}
+            placeholder="Folder path"
             pickFolder={pickFolder}
             emptyText="No restricted folders for this Project."
           />

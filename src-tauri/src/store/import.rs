@@ -169,8 +169,8 @@ async fn run_import(data_dir: &Path, source_dir: &Path, final_marker_path: &Path
     // This build's own registry (possibly real data); `read_json_file`'s quarantine is fine here
     // since this file is not Electron's.
     let dest_registry_file = data_dir.join("registry.json");
-    let dest_registry: Registry = match read_json_file(&dest_registry_file, || Registry {
-        version: 1,
+    let mut dest_registry: Registry = match read_json_file(&dest_registry_file, || Registry {
+        version: super::registry::REGISTRY_VERSION,
         repositories: Vec::new(),
         sessions: Vec::new(),
     })
@@ -179,6 +179,9 @@ async fn run_import(data_dir: &Path, source_dir: &Path, final_marker_path: &Path
         Ok(registry) => registry,
         Err(err) => return ImportOutcome::Failed(format!("reading {dest_registry_file:?}: {err}")),
     };
+    // Projects already here loaded their config before trust existed; the imported ones stay
+    // untrusted, so they must not be swept up by a later open-time migration.
+    dest_registry.migrate_project_trust();
 
     let pending_marker_path = data_dir.join(PENDING_MARKER_FILE);
     let existing_pending: Option<PendingImportMarker> =

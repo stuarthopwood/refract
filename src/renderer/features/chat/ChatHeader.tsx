@@ -14,6 +14,7 @@ import { GoalMarker } from '@/features/sessions/GoalMarker'
 import { ConversationSwitcher } from './ConversationSwitcher'
 import { HeaderPrControls } from './header/HeaderPrControls'
 import { RemoteAccessSlot } from './RemoteAccessButton'
+import { ProjectConfigNotice } from './header/ProjectConfigNotice'
 
 interface ChatHeaderProps {
   sessionId: string
@@ -101,6 +102,7 @@ export function ChatHeader({
         {session.hiddenAt && <HiddenMarker />}
         <GoalMarker sessionId={session.id} />
         <span className="min-w-0 truncate text-xs text-muted-foreground" title={session.branch ?? undefined}>{session.branch}</span>
+        <ProjectConfigNotice session={session} />
         {focused && (
           <Badge variant="focused">Focused</Badge>
         )}

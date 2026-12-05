@@ -170,7 +170,7 @@ describe('goal and prewalk slash commands', () => {
   });
 });
 
-// #2672 (FR-681): `/director` is Refract-native; `chat.send` handles it and it is never forwarded to OMP.
+// `/director` is Refract-native; `chat.send` handles it and it is never forwarded to OMP.
 describe('director slash command', () => {
   it('lists /director as a native command and keeps it out of the OMP allowlist', () => {
     expect(filterSupportedCommands([]).find((c) => c.name === 'director')?.source).toBe('native');

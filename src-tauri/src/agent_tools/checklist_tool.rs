@@ -11,6 +11,7 @@ use serde_json::Value;
 use super::approval;
 use super::checklist_schema::CHECKLIST;
 use super::router::{ToolError, INVALID_INPUT};
+use crate::checklist::alarms::{Clock, SystemClock};
 use crate::checklist::changes::{acknowledge, issue_seen_rev, user_changes};
 use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
@@ -66,8 +67,16 @@ enum Outcome {
     },
 }
 
+fn now_ms() -> i64 {
+    SystemClock.now_ms()
+}
+
 fn invalid(field: &'static str) -> Value {
-    error_payload(&ChecklistError::field(ErrorCode::InvalidInput, field), None)
+    error_payload(
+        &ChecklistError::field(ErrorCode::InvalidInput, field),
+        None,
+        now_ms(),
+    )
 }
 
 /// The top-level argument that failed to decode, so the agent fixes the right one.
@@ -128,6 +137,7 @@ fn full_result(
         assigned,
         items: list.items.iter().collect(),
         full: false,
+        now_ms: now_ms(),
         changes: &changes,
     })
 }
@@ -257,6 +267,7 @@ fn do_get(
         assigned: None,
         items,
         full: full || item_id.is_some(),
+        now_ms: now_ms(),
         changes: &changes,
     });
     Ok(done(list, value, false, false))
@@ -377,10 +388,20 @@ pub async fn checklist_with(
             };
             let ops = match decode_ops(args.ops.as_deref().unwrap_or_default()) {
                 Ok(ops) => ops,
-                Err(e) => return Ok(error_payload(&e, active_of(host, &live).await.as_ref())),
+                Err(e) => {
+                    return Ok(error_payload(
+                        &e,
+                        active_of(host, &live).await.as_ref(),
+                        now_ms(),
+                    ))
+                }
             };
             if let Err(e) = check_request_id(args.request_id.as_deref(), is_structural(&ops)) {
-                return Ok(error_payload(&e, active_of(host, &live).await.as_ref()));
+                return Ok(error_payload(
+                    &e,
+                    active_of(host, &live).await.as_ref(),
+                    now_ms(),
+                ));
             }
             let request_id = args.request_id.clone();
             store
@@ -415,7 +436,11 @@ pub async fn checklist_with(
         Err(StoreError::Op(e)) => {
             // A refusal from the store still came from a registered tool.
             store.clear_tool_unavailable(host.caller_id());
-            Ok(error_payload(&e, active_of(host, &live).await.as_ref()))
+            Ok(error_payload(
+                &e,
+                active_of(host, &live).await.as_ref(),
+                now_ms(),
+            ))
         }
         Err(other) => Err(store_error(other)),
     }

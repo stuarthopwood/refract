@@ -15,7 +15,9 @@ pub fn settings_set_checklist_view(state: AppState, args: Vec<Value>) -> Handler
             .and_then(|v| v.as_str())
             .and_then(ChecklistView::parse_str)
             .ok_or_else(|| {
-                invalid_argument("settings.setChecklistView expects 'todo' | 'all' | 'graph'")
+                invalid_argument(
+                    "settings.setChecklistView expects 'todo' | 'mine' | 'all' | 'graph'",
+                )
             })?;
         let value = state
             .settings

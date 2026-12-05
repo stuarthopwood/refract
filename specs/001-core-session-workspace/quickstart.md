@@ -215,10 +215,31 @@ pnpm build        # must pass before a change lands on main
 4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
 5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
 
+<<<<<<< ours
+**Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
+
+1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).
+2. Choose **Edit and resend**, confirm. Expect: the Conversation ends before that message, its text sits unsent in the focused composer, files unchanged. **Rewind to here** leaves a typed draft untouched (FR-583 to FR-585).
+3. Choose **Fork from here** on a message. Expect: a new current Conversation up to it; the original is still in the switcher (FR-586).
+4. Send a long task and open a message's actions while it runs. Expect: Rewind, Fork and Edit are disabled with the not-idle reason, Copy works (FR-582, FR-587).
+
+**Checklist time boxes, alarms and time groups (FR-640 to FR-659, SC-152 to SC-156, issue #2643)**
+
+1. On a scratch build with its own `REFRACT_DATA_DIR`, open a Session with a checklist of three steps. Give the first a **Duration** of 2 minutes, the second a **Due time** 3 minutes away and the third a **Window** starting in 1 minute, each from the row's form. Expect: each row shows a chip in text ("Starts in 1 min" on the window, "N min left" once a step runs), amber when the warning time is reached and red once it is past, with no reload; clearing a time box from the row, or through `refract_checklist`, removes its chip (SC-152, FR-640 to FR-648).
+2. Press the **Bell for …** button beside a timed step's chip (it is shown pressed when the bell is on and swaps to a crossed bell when off, and is absent on a step with no time box or one already complete), set **Warn me** to 1 minute in the step's form, and minimise the window until the warning time arrives. Expect: pressing the bell flips it at once and keeps the warning time; one OS notification titled with the Session name; restore the window and a toast shows **Snooze 5 min**, **Snooze 15 min** and **Open**. **Open** switches to the Session and reveals the step. The due instant raises one more notification (SC-153, FR-648 to FR-650).
+3. Choose **Snooze 5 min** on a toast. Expect: the toast closes and the alert comes again about five minutes later; a bell-off step raises nothing at either instant (SC-153, FR-651, FR-652).
+4. Start a timed step, quit Refract, wait until its box has expired and start again. Expect: the step shows **Overdue** with no notification, while a box that has not expired still counts down and a saved snooze still fires at its time (SC-154, FR-644, FR-649, FR-652).
+5. Take one step from in progress to complete. Expect: its row shows "Took N min" (against its box when it has one, with "N min over" when late); a step ticked without ever being in progress shows no time taken (SC-155, FR-643, FR-645).
+6. In a checklist with an overdue step, a step due later today, a step due tomorrow and a step with no date, open **To do**. Expect: the headings **Overdue**, **Today**, **Later** and **No date** in that order, the overdue step first, and no headings at all when no unfinished step has a time box (SC-156, FR-653, FR-654).
+7. Make a step with no date a dependency of an overdue step. Expect: it moves up under **Overdue**, above its dependent, never below it; two independent steps that share a layer but sit under different headings are not drawn as one **Can run in parallel** group (SC-156, FR-653, FR-659).
+8. Switch to **Mine**. Expect: only your steps and the shared ones are listed, grouped by the same headings, and the **Next** badge is still on the same step as under **All**, because Next follows the stored order and not the time headings (FR-659).
+9. With an overdue step in the active Session, look at the Checklist icon in the right-pane rail. Expect: a count badge in the error tone and the accessible name "N overdue"; the count disappears when the step completes or its box is cleared (SC-156, FR-655).
+=======
 **Agent personas (FR-740 to FR-759, SC-188 to SC-193, issue #2675)**
 1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
 2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
 3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
+>>>>>>> theirs
 
 ## First-task gates
 

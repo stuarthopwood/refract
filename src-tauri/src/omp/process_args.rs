@@ -1,5 +1,8 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::director_overlay::Deny;
+use super::director_tools::{allow_list, ToolProfile};
 use super::preinstalled_overlay;
 use super::process::{OmpProcessOptions, ProcessError};
 use crate::preinstalled::install;
@@ -14,6 +17,72 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
         ))
     })?;
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
+/// The `--tools <list>` pair for a profile, or nothing for `Standard`. A Director launch without
+/// its list would give the agent every tool, so a profile that limits tools but has no list fails
+/// the launch.
+fn tools_args(profile: ToolProfile) -> Result<Vec<String>, ProcessError> {
+    tools_args_for(profile, allow_list(profile))
+}
+
+fn tools_args_for(
+    profile: ToolProfile,
+    list: Option<Vec<&'static str>>,
+) -> Result<Vec<String>, ProcessError> {
+    match (profile, list) {
+        (ToolProfile::Standard, _) => Ok(Vec::new()),
+        (_, Some(list)) if !list.is_empty() => Ok(vec!["--tools".to_string(), list.join(",")]),
+        _ => Err(ProcessError::new(
+            "OmpProcess: Director mode needs its tool list and none is defined; not launching without it",
+        )),
+    }
+}
+
+/// The `--config` pair that denies the developer's MCP tools to a Director launch, or nothing for
+/// another profile or when no name is known. A failed write fails the launch: without it the
+/// Director would see tools `--tools` cannot limit.
+async fn director_overlay_args(
+    dir: &Path,
+    profile: ToolProfile,
+    deny: &Deny,
+) -> Result<Vec<String>, ProcessError> {
+    if !matches!(profile, ToolProfile::Director { .. }) || deny.names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let path = super::director_overlay::write(dir, deny).await.map_err(|err| {
+        ProcessError::new(format!(
+            "OmpProcess: Director mode needs its MCP tool policy file and it could not be written ({err}); not launching without it"
+        ))
+    })?;
+    Ok(vec![
+        "--config".to_string(),
+        path.to_string_lossy().into_owned(),
+    ])
+}
+
+/// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
+/// run code, and the tool approvals the Project names, to the developer's global values, plus a
+/// warning when some could not be read. A launch without it would run what an untrusted Project
+/// names, so a failed write fails the launch.
+async fn untrusted_overlay_args(
+    dir: &Path,
+    agent_config: Option<&Path>,
+    work_dir: &Path,
+    project_tools: &BTreeSet<String>,
+) -> Result<([String; 2], Option<String>), ProcessError> {
+    let (path, warning) =
+        super::untrusted_overlay::write(dir, agent_config, work_dir, project_tools)
+            .await
+            .map_err(|err| {
+                ProcessError::new(format!(
+                    "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
+                ))
+            })?;
+    Ok((
+        ["--config".to_string(), path.to_string_lossy().into_owned()],
+        warning,
+    ))
 }
 
 /// The `--config` pair that turns on omp's `goal` RPC. A failed write only costs the Goal mode, so
@@ -136,9 +205,18 @@ async fn build_args_in(
     }
     let (guard_args, mut warnings) = guard;
     args.extend(guard_args);
+    if opts.project_untrusted {
+        let (pair, warning) =
+            untrusted_overlay_args(data_dir, agent_config, &opts.cwd, &opts.project_tools).await?;
+        args.extend(pair);
+        warnings.extend(warning);
+        args.extend(super::untrusted_overlay::FLAGS.map(String::from));
+    }
     if opts.plan_mode {
         args.extend(plan_overlay_args(data_dir).await?);
     }
+    args.extend(tools_args(opts.tool_profile)?);
+    args.extend(director_overlay_args(data_dir, opts.tool_profile, &opts.mcp_deny).await?);
     match goal_overlay_args(data_dir).await {
         Ok(pair) => args.extend(pair),
         Err(warning) => {
@@ -170,3 +248,7 @@ pub(super) fn trust_system_ca(command: &mut tokio::process::Command) {
 #[cfg(test)]
 #[path = "process_args.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "process_args_director.test.rs"]
+mod director_tests;

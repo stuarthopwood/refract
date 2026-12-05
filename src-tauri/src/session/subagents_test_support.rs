@@ -7,7 +7,7 @@ use crate::session::agent::SessionAgent;
 use crate::store::registry::Session;
 
 /// A Session's agent plus the scratch data folder it lives in.
-pub(in crate::session) struct AgentFixture {
+pub(crate) struct AgentFixture {
     pub agent: Arc<SessionAgent>,
     pub manager: Arc<crate::session::manager::SessionManager>,
     pub id: String,
@@ -15,7 +15,7 @@ pub(in crate::session) struct AgentFixture {
 }
 
 /// Builds an agent for a fresh Session; `visible` decides whether `subagents:update` is pushed live.
-pub(in crate::session) async fn agent_fixture(visible: bool) -> AgentFixture {
+pub(crate) async fn agent_fixture(visible: bool) -> AgentFixture {
     let id = format!("session-synth-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("refract-synth-hook-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
@@ -32,6 +32,7 @@ pub(in crate::session) async fn agent_fixture(visible: bool) -> AgentFixture {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .unwrap();
@@ -55,6 +56,7 @@ pub(in crate::session) async fn agent_fixture(visible: bool) -> AgentFixture {
             archived_by: None,
             hidden_at: None,
             delete_pending: None,
+            branch_untrusted: false,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

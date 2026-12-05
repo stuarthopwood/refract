@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { BLUR_TRANSITION_CLASS, BLURRED_CONTENT_CLASS } from '@/components/ui/blur-content'
 import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
-import { EMPTY_READOUT_ENTRY, EMPTY_TRANSCRIPT, useActiveChatWidth, usePendingRequestsStore, useReadoutStore, useSessionsStore, useSettingsStore, useStageToggleStore, useTranscriptStore } from '@/state'
+import { EMPTY_READOUT_ENTRY, EMPTY_TRANSCRIPT, useActiveChatWidth, usePendingRequestsStore, useReadoutStore, useSessionsStore, useSettingsStore, useTranscriptStore } from '@/state'
 import { type TranscriptDisplaySettings } from '../../../shared/model'
 import { FadeCollapse } from '@/components/FadeCollapse'
 import { computeTurnEnd, hasNewerRealActivity } from './turnTiming'
@@ -40,11 +40,11 @@ import { newestRunningRowId } from './newestRunningRow'
 import { findPrecedingAskItem } from './findPrecedingAskItem'
 import { type UserItem } from './UserMessageRow'
 import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
+import { useRepositoryUserName } from './useRepositoryUserName'
 import { loadEarlierAnnouncement, restoreScrollTop, windowTranscriptTurns } from './windowTranscriptTurns'
-import { JumpToStageContext, stageRowDomId } from './stageJump'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
+import { MessageActionsProvider } from './MessageActions'
 import { ChatNavOverlays } from '../chat-nav/ChatNavOverlays'
-import { startRowJumpLoop } from '../chat-nav/rowJumpLoop'
 import { jumpToMessage } from '../chat-nav/jumpToMessage'
 import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
 import { EMPTY_CHAT_FIND, useChatFindStore } from '@/state/chat-find-store'
@@ -55,34 +55,6 @@ function clampAnnouncement(text: string | undefined): string | undefined {
   if (!text) return text
   const chars = Array.from(text)
   return chars.length > ANNOUNCEMENT_MAX_CHARS ? `${chars.slice(0, ANNOUNCEMENT_MAX_CHARS - 1).join('')}…` : text
-}
-
-
-const userNameCache = new Map<string, string>()
-
-function useRepositoryUserName(repositoryId: string | null): string | undefined {
-  const [name, setName] = React.useState<string | undefined>(repositoryId ? userNameCache.get(repositoryId) : undefined)
-  React.useEffect(() => {
-    if (!repositoryId) {
-      setName(undefined)
-      return
-    }
-    const cached = userNameCache.get(repositoryId)
-    if (cached !== undefined) {
-      setName(cached)
-      return
-    }
-    let cancelled = false
-    void window.refract.repositories.userName(repositoryId).then((result) => {
-      if (cancelled || !result.ok) return
-      userNameCache.set(repositoryId, result.value)
-      setName(result.value)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [repositoryId])
-  return name
 }
 
 interface TurnTotalLineProps {
@@ -272,22 +244,8 @@ export function Transcript({
     setSuppressLogAnnouncements(true)
     setRevealedEarlier(true)
   }
-  const jumpToStageRow = React.useCallback(
-    (stageId: string) => {
-      const row = document.getElementById(stageRowDomId(sessionId, stageId))
-      if (!row) return
-      if (sessionId != null) useStageToggleStore.getState().setManualOpen(sessionId, stageId, true)
-      row.focus({ preventScroll: true })
-      const viewport = viewportRef.current
-      const root = scrollerRootRef.current ?? viewport
-      if (!viewport || !root) return
-      startRowJumpLoop({ sessionId, root, viewport, row, control: jumpControl })
-    },
-    [sessionId]
-  )
-
   return (
-    <JumpToStageContext.Provider value={jumpToStageRow}>
+    <MessageActionsProvider sessionId={sessionId} items={items}>
     <LinkContext.Provider value={sessionId}>
     <MessageScrollerProvider autoScroll={!autoScrollSuppressed} defaultScrollPosition="end" scrollPreviousItemPeek={0}>
       <ChatNavBridge
@@ -355,7 +313,8 @@ export function Transcript({
                   .map(([row, visibility], pairIndex): [AdvisoryGroupedTranscriptItem, RowVisibility] =>
                     visibility === 'sr-only' && pairIndex !== lastSrOnlyIndex ? [row, 'hidden'] : [row, visibility]
                   )
-                  .filter(([, visibility]) => visibility !== 'hidden')
+                  // The Subagents card at the turn's end is the one place a Stage is drawn; only the screen-reader announcement row stays in the flow.
+                  .filter(([row, visibility]) => visibility !== 'hidden' && !(isStageGroup(row) && visibility === 'visible'))
 
                 const shimmerRowId = isActiveTurn ? newestRunningRowId(rows.filter(([, visibility]) => visibility === 'visible').map(([row]) => row)) : undefined
                 const announceThinking =
@@ -479,6 +438,6 @@ export function Transcript({
       </MessageScroller>
     </MessageScrollerProvider>
     </LinkContext.Provider>
-    </JumpToStageContext.Provider>
+    </MessageActionsProvider>
   )
 }

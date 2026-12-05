@@ -105,6 +105,8 @@ For a `stopped` Session, `conversations.startNew` and `conversations.open` both 
 
 The tree commands report `entry-not-found` (`entryId` is not an entry of the current Conversation), `tree-failed` (OMP refused or answered unexpectedly, and the fallback for anything unmapped), and `ask-reanswer-unsupported` (the entry is an answered `ask` question, which cannot be re-answered by rewinding). They also use the shared `not-idle` and `agent-not-running`. A refused Fork never touches the registry. The session list (#472) reads `conversations.list` for each Session's nested Conversation list; that list is collapsed for a new Session, its open state is remembered per Session in memory, and a search never overrides it.
 
+The chat log's message actions (#2536, FR-577 to FR-589) add no request: Rewind to here, Edit and resend and Fork from here call `conversations.rewind` and `conversations.fork` with the entry ids from `conversations.tree`.
+
 ### Chat (FR-007 to FR-012, FR-017 to FR-019, FR-032, FR-033)
 
 | Method | Returns | Notes |
@@ -157,8 +159,12 @@ Dependencies (issue #2167):
 | `settings.setSessionNotificationSounds(enabled)` | `Settings`. Persists the boolean `sessionNotificationSounds` (default on; issue #1666, spec 122), used by the Settings > Notifications "Session notification sounds" switch: the Session needs-you OS notification plays `Reminder` and the finished one plays `Default`, once each; off shows them silently. `invalid-argument` for a non-boolean. Same whole-row pattern as `setShowFinishedTurnTimes`; emits `settings:changed`. |
 | `settings.setAlarmSounds(enabled)` | `Settings`. Persists the boolean `alarmSounds` (default on; issue #1666, spec 122), used by the Settings > Notifications "Alarm sounds" switch: the alarm toast (Windows alarm scenario) loops `Looping.Alarm` until dismissed; off shows it silently. `invalid-argument` for a non-boolean. Same whole-row pattern as `setShowFinishedTurnTimes`; emits `settings:changed`. |
 | `settings.setDirectorStrict(enabled)` | `Settings`. Persists the boolean `directorStrict` (default off; issue #2672, FR-685), used by the Settings > Sessions "Strict Director" switch: on, the next Director launch lists no read tool (only `task`, `wait`, `todo` and the Refract host tools). It never restarts a running Session; `invalid-argument` for a non-boolean. Same whole-row pattern as `setAiCommitMessage`; emits `settings:changed`. |
+<<<<<<< ours
+| `settings.setDirectorMcpAllow(names)` | `Settings`. Replaces the list `directorMcpAllow` (default empty; issue #2672, FR-687) of exact `mcp__<server>__<tool>` names a Director launch leaves callable. Names are trimmed and stored once each; `invalid-argument` for a non-array, a non-string entry, a name that does not start with `mcp__` or exceeds 256 characters, or more than 500 names. Applies from the next Director launch and never restarts a running Session. Emits `settings:changed`. |
+=======
 | `settings.setAgentPersonas(enabled)` | `Settings`. Persists the boolean `agentPersonas` (default on; issue #2675, FR-740), used by the Settings > Sessions "Agent personas" switch. A non-boolean is `invalid-argument`. Same whole-row pattern as `setDirectorStrict`; emits `settings:changed`. A change never renames a running agent. |
 | `settings.setAgentPersonaTone(tone)` | `Settings`. Persists `agentPersonaTone`: `'serious' \| 'normal' \| 'silly'` (default `'normal'`; issue #2675, FR-740). Any other value is `invalid-argument`; an invalid stored value reads as `'normal'`. Emits `settings:changed`. |
+>>>>>>> theirs
 ### Model (lane RM, issues #454/#740/#741/#762/#766/#760/#564)
 
 Per-Session model/role/reasoning actions over the live RPC connection (never OMP's persisted
@@ -209,6 +215,16 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 | `preinstalled.items.reset(kind, name)` | `PreinstalledItem[]` | Rewrites a bundled skill or hook file with the bundle and clears its **Edited** state; the enabled flag stays. Refuses a command, an unknown name, one of the developer's own items and a missing argument with `invalid-argument`. |
 | `preinstalled.items.open(kind, origin, name)` | `void` | `origin` is `'default'` or `'user'`: a bundled and an own item can share a name, so the row is found by kind, origin and name. A skill's `SKILL.md` opens in the default editor; a hook's `.js` is shown in its folder, never opened, as opening it could run it. The path is resolved by Refract (the bundled file, or a scan of the developer's own folders only), never taken from the caller. `invalid-argument` for a bad `kind` or `origin` or a missing argument, `not-found` for an unlisted item, `open-failed` when the opener errors. |
 
+### Project trust (FR-604 to FR-619)
+
+`Repository` gains `trusted: boolean` (new, added and cloned Projects `false`; a Project from an older registry `true`) and `Session` gains `branchUntrusted: boolean` (a fork pull request branch Session). A Session loads Project config only when its Project is trusted and it is not `branchUntrusted`; the Personal Agent is exempt.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `repositories.setTrusted(id, trusted)` | `Repository` | Records the decision and refreshes the Session list. A running Session keeps its launch; the next launch reads the new value. Refuses an unknown id with `not-found` and restores the stored value when the write fails. |
+
+`omp commit` generation returns `untrusted-project` when the Session does not load Project config.
+
 ### Window (spec 001 T100, FR-057)
 
 | Method | Returns | Notes |
@@ -255,3 +271,16 @@ Streaming is off the renderer's critical path: main normalises OMP frames into `
 ## Windows notifications (FR-027)
 
 Main sends a notification when a Session becomes `needs-you` or finishes (`working` to `idle`) and no Refract window is focused. Clicking it focuses the window and emits `ui:open-session`. Nothing else notifies. Dev mode calls `app.setAppUserModelId(process.execPath)` first, or notifications may not show.
+
+## Checklist time boxes and alarms (issue #2643, FR-640 to FR-659)
+
+`checklist.mutate` ops `add` and `edit` accept `timeBox` and `alarm` (shapes in data-model.md); `{ "kind": "none" }` clears the box; refusals come back as data with `invalid_time_box` or `invalid_alarm`.
+
+`checklist.snooze({ sessionId, checklistId, itemId, minutes })` with `minutes` 5 or 15 returns `{ snoozedUntil }`; any other value, an unknown item or a Session that is not live is an `IpcError`. A snooze never changes the checklist `rev`.
+
+| Event | Payload | Purpose |
+| --- | --- | --- |
+| `checklist:alarm` | `{ sessionId, checklistId, itemId, kind: 'warning' \| 'due', text, dueAt }` | A timed step's bell fired; the renderer shows the in-app toast with Snooze 5 min, Snooze 15 min and Open. |
+| `ui:reveal-checklist-item` | `{ sessionId, itemId }` | Emitted when the user clicks a checklist alarm notification, after `ui:open-session`. |
+
+`refract_checklist` accepts the same fields on its item schema and ops, and `get` returns, for a timed item, `dueAt`, `timeState`, `startedAt`, `completedAt` and, for any completed item, `timeTakenSeconds`.

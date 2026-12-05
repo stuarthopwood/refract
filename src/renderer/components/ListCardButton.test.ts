@@ -20,10 +20,12 @@ describe('ListCardButton', () => {
     expect(render()).not.toContain('aria-describedby')
   })
 
-  it('the surface variant is a bordered bg-surface-1 card with a block, padded body and the hover tint', () => {
-    const html = render({ variant: 'surface' })
-    expect(html).toContain('border-divider')
-    expect(html).toContain('bg-surface-1')
+  it('the divided variant is a padded block row with no fill or edge of its own, and keeps the hover tint', () => {
+    // Mutation: give the divided row its own surface or border again (box in a box).
+    const html = render({ variant: 'divided' })
+    expect(html).toContain('border-transparent')
+    expect(html).not.toContain('border-divider')
+    expect(html).not.toContain('bg-surface-1')
     expect(html).toContain('hover:bg-surface-hover')
     expect(html).toMatch(/<button[^>]*class="[^"]*\bblock\b[^"]*\bp-2\b/)
   })
