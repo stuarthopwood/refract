@@ -10,6 +10,7 @@ pub mod developer_ops;
 pub mod hint;
 pub mod ids;
 pub mod item_message;
+pub mod manager_ops;
 pub mod model;
 pub mod ops;
 pub mod records;
