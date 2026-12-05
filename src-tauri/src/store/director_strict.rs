@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{Settings, SettingsStore};
+use crate::omp::director_overlay::{MAX_ALLOW_NAMES, MAX_ALLOW_NAME_LEN, MCP_PREFIX};
 
 pub(super) const KEY: &str = "directorStrict";
 pub(super) const ALLOW_KEY: &str = "directorMcpAllow";
@@ -24,8 +25,8 @@ pub(super) fn owns(key: &str) -> bool {
     key == KEY || key == ALLOW_KEY
 }
 
-/// Defaults: strict off and no allowed tools; an absent or malformed value reads as the default, and a
-/// list drops anything that is not a non-empty string or repeats a name.
+/// Defaults: strict off and no allowed tools; an absent or malformed value reads as the default. A list
+/// keeps only distinct, trimmed `mcp__` names within the IPC's length limit, and at most the IPC's count.
 pub(super) fn parse(object: &Map<String, Value>) -> DirectorSettings {
     let mut mcp_allow: Vec<String> = Vec::new();
     for name in object
@@ -35,8 +36,11 @@ pub(super) fn parse(object: &Map<String, Value>) -> DirectorSettings {
         .flatten()
         .filter_map(Value::as_str)
         .map(str::trim)
-        .filter(|name| !name.is_empty())
+        .filter(|name| name.starts_with(MCP_PREFIX) && name.len() <= MAX_ALLOW_NAME_LEN)
     {
+        if mcp_allow.len() == MAX_ALLOW_NAMES {
+            break;
+        }
         if !mcp_allow.iter().any(|seen| seen == name) {
             mcp_allow.push(name.to_string());
         }
@@ -166,6 +170,37 @@ mod tests {
             let store = SettingsStore::open(&dir).await.unwrap();
             assert_eq!(store.get().director.mcp_allow, want, "{raw}");
         }
+    }
+
+    #[test]
+    fn a_stored_list_drops_names_without_the_mcp_prefix_and_names_over_the_length_limit() {
+        let long = format!("mcp__{}", "x".repeat(MAX_ALLOW_NAME_LEN));
+        let at_limit = format!("mcp__{}", "y".repeat(MAX_ALLOW_NAME_LEN - MCP_PREFIX.len()));
+        let Value::Object(object) = json!({
+            ALLOW_KEY: ["bash", "mcp_one", "mcp__a__b", long, at_limit.clone()]
+        }) else {
+            unreachable!()
+        };
+
+        assert_eq!(
+            parse(&object).mcp_allow,
+            ["mcp__a__b".to_string(), at_limit]
+        );
+    }
+
+    #[test]
+    fn a_stored_list_is_cut_to_the_most_names_the_settings_write_accepts() {
+        let names: Vec<String> = (0..MAX_ALLOW_NAMES + 25)
+            .map(|n| format!("mcp__s__t{n}"))
+            .collect();
+        let Value::Object(object) = json!({ ALLOW_KEY: names }) else {
+            unreachable!()
+        };
+
+        let kept = parse(&object).mcp_allow;
+
+        assert_eq!(kept.len(), MAX_ALLOW_NAMES);
+        assert_eq!(kept[0], "mcp__s__t0");
     }
 
     #[tokio::test]

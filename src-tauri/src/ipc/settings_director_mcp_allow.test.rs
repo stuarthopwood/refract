@@ -31,8 +31,8 @@ async fn make_state() -> AppState {
 
 #[tokio::test]
 async fn anything_but_a_list_of_mcp_tool_names_is_rejected_and_leaves_settings_unchanged() {
-    let too_long = format!("mcp__{}", "a".repeat(MAX_NAME_LEN));
-    let too_many: Vec<Value> = (0..=MAX_NAMES)
+    let too_long = format!("mcp__{}", "a".repeat(MAX_ALLOW_NAME_LEN));
+    let too_many: Vec<Value> = (0..=MAX_ALLOW_NAMES)
         .map(|n| json!(format!("mcp__s__{n}")))
         .collect();
     for args in [

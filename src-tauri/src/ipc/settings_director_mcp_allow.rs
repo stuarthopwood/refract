@@ -2,11 +2,9 @@
 use serde_json::Value;
 
 use super::{AppState, Dispatcher, HandlerFuture, IpcError};
-use crate::omp::director_overlay::MCP_PREFIX;
+use crate::omp::director_overlay::{MAX_ALLOW_NAMES, MAX_ALLOW_NAME_LEN, MCP_PREFIX};
 
 const METHOD: &str = "settings.setDirectorMcpAllow"; // Same literal as `register`, which the parity check reads.
-const MAX_NAMES: usize = 500;
-const MAX_NAME_LEN: usize = 256;
 
 pub fn register(d: &mut Dispatcher) {
     d.register(
@@ -25,8 +23,8 @@ fn require_names(args: &[Value]) -> Result<Vec<String>, IpcError> {
         .first()
         .and_then(Value::as_array)
         .ok_or_else(|| invalid("`names` must be an array of strings".to_string()))?;
-    if list.len() > MAX_NAMES {
-        return Err(invalid(format!("at most {MAX_NAMES} names")));
+    if list.len() > MAX_ALLOW_NAMES {
+        return Err(invalid(format!("at most {MAX_ALLOW_NAMES} names")));
     }
     list.iter()
         .map(|entry| {
@@ -34,9 +32,9 @@ fn require_names(args: &[Value]) -> Result<Vec<String>, IpcError> {
                 .as_str()
                 .ok_or_else(|| invalid("every name must be a string".to_string()))?
                 .trim();
-            if !name.starts_with(MCP_PREFIX) || name.len() > MAX_NAME_LEN {
+            if !name.starts_with(MCP_PREFIX) || name.len() > MAX_ALLOW_NAME_LEN {
                 return Err(invalid(format!(
-                    "`{name}` is not an exact `{MCP_PREFIX}` tool name of at most {MAX_NAME_LEN} characters"
+                    "`{name}` is not an exact `{MCP_PREFIX}` tool name of at most {MAX_ALLOW_NAME_LEN} characters"
                 )));
             }
             Ok(name.to_string())

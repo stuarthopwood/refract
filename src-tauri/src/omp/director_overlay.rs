@@ -41,6 +41,11 @@ fn file_name(project: &str) -> String {
 /// How omp names an MCP tool: `mcp__<server>__<tool>`.
 pub const MCP_PREFIX: &str = "mcp__";
 
+/// The most names a developer may opt in to, and the longest one; the Settings write refuses more and
+/// a stored list is cut to the same limits on read.
+pub const MAX_ALLOW_NAMES: usize = 500;
+pub const MAX_ALLOW_NAME_LEN: usize = 256;
+
 /// The MCP tool names in `get_state` data's `dumpTools`, which holds names or objects with a `name`.
 pub fn mcp_names(state: &Value) -> BTreeSet<String> {
     let Some(list) = state.get("dumpTools").and_then(Value::as_array) else {
