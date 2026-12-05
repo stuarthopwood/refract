@@ -7,7 +7,7 @@ import type { IpcError } from '../../../shared/ipc'
 import type { VoiceStatus } from '../../../shared/ipc-voice'
 import { chordMatches } from '../palette/actionRegistry'
 import { chordFromSetting, keyupEndsChord } from './voiceChord'
-import { PTT_IDLE, pttReduce, type BackendPhase, type PttEvent, type PttState } from './pushToTalkMachine'
+import { PTT_IDLE, pttReduce, type BackendPhase, type PttCommand, type PttEvent, type PttState } from './pushToTalkMachine'
 
 // A failed start or a lost device sets `lastError`, which outranks the (already cleared) recording phase.
 function backendPhase(state: { lastError: IpcError | null; status: VoiceStatus | null }): BackendPhase {
@@ -21,6 +21,8 @@ export function startPushToTalk(): () => void {
   // The start request in flight: a release or cancel before it resolves must wait for the backend to accept it.
   let pending: Promise<boolean> = Promise.resolve(false)
   let escapeAttached = false
+  // Only a recording the chord started ends on its release: a mic-button recording shares the Space key.
+  let chordHeld = false
 
   // Capture phase plus stopPropagation keeps Escape from reaching MessageInput, whose Esc clears the draft (FR-005).
   const onEscape = (event: KeyboardEvent): void => {
@@ -38,14 +40,23 @@ export function startPushToTalk(): () => void {
     else window.removeEventListener('keydown', onEscape, true)
   }
 
-  function dispatch(event: PttEvent, sessionId?: string): void {
+  function dispatch(event: PttEvent, sessionId?: string): PttCommand {
+    const before = state
     const step = pttReduce(state, event)
     state = step.state
+    if (state.kind !== 'listening') chordHeld = false
     syncEscape()
     const voice = useVoiceStore.getState()
+    // A recording the backend already reports (the mic button started it) has no start in flight to wait for.
+    const accepted = before.kind === 'listening' && before.confirmed
+    const whenAccepted = (run: () => Promise<void>): void => {
+      if (accepted) void run()
+      else void pending.then((started) => { if (started) void run() })
+    }
     if (step.command === 'start' && sessionId) pending = voice.startRecording(sessionId)
-    else if (step.command === 'stop') void pending.then((started) => { if (started) void useVoiceStore.getState().stopRecording() })
-    else if (step.command === 'cancel') void pending.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
+    else if (step.command === 'stop') whenAccepted(() => useVoiceStore.getState().stopRecording())
+    else if (step.command === 'cancel') whenAccepted(() => useVoiceStore.getState().cancelRecording())
+    return step.command
   }
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -58,15 +69,15 @@ export function startPushToTalk(): () => void {
     event.preventDefault()
     // Auto-repeat of a held chord must not restart a recording that just ended.
     if (event.repeat) return
-    dispatch({ type: 'chordDown' }, sessionId)
+    if (dispatch({ type: 'chordDown' }, sessionId) === 'start') chordHeld = true
   }
 
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (state.kind !== 'listening') return
+    if (state.kind !== 'listening' || !chordHeld) return
     if (keyupEndsChord(event, chordFromSetting(useSettingsStore.getState().settings.voicePushToTalkKey ?? ''))) dispatch({ type: 'chordUp' })
   }
 
-  const onBlur = (): void => dispatch({ type: 'blur' })
+  const onBlur = (): void => void dispatch({ type: 'blur' })
   const onVisibility = (): void => {
     if (document.visibilityState === 'hidden') dispatch({ type: 'blur' })
   }

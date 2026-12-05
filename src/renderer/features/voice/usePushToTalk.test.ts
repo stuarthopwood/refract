@@ -253,4 +253,25 @@ describe('startPushToTalk (#2500)', () => {
     await settle()
     expect(voice.startRecording).toHaveBeenCalledTimes(2)
   })
+
+  it('Given the mic button started a recording, When Escape or a blur arrives, Then it is cancelled without a chord start', async () => {
+    const listening = { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never
+    useVoiceStore.setState({ status: listening })
+    keydown({ key: 'Escape', code: 'Escape' })
+    await settle()
+    expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+    useVoiceStore.setState({ status: { model: 'ready', recording: null } as never })
+    useVoiceStore.setState({ status: listening })
+    fire('blur')
+    await settle()
+    expect(voice.cancelRecording).toHaveBeenCalledTimes(2)
+    expect(voice.startRecording).not.toHaveBeenCalled()
+  })
+
+  it('Given the mic button started a recording with Space, When Space is released, Then the chord handler does not stop it', async () => {
+    useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+    keyup({ key: ' ', code: 'Space' })
+    await settle()
+    expect(voice.stopRecording).not.toHaveBeenCalled()
+  })
 })

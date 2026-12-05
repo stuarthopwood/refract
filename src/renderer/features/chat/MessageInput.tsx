@@ -35,6 +35,7 @@ import { useTransientFlag } from '@/lib/use-transient-flag'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
 import { AttachButton, ReasoningPicker } from './ComposerPickers'
+import { ComposerVoice } from '../voice/ComposerVoice'
 import { ModelPicker } from './ModelPicker'
 import { openRoleSwitcher } from './useRoleCycleShortcut'
 import { AttachmentStrip, ChipOverlaySegments } from './AttachmentStrip'
@@ -938,6 +939,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           <ReasoningPicker sessionId={sessionId} />
           <ComposerBranchLabel sessionId={sessionId} />
           <AttachButton sessionId={sessionId} disabled={disabled} />
+          <ComposerVoice sessionId={sessionId} />
           <ComposerIndentHint id={indentHintId} tabMovesFocus={indent.tabMovesFocus} />
         </ComposerFooter>
       </ComposerBox>
