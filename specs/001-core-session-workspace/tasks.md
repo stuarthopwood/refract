@@ -1,5 +1,17 @@
 # Tasks: Core session workspace
 
+## Phase 240: Convergence (2026-12-04, #2497 two-line slash menu rows and #2669 muted banner and Find bar borders, FR-810 to FR-814)
+
+Owned files: `src/renderer/components/ui/listbox-option.tsx`, `PaneBanner.tsx`, `floating-layer.tsx`, `src/renderer/features/chat/SlashMenu.tsx`, `useSlashMenuCompletion.ts`, `features/chat-nav/search/FindBar.tsx` and their tests.
+
+- [x] T1890 [US1] #2497: `ListboxOption` gains `description` and `descriptionTitle` props (two-line clamped muted line, row `title`, `aria-describedby`); rows without them are unchanged, per FR-810, FR-811
+- [x] T1891 [US1] #2497: `SlashMenu` renders every row (and the "Run /x" row) through the description prop, drops the truncate and description-only widening and the `hasQuery` prop, per FR-810, FR-811
+- [x] T1892 [US1] #2497: the composer menu is `w-96 max-w-full` with `max-h-80`, per FR-812
+- [x] T1893 [US1] #2669: `PaneBanner` info tone border is transparent, per FR-813
+- [x] T1894 [US1] #2669: `FloatingLayer` gains `edge="divider"`, used by `FindBar`, per FR-814
+- [x] T1895 [US1] Tests: `listbox-option.test.ts`, `SlashMenu.test.ts`, `PaneBanner.test.ts`, `floating-layer.test.ts`
+- [x] T1896 [US1] Live check with `verify-refract-tauri-build-live`, isolated data: the `/` menu with a long description at 100% and 130% App text size, the Find bar and a Long conversation banner in the dark, light and high-contrast themes, per FR-810 to FR-814 (live check 2026-12-04, merged debug build, evidence in scratch)
+
 ## Phase 110: Convergence (2026-11-26, #1926 Subagents card header, Goal strip and segmented progress, FR-146, SC-014, FR-064 amended; clarification "Session 2026-11-26 (Subagents card redesign children, #1926 to #1930)", US1 scenario 22; epic #1931) [Wave 1]
 
 Written before the build. **Wave 1 of 3**: runs in parallel with Phases 111 and 112, after #1925 (Phase 109) lands the view-model. Owned files: `src/renderer/components/ProgressStrip.tsx`, `src/renderer/features/subagents/card/SubagentsCardHeader.tsx`, `card/GoalStrip.tsx`, `card/headerStats.ts` (all new except `ProgressStrip.tsx`), and the card header region of `src/renderer/features/chat/SubagentChainRow.tsx`. No other lane edits these; Phase 113 edits `SubagentChainRow.tsx` later (collapse state), so do not touch that part here. Findings: `missing` = the Goal strip, the header stats formatter and the segmented bar; `partial` = `ProgressStrip` (has the `progressbar` role, label, `aria-valuenow` and polite `doneText` announcer, but no per-segment state) and `SubagentChainRow` (draws the header from its own counts and omits the ticking duration from the trigger's `aria-label`, which stays); `matches` = `stageRollupText` already drops zero parts, the pattern `headerStats.ts` follows. ADR 0003: the shared `ProgressStrip` is extended first; nothing is forked. Design source: `docs/design/subagents-redesign/`; colours come from tokens, never the mock's `zinc-*`, `emerald-*` or `#0d0d10`.
@@ -7203,3 +7215,41 @@ Assessment: written before the build. A Session launch reads the Project's agent
 - [x] T1631 [US1] `omp/untrusted_overlay.rs`, `omp/project_approvals.rs`: pin `tools.approval.<tool>` for every tool the Project's settings files name; a file that is unreadable, unparseable, over 1 MiB or alias-expanded refuses the launch per FR-608
 - [x] T1632 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
 - [x] T1633 [US1] `session/agent/project_approval_watch.rs`: poll the settings files every 500 ms and hard-kill the Session with a banner on a new unpinned tool, a parse failure or a watch failure per FR-608
+
+## Phase 235: Convergence (2026-12-04, issue #2556 under epic #2222, fenced code card in the Rendered Markdown view, FR-760 to FR-766, SC-176 to SC-177; RENDERER lane)
+
+Assessment: written before the build. `livePreview.ts` hides every `CodeMark` except inside `FencedCode` and only gives the block a tinted line class, and nothing colours the nested language tokens, so a fence shows as raw text on a band. The theme tokens (`--code-block-*`, `--md-code-label`, `--syntax-*`) and their contrast pairs already exist.
+
+- [x] T1840 [US1] #2556: spec amendment, FR-760 to FR-766, SC-176, SC-177 and this phase. Per FR-760 to FR-766
+- [x] T1841 [US1] #2556: `livePreview.ts` draws a fenced block as a card (first and last line classes) and, off the caret, replaces the opening fence line with the language label widget and hides the closing fence line, per FR-760 to FR-762
+- [x] T1842 [US1] #2556: `editorTheme.ts` styles the card and label and exports `codeHighlight` (`--syntax-*` tokens), which `livePreview()` installs so the Source view is unchanged, per FR-760, FR-763
+- [x] T1843 [US1] #2556: co-located tests in `livePreview.test.ts`: card lines, label, hidden and shown fences, unnamed and unclosed fences, per FR-760 to FR-762
+- [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
+- [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
+- [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 236: Convergence (2026-12-04, issue #2668 under epic #2222, one Subagents card and strip scaling, FR-770 to FR-776, SC-178 to SC-179, RENDERER)
+
+- [x] T1850 [US1] #2668: `TranscriptRow.tsx` and `Transcript.tsx` draw a Stage only in the per-turn chain card, one Stage or many; the inline `StageGroupRow` and its jump plumbing are removed, per FR-770
+- [x] T1851 [US1] #2668: `ChainStageLine.tsx` shows the goal brief and `Uses:` line in its expanded body via `StageContextBrief`; one header `Show subagents panel` link, per-agent `AgentShowButton.tsx` on hover or focus, per FR-771
+- [x] T1852 [US1] #2668: `ProgressStrip.tsx` `mergeDoneRuns` (`MERGE_ABOVE` 24, flex-grow merged block), per FR-772
+- [x] T1853 [US1] #2668: `ListCardButton` `surface` variant becomes unboxed `divided`; chain card added to the allow-list in `docs/design/components.md`, per FR-773
+- [x] T1854 [US1] #2668: new `foldStages.ts` (`FOLD_ABOVE` 8, `RECENT_STAGES` 5) and `StageFoldRow.tsx`, per FR-774, FR-775
+- [x] T1855 [US1] #2668: unit tests in `ProgressStrip.test.ts`, `foldStages.test.ts` and `SubagentChainRow.test.ts`, per FR-776
+- [x] T1856 [US1] #2668: live check on a debug build: a one-Stage turn and a 121-Stage turn at narrow and wide pane widths, per SC-178, SC-179 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
+
+- [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
+- [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
+- [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
+- [x] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784). (live check 2026-12-04, merged debug build, evidence in scratch)
+
+## Phase 239: Convergence (2026-12-04, issues #2533 and #2496 under epic #2222, collapsed-line status column and meta centring, FR-800 to FR-803, RENDERER)
+
+- [x] T1880 [US1] #2533: `toolRowParts.tsx` `RowTrailing`: icon first, then the duration column, then a fixed-width lead column, per FR-800, FR-802
+- [x] T1881 [US1] #2533: `ToolRow.tsx` nested `SpineList` gets `mr-2` so nested rows keep the parent's right edge, per FR-801
+- [x] T1882 [US1] #2496: `CollapsedLine.tsx` meta in a `flex h-5 items-center` box; action centred with `top-1 h-5` instead of `translate-y-0.5`, per FR-803
+- [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
+- [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
+- [x] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre (live check 2026-12-04, merged debug build, evidence in scratch)
