@@ -67,9 +67,10 @@ async fn apply_policy(label: &str, repo_file: Option<&str>) -> Fixture {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let id = format!("session-{label}");
     let session = make_session(
         &id,
@@ -175,9 +176,10 @@ async fn sessions_delete_with_no_policy_file_deletes_as_before() {
         .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
         .await
         .expect("add_repository");
-    let added = add_worktree_with_generated_name(&repo, "main")
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     let session = make_session(
         "session-mcp-none",
         "repo-1",

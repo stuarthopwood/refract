@@ -11,7 +11,9 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@/components/ui/dialog'
+import { ProjectTrustChoice } from '@/components/ProjectTrustChoice'
 import { Input } from '@/components/ui/input'
+import { saveProjectTrust } from '@/lib/save-project-trust'
 import { notify, useRepositoriesStore } from '@/state'
 
 export interface AddProjectDialogProps {
@@ -33,11 +35,15 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
   const [path, setPath] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [browsing, setBrowsing] = useState(false)
+  const [trust, setTrust] = useState(false)
   const add = useRepositoriesStore((state) => state.add)
 
   function handleOpenChange(next: boolean): void {
     setOpen(next)
-    if (!next) setPath('')
+    if (!next) {
+      setPath('')
+      setTrust(false)
+    }
   }
   async function handleBrowse(): Promise<void> {
     setBrowsing(true)
@@ -56,6 +62,7 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
     if (!trimmed) return
     setSubmitting(true)
     const repository = await add(trimmed)
+    if (repository && trust) await saveProjectTrust(repository.id, true, "Added the project, but couldn't trust it")
     setSubmitting(false)
     if (repository) handleOpenChange(false)
   }
@@ -95,6 +102,7 @@ export function AddProjectDialog({ trigger, open: controlledOpen, onOpenChange }
               Paste the folder path
             </p>
           </div>
+          <ProjectTrustChoice id="add-project-trust" checked={trust} onCheckedChange={setTrust} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
               Cancel

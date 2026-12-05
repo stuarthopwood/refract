@@ -1,13 +1,26 @@
 // The repo has no jsdom, so the panel renders to a string; the list is a pure component, so its element tree is read directly for keys.
-import { createElement, isValidElement, type ReactElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from '@/state/checklist-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
+import type * as RowModule from './ChecklistRow'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { makeChecklist, makeItem } from './checklist-fixtures'
+
+// A hook-using list cannot be called as a function, so the rows it renders report their props here.
+const rowProps = vi.hoisted(() => [] as ComponentProps<typeof RowModule.ChecklistRow>[])
+vi.mock('./ChecklistRow', async (importOriginal) => {
+  const actual = await importOriginal<typeof RowModule>()
+  return {
+    ChecklistRow: (props: ComponentProps<typeof RowModule.ChecklistRow>) => {
+      rowProps.push(props)
+      return createElement(actual.ChecklistRow, props)
+    }
+  }
+})
 
 // Server rendering reads the store's initial snapshot, so patch that too.
 function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void {
@@ -42,21 +55,61 @@ describe('ChecklistPanel', () => {
     expect(html).toContain('<ol aria-label="Ship it">')
     expect(html.match(/<li[ >]/g)).toHaveLength(3)
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
-
-    const list = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: () => {} })
-    const runs = list.props.children as ReactElement<{ children: ReactElement[] }>[]
-    const rows = (runs[0]?.props.children as ReactElement<{ children: ReactElement[] }>[]).find((child) => child?.type === 'ol')?.props.children as ReactElement[]
-    expect(rows.every(isValidElement)).toBe(true)
-    expect(rows.map((row) => row.key)).toEqual(['a', 'b', 'c'])
   })
 
   it('list_ticks_report_the_item_id', () => {
     const onTick = vi.fn()
+    rowProps.length = 0
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    const listOl = ChecklistList({ sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick }).props.children as ReactElement<{ children: ReactElement[] }>[]
-    const rows = (listOl[0]?.props.children as ReactElement<{ children: ReactElement[] }>[]).find((child) => child?.type === 'ol')?.props.children as ReactElement<{ onTick: (itemId: string) => void }>[]
-    rows[1]?.props.onTick('b')
+    renderToStaticMarkup(createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick }))
+    rowProps.find((props) => props.item.id === 'b')?.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
+  })
+
+  describe('dependency order and parallel groups', () => {
+    // i5 waits on i3 and i4, i6 on i3 and i4: i3 and i4 can run together, so can i5 and i6; i1 and i2 are plain rows.
+    const items = [
+      makeItem({ id: 'i5', dependsOn: ['i3', 'i4'] }),
+      makeItem({ id: 'i3' }),
+      makeItem({ id: 'i6', dependsOn: ['i3', 'i4'] }),
+      makeItem({ id: 'i4' }),
+      makeItem({ id: 'i1', status: 'complete' })
+    ]
+    const renderView = (view: ChecklistView): string => {
+      seed({ checklist: makeChecklist({ items }), loaded: true })
+      setView(view)
+      return render()
+    }
+    const order = (html: string): string[] => [...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1] ?? '')
+
+    it('lists_dependencies_before_the_items_that_wait_on_them', () => {
+      expect(order(renderView('all'))).toEqual(['i3', 'i4', 'i1', 'i5', 'i6'])
+    })
+
+    it('wraps_each_run_of_parallel_steps_in_one_named_group', () => {
+      const html = renderView('all')
+      expect([...html.matchAll(/aria-label="(Can run in parallel[^"]*)"/g)].map((m) => m[1])).toEqual(['Can run in parallel: #i3, #i4, #i1', 'Can run in parallel: #i5, #i6'])
+    })
+
+    it('keeps_the_list_semantics_by_holding_a_real_ol_of_rows_inside_the_group', () => {
+      const html = renderView('all')
+      expect(html).toMatch(/<li[^>]*><div role="group" aria-label="Can run in parallel: #i5, #i6"[^>]*><p aria-hidden="true"[^>]*>.*?<\/p><ol><li data-slot="checklist-row"/)
+      expect(html).not.toMatch(/<(?:ol|ul)[^>]*role="group"/)
+      expect(html).not.toMatch(/<li[^>]*aria-hidden/)
+    })
+
+    it('hiding_a_complete_step_keeps_the_other_layers_and_groups', () => {
+      const html = renderView('todo')
+      expect(order(html)).toEqual(['i3', 'i4', 'i5', 'i6'])
+      expect(html.match(/aria-label="Can run in parallel/g)).toHaveLength(2)
+    })
+
+    it('a_checklist_with_no_dependencies_has_no_group_and_keeps_creation_order', () => {
+      seed({ checklist: makeChecklist({ items: [makeItem({ id: 'i2' }), makeItem({ id: 'i1' })] }), loaded: true })
+      const html = render()
+      expect(order(html)).toEqual(['i2', 'i1'])
+      expect(html).not.toContain('Can run in parallel')
+    })
   })
 
   it('rows_get_their_pending_and_refusal_state', () => {

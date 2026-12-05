@@ -62,3 +62,23 @@ describe('GroupHeaderTrigger active-Session badge (issue #1854, FR-193)', () => 
     expect(markerSpan).not.toContain('data-slot="badge"')
   })
 })
+
+describe('GroupHeaderTrigger status (FR-616)', () => {
+  it('puts the untrusted status in the trigger accessible name, so colour is not the only cue', () => {
+    expect(render({ status: 'Not trusted' })).toContain('aria-label="Refract, Not trusted"')
+  })
+
+  it('shows the status as a badge hidden from assistive tech so it is not read twice', () => {
+    expect(render({ status: 'Not trusted' })).toMatch(/<span[^>]*aria-hidden="true"[^>]*data-slot="badge"[^>]*>Not trusted<\/span>|<span[^>]*data-slot="badge"[^>]*aria-hidden="true"[^>]*>Not trusted<\/span>/)
+  })
+
+  it('adds no status wording for a trusted Project', () => {
+    const html = render()
+    expect(html).not.toContain('Not trusted')
+    expect(html).not.toContain('aria-label')
+  })
+
+  it('keeps the status in the name alongside the count and active Sessions', () => {
+    expect(render({ count: 3, status: 'Not trusted', activeSessions: TWO })).toContain('aria-label="Refract, 3, 2 active Sessions: Refract Dev Team: Waiting for 2 subagents; Docs: Working..., Not trusted"')
+  })
+})

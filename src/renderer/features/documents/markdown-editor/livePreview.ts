@@ -1,9 +1,10 @@
 // The Rendered view's decoration layer (FR-036): syntax hidden off the caret, formatting drawn over the source text. Only
 // decorations are added; the document is never changed, so Source view and saving see the same bytes (FR-038).
 // `previewEntries` is the pure part (state in, entries out); `livePreview` turns them into CodeMirror decorations.
-import { syntaxTree } from '@codemirror/language'
+import { syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { EditorState, StateField, type Extension, type Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
+import { codeHighlight } from './editorTheme'
 import { imagePlaceholders } from './imagePlaceholder'
 import { lockedBlocks, lockedRanges } from './lockedBlocks'
 
@@ -13,6 +14,7 @@ export type PreviewEntry =
   | { kind: 'hide'; from: number; to: number }
   | { kind: 'bullet'; from: number; to: number }
   | { kind: 'rule'; from: number; to: number }
+  | { kind: 'fence'; from: number; to: number; label: string }
 
 interface Span {
   from: number
@@ -20,6 +22,7 @@ interface Span {
 }
 
 type SyntaxNodeRef = Parameters<NonNullable<Parameters<ReturnType<typeof syntaxTree>['iterate']>[0]['enter']>>[0]
+type SyntaxNode = SyntaxNodeRef['node']
 
 const ATX = /^ATXHeading([1-6])$/
 const SETEXT = /^SetextHeading([12])$/
@@ -79,7 +82,7 @@ export function previewEntries(state: EditorState, skip: readonly Span[] = []): 
         case 'StrikethroughMark':
         case 'CodeMark': {
           const parent = node.node.parent
-          if (parent && (parent.name !== 'FencedCode') && !marked(parent)) entries.push({ kind: 'hide', from: node.from, to: node.to })
+          if (parent && !marked(parent)) entries.push({ kind: 'hide', from: node.from, to: node.to })
           return
         }
         case 'Link': {
@@ -116,8 +119,9 @@ export function previewEntries(state: EditorState, skip: readonly Span[] = []): 
           else addLines(state, entries, node.from, node.to, 'cm-md-rule-line')
           return
         case 'FencedCode':
-          addLines(state, entries, node.from, node.to, 'cm-md-codeblock')
-          return
+          addCodeCard(state, entries, node.node, marked(node))
+          // The code is not Markdown: a nested language's own nodes must not be drawn as if it were.
+          return false
         case 'Table':
           addLines(state, entries, node.from, node.to, 'cm-md-table')
           return
@@ -125,6 +129,26 @@ export function previewEntries(state: EditorState, skip: readonly Span[] = []): 
     }
   })
   return entries
+}
+
+/** A fenced block is a card: its lines keep the code surface, and the fence lines hide (the opening one becomes the language label) unless the caret is inside. */
+function addCodeCard(state: EditorState, entries: PreviewEntry[], node: SyntaxNode, showFences: boolean): void {
+  const first = state.doc.lineAt(node.from).number
+  const last = state.doc.lineAt(node.to).number
+  const [open, close] = node.getChildren('CodeMark')
+  const info = node.getChild('CodeInfo')
+  // Only the language is the label: the rest of the info string is attributes (`js {1}`).
+  const label = info ? (state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0] ?? '') : ''
+  // Screen readers get the language once, on the card's first line, because the drawn label is hidden from them.
+  const announce = !showFences && open && label ? { role: 'group', 'aria-label': `${label} code block` } : undefined
+  for (let n = first; n <= last; n++) {
+    const edge = (n === first ? ' cm-md-codeblock-top' : '') + (n === last ? ' cm-md-codeblock-bottom' : '')
+    entries.push({ kind: 'line', from: state.doc.line(n).from, className: `cm-md-codeblock${edge}`, attributes: n === first ? announce : undefined })
+  }
+  if (showFences) return
+  if (open) entries.push({ kind: 'fence', from: open.from, to: state.doc.lineAt(open.from).to, label })
+  // An unclosed fence has no second mark; its last line is code, not a fence.
+  if (close && state.doc.lineAt(close.from).number !== first) entries.push({ kind: 'hide', from: close.from, to: state.doc.lineAt(close.to).to })
 }
 
 class BulletWidget extends WidgetType {
@@ -135,6 +159,22 @@ class BulletWidget extends WidgetType {
     const el = document.createElement('span')
     el.className = 'cm-md-bullet'
     el.textContent = '\u2022'
+    el.setAttribute('aria-hidden', 'true')
+    return el
+  }
+}
+
+class FenceLabelWidget extends WidgetType {
+  constructor(private readonly label: string) {
+    super()
+  }
+  eq(other: FenceLabelWidget): boolean {
+    return other.label === this.label
+  }
+  toDOM(): HTMLElement {
+    const el = document.createElement('span')
+    el.className = 'cm-md-codelabel'
+    el.textContent = this.label
     el.setAttribute('aria-hidden', 'true')
     return el
   }
@@ -164,6 +204,7 @@ function decorationsFor(state: EditorState): DecorationSet {
     if (entry.kind === 'line') ranges.push(Decoration.line({ class: entry.className, attributes: entry.attributes }).range(entry.from))
     else if (entry.to <= entry.from) continue
     else if (entry.kind === 'mark') ranges.push(Decoration.mark({ class: entry.className }).range(entry.from, entry.to))
+    else if (entry.kind === 'fence') ranges.push(Decoration.replace({ widget: new FenceLabelWidget(entry.label) }).range(entry.from, entry.to))
     else ranges.push((entry.kind === 'hide' ? hide : entry.kind === 'bullet' ? bullet : rule).range(entry.from, entry.to))
   }
   // `true` sorts them: entries come in tree order, which is not start-side order.
@@ -179,5 +220,5 @@ const previewField = StateField.define<DecorationSet>({
 
 /** The Rendered view's whole layer: live preview, locked blocks and image placeholders. */
 export function livePreview(): Extension {
-  return [lockedBlocks, previewField, imagePlaceholders]
+  return [lockedBlocks, previewField, imagePlaceholders, syntaxHighlighting(codeHighlight)]
 }

@@ -60,9 +60,10 @@ export function rankSlashMenuCommands(state: SlashMenuState, commands: readonly 
 }
 
 export const COMPOSER_MENU_NOTICE_CLASS =
-  'absolute bottom-full left-0 z-10 mb-1 w-72 rounded-lg bg-menu-surface p-2 text-sm text-muted-foreground shadow-md ring-1 ring-elevated-edge'
+  'absolute bottom-full left-0 z-10 mb-1 w-96 max-w-full rounded-lg bg-menu-surface p-2 text-sm text-muted-foreground shadow-md ring-1 ring-elevated-edge'
+// Two-line rows are taller, so the list keeps room for about five before it scrolls.
 export const COMPOSER_MENU_LIST_CLASS =
-  'absolute bottom-full left-0 z-10 mb-1 max-h-56 w-72 overflow-y-auto overflow-x-hidden rounded-lg bg-menu-surface p-1 text-sm text-popover-foreground shadow-md ring-1 ring-elevated-edge'
+  'absolute bottom-full left-0 z-10 mb-1 max-h-80 w-96 max-w-full overflow-y-auto overflow-x-hidden rounded-lg bg-menu-surface p-1 text-sm text-popover-foreground shadow-md ring-1 ring-elevated-edge'
 const STUCK_HEADING_COVERS_LIST_PADDING_CLASS = 'sticky -top-1 z-10 bg-menu-surface pt-2'
 
 export interface SlashMenuProps {
@@ -72,7 +73,6 @@ export interface SlashMenuProps {
   labelPrefix?: string
   ariaLabel?: string
   noMatchesText?: string
-  hasQuery?: boolean
   onSelect(command: SlashCommand, isRunBare?: boolean): void
   onActiveIndexChange(index: number): void
 }
@@ -104,7 +104,6 @@ export function SlashMenu({
   labelPrefix = '/',
   ariaLabel = 'Slash commands',
   noMatchesText = 'No matching commands',
-  hasQuery = true,
   onSelect,
   onActiveIndexChange
 }: SlashMenuProps) {
@@ -151,45 +150,17 @@ export function SlashMenu({
                 selected={index === activeIndex}
                 onActivate={() => onActiveIndexChange(index)}
                 onSelect={() => onSelect(match.command, match.isRunBare)}
-                className="scroll-mt-6 justify-between"
+                className="scroll-mt-6"
+                description={match.isRunBare ? 'Send now' : match.command.description}
+                // The bare row's own name does not say what activating it does.
+                descriptionTitle={match.isRunBare ? `Run /${match.command.name} now, without choosing a subcommand` : undefined}
               >
                 {match.isRunBare ? (
-                  <>
-                    {/* Round 2 gate finding L3 (decided 2026-10-18): a muted "Send now" hint plus a
-                        `title` -- this row's own name alone ("Run /advisor") does not say what
-                        activating it DOES, unlike every ordinary row, which shows its real description
-                        in the same slot below. */}
-                    <span className="min-w-0 truncate font-normal" title={`Run /${match.command.name} now, without choosing a subcommand`}>
-                      {`Run /${match.command.name}`}
-                    </span>
-                    <span className="min-w-0 shrink-[1000] truncate text-xs font-normal text-muted-foreground">Send now</span>
-                  </>
+                  `Run /${match.command.name}`
                 ) : (
                   <>
-                    <span className="min-w-0 truncate font-normal" title={match.command.name}>
-                      {labelPrefix}
-                      {renderMatchedName(match.command.name, match.nameMatchRanges)}
-                    </span>
-                    {/* M3 (gate round 1, "your call, record it"): no bold ever applies to a description
-                        (decision 5), so an empty `nameMatchRanges` is the ONLY signal this row carries
-                        for "this did not match by name or alias" -- rather than add a second field just
-                        to tell a genuine description-only match apart from an alias win with nothing to
-                        bold, the simpler, uniform rule wins: any row with nothing bolded shows its full
-                        description, never truncated, so the one case that actually needs the extra
-                        context (a description-only hit) is never silently clipped. Round 2 gate finding
-                        M2 (decided 2026-10-18): that rule only actually means something once there IS a
-                        query to have matched against -- `hasQuery` gates it so the bare `/` list and an
-                        empty subcommand step (every row's `nameMatchRanges` is empty there too, simply
-                        because there is nothing yet to bold) stay one line per row like every other
-                        step, instead of every row flaring open to its full description. */}
-                    <span
-                      className={cn(
-                        'min-w-0 shrink-[1000] text-xs font-normal text-muted-foreground',
-                        hasQuery && match.nameMatchRanges.length === 0 ? 'whitespace-normal' : 'truncate'
-                      )}
-                    >
-                      {match.command.description}
-                    </span>
+                    {labelPrefix}
+                    {renderMatchedName(match.command.name, match.nameMatchRanges)}
                   </>
                 )}
               </ListboxOption>

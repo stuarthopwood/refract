@@ -39,6 +39,7 @@ function showHighlight(sessionId: string, itemId: string): void {
 /** One checklist item: tick, text, status with icon and word, who completed it, its value, and why a tick was refused. */
 function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, onTick }: ChecklistRowProps) {
   const id = useId()
+  const numberId = `${id}-number`
   const textId = `${id}-text`
   const reasonId = `${id}-reason`
   const complete = item.status === 'complete'
@@ -76,17 +77,22 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
           // Never `disabled`: that would drop focus to the body while the result is pending. The store ignores a tick while pending or still missing its value.
           aria-disabled={pending || needsValue}
           aria-busy={pending}
-          aria-labelledby={textId}
+          aria-labelledby={`${numberId} ${textId}`}
           aria-describedby={describedBy}
           onCheckedChange={() => onTick(item.id)}
           className={cn(CHECKBOX_BOX_ONLY_CLASS, 'relative after:absolute after:-inset-1 after:content-[""]')}
         >
-          {pending ? <Spinner className="size-3" /> : <CheckboxIndicator />}
+          {pending ? <Spinner className="size-3" /> : <CheckboxIndicator className="text-severity-success" />}
         </CheckboxItem>
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span id={textId} className={cn(PLAIN_TEXT, complete && 'text-muted-foreground')}>
-          {item.text}
+        <span className="flex items-baseline gap-1">
+          <span id={numberId} data-checklist-number className="shrink-0 text-xs text-muted-foreground">
+            #{item.id}
+          </span>
+          <span id={textId} className={cn(PLAIN_TEXT, 'min-w-0', complete && 'text-muted-foreground')}>
+            {item.text}
+          </span>
         </span>
         <TimeChip item={item} />
         <TookLine item={item} />

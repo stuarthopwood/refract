@@ -509,6 +509,10 @@ async fn with_the_setting_off_no_card_call_is_made() {
     set_summarise_agent_cards(&fx, false).await;
 
     start_task(&fx).await;
+    poll_until("the group synthesis was called", || {
+        fx.exec.model_calls() >= 1
+    })
+    .await;
     fx.agent.handle_frame(wait_end("It is built.")).await;
     settle().await;
 

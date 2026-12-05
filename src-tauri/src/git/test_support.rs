@@ -1,6 +1,7 @@
 // Real git repos, since a mocked git proves nothing about the safety properties under test.
 // Scratch dirs live in a `test_scratch` TempDir that is removed when the test thread ends.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
@@ -52,4 +53,58 @@ pub(crate) async fn run_git(cwd: &Path, args: &[&str]) {
         .await
         .expect("spawn git");
     assert!(status.success(), "git {args:?} failed in {}", cwd.display());
+}
+
+/// Installs a repository hook that leaves a marker file when git runs it, and returns the
+/// marker path: the proof a run did or did not apply the repository's own hooks.
+pub(crate) async fn install_marker_hook(repo: &Path, hook: &str) -> PathBuf {
+    let marker = repo.join(format!("{hook}.ran"));
+    let script = format!(
+        "#!/bin/sh\ntouch \"{}\"\n",
+        marker.to_string_lossy().replace('\\', "/")
+    );
+    let path = repo.join(".git").join("hooks").join(hook);
+    tokio::fs::create_dir_all(path.parent().expect("hooks dir"))
+        .await
+        .expect("create hooks dir");
+    tokio::fs::write(&path, script).await.expect("write hook");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .await
+            .expect("make hook executable");
+    }
+    marker
+}
+
+/// The variables a command sets or removes itself, by name (`None` is a removal); inherited ones
+/// are not listed, so an empty map proves the command changed nothing.
+pub(crate) fn command_env(command: &Command) -> BTreeMap<String, Option<String>> {
+    command
+        .as_std()
+        .get_envs()
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.map(|value| value.to_string_lossy().into_owned()),
+            )
+        })
+        .collect()
+}
+
+/// The `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n` pairs in `env` as `(slot, key, value)`, in slot order.
+pub(crate) fn config_env_pairs(
+    env: &BTreeMap<String, Option<String>>,
+) -> Vec<(usize, String, String)> {
+    let mut pairs: Vec<(usize, String, String)> = env
+        .iter()
+        .filter_map(|(name, key)| {
+            let slot: usize = name.strip_prefix("GIT_CONFIG_KEY_")?.parse().ok()?;
+            let value = env.get(&format!("GIT_CONFIG_VALUE_{slot}"))?.clone()?;
+            Some((slot, key.clone()?, value))
+        })
+        .collect();
+    pairs.sort_by_key(|(slot, _, _)| *slot);
+    pairs
 }

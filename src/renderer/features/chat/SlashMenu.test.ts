@@ -18,6 +18,20 @@ describe('composer menus (#2229)', () => {
     expect(hasClassToken(panel, 'bg-menu-surface')).toBe(true)
     expect(hasClassToken(panel, 'bg-popover')).toBe(false)
   })
+
+  test('Given rows, Then the name is never truncated and the description is a two-line clamp that is the row title', () => {
+    const commands: SlashCommand[] = [{ name: 'goal', description: 'Start a goal the agent works toward', source: 'builtin', subcommands: [{ name: 'x', description: 'X' }] }]
+    const rows = rankSlashMenuCommands({ step: 'command', query: '' }, commands)
+    const html = renderToStaticMarkup(createElement(SlashMenu, { id: 'm', commands: rows, activeIndex: 0, onSelect: () => undefined, onActiveIndexChange: () => undefined }))
+    expect(html).not.toContain('truncate')
+    expect(html).toContain('title="Start a goal the agent works toward"')
+    expect(html).toContain('line-clamp-2')
+    const bare = rankSlashMenuCommands({ step: 'subcommand', parent: commands[0]!, query: '' }, commands)
+    const bareHtml = renderToStaticMarkup(createElement(SlashMenu, { id: 'm', commands: bare, activeIndex: 0, onSelect: () => undefined, onActiveIndexChange: () => undefined }))
+    expect(bareHtml).toContain('Run /goal')
+    expect(bareHtml).toContain('>Send now</span>')
+    expect(bareHtml).toContain('title="Run /goal now, without choosing a subcommand"')
+  })
 })
 
 describe('slash menu source grouping (#760)', () => {

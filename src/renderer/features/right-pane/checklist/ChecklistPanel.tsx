@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type FocusEvent } from 'react'
 import { ListChecksIcon } from 'lucide-react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
@@ -7,17 +7,20 @@ import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/s
 import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
+import { ParallelBracket } from '@/components/ParallelBracket'
 import type { Checklist } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { isHiddenByView, orderedItems, orderedRuns } from './checklist-view'
+import { listSections } from './checklist-order'
+import { isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
 import { useChecklistClock } from './useChecklistClock'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
+import { useKeepRowFocus } from './useKeepRowFocus'
 
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
   { value: 'todo', label: 'To do' },
@@ -37,33 +40,47 @@ interface ChecklistListProps {
   now: number
 }
 
-/** The active checklist's rows for the chosen view, keyed by item id so a row keeps its focus and state across updates. */
+/** The active checklist's rows for the chosen view in dependency order under their time headings, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, pending, refusals, now, onTick }: ChecklistListProps) {
+  // Memoised so a tick or a refusal elsewhere never re-sorts the list; the graph draws its own layers.
+  const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
+  const listRef = useRef<HTMLDivElement>(null)
+  const focusKeeper = useKeepRowFocus(listRef, checklist.id, sections)
   // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
   if (view === 'graph') {
-    return <DependencyGraph items={orderedItems(checklist.items, view, now)} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+    return <DependencyGraph items={checklist.items} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
   }
-  const runs = orderedRuns(checklist.items, view, now)
-  if (runs.every((run) => run.items.length === 0)) return <InlineStatus>All items are complete.</InlineStatus>
+  if (sections.length === 0) return <InlineStatus>All items are complete.</InlineStatus>
+  const renderRow = (item: Checklist['items'][number]) => (
+    <ChecklistRow
+      key={item.id}
+      item={item}
+      sessionId={sessionId}
+      checklistId={checklist.id}
+      agentRunning={agentRunning}
+      pending={pending[item.id] === true}
+      refusal={refusals[item.id]}
+      onTick={onTick}
+    />
+  )
   return (
     // Item ids restart at i1 per checklist, so a replace must remount the rows past the memo.
-    <div key={checklist.id}>
-      {runs.map((run) => (
-        <div key={run.heading ?? 'plain'}>
-          {run.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{run.heading}</h4>}
-          <ol aria-label={run.heading ?? (runs.length === 1 ? checklist.title : 'Complete')}>
-            {run.items.map((item) => (
-              <ChecklistRow
-                key={item.id}
-                item={item}
-                sessionId={sessionId}
-                checklistId={checklist.id}
-                agentRunning={agentRunning}
-                pending={pending[item.id] === true}
-                refusal={refusals[item.id]}
-                onTick={onTick}
-              />
-            ))}
+    <div ref={listRef} key={checklist.id} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
+      {sections.map((section) => (
+        <div key={section.heading ?? 'plain'}>
+          {section.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{section.heading}</h4>}
+          <ol aria-label={section.heading ?? (sections.length === 1 ? checklist.title : 'Complete')}>
+            {section.segments.map((segment) =>
+              segment.kind === 'row' ? (
+                renderRow(segment.item)
+              ) : (
+                <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
+                  <ParallelBracket list ids={segment.ids}>
+                    {segment.items.map(renderRow)}
+                  </ParallelBracket>
+                </li>
+              )
+            )}
           </ol>
         </div>
       ))}

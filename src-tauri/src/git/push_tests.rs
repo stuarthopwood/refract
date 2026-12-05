@@ -178,6 +178,7 @@ async fn a_force_with_nothing_ahead_never_runs_git_push() {
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
@@ -218,6 +219,7 @@ async fn an_amended_pushed_commit_is_rejected_then_a_forced_push_replaces_it() {
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
@@ -236,6 +238,7 @@ async fn a_force_needs_a_branch_that_already_tracks_a_remote_branch() {
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
@@ -261,6 +264,7 @@ async fn a_force_is_refused_on_the_default_branch_and_origin_is_untouched() {
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
@@ -309,6 +313,7 @@ async fn a_force_is_refused_when_the_upstream_name_differs_and_nothing_is_publis
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
@@ -411,6 +416,7 @@ async fn a_force_on_a_branch_tracking_a_local_branch_is_refused() {
         &repo,
         PushOptions {
             force_with_lease: true,
+            ..PushOptions::default()
         },
     )
     .await
