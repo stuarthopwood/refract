@@ -11,6 +11,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, clickQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
+import { checkRowBell, checkRailWithOtherPanel } from './verify-tauri-2643-checks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -322,6 +323,8 @@ async function main() {
     const alarmCleared = await update([{ op: 'edit', id: idS('S4 later'), alarm: { kind: 'none' } }]);
     items = await liveItems();
     check(ok(alarmCleared) && byText(items, 'S4 later').alarm?.on !== true, 'agent cleared the bell (S4)', byText(items, 'S4 later').alarm ?? null);
+
+    await checkRowBell({ cdp, check, shot, call, pid, rowSel, itemId: idS('S4 later'), liveItems });
     await checkGroupsAndRail('phase A, boxes cleared (Today, Later and No date remain)');
 
     // ---- Phase B: live ticking, alarms, snooze ------------------------------------------------------------------------
@@ -463,7 +466,14 @@ async function main() {
     pid = reAgent ?? (await ompPid(recordsBefore));
     check(pid !== null && pid !== undefined, 'a fake omp is running again after the restart', pid);
     const r3At = Date.now() + 50_000;
-    const addR3 = await update([{ op: 'add', item: { text: 'R3 hidden panel', timeBox: { kind: 'due', at: iso(r3At) } } }], 'live-2643-r3');
+    const r4At = r3At + 45_000;
+    const addR3 = await update(
+      [
+        { op: 'add', item: { text: 'R3 hidden panel', timeBox: { kind: 'due', at: iso(r3At) } } },
+        { op: 'add', item: { text: 'R4 other panel shown', timeBox: { kind: 'due', at: iso(r4At) } } }
+      ],
+      'live-2643-r3'
+    );
     check(ok(addR3), 'agent added R3, a step due in about 50 s, after the restart', addR3.body);
     const railOf = async () => Number(/(\d+) overdue/.exec((await rail()) ?? '')?.[1] ?? 0);
     const overdueStored = async () => (await liveItems()).filter((i) => i.status !== 'complete' && dueOf(i) !== null && dueOf(i) <= Date.now()).length;
@@ -483,7 +493,7 @@ async function main() {
     await shot('c-r3-rail-collapsed.png');
     if ((await paneExpanded()) === 'false') await cdp.click(paneToggle);
     await cdp.waitFor(`(() => { const s = ${SECTION}; return !!s && !s.closest('[inert]'); })()`, { timeoutMs: 10_000, label: 'Checklist panel reopened' });
-    await showTodo();
+    await checkRailWithOtherPanel({ cdp, check, shot, section: SECTION, paneExpanded, railOf, overdueStored, dueAt: r4At, showTodo, rail });
 
     // The saved snooze on A2 fires at its time, and R2 alarms when due; a fresh snooze then re-alerts with no restart.
     const r2Due = ms(items.find((i) => i.id === id.R2).timeBox.at);
