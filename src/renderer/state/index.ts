@@ -2,6 +2,7 @@ import { initStores } from './init-stores'
 import { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress } from './notify'
 import { useAdvisorStore } from './advisor-store'
 import { useAgentsStore } from './agents-store'
+import { useBinaryAnswerStore } from './binary-answer-store'
 import { useAlertDismissStore } from './alert-dismiss-store'
 import { useAccountsStore } from './accounts'
 import { useCommandsStore } from './commands-store'
@@ -41,6 +42,8 @@ export { initStores }
 export { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress }
 export { useAccountsStore }
 export { useAdvisorStore }
+export { useBinaryAnswerStore }
+export type { BinaryChoice } from './binary-answer-store'
 export { useAlertDismissStore }
 export type { GithubStatus } from './accounts'
 export { useCommandsStore }

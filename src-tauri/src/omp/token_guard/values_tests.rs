@@ -154,6 +154,20 @@ fn cache_retention_accepts_known_modes_only() {
 }
 
 #[test]
+fn prewalk_auto_accepts_omps_four_modes_and_defaults_to_on() {
+    for ok in ["off", "suggest", "on", "escalate"] {
+        assert!(validate("prewalk.auto", &json!(ok)).is_ok(), "{ok}");
+    }
+    for bad in [json!("maybe"), json!(""), json!(true), json!(1)] {
+        assert!(validate("prewalk.auto", &bad).is_err(), "{bad}");
+    }
+    assert_eq!(default_for("prewalk.auto"), Some(json!("on")));
+    assert_eq!(defaults()["prewalk.auto"], json!("on"));
+    let list = json!({ "prewalk.auto": { "value": "suggest" } });
+    assert_eq!(effective_from_list(&list)["prewalk.auto"], json!("suggest"));
+}
+
+#[test]
 fn cache_bridge_keys_default_to_omps_and_bound_their_values() {
     let defaults = defaults();
     assert_eq!(defaults["providers.cacheWarmingStrategy"], json!("auto"));
