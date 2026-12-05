@@ -204,6 +204,14 @@ async fn update_from_a_shutting_down_caller_is_cancelled() {
 }
 
 #[test]
+fn a_manager_is_refused_the_question_tool_by_name_and_other_sessions_are_not() {
+    let err = refuse_manager_ask(true).unwrap_err();
+
+    assert_eq!(err.code, MANAGER_CANNOT_ASK);
+    assert!(refuse_manager_ask(false).is_ok());
+}
+
+#[test]
 fn unknown_tool_panel_and_action_get_their_codes() {
     assert_eq!(code(plan("refract_nope", &json!({}))), UNKNOWN_TOOL);
     assert_eq!(

@@ -12,6 +12,7 @@ pub mod health;
 pub mod idle_reaper;
 pub mod last_user_message;
 pub mod manager;
+pub(crate) mod manager_personas;
 pub mod model;
 pub mod pending_selection;
 pub mod prewalk;

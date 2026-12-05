@@ -28,6 +28,8 @@ export function overlay(item: TranscriptSubagentItem, resultSummary: string | un
     toolCallId: item.toolCallId,
     specIndex: item.specIndex,
     name: item.name,
+    persona: summary?.persona,
+    ompId: summary?.ompId,
     status,
     startedAt: summary?.startedAt ?? item.startedAt,
     durationMs: summary?.durationMs ?? item.durationMs,

@@ -226,6 +226,40 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Auto-prewalk switch and styled notice rows
+
+**Summary**: closes issue #2563 (Decided Stuart 2026-12-04, three rounds; spec.md FR-590 to FR-603, SC-130 to SC-134, acceptance scenarios 66 to 69, Clarifications 2026-12-04). Settings > Models gets an **Auto-prewalk** Off / Suggest / On control (default **On**) writing OMP's `prewalk.auto`; the forced-off overrides go; OMP's `source: "prewalk"` notices are kept in the transcript and drawn as styled rows with role chips. In Suggest mode the `suggested` row asks "I feel this should be planned out first then implemented. Would you like me to do that?" through a new shared inline Yes/No row (`BinaryAskRow`, the simple binary ask): **Yes** stops the turn, arms prewalk and resends the prompt; **No** dismisses.
+
+**Evidence (read on `8c6a64fee`)**:
+- `src-tauri/src/omp/token_guard/values.rs`: `KEYS` has no `prewalk.auto`; `write_key` writes `prewalk.auto: off` after `prewalk.enabled` is set false (about lines 419-421). `overlay.rs` `render` does the same for the legacy overlay (about lines 83-84).
+- `src-tauri/src/omp/transcript.rs`: `apply_frame_items` turns every `notice` frame into a sourceless item through `push_notice(..., None)`; `NoticeSource` has only `Extension`; `src/shared/model.ts` mirrors it.
+- `src-tauri/src/session/prewalk.rs` reads `source: prewalk` notices only for the pill state; it does not shape the transcript and stays unchanged.
+- `token_guard/migrate.rs` already has a marker-flag catch-up for `providers.cacheRetention` (#2209); this reuses its pattern.
+- `src/shared/tokenGuard.ts` rows feed Settings > Advanced; the Advisor model is outside them with its own row (`AdvisorModelRow.tsx`). Auto-prewalk follows that shape. `prewalk.enabled` ("Start Sessions with prewalk") stays an Advanced row.
+- OMP 19.4.1 binary strings give the five notice shapes (contracts/ipc.md, Auto-prewalk).
+- Arm path for **Yes** (read on `9cd0866eb`): `features/sessions/prewalkActions.ts` `setPrewalk(sessionId, true)` sends OMP's `/prewalk` through `chat.send`; the Prewalk pill's `applyChoice` in `GoalPrewalkMenu.model.ts` calls it only when the state is not already `armed`, and `goalPrewalkItems` holds the blocked reasons (agent stopped, a goal exists). `chat.stop` plus `restoreQueuedMessages` in `restoreQueue.ts` is what the Stop button does. `TurnErrorRow.tsx` is the precedent for resending a prompt: it finds the preceding `user` item, resends text only, refuses attachments, and reads `status === 'working'` from the sessions store.
+- No shared binary-choice row exists in `src/renderer/components/` (`AskChoiceGroup` and `AskFormFooter` serve the multi-option ask card). The repo has no jsdom, so component tests render to a string and the click and focus rules live in pure helpers, as `AskChoiceGroup.test.ts` does.
+
+**Files to change**:
+- Rust group: `omp/token_guard/values.rs`, `overlay.rs`, `migrate.rs`, `omp/transcript.rs` (a small mapping helper in a new `omp/transcript/` file if the size gate demands it), and their test files.
+- Renderer group: `src/shared/model.ts`, `frames.ts`, `tokenGuard.ts`, new `src/shared/prewalkNotice.ts`; the Settings > Advanced changed-rows helper; new `PrewalkAutoRow.tsx` beside `AdvisorModelRow.tsx` and one line in `ModelRolesSection.tsx`; new `PrewalkNoticeRow.tsx` in `features/chat/` and one dispatch line in `NoticeRow.tsx`. For the binary ask: new `src/renderer/components/BinaryAskRow.tsx` (and its test), a small answers store in `src/renderer/state/` keyed by Session and item id, new `features/chat/prewalkSuggestAsk.ts` (the disabled-reason order, the resendable prompt, and the stop, arm, resend sequence) with its test, `PrewalkNoticeRow.tsx` rendering `suggested` through `BinaryAskRow`, and a `docs/design/components.md` entry.
+- `contracts/ipc.md`: new "Auto-prewalk" section.
+
+**Contract change**: no new request. `tokenGuard.get/set/reset` carry the string key `prewalk.auto`; transcript notice items may carry `source: "prewalk"`. **Yes** reuses `chat.stop` and `chat.send` only (contracts/ipc.md, Auto-prewalk).
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The judge and the arm stay OMP's; Refract only writes the config key and draws OMP's own notice. |
+| II. RPC wire contract | Pass | Reads the documented `notice` frame fields `message`, `level` and `source`; unrecognised text has a raw-text fallback. |
+| IV. Evidence before design | Pass | The five shapes come from the OMP 19.4.1 binary strings; the live check re-reads them. |
+| V. Tauri security baseline | Pass | The renderer never writes OMP's config directly; `source` is mapped from one exact value, never forwarded as-is. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Verified by running the app (quickstart), with focused unit tests for the parser and the catch-up. |
+
+No violations; the Complexity Tracking table stays empty.
+
 ## Amendment 2026-12-04: Director mode (issue #2672, epic #2671)
 
 **Summary**: adds a `director` Working mode, `/director`, a Strict setting and the `director`, `manager` and `staff` model roles (spec.md FR-680 to FR-699, SC-170 to SC-175, Clarifications 2026-12-04). The Director's read-only limit is a launch `--tools` allow-list, so write and shell tools are absent from its tool list; the prompt instruction only steers (FR-683, FR-684). Staff are `task` subagents. Managers (#2673), the shared checklist (#2674) and persona names (#2675) are separate issues and get seams only (FR-693 to FR-695).
@@ -265,6 +299,39 @@ No violations; the Complexity Tracking table stays empty.
 | V. Tauri security baseline | Pass | One typed, allowlisted setter; the role id list is checked at the IPC boundary. |
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust unit tests for `allow_list` and `profile_for`; verified in the running app (SC-170 to SC-175). |
+
+## Amendment 2026-12-04: Managers as child Sessions (issue #2673, epic #2671)
+
+**Summary**: a Director creates Manager child Sessions (FR-700 to FR-719, SC-194 to SC-199). A Manager is an ordinary child Session made by `refract_create_session` and marked `manager: true`; it launches with the `ToolProfile::Manager` variant #2672 reserved (FR-693), cannot create Sessions, cannot ask the developer, and its composer takes side questions only with **Tell the Director** as the way to instruct (FR-712 to FR-715). Checklist ownership (#2674) and persona names (#2675) are separate.
+
+**Evidence (read-only, 2026-12-04)**:
+- Child creation: `agent_tools/sessions_create.rs` (`create_with`, `check_tree`, `commit_create`, `Host::start(id, role, turn)`, `MAX_LIVE_SESSIONS = 6`), `agent_tools/tree_gate.rs` (one gate per Project), `store/session_tree.rs` (`MAX_DEPTH = 3`, `MAX_LIVE_CHILDREN = 4`, `validate_parent`), `store/registry.rs` (`Session.parent_session_id`, no role or tier marker).
+- Tools: `agent_tools/mod.rs` (`ToolAccess { role, depth }` is `Root` at every depth; `tools_for` lists the same host tools for all), `sessions_send.rs` (`plan_send`, `send`, `envelope::wrap`, refuses a stopped target).
+- Composer: `MessageInput.tsx:274-399` (`sendOnce`, `/btw` route into `useSideChatStore.ask`), `state/side-chat-store.ts`, `session/side_chat.rs`, `ipc/side_chat.rs`. Confirmed by T1751 (FINDINGS item 69, omp 19.4.1): omp accepts `set_host_tools` without `refract_ask` and then drops the tool, and a Manager `--tools` launch lists the same built-ins as the Director's; the rest is the T1720 result.
+
+**Files to change**:
+- `src-tauri/src/omp/director_tools.rs`: `ToolProfile::Manager` and its `allow_list` entry (FR-706).
+- `src-tauri/src/store/registry.rs`, `store/settings.rs`, `ipc/settings.rs`: `Session.manager`, `useManagers`, `settings.setUseManagers` (FR-700, FR-701).
+- `src-tauri/src/agent_tools/sessions_create.rs` (+ tests), `agent_tools/mod.rs`, `agent_tools/router.rs`: `manager` argument, `not_director`, `managers_off`, `manager_cannot_create`, `manager_cannot_ask`, the `manager` flag on `ToolAccess` (FR-702 to FR-705, FR-710).
+- `src-tauri/src/session/agent/launch.rs`, `session/working_mode/director.rs` and a new `working_mode/manager.rs`: profile from the row, Director and Manager instructions (FR-707, FR-709). `mod.rs` of working mode is near the 600-line cap, so new code lives in the new file.
+- `src-tauri/src/ipc/` (new `sessions_tell_director.rs`), `agent_tools/envelope.rs`: `sessions.tellDirector` and a user envelope (FR-715).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts`, `src/renderer/state/settings-store.ts`, `features/settings/SessionsSection.tsx`: contract and the **Use Managers** switch.
+- `src/renderer/features/chat/` (a new composer-mode module and hook beside `MessageInput.tsx`, which stays under the cap), `side-chat-store.ts`, the Session list and header: side-question mode, label, **Tell the Director**, inline block, **Manager** badge (FR-712 to FR-717).
+- `CONTEXT.md`, the Director ADR, `contracts/ipc.md`, `quickstart.md`, `docs/PLAN.md` (FR-719).
+
+**Contract change**: see `contracts/ipc.md` "Managers". `settings.setUseManagers` and `sessions.tellDirector` are new; the Session summary gains `manager`; `refract_create_session` gains `manager`; no new event.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The tool limit is omp's `--tools` (FR-706); child Sessions and messages use the existing tools; no tool dispatch is re-implemented. |
+| II. RPC wire contract | Pass | No RPC change; a Manager launch reuses the Director's launch path. |
+| III. Session and process lifecycle | Pass | Depth and limits are enforced in Rust under the existing per-Project gate; `tellDirector` never starts a stopped Session. |
+| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 70). |
+| V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-194 to SC-199). |
 
 No violations; the Complexity Tracking table stays empty.
 
@@ -410,6 +477,44 @@ Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (1
 | V. Tauri security baseline | Pass | Role comes from the registry, never from an argument; existing requests only. |
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust table tests for `resolve` and `apply_scoped`; verified in the running app (SC-182 to SC-187). |
+## Amendment 2026-12-04: Agent personas (issue #2675, epic #2671, supersedes #2078)
+
+**Summary**: adds the **Agent personas** setting and **Tone**, the `refract_staff_names` host tool, a per-Project persona registry, display of a persona in the Subagents card, panel and chat rows, a persona on Manager Sessions passed with `--agent-name`, and Refract-assigned personas for fallback-named subagents (spec.md FR-740 to FR-759, SC-188 to SC-193, Clarifications 2026-12-04). Names come from local lists; no model call. It builds on the Director seams (FR-693 to FR-695) and changes none of Director mode.
+
+**Evidence (read-only probe, 2026-12-04, branch `feat/2672-director`)**:
+- One name drives every surface: `SummaryEntry.name_or_task` and `subagent_name_or_task` (`src-tauri/src/session/subagents.rs:384`), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx` (`agent.name ?? agent.nameOrTask`), `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx` (`subagentCardButtonName`), `chat/ChainStageLine.tsx`, `components/SessionRefText`. ADR 0013 makes the view-model the one shared place.
+- The Session list shows no subagent name: `sessions/SessionAgentsButton.tsx` shows a count and `SessionRow.tsx` the Session's own name. A Manager's persona goes beside the name there (FR-753).
+- Host tools are registered by `agent_tools::tools_for` (`src-tauri/src/agent_tools/mod.rs`), with read tools in `agent_tools/sessions.rs` (`SESSION_TOOLS`, `description`, `parameters`). A new `staff_names.rs` follows that shape; `tools_for` already keeps host tools under Director and Strict (FR-692).
+- `omp --version` is 19.4.1 and `omp --help` lists no `--agent-name`; the issue names OMP 19.4.3. Hence the gate T1810 and the version check in FR-755.
+- `directorStrict` (`src/shared/model.ts:145`, `store/director_strict.rs` planned in #2672) is the pattern for a whole-row setting; `settings/DirectorStrictGroup.tsx` and `SettingsSection` composition for the group; `settings/advanced/RadioSettingRow.tsx` is the existing shared radio row for **Tone**.
+- No Personal Agent name injection (#2510) exists in the tree yet, so the launch instruction (FR-756) uses the seam of the Director instruction (`working_mode/director.rs`, #2672) and the tool description; T1821 reads the launch path before choosing.
+- Not confirmed (gates for T1810): (1) the flag name, version and task-name charset and length in OMP 19.4.3 or newer; (2) that `--agent-name` shows in `get_state` or the `task` parent record; (3) that an agent given a `name` in `task` keeps it exactly (no suffix) so the persona claim by name works.
+
+**Files to change**:
+- `src-tauri/src/personas/` (new, each file under the 600-line cap): `mod.rs` (`Tone`, `Persona`), `names_serious.rs`, `names_normal.rs`, `names_silly.rs` (lists), `titles.rs`, `task_name.rs` (the one pure builder), `registry.rs` (`PersonaRegistry`: `reserve`, `claim`, `release`, `release_session`, `expire` with an injected clock), `fallback.rs` (`is_omp_fallback_name`, display assignment).
+- `src-tauri/src/agent_tools/staff_names.rs` (new), `agent_tools/mod.rs`, `agent_tools/router.rs`, `agent_tools/sessions.rs` -- registers and routes `refract_staff_names` (FR-742, FR-756).
+- `src-tauri/src/session/subagents.rs` (+ a new `session/subagents_persona.rs` for the claim, assign and release hooks, to keep it under the cap) -- `SummaryEntry.persona` and `omp_id`, claim on `on_task_start`, release on terminal statuses (FR-745, FR-746, FR-750, FR-751).
+- `src-tauri/src/session/agent/` stop, pause, archive and delete paths and `app` quit -- `release_session` (FR-745).
+- `src-tauri/src/store/settings.rs` (+ `store/agent_personas.rs`), `src-tauri/src/ipc/settings.rs`, `src/shared/model.ts` -- `agentPersonas`, `agentPersonaTone`, two setters (FR-740).
+- `src-tauri/src/omp/process_args.rs` (a new helper in a new file if the cap needs it), `OmpProcessOptions.agent_name`, the omp version check -- FR-754, FR-755. Session record `persona` in `store/` for Managers (FR-757).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts` -- `SubagentSummary.persona`, `ompId`, `SessionSummaryFields.persona`, the setters.
+- `src/renderer/components/PersonaName.tsx` (new shared component), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx`, `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx`, `chat/ChainStageLine.tsx`, `subagents/card/stageRowModel.ts`, `sessions/SessionRow.tsx` -- display (FR-751 to FR-753).
+- `src/renderer/features/settings/AgentPersonasGroup.tsx` (new, composed in `SessionsSection.tsx`) -- switch plus **Tone** via `RadioSettingRow` (FR-740).
+- `CONTEXT.md`, a new ADR (`docs/adr/`), `contracts/ipc.md`, `quickstart.md`, `docs/spike/FINDINGS.md` -- FR-759 and this amendment.
+
+**Contract change**: see `contracts/ipc.md` "Agent personas". One host tool, two settings and two setters, `persona` and `ompId` on subagent summaries and Session rows; no new event (`subagents:update` and `sessions:changed` carry them). `OmpProcessOptions` gains `agent_name`.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass, with a gate | The name reaches OMP through `task` `name` and `--agent-name`, OMP's own inputs; Refract only reserves and displays. T1810 confirms the flag. |
+| II. RPC wire contract | Pass | No RPC change; the flag is a launch argument added only on a supporting omp. |
+| III. Session and process lifecycle | Pass | An older omp starts as before; a name freed on every end path. |
+| IV. Evidence before design | Pass, with a gate | T1810 records the flag behaviour before any Manager launch code. |
+| V. Tauri security baseline | Pass | One typed host tool with a bounded `count`; two allowlisted setters; no network, no model call. |
+| Platform and Stack | Pass | No new dependency; lists compiled in. |
+| Development Workflow | Pass | Rust tests for registry, lists, titles and the tool; renderer tests for the view-model and display; verified in the running app (SC-190 to SC-193). |
 
 No violations; the Complexity Tracking table stays empty.
 

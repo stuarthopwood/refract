@@ -7,20 +7,11 @@ import type { TranscriptItem } from '../../../shared/model'
 import { ClampedContent } from '../../components/ClampedContent'
 import { PaneBanner } from '../../components/PaneBanner'
 import { focusSessionPane } from '../../lib/focus'
+import { hasAttachments, precedingUser, resendableText, type UserItem } from './resendablePrompt'
 
 type TurnErrorItem = Extract<TranscriptItem, { kind: 'turn-error' }>
-type UserItem = Extract<TranscriptItem, { kind: 'user' }>
 
 const SUPERSEDED = Symbol('superseded')
-
-function hasAttachments(user: UserItem): boolean {
-  return (user.images?.length ?? 0) > 0 || (user.fileAttachments?.length ?? 0) > 0
-}
-
-function resendableText(user: UserItem): string | null {
-  if (hasAttachments(user)) return null
-  return user.text.trim() === '' ? null : user.text
-}
 
 export function TurnErrorRow({ item, sessionId }: { item: TurnErrorItem; sessionId: string | null }) {
   const [sending, setSending] = React.useState(false)
@@ -31,11 +22,7 @@ export function TurnErrorRow({ item, sessionId }: { item: TurnErrorItem; session
     const index = items.findIndex((candidate) => candidate.id === item.id)
     if (index < 0) return null
     if (index < items.length - 1) return SUPERSEDED
-    for (let i = index - 1; i >= 0; i--) {
-      const candidate = items[i]
-      if (candidate?.kind === 'user') return candidate
-    }
-    return null
+    return precedingUser(items, index)
   })
 
   // Same readout the Retry line reads: while OMP auto-retries, a manual Retry would double-send.

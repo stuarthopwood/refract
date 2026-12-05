@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Toggle } from '@/components/ui/toggle'
 import { LinkContext } from '@/features/chat/Markdown'
 import { COMPOSER_MARKDOWN_TEXTAREA_CLASS, ComposerMarkdownMirror, useComposerMarkdownSegments } from '@/features/chat/composerMarkdownMirror'
+import { composerModeFor } from '@/features/chat/composer-mode'
 import { SIDE_CHAT_LOADING_HINT, useRightPaneStore, useSessionsStore, useSideChatStore } from '@/state'
 import { scheduleSideChatFocus } from './side-chat-focus'
 import { SideChatAnswer } from './SideChatAnswer'
@@ -98,6 +99,8 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   const clearDisplayedThread = useSideChatStore((s) => s.clearDisplayedThread)
   // Retries `loadHistory` when the Session status changes: a load before the agent starts throws `agent-not-running` and leaves `loaded` false.
   const sessionStatus = useSessionsStore((s) => s.sessions.find((session) => session.id === sessionId)?.status)
+  // FR-712, FR-718: a Manager takes side questions only, so nothing here may steer or send into its main chat.
+  const sideQuestionOnly = useSessionsStore((s) => composerModeFor(s.sessions.find((session) => session.id === sessionId)) === 'side-question')
   const sideChatFocusRequestId = useRightPaneStore((s) => s.sideChatFocusRequestId)
 
   // FR-004: `get_btw_history` once per Session per app run.
@@ -242,7 +245,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
 
   async function inject(record: SideChatRecord): Promise<void> {
     const block = injectableBlock(record)
-    if (!sessionId || block === undefined || injectedIds.includes(record.id)) return
+    if (!sessionId || sideQuestionOnly || block === undefined || injectedIds.includes(record.id)) return
     // Said aloud too, so Alt+I on a block that cannot go never fails silently.
     const reason = injectBlockedReason(block, injectingRef.current.has(sessionId))
     if (reason) {
@@ -268,6 +271,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   }
 
   function handleInjectShortcut(event: KeyboardEvent<HTMLDivElement>): void {
+    if (sideQuestionOnly) return
     const { altKey, ctrlKey, metaKey, shiftKey, code } = event
     if (!isInjectShortcut({ altKey, ctrlKey, metaKey, shiftKey, code, isComposing: event.nativeEvent.isComposing })) return
     const target = shortcutTarget(records, injectedIds)
@@ -352,8 +356,8 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                           recordId={record.id}
                           text={record.answer ?? ''}
                           sent={injectedIds.includes(record.id)}
-                          blockedReason={blockedReasonFor(record)}
-                          onInject={() => void inject(record)}
+                          blockedReason={sideQuestionOnly ? undefined : blockedReasonFor(record)}
+                          onInject={sideQuestionOnly ? undefined : () => void inject(record)}
                         />
                       </div>
                       {record.answer && (
@@ -396,19 +400,23 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
               </ComposerActions>
             </ComposerField>
             <ComposerFooter>
-              <Toggle
-                size="sm"
-                pressed={steer}
-                onPressedChange={(on) => setSteer(sessionId, on)}
-                aria-label="Steer"
-                aria-describedby={steerHintId}
-                title="Ask for a steering prompt you can inject into the main session"
-              >
-                Steer
-              </Toggle>
-              <span id={steerHintId} className="sr-only">
-                Asks for a steering prompt you can inject into the main session. Press {INJECT_SHORTCUT_LABEL} to inject the newest one.
-              </span>
+              {!sideQuestionOnly && (
+                <>
+                  <Toggle
+                    size="sm"
+                    pressed={steer}
+                    onPressedChange={(on) => setSteer(sessionId, on)}
+                    aria-label="Steer"
+                    aria-describedby={steerHintId}
+                    title="Ask for a steering prompt you can inject into the main session"
+                  >
+                    Steer
+                  </Toggle>
+                  <span id={steerHintId} className="sr-only">
+                    Asks for a steering prompt you can inject into the main session. Press {INJECT_SHORTCUT_LABEL} to inject the newest one.
+                  </span>
+                </>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

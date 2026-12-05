@@ -9,7 +9,7 @@ interface SideChatAnswerProps {
   streaming?: boolean
   sent: boolean
   blockedReason: string | undefined
-  onInject(): void
+  onInject: (() => void) | undefined
 }
 
 export function SideChatAnswer({ recordId, text, streaming = false, sent, blockedReason, onInject }: SideChatAnswerProps) {

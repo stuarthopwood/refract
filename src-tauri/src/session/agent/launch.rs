@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use super::launch_support::{
     append_ask_dialog_unavailable_notice, enable_message_deltas, fetch_all_messages,
-    reattach_rebaseline_notice, registry_store_error_message, send_set_ask_dialog, to_process_mode,
+    launch_tool_profile, reattach_rebaseline_notice, registry_store_error_message,
+    send_set_ask_dialog, to_process_mode,
 };
 use super::queued_handoff;
 use super::{AgentError, SessionAgent, SessionStatus};
@@ -309,8 +310,7 @@ impl SessionAgent {
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
-        opts.tool_profile =
-            crate::session::working_mode::profile_for_launch(self, settings.director.strict).await;
+        opts.tool_profile = launch_tool_profile(self, session, settings.director.strict).await;
         let project = director_mcp::project_key(session, &work_dir);
         let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
@@ -350,11 +350,7 @@ impl SessionAgent {
                 }
             }
         }
-        let setting_on = self.settings.lock().await.get().stacked_pull_requests;
-        opts.stacked_prs = crate::github::gh_stack_state::stack_rules_enabled(
-            setting_on,
-            &crate::github::gh_stack_state::state(crate::github::gh_stack_state::runtime()).await,
-        );
+        super::launch_support::apply_rule_flags(self, &mut opts).await;
 
         // Process-wide start slot and low-memory defer.
         let slot_guard = crate::session::start_queue::acquire_slot(self).await?;
@@ -570,6 +566,8 @@ impl SessionAgent {
             // Bumped under this lock, before `start_lock` is awaited.
             state.shutdown_generation = state.shutdown_generation.wrapping_add(1);
         }
+        // Stop, archive, delete and app quit all end here, so none can leave a name held.
+        crate::session::subagents::release_personas(self).await;
         // Also reaches a start still queued or deferred, which has no process yet.
         self.cancel_start().await;
         let proc = { self.state.lock().await.process.clone() };

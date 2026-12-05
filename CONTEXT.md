@@ -256,16 +256,24 @@ The **Working mode** where the **Session**'s agent, the **Director**, delegates 
 _Avoid_: read-only mode (the Director can still read and delegate), supervisor mode
 
 **Director**:
-The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It is also the model role `director` in Settings > Models.
+The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It can also create up to four **Managers** as **Child Sessions** while **Use Managers** is on (#2673, ADR 0025 addendum). It is also the model role `director` in Settings > Models.
 _Avoid_: lead agent, orchestrator
 
 **Manager**:
-The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager breaks a Director's brief into work for **Staff** and reports back to the Director. In #2672 Manager is only the model role `manager`, stored and shown in Settings > Models; #2673 builds the launch.
+The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager is a child **Session** of a **Director** (depth 2, no assistant managers) with its own Worktree and branch, marked `manager: true` (#2673). It breaks the Director's brief into work for **Staff** and reports back to the Director. It cannot create Sessions or ask the developer, and it edits nothing itself. Its composer takes side questions only; the developer instructs it with **Tell the Director**. Manager is also the model role `manager` in Settings > Models.
 _Avoid_: team lead, sub-director
 
 **Staff**:
 An OMP **Subagent** that the **Director** (or a **Manager**) starts with the `task` tool to do the work. Staff keep their normal tools, `edit`, `write` and `bash` included: the Director's tool list does not reach them. Refract starts no Staff process of its own. A blank `staff` model role follows the `task` role.
 _Avoid_: worker, child agent (a **Child Session** is a different thing)
+
+**Agent persona**:
+A display name and a title that Refract gives an agent, such as "Priya Shah, Test lead" (#2675, ADR 0026). It is chosen from local lists, unique among the running agents of a **Project**, and shown in the Subagents card, the **Subagent panel** and chat rows, and beside a Manager's **Session** name. The agent reserves it with the `refract_staff_names` tool before it spawns and uses the returned task name. It is display only: ids and the `omp` name are unchanged, and the `omp` id shows in the tooltip. Settings > Sessions > Agent personas turns it off, and then every surface shows the original names.
+_Avoid_: nickname, agent name (the `omp` name), avatar
+
+**Tone**:
+The Settings choice (Sessions, Agent personas) between **Serious**, **Normal** (default) and **Silly** for the names and titles an **Agent persona** gets (#2675). It applies to the next reservation and never renames a running agent.
+_Avoid_: mood, style, theme
 
 **Subagent chain**:
 The per-turn summary row listing a turn's **Stages** and their agents with status and duration (issue #563); its stage-to-stage list is also connected by a **Spine** (issue #565).

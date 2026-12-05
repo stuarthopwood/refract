@@ -546,4 +546,24 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
 export const appliesToNewSessionsOnly = (key: string): boolean =>
   TOKEN_GUARD_KEYS.find((info) => info.key === key)?.live !== true
 
+/** OMP's `prewalk.auto` (#2563): edited under Models > Auto-prewalk, so it is not a row in `TOKEN_GUARD_KEYS`, but a reset restores it. `escalate` is OMP's own value; the row shows it and never offers it. */
+export const PREWALK_AUTO_KEY = 'prewalk.auto'
+export const PREWALK_AUTO_VALUES = ['off', 'suggest', 'on', 'escalate'] as const
+export type PrewalkAutoValue = (typeof PREWALK_AUTO_VALUES)[number]
+export const PREWALK_AUTO_DEFAULT: PrewalkAutoValue = 'on'
+
+/** The stored value as a known choice; anything else reads as the default, as OMP does. */
+export const toPrewalkAuto = (value: TokenGuardValue | undefined): PrewalkAutoValue =>
+  PREWALK_AUTO_VALUES.find((known) => known === value) ?? PREWALK_AUTO_DEFAULT
+
+/** The three choices the row offers, with the per-choice line shown under the row. */
+export const PREWALK_AUTO_CHOICES: readonly { value: Exclude<PrewalkAutoValue, 'escalate'>; label: string; description: string }[] = [
+  { value: 'off', label: 'Off', description: 'Never checks.' },
+  { value: 'suggest', label: 'Suggest', description: 'Shows what it would do, never plans.' },
+  { value: 'on', label: 'On', description: 'Plans first when worthwhile.' }
+]
+
+/** Label for any stored value, the offered choices and `escalate`. */
+export const describePrewalkAuto = (value: PrewalkAutoValue): string =>
+  value === 'escalate' ? 'Escalate' : (PREWALK_AUTO_CHOICES.find((choice) => choice.value === value)?.label ?? value)
 

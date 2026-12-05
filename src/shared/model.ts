@@ -1,4 +1,3 @@
-
 import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
@@ -395,16 +394,17 @@ export interface FileAttachmentRef {
   isDirectory: boolean;
 }
 
-/** Who sent a user turn when it was not Stuart: another Session (#1858), or an agent's own handoff note (#1861). Absent for ordinary turns. */
+/** Who sent a user turn when it was not Stuart: another Session (#1858), an agent's own handoff note (#1861), or the developer through a Manager (#2673). Absent for ordinary turns. */
 export type MessageSource =
   | { kind: 'session'; sessionId: string; name: string }
   | { kind: 'handoff' }
   /** A child Session's first turn, from its parent (#2062); the name comes from the Session list. */
   | { kind: 'parent'; sessionId: string }
+  | { kind: 'developer'; managerId: string; managerName: string; developer: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
 
-/** Where a notice came from when Refract did not write it (#2114): an OMP extension's `notify` request. Absent for Refract's own notices. */
-export type NoticeSource = 'extension';
+/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
+export type NoticeSource = 'extension' | 'prewalk';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =

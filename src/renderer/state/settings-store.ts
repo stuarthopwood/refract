@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
 import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { AgentPersonaTone } from '../../shared/agentPersonas'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -33,6 +34,10 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves `true` on success; changes only what a Director may create from then on. */
+  setUseManagers(enabled: boolean): Promise<boolean>
+  setAgentPersonas(enabled: boolean): Promise<boolean>
+  setAgentPersonaTone(tone: AgentPersonaTone): Promise<boolean>
   /** Resolves to the refusal message, or null once saved; applies from the next Director launch. */
   setDirectorMcpAllow(names: string[]): Promise<string | null>
   setShowAiCredits(enabled: boolean): Promise<void>
@@ -81,7 +86,10 @@ export const DEFAULT_SETTINGS: Settings = {
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   checklistView: DEFAULT_CHECKLIST_VIEW,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
-  wordPredictionEnabled: true
+  wordPredictionEnabled: true,
+  useManagers: true,
+  agentPersonas: true,
+  agentPersonaTone: 'normal'
 }
 
 /** #2155: a settings row from before the MCP policy has no field; that reads as no policy (every server on and on). */
@@ -216,6 +224,18 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     else notify(result.error)
     return result.ok
   },
+  setAgentPersonas: async (enabled) => {
+    const result = await window.refract.settings.setAgentPersonas(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setAgentPersonaTone: async (tone) => {
+    const result = await window.refract.settings.setAgentPersonaTone(tone)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
   setSummariseAgentCards: async (enabled) => {
     const result = await window.refract.settings.setSummariseAgentCards(enabled)
     if (result.ok) set({ settings: result.value })
@@ -230,6 +250,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setDirectorStrict: async (enabled) => {
     const result = await window.refract.settings.setDirectorStrict(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setUseManagers: async (enabled) => {
+    const result = await window.refract.settings.setUseManagers(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok

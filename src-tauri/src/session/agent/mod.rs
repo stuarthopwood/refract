@@ -304,6 +304,7 @@ impl SessionAgent {
         drop(state);
         // The Agents panel's group header carries this status, and a stop drops the group.
         crate::session::subagents::notify_agents_aggregate(self);
+        crate::session::manager_personas::sync_with_status(self).await;
     }
 
     /// Writes the status under a lock the caller holds, atomically with other fields; the caller emits after.
@@ -526,8 +527,7 @@ impl SessionAgent {
         }
     }
 
-    /// Settles matching running `subagent` rows in one diff, so the chain row follows the Agents
-    /// summaries (#1437). Each entry is `(tool_call_id, spec_index, outcome, duration_ms)`.
+    /// Settles running `subagent` rows in one diff (#1437); an entry is `(tool_call_id, spec_index, outcome, duration_ms)`.
     pub(super) async fn settle_transcript_subagents(
         &self,
         settles: &[(String, u32, ProgressOutcome, Option<i64>)],

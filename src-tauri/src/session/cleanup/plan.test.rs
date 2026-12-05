@@ -34,6 +34,8 @@ fn session(id: &str) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        manager: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,

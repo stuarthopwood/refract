@@ -184,3 +184,60 @@ fn error_and_aborted_notices_never_reuse_the_id_of_a_kept_extension_notice_after
     ids.dedup();
     assert_eq!(ids.len(), 4);
 }
+
+fn frame_sources(frame: serde_json::Value) -> Vec<(String, Option<NoticeSource>)> {
+    let mut state = TranscriptState::new();
+    state.apply_frame(&frame, false);
+    texts(state.items())
+}
+
+#[test]
+fn an_info_notice_frame_from_prewalk_keeps_its_source_and_serialises_it_as_prewalk() {
+    let sources = frame_sources(
+        json!({ "type": "notice", "level": "info", "source": "prewalk", "message": "Prewalk: armed" }),
+    );
+
+    assert_eq!(
+        sources,
+        vec![("Prewalk: armed".to_string(), Some(NoticeSource::Prewalk))]
+    );
+    assert_eq!(
+        serde_json::to_value(NoticeSource::Prewalk).unwrap(),
+        json!("prewalk")
+    );
+}
+
+#[test]
+fn only_an_info_notice_with_the_prewalk_source_is_tagged() {
+    for frame in [
+        json!({ "type": "notice", "level": "info", "source": "other", "message": "m" }),
+        json!({ "type": "notice", "level": "warning", "source": "prewalk", "message": "m" }),
+        json!({ "type": "notice", "level": "error", "source": "prewalk", "message": "m" }),
+        json!({ "type": "notice", "level": "info", "message": "m" }),
+        json!({ "type": "notice", "level": "info", "source": 7, "message": "m" }),
+    ] {
+        assert_eq!(
+            frame_sources(frame.clone()),
+            vec![("m".to_string(), None)],
+            "{frame}"
+        );
+    }
+}
+
+#[test]
+fn a_prewalk_notice_survives_the_history_merge() {
+    let mut state = TranscriptState::new();
+    state.apply_frame(
+        &json!({ "type": "notice", "level": "info", "source": "prewalk", "message": "Prewalk: armed" }),
+        false,
+    );
+    state.merge_from_history(
+        &[json!({ "role": "user", "content": "hi", "timestamp": 1 })],
+        false,
+    );
+
+    assert_eq!(
+        texts(state.items()),
+        vec![("Prewalk: armed".to_string(), Some(NoticeSource::Prewalk))]
+    );
+}

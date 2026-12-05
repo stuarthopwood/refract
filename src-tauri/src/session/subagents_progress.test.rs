@@ -59,6 +59,7 @@ fn entry() -> SummaryEntry {
         recent_steps: Vec::new(),
         stage_key: "m1".into(),
         turn: 0,
+        persona: None,
     }
 }
 

@@ -36,7 +36,7 @@ pub fn register(d: &mut Dispatcher) {
 static USER_NAME_CACHE: LazyLock<StdMutex<HashMap<String, String>>> =
     LazyLock::new(|| StdMutex::new(HashMap::new()));
 
-async fn resolve_user_name(repository_id: &str, repo_path: &std::path::Path) -> String {
+pub(super) async fn resolve_user_name(repository_id: &str, repo_path: &std::path::Path) -> String {
     if let Some(cached) = USER_NAME_CACHE
         .lock()
         .expect("USER_NAME_CACHE mutex poisoned")

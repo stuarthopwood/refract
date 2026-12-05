@@ -1,7 +1,18 @@
 // Director mode. The hidden instruction steers the model; the limit itself is the tool list the
 // process is launched with.
 
-pub(super) const INSTRUCTION: &str = "Director mode is on: you cannot edit files or run commands. Break the request into tasks and delegate each change to Staff with the task tool, then read what they report back and check it against the request. Use the Refract session tools to start or message other Sessions. Say plainly when a Staff report does not show the work done.";
+const WITH_MANAGERS: &str = "Director mode is on: you cannot edit files or run commands. Break the request into tasks and delegate each change to Staff with the task tool, then read what they report back and check it against the request. A goal or lane that needs its own branch goes to a Manager: start one with refract_create_session and manager set to true. A Manager owns that one goal, delegates to its own Staff and reports to you with refract_send_session_message. Use the Refract session tools to start or message other Sessions. Say plainly when a Staff or Manager report does not show the work done.";
+const STAFF_ONLY: &str = "Director mode is on: you cannot edit files or run commands. Break the request into tasks and delegate each change to Staff with the task tool, then read what they report back and check it against the request. Delegate to Staff only: do not create Managers. Use the Refract session tools to start or message other Sessions. Say plainly when a Staff report does not show the work done.";
+
+/// The hidden instruction: the Managers paragraph only while Use Managers is on, since a Director that
+/// is told to start Managers it may not create would only collect refusals.
+pub(super) fn instruction(use_managers: bool) -> &'static str {
+    if use_managers {
+        WITH_MANAGERS
+    } else {
+        STAFF_ONLY
+    }
+}
 
 use std::future::Future;
 use std::time::Duration;

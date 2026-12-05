@@ -64,6 +64,11 @@ impl SessionAgent {
         self.settings.lock().await.get().director.mcp_allow
     }
 
+    /// Whether Use Managers is on, read from Settings > Sessions at the time of the call.
+    pub(in crate::session) async fn use_managers(&self) -> bool {
+        self.settings.lock().await.get().director.use_managers
+    }
+
     pub async fn tool_raise_approval(&self, request: PendingRequest) {
         self.push_pending_request(request).await;
     }

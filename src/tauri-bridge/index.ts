@@ -17,13 +17,11 @@ import { IPC_CONVERSATION_EVENTS } from '../shared/ipc-conversation-changed'
 import type { ConversationChangedPayload } from '../shared/ipc-conversation-changed'
 import type { AdvisorRoster, AdvisorRosterDetected } from '../shared/ipc-advisor-roster'
 import type { CloneProgressEvent, CloneStartResult, GitHubRepoListing } from '../shared/ipc-repositories-clone'
-import type { ClosedBranchesResult } from '../shared/ipc-home'
-import type { WriteFileValue } from '../shared/ipc-file-explorer'
-import type { GithubChangedPayload } from '../shared/ipc-github-changed'
-import type { GhStackState } from '../shared/ipc-github-stack'
+import type { ClosedBranchesResult } from '../shared/ipc-home'; import type { WriteFileValue } from '../shared/ipc-file-explorer'
+import type { GithubChangedPayload } from '../shared/ipc-github-changed'; import type { GhStackState } from '../shared/ipc-github-stack'
 import type { CreatedIssue, IssueDetail, IssueLabel, IssueListResult, IssueMatch, SessionWithKickoff } from '../shared/ipc-issues'
-import type { ItemCard, ItemSummary } from '../shared/ipc-item-refs'
-import type { PullRequestAcrossResult, StackRefsResult } from '../shared/ipc-pull-requests'
+import type { ItemCard, ItemSummary } from '../shared/ipc-item-refs'; import type { PullRequestAcrossResult, StackRefsResult } from '../shared/ipc-pull-requests'
+import { managerSessionsBridge, managerSettingsBridge } from './managers'
 import type { SessionActivity } from '../shared/activity'
 import type {
   IpcErrorCode,
@@ -195,7 +193,8 @@ const refract: RefractApi = {
     revealWorktree: (id) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_WORKTREE, id),
     revealFile: (sessionId, path) => request<void>(IPC_REQUESTS.SESSIONS_REVEAL_FILE, sessionId, path),
     syncStatus: (sessionId) => request<SessionSyncStatus>(IPC_REQUESTS.SESSIONS_SYNC_STATUS, sessionId),
-    pullDefault: (sessionId) => request<PullDefaultResult>(IPC_REQUESTS.SESSIONS_PULL_DEFAULT, sessionId)
+    pullDefault: (sessionId) => request<PullDefaultResult>(IPC_REQUESTS.SESSIONS_PULL_DEFAULT, sessionId),
+    ...managerSessionsBridge(request)
   },
 
   agents: {
@@ -339,7 +338,7 @@ const refract: RefractApi = {
     setSummariseAgentCards: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SUMMARISE_AGENT_CARDS, enabled),
     setAiCommitMessage: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AI_COMMIT_MESSAGE, enabled),
     setDirectorStrict: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_STRICT, enabled), setDirectorMcpAllow: (names) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_MCP_ALLOW, names),
-    setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled),
+    setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled), setAgentPersonas: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONAS, enabled), setAgentPersonaTone: (tone) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONA_TONE, tone),
     setCodeLigatures: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CODE_LIGATURES, enabled),
     setReduceMotion: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_REDUCE_MOTION, enabled),
     setShowScrollbarMap: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SCROLLBAR_MAP, enabled),
@@ -347,6 +346,7 @@ const refract: RefractApi = {
     setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
     getMcpPolicy: (repositoryId) => request<McpPolicyView>(IPC_REQUESTS.SETTINGS_GET_MCP_POLICY, ...(repositoryId === undefined ? [] : [repositoryId])),
     setMcpPolicy: (server, switchName, value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_MCP_POLICY, server, switchName, value),
+    ...managerSettingsBridge(request),
     setMcpProjectPolicy: (repositoryId, server, switchName, value) => request<Repository>(IPC_REQUESTS.SETTINGS_SET_MCP_PROJECT_POLICY, repositoryId, server, switchName, value),
     clearMcpProjectPolicy: (repositoryId) => request<Repository>(IPC_REQUESTS.SETTINGS_CLEAR_MCP_PROJECT_POLICY, repositoryId),
     setTypography: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_TYPOGRAPHY, value),

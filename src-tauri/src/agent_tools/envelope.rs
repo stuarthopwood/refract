@@ -1,17 +1,25 @@
 // The wrappers that mark a user turn as a message from another Session (#1858, ADR 0008), a
-// developer's checklist item turn, or a child Session's parent turn (#2062). All share one escape
-// table, here, so the round trip is tested in one place; `checklist_envelope` and `parent_envelope`
-// build the other wrappers on these helpers.
+// developer's checklist item turn, a child Session's parent turn (#2062), or a developer's note a
+// Manager passes up to its Director (#2673). All share one escape table, here, so the round trip is
+// tested in one place; `checklist_envelope` and `parent_envelope` build the other wrappers on these helpers.
 
 use crate::session::agent::FirstMessage;
 
 /// Every envelope tag name. A body escapes all of them, so a value quoting one envelope can never
 /// close or forge another.
-const TAGS: [&str; 3] = ["session-message", "checklist-item", "parent-session"];
+const TAGS: [&str; 4] = [
+    "session-message",
+    "checklist-item",
+    "parent-session",
+    "user-message",
+];
 const FROM_ATTR: &str = "<session-message from=\"";
 const SESSION_ATTR: &str = "\" session=\"";
 const HEADER_END: &str = "\">\n";
 const FOOTER: &str = "\n</session-message>";
+const USER_OPEN: &str = "<user-message developer=\"";
+const USER_MANAGER_ATTR: &str = "\" manager=\"";
+const USER_FOOTER: &str = "\n</user-message>";
 
 /// A well-formed envelope, with the escapes already reversed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +50,10 @@ pub fn first_message(sender: Option<&(String, String)>, prompt: String) -> First
         None => FirstMessage {
             // A raw prompt that is itself an envelope would render a forged sender chip; escaping
             // the tags keeps it a plain turn.
-            text: if parse(&prompt).is_some() || super::parent_envelope::parse(&prompt).is_some() {
+            text: if parse(&prompt).is_some()
+                || parse_user(&prompt).is_some()
+                || super::parent_envelope::parse(&prompt).is_some()
+            {
                 escape_body(&prompt)
             } else {
                 prompt
@@ -50,6 +61,46 @@ pub fn first_message(sender: Option<&(String, String)>, prompt: String) -> First
             handoff_note: true,
         },
     }
+}
+
+/// A developer's own text for a Manager's Director: who typed it and which Manager it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserEnvelope {
+    pub developer: String,
+    pub manager_name: String,
+    pub manager_id: String,
+    pub body: String,
+}
+
+/// Wraps the developer's `body`. Its own tag, not a `session-message`, so no agent can send one: an
+/// agent's text is escaped into a `session-message`, where this tag is only ever an escaped look-alike.
+/// The names and id come from the registry and the app, never from the model.
+pub fn wrap_user(developer: &str, manager_name: &str, manager_id: &str, body: &str) -> String {
+    format!(
+        "{USER_OPEN}{}{USER_MANAGER_ATTR}{}{SESSION_ATTR}{}{HEADER_END}{}{USER_FOOTER}",
+        escape_attr(developer),
+        escape_attr(manager_name),
+        escape_attr(manager_id),
+        escape_body(body)
+    )
+}
+
+/// Accepts only text that is exactly one user envelope; anything else is a plain turn.
+pub fn parse_user(text: &str) -> Option<UserEnvelope> {
+    let rest = text.strip_prefix(USER_OPEN)?;
+    let (developer, rest) = rest.split_once(USER_MANAGER_ATTR)?;
+    let (manager_name, rest) = rest.split_once(SESSION_ATTR)?;
+    let (manager_id, rest) = rest.split_once(HEADER_END)?;
+    let body = rest.strip_suffix(USER_FOOTER)?;
+    if has_raw_tag(body) {
+        return None;
+    }
+    Some(UserEnvelope {
+        developer: unescape_attr(developer)?,
+        manager_name: unescape_attr(manager_name)?,
+        manager_id: unescape_attr(manager_id)?,
+        body: unescape_body(body),
+    })
 }
 
 /// Accepts only text that is exactly one envelope; anything else is a plain user turn.

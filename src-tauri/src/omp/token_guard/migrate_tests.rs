@@ -374,6 +374,12 @@ async fn a_failing_config_read_writes_nothing_and_is_not_retried_this_launch() {
             .expect("marker")
             .cache_retention_applied
     );
+    assert!(
+        !read_marker(&dir)
+            .await
+            .expect("marker")
+            .prewalk_auto_applied
+    );
     assert!(ensure_once_per_launch(&omp, &dir, None, &tried).await);
     assert_eq!(omp.calls(), vec!["list"]);
     let _ = std::fs::remove_dir_all(&dir);
@@ -386,18 +392,16 @@ async fn after_a_successful_catch_up_a_second_run_makes_no_further_calls() {
     }
     let dir = scratch("catch-up-done");
     aged_marker(&dir);
-    let omp = ScriptedOmp::new(Some(r#"{"providers.cacheRetention":{"value":"auto"}}"#));
+    let omp = ScriptedOmp::new(Some(
+        r#"{"providers.cacheRetention":{"value":"auto"},"prewalk.auto":{"value":"off"}}"#,
+    ));
     let tried = AtomicBool::new(false);
     assert!(ensure_once_per_launch(&omp, &dir, None, &tried).await);
-    assert_eq!(omp.calls(), vec!["list", "set"]);
-    assert!(
-        read_marker(&dir)
-            .await
-            .expect("marker")
-            .cache_retention_applied
-    );
-    assert!(ensure_once_per_launch(&omp, &dir, None, &tried).await);
-    assert_eq!(omp.calls(), vec!["list", "set"]);
+    assert_eq!(omp.calls(), vec!["list", "set", "set"]);
+    let marker = read_marker(&dir).await.expect("marker");
+    assert!(marker.cache_retention_applied && marker.prewalk_auto_applied);
+    assert!(ensure_once_per_launch(&omp, &dir, None, &AtomicBool::new(false)).await);
+    assert_eq!(omp.calls(), vec!["list", "set", "set"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -435,9 +439,156 @@ async fn a_second_run_waits_on_the_lock_then_finds_the_marker_and_writes_nothing
     }
     assert!(!waiting.is_finished(), "the run must wait on the lock");
     assert_eq!(omp.0.load(Ordering::SeqCst), 0);
-    std::fs::write(marker_path(&dir), r#"{"cacheRetentionApplied":true}"#).unwrap();
+    std::fs::write(
+        marker_path(&dir),
+        r#"{"cacheRetentionApplied":true,"prewalkAutoApplied":true}"#,
+    )
+    .unwrap();
     drop(held);
     assert!(waiting.await.unwrap());
     assert_eq!(omp.0.load(Ordering::SeqCst), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+async fn catch_up_prewalk(
+    dir: &Path,
+    current: &Value,
+    fail: bool,
+) -> (Vec<(String, Value)>, Result<(), String>) {
+    let written = std::sync::Mutex::new(Vec::new());
+    let write = |k: String, v: Value| {
+        written.lock().unwrap().push((k, v));
+        async move {
+            if fail {
+                Err("boom".to_string())
+            } else {
+                Ok(())
+            }
+        }
+    };
+    let marker = read_marker(dir).await.expect("marker");
+    let result = apply_prewalk_auto(dir, marker, current, write).await;
+    (written.into_inner().unwrap(), result)
+}
+
+fn prewalk_auto_listed(value: Value) -> Value {
+    json!({ "prewalk.auto": { "value": value } })
+}
+
+#[tokio::test]
+async fn a_forced_off_or_unset_prewalk_auto_becomes_on_once() {
+    for (name, current) in [
+        ("off", prewalk_auto_listed(json!("off"))),
+        ("unlisted", Value::Null),
+        ("non-string", prewalk_auto_listed(json!(7))),
+    ] {
+        let dir = scratch(&format!("prewalk-once-{name}"));
+        aged_marker(&dir);
+        let (written, result) = catch_up_prewalk(&dir, &current, false).await;
+        assert!(result.is_ok(), "{name}");
+        assert_eq!(
+            written,
+            vec![(PREWALK_AUTO_KEY.to_string(), json!("on"))],
+            "{name}"
+        );
+        let marker = read_marker(&dir).await.expect("marker");
+        assert!(marker.prewalk_auto_applied, "{name}");
+        assert!(!marker.cache_retention_applied, "{name}");
+        assert_eq!(marker.backup_path.as_deref(), Some("b"));
+        assert!(marker.notice_dismissed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn a_deliberate_prewalk_auto_is_kept() {
+    for chosen in ["suggest", "on", "escalate"] {
+        let dir = scratch(&format!("prewalk-kept-{chosen}"));
+        aged_marker(&dir);
+        let (written, result) =
+            catch_up_prewalk(&dir, &prewalk_auto_listed(json!(chosen)), false).await;
+        assert!(result.is_ok(), "{chosen}");
+        assert!(written.is_empty(), "{chosen}");
+        assert!(
+            read_marker(&dir)
+                .await
+                .expect("marker")
+                .prewalk_auto_applied
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn a_failed_prewalk_auto_write_leaves_the_flag_unset_until_a_retry_succeeds() {
+    let dir = scratch("prewalk-retry");
+    aged_marker(&dir);
+    let off = prewalk_auto_listed(json!("off"));
+    let (_, result) = catch_up_prewalk(&dir, &off, true).await;
+    assert!(result.unwrap_err().contains("boom"));
+    assert!(
+        !read_marker(&dir)
+            .await
+            .expect("marker")
+            .prewalk_auto_applied
+    );
+    let (written, result) = catch_up_prewalk(&dir, &off, false).await;
+    assert!(result.is_ok());
+    assert_eq!(written.len(), 1);
+    assert!(
+        read_marker(&dir)
+            .await
+            .expect("marker")
+            .prewalk_auto_applied
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_fresh_migration_sets_on_over_off_and_keeps_a_deliberate_prewalk_auto() {
+    let (written, marker) = fresh_migration(
+        "fresh-prewalk-off",
+        Some(&prewalk_auto_listed(json!("off"))),
+    )
+    .await;
+    assert!(written.contains(&(PREWALK_AUTO_KEY.to_string(), json!("on"))));
+    assert!(marker.prewalk_auto_applied);
+    for chosen in ["suggest", "escalate"] {
+        let current = prewalk_auto_listed(json!(chosen));
+        let (written, marker) =
+            fresh_migration(&format!("fresh-prewalk-{chosen}"), Some(&current)).await;
+        assert!(
+            !written.iter().any(|(k, _)| k == PREWALK_AUTO_KEY),
+            "{chosen}"
+        );
+        assert!(marker.prewalk_auto_applied, "{chosen}");
+    }
+}
+
+#[tokio::test]
+async fn a_fresh_migration_leaves_prewalk_auto_for_the_next_launch_when_the_read_failed() {
+    let (written, marker) = fresh_migration("fresh-prewalk-unread", None).await;
+    assert!(!written.iter().any(|(k, _)| k == PREWALK_AUTO_KEY));
+    assert!(!marker.prewalk_auto_applied);
+}
+
+#[tokio::test]
+async fn a_launch_whose_only_pending_catch_up_is_prewalk_writes_it_once() {
+    if skipped() {
+        return;
+    }
+    let dir = scratch("catch-up-prewalk-only");
+    std::fs::write(marker_path(&dir), r#"{"cacheRetentionApplied":true}"#).unwrap();
+    let omp = ScriptedOmp::new(Some(r#"{"prewalk.auto":{"value":"off"}}"#));
+    assert!(ensure_once_per_launch(&omp, &dir, None, &AtomicBool::new(false)).await);
+    assert_eq!(omp.calls(), vec!["list", "set"]);
+    assert!(
+        read_marker(&dir)
+            .await
+            .expect("marker")
+            .prewalk_auto_applied
+    );
+    assert!(ensure_once_per_launch(&omp, &dir, None, &AtomicBool::new(false)).await);
+    assert_eq!(omp.calls(), vec!["list", "set"]);
     let _ = std::fs::remove_dir_all(&dir);
 }

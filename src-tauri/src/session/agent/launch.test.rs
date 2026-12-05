@@ -52,6 +52,8 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             hidden_at: None,
             delete_pending: None,
             branch_untrusted: false,
+            manager: false,
+            persona: None,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,
@@ -94,6 +96,28 @@ async fn start_unchecked_is_not_refused_by_the_deleting_claim() {
 
     let err = agent.start_unchecked().await.unwrap_err();
     assert_ne!(err.code, "already-deleting");
+}
+
+#[tokio::test]
+async fn a_launch_uses_the_manager_profile_exactly_when_the_row_says_manager() {
+    use crate::omp::director_tools::ToolProfile;
+    use crate::session::agent::launch_support::launch_tool_profile;
+    let id = format!("session-manager-profile-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+    let mut row = agent
+        .registry
+        .lock()
+        .await
+        .get_session(&id)
+        .cloned()
+        .unwrap();
+
+    let standard = launch_tool_profile(&agent, &row, false).await;
+    row.manager = true;
+    let manager = launch_tool_profile(&agent, &row, true).await;
+
+    assert_eq!(standard, ToolProfile::Standard);
+    assert_eq!(manager, ToolProfile::Manager);
 }
 
 #[tokio::test]

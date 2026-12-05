@@ -1,4 +1,5 @@
 use super::*;
+use crate::omp::director_tools::ToolProfile;
 
 fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(ToString::to_string).collect()

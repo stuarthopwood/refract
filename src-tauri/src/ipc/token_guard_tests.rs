@@ -112,7 +112,7 @@ fn scratch(name: &str) -> PathBuf {
 fn migrated(dir: &Path) {
     std::fs::write(
         dir.join("token-guard-migration.json"),
-        r#"{"cacheRetentionApplied":true}"#,
+        r#"{"cacheRetentionApplied":true,"prewalkAutoApplied":true}"#,
     )
     .unwrap();
 }

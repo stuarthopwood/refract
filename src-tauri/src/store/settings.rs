@@ -136,6 +136,8 @@ pub struct Settings {
     pub mcp_policy: crate::mcp_policy::McpPolicy,
     #[serde(flatten)]
     pub director: director_strict::DirectorSettings,
+    #[serde(flatten)]
+    pub agent_personas: agent_personas::AgentPersonaSettings,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -183,6 +185,8 @@ pub use conversation_retention::ConversationRetention;
 #[path = "session_cleanup.rs"]
 pub mod session_cleanup;
 pub use session_cleanup::SessionCleanup;
+#[path = "agent_personas.rs"]
+mod agent_personas;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
 #[path = "director_strict.rs"]
@@ -324,7 +328,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 43] = [
+        const KNOWN_FIELDS: [&str; 45] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -368,6 +372,8 @@ impl SettingsStore {
             session_cleanup::KEY,
             idle_stop::KEY,
             mcp_policy::KEY,
+            agent_personas::KEY,
+            agent_personas::TONE_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -420,6 +426,7 @@ impl SettingsStore {
             idle_stop_minutes,
             mcp_policy,
             director: director_strict::parse(&object),
+            agent_personas: agent_personas::parse(&object),
             extra,
         };
 
@@ -528,6 +535,7 @@ impl SettingsStore {
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
         director_strict::write(&mut map, &self.data.director);
+        agent_personas::write(&mut map, &self.data.agent_personas);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,
@@ -551,30 +559,6 @@ impl SettingsStore {
     pub async fn set_approval_mode(&mut self, mode: ApprovalMode) -> std::io::Result<Settings> {
         let next = Settings {
             approval_mode: mode,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// An unrecognised `kind` is a no-op; the IPC handler validates it first.
-    pub async fn set_readout_visibility(
-        &mut self,
-        kind: &str,
-        visible: bool,
-    ) -> std::io::Result<Settings> {
-        let mut readout = self.data.session_readout.clone();
-        match kind {
-            "changes" => readout.changes = visible,
-            "context-usage" => readout.context_usage = visible,
-            "turn-time" => readout.turn_time = visible,
-            "current-time" => readout.current_time = visible,
-            "subagents" => readout.subagents = visible,
-            "todo-progress" => readout.todo_progress = visible,
-            "current-work" => readout.current_work = visible,
-            _ => return Ok(self.data.clone()),
-        }
-        let next = Settings {
-            session_readout: readout,
             ..self.data.clone()
         };
         self.persist_whole(next).await

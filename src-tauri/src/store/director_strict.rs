@@ -1,6 +1,6 @@
 // Director settings: the "Strict Director" switch, which shrinks a Director launch's tool list to
-// task, wait and todo, and the MCP tools a Director may keep. Child module of `settings.rs` for the
-// size cap.
+// task, wait and todo, the MCP tools a Director may keep, and the "Use Managers" switch. Child module
+// of `settings.rs` for the size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -9,24 +9,43 @@ use crate::omp::director_overlay::{MAX_ALLOW_NAMES, MAX_ALLOW_NAME_LEN, MCP_PREF
 
 pub(super) const KEY: &str = "directorStrict";
 pub(super) const ALLOW_KEY: &str = "directorMcpAllow";
+pub(super) const USE_MANAGERS_KEY: &str = "useManagers";
 
-/// Both settings travel flat in `Settings`, under their own keys.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// All three settings travel flat in `Settings`, under their own keys.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DirectorSettings {
     #[serde(rename = "directorStrict", default)]
     pub strict: bool,
     /// Exact MCP tool names a Director launch leaves callable; empty by default.
     #[serde(rename = "directorMcpAllow", default)]
     pub mcp_allow: Vec<String>,
+    /// Whether a Director may create Manager Sessions; on by default (#2673).
+    #[serde(rename = "useManagers", default = "default_use_managers")]
+    pub use_managers: bool,
+}
+
+fn default_use_managers() -> bool {
+    true
+}
+
+impl Default for DirectorSettings {
+    fn default() -> Self {
+        Self {
+            strict: false,
+            mcp_allow: Vec::new(),
+            use_managers: true,
+        }
+    }
 }
 
 /// Whether `key` is one of this module's, so `Settings` does not also keep it as an unknown key.
 pub(super) fn owns(key: &str) -> bool {
-    key == KEY || key == ALLOW_KEY
+    key == KEY || key == ALLOW_KEY || key == USE_MANAGERS_KEY
 }
 
-/// Defaults: strict off and no allowed tools; an absent or malformed value reads as the default. A list
-/// keeps only distinct, trimmed `mcp__` names within the IPC's length limit, and at most the IPC's count.
+/// Defaults: strict off, no allowed tools and Managers on; an absent or malformed value reads as the
+/// default. A list keeps only distinct, trimmed `mcp__` names within the IPC's length limit, and at most
+/// the IPC's count.
 pub(super) fn parse(object: &Map<String, Value>) -> DirectorSettings {
     let mut mcp_allow: Vec<String> = Vec::new();
     for name in object
@@ -48,11 +67,19 @@ pub(super) fn parse(object: &Map<String, Value>) -> DirectorSettings {
     DirectorSettings {
         strict: object.get(KEY).and_then(Value::as_bool).unwrap_or(false),
         mcp_allow,
+        use_managers: object
+            .get(USE_MANAGERS_KEY)
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
     }
 }
 
 pub(super) fn write(map: &mut Map<String, Value>, director: &DirectorSettings) {
     map.insert(KEY.to_string(), Value::Bool(director.strict));
+    map.insert(
+        USE_MANAGERS_KEY.to_string(),
+        Value::Bool(director.use_managers),
+    );
     map.insert(
         ALLOW_KEY.to_string(),
         Value::Array(
@@ -72,6 +99,19 @@ impl SettingsStore {
         let next = Settings {
             director: DirectorSettings {
                 strict: enabled,
+                ..self.data.director.clone()
+            },
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setUseManagers(enabled)`: plain boolean; changes only what a Director may create from
+    /// then on (#2673).
+    pub async fn set_use_managers(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        let next = Settings {
+            director: DirectorSettings {
+                use_managers: enabled,
                 ..self.data.director.clone()
             },
             ..self.data.clone()
@@ -225,5 +265,42 @@ mod tests {
             json!(["mcp__a__b"])
         );
         assert!(reopened.get().extra.is_empty());
+    }
+
+    #[tokio::test]
+    async fn managers_default_to_on_and_a_non_boolean_reads_as_on() {
+        for raw in [
+            json!({}),
+            json!({ USE_MANAGERS_KEY: "no" }),
+            json!({ USE_MANAGERS_KEY: 0 }),
+        ] {
+            let dir = scratch_dir().await;
+            tokio::fs::write(dir.join("settings.json"), raw.to_string())
+                .await
+                .unwrap();
+            let store = SettingsStore::open(&dir).await.unwrap();
+            assert!(store.get().director.use_managers, "{raw}");
+        }
+    }
+
+    #[tokio::test]
+    async fn turning_managers_off_survives_a_reopen_and_leaves_strict_alone() {
+        let dir = scratch_dir().await;
+        let mut store = SettingsStore::open(&dir).await.unwrap();
+        store.set_director_strict(true).await.unwrap();
+        store.set_use_managers(false).await.unwrap();
+
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        assert!(!reopened.get().director.use_managers);
+        assert!(reopened.get().director.strict);
+        assert_eq!(
+            reopened.serialize_for_disk()[USE_MANAGERS_KEY],
+            json!(false)
+        );
+        assert_eq!(
+            serde_json::to_value(reopened.get()).unwrap()[USE_MANAGERS_KEY],
+            json!(false)
+        );
+        assert!(!reopened.get().extra.contains_key(USE_MANAGERS_KEY));
     }
 }

@@ -208,6 +208,31 @@ pnpm build        # must pass before a change lands on main
 
 1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
 
+**Auto-prewalk setting (FR-590 to FR-592, SC-130, issue #2563)**
+
+1. On a scratch build with its own data dir and agent dir, open Settings > Models on a fresh install. Expect: an **Auto-prewalk** row with **Off**, **Suggest** and **On**, **On** selected (FR-590, FR-591).
+2. Choose **Suggest**. Expect: `prewalk.auto` is `suggest` in the scratch OMP config; start a new Session and it launches with `suggest`. A Session that was already running does not pick the change up, because the setting applies to Sessions started afterwards (FR-591).
+3. Seed a config whose `prewalk.auto` is `off` with no marker and start the app. Expect: it becomes `on` once and never again after you set it back (FR-591). Turn **Start Sessions with prewalk** off. Expect: the Auto-prewalk choice does not change (FR-592).
+
+**Auto-prewalk armed row (FR-593 to FR-595, SC-131, issue #2563)**
+
+1. With Auto-prewalk **On** on a scratch build, send a prompt the judge arms, then arm another Session with the Prewalk composer pill and a third with `/prewalk`. Expect: each chat shows one styled row with **Plan** -> **Task** chips and "I'll plan this first, then hand the build to a cheaper model." (FR-593, FR-595).
+2. Hover each row. Expect: the tooltip holds OMP's raw text and the target model (FR-595).
+3. Send a prompt the judge decides is direct. Expect: no row appears (FR-595).
+
+**Auto-prewalk suggest rows (FR-596, FR-597, SC-132, issue #2563)**
+
+1. Set Auto-prewalk to **Suggest** on a scratch build and send prompts the judge scores as direct, primary, prewalk and below threshold. Expect: each shows its own styled row, the score is in the tooltip, and no row claims the Session is armed (FR-596).
+2. Expect: the prewalk row asks "I feel this should be planned out first then implemented. Would you like me to do that?" with **Yes** and **No** (FR-596).
+3. With the fake-omp harness, emit a prewalk-source notice Refract does not recognise. Expect: OMP's text shows unchanged in the generic info row (FR-597).
+
+**Auto-prewalk Yes and No (FR-600 to FR-603, SC-134, issue #2563)**
+
+1. In **Suggest** mode with an agent running, trigger the suggested row and press **Yes**. Expect: the turn stops, `/prewalk` is sent unless the Session is already armed, the same prompt is resent as a new user message, and the transcript shows OMP's armed row. OMP does not suggest again for the resent prompt (FR-601).
+2. Repeat and press **No**. Expect: the buttons go, the turn finishes and nothing is sent (FR-601).
+3. Expect: after either answer the row shows "You chose Yes" or "You chose No" with no buttons, and the answer survives scrolling (FR-603).
+4. With no running agent, an active goal, a finished turn, or a prompt with attachments, open a suggested row. Expect: both buttons are disabled and a visible reason says why (FR-602).
+
 **Director mode (FR-680 to FR-699, SC-170 to SC-175, issue #2672)**
 1. On a scratch build with its own data dir, open a Session and type `/director`. Expect: the mode chip reads Director, `omp` restarts once after the turn settles, and the Session's active tool list (ask the agent to list its tools, or read `get_state`) has `read`, `task`, `wait`, `todo` and the Refract host tools but no `edit`, `write`, `ast_edit` or `bash` (FR-680, FR-684, SC-170, SC-172).
 2. Ask the Director to add a line to a scratch file. Expect: it starts a `task` Staff subagent, the Subagents card shows it, the file changes, and the Director's own tool list is unchanged (FR-686, FR-688, SC-170).
@@ -240,6 +265,14 @@ pnpm build        # must pass before a change lands on main
 4. Have a Manager start a `task` Staff subagent and ask it to call `refract_checklist`. Expect: it has no such tool, reports so, and the list is unchanged (FR-728, SC-184).
 5. From Manager B's panel, tick a step assigned to Manager A. Expect: every panel shows it within one second (FR-729, SC-185). Edit a step as the developer, call `get` as Manager A, then as the Director: the Director's `userChanges` still lists the edit (FR-731, SC-186).
 6. Archive Manager A, then type `/director off`. Expect: A's steps read "Ended Manager" and the Director can reassign them; after `/director off` the list stays on the former Director and Manager B shows its own earlier checklist (FR-736, FR-737, SC-187).
+**Managers (FR-700 to FR-719, SC-194 to SC-199, issue #2673)**
+
+1. On a scratch build in Director mode with **Use Managers** on, ask the Director to start a lane on its own branch. Expect: a child Session appears under it with the **Manager** badge, its own Worktree, the `manager` model when one is set, and a tool list with no `edit`, `write`, `bash` or `refract_ask`; ask the Manager to create a Session and expect `manager_cannot_create`; turn the setting off and expect `managers_off` and Staff-only delegation (FR-700 to FR-710, SC-194 to SC-196).
+2. In that Manager's Session type a question and press Enter. Expect the accent border and **Ask without steering**, an answer in the chat and the side chat, and no new turn for the Manager. Type an instruction and click **Tell the Director**. Expect it in the Director's Session with its reply there; stop the Director and expect the button to report it and send nothing (FR-712 to FR-716, SC-197 to SC-199).
+**Agent personas (FR-740 to FR-759, SC-188 to SC-193, issue #2675)**
+1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
+2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
+3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
 
 ## First-task gates
 
