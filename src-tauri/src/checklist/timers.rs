@@ -65,6 +65,23 @@ pub fn stamp_due_fired(file: &mut ChecklistFile, checklist_id: &str, item_id: &s
     entry_mut(file, checklist_id, item_id).due_fired_at = Some(iso(now_ms));
 }
 
+/// Forgets that the warning or the due alarm was raised, so it can sound again.
+pub fn rearm(
+    file: &mut ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    warned: bool,
+    due_fired: bool,
+) {
+    let entry = entry_mut(file, checklist_id, item_id);
+    if warned {
+        entry.warned_at = None;
+    }
+    if due_fired {
+        entry.due_fired_at = None;
+    }
+}
+
 /// Saves when the alarm should sound again. `None` clears it.
 pub fn set_snooze(
     file: &mut ChecklistFile,
