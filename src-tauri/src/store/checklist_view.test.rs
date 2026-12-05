@@ -29,6 +29,7 @@ async fn round_trips_through_disk() {
     let mut store = open(None).await;
     for view in [
         ChecklistView::All,
+        ChecklistView::Mine,
         ChecklistView::Graph,
         ChecklistView::Todo,
     ] {
@@ -38,6 +39,7 @@ async fn round_trips_through_disk() {
             serde_json::to_value(&saved).unwrap()["checklistView"],
             json!(match view {
                 ChecklistView::Todo => "todo",
+                ChecklistView::Mine => "mine",
                 ChecklistView::All => "all",
                 ChecklistView::Graph => "graph",
             })
@@ -62,11 +64,12 @@ async fn a_stored_graph_survives_reopen_and_stays_out_of_extra() {
 }
 
 #[test]
-fn parse_str_accepts_only_the_three_views() {
+fn parse_str_accepts_only_the_four_views() {
+    assert_eq!(ChecklistView::parse_str("mine"), Some(ChecklistView::Mine));
     assert_eq!(
         ChecklistView::parse_str("graph"),
         Some(ChecklistView::Graph)
     );
-    assert_eq!(ChecklistView::parse_str("Graph"), None);
+    assert_eq!(ChecklistView::parse_str("Mine"), None);
     assert_eq!(ChecklistView::parse_str(""), None);
 }

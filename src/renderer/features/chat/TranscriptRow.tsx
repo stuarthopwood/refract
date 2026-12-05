@@ -119,7 +119,7 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
 
     case 'assistant-text':
       return (
-        <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId}>
+        <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId} entryActions="fork">
           <Message>
             <MessageContent className="w-full">
               <AssistantMessageOrb itemId={item.id} sessionId={sessionId} />

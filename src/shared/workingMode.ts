@@ -1,9 +1,9 @@
 import type { Result } from './ipc';
 
 /** A Session's working mode; Approval mode is separate and app-wide. */
-export type WorkingMode = 'interactive' | 'plan' | 'grill' | 'away';
+export type WorkingMode = 'interactive' | 'plan' | 'grill' | 'away' | 'director';
 
-export const WORKING_MODES: readonly WorkingMode[] = ['interactive', 'plan', 'grill', 'away'];
+export const WORKING_MODES: readonly WorkingMode[] = ['interactive', 'plan', 'grill', 'away', 'director'];
 
 /** Working-mode IPC surface exposed to the renderer. */
 export interface WorkingModeApi {

@@ -110,7 +110,7 @@ async function main() {
     await cdp.waitFor(`!!(${ASSISTANT_P})`, { timeoutMs: 60_000, label: 'streaming reply visible' });
 
     // Streaming: no ghost Copy and no menu.
-    const streamingCopy = await cdp.evaluate(`document.querySelectorAll('[aria-label="Copy message"]').length`);
+    const streamingCopy = await cdp.evaluate(`document.querySelectorAll('[aria-label^="Copy message"]').length`);
     await click(await centre(ASSISTANT_P), 'right');
     await sleep(400);
     check(streamingCopy <= 1, 'streaming: no ghost Copy button on the reply (only the prompt has one)', streamingCopy);
@@ -147,7 +147,7 @@ async function main() {
     // Ghost Copy on hover.
     await mouse('mouseMoved', await centre(ASSISTANT_P));
     await sleep(300);
-    const ghostOpacity = await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label="Copy message"]')).pop(); return b ? getComputedStyle(b).opacity : null; })()`);
+    const ghostOpacity = await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label^="Copy message"]')).pop(); return b ? getComputedStyle(b).opacity : null; })()`);
     check(ghostOpacity === '1', 'ghost Copy button visible on hover', ghostOpacity);
     await shot('04-ghost-copy-hover.png');
 
@@ -172,7 +172,7 @@ async function main() {
     await shot('06-scrolled-to-prompt.png');
 
     // Keyboard: Tab to the ghost Copy button, Shift+F10 opens the menu, Esc returns focus.
-    await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label="Copy message"]')).pop(); b.focus(); return true; })()`);
+    await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label^="Copy message"]')).pop(); b.focus(); return true; })()`);
     await key('F10', 'F10', 121, 8);
     await sleep(600);
     const kbMenu = await menuCount();
@@ -180,9 +180,9 @@ async function main() {
     await shot('07-keyboard-menu.png');
     if (kbMenu) {
       await closeMenu();
-      check(await cdp.evaluate(`document.activeElement?.getAttribute('aria-label') === 'Copy message'`), 'Esc returns focus to the ghost Copy button');
+      check(await cdp.evaluate(`document.activeElement?.getAttribute('aria-label')?.startsWith('Copy message')`), 'Esc returns focus to the ghost Copy button');
     }
-    await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label="Copy message"]')).pop(); b.focus(); return true; })()`);
+    await cdp.evaluate(`(() => { const b = Array.from(document.querySelectorAll('[aria-label^="Copy message"]')).pop(); b.focus(); return true; })()`);
     await key('ContextMenu', 'ContextMenu', 93);
     await sleep(600);
     check((await menuCount()) === 1, 'Menu key opens the message menu', await menuCount());

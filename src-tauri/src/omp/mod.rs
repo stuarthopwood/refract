@@ -4,6 +4,8 @@ pub mod commit_message;
 pub mod config;
 pub mod curated;
 pub mod diff;
+pub mod director_overlay;
+pub mod director_tools;
 pub mod goal_overlay;
 pub mod image_store;
 pub mod images;

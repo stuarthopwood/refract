@@ -15,6 +15,7 @@ use crate::git::worktree_validity::{worktree_is_valid, WorktreeValidity};
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::side_chat::reset_after_start_with_conversation;
 use crate::session::termination;
+use crate::session::working_mode::director_mcp;
 use crate::store::registry::{Session, SessionPatch};
 use crate::store::session_kind::personal_home_folder;
 
@@ -244,6 +245,7 @@ impl SessionAgent {
         (notice, true)
     }
 
+    /// Launches, and relaunches once when a Director launch found an MCP tool its overlay did not deny.
     pub(super) async fn launch(
         &self,
         session: &Session,
@@ -251,6 +253,29 @@ impl SessionAgent {
         pass_cwd_flag: bool,
         failure_prefix: &str,
     ) -> Result<(), AgentError> {
+        let first = self.launch_attempt(
+            session,
+            work_dir.clone(),
+            pass_cwd_flag,
+            failure_prefix,
+            true,
+        );
+        if first.await? {
+            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// `Ok(true)`: the process was stopped so the caller launches again with the overlay it learned.
+    async fn launch_attempt(
+        &self,
+        session: &Session,
+        work_dir: PathBuf,
+        pass_cwd_flag: bool,
+        failure_prefix: &str,
+        allow_relaunch: bool,
+    ) -> Result<bool, AgentError> {
         // A new life clears the previous life's stop marker.
         self.clear_stopped_on_request_marker().await;
         // Every life is a fresh run of the Conversation, so it hears the Checklist once, after a plain relaunch too.
@@ -273,8 +298,9 @@ impl SessionAgent {
         let approval_watch = self
             .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
             .await?;
-        let approval_mode = self.settings.lock().await.get().approval_mode;
-        let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
+        let settings = self.settings.lock().await.get();
+        let mut opts =
+            OmpProcessOptions::new(work_dir.clone(), to_process_mode(settings.approval_mode));
         opts.project_untrusted = !loads_project_config;
         opts.project_tools = approval_watch
             .as_ref()
@@ -283,6 +309,10 @@ impl SessionAgent {
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
+        opts.tool_profile =
+            crate::session::working_mode::profile_for_launch(self, settings.director.strict).await;
+        let project = director_mcp::project_key(session, &work_dir);
+        let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
         let tool_access = {
             let registry = self.registry.lock().await;
@@ -401,6 +431,7 @@ impl SessionAgent {
         {
             let mut state = self.state.lock().await;
             state.process = Some(proc.clone());
+            state.working_mode.set_settling_mcp(mcp_cover.is_some());
             // A new process life starts with no turn in flight.
             state.turn_abort_requested = false;
         }
@@ -440,6 +471,15 @@ impl SessionAgent {
                 .map(|m| (m.checklists().as_ref(), session.id.as_str())),
         )
         .await;
+        // After the host tools: omp's MCP servers join about 15 s after `set_host_tools`, so settling
+        // earlier would see an empty list. Before the first prompt is released.
+        if let Some(cover) = &mcp_cover {
+            if director_mcp::settle_launch(self, &proc, &project, cover, allow_relaunch).await {
+                self.state.lock().await.process = None;
+                proc.stop().await;
+                return Ok(true);
+            }
+        }
         // Compares the pre-launch count with the observed state before `sync_from_state` re-baselines it.
         let rebaseline_notice = session
             .current_conversation
@@ -475,8 +515,8 @@ impl SessionAgent {
             state.status = SessionStatus::Idle;
             state.stop_reason = None;
             state.stop_detail = None;
-            state.launched_mode = approval_mode;
-            state.pending_mode = if current_mode == approval_mode {
+            state.launched_mode = settings.approval_mode;
+            state.pending_mode = if current_mode == settings.approval_mode {
                 None
             } else {
                 Some(current_mode)
@@ -518,7 +558,7 @@ impl SessionAgent {
         // A choice made while stopped applies before the first prompt.
         crate::session::pending_selection::drain(self).await;
         crate::session::working_mode::on_launched(self).await;
-        Ok(())
+        Ok(false)
     }
 
     /// Closes stdin, waits for a graceful exit, then force-kills the process tree.

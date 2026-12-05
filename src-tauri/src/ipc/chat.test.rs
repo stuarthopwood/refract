@@ -163,6 +163,7 @@ fn is_native_reserved_table() {
         "plan-review",
         "btw",
         "goal",
+        "director",
         "collab",
         "join",
         "leave",

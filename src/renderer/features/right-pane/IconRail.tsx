@@ -12,6 +12,7 @@ import { REORDER_MARKER_CLASS, useReorderable, type ReorderItemProps } from '@/c
 import { ReorderAnnouncer } from '@/components/reorder/ReorderAnnouncer'
 import { railCountLabel, usePanelCount, type HostedPanelDescriptor, type PanelId } from './panel-registry'
 import { savePanelOrder, useOrderedPanels } from './panel-order'
+import { ChecklistRailClock } from './checklist/ChecklistRailClock'
 import { toggleHostedPanelFromRail } from './hosted-panel-actions'
 import { useActiveSessionGitWatch } from './git-changes/useActiveSessionGitWatch'
 import { toggleRightPane } from './toggle-right-pane'
@@ -131,7 +132,8 @@ function RailButton({ panel, sessionId, reorderProps, pressed, tabIndex, buttonR
     >
       <Icon aria-hidden />
       {pressed && <ActiveIndicatorBar />}
-      {count && <CountBadge value={count.value} tone={panel.id === 'subagents' ? 'accent' : 'neutral'} />}
+      {count && <CountBadge value={count.value} tone={count.tone ?? (panel.id === 'subagents' ? 'accent' : 'neutral')} />}
+      {panel.id === 'checklist' && <ChecklistRailClock sessionId={sessionId} />}
     </RailIconButton>
   )
 }

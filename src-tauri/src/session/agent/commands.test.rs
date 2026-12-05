@@ -91,6 +91,24 @@ fn goal_is_a_native_reserved_command_listed_in_the_menu() {
 }
 
 #[test]
+fn director_is_a_native_reserved_command_with_its_menu_description() {
+    assert!(NATIVE_RESERVED_COMMANDS.contains(&"director"));
+    let out = filter_supported_commands(&[], &[]);
+    let director = out
+        .iter()
+        .find(|c| c.get("name").and_then(Value::as_str) == Some("director"))
+        .expect("director is in the menu");
+    assert_eq!(
+        director.get("source").and_then(Value::as_str),
+        Some("native")
+    );
+    assert_eq!(
+        director.get("description").and_then(Value::as_str),
+        Some("Switch to a read-only Director that delegates to Staff")
+    );
+}
+
+#[test]
 fn filter_supported_commands_drops_an_unverified_builtin() {
     let raw = vec![json!({ "name": "ratchet", "source": "builtin" })];
     let out = filter_supported_commands(&raw, &[]);

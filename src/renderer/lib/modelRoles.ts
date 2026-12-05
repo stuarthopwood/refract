@@ -6,12 +6,15 @@ import {
   EyeIcon,
   FeatherIcon,
   GitCommitIcon,
+  HammerIcon,
   HouseIcon,
   ImageIcon,
   LifeBuoyIcon,
   ListChecksIcon,
+  NetworkIcon,
   SproutIcon,
   TurtleIcon,
+  UsersIcon,
   type LucideIcon
 } from 'lucide-react'
 import type { ModelRoleId } from '../../shared/model'
@@ -40,6 +43,9 @@ export const ROLE_ICON: Partial<Record<RoleChipRoleId, LucideIcon>> = {
   memory: DatabaseIcon,
   task: ListChecksIcon,
   advisor: EyeIcon,
+  director: NetworkIcon,
+  manager: UsersIcon,
+  staff: HammerIcon,
   [FALLBACK_ROLE]: LifeBuoyIcon
 }
 

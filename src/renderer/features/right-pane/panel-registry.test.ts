@@ -14,6 +14,16 @@ vi.mock('@/state', () => ({
   useAgentsStore: (select: (s: { groups: unknown }) => unknown) => select({ groups: agentGroups.value }),
   totalRunningAgents: (groups: typeof agentGroups.value) => groups.flatMap((g) => g.subagents).filter((a) => a.status === 'running').length
 }))
+// The checklist and clock stores are zustand hooks; selectors over settable snapshots let `usePanelCount` run outside React too.
+const checklistItems = vi.hoisted(() => ({ value: undefined as unknown[] | undefined }))
+const clockNow = vi.hoisted(() => ({ value: 0 }))
+vi.mock('@/state/checklist-store', () => ({
+  selectSessionChecklist: (s: { items: unknown[] | undefined }) => ({ checklist: s.items ? { items: s.items } : null }),
+  useChecklistStore: (select: (s: { items: unknown[] | undefined }) => unknown) => select({ items: checklistItems.value })
+}))
+vi.mock('@/state/checklist-clock', () => ({
+  useChecklistClockStore: (select: (s: { now: number }) => unknown) => select({ now: clockNow.value })
+}))
 
 const file: DocumentTab = { kind: 'file', path: 'src/a.ts', id: 'file:src/a.ts', dead: false }
 const diff: DocumentTab = { kind: 'diff', group: 'staged', path: 'src/a.ts', id: 'diff:staged:src/a.ts', dead: false }
@@ -43,7 +53,7 @@ describe('checklist panel registration', () => {
   it('checklist_is_hosted_not_pinned', () => {
     expect(HOSTED_PANELS.some((p) => p.id === 'checklist')).toBe(true)
     expect(isPinnedPanelId('checklist')).toBe(false)
-    expect(getPanelDescriptor('checklist')).toMatchObject({ name: 'Checklist', hasCount: false, actions: [] })
+    expect(getPanelDescriptor('checklist')).toMatchObject({ name: 'Checklist', hasCount: true, actions: [] })
   })
 
   it('every_registered_panel_is_declared_in_the_agent_contract', () => {
@@ -98,5 +108,33 @@ describe('git changes rail badge', () => {
 
   it('announces_only_through_the_button_name_so_a_refresh_adds_no_live_region', () => {
     expect(railCountLabel({ kind: 'additions-deletions', files: 1, additions: 1, deletions: 0 })).toEqual({ value: 1, phrase: '1 file changed' })
+  })
+})
+
+describe('checklist rail badge', () => {
+  const NOW = Date.parse('2026-12-04T12:00:00Z')
+  const due = (id: string, at: string, status = 'upcoming') => ({ id, status, timeBox: { kind: 'due', at } })
+
+  it('counts_only_unfinished_steps_past_their_box_in_the_active_session', () => {
+    checklistItems.value = [due('late', '2026-12-04T11:00:00Z'), due('soon', '2026-12-04T13:00:00Z'), due('done', '2026-12-04T10:00:00Z', 'complete'), { id: 'plain', status: 'upcoming' }]
+    clockNow.value = NOW
+    expect(usePanelCount('checklist', 's1')).toEqual({ kind: 'overdue', value: 1 })
+  })
+
+  it('moves_with_the_shared_clock', () => {
+    checklistItems.value = [due('soon', '2026-12-04T12:30:00Z')]
+    clockNow.value = NOW
+    expect(usePanelCount('checklist', 's1')).toBeNull()
+    clockNow.value = NOW + 31 * 60_000
+    expect(usePanelCount('checklist', 's1')).toEqual({ kind: 'overdue', value: 1 })
+  })
+
+  it('is_hidden_with_no_checklist', () => {
+    checklistItems.value = undefined
+    expect(usePanelCount('checklist', 's1')).toBeNull()
+  })
+
+  it('names_the_count_as_overdue_and_asks_for_the_red_tone', () => {
+    expect(railCountLabel({ kind: 'overdue', value: 2 })).toEqual({ value: 2, phrase: '2 overdue', tone: 'danger' })
   })
 })

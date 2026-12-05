@@ -74,7 +74,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 |---|---|---|---|
 | #2222 | Chat transcript: tool-call rows, scroll, header, Markdown and message rendering | 38 | 6 |
 | #2227 | Right pane panels: terminal, File Explorer, Jira, FDB and rail polish | 17 | 8 |
-| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 29 | 10 |
+| #2225 | Session list and Conversations: history, tree, search, delete and retention (v1 scope done 2026-11-28) | 30 | 11 |
 | #1136 | Composer input and attachments (v1 scope done 2026-11-30) | 18 | 1 |
 | #2050 | Pre-installed commands, skills and hooks (v1 scope done 2026-11-29) | 6 | 0 |
 | #1135 | Git changes panel (v1 scope done 2026-11-29; v2 scope done 2026-12-01) | 9 | 0 |
@@ -99,8 +99,8 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 
 | Order | Issue | Work | Why here |
 |---|---|---|---|
-| p0 next | #2642 | **UI Polish, Checklist (p0, child of #2226):** owner avatars, a computed Next badge and a Mine filter | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
-| p0 next | #2643 | **Feat, Checklist (p0, child of #2226):** time boxes, due times, windows and alarms on steps | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
+| p0 next | #2642 | **UI Polish, Checklist (p0, child of #2226):** owner avatars, a computed Next badge and a Mine filter | Filed 2026-12-03 (Stuart); **Done**: merged via PR #2712 (`5ddb50837`); milestone `v1` |
+| p0 next | #2643 | **Feat, Checklist (p0, child of #2226):** time boxes, due times, windows and alarms on steps | Filed 2026-12-03 (Stuart); **Done**: merged via PR #2714 (`b77edd7a0`); milestone `v1` |
 | p0 next | #2644 | **Feat, Checklist (p0, child of #2226):** time-boxed agent steps run themselves, waking the agent if it is asleep | Filed 2026-12-03 (Stuart); `todo`; milestone `v1`; needs #2643 |
 | p0 next | #2672 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** a read-only Director, the `/director` command and the Director, Manager and Staff roles | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; first of the Director mode epic |
 | p0 next | #2673 | **Feat, Director mode (p0, milestone `v1`, child of #2671):** Managers run as child Sessions | Filed 2026-12-04 (Stuart); `todo`; milestone `v1`; needs #2672 |
@@ -109,7 +109,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #848 | **Feat, Side chat (p0, milestone `v1`):** OMP-style steering from the Side chat: a **Steer** toggle, an `<inject>` block and **Inject into main session**, turning a discussion into a prompt for the main chat; replaces the old v4 "Side chat handoff" row (prompt card, Send to chat) | Moved from p3 (v4) to p0 (v1) 2026-12-02 (Stuart); **Done**: merged via PR #2700 (`1dfc6cb75`); renderer only, coordinate with #812 (`useSendFlow`) and #675; first in the v1 queue |
 | p0 next | #2511 | **Spike, Personal Agent character (p0, milestone `v1`, child of #2515):** a seeded parametric generator makes a 10x10 grid of 100 generated SVG avatars on an offline HTML page; clicking a cell shows all 14 emotions; Stuart picks the default by seed. The rig is React-rendered inline SVG with named parts, CSS transform and opacity animation and theme colours, with no new dependency and no CSP change | Moved from v2 (p2, a Rive spike) to p0 (v1) 2026-12-02 (Stuart); `todo`; after #848 |
 | p0 next | #2512 | **Feat, Personal Agent character (p0, milestone `v1`, child of #2515):** the SVG character in the chat corner with rest poses | Moved from v2 (p2) to p0 (v1) 2026-12-02 (Stuart); `todo`; needs #2511 |
-| p0 next | #2559 | **UI Polish, Checklist lists (p0, child of #2226):** dependency order, step numbers and "Can run in parallel" brackets; owns the shared helper | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p0 next | #2559 | **UI Polish, Checklist lists (p0, child of #2226):** dependency order, step numbers and "Can run in parallel" brackets; owns the shared helper | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2689 (`108a0257b`); milestone `v1` |
 | p0 next | #2558 | **UI Polish, Checklist graph (p0, child of #2226):** highlight the dependency chain, status on nodes, tooltips, grouped cards and layer order | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2559 |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md) | Filed 2026-12-01 (Stuart); `todo`; `ready-for-agent`; milestone `v1`; no epic |
 | p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
@@ -132,12 +132,13 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2531 | **UI Polish, Issue and PR lookup (p2, child of #2227):** match partial words, several words and small typos | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2533 | **UI Polish, Agent log (p2, `design`, child of #2222):** status icons in one right-aligned column at every nesting depth | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2701 (`290c5c5a6`); milestone `v1` |
 | p2 later | #2535 | **UI Polish, Conversations (p2, `design`, child of #2225):** merge the Conversation tree into the Conversation history dialog | Filed 2026-12-02 (Stuart); `todo`; milestone `v1`; needs #2534 |
-| p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2685 (`3c7a64b29`); milestone `v1` |
 | p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2699 (`ac9f16ff1`); milestone `v1` |
 | p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2717 | **Feat, Session list (p2, child of #2225):** Pull from origin in the Project title menu | Filed 2026-12-05 (Stuart); `todo`; milestone `v1` |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); **Done**: merged via PR #2701 (`290c5c5a6`); milestone `v1` |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
@@ -285,6 +286,8 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p2 later | #2528 | **Feat, OMP settings (p2, child of #2231):** show the effective value and its source in Settings | Filed 2026-12-02; `todo`; not in v1 |
 | p2 later | #2529 | **Feat, OMP settings (p2, child of #2231):** computer use per Session | Filed 2026-12-02; `todo`; not in v1 |
 | p2 later | #2695 | **Perf, Markdown editor (p2):** limit Markdown live preview decorations to the visible ranges | Filed 2026-12-04; `todo`; milestone `v2` |
+| p2 later | #2719 | **Feat, Director mode (p2, follow-up of #2672):** extension and project custom tools are not limited by omp `--tools` | Filed 2026-12-05; `todo`; milestone `v2`; needs #2672 |
+| p2 later | #2720 | **Feat, Director mode (p2, follow-up of #2672):** keep checking for late-joining MCP tools after the Director launch settles | Filed 2026-12-05; `todo`; milestone `v2`; needs #2672 |
 | p3 later | #2072 | **Chore, Chat pane (p3, `chore`):** one action state per pane (open, resume, recover, start new) and fix the Session open race | `in progress`: PR on branch `feat/2222-chat-pane` (spec 001 phase 192, with #468 as phase 193); renderer half of #706 |
 | p3 later | #2677 | **Chore, OMP transport (p3, child of #2231):** drop the `/slow` status | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2678 | **Chore, Token guard (p3, child of #2231):** token guard `maxEffortByModel` and `peerMessaging` | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |

@@ -10,10 +10,14 @@ const dependenciesOf = (item: DependencyNode): readonly string[] => item.depends
 /** The ids this item still waits on: its incomplete dependencies, none once it is complete. Mirrors Rust `waiting_on`. */
 export function waitingOn(item: DependencyNode, items: readonly DependencyNode[]): string[] {
   if (item.status === 'complete') return []
-  const byId = new Map(items.map((entry) => [entry.id, entry]))
+  return openDependencies(item, new Map(items.map((entry) => [entry.id, entry.status])))
+}
+
+/** The item's dependencies not yet complete, given each item's status by id; an id with no item is ignored. */
+export function openDependencies(item: DependencyNode, statusOf: ReadonlyMap<string, string>): string[] {
   return dependenciesOf(item).filter((id) => {
-    const dependency = byId.get(id)
-    return dependency !== undefined && dependency.status !== 'complete'
+    const status = statusOf.get(id)
+    return status !== undefined && status !== 'complete'
   })
 }
 

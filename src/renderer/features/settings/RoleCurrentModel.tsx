@@ -19,15 +19,17 @@ const LEVEL_LABEL: Record<string, string> = {
 interface RoleCurrentModelProps {
   id: string
   current: RoleCurrent
+  /** What an unset role says (the picker's own unset wording, e.g. "Follows Task"). */
+  unsetLabel: string
   /** False while the catalog is still loading, so an unmatched selector is not yet called unknown. */
   catalogLoaded: boolean
 }
 
-export function RoleCurrentModel({ id, current, catalogLoaded }: RoleCurrentModelProps) {
+export function RoleCurrentModel({ id, current, unsetLabel, catalogLoaded }: RoleCurrentModelProps) {
   if (current.status === 'unset') {
     return (
       <span id={id} className="text-sm text-muted-foreground">
-        The agent picks one automatically
+        {unsetLabel}
       </span>
     )
   }

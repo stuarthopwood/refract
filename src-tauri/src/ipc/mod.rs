@@ -25,6 +25,7 @@ pub mod chat;
 pub mod chat_pause;
 pub mod checklist;
 pub mod checklist_item;
+pub mod checklist_snooze;
 pub mod clipboard;
 pub mod conversations;
 pub mod conversations_core;
@@ -34,6 +35,7 @@ pub mod conversations_size;
 pub mod conversations_tree;
 pub mod copilot_plan;
 pub mod debug;
+mod director_command;
 pub mod file_attachments;
 pub mod file_explorer;
 pub mod files;
@@ -79,6 +81,8 @@ pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_director_mcp_allow;
+pub mod settings_director_strict;
 pub mod settings_finished_turn_times;
 pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
@@ -204,6 +208,8 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_status_style::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
+    settings_director_strict::register(dispatcher);
+    settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);
     debug::register(dispatcher);
@@ -392,7 +398,7 @@ pub fn now_iso8601() -> String {
     format_unix_timestamp(secs, subsec_millis)
 }
 
-fn format_unix_timestamp(secs: i64, millis: u32) -> String {
+pub(crate) fn format_unix_timestamp(secs: i64, millis: u32) -> String {
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

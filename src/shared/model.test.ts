@@ -5,7 +5,7 @@ import { DEFAULT_SESSION_LIST_COLLAPSE, isCatalogKind, isModelRoleId } from './m
 
 describe('isModelRoleId', () => {
   it('accepts every known chat and model-kind role', () => {
-    for (const role of ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'memory', 'task', 'advisor', 'image', 'web', 'speech', 'dictation', 'judge']) {
+    for (const role of ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'memory', 'task', 'advisor', 'director', 'manager', 'staff', 'image', 'web', 'speech', 'dictation', 'judge']) {
       expect(isModelRoleId(role)).toBe(true);
     }
   });
