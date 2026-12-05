@@ -7174,4 +7174,20 @@ Assessment: written before the build. `livePreview.ts` hides every `CodeMark` ex
 - [x] T1843 [US1] #2556: co-located tests in `livePreview.test.ts`: card lines, label, hidden and shown fences, unnamed and unclosed fences, per FR-760 to FR-762
 - [x] T1844 [US1] #2556: `scripts/markdown-token-contrast.mjs` adds `syntax-string` and `syntax-comment` on `--background`, per FR-765
 - [x] T1845 [US1] #2556: gate: `pnpm typecheck`, vitest for `src/renderer/features/documents`, `check:theme-contrast`, comment-density, file-size, literal-colours, hit-targets, icon-only-controls, spacing-grid
-- [ ] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176
+- [x] T1846 [US1] #2556: live check on a scratch debug build: open a file with typescript, unnamed and unknown-language fences in Rendered; check the card, label, colours, caret reveal and a byte-identical save, in a light and a dark theme. Per SC-176 (live check 2026-12-05, merged debug build, evidence in scratch/LiveB)
+
+## Phase 237: Convergence (2026-12-04, issues #2488 and #2489 under epic #2229 v1, borderless Settings groups and wider nav, FR-780 to FR-784, RENDERER)
+
+- [x] T1860 [US1] Add `edge="none"` to `CARD_EDGE_CLASS` in `src/renderer/components/ui/card.tsx` (FR-780).
+- [x] T1861 [US1] `SettingsGroup` uses `edge="none"` with `bg-sidebar` and drops `pb-0` (FR-781, FR-782); update `SettingsGroup.test.ts`.
+- [x] T1862 [US1] `SettingsNav` uses `bg-sidebar` and `w-64` (FR-783).
+- [x] T1863 [US1] Live check: debug build, Settings at 100% and 130% text size, last rows have bottom padding, nav labels wrap not truncate, light-theme muted text on `--sidebar` reads clearly (FR-784). (live check 2026-12-04, merged debug build, evidence in scratch)
+
+## Phase 239: Convergence (2026-12-04, issues #2533 and #2496 under epic #2222, collapsed-line status column and meta centring, FR-800 to FR-803, RENDERER)
+
+- [x] T1880 [US1] #2533: `toolRowParts.tsx` `RowTrailing`: icon first, then the duration column, then a fixed-width lead column, per FR-800, FR-802
+- [x] T1881 [US1] #2533: `ToolRow.tsx` nested `SpineList` gets `mr-2` so nested rows keep the parent's right edge, per FR-801
+- [x] T1882 [US1] #2496: `CollapsedLine.tsx` meta in a `flex h-5 items-center` box; action centred with `top-1 h-5` instead of `translate-y-0.5`, per FR-803
+- [x] T1883 [US1] #2533 #2496: tests in `toolRowParts.test.ts` and `CollapsedLine.test.ts`, per FR-800, FR-803
+- [x] T1884 [US1] #2533 #2496: lane gate: `pnpm typecheck`, vitest on `src/renderer/features/chat`, `check:comment-density`, `check:file-size`, `check:literal-colours`, `check:hit-targets`, `check:icon-only-controls`, `check:spacing`
+- [x] T1885 [US1] #2533 #2496: live check at 400px and 800px panel widths and 100% and 130% text size: icons share one column in collapsed, expanded and nested rows; Subagents card meta, chevron and action share the title line centre (live check 2026-12-04, merged debug build, evidence in scratch)
