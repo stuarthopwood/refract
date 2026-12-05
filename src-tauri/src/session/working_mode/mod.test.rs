@@ -12,6 +12,7 @@ fn only_interactive_adds_no_instruction() {
     assert!(instruction_for(WorkingMode::Interactive).is_none());
     assert!(instruction_for(WorkingMode::Grill).is_some());
     assert!(instruction_for(WorkingMode::Away).is_some());
+    assert!(instruction_for(WorkingMode::Director).is_some());
 }
 
 fn state(mode: WorkingMode, launched_plan: bool) -> State {
@@ -356,16 +357,17 @@ fn the_wire_state_carries_the_mode_and_only_a_waiting_switch() {
 }
 
 #[test]
-fn only_the_four_known_modes_parse() {
+fn only_the_five_known_modes_parse() {
     for (raw, mode) in [
         ("interactive", Interactive),
         ("plan", Plan),
         ("grill", Grill),
         ("away", Away),
+        ("director", WorkingMode::Director),
     ] {
         assert_eq!(WorkingMode::parse(raw), Some(mode), "{raw}");
     }
-    for raw in ["", "Plan", "AWAY", "yolo", " plan"] {
+    for raw in ["", "Plan", "AWAY", "Director", "yolo", " plan", "manager"] {
         assert_eq!(WorkingMode::parse(raw), None, "{raw:?}");
     }
 }
@@ -373,7 +375,7 @@ fn only_the_four_known_modes_parse() {
 #[test]
 fn away_is_the_only_mode_that_does_not_survive_a_restart() {
     assert_eq!(Away.persistable(), Interactive);
-    for mode in [Interactive, Plan, Grill] {
+    for mode in [Interactive, Plan, Grill, WorkingMode::Director] {
         assert_eq!(mode.persistable(), mode);
     }
 }
@@ -393,4 +395,27 @@ async fn an_unknown_mode_is_refused_and_the_current_mode_is_untouched() {
     assert_eq!(err.code, "invalid-argument");
     assert!(err.message.contains("turbo"), "{}", err.message);
     assert_eq!(fx.agent.with_working_mode_state(|s| s.mode).await, Grill);
+}
+
+#[tokio::test]
+async fn a_director_session_carries_the_instruction_on_prompts_but_not_on_slash_commands() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    fx.agent
+        .with_working_mode_state(|s| {
+            s.loaded = true;
+            s.mode = WorkingMode::Director;
+        })
+        .await;
+
+    let prompt = decorate_prompt(&fx.agent, "fix the build".to_string()).await;
+    let command = decorate_prompt(&fx.agent, "/compact".to_string()).await;
+
+    assert_eq!(
+        prompt,
+        format!(
+            "fix the build{HIDDEN_INSTRUCTION_OPEN}{}",
+            director::INSTRUCTION
+        )
+    );
+    assert_eq!(command, "/compact");
 }

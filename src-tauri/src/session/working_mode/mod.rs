@@ -1,8 +1,9 @@
-// Per-Session working mode (#433): Interactive, Plan, Grill, Away. Approval mode stays app-wide.
+// Per-Session working mode (#433): Interactive, Plan, Grill, Away, Director. Approval mode stays app-wide.
 // Plan needs an OMP restart (rpc-ui has no plan toggle), so a change mid-turn waits for the settle.
 
 pub mod away;
 mod away_form;
+mod director;
 mod store;
 
 use std::sync::Arc;
@@ -25,6 +26,7 @@ pub enum WorkingMode {
     Plan,
     Grill,
     Away,
+    Director,
 }
 
 impl WorkingMode {
@@ -42,6 +44,7 @@ impl WorkingMode {
             "plan" => Some(Self::Plan),
             "grill" => Some(Self::Grill),
             "away" => Some(Self::Away),
+            "director" => Some(Self::Director),
             _ => None,
         }
     }
@@ -170,6 +173,7 @@ fn instruction_for(mode: WorkingMode) -> Option<&'static str> {
         WorkingMode::Plan => Some(PLAN_INSTRUCTION),
         WorkingMode::Grill => Some(GRILL_INSTRUCTION),
         WorkingMode::Away => Some(AWAY_INSTRUCTION),
+        WorkingMode::Director => Some(director::INSTRUCTION),
         WorkingMode::Interactive => None,
     }
 }
