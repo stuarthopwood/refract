@@ -355,8 +355,8 @@ async function main() {
     }
     check(deliveredFrames.length > 0 && deliveredFrames[0].includes('lane-a'), 'the Director omp received the instruction, naming the Manager (SC-198)', { frames: deliveredFrames.map((f) => f.slice(0, 400)) });
     await openSession(root.id);
-    const shownInDirector = await cdp.evaluate(`document.body.innerText.includes(${JSON.stringify(instruction)})`);
-    check(shownInDirector, 'the instruction appears in the Director Session transcript (SC-198)', {});
+    const shownInDirector = await cdp.evaluate(`(() => { const t = document.body.innerText; return { body: t.includes(${JSON.stringify(instruction)}), via: /From [^\\n]+, via Manager [^\\n]+/.exec(t)?.[0] ?? null, raw: t.includes('<user-message') }; })()`);
+    check(shownInDirector.body && !shownInDirector.raw && shownInDirector.via !== null, 'the instruction appears in the Director Session transcript with its From developer, via Manager line (SC-198)', shownInDirector);
     await shot('07-director-got-instruction.png');
 
     // 8. A Manager reports to its Director with refract_send_session_message and raises no card.
