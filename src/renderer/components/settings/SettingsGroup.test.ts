@@ -15,12 +15,14 @@ function rootTag(html: string): string {
 }
 
 describe('SettingsGroup', () => {
-  it('renders_the_root_as_the_shared_card_with_the_strong_edge', () => {
+  it('renders_the_root_as_the_shared_card_with_no_edge_on_the_sidebar_surface', () => {
     const root = rootTag(render())
     expect(root).toContain('data-slot="card"')
-    expect(root).toContain('data-edge="strong"')
-    expect(root).toContain('ring-border')
-    expect(root).not.toContain('ring-elevated-edge')
+    expect(root).toContain('data-edge="none"')
+    expect(root).toContain('ring-0')
+    expect(root).toContain('bg-sidebar')
+    expect(root).not.toContain('ring-border')
+    expect(root).not.toMatch(/(^|[\s"])pb-0/)
   })
 
   it('labels_the_group_role_by_the_heading_inside_the_card', () => {
