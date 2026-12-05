@@ -1,5 +1,5 @@
 // The repo has no jsdom, so the form renders to a string and its key handling is tested as a pure helper.
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ItemNote } from '@/state/checklist-drafts'
@@ -11,9 +11,10 @@ interface RenderOptions {
   text?: string
   agentRunning?: boolean
   inFlight?: boolean
+  timeFields?: ReactNode
 }
 
-const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false }: RenderOptions = {}): string =>
+const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false, timeFields }: RenderOptions = {}): string =>
   renderToStaticMarkup(
     createElement(ItemForm, {
       itemText: 'Write the spec',
@@ -21,6 +22,7 @@ const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false
       text,
       agentRunning,
       inFlight,
+      timeFields,
       onModeChange: () => {},
       onTextChange: () => {},
       onSend: () => {},
@@ -124,6 +126,26 @@ describe('ItemForm', () => {
     const running = render({ mode: 'ask', agentRunning: true })
     expect(askRadioTag(running)).not.toMatch(/\sdisabled=""/)
     expect(textOf(running)).not.toContain(ASK_UNAVAILABLE_REASON)
+  })
+})
+
+describe('ItemForm time box slot', () => {
+  const slot = createElement('fieldset', { 'data-slot': 'checklist-time-box' }, 'Time box fields')
+
+  it('mounts_the_time_box_fields_inside_the_form_after_the_send_button', () => {
+    const html = render({ timeFields: slot })
+    expect(html).toContain('data-slot="checklist-time-box"')
+    expect(html.indexOf('data-slot="checklist-time-box"')).toBeGreaterThan(html.indexOf('type="submit"'))
+    expect(html.indexOf('data-slot="checklist-time-box"')).toBeLessThan(html.lastIndexOf('</form>'))
+  })
+
+  it('renders_nothing_extra_when_no_fields_are_given', () => {
+    expect(render()).not.toContain('checklist-time-box')
+  })
+
+  it('the_send_counter_and_label_are_unchanged_by_the_slot', () => {
+    expect(textOf(render({ text: 'abc', timeFields: slot }))).toContain('3 of 4096 bytes')
+    expect(render({ timeFields: slot })).toContain('aria-label="Question for Write the spec"')
   })
 })
 

@@ -330,3 +330,32 @@ Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (1
 ## Complexity Tracking
 
 None.
+
+## Amendment 2026-12-04: Checklist time boxes, due times, windows and alarms (issue #2643, epic #2226)
+
+**Scope.** Three optional kinds of time box on a Checklist step (duration, due time, window), a countdown chip, a bell that raises an OS notification and an in-app toast with snoozes, overdue ordering, time groups and a rail badge, plus time taken on every step. Spec: FR-640 to FR-659; tasks: Phase 229 (T1664 to T1689 and T1709 to T1712). Docs only until the build starts. Stuart grilled the issue on 2026-12-03; the design below that the issue leaves open is Decided in Away Mode and provisional.
+
+**Time model (the base #2644 builds on).**
+- On the item: `timeBox` (`duration {minutes}` | `due {at}` | `window {start, end}`), `alarm {on, warnMinutes}`, `startedAt`, `completedAt`. Instants are absolute UTC strings, so a restart needs no recomputation: state is always a pure function of the item and `now` (`checklist/time_box.rs`, mirrored in `time-box.ts` over one golden fixture).
+- Not on the item: `warnedAt`, `dueFiredAt` and `snoozedUntil`, in a `timers` list on the file (file version 3), so a snooze never bumps `rev` or lands in the agent's `userChanges`.
+- `time_box::trigger_instants` and the `alarms.rs` scheduler are what #2644 reuses: it adds its own fields (run automatically, scheduled start, a Missed record) under the next file version and arms its "complete this step" turn from the same instants. This phase builds none of that.
+
+**Scheduler and notifications.** One tokio task for the app sleeps to the nearest instant (at most 60 seconds, to survive a clock change or a resume) and wakes on a store change. Launch stamps passed instants silently, so a box that expired while Refract was closed shows Overdue and nothing notifies. The OS notification lives in a new `shell/checklist_alarm.rs`; the notification plugin gives no desktop action buttons (`notifications.rs` registers none), so a click opens the step and the Snooze 5 min, Snooze 15 min and Open buttons are on the in-app toast, which waits on restore. Whether a native toast with buttons is worth building is an open question for Stuart.
+
+**Ordering.** Display only, in `checklist-time-order.ts`: a step takes the earliest group (Overdue, Today, Later, No date) among itself and everything that waits on it, so a dependency is pulled up and a step never sits above one it waits on. #2559's dependency order is not in the tree (only `waitingOn`), so the function takes `waitingOn` as its input and the stored order as the tie-break, which keeps it correct whichever way #2559 lands.
+
+**Overlap with #2642 (owners, Next badge, Mine).** Both edit `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `checklist-view.ts`, `ItemForm.tsx` and `src/shared/checklist.ts`, and both add tests beside them. #2642 has no spec commit on `origin/main` yet (its branch `feat/2642-checklist-owners` is at `origin/main`), so there is no number clash in spec 001 now; acceptance scenarios here are 74 to 77. Mitigations: every addition here is a new file plus one mount line; the chip, bell, toast and headings use their own slots; **Mine** filters before `orderByTime`; the Next badge uses stored order, so a time heading never moves it (FR-659, T1685). Merge #2642 first if it is ready (its change is smaller), then rebase this; T1685 is the check.
+
+**Constitution check.**
+
+| Principle | Status | How this amendment meets it |
+| --- | --- | --- |
+| I. OMP is the engine | Pass | Checklist is Refract's own; the agent reaches it through the existing `refract_checklist` tool only. |
+| II. RPC wire contract | Pass | Not touched. |
+| III. Session and process lifecycle | Pass | Alarms read loaded checklist files only; a stopped Session raises none (FR-649). |
+| IV. Evidence before design | Pass, with a gate | The missing desktop notification actions are read from `notifications.rs`; T1668 confirms it in the running app before the toast is relied on. |
+| V. Tauri security baseline | Pass | One new typed `Result<T>` command (`checklist.snooze`) with a closed set of minutes; no new capability. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Tests first per group; one golden fixture ties Rust and TypeScript. |
+
+No violations; the Complexity Tracking table stays empty.

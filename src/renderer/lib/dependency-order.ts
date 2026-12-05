@@ -61,7 +61,7 @@ export function layoutLayers(items: readonly OrderNode[]): string[][] {
 }
 
 /** Each item's lowest rank among itself and everything that waits on it, so a dependency is never ranked after its dependent. */
-function effectiveRanks<T extends OrderNode>(items: readonly T[], layerOf: ReadonlyMap<string, number>, rank: (item: T) => number): number[] {
+export function effectiveRanks<T extends OrderNode>(items: readonly T[], layerOf: ReadonlyMap<string, number>, rank: (item: T) => number): number[] {
   const indexOf = new Map(items.map((item, index) => [item.id, index]))
   const effective = items.map(rank)
   const deepestFirst = items.map((item, index) => ({ item, index, layer: layerOf.get(item.id) ?? 0 })).sort((a, b) => b.layer - a.layer)

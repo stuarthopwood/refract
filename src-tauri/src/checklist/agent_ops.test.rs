@@ -482,3 +482,78 @@ fn agent_remove_is_refused_when_a_dependent_is_developer_written_edited_or_compl
         assert_eq!(code(refused), expected);
     }
 }
+
+#[test]
+fn agent_sets_edits_and_clears_a_box_and_its_bell_starts_off() {
+    use crate::checklist::model::{Alarm, TimeBox};
+    let list = checklist(vec![item("i1")]);
+    let set = run(
+        &list,
+        vec![json!({"op": "edit", "id": "i1", "timeBox": {"kind": "duration", "minutes": 30}})],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(
+        get(&set, "i1").time_box,
+        Some(TimeBox::Duration { minutes: 30 })
+    );
+    assert_eq!(
+        get(&set, "i1").alarm,
+        Some(Alarm {
+            on: false,
+            warn_minutes: Some(5)
+        })
+    );
+
+    let mut next = set.clone();
+    next.issued_seen_rev = next.rev;
+    let added = run(
+        &next,
+        vec![json!({"op": "add", "item": {"text": "n", "timeBox": {"kind": "due", "at": "2026-12-04T10:00:00Z"}, "alarm": {"on": true}}})],
+    )
+    .unwrap();
+    let made = get(&added.checklist, &added.added_ids[0]);
+    assert_eq!(made.alarm.as_ref().map(|a| a.on), Some(true));
+
+    let cleared = run(
+        &next,
+        vec![json!({"op": "edit", "id": "i1", "timeBox": {"kind": "none"}, "alarm": {"kind": "none"}})],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(
+        (
+            get(&cleared, "i1").time_box.clone(),
+            get(&cleared, "i1").alarm.clone()
+        ),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_bad_box_fails_the_whole_batch_and_agent_cannot_time_a_developer_or_complete_item() {
+    let list = checklist(vec![
+        item("i1"),
+        developer_item("i2"),
+        completed("i3", Actor::Agent),
+    ]);
+    let timed = json!({"timeBox": {"kind": "duration", "minutes": 5}});
+    let edit = |id: &str| {
+        let mut v = json!({"op": "edit", "id": id});
+        v.as_object_mut()
+            .unwrap()
+            .extend(timed.as_object().unwrap().clone());
+        v
+    };
+    assert_eq!(code(run(&list, vec![edit("i2")])), ErrorCode::DeveloperItem);
+    assert_eq!(code(run(&list, vec![edit("i3")])), ErrorCode::ItemComplete);
+    let bad = run(
+        &list,
+        vec![
+            edit("i1"),
+            json!({"op": "edit", "id": "i1", "alarm": {"on": true, "warnMinutes": 2000}}),
+        ],
+    );
+    assert_eq!(code(bad), ErrorCode::InvalidAlarm);
+    assert_eq!(get(&list, "i1").time_box, None);
+}

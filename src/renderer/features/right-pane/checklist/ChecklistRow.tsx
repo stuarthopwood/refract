@@ -10,6 +10,10 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
+import { TimeChip } from './TimeChip'
+import { AlarmBell } from './AlarmBell'
+import { showsBell } from './time-box-input'
+import { TookLine } from './TookLine'
 import { isWaiting } from './checklist-dependencies'
 import { DependsOnDisclosure } from './DependsOnDisclosure'
 import { needsValueToTick } from './checklist-tick'
@@ -122,6 +126,13 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
         </span>
+        {showsBell(item) && (
+          <span className="flex flex-wrap items-center gap-1">
+            <TimeChip item={item} />
+            <AlarmBell sessionId={sessionId} item={item} />
+          </span>
+        )}
+        <TookLine item={item} />
         {item.value !== undefined && item.value !== '' && (
           <p className={cn('text-xs', PLAIN_TEXT)}>
             <span className="text-muted-foreground">Value: </span>

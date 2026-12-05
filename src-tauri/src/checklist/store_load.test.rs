@@ -1,7 +1,9 @@
 use super::*;
+use crate::checklist::model::{Alarm, TimeBox};
 
 const FIXTURE: &str = include_str!("fixtures/checklist-v1.json");
 const FIXTURE_V2: &str = include_str!("fixtures/checklist-v2.json");
+const FIXTURE_V3: &str = include_str!("fixtures/checklist-v3.json");
 
 fn names(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
@@ -73,10 +75,10 @@ async fn leftover_tmp_deleted() {
 }
 
 #[tokio::test]
-async fn version_three_refused_file_untouched() {
+async fn version_four_refused_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let newer = br#"{"version": 3, "somethingNew": true}"#;
+    let newer = br#"{"version": 4, "somethingNew": true}"#;
     std::fs::write(&file, newer).unwrap();
 
     let result = load(&file).await;
@@ -103,7 +105,9 @@ async fn version_two_file_equals_saved_with_waiting_derived() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
     let mut saved: ChecklistFile = serde_json::from_str(FIXTURE_V2).unwrap();
+    assert_eq!(saved.version, 2);
     std::fs::write(&file, serde_json::to_vec_pretty(&saved).unwrap()).unwrap();
+    saved.version = FILE_VERSION;
     repair_after_load(&mut saved);
 
     assert_eq!(load(&file).await.unwrap(), saved);
@@ -150,7 +154,7 @@ async fn version_one_file_loads_and_is_upgraded_in_memory() {
 
     let loaded = load(&file).await.unwrap();
 
-    assert_eq!(loaded.version, 2);
+    assert_eq!(loaded.version, FILE_VERSION);
     let items = loaded
         .active
         .iter()
@@ -161,7 +165,7 @@ async fn version_one_file_loads_and_is_upgraded_in_memory() {
         assert!(item.waiting_on.is_empty(), "item {}", item.id);
     }
     let reserialized = serde_json::to_value(&loaded).unwrap();
-    assert_eq!(reserialized["version"], 2);
+    assert_eq!(reserialized["version"], 3);
     assert_eq!(
         ChecklistFile {
             version: 1,
@@ -203,4 +207,58 @@ async fn load_keeps_a_cycle_and_both_items_stay_waiting() {
     let items = loaded.active.unwrap().items;
     assert_eq!(items[1].waiting_on, ["i3"]);
     assert_eq!(items[2].waiting_on, ["i2"]);
+}
+
+#[tokio::test]
+async fn version_two_file_loads_with_no_time_box_and_is_saved_as_three() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    std::fs::write(&file, FIXTURE_V2).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.version, 3);
+    assert!(loaded.timers.is_empty());
+    let items = loaded.active.iter().flat_map(|l| &l.items);
+    for item in items {
+        assert!(
+            item.time_box.is_none() && item.alarm.is_none(),
+            "item {}",
+            item.id
+        );
+        assert!(
+            item.started_at.is_none() && item.completed_at.is_none(),
+            "item {}",
+            item.id
+        );
+    }
+    let saved = serde_json::to_value(&loaded).unwrap();
+    assert_eq!(saved["version"], 3);
+    assert!(saved.get("timers").is_none());
+}
+
+#[tokio::test]
+async fn version_three_file_keeps_its_time_boxes_and_timers() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s1.json");
+    let raw: ChecklistFile = serde_json::from_str(FIXTURE_V3).unwrap();
+    std::fs::write(&file, FIXTURE_V3).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.timers, raw.timers);
+    assert_eq!(loaded.timers.len(), 1);
+    let items = &loaded.active.unwrap().items;
+    assert_eq!(items[0].time_box, Some(TimeBox::Duration { minutes: 15 }));
+    assert_eq!(
+        items[1].alarm,
+        Some(Alarm {
+            on: false,
+            warn_minutes: None
+        })
+    );
+    assert_eq!(
+        items[0].completed_at.as_deref(),
+        Some("2026-11-20T09:14:00Z")
+    );
 }

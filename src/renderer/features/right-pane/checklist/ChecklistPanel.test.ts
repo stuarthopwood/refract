@@ -9,6 +9,7 @@ import type * as RowModule from './ChecklistRow'
 import type * as RevealModule from './reveal'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
+import type { ChecklistItem } from '../../../../shared/checklist'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 
 vi.mock('../../chat/useRepositoryUserName', () => ({ useRepositoryUserName: () => 'Stuart Hopwood' }))
@@ -76,7 +77,7 @@ describe('ChecklistPanel', () => {
     const onTick = vi.fn()
     rowProps.length = 0
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick })))
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick })))
     rowProps.find((props) => props.item.id === 'b')?.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
@@ -246,6 +247,45 @@ describe('ChecklistPanel', () => {
   })
 })
 
+describe('ChecklistList time headings', () => {
+  const NOW = new Date(2026, 11, 4, 12, 0).getTime()
+  const at = (hours: number, minutes = 0, day = 4): string => new Date(2026, 11, day, hours, minutes).toISOString()
+  const list = (items: ChecklistItem[]): string =>
+    renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, onTick: () => {} }))
+    )
+  const headings = (html: string): string[] => [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1] ?? '')
+
+  it('timed_steps_sit_under_text_headings_in_time_order_and_empty_groups_show_none', () => {
+    const html = list([
+      makeItem({ id: 'plain' }),
+      makeItem({ id: 'late', timeBox: { kind: 'due', at: at(9, 0, 9) } }),
+      makeItem({ id: 'past', timeBox: { kind: 'due', at: at(9, 0) } }),
+      makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } })
+    ])
+    expect(headings(html)).toEqual(['Overdue', 'Today', 'Later', 'No date'])
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['past', 'soon', 'late', 'plain'])
+    expect(html).not.toMatch(/<h4[^>]*aria-hidden/)
+  })
+
+  it('a_group_with_no_step_shows_no_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'plain' })])
+    expect(headings(html)).toEqual(['Today', 'No date'])
+  })
+
+  it('complete_steps_follow_the_groups_under_a_plain_labelled_list_without_a_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'done', status: 'complete' })])
+    expect(headings(html)).toEqual(['Today'])
+    expect(html).toContain('<ol aria-label="Complete">')
+  })
+
+  it('a_list_with_no_timed_step_is_the_plain_list_with_no_heading', () => {
+    const html = list([makeItem({ id: 'a' }), makeItem({ id: 'b' })])
+    expect(headings(html)).toEqual([])
+    expect(html).toContain('<ol aria-label="Ship it">')
+  })
+})
+
 describe('ChecklistPanel Mine tab', () => {
   const items = [makeItem({ id: 'a', owner: 'human', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })]
 
@@ -296,7 +336,7 @@ describe('ChecklistPanel Mine tab', () => {
     const checklist = makeChecklist({ items: [makeItem({ id: 'a', owner: 'either', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })] })
     const nextHolders = (['mine', 'all'] as const).map((view) => {
       rowProps.length = 0
-      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, onTick: vi.fn() })))
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: vi.fn() })))
       return rowProps.filter((props) => props.isNext).map((props) => props.item.id)
     })
     expect(nextHolders).toEqual([[], ['b']])

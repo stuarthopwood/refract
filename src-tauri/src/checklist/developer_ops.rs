@@ -32,6 +32,8 @@ pub fn apply_developer(
             text,
             group,
             depends_on,
+            time_box,
+            alarm,
             ..
         } => {
             find(&next, id)?;
@@ -40,6 +42,8 @@ pub fn apply_developer(
                 text: text.as_deref(),
                 group: group.as_deref(),
                 depends_on: depends_on.as_deref(),
+                time_box: time_box.as_ref(),
+                alarm: alarm.as_ref(),
             };
             let changed = edit_item(&mut next, id, fields, rev, Actor::Developer)?;
             let at = find(&next, id)?;

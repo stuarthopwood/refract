@@ -408,3 +408,14 @@ fn accept_and_refuse_complete_leave_waiting_on_derived() {
     assert!(refuse_complete(&mut file, "i1"));
     assert_eq!(item_of(&file, "i2").waiting_on, ["i1"]);
 }
+
+#[test]
+fn accept_complete_stamps_started_at_and_refuse_clears_it() {
+    let mut file = file_with(vec![item("i1")]);
+
+    accept_complete(&mut file, "i1", |_| "turn".to_string()).unwrap();
+    assert!(item_of(&file, "i1").started_at.is_some());
+
+    assert!(refuse_complete(&mut file, "i1"));
+    assert_eq!(item_of(&file, "i1").started_at, None);
+}

@@ -64,6 +64,11 @@ describe('computeNextId', () => {
     computeNextId(items)
     expect(items.map((item) => `${item.id}:${item.status}`)).toEqual(['a:next', 'b:upcoming'])
   })
+
+  it('an_overdue_step_listed_later_does_not_take_the_badge_from_the_stored_order', () => {
+    const overdue = makeItem({ id: 'late', timeBox: { kind: 'due', at: new Date(2000, 0, 1).toISOString() } })
+    expect(computeNextId([makeItem({ id: 'first' }), overdue])).toBe('first')
+  })
 })
 
 describe('displayStatus', () => {

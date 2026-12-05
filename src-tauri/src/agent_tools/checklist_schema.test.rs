@@ -128,3 +128,27 @@ fn depends_on_is_capped_on_create_items_add_item_and_edit() {
         assert_eq!(node["maxItems"], cap);
     }
 }
+
+#[test]
+fn time_box_and_alarm_are_offered_on_create_items_add_item_and_edit() {
+    let schema = parameters();
+    let op = &schema["properties"]["ops"]["items"]["properties"];
+    for node in [
+        &schema["properties"]["items"]["items"]["properties"],
+        &op["item"]["properties"],
+        op,
+    ] {
+        assert_eq!(
+            node["timeBox"]["properties"]["kind"]["enum"],
+            json!(["duration", "due", "window", "none"])
+        );
+        assert_eq!(node["alarm"]["properties"]["on"]["type"], json!("boolean"));
+    }
+}
+
+#[test]
+fn description_says_the_bell_is_off_by_default_and_a_duration_starts_at_in_progress() {
+    let text = description();
+    assert!(text.contains("duration that starts at `in_progress`"));
+    assert!(text.contains("the bell is off by default for steps you time"));
+}

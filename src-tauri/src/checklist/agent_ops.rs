@@ -115,6 +115,8 @@ fn apply_one(
             text,
             group,
             depends_on,
+            time_box,
+            alarm,
             ..
         } => {
             let at = find(list, id)?;
@@ -127,6 +129,8 @@ fn apply_one(
                 text: text.as_deref(),
                 group: group.as_deref(),
                 depends_on: depends_on.as_deref(),
+                time_box: time_box.as_ref(),
+                alarm: alarm.as_ref(),
             };
             edit_item(list, id, fields, rev, Actor::Agent)?;
         }
