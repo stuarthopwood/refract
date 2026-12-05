@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
@@ -28,8 +28,11 @@ struct FakeHost {
     start_entered: Notify,
     start_release: Notify,
     /// The caller's working mode, Use Managers, and whether a `manager` model role is set.
-    director: bool,
-    managers_on: bool,
+    director: AtomicBool,
+    managers_on: AtomicBool,
+    /// Director mode / Use Managers turned off while the card is open.
+    director_off_on_ask: bool,
+    managers_off_on_ask: bool,
     manager_role: bool,
     personas: Mutex<Vec<(String, Spec)>>,
 }
@@ -45,10 +48,10 @@ impl Host for FakeHost {
         &self.registry
     }
     async fn managers_enabled(&self) -> bool {
-        self.managers_on
+        self.managers_on.load(Ordering::SeqCst)
     }
     async fn caller_is_director(&self) -> bool {
-        self.director
+        self.director.load(Ordering::SeqCst)
     }
     async fn assign_persona(&self, id: &str, spec: &Spec) {
         self.personas
@@ -66,6 +69,12 @@ impl Host for FakeHost {
         } = card
         {
             self.cards.lock().unwrap().push((target, details));
+        }
+        if self.director_off_on_ask {
+            self.director.store(false, Ordering::SeqCst);
+        }
+        if self.managers_off_on_ask {
+            self.managers_on.store(false, Ordering::SeqCst);
         }
         if let Some(id) = &self.delete_on_ask {
             self.registry.lock().await.remove_session(id).await.unwrap();
@@ -196,8 +205,10 @@ async fn host(rows: Vec<Session>) -> FakeHost {
         block_start: false,
         start_entered: Notify::new(),
         start_release: Notify::new(),
-        director: true,
-        managers_on: true,
+        director: AtomicBool::new(true),
+        managers_on: AtomicBool::new(true),
+        director_off_on_ask: false,
+        managers_off_on_ask: false,
         manager_role: true,
         personas: Mutex::new(Vec::new()),
     }
@@ -701,7 +712,7 @@ async fn a_manager_with_another_parent_or_a_null_parent_is_invalid_input_and_cre
 #[tokio::test]
 async fn a_non_director_gets_not_director_before_the_card_and_nothing_is_created() {
     let mut h = manager_host(me()).await;
-    h.director = false;
+    h.director = false.into();
     let h = Arc::new(h);
     let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
     assert_eq!(code(result), NOT_DIRECTOR);
@@ -713,7 +724,7 @@ async fn a_non_director_gets_not_director_before_the_card_and_nothing_is_created
 #[tokio::test]
 async fn use_managers_off_gets_managers_off_before_the_card_and_nothing_is_created() {
     let mut h = manager_host(me()).await;
-    h.managers_on = false;
+    h.managers_on = false.into();
     let h = Arc::new(h);
     let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
     assert_eq!(code(result), MANAGERS_OFF);
@@ -723,10 +734,47 @@ async fn use_managers_off_gets_managers_off_before_the_card_and_nothing_is_creat
 }
 
 #[tokio::test]
+async fn use_managers_turned_off_while_the_card_is_open_gives_managers_off_and_creates_nothing() {
+    let mut h = manager_host(me()).await;
+    h.managers_off_on_ask = true;
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), MANAGERS_OFF);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_leaving_director_mode_while_the_card_is_open_gets_not_director_and_creates_nothing(
+) {
+    let mut h = manager_host(me()).await;
+    h.director_off_on_ask = true;
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), NOT_DIRECTOR);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn turning_managers_off_while_the_card_is_open_does_not_block_an_ordinary_child() {
+    let mut h = manager_host(me()).await;
+    h.managers_off_on_ask = true;
+    h.director_off_on_ask = true;
+    let h = Arc::new(h);
+    create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(session_count(&h).await, 2);
+}
+
+#[tokio::test]
 async fn the_manager_flag_is_not_checked_for_an_ordinary_child() {
     let mut h = host(me()).await;
-    h.director = false;
-    h.managers_on = false;
+    h.director = false.into();
+    h.managers_on = false.into();
     let h = Arc::new(h);
     create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
     create_with(&h, &json!({ "prompt": "p", "manager": false }))

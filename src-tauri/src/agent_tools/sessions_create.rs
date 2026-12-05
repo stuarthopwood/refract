@@ -75,9 +75,9 @@ pub(super) trait Host: Send + Sync + 'static {
     async fn ask(&self, card: PendingRequest) -> Result<(), ToolError>;
     async fn known_roles(&self) -> Result<Vec<String>, ToolError>;
     /// Whether Settings > Sessions > Use Managers is on.
-    async fn managers_enabled(&self) -> bool;
+    fn managers_enabled(&self) -> impl Future<Output = bool> + Send;
     /// Whether the calling Session is in Director mode.
-    async fn caller_is_director(&self) -> bool;
+    fn caller_is_director(&self) -> impl Future<Output = bool> + Send;
     /// Gives a new Manager its persona; a no-op while personas are off.
     fn assign_persona(&self, id: &str, spec: &Spec) -> impl Future<Output = ()> + Send;
     /// Starts the agent, applies `role`, then sends the first turn.
@@ -240,6 +240,12 @@ async fn check_manager_request(
             ))
         }
     }
+    check_manager_conditions(host).await
+}
+
+/// Director mode and Use Managers; checked before the card and again under the create gate, since
+/// the developer can change either while the card is open.
+async fn check_manager_conditions(host: &impl Host) -> Result<(), ToolError> {
     if !host.caller_is_director().await {
         return Err(ToolError::new(
             NOT_DIRECTOR,
@@ -396,6 +402,9 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
         .ok_or_else(caller_gone)?;
     if caller.manager {
         return Err(manager_cannot_create());
+    }
+    if request.manager {
+        check_manager_conditions(&*host).await?;
     }
     let parent = check_tree(&sessions, caller, &request)?;
     let parent_id = parent.as_ref().map(|(_, id)| id.clone());
