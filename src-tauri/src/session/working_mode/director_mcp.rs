@@ -42,9 +42,9 @@ impl Cover {
     }
 }
 
-/// The names the developer opted in to. The setting that fills it is not built yet, so none are.
-fn opted_in() -> BTreeSet<String> {
-    BTreeSet::new()
+/// The names the developer opted in to, from Settings > Sessions.
+fn opted_in(allow: &[String]) -> BTreeSet<String> {
+    allow.iter().cloned().collect()
 }
 
 /// A Project's key: the repository, else the working folder (the Personal Agent has none).
@@ -56,11 +56,15 @@ pub(in crate::session) fn project_key(session: &Session, work_dir: &Path) -> Str
 }
 
 /// Sets the launch's denied names and says what they cover; `None` for a profile with no overlay.
-pub(in crate::session) fn prepare(opts: &mut OmpProcessOptions, project: &str) -> Option<Cover> {
+pub(in crate::session) fn prepare(
+    opts: &mut OmpProcessOptions,
+    project: &str,
+    allow: &[String],
+) -> Option<Cover> {
     if !matches!(opts.tool_profile, ToolProfile::Director { .. }) {
         return None;
     }
-    let allow = opted_in();
+    let allow = opted_in(allow);
     let cover = Cover::new(remembered(project), &allow);
     opts.mcp_deny = Deny::new(project, denied(&cover.covered, &allow));
     Some(cover)
@@ -73,8 +77,9 @@ enum Step {
 }
 
 /// One poll's verdict. A name outside the overlay needs a relaunch once the list has stopped
-/// changing; with none, the launch is done as soon as every name seen before is back. At the ceiling
-/// the launch goes with what it has and relaunches only for a name the overlay missed.
+/// changing. With nothing outstanding, a Project with a remembered list is done at once, while one
+/// with none holds to the ceiling. At the ceiling the launch goes with what it has and relaunches
+/// only for a name the overlay missed.
 fn step(
     cover: &Cover,
     current: &BTreeSet<String>,
@@ -94,10 +99,11 @@ fn step(
         };
     }
     match &cover.remembered {
-        // A name the Project had last time is not back yet: its servers are still joining.
-        Some(seen_before) if !seen_before.is_subset(current) => Step::Wait,
-        // The tool list has answered and shows nothing outstanding, so a Project with no MCP tools is not held.
-        _ => Step::Done { relaunch: false },
+        // Every name in the dump is already denied, so a remembered name still joining or a server
+        // that is down costs nothing: a name the overlay missed would show up as unseen above.
+        Some(_) => Step::Done { relaunch: false },
+        // Nothing is known about this Project, so more servers may still join: hold to the ceiling.
+        None => Step::Wait,
     }
 }
 
@@ -144,6 +150,36 @@ pub(in crate::session) async fn settle(proc: &OmpProcess, project: &str, cover: 
     relaunch
 }
 
+/// `settle` for a launch, then frees the hold on first prompts unless the launch is about to restart:
+/// the restart keeps it, and the relaunched process sets it again.
+pub(in crate::session) async fn settle_launch(
+    agent: &SessionAgent,
+    proc: &OmpProcess,
+    project: &str,
+    cover: &Cover,
+    allow_relaunch: bool,
+) -> bool {
+    let restart = restarts(settle(proc, project, cover).await, allow_relaunch);
+    if !restart {
+        agent
+            .with_working_mode_state(|s| s.set_settling_mcp(false))
+            .await;
+    }
+    restart
+}
+
+/// Holds a send while a Director launch is still settling its MCP tools, so the first prompt is not
+/// written to a process that is about to be relaunched. Ends at the relaunch ceiling: a launch that
+/// never settles must not hold the developer's message for good.
+pub(in crate::session) async fn wait_for_settle(agent: &SessionAgent) {
+    super::director::wait_until(|| async {
+        agent
+            .with_working_mode_and_status(|s, _, has_process| !(s.settling_mcp && has_process))
+            .await
+    })
+    .await;
+}
+
 /// Whether a launch that missed a name restarts. Only the first launch may: the relaunch runs with the
 /// missed names in its overlay, and a second restart would never end if a name kept turning up late.
 pub(in crate::session) fn restarts(missed: bool, allow_relaunch: bool) -> bool {
@@ -151,9 +187,12 @@ pub(in crate::session) fn restarts(missed: bool, allow_relaunch: bool) -> bool {
 }
 
 /// A Director launch already denies every MCP tool it knows by name; an approval request for one is
-/// a tool the overlay missed, so it is refused too. Yolo asks nothing, so there is nothing to refuse.
-fn refuses(tool: &str, launched_director: bool, yolo: bool) -> bool {
-    launched_director && !yolo && tool.starts_with(crate::omp::director_overlay::MCP_PREFIX)
+/// a tool the overlay missed, so it is refused too, in every approval mode, unless the developer
+/// opted in to it. The overlay is the guard under yolo, which asks nothing.
+fn refuses(tool: &str, launched_director: bool, allow: &BTreeSet<String>) -> bool {
+    launched_director
+        && tool.starts_with(crate::omp::director_overlay::MCP_PREFIX)
+        && !allow.contains(tool)
 }
 
 pub(in crate::session) async fn on_request(agent: &SessionAgent, request: &PendingRequest) {
@@ -165,7 +204,8 @@ pub(in crate::session) async fn on_request(agent: &SessionAgent, request: &Pendi
     };
     super::ensure_loaded(agent).await;
     let launched_director = agent.with_working_mode_state(|s| s.launched_director).await;
-    if !refuses(tool, launched_director, agent.tool_is_yolo().await) {
+    let allow = opted_in(&agent.director_mcp_allow().await);
+    if !refuses(tool, launched_director, &allow) {
         return;
     }
     match agent

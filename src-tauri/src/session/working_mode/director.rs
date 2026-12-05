@@ -33,8 +33,9 @@ pub(in crate::session) async fn profile_for_launch(
         .await
 }
 
-/// How long `enter` waits for the relaunch a switch caused; a failed relaunch never finishes.
-const RELAUNCH_WAIT: Duration = Duration::from_secs(30);
+/// How long `enter` waits for the relaunch a switch caused. It covers the MCP settle's own 20 s
+/// ceiling plus the one relaunch that follows it; a failed relaunch never finishes.
+const RELAUNCH_WAIT: Duration = Duration::from_secs(45);
 const RELAUNCH_POLL: Duration = Duration::from_millis(100);
 
 /// Whether the Session is in Director mode now, loading the stored mode first. Away entered from
@@ -80,16 +81,19 @@ where
     Ok(Entered::Ready)
 }
 
-/// Whether the process matches the mode and no restart is in flight.
+/// Whether the process matches the mode, no restart is in flight and the launch has settled: the
+/// process is recorded while a Director launch still polls for MCP tools, and a prompt sent then
+/// could be killed by the relaunch.
+fn launch_settled(s: &super::State) -> bool {
+    !super::launch_is_stale(s) && !s.restarting && !s.settling_mcp
+}
+
 async fn relaunch_settled(agent: &SessionAgent) -> bool {
-    let settled = agent
-        .with_working_mode_state(|s| !super::launch_is_stale(s) && !s.restarting)
-        .await;
-    settled && agent.has_process().await
+    agent.with_working_mode_state(|s| launch_settled(s)).await && agent.has_process().await
 }
 
 /// Polls `settled` until it holds; `false` on timeout.
-async fn wait_until<F, Fut>(mut settled: F) -> bool
+pub(super) async fn wait_until<F, Fut>(mut settled: F) -> bool
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = bool>,

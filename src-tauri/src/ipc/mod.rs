@@ -81,6 +81,7 @@ pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_director_mcp_allow;
 pub mod settings_director_strict;
 pub mod settings_finished_turn_times;
 pub mod settings_idle_stop;
@@ -208,6 +209,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
+    settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);
     debug::register(dispatcher);

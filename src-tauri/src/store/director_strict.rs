@@ -1,25 +1,96 @@
-// "Strict Director" switch: shrinks a Director launch's tool list to task, wait and
-// todo. Child module of `settings.rs` for the size cap.
+// Director settings: the "Strict Director" switch, which shrinks a Director launch's tool list to
+// task, wait and todo, and the MCP tools a Director may keep. Child module of `settings.rs` for the
+// size cap.
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::{Settings, SettingsStore};
 
 pub(super) const KEY: &str = "directorStrict";
+pub(super) const ALLOW_KEY: &str = "directorMcpAllow";
 
-/// Default `false`: an absent or non-boolean value reads as off.
-pub(super) fn parse(object: &Map<String, Value>) -> bool {
-    object.get(KEY).and_then(Value::as_bool).unwrap_or(false)
+/// Both settings travel flat in `Settings`, under their own keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectorSettings {
+    #[serde(rename = "directorStrict", default)]
+    pub strict: bool,
+    /// Exact MCP tool names a Director launch leaves callable; empty by default.
+    #[serde(rename = "directorMcpAllow", default)]
+    pub mcp_allow: Vec<String>,
 }
 
-pub(super) fn write(map: &mut Map<String, Value>, strict: bool) {
-    map.insert(KEY.to_string(), Value::Bool(strict));
+/// Whether `key` is one of this module's, so `Settings` does not also keep it as an unknown key.
+pub(super) fn owns(key: &str) -> bool {
+    key == KEY || key == ALLOW_KEY
+}
+
+/// Defaults: strict off and no allowed tools; an absent or malformed value reads as the default, and a
+/// list drops anything that is not a non-empty string or repeats a name.
+pub(super) fn parse(object: &Map<String, Value>) -> DirectorSettings {
+    let mut mcp_allow: Vec<String> = Vec::new();
+    for name in object
+        .get(ALLOW_KEY)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        if !mcp_allow.iter().any(|seen| seen == name) {
+            mcp_allow.push(name.to_string());
+        }
+    }
+    DirectorSettings {
+        strict: object.get(KEY).and_then(Value::as_bool).unwrap_or(false),
+        mcp_allow,
+    }
+}
+
+pub(super) fn write(map: &mut Map<String, Value>, director: &DirectorSettings) {
+    map.insert(KEY.to_string(), Value::Bool(director.strict));
+    map.insert(
+        ALLOW_KEY.to_string(),
+        Value::Array(
+            director
+                .mcp_allow
+                .iter()
+                .cloned()
+                .map(Value::String)
+                .collect(),
+        ),
+    );
 }
 
 impl SettingsStore {
     /// `settings.setDirectorStrict(enabled)`: plain boolean; applies from the next Director launch.
     pub async fn set_director_strict(&mut self, enabled: bool) -> std::io::Result<Settings> {
         let next = Settings {
-            director_strict: enabled,
+            director: DirectorSettings {
+                strict: enabled,
+                ..self.data.director.clone()
+            },
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setDirectorMcpAllow(names)`: the whole list, replaced; applies from the next Director
+    /// launch. Names are stored trimmed and once each.
+    pub async fn set_director_mcp_allow(
+        &mut self,
+        names: Vec<String>,
+    ) -> std::io::Result<Settings> {
+        let mut object = Map::new();
+        object.insert(
+            ALLOW_KEY.to_string(),
+            Value::Array(names.into_iter().map(Value::String).collect()),
+        );
+        let next = Settings {
+            director: DirectorSettings {
+                mcp_allow: parse(&object).mcp_allow,
+                ..self.data.director.clone()
+            },
             ..self.data.clone()
         };
         self.persist_whole(next).await
@@ -46,7 +117,7 @@ mod tests {
                 .await
                 .unwrap();
             let store = SettingsStore::open(&dir).await.unwrap();
-            assert!(!store.get().director_strict, "{raw}");
+            assert!(!store.get().director.strict, "{raw}");
         }
     }
 
@@ -57,7 +128,7 @@ mod tests {
         store.set_director_strict(true).await.unwrap();
 
         let reopened = SettingsStore::open(&dir).await.unwrap();
-        assert!(reopened.get().director_strict);
+        assert!(reopened.get().director.strict);
         assert_eq!(reopened.serialize_for_disk()[KEY], json!(true));
         assert_eq!(
             serde_json::to_value(reopened.get()).unwrap()[KEY],
@@ -74,7 +145,50 @@ mod tests {
         store.set_director_strict(false).await.unwrap();
 
         let reopened = SettingsStore::open(&dir).await.unwrap();
-        assert!(!reopened.get().director_strict);
+        assert!(!reopened.get().director.strict);
         assert_eq!(reopened.serialize_for_disk()[KEY], json!(false));
+    }
+
+    #[tokio::test]
+    async fn the_allow_list_defaults_to_empty_and_reads_only_distinct_non_empty_strings() {
+        for (raw, want) in [
+            (json!({}), vec![]),
+            (json!({ ALLOW_KEY: "mcp__a__b" }), vec![]),
+            (
+                json!({ ALLOW_KEY: ["mcp__a__b", 7, "", "  ", " mcp__a__b ", "mcp__c__d"] }),
+                vec!["mcp__a__b", "mcp__c__d"],
+            ),
+        ] {
+            let dir = scratch_dir().await;
+            tokio::fs::write(dir.join("settings.json"), raw.to_string())
+                .await
+                .unwrap();
+            let store = SettingsStore::open(&dir).await.unwrap();
+            assert_eq!(store.get().director.mcp_allow, want, "{raw}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_allow_list_survives_a_reopen_without_touching_strict_and_is_not_an_unknown_key() {
+        let dir = scratch_dir().await;
+        let mut store = SettingsStore::open(&dir).await.unwrap();
+        store.set_director_strict(true).await.unwrap();
+        store
+            .set_director_mcp_allow(vec!["mcp__a__b".into(), " mcp__a__b".into(), "".into()])
+            .await
+            .unwrap();
+
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        assert_eq!(reopened.get().director.mcp_allow, ["mcp__a__b"]);
+        assert!(reopened.get().director.strict);
+        assert_eq!(
+            reopened.serialize_for_disk()[ALLOW_KEY],
+            json!(["mcp__a__b"])
+        );
+        assert_eq!(
+            serde_json::to_value(reopened.get()).unwrap()[ALLOW_KEY],
+            json!(["mcp__a__b"])
+        );
+        assert!(reopened.get().extra.is_empty());
     }
 }

@@ -15,6 +15,7 @@ use crate::git::worktree_validity::{worktree_is_valid, WorktreeValidity};
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::side_chat::reset_after_start_with_conversation;
 use crate::session::termination;
+use crate::session::working_mode::director_mcp;
 use crate::store::registry::{Session, SessionPatch};
 use crate::store::session_kind::personal_home_folder;
 
@@ -297,11 +298,9 @@ impl SessionAgent {
         let approval_watch = self
             .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
             .await?;
-        let (approval_mode, director_strict) = {
-            let settings = self.settings.lock().await.get();
-            (settings.approval_mode, settings.director_strict)
-        };
-        let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
+        let settings = self.settings.lock().await.get();
+        let mut opts =
+            OmpProcessOptions::new(work_dir.clone(), to_process_mode(settings.approval_mode));
         opts.project_untrusted = !loads_project_config;
         opts.project_tools = approval_watch
             .as_ref()
@@ -311,9 +310,9 @@ impl SessionAgent {
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
         opts.tool_profile =
-            crate::session::working_mode::profile_for_launch(self, director_strict).await;
-        let project = crate::session::working_mode::director_mcp::project_key(session, &work_dir);
-        let mcp_cover = crate::session::working_mode::director_mcp::prepare(&mut opts, &project);
+            crate::session::working_mode::profile_for_launch(self, settings.director.strict).await;
+        let project = director_mcp::project_key(session, &work_dir);
+        let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
         let tool_access = {
             let registry = self.registry.lock().await;
@@ -432,6 +431,7 @@ impl SessionAgent {
         {
             let mut state = self.state.lock().await;
             state.process = Some(proc.clone());
+            state.working_mode.set_settling_mcp(mcp_cover.is_some());
             // A new process life starts with no turn in flight.
             state.turn_abort_requested = false;
         }
@@ -460,15 +460,6 @@ impl SessionAgent {
                 return Err(AgentError::new("reattach-failed", detail));
             }
         };
-        // Holds the first prompt while omp's MCP servers join; one restart when the overlay missed a tool.
-        if let Some(cover) = &mcp_cover {
-            let missed = crate::session::working_mode::director_mcp::settle(&proc, &project, cover);
-            if crate::session::working_mode::director_mcp::restarts(missed.await, allow_relaunch) {
-                self.state.lock().await.process = None;
-                proc.stop().await;
-                return Ok(true);
-            }
-        }
         let ask_dialog_enabled = send_set_ask_dialog(self, &proc).await;
         enable_message_deltas(&proc).await;
         let manager = self.tool_manager();
@@ -480,6 +471,15 @@ impl SessionAgent {
                 .map(|m| (m.checklists().as_ref(), session.id.as_str())),
         )
         .await;
+        // After the host tools: omp's MCP servers join about 15 s after `set_host_tools`, so settling
+        // earlier would see an empty list. Before the first prompt is released.
+        if let Some(cover) = &mcp_cover {
+            if director_mcp::settle_launch(self, &proc, &project, cover, allow_relaunch).await {
+                self.state.lock().await.process = None;
+                proc.stop().await;
+                return Ok(true);
+            }
+        }
         // Compares the pre-launch count with the observed state before `sync_from_state` re-baselines it.
         let rebaseline_notice = session
             .current_conversation
@@ -515,8 +515,8 @@ impl SessionAgent {
             state.status = SessionStatus::Idle;
             state.stop_reason = None;
             state.stop_detail = None;
-            state.launched_mode = approval_mode;
-            state.pending_mode = if current_mode == approval_mode {
+            state.launched_mode = settings.approval_mode;
+            state.pending_mode = if current_mode == settings.approval_mode {
                 None
             } else {
                 Some(current_mode)

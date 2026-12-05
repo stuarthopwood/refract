@@ -255,3 +255,33 @@ async fn a_held_session_message_drains_as_a_follow_up_on_resume() {
     assert_eq!(prompt_behaviours(&fx).await, [Some("followUp".to_string())]);
     fx.finish().await;
 }
+
+#[tokio::test]
+async fn a_send_waits_while_a_director_launch_settles_its_mcp_tools() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent
+        .state
+        .lock()
+        .await
+        .working_mode
+        .set_settling_mcp(true);
+    let agent = fx.agent.clone();
+    let send = tokio::spawn(async move { agent.send_session_message("<env/>".to_string()).await });
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    assert!(
+        prompts(&fx).await.is_empty(),
+        "the first prompt must not reach a process the launch may still relaunch"
+    );
+
+    fx.agent
+        .state
+        .lock()
+        .await
+        .working_mode
+        .set_settling_mcp(false);
+
+    assert_eq!(send.await.unwrap().unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<env/>"]);
+    fx.finish().await;
+}

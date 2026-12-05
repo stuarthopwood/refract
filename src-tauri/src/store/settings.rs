@@ -134,7 +134,8 @@ pub struct Settings {
     pub idle_stop_minutes: Option<u32>,
     /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
     pub mcp_policy: crate::mcp_policy::McpPolicy,
-    pub director_strict: bool,
+    #[serde(flatten)]
+    pub director: director_strict::DirectorSettings,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -323,7 +324,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 44] = [
+        const KNOWN_FIELDS: [&str; 43] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -367,11 +368,10 @@ impl SettingsStore {
             session_cleanup::KEY,
             idle_stop::KEY,
             mcp_policy::KEY,
-            director_strict::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()))
+            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !director_strict::owns(key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 
@@ -419,7 +419,7 @@ impl SettingsStore {
             session_cleanup,
             idle_stop_minutes,
             mcp_policy,
-            director_strict: director_strict::parse(&object),
+            director: director_strict::parse(&object),
             extra,
         };
 
@@ -527,7 +527,7 @@ impl SettingsStore {
         session_cleanup::write(&mut map, self.data.session_cleanup);
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
-        director_strict::write(&mut map, self.data.director_strict);
+        director_strict::write(&mut map, &self.data.director);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,

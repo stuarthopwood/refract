@@ -106,6 +106,7 @@ impl SessionAgent {
     ) -> Result<Value, AgentError> {
         self.wake_after_idle_stop().await?;
         crate::session::token_guard::await_shake(self).await;
+        crate::session::working_mode::director_mcp::wait_for_settle(self).await;
         let (proc, working, mut notices, line_due) = {
             let idle_with_process = {
                 let state = self.state.lock().await;

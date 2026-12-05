@@ -43,18 +43,11 @@ fn step_decides_each_poll_from_what_the_launch_covers_and_what_it_sees() {
         (None, both.clone(), Some(both.clone()), false, done(true)),
         // Everything seen before is back and nothing is new: nothing to restart for.
         (Some(alpha.clone()), alpha.clone(), None, false, done(false)),
-        // The tool list answered with no MCP tool and nothing was remembered: nothing to wait for.
-        (None, none(), None, false, done(false)),
-        (
-            Some(alpha.clone()),
-            both.clone(),
-            Some(both.clone()),
-            false,
-            done(true),
-        ),
-        // Servers still joining: a remembered name is missing.
-        (Some(alpha.clone()), none(), None, false, Step::Wait),
-        (None, none(), Some(none()), false, done(false)),
+        // An empty answer from a Project nothing is known about only says its servers have not joined: hold.
+        (None, none(), None, false, Step::Wait),
+        (None, none(), Some(none()), false, Step::Wait),
+        // A remembered name that has not joined yet is already denied, so there is nothing to wait for.
+        (Some(alpha.clone()), none(), None, false, done(false)),
         // A Project that had no MCP tools last time has nothing to wait for.
         (Some(none()), none(), None, false, done(false)),
         // The ceiling goes with what is there: it restarts for a missed name and for nothing else.
@@ -125,7 +118,7 @@ fn a_director_launch_denies_what_the_project_remembers() {
     remember(project, &set(&["mcp__alpha__one"]));
     let mut opts = director_options();
 
-    let cover = prepare(&mut opts, project);
+    let cover = prepare(&mut opts, project, &[]);
 
     assert!(cover.is_some());
     assert_eq!(opts.mcp_deny.names, set(&["mcp__alpha__one"]));
@@ -139,29 +132,60 @@ fn a_standard_launch_gets_no_denials_and_no_gate() {
     let mut opts = director_options();
     opts.tool_profile = ToolProfile::Standard;
 
-    assert!(prepare(&mut opts, project).is_none());
+    assert!(prepare(&mut opts, project, &[]).is_none());
     assert!(opts.mcp_deny.names.is_empty());
 }
 
 #[test]
-fn an_mcp_approval_is_refused_on_a_director_launch_unless_yolo_asks_nothing() {
-    // (tool, launched as Director, yolo, refused)
+fn a_project_with_nothing_remembered_holds_even_when_only_opted_in_names_have_joined() {
+    let allow = set(&["mcp__alpha__one"]);
+    let cover = Cover::new(None, &allow);
+    let both = set(&["mcp__alpha__one", "mcp__beta__two"]);
+
+    // Nothing is known about the Project, so more servers may still join: hold to the ceiling.
+    assert_eq!(step(&cover, &allow, Some(&allow), false), Step::Wait);
+    assert_eq!(step(&cover, &none(), Some(&none()), false), Step::Wait);
+    assert_eq!(
+        step(&cover, &allow, Some(&allow), true),
+        Step::Done { relaunch: false }
+    );
+    // A name beside the opted-in one is still a relaunch.
+    assert_eq!(
+        step(&cover, &both, Some(&both), false),
+        Step::Done { relaunch: true }
+    );
+}
+
+#[test]
+fn a_director_launch_denies_what_the_project_remembers_except_the_opted_in_names() {
+    let project = "director-mcp-test-prepare-allow";
+    remember(project, &set(&["mcp__alpha__one", "mcp__beta__two"]));
+    let mut opts = director_options();
+
+    prepare(&mut opts, project, &["mcp__alpha__one".to_string()]);
+
+    assert_eq!(opts.mcp_deny.names, set(&["mcp__beta__two"]));
+}
+
+#[test]
+fn an_mcp_approval_is_refused_on_a_director_launch_in_every_approval_mode_unless_opted_in() {
+    let allow = set(&["mcp__alpha__one"]);
+    // (tool, launched as Director, refused). Approval mode is not an input: the refusal holds under
+    // yolo too, because a launch that is not asked about a tool must still not reach it.
     let table = [
-        ("mcp__alpha__one", true, false, true),
-        ("mcp__alpha__one", true, true, false),
-        ("mcp__alpha__one", false, false, false),
-        ("mcp__alpha__one", false, true, false),
-        ("bash", true, false, false),
-        ("bash", true, true, false),
-        ("bash", false, false, false),
-        ("bash", false, true, false),
+        ("mcp__beta__two", true, true),
+        ("mcp__beta__two", false, false),
+        ("mcp__alpha__one", true, false),
+        ("mcp__alpha__one", false, false),
+        ("bash", true, false),
+        ("bash", false, false),
     ];
 
-    for (tool, director, yolo, want) in table {
+    for (tool, director, want) in table {
         assert_eq!(
-            refuses(tool, director, yolo),
+            refuses(tool, director, &allow),
             want,
-            "{tool} director={director} yolo={yolo}"
+            "{tool} director={director}"
         );
     }
 }

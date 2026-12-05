@@ -58,3 +58,13 @@ async fn a_restart_that_never_settles_fails_at_the_wait_ceiling() {
     assert!(started.elapsed() >= RELAUNCH_WAIT);
     assert!(started.elapsed() < RELAUNCH_WAIT + RELAUNCH_POLL);
 }
+
+#[test]
+fn a_launch_still_settling_mcp_tools_is_not_a_settled_relaunch() {
+    let mut state = super::super::State::default();
+    assert!(launch_settled(&state));
+
+    state.set_settling_mcp(true);
+
+    assert!(!launch_settled(&state));
+}

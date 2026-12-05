@@ -71,7 +71,7 @@ mod tests {
                 .await
                 .expect_err("a non-boolean must be rejected");
             assert_eq!(err.code, "invalid-argument", "{args:?}");
-            assert!(!state.settings.lock().await.get().director_strict);
+            assert!(!state.settings.lock().await.get().director.strict);
         }
     }
 
@@ -82,6 +82,6 @@ mod tests {
             .await
             .expect("a boolean must be accepted");
         assert_eq!(result["directorStrict"], json!(true));
-        assert!(state.settings.lock().await.get().director_strict);
+        assert!(state.settings.lock().await.get().director.strict);
     }
 }

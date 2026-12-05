@@ -69,6 +69,9 @@ pub struct State {
     launched_director: bool,
     /// Away was entered from Director, so Away keeps the Director profile and leaving it returns there.
     away_from_director: bool,
+    /// A Director launch holds its first prompt while omp's MCP servers join. Set with the process, so a
+    /// send or a mode switch cannot slip in before the launch has settled.
+    settling_mcp: bool,
 }
 
 impl State {
@@ -76,6 +79,10 @@ impl State {
     fn wants_director(&self) -> bool {
         self.mode == WorkingMode::Director
             || (self.mode == WorkingMode::Away && self.away_from_director)
+    }
+
+    pub(in crate::session) fn set_settling_mcp(&mut self, on: bool) {
+        self.settling_mcp = on;
     }
 
     pub(in crate::session) fn insert_wire(&self, obj: &mut Map<String, Value>) {
