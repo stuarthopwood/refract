@@ -4,6 +4,7 @@
 pub mod alarm_toast;
 pub mod alarms;
 pub mod app_identity;
+pub mod checklist_alarm;
 pub mod memory;
 pub mod menu;
 pub mod notifications;

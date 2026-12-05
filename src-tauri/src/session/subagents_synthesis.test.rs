@@ -401,15 +401,17 @@ async fn two_concurrent_calls_use_distinct_prompt_files_and_remove_both() {
 async fn a_call_that_never_returns_times_out_to_none_is_not_retried_and_removes_its_prompt_file() {
     let exec = FakeExec::new(Behaviour::Hang);
     let input = input(2);
-    let expire_once_recorded = async {
-        exec.recorded.notified().await;
-        tokio::time::pause();
+    let call = run_synthesis(&exec, "a/small", &input);
+    tokio::pin!(call);
+    // A call that returns before the fake is reached fails here; waiting on the fake alone would block forever.
+    tokio::select! {
+        early = &mut call => panic!("the call returned before reaching the executor: {early:?}"),
+        () = exec.recorded.notified() => {}
+    }
+    tokio::time::pause();
+    let (result, ()) = tokio::join!(call, async {
         tokio::time::advance(SYNTHESIS_TIMEOUT).await;
-    };
-    let (result, ()) = tokio::join!(
-        run_synthesis(&exec, "a/small", &input),
-        expire_once_recorded
-    );
+    });
     assert_eq!(result, None);
     assert_eq!(exec.call_count(), 1);
     assert_the_one_prompt_file_is_gone(&exec);

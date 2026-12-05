@@ -1,22 +1,22 @@
 import { cn } from '@/lib/utils'
 import * as React from 'react'
 import { ChevronRightIcon } from 'lucide-react'
-import { useSettingsStore } from '@/state'
 import { IconButton } from '@/components/IconButton'
 import { FadeCollapse } from '@/components/FadeCollapse'
 import { StageHeader } from '../subagents/card/StageHeader'
-import { stageAccessibleName, stageAgentsGridClass, stageRowModel } from '../subagents/card/stageRowModel'
+import { stageAccessibleName } from '../subagents/card/stageRowModel'
+import { AgentShowButton } from './AgentShowButton'
+import { StageContextBrief } from './StageContextBrief'
 import { StageUsesLine } from './StageDependencies'
 import { SpineItem, SpineList } from './SpineList'
+import { SubagentGoalPreview } from './SubagentGoalPreview'
 import { SubagentCardButton } from './SubagentRow'
-import { rowVisibility } from './transcriptRowVisibility'
-import { JumpToStageContext } from './stageJump'
 import { stageHeading } from './stageMeta'
 import { useStickyDisclosure } from './useStickyDisclosure'
 import type { StageGroup } from './groupSubagentStages'
 import type { SubagentRowStatus } from '../subagents/subagentStatus'
 
-/** The Stage's own toggle key; `card:` keeps it apart from `StageGroupRow`'s bare id and the panel's `panel:` keys (FR-150 d). */
+/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (FR-150 d). */
 export const stageToggleRowId = (stageId: string): string => `card:${stageId}`
 
 // A labelled `role="group"` per stage: `SpineList`'s `<ol>` only gives an unlabelled "1 of 2".
@@ -35,13 +35,9 @@ export function shouldMoveFocusToChevron(wasExpanded: boolean, expanded: boolean
   return wasExpanded && !expanded && focusInsideContent
 }
 
-export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
+export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
   const { status, counts } = stage.view
-  const { parallelCount } = stageRowModel(stage.view)
   const { open: expanded, onOpenChange } = useStickyDisclosure(sessionId, stageToggleRowId(stage.id), stageOpensByDefault(status, counts), { latch: false })
-  const transcriptDisplay = useSettingsStore((s) => s.settings.transcriptDisplay)
-  const jumpToStageRow = React.useContext(JumpToStageContext)
-  const canJump = rowVisibility(stage, transcriptDisplay) === 'visible' && sessionId != null && jumpToStageRow != null
   const speechHeading = stageHeading(stage.stageIndex, stage.view.cleanTitle, true)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const chevronRef = React.useRef<HTMLButtonElement>(null)
@@ -53,28 +49,16 @@ export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessio
     const active = document.activeElement
     if (shouldMoveFocusToChevron(wasExpanded, expanded, active != null && contentRef.current?.contains(active) === true)) chevronRef.current?.focus({ preventScroll: true })
   }, [expanded])
+  const soloItem = stage.items.length === 1 ? stage.items[0]! : undefined
+  // pl-10 = the row's px-4 (16px), the 16px status column and its 8px gap, so the brief, "Uses:" and the agents start under the title.
+  const columnClassName = 'pl-10 pr-4'
   return (
     // aria-live="off": the running Stage's outcome line changes often and must not be announced; the settle announcer speaks for it.
-    <div role="group" aria-label={stageAccessibleName(stage.view)} aria-live="off" className="@container border-t border-divider text-sm first:border-t-0" data-status={status}>
+    <div role="group" aria-label={stageAccessibleName(stage.view)} aria-live="off" className="@container text-sm" data-status={status}>
       <StageHeader
         stage={stage.view}
         expanded={expanded}
-        // Without a jump button the column takes focus itself, so the outcome line stays reachable.
-        columnFocusable={!canJump}
-        renderTitle={
-          canJump
-            ? ({ content }) => (
-                <button
-                  type="button"
-                  className="-mx-1 -my-1 flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-muted hover:underline focus-visible:outline-(length:--focus-ring-width) focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  aria-label={`Go to ${speechHeading}`}
-                  onClick={() => jumpToStageRow(stage.id)}
-                >
-                  {content}
-                </button>
-              )
-            : undefined
-        }
+        columnFocusable
         trailing={
           <IconButton
             ref={chevronRef}
@@ -88,26 +72,37 @@ export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessio
           </IconButton>
         }
       />
-      {/* pl-10 = the row's px-4 (16px), the 16px status column and its 8px gap, so "Uses:" starts under the title. */}
-      <StageUsesLine dependencies={stage.view.dependencies} sessionId={sessionId} className="pl-10 pr-4" />
       <FadeCollapse show={expanded}>
-        <div ref={contentRef}>
-          {/* The same inset puts the agent panels under the Stage title; no rail or elbows (#2235). A single agent's guide line sits at the 40px mark (#2318, rule 6). */}
-          <SpineList bare className={cn('pb-2 pr-4 pl-10', stageAgentsGridClass(parallelCount))}>
-            {stage.items.map((item, index) => (
-              <SpineItem key={item.id} isNew={false}>
-                <SubagentCardButton
-                  item={item}
-                  agent={stage.view.agents[index]!}
-                  sessionId={sessionId}
-                  flat={stage.items.length === 1}
-                  stageTitle={stage.view.cleanTitle}
-                />
-              </SpineItem>
-            ))}
+        <div ref={contentRef} className="space-y-1 pb-2">
+          {stage.context && <StageContextBrief id={`${stage.id}-context`} context={stage.context} className={columnClassName} />}
+          {/* A context-less solo Stage's goal renders here, before "Uses:", matching the context-bearing order. */}
+          {!stage.context && soloItem && (
+            <div className={columnClassName}>
+              <SubagentGoalPreview task={soloItem.task} sessionId={sessionId} />
+            </div>
+          )}
+          <StageUsesLine dependencies={stage.view.dependencies} sessionId={sessionId} className={columnClassName} />
+          {/* No rail or elbows (#2235); the agents are divider rows, one box (the card) around the lot (#2668). */}
+          <SpineList bare className={columnClassName}>
+            {stage.items.map((item, index) => {
+              const agent = stage.view.agents[index]!
+              return (
+                <SpineItem key={item.id} isNew={false} className="group/agent border-t border-divider first:border-t-0">
+                  {/* The row is one button, so Show sits beside it, never inside it; it appears on hover or focus and stays out of sight otherwise. */}
+                  <div className="flex items-start gap-1">
+                    <div className="min-w-0 flex-1">
+                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
+                    </div>
+                    <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
+                      <AgentShowButton item={item} name={agent.name ?? item.name} sessionId={sessionId} />
+                    </div>
+                  </div>
+                </SpineItem>
+              )
+            })}
           </SpineList>
         </div>
       </FadeCollapse>
     </div>
   )
-}
+})

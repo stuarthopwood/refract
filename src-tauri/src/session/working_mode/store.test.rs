@@ -74,6 +74,16 @@ async fn saving_over_a_corrupt_file_starts_a_fresh_one() {
 }
 
 #[tokio::test]
+async fn director_survives_a_restart() {
+    let path = scratch_file();
+    save_to(&path, "s1", WorkingMode::Director).await;
+
+    assert_eq!(load_from(&path, "s1").await, Some(WorkingMode::Director));
+    let raw = tokio::fs::read_to_string(&path).await.unwrap();
+    assert!(raw.contains("\"director\""), "{raw}");
+}
+
+#[tokio::test]
 async fn an_unknown_mode_in_the_file_reads_as_no_stored_mode() {
     let path = scratch_file();
     tokio::fs::create_dir_all(path.parent().unwrap())

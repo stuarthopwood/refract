@@ -8,6 +8,8 @@ use crate::store::registry::RegistryStore;
 
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
+#[cfg(test)]
+pub(crate) mod list_changed;
 
 pub const SESSION_STATUS: &str = "session:status";
 pub const SESSION_ACTIVITY: &str = "session:activity";
@@ -30,7 +32,11 @@ pub const REQUEST_RESOLVED: &str = "request:resolved";
 pub const COMMANDS_UPDATE: &str = "commands:update";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const ALARM_FIRED: &str = "alarm:fired";
+/// A timed step's bell fired: `{ sessionId, checklistId, itemId, kind, text, dueAt }`.
+pub const CHECKLIST_ALARM: &str = "checklist:alarm";
 pub const UI_OPEN_SESSION: &str = "ui:open-session";
+/// The user clicked a checklist alarm's OS notification: `{ sessionId, itemId }`, after `ui:open-session`.
+pub const UI_REVEAL_CHECKLIST_ITEM: &str = "ui:reveal-checklist-item";
 pub const MEMORY_WARNING: &str = "memory:warning";
 pub const TOKEN_GUARD_LAUNCH_WARNING: &str = "token-guard:launch-warning";
 pub const TOKEN_GUARD_CALLS: &str = "token-guard:calls";
@@ -219,6 +225,8 @@ impl EventSink {
 
     /// `session:list-changed`, no payload. Also prunes stale Session ids from the notification status map.
     pub fn emit_session_list_changed(&self) {
+        #[cfg(test)]
+        list_changed::record(&self.app_handle);
         self.send(SESSION_LIST_CHANGED, ());
         crate::shell::notifications::prune_deleted_sessions(self.registry.clone());
     }

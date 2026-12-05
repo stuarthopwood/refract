@@ -58,6 +58,7 @@ import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
+import type { RepositoriesTrustApi } from './ipc-repositories-trust';
 
 /** The four top-level items of the in-app menu bar. */
 export const APP_MENU_IDS = ['file', 'edit', 'view', 'window'] as const;
@@ -304,6 +305,7 @@ export const IPC_REQUESTS = {
   REPOSITORIES_RENAME: 'repositories.rename',
   REPOSITORIES_SET_COLOR: 'repositories.setColor',
   REPOSITORIES_SET_RESTRICTED_FOLDERS: 'repositories.setRestrictedFolders',
+  REPOSITORIES_SET_TRUSTED: 'repositories.setTrusted',
   REPOSITORIES_BRANCHES: 'repositories.branches',
   REPOSITORIES_REMOTES: 'repositories.remotes',
   REPOSITORIES_PICK_FOLDER: 'repositories.pickFolder',
@@ -418,6 +420,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
   SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
   SETTINGS_SET_DIRECTOR_STRICT: 'settings.setDirectorStrict',
+  SETTINGS_SET_DIRECTOR_MCP_ALLOW: 'settings.setDirectorMcpAllow',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
   SETTINGS_SET_ANIMATED_STATUS_TEXT: 'settings.setAnimatedStatusText',
   SETTINGS_SET_CODE_LIGATURES: 'settings.setCodeLigatures',
@@ -592,7 +595,7 @@ export const THEME_BOOTSTRAP_CHANNEL = 'theme:bootstrap';
 export type Unsubscribe = () => void;
 
 export interface RefractApi extends UpdatesApi, ImagesApi {
-  repositories: RepositoriesCloneApi & {
+  repositories: RepositoriesCloneApi & RepositoriesTrustApi & {
     list(): Promise<Result<Repository[]>>;
     add(path: string): Promise<Result<Repository>>;
     remove(id: string): Promise<Result<void>>;
@@ -719,7 +722,8 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setShowAgentStoppedBar(enabled: boolean): Promise<Result<Settings>>; // Issue #1205 (FR-107): only hides the "Agent stopped" bar; never changes history-only opening.
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
     setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
-    setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Issue #2672 (FR-685): applies from the next Director launch; never restarts a running Session.
+    setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Applies from the next Director launch; never restarts a running Session.
+    setDirectorMcpAllow(names: string[]): Promise<Result<Settings>>; // Exact `mcp__` tool names a Director launch leaves callable; applies from the next Director launch.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
     setHolidayTouches(value: HolidayTouches): Promise<Result<Settings>>; // Issue #1048: whole-row persist, same race-safety pattern as setChatWidth. Applies live, no separate preview channel.

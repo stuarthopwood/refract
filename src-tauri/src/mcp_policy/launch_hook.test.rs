@@ -23,6 +23,7 @@ fn session(kind: SessionKind) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -168,6 +169,7 @@ fn repository(id: &str, policy: Option<McpPolicy>) -> Repository {
         color: None,
         mcp_policy: policy,
         restricted_folders: Vec::new(),
+        trusted: false,
     }
 }
 

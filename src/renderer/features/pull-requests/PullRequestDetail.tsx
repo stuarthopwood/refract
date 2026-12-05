@@ -13,8 +13,8 @@ import { OpenOnGitHubButton } from '@/components/OpenOnGitHubButton'
 import { RepositoryRefText } from '@/components/RepositoryRefText'
 import { Markdown } from '@/features/chat/Markdown'
 import { usePinnedPanelsStore } from '@/state'
-import { createSessionFromItem, findExistingSession } from '@/features/sessions/startSessionFromItem'
-import { requestSessionFromItem } from '@/features/sessions/startSessionRequest'
+import { createSessionFromItem } from '@/features/sessions/startSessionFromItem'
+import { requestPullRequestSession } from './pullRequestSessionStart'
 import { cn } from '@/lib/utils'
 import type { MergeMethod, PullRequestDetail as PullRequestDetailData } from '../../../shared/github'
 import { CHECK_STATE_DISPLAY } from './PullRequestRow'
@@ -137,17 +137,11 @@ export function PullRequestDetail({ repositoryId, number, compact = false }: Pul
   }
 
   function handleNewSessionClick(): void {
-    const ref = { kind: 'pull-request' as const, repositoryId, number }
-    if (findExistingSession(ref)) {
-      void requestSessionFromItem(ref)
-      return
-    }
-    // A fork pull request's head branch runs its author's code and AGENTS.md/prompt content, so warn first.
-    if (detail?.isFork) {
-      setForkWarningOpen(true)
-      return
-    }
-    void handleNewSession()
+    // A fork pull request's head branch runs its author's code and AGENTS.md/prompt content, so it warns first.
+    requestPullRequestSession({ kind: 'pull-request', repositoryId, number }, detail?.isFork === true, {
+      warnFork: () => setForkWarningOpen(true),
+      start: handleNewSession
+    })
   }
 
   // Only an open or draft pull request can sit in a live stack; merged and closed ones read no refs.

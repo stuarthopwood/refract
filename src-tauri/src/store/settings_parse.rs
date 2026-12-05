@@ -144,3 +144,12 @@ pub(crate) fn clamp_pull_requests_list_width_px(value: i64) -> i64 {
         PULL_REQUESTS_LIST_WIDTH_PX_MAX,
     )
 }
+
+/// #930: one width for every Project; a missing or non-integer value is the default.
+pub(super) fn parse_pull_requests_list_width_px(object: &serde_json::Map<String, Value>) -> i64 {
+    object
+        .get("pullRequestsListWidthPx")
+        .and_then(Value::as_i64)
+        .map(clamp_pull_requests_list_width_px)
+        .unwrap_or(PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT)
+}

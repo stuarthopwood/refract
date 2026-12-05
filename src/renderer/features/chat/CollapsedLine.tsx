@@ -13,6 +13,9 @@ export const LABEL_COLUMN_CONTENT_CLASS = 'pl-8'
 /** The icon column box: one width per row so icons and text share a centre line across header, stage and agent rows. */
 export const ICON_SLOT_CLASS = 'flex h-5 w-4 shrink-0 items-center justify-center'
 
+/** Overlays the action on the first line box, right-aligned to the row padding. */
+const ACTION_SLOT_CLASS = 'absolute right-2 top-1 flex h-5 items-center'
+
 /** True while the summary flows inline as wrapping text; summary content (the tool chip) reads it to pick its look. */
 export const SummaryWrapContext = React.createContext(false)
 
@@ -204,7 +207,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         )}
       </span>
       {meta !== undefined && (
-        <span className={cn('shrink-0 text-xs leading-5 text-muted-foreground tabular-nums', metaClassName)}>
+        <span data-slot="collapsed-line-meta" className={cn('flex h-5 shrink-0 items-center text-xs text-muted-foreground tabular-nums', metaClassName)}>
           <span className="sr-only">, </span>
           {meta}
         </span>
@@ -241,7 +244,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
             <span aria-hidden="true" className="h-5 w-6 shrink-0" />
           </>
         )}
-        {action !== undefined && <span className="absolute right-2 top-0 flex translate-y-0.5">{action}</span>}
+        {action !== undefined && <span data-slot="collapsed-line-action" className={ACTION_SLOT_CLASS}>{action}</span>}
       </div>
     )
     if (!detailMounted) return line
@@ -282,7 +285,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
             {iconTooltip}
           </span>
         )}
-        {action !== undefined && <span className="absolute right-2 top-0 flex translate-y-0.5">{action}</span>}
+        {action !== undefined && <span data-slot="collapsed-line-action" className={ACTION_SLOT_CLASS}>{action}</span>}
       </div>
       {belowHeader}
       {detailMounted && (

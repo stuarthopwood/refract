@@ -15,7 +15,9 @@ use crate::github::pr_create::{
 };
 use crate::github::repo_ref::RepoRef;
 
-use super::git_changes::{finish_mutation, require_str, session_context, MAX_SESSION_ID_LENGTH};
+use super::git_changes::{
+    finish_mutation, require_str, session_context, session_trust, MAX_SESSION_ID_LENGTH,
+};
 use super::pull_requests::map_gh_error;
 use super::{invalid_argument, map_git_error, AppState, Dispatcher, HandlerFuture, IpcError};
 
@@ -88,7 +90,10 @@ fn parse_push_options(args: &[Value]) -> Result<PushOptions, IpcError> {
         Some(Value::Bool(flag)) => *flag,
         Some(_) => return Err(invalid_argument(PUSH_TYPE_MSG)),
     };
-    Ok(PushOptions { force_with_lease })
+    Ok(PushOptions {
+        force_with_lease,
+        ..PushOptions::default()
+    })
 }
 
 /// A validated pull request form: the title is trimmed and non-empty.
@@ -172,10 +177,15 @@ pub fn git_changes_push(state: AppState, args: Vec<Value>) -> HandlerFuture {
         )?;
         let options = parse_push_options(&args)?;
         let (worktree_path, _base_branch, _archived) = session_context(&state, &session_id).await?;
+        let trust = session_trust(&state, &session_id).await?;
         let _claim = claim(&session_id)?;
-        push(&session_id, &worktree_path, options)
-            .await
-            .map_err(map_git_error)?;
+        push(
+            &session_id,
+            &worktree_path,
+            PushOptions { trust, ..options },
+        )
+        .await
+        .map_err(map_git_error)?;
         finish_mutation(&state, &session_id).await;
         Ok(Value::Null)
     })
@@ -194,13 +204,21 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
         )?;
         let form = parse_pull_request_form(&args)?;
         let (worktree_path, base_branch, _archived) = session_context(&state, &session_id).await?;
+        let trust = session_trust(&state, &session_id).await?;
         let _claim = claim(&session_id)?;
         let (owner, name) = owner_repo_for(&worktree_path).await.map_err(map_gh_error)?;
         let repo = RepoRef { owner, name };
         let stack_setting_on = state.settings.lock().await.get().stacked_pull_requests;
-        push(&session_id, &worktree_path, PushOptions::default())
-            .await
-            .map_err(map_git_error)?;
+        push(
+            &session_id,
+            &worktree_path,
+            PushOptions {
+                trust,
+                ..PushOptions::default()
+            },
+        )
+        .await
+        .map_err(map_git_error)?;
         // The panel's ahead count is stale from here on, whatever `gh` does next.
         finish_mutation(&state, &session_id).await;
         let created = create_pull_request(
@@ -213,6 +231,7 @@ pub fn git_changes_create_pull_request(state: AppState, args: Vec<Value>) -> Han
                 body: &form.body,
                 draft: form.draft,
                 stack_setting_on,
+                trust,
             },
         )
         .await

@@ -8,6 +8,7 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
+import { DirectorMcpAllowGroup } from './DirectorMcpAllowGroup'
 import { DirectorStrictGroup } from './DirectorStrictGroup'
 import { IdleStopGroup } from './IdleStopGroup'
 import { LeftoverWorktreesGroup } from './LeftoverWorktreesGroup'
@@ -71,6 +72,7 @@ export function SessionsSection() {
         />
       </SettingsGroup>
       <DirectorStrictGroup />
+      <DirectorMcpAllowGroup />
       <IdleStopGroup />
       <SessionCleanupGroup />
       <ConversationCleanupGroup />

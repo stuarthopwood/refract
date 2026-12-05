@@ -241,7 +241,7 @@ No violations; the Complexity Tracking table stays empty.
 **Files to change**:
 - `src-tauri/src/omp/director_tools.rs` (new) -- `ToolProfile` and the pure `allow_list(profile)`; the single place Managers later extend (FR-693).
 - `src-tauri/src/omp/process_args.rs` -- `OmpProcessOptions.tool_profile`; adds `--tools <list>`; a failed build fails the launch. The file is near the 600-line cap, so the new code lives in `director_tools.rs`.
-- `src-tauri/src/omp/director_overlay.rs` (new, only if T1720 shows an open write path; FR-687).
+- `src-tauri/src/omp/director_overlay.rs` (new; required, FINDINGS item 69: per-name `deny` for the developer's `mcp__` tools, minus `directorMcpAllow`; FR-687).
 - `src-tauri/src/session/working_mode/mod.rs`, `working_mode/store.rs`, `working_mode/director.rs` (new: the instruction, `profile_for(mode, strict)`, the staleness test) -- the `Director` variant, hidden instruction, profile-based `relaunch_if_stale`, Away round trip (FR-680, FR-682, FR-683, FR-696, FR-697). `mod.rs` is 403 lines; new logic goes to the new file.
 - `src-tauri/src/session/agent/launch.rs` -- passes `tool_profile` from the mode and `directorStrict` at both launch sites (as `plan_for_launch` already is).
 - `src-tauri/src/session/model/plan_role.rs` -- the Plan swap helper is generalised to a role-for-mode swap so `director` reuses it (FR-690); no second copy.
@@ -294,13 +294,143 @@ No violations; the Complexity Tracking table stays empty.
 | I. OMP is the engine | Pass | The tool limit is omp's `--tools` (FR-706); child Sessions and messages use the existing tools; no tool dispatch is re-implemented. |
 | II. RPC wire contract | Pass | No RPC change; a Manager launch reuses the Director's launch path. |
 | III. Session and process lifecycle | Pass | Depth and limits are enforced in Rust under the existing per-Project gate; `tellDirector` never starts a stopped Session. |
-| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 69). |
+| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 70). |
 | V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-176 to SC-181). |
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
+
+**Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
+
+**Evidence (read at `origin/main` 3c7a64b29, 2026-12-05, after #2559 landed as PR #2689)**:
+- `src-tauri/src/checklist/model.rs:44-50,66-70` has `ItemStatus::Next` and `ItemOwner { Agent, Human, Either }`; nothing derives Next. No Rust change is needed for Next, so `model.rs` and the file schema stay as they are.
+- `ChecklistRow.tsx:56` sets `aria-current` from `status === 'next'`; `checklist-status.ts:19` gives `next` the icon, colour and a visible word. Both change to follow the computed Next.
+- `item-controls.ts:18` is the only place `owner` is read in the renderer (it gates **Do it**).
+- `UserAvatar.tsx:26` is `aria-hidden`, so the owner name goes on a wrapper with `role="img"`. `Transcript.tsx:165-166` takes the name and image from `useRepositoryUserName` (a private function at `Transcript.tsx:62`, so T1640 moves it to `features/chat/useRepositoryUserName.ts` for both callers) and `useRepositoryAvatarUrl`; `UserMessageRow.tsx:137` shows the pattern. `components/ui/avatar.tsx:73` already has `AvatarGroup`, used for the overlapped Either pair. No agent avatar exists yet (#2683 is your own avatar, #2510 names the Personal Agent), hence the bot-icon fallback.
+- `ChecklistView` is `'todo' | 'all' | 'graph'` in `src/shared/checklistView.ts:2`, `store/checklist_view.rs:9` and `ipc/settings_checklist_view.rs:18`; an unknown stored value already falls back to `todo` (`store/checklist_view.rs:29-33`). `checklist-view.ts` holds `visibleItems` and `isHiddenByView`; `ChecklistPanel.tsx:194` builds `FilterTabs` from `VIEW_TABS` (lines 23-27).
+
+**Design**:
+- **Pure Next function** `computeNextId(items): string | null` in a new `checklist-next.ts` beside `checklist-dependencies.ts`: it takes the ids in dependency order (`dependencyOrder` in `src/renderer/lib/dependency-order.ts`, merged by #2559), skips complete, `in_progress` and `blocked` steps and any step with an incomplete dependency, and returns the first `next` step if any qualify (the agent override), else the first `upcoming`. A loop in the data is not followed (the existing cycle guard). `ChecklistPanel` calls it once per snapshot and passes `nextId` to the rows and the graph.
+- **Row**: a new `ChecklistRow` prop `isNext` replaces `status === 'next'` for `aria-current` and for the badge; a stored `next` step that is not the badge holder renders as Upcoming through a small `displayStatus(item, nextId)` in `checklist-status.ts`, so the status glyph map keeps its five entries.
+- **Owner avatar**: new feature-local `OwnerAvatar.tsx` (`owner`, `userName`, `userAvatarUrl`, `agentName`), the single place that maps owner to avatar and name; the panel resolves the user name and image once with the same two hooks the transcript uses and passes them down. Built from `UserAvatar` and `AvatarGroup`, not a new avatar (ADR 0003).
+- **Mine**: `'mine'` added to the TypeScript type, the Rust enum (`#[serde(rename_all = "kebab-case")]` already writes it as `mine`) and the `parse_str` and IPC error text; `visibleItems` and `isHiddenByView` handle it; `ChecklistPanel` adds the tab and the empty message.
+- **Graph**: `DependencyGraph` gains an optional `nextId`, which marks that node with a "Next" text marker and ", next" in its accessible name. No layout change.
+- **Agent text**: one sentence added to `agent_tools/checklist_schema.rs` `description()`, inside the cap its test enforces.
+
+**Overlap with #2643, #2558 and #2559 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2559 (dependency order, parallel bracket) | `checklist-dependencies.ts`, `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `DependencyGraph.tsx` (`layoutLayers`) | Landed first (PR #2689); it owns the dependency-order helper `src/renderer/lib/dependency-order.ts`, and `checklist-order.ts` builds the list segments from it. T1630 re-read it on 2026-12-05 and this lane uses it as is: no second ordering. |
+| #2558 (graph nodes, cards, hover) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs #2559. Owns node layout and the status text; this lane adds only the `nextId` prop and marker (T1642), so whichever of the two lands second rebases that one hunk. |
+| #2643 (time boxes, due, overdue, bell) | `ChecklistRow.tsx`, `checklist-status.ts`, `checklist-view.ts`, `ChecklistPanel.tsx`, `model.rs` | #2643 adds row chips and fields to `model.rs`; this lane does not touch `model.rs`. Both add props to `ChecklistRow` and sort rules to the list: the order is a merge task, not a design change. Overdue sorting (#2643) applies to the list order and Next is computed over dependency order, so an overdue step above a dependency still never takes the badge ahead of it. |
+
+If any of the three lands first, T1630 re-reads the changed files and the line cites above before coding, and the later PR carries the rebase. Files near their size cap: `ChecklistRow.tsx` and `ChecklistPanel.tsx` stay under 600 lines (new code goes in the two new files).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one new pure function with tests, `OwnerAvatar` built from shared parts; III. text plus icon, never colour alone; IV. `role="img"` wrapper because `UserAvatar` is `aria-hidden`; V. no new IPC, only a wider enum on an existing typed setter. No violations.
+
+## Amendment 2026-12-04: Message actions on the chat log (issue #2536)
+
+Reuses the Conversation tree backend; no new IPC request and no Rust unless T1540 disproves the ordinal match (FR-580). Files:
+
+- `src/renderer/features/chat/ConversationTreeDialog.tsx` (about 48-115 rewind, fork, summarise; 215-236 confirmation): logic moves to a new `useConversationActions.ts`, the confirmation to a new `RewindConfirmDialog.tsx`; the tree dialog uses both (T1543, T1544, T1547).
+- new `messageEntry.ts`: matches a transcript row to its tree entry by position on the leaf's branch (T1540, T1542). The ids in `TranscriptItem` are `h<index>` or live message ids (`omp/transcript.rs:1593`), so they cannot be used directly.
+- `MessageMenu.tsx`, `TranscriptMenu.tsx`, `UserMessageRow.tsx`, `AgentMessageRow.tsx`: extend the existing hover control with the actions, using `IconButton`, `actionMenuItem` and the shared dialog per ADR 0003 (T1548 to T1553).
+- `conversationTree.ts`: `NOT_IDLE_TREE_REASON`, `FILES_NOT_CHANGED`, `composerTextAfterRewind`, `treeActionMessage` are reused unchanged.
+
+IPC and contracts: unchanged (`conversations.rewind`, `conversations.fork`, `conversations.tree`); `contracts/ipc.md` gets a one-line note. `data-model.md` changes only if T1541 adds `entryId`. Verified live on a scratch build (T1556).
+
+## Amendment 2026-12-04: Checklist dependency order, step numbers and "Can run in parallel" brackets
+
+**Summary**: closes issue #2559 (epic #2226, p0). It owns the one helper that decides dependency layers, list order and parallel groups; the lists use it now, and #2642 (Next, **Mine**), #2643 (time headings) and #2558 (graph) are written against the API below (spec.md FR-660 to FR-678, Clarifications 2026-12-04 Checklist dependency order). Stuart's five grilled decisions are fixed; the rest is marked INFERENCE and is for him to veto. Renderer only: no Rust, IPC, file or data-model change.
+
+**Evidence (read at `origin/main` 55842d46d, 2026-12-04)**:
+- `components/DependencyGraph.tsx:14-29` holds `layoutLayers` (longest path from a root, with a loop guard). `:66` is its only non-test caller, `DependencyGraph.test.ts:4` the only other. The graph's nodes show `#id`; `:125-143` positions them absolutely, so a group wrapper needs a positioned box.
+- `checklist-view.ts` filters (`visibleItems`, `isHiddenByView`) and does not sort; `ChecklistPanel.tsx:37-61` maps `visibleItems(...)` to `ChecklistRow` in creation order inside one `<ol key={checklist.id}>`.
+- `ChecklistRow.tsx:51-119` renders no number; the text span is `text-muted-foreground` when complete (`:86`); the row memo (`:124-136`) compares `item.rev`, pending, refusal, `onTick`, ids, `agentRunning` and `waitingOn`, so a bracket must be a wrapper around rows, never a row prop.
+- `checklist-dependencies.ts` has `waitingOn`, `blockedBy`, `wouldCycle` and `highlightFor` but no order. `DependencyNode` there needs `status`; the new module needs only `{ id, dependsOn? }`.
+- `src/renderer/lib/` already holds the pure shared helpers; `components/` must not import `features/`, which is why the helper is not placed beside `checklist-dependencies.ts`.
+
+**Design: exported API of `src/renderer/lib/dependency-order.ts`** (the contract #2642, #2643 and #2558 use):
+
+```ts
+export interface OrderNode { id: string; dependsOn?: readonly string[] }
+export interface ParallelGroup { layer: number; ids: readonly string[] }
+
+/** Longest path from a root for every id; an unknown dependency is ignored and a loop still ends. */
+export function dependencyLayers(items: readonly OrderNode[]): Map<string, number>
+/** Ids per layer, in the order given inside a layer. Moved from DependencyGraph.tsx, behaviour unchanged. */
+export function layoutLayers(items: readonly OrderNode[]): string[][]
+/** Every item once, dependencies first: sorted by (effective rank, layer, creation index). */
+export function dependencyOrder<T extends OrderNode>(items: readonly T[], rank?: (item: T) => number): T[]
+/** Runs of two or more adjacent `shown` items in one layer and one break key; none when no item in `all` has a dependency. */
+export function parallelGroups<T extends OrderNode>(all: readonly T[], shown: readonly T[], breakKey?: (item: T) => string): ParallelGroup[]
+/** "Can run in parallel: #i5, #i6": the only builder of the group's accessible name and text line. */
+export function parallelGroupName(ids: readonly string[]): string
+```
+
+| Consumer | Calls | Notes |
+| --- | --- | --- |
+| #2559 lists | `dependencyOrder(items)`, then `parallelGroups(items, shown)` through `checklist-order.ts` | `listSegments(items, view)` returns rows and groups once per snapshot |
+| #2559 graph | `layoutLayers`, `parallelGroups(items, items)`, `parallelGroupName` | group wrapper and one text line per group only |
+| #2642 Next and **Mine** | `dependencyOrder(items)`, no `rank`, over the whole checklist | replaces the helper it was told to wait for (its T1630) |
+| #2643 time headings | `dependencyOrder(items, headingIndex)` and `parallelGroups(all, shown, headingName)` | the effective-rank lift is its "earliest group among itself and dependents" rule; it writes no ordering of its own |
+| #2558 columns and cards | `layoutLayers`, `parallelGroups`, `parallelGroupName` | one card per group; the highlight code stays its own |
+
+**Algorithm**: layers come from the existing longest-path walk (memoised, `trail` guard). `dependencyOrder` computes each step's effective rank in one pass from the deepest layer upwards (the lowest rank among itself and its dependents; with no `rank` every rank is 0) and sorts by (effective rank, layer, index), which is stable. Because a dependent is in a later layer and has an effective rank no lower than its dependency's, a dependency is always first. `parallelGroups` returns early when no item in `all` has a known dependency, then cuts `shown` into runs of equal layer and break key and keeps the runs of two or more.
+
+**Design: list, row and graph**:
+- `checklist-order.ts` (feature-local, new): `listSegments(items, view)` takes `visibleItems(items, view)` for the filter, orders the whole checklist with `dependencyOrder`, keeps the shown rows in that order and returns `({ kind: 'row', item } | { kind: 'group', ids, items })[]`. `ChecklistPanel` calls it in one `useMemo` per snapshot and maps segments to `ChecklistRow` or `ParallelBracket` around rows.
+- `ParallelBracket` (new shared component in `components/`): props `ids`, `children`; renders a rail, the words **Can run in parallel** with an icon, and `role="group"` with `aria-label={parallelGroupName(ids)}`. In the list it is the content of an `<li>` that holds a nested `<ol role="group">`, so `<ol>` keeps only `<li>` children; the live check (T1706) reads the accessibility tree and, if a screen reader reads the extra list level badly, drops the outer `<li>` role to `none`. Everything is built from tokens (`check:literal-colours`).
+- `ChecklistRow`: shows `#iN` in a small muted token before the text, adds it to the checkbox's `aria-labelledby` (number, then text), and gives a complete row the success-tone check with the existing muted text. The row's props and memo do not change, so no bracket or order state enters it.
+- `DependencyGraph`: imports `layoutLayers` from the helper; a group's nodes are positioned inside one absolutely placed `ParallelBracket`-styled box (rail, `role="group"`, name from `parallelGroupName`); `dependencyLines` gains one `parallelGroupName` line per group. #2558 restyles nodes and cards on top of it.
+
+**Order rule and the alternative**: layer first, creation order inside a layer. It makes the list equal the graph read column by column, and a parallel run always contiguous. The lowest-ready-number rule keeps the list nearer creation order, but a root created after a dependent (`[i1, i2 waits on i1, i3]`) would split layer 0 around `i2` and the bracket would miss a pair that can run together. Stuart's wording ("keep creation order otherwise") fits both; this is the one point to veto.
+
+**Overlap with #2642, #2643 and #2558 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2642 (owners, Next, Mine) | `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `checklist-view.ts`, `DependencyGraph.tsx` | This lane lands first and owns `dependency-order.ts`; #2642's T1630 re-reads it and uses the API above as is. Both add row props and panel code: a merge task, not a design change. |
+| #2643 (time boxes, headings) | `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `checklist-view.ts` | Replaces its own ordering function by `dependencyOrder(items, headingIndex)`; its brackets use `breakKey`. Its note that Next is computed on the stored order, not the display order, still holds (Next calls `dependencyOrder` with no `rank`). |
+| #2558 (graph) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs this lane. Owns node layout, status icons, highlight and the cards; this lane adds only the import move, the group wrapper and the text lines (T1701). Whichever lands second rebases that hunk. |
+
+Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
+
 ## Complexity Tracking
 
 None.
+
+## Amendment 2026-12-04: Checklist time boxes, due times, windows and alarms (issue #2643, epic #2226)
+
+**Scope.** Three optional kinds of time box on a Checklist step (duration, due time, window), a countdown chip, a bell that raises an OS notification and an in-app toast with snoozes, overdue ordering, time groups and a rail badge, plus time taken on every step. Spec: FR-640 to FR-659; tasks: Phase 229 (T1664 to T1689 and T1709 to T1712). Docs only until the build starts. Stuart grilled the issue on 2026-12-03; the design below that the issue leaves open is Decided in Away Mode and provisional.
+
+**Time model (the base #2644 builds on).**
+- On the item: `timeBox` (`duration {minutes}` | `due {at}` | `window {start, end}`), `alarm {on, warnMinutes}`, `startedAt`, `completedAt`. Instants are absolute UTC strings, so a restart needs no recomputation: state is always a pure function of the item and `now` (`checklist/time_box.rs`, mirrored in `time-box.ts` over one golden fixture).
+- Not on the item: `warnedAt`, `dueFiredAt` and `snoozedUntil`, in a `timers` list on the file (file version 3), so a snooze never bumps `rev` or lands in the agent's `userChanges`.
+- `time_box::trigger_instants` and the `alarms.rs` scheduler are what #2644 reuses: it adds its own fields (run automatically, scheduled start, a Missed record) under the next file version and arms its "complete this step" turn from the same instants. This phase builds none of that.
+
+**Scheduler and notifications.** One tokio task for the app sleeps to the nearest instant (at most 60 seconds, to survive a clock change or a resume) and wakes on a store change. Launch stamps passed instants silently, so a box that expired while Refract was closed shows Overdue and nothing notifies. The OS notification lives in a new `shell/checklist_alarm.rs`; the notification plugin gives no desktop action buttons (`notifications.rs` registers none), so a click opens the step and the Snooze 5 min, Snooze 15 min and Open buttons are on the in-app toast, which waits on restore. Whether a native toast with buttons is worth building is an open question for Stuart.
+
+**Ordering.** Display only, in `checklist-time-order.ts`: a step takes the earliest group (Overdue, Today, Later, No date) among itself and everything that waits on it, so a dependency is pulled up and a step never sits above one it waits on. #2559's dependency order is not in the tree (only `waitingOn`), so the function takes `waitingOn` as its input and the stored order as the tie-break, which keeps it correct whichever way #2559 lands.
+
+**Overlap with #2642 (owners, Next badge, Mine).** Both edit `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `checklist-view.ts`, `ItemForm.tsx` and `src/shared/checklist.ts`, and both add tests beside them. #2642 has no spec commit on `origin/main` yet (its branch `feat/2642-checklist-owners` is at `origin/main`), so there is no number clash in spec 001 now; acceptance scenarios here are 74 to 77. Mitigations: every addition here is a new file plus one mount line; the chip, bell, toast and headings use their own slots; **Mine** filters before `orderByTime`; the Next badge uses stored order, so a time heading never moves it (FR-659, T1685). Merge #2642 first if it is ready (its change is smaller), then rebase this; T1685 is the check.
+
+**Constitution check.**
+
+| Principle | Status | How this amendment meets it |
+| --- | --- | --- |
+| I. OMP is the engine | Pass | Checklist is Refract's own; the agent reaches it through the existing `refract_checklist` tool only. |
+| II. RPC wire contract | Pass | Not touched. |
+| III. Session and process lifecycle | Pass | Alarms read loaded checklist files only; a stopped Session raises none (FR-649). |
+| IV. Evidence before design | Pass, with a gate | The missing desktop notification actions are read from `notifications.rs`; T1668 confirms it in the running app before the toast is relied on. |
+| V. Tauri security baseline | Pass | One new typed `Result<T>` command (`checklist.snooze`) with a closed set of minutes; no new capability. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Tests first per group; one golden fixture ties Rust and TypeScript. |
+
+No violations; the Complexity Tracking table stays empty.

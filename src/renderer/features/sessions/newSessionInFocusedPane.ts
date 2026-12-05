@@ -4,6 +4,7 @@ import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { focusSessionPane } from '@/lib/focus'
 import { announceQuickCreateFallback } from './quickCreateFallback'
 import { createdSessionAnnouncement } from './createdSessionAnnouncement'
+import { requestProjectSessionStart } from './startSessionRequest'
 
 /** Id of the Session in the focused pane (the only pane when not split), or null with no panes. */
 export function focusedPaneSessionId(): string | null {
@@ -39,7 +40,10 @@ export function newSessionInFocusedPane(): void {
   }
 
   if (useSessionsStore.getState().creatingRepositoryIds.has(repository.id)) return
+  requestProjectSessionStart(repository.id, () => createInFocusedPane(repository))
+}
 
+function createInFocusedPane(repository: { id: string; defaultBranch: string }): void {
   const origin = document.activeElement
   const originPaneContainer = origin?.closest('[data-session-pane]') ?? null
 

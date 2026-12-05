@@ -5,9 +5,10 @@
 use serde::{Deserialize, Serialize};
 
 // CAPS-BEGIN: `src/shared/checklist.test.ts` reads this block as text; keep one `pub const NAME: type = value;` per line.
-/// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; a version 1 file
-/// reads unchanged (the field defaults to empty) and is rewritten as version 2 on its next save.
-pub const FILE_VERSION: u32 = 2;
+/// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; version 3 added
+/// item `timeBox`, `alarm`, `startedAt` and `completedAt` and the file's `timers`. An older file reads
+/// unchanged (each new field defaults to absent or empty) and is rewritten as version 3 on its next save.
+pub const FILE_VERSION: u32 = 3;
 /// Byte cap for an item's text.
 pub const MAX_TEXT_BYTES: usize = 200;
 /// Byte cap for a checklist title.
@@ -16,6 +17,12 @@ pub const MAX_TITLE_BYTES: usize = 120;
 pub const MAX_GROUP_BYTES: usize = 60;
 /// Byte cap for an item's value.
 pub const MAX_VALUE_BYTES: usize = 1024;
+/// Longest duration a time box may have, in minutes (one week).
+pub const MAX_DURATION_MINUTES: u32 = 10080;
+/// Longest warning an alarm may ask for, in minutes (one day).
+pub const MAX_WARN_MINUTES: u32 = 1440;
+/// Minutes of warning an alarm uses when it names none.
+pub const DEFAULT_WARN_MINUTES: u32 = 5;
 /// Byte cap for a message attached to an item.
 pub const MAX_ITEM_MESSAGE_BYTES: usize = 4096;
 /// Byte cap for a request id.
@@ -94,6 +101,47 @@ pub enum OpKind {
     SetValue,
 }
 
+/// How long a step may take or when it is due. Instants are UTC ISO 8601 strings in the format of
+/// `createdAt`; `time_box::due_at` and friends read them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TimeBox {
+    /// Starts when the step goes `in_progress`.
+    Duration {
+        minutes: u32,
+    },
+    Due {
+        at: String,
+    },
+    Window {
+        start: String,
+        end: String,
+    },
+}
+
+/// The bell on a timed step. `warn_minutes` of 0 means no warning and absent means the default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alarm {
+    pub on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_minutes: Option<u32>,
+}
+
+/// Runtime alarm state for one step, kept beside the items so a stamp or a snooze never bumps `rev`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerEntry {
+    pub checklist_id: String,
+    pub item_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warned_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_fired_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<String>,
+}
+
 /// One record per op kind per item: the raw material of the agent's `userChanges`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +184,18 @@ pub struct ChecklistItem {
     /// read from or written to disk; only the wire carries it.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub waiting_on: Vec<String>,
+    /// How long the step may take, or when it is due; absent when untimed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_box: Option<TimeBox>,
+    /// The bell; absent until the developer or the agent sets one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarm: Option<Alarm>,
+    /// Stamped when the step enters `in_progress`; cleared when it leaves for anything but `complete`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    /// Stamped on `complete`; cleared on a reopen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
 }
 
 /// A retired item id. The id is never reused (the counter only rises); this list is only for the
@@ -215,6 +275,8 @@ pub struct ChecklistFile {
     pub archived: Vec<Checklist>,
     pub send_records: Vec<SendRecord>,
     pub pending_complete: Vec<PendingComplete>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timers: Vec<TimerEntry>,
 }
 
 impl ChecklistFile {
@@ -227,6 +289,7 @@ impl ChecklistFile {
             archived: Vec::new(),
             send_records: Vec::new(),
             pending_complete: Vec::new(),
+            timers: Vec::new(),
         }
     }
 }

@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_CLASS, CHECKBOX_LIST_ITEM_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
+import { ProjectTrustChoice } from '@/components/ProjectTrustChoice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { notify, useSettingsStore } from '@/state'
@@ -82,6 +83,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
   const [destinationError, setDestinationError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [saveChoice, setSaveChoice] = useState<boolean | null>(null)
+  const [trust, setTrust] = useState(false)
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set())
   const [selectionAnnouncement, announceSelection] = useClearedAnnouncement()
   const filterRef = useRef<HTMLInputElement>(null)
@@ -209,7 +211,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
     }
     if (starting) return
     setStarting(true)
-    const result = await startClone({ source, destination: destination.trim(), saveAsDefault: checkbox.visible && saveAsDefault })
+    const result = await startClone({ source, destination: destination.trim(), saveAsDefault: checkbox.visible && saveAsDefault, trust })
     setStarting(false)
     if (result.started) {
       onOpenChange(false)
@@ -403,6 +405,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               <span className="min-w-0 flex-1">Use this folder for future clones</span>
             </CheckboxItem>
           )}
+          {!alreadyAdded && <ProjectTrustChoice id="clone-project-trust" checked={trust} onCheckedChange={setTrust} />}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

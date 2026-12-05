@@ -2,6 +2,7 @@
 // store does I/O.
 
 pub mod agent_ops;
+pub mod alarms;
 pub mod changes;
 pub mod create;
 pub mod dependencies;
@@ -15,6 +16,9 @@ pub mod records;
 pub mod result;
 pub mod store;
 pub mod store_load;
+pub mod time_box;
+pub mod time_box_ops;
+pub mod timers;
 pub mod validate;
 
 #[cfg(test)]

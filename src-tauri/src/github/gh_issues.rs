@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
+use crate::git::repo_trust::{self, RepoTrust};
+
 use super::gh::{gh_json, map_gh_failure, owner_repo_for, resolve_gh, GhError, GhErrorCode};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -187,6 +189,22 @@ pub async fn search_issues(repo_path: &Path, query: &str) -> Result<Vec<GhIssueM
     .await
 }
 
+/// `gh issue create` in the Project's folder. Nothing here holds the Project's trust, so it counts
+/// as untrusted and gh's own git calls run without the Project's hooks or prompt programs.
+fn create_command(gh_path: &Path, args: &[String], repo_path: &Path) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(gh_path);
+    command
+        .args(args)
+        .current_dir(repo_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .kill_on_drop(true);
+    repo_trust::apply_child_env(&mut command, RepoTrust::Untrusted);
+    command
+}
+
 pub async fn create_issue(
     repo_path: &Path,
     title: &str,
@@ -216,15 +234,7 @@ pub async fn create_issue(
             "The GitHub CLI (gh) is not installed or not on PATH.",
         )
     })?;
-    let mut command = tokio::process::Command::new(&gh_path);
-    command
-        .args(&args)
-        .current_dir(repo_path)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW)
-        .kill_on_drop(true);
+    let mut command = create_command(&gh_path, &args, repo_path);
     let mut child = command
         .spawn()
         .map_err(|err| GhError::new(GhErrorCode::GhFailed, err.to_string()))?;
@@ -260,3 +270,7 @@ pub async fn create_issue(
         )
     })
 }
+
+#[cfg(test)]
+#[path = "gh_issues_command.test.rs"]
+mod command_tests;

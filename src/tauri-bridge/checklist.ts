@@ -1,6 +1,6 @@
 import type { Result } from '../shared/ipc'
 import { IPC_CHECKLIST_EVENTS, IPC_CHECKLIST_REQUESTS } from '../shared/ipc-checklist'
-import type { ChecklistApi, ChecklistUpdatePayload } from '../shared/ipc-checklist'
+import type { ChecklistAlarmPayload, ChecklistApi, ChecklistRevealPayload, ChecklistUpdatePayload } from '../shared/ipc-checklist'
 
 export function checklistBridge(
   request: <T>(channel: string, ...args: unknown[]) => Promise<Result<T>>,
@@ -20,6 +20,10 @@ export function checklistBridge(
         action,
         text
       ),
-    onUpdate: (handler) => on<ChecklistUpdatePayload>(IPC_CHECKLIST_EVENTS.CHECKLIST_UPDATE, handler)
+    snooze: (sessionId, checklistId, itemId, minutes) =>
+      request(IPC_CHECKLIST_REQUESTS.CHECKLIST_SNOOZE, sessionId, checklistId, itemId, minutes),
+    onUpdate: (handler) => on<ChecklistUpdatePayload>(IPC_CHECKLIST_EVENTS.CHECKLIST_UPDATE, handler),
+    onAlarm: (handler) => on<ChecklistAlarmPayload>(IPC_CHECKLIST_EVENTS.CHECKLIST_ALARM, handler),
+    onReveal: (handler) => on<ChecklistRevealPayload>(IPC_CHECKLIST_EVENTS.UI_REVEAL_CHECKLIST_ITEM, handler)
   }
 }
