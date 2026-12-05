@@ -21,7 +21,8 @@ that is theirs. Keep it current in the same turn as the work: before you start a
 `upcoming` straight to `complete`. Set `blocked` when it stalls (say why in your reply); add \
 and remove steps as the scope changes, and before ending a turn make the checklist match what is \
 done. A step you hand to a subagent is yours to update, from the subagent's result when it arrives. \
-A step cannot start while a step in its `dependsOn` is unfinished. If this Session is in plan mode \
+A step cannot start while a step in its `dependsOn` is unfinished. Refract works out the Next step \
+itself: set `next` only to override it. If this Session is in plan mode \
 and the call is refused or fails, leave plan mode to edit the checklist; the developer can still \
 tick it in the panel."
 }

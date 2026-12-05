@@ -1,0 +1,43 @@
+// Who a Checklist step belongs to (#2642). The only place that maps an owner to its avatar and name: `UserAvatar` is
+// aria-hidden, so the name sits on one `role="img"` wrapper that also carries the tooltip and takes no tab stop.
+import { BotIcon } from 'lucide-react'
+import { AvatarGroup } from '@/components/ui/avatar'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { UserAvatar } from '@/components/UserAvatar'
+import type { ItemOwner } from '../../../../shared/checklist'
+
+export const OWNER_LABEL: Record<ItemOwner, string> = { human: 'Yours', agent: "Agent's", either: 'Either of you' }
+
+export interface OwnerAvatarProps {
+  owner: ItemOwner
+  /** The developer's name and image, as on their chat messages. */
+  userName?: string
+  userAvatarUrl?: string
+  /** The Session's agent name; until it has its own avatar the agent shows a bot icon, not a letter. */
+  agentName: string
+  /** Lets a row point `aria-describedby` at the name. */
+  id?: string
+}
+
+export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, id }: OwnerAvatarProps) {
+  const label = OWNER_LABEL[owner]
+  const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} />
+  const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} />
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex shrink-0">
+          {owner === 'human' && you}
+          {owner === 'agent' && agent}
+          {owner === 'either' && (
+            <AvatarGroup>
+              {you}
+              {agent}
+            </AvatarGroup>
+          )}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
