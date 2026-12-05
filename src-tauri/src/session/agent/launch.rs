@@ -271,6 +271,9 @@ impl SessionAgent {
                 return Err(AgentError::new("project-tools-untrusted", detail));
             }
         }
+        let approval_watch = self
+            .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
+            .await?;
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.project_untrusted = !loads_project_config;
@@ -398,6 +401,8 @@ impl SessionAgent {
             // A new process life starts with no turn in flight.
             state.turn_abort_requested = false;
         }
+        // Once `process` is set, so the watch ends with this life.
+        self.watch_project_approvals(&proc, approval_watch);
 
         let state_data = match self.attach_and_verify(&proc, session).await {
             Ok(data) => {

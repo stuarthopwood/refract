@@ -78,6 +78,16 @@ fn quote(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| EMPTY_TEXT.to_string())
 }
 
+/// Every tool whose approval policy the overlay pins: the ones Refract polices and the ones the
+/// Project's settings files name.
+pub fn pinned_tools(project_tools: &BTreeSet<String>) -> BTreeSet<String> {
+    super::plan_overlay::policed_tools()
+        .chain(EXTRA_POLICED_TOOLS)
+        .map(String::from)
+        .chain(project_tools.iter().cloned())
+        .collect()
+}
+
 /// The overlay for the developer's `config.yml` text, and the keys that fell back to a default
 /// because their global value could not be understood. `project_tools` are the tool names the
 /// Project's own settings files give an approval policy.
@@ -124,13 +134,10 @@ pub fn render(global: &str, project_tools: &BTreeSet<String>) -> (String, Vec<St
     let stream = pins.text(&["stream", "serverUrl"], UNSET);
     let spotlight = pins.text(&["spotlight", "url"], UNSET);
     let extensions = pins.list(&["extensions"]);
-    let mut policed: BTreeSet<&str> = super::plan_overlay::policed_tools()
-        .chain(EXTRA_POLICED_TOOLS)
-        .collect();
-    policed.extend(project_tools.iter().map(String::as_str));
+    let policed = pinned_tools(project_tools);
     let mut approvals = String::new();
-    for tool in policed {
-        let policy = pins.text(&["tools", "approval", tool], UNSET);
+    for tool in &policed {
+        let policy = pins.text(&["tools", "approval", tool.as_str()], UNSET);
         approvals.push_str(&format!("    {}: {policy}\n", quote(tool)));
     }
     let overlay = format!(

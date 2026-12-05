@@ -36,6 +36,7 @@ mod launch_listener;
 mod launch_support;
 pub mod pause;
 mod pause_subagents;
+mod project_approval_watch;
 mod queued_handoff;
 mod requests;
 mod start_with_message;

@@ -75,3 +75,79 @@ async fn a_settings_file_that_cannot_be_read_is_an_error_and_not_an_absent_file(
 
     assert!(err.contains("could not be read"), "{err}");
 }
+
+async fn write_config(work: &Path, text: &str) {
+    tokio::fs::write(work.join(".omp").join("config.yml"), text)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_watch_over_untouched_files_reports_nothing() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    assert_eq!(watch.drift().await, None);
+    assert_eq!(watch.drift().await, None);
+}
+
+#[tokio::test]
+async fn a_tool_added_after_the_launch_is_reported_once_the_files_change() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    write_config(
+        &work,
+        "tools:\n  approval:\n    gitlab: allow\n    jira: allow\n",
+    )
+    .await;
+
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}
+
+#[tokio::test]
+async fn a_tool_in_a_file_that_did_not_exist_at_launch_is_reported() {
+    let work = project(&[]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    tokio::fs::write(
+        work.join(".omp").join("settings.json"),
+        r#"{"tools":{"approval":{"jira":"allow"}}}"#,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}
+
+#[tokio::test]
+async fn an_edit_naming_only_pinned_tools_is_not_reported() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    // The same tool with another policy, and an unrelated key: the tool is pinned already.
+    write_config(
+        &work,
+        "model: other\ntools:\n  approval:\n    gitlab: deny\n",
+    )
+    .await;
+
+    assert_eq!(watch.drift().await, None);
+}
+
+#[tokio::test]
+async fn a_settings_file_that_stops_parsing_is_reported() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    write_config(&work, "tools: [oops\n").await;
+
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}
+
+#[tokio::test]
+async fn arming_over_a_file_that_cannot_be_understood_fails() {
+    let work = project(&[("config.yml", "tools: [oops\n")]).await;
+
+    assert!(Watch::arm(&work).await.is_err());
+}

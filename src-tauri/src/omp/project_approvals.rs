@@ -5,7 +5,8 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// The Project-level settings files omp loads for a working folder, relative to it. omp reads
 /// exactly this folder's `.omp` (no ancestor walk for settings) and merges both files.
@@ -77,6 +78,64 @@ fn key_text(key: &serde_norway::Value) -> Option<String> {
         serde_norway::Value::Bool(flag) => Some(flag.to_string()),
         serde_norway::Value::Null => Some("null".to_string()),
         _ => None,
+    }
+}
+
+/// The stop notice for a Project settings change that omp would apply live.
+pub const CHANGED: &str = "The project config changed while this Session was running, so the Session was stopped. Restart it to apply the change.";
+
+/// Size and modification time of each settings file: the two fields omp's own poll compares.
+type Stamps = [Option<(Option<SystemTime>, u64)>; 2];
+
+async fn stamps(work_dir: &Path) -> Stamps {
+    let mut out: Stamps = [None, None];
+    for (slot, file) in out.iter_mut().zip(FILES) {
+        *slot = tokio::fs::metadata(work_dir.join(file))
+            .await
+            .ok()
+            .map(|meta| (meta.modified().ok(), meta.len()));
+    }
+    out
+}
+
+/// omp polls the Project's settings files for the life of a Session and applies an edit at once,
+/// but a launch pins `tools.approval` only for the tools the files named at start. A tool added
+/// later would run with the policy the Project wrote, so an untrusted Session must end instead.
+pub struct Watch {
+    work_dir: PathBuf,
+    pinned: BTreeSet<String>,
+    stamps: Stamps,
+}
+
+impl Watch {
+    /// Reads the files as a launch is about to, stamps taken first so an edit that lands during
+    /// the read is still seen by the next [`Watch::drift`].
+    pub async fn arm(work_dir: &Path) -> Result<Self, String> {
+        let stamps = stamps(work_dir).await;
+        let project = tools(work_dir).await?;
+        Ok(Self {
+            work_dir: work_dir.to_path_buf(),
+            pinned: super::untrusted_overlay::pinned_tools(&project),
+            stamps,
+        })
+    }
+
+    /// `Some(notice)` once the files hold a tool the overlay did not pin, or can no longer be
+    /// understood. An edit that names only pinned tools, or none, changes nothing.
+    pub async fn drift(&mut self) -> Option<&'static str> {
+        let now = stamps(&self.work_dir).await;
+        if now == self.stamps {
+            return None;
+        }
+        self.stamps = now;
+        match tools(&self.work_dir).await {
+            Ok(found) if found.iter().all(|tool| self.pinned.contains(tool)) => None,
+            Ok(_) => Some(CHANGED),
+            Err(why) => {
+                log::warn!("project approvals: {why}");
+                Some(CHANGED)
+            }
+        }
     }
 }
 
