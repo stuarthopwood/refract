@@ -527,3 +527,31 @@ fn an_unexpected_exit_drops_a_director_away_to_interactive() {
         "Interactive is left alone"
     );
 }
+
+#[tokio::test]
+async fn a_director_launch_gets_the_tool_list_and_an_interactive_one_gets_none() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    let set_mode = |mode| {
+        fx.agent.with_working_mode_state(move |s| {
+            s.loaded = true;
+            s.mode = mode;
+        })
+    };
+
+    set_mode(WorkingMode::Director).await;
+    let director = profile_for_launch(&fx.agent, false).await;
+    let strict = profile_for_launch(&fx.agent, true).await;
+    assert_eq!(director, ToolProfile::Director { strict: false });
+    assert_eq!(strict, ToolProfile::Director { strict: true });
+    assert!(crate::omp::director_tools::allow_list(director).is_some());
+    assert!(!launch_is_stale_for(&fx.agent).await);
+
+    set_mode(WorkingMode::Interactive).await;
+    let interactive = profile_for_launch(&fx.agent, true).await;
+    assert_eq!(interactive, ToolProfile::Standard);
+    assert!(crate::omp::director_tools::allow_list(interactive).is_none());
+}
+
+async fn launch_is_stale_for(agent: &crate::session::agent::SessionAgent) -> bool {
+    agent.with_working_mode_state(|s| launch_is_stale(s)).await
+}

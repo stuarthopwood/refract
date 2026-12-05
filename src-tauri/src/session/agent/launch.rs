@@ -273,7 +273,10 @@ impl SessionAgent {
         let approval_watch = self
             .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
             .await?;
-        let approval_mode = self.settings.lock().await.get().approval_mode;
+        let (approval_mode, director_strict) = {
+            let settings = self.settings.lock().await.get();
+            (settings.approval_mode, settings.director_strict)
+        };
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.project_untrusted = !loads_project_config;
         opts.project_tools = approval_watch
@@ -283,6 +286,8 @@ impl SessionAgent {
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
+        opts.tool_profile =
+            crate::session::working_mode::profile_for_launch(self, director_strict).await;
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
         let tool_access = {
             let registry = self.registry.lock().await;
