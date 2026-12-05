@@ -143,6 +143,7 @@ export interface Settings {
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
+  voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; // #2500: voice is off until the model verifies
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; expandedConversationSessionIds: string[]; }
 export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [], expandedConversationSessionIds: [] });

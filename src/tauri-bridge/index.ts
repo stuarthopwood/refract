@@ -5,7 +5,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { UnlistenFn } from '@tauri-apps/api/event'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { IPC_EVENTS, IPC_REQUESTS } from '../shared/ipc'
 import { chatPauseBridge } from './chatPause'
 import { usageBridge } from './usage'
@@ -13,6 +12,8 @@ import { checklistBridge } from './checklist'
 import { worktreeHygieneBridge } from './worktreeHygiene'
 import { preinstalledBridge } from './preinstalled'
 import { goalBridge } from './goal'
+import { onFileDrop } from './fileDrop'
+import { voiceBridge } from './voice'
 import { terminalBridge } from './terminal'
 import { IPC_CONVERSATION_EVENTS } from '../shared/ipc-conversation-changed'
 import type { ConversationChangedPayload } from '../shared/ipc-conversation-changed'
@@ -104,32 +105,6 @@ function on<T>(channel: string, handler: (payload: T) => void): Unsubscribe {
       unlisten = fn
     }
   })
-  return () => {
-    cancelled = true
-    unlisten?.()
-    unlisten = undefined
-  }
-}
-
-// Tauri's own native drag-drop handler (`getCurrentWebview().onDragDropEvent`), filtered to the
-// `drop` variant only (issue #793, spike section 2): `enter`/`over`/`leave` are left to the DOM
-// `dragenter`/`dragover`/`dragleave` handlers already in place (`ChatPane.tsx`), which still fire
-// normally in WebView2. Same pending/cancelled shape as `on()` above.
-function onFileDrop(handler: (event: { paths: string[]; position: { x: number; y: number } }) => void): Unsubscribe {
-  let unlisten: UnlistenFn | undefined
-  let cancelled = false
-  void getCurrentWebview()
-    .onDragDropEvent((event) => {
-      if (event.payload.type !== 'drop') return
-      handler({ paths: event.payload.paths, position: { x: event.payload.position.x, y: event.payload.position.y } })
-    })
-    .then((fn) => {
-      if (cancelled) {
-        fn()
-      } else {
-        unlisten = fn
-      }
-    })
   return () => {
     cancelled = true
     unlisten?.()
@@ -529,6 +504,7 @@ const refract: RefractApi = {
   preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
   goal: goalBridge(request, on),
+  voice: voiceBridge(request, on),
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),
     getState: () => request<UpdateState>(IPC_REQUESTS.UPDATES_GET_STATE),
