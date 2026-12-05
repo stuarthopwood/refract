@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { DependencyGraph, dependencyLines, layoutGraph, type GraphItem } from './DependencyGraph'
+import { DependencyGraph, dependencyLines, layoutGraph, nextLine, type GraphItem } from './DependencyGraph'
 
 const item = (id: string, dependsOn: string[] = [], status = 'upcoming'): GraphItem => ({ id, text: `Task ${id}`, status, dependsOn })
 
@@ -105,5 +105,24 @@ describe('DependencyGraph', () => {
     expect(id).toBeDefined()
     expect(id).not.toBe('dependency-arrow')
     expect(html).toContain(`url(#${id})`)
+  })
+})
+
+describe('DependencyGraph Next marker', () => {
+  const render = (nextId: string | null) => renderToStaticMarkup(createElement(DependencyGraph, { items: diamond, nextId, onOpenItem: vi.fn() }))
+
+  it('marks_only_the_next_node_with_a_word_and_in_its_name_and_says_the_same_in_the_text_list', () => {
+    const html = render('i2')
+    expect(html).toContain('aria-label="Open #i2: Task i2, next"')
+    expect(html.match(/, next"/g)).toHaveLength(1)
+    expect(html.match(/>Next</g)).toHaveLength(1)
+    expect(html).toContain('Next: #i2 &quot;Task i2&quot;')
+  })
+
+  it('marks_nothing_when_no_step_is_next', () => {
+    const html = render(null)
+    expect(html).not.toContain(', next"')
+    expect(html).not.toContain('Next:')
+    expect(nextLine(diamond, 'gone')).toEqual([])
   })
 })
