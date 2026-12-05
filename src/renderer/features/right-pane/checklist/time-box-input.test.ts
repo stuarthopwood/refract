@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHECKLIST_CAPS } from '../../../../shared/checklist'
 import { makeItem } from './checklist-fixtures'
-import { draftFromItem, localInstant, resolveTimeBox, type TimeBoxDraft } from './time-box-input'
+import { draftFromItem, localInstant, resolveTimeBox, showsBell, toggledAlarm, type TimeBoxDraft } from './time-box-input'
 
 const at = (y: number, mo: number, d: number, h: number, mi: number): number => new Date(y, mo - 1, d, h, mi).getTime()
 const NOW = at(2026, 12, 4, 12, 0)
@@ -92,5 +92,36 @@ describe('draftFromItem', () => {
     expect(draft).toMatchObject({ kind: 'window', startDate: '2026-12-04', startTime: '09:00', endDate: '2026-12-04', endTime: '10:30' })
     const result = resolveTimeBox(draft, NOW)
     expect(result.ok && result.change.timeBox).toEqual({ kind: 'window', start: start.replace('.000Z', 'Z'), end: end.replace('.000Z', 'Z') })
+  })
+})
+
+describe('toggledAlarm', () => {
+  it('turns_a_stored_bell_off_and_keeps_its_warning_time', () => {
+    expect(toggledAlarm(makeItem({ id: 'a', alarm: { on: true, warnMinutes: 12 } }))).toEqual({ on: false, warnMinutes: 12 })
+  })
+
+  it('turns_a_stored_bell_on_and_keeps_a_zero_warning', () => {
+    expect(toggledAlarm(makeItem({ id: 'a', alarm: { on: false, warnMinutes: 0 } }))).toEqual({ on: true, warnMinutes: 0 })
+  })
+
+  it('a_bell_never_stored_flips_from_what_the_row_showed_with_the_default_warning', () => {
+    expect(toggledAlarm(makeItem({ id: 'a', createdBy: 'developer' }))).toEqual({ on: false, warnMinutes: CHECKLIST_CAPS.defaultWarnMinutes })
+    expect(toggledAlarm(makeItem({ id: 'b', createdBy: 'agent' }))).toEqual({ on: true, warnMinutes: CHECKLIST_CAPS.defaultWarnMinutes })
+  })
+})
+
+describe('showsBell', () => {
+  const timeBox = { kind: 'duration', minutes: 15 } as const
+
+  it.each(['upcoming', 'next', 'in_progress', 'blocked'] as const)('a_timed_%s_step_shows_the_bell', (status) => {
+    expect(showsBell(makeItem({ id: 'a', status, timeBox }))).toBe(true)
+  })
+
+  it('an_untimed_step_has_no_bell_whatever_its_stored_alarm_says', () => {
+    expect(showsBell(makeItem({ id: 'a', alarm: { on: true, warnMinutes: 5 } }))).toBe(false)
+  })
+
+  it('a_complete_timed_step_has_no_bell_because_completing_cancels_its_alarm', () => {
+    expect(showsBell(makeItem({ id: 'a', status: 'complete', timeBox }))).toBe(false)
   })
 })

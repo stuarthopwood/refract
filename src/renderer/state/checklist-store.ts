@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Checklist, ItemStatus } from '../../shared/checklist'
+import type { Alarm, Checklist, ItemStatus } from '../../shared/checklist'
 import type { ChecklistOp, ChecklistUpdatePayload, SnoozeMinutes } from '../../shared/ipc-checklist'
 import type { TimeBoxChange } from '../features/right-pane/checklist/time-box-input'
 import { describeAgentChange, openedAnnouncement, REPLACED_ANNOUNCEMENT } from '../features/right-pane/checklist/checklist-announcements'
@@ -62,6 +62,8 @@ interface ChecklistState {
   setDependencies: (sessionId: string, itemId: string, dependsOn: string[]) => Promise<void>
   /** Sets, edits or clears the item's time box and bell in one `checklist.mutate`; a refusal (`invalid_time_box`, `invalid_alarm`) shows in the form. */
   setTimeBox: (sessionId: string, itemId: string, change: TimeBoxChange) => Promise<void>
+  /** Sets the item's bell alone, through the same single `checklist.mutate` edit the time box form sends; a refusal shows on the row. */
+  setAlarm: (sessionId: string, itemId: string, alarm: Alarm) => Promise<void>
   /** Re-alerts after 5 or 15 minutes through `checklist.snooze`; the checklist `rev` is untouched. Resolves true when the engine accepted it. */
   snooze: (sessionId: string, itemId: string, minutes: SnoozeMinutes) => Promise<boolean>
   /** Adds a line to the panel's live region, merged with one still waiting. */
@@ -200,6 +202,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     },
     setDependencies: (sessionId, itemId, dependsOn) => submit(sessionId, itemId, 'dependencies', { op: 'edit', id: itemId, dependsOn }),
     setTimeBox: (sessionId, itemId, { timeBox, alarm }) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, timeBox, ...(alarm === undefined ? {} : { alarm }) }),
+    setAlarm: (sessionId, itemId, alarm) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, alarm }),
     snooze: async (sessionId, itemId, minutes) => {
       const checklist = selectSessionChecklist(get(), sessionId).checklist
       if (checklist === null) return false

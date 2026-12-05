@@ -35,8 +35,19 @@ function localParts(iso: string | undefined): { date: string; time: string } {
 }
 
 /** The bell as the item holds it; a box not yet set follows who made the step. */
-function bellOf(item: ChecklistItem): { on: boolean; warn: number } {
+export function bellOf(item: ChecklistItem): { on: boolean; warn: number } {
   return { on: item.alarm?.on ?? item.createdBy === 'developer', warn: item.alarm?.warnMinutes ?? CHECKLIST_CAPS.defaultWarnMinutes }
+}
+
+/** The row's bell belongs on a timed step that is still open: a complete step's alarm is cancelled, so there is nothing to toggle. */
+export function showsBell(item: ChecklistItem): boolean {
+  return item.timeBox !== undefined && item.status !== 'complete'
+}
+
+/** What a bell press sends: the opposite state, with the warning time the step already has. */
+export function toggledAlarm(item: ChecklistItem): Alarm {
+  const bell = bellOf(item)
+  return { on: !bell.on, warnMinutes: bell.warn }
 }
 
 /** The form's starting values from the step's stored box and bell, in the local time zone. */

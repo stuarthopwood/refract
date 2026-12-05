@@ -48,11 +48,11 @@ describe('TimeChip accessibility', () => {
     expect(overdue).not.toMatch(/#[0-9a-f]{3,8}|rgb\(|oklch\(/i)
   })
 
-  it('the_chip_adds_no_tab_stop_to_the_row', () => {
+  it('the_chip_adds_no_tab_stop_so_a_timed_row_has_only_the_bells_one', () => {
     const withChip = row(running(11))
     const without = row(makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress' }))
     const stops = (markup: string): number => (markup.match(/<(button|input|textarea|a)\b/g) ?? []).length
-    expect(stops(withChip)).toBe(stops(without))
+    expect(stops(withChip)).toBe(stops(without) + 1)
     expect(chip(withChip)).not.toContain('tabindex')
   })
 })

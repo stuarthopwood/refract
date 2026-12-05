@@ -67,6 +67,33 @@ describe('useChecklistStore.setTimeBox', () => {
   })
 })
 
+describe('useChecklistStore.setAlarm', () => {
+  it('sends_an_edit_that_carries_only_the_bell_at_the_rendered_rev', async () => {
+    mutate.mockResolvedValue({ ok: true, value: makeChecklist({ rev: 5 }) })
+    await useChecklistStore.getState().setAlarm('s1', 'i2', { on: false, warnMinutes: 7 })
+    expect(mutate).toHaveBeenCalledWith('s1', 'p1', 4, null, { op: 'edit', id: 'i2', alarm: { on: false, warnMinutes: 7 } })
+    expect(read('s1').checklist?.rev).toBe(5)
+    expect(read('s1').pending).toEqual({})
+  })
+
+  it('a_press_while_the_save_is_in_flight_sends_nothing_more', async () => {
+    let finish: (value: unknown) => void = () => {}
+    mutate.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const first = useChecklistStore.getState().setAlarm('s1', 'i1', { on: true, warnMinutes: 5 })
+    await useChecklistStore.getState().setAlarm('s1', 'i1', { on: false, warnMinutes: 5 })
+    expect(mutate).toHaveBeenCalledTimes(1)
+    finish({ ok: true, value: makeChecklist({ rev: 5 }) })
+    await first
+  })
+
+  it('a_refused_bell_shows_on_the_row_and_leaves_the_checklist_as_it_was', async () => {
+    mutate.mockResolvedValue({ ok: true, value: { error: { code: 'invalid_alarm', message: 'raw' }, checklist: null } })
+    await useChecklistStore.getState().setAlarm('s1', 'i1', { on: true, warnMinutes: 5 })
+    expect(read('s1').refusals.i1).toMatchObject({ code: 'invalid_alarm', op: 'time' })
+    expect(read('s1').checklist?.rev).toBe(4)
+  })
+})
+
 describe('useChecklistStore.snooze', () => {
   it('asks_for_the_snooze_on_the_held_checklist_and_leaves_rev_and_refusals_alone', async () => {
     snooze.mockResolvedValue({ ok: true, value: undefined })
