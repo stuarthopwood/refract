@@ -32,6 +32,7 @@ pub const OUTCOME_UNKNOWN: &str = "outcome_unknown";
 pub const CANCELLED: &str = "cancelled";
 pub const RESULT_TOO_LARGE: &str = "result_too_large";
 pub const RENDERER_UNAVAILABLE: &str = "renderer_unavailable";
+pub const MANAGER_CANNOT_ASK: &str = "manager_cannot_ask";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolError {
@@ -451,8 +452,29 @@ async fn serve(agent: Arc<SessionAgent>, call: Call, cancel: Arc<Notify>) {
 /// Plans (repairing a recoverable slip once), runs, and returns what was repaired so the
 /// success frame can tell the model.
 async fn run(agent: &Arc<SessionAgent>, call: &Call) -> Result<(Done, Vec<Repair>), ToolError> {
+    if call.tool == ask_schema::ASK {
+        let manager = agent
+            .tool_registry()
+            .lock()
+            .await
+            .get_session(agent.tool_session_id())
+            .is_some_and(|s| s.manager);
+        refuse_manager_ask(manager)?;
+    }
     let (plan, fixes) = plan_with_repair(&call.tool, &call.args)?;
     Ok((run_plan(agent, call, &plan).await?, fixes))
+}
+
+/// The tool is not registered for a Manager, but a model can still name it, so Rust refuses it
+/// from the row rather than trusting the registration.
+fn refuse_manager_ask(manager: bool) -> Result<(), ToolError> {
+    if manager {
+        return Err(ToolError::new(
+            MANAGER_CANNOT_ASK,
+            "a Manager does not ask the developer; report to your Director with refract_send_session_message",
+        ));
+    }
+    Ok(())
 }
 
 async fn run_plan(agent: &Arc<SessionAgent>, call: &Call, plan: &Plan) -> Result<Done, ToolError> {

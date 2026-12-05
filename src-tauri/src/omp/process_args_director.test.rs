@@ -36,6 +36,19 @@ async fn a_director_launch_passes_the_mcp_deny_file_as_a_config() {
 }
 
 #[tokio::test]
+async fn a_manager_launch_passes_the_mcp_deny_file_as_a_config() {
+    let dir = scratch("manager-deny");
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let args = director_overlay_args(&dir, ToolProfile::Manager, &names(&["mcp__alpha__one"]))
+        .await
+        .unwrap();
+
+    assert_eq!(args[0], "--config");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn a_launch_with_nothing_to_deny_or_another_profile_passes_no_overlay() {
     let dir = scratch("none");
 

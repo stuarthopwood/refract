@@ -256,11 +256,11 @@ The **Working mode** where the **Session**'s agent, the **Director**, delegates 
 _Avoid_: read-only mode (the Director can still read and delegate), supervisor mode
 
 **Director**:
-The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It is also the model role `director` in Settings > Models.
+The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It can also create up to four **Managers** as **Child Sessions** while **Use Managers** is on (#2673, ADR 0025 addendum). It is also the model role `director` in Settings > Models.
 _Avoid_: lead agent, orchestrator
 
 **Manager**:
-The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager breaks a Director's brief into work for **Staff** and reports back to the Director. In #2672 Manager is only the model role `manager`, stored and shown in Settings > Models; #2673 builds the launch.
+The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager is a child **Session** of a **Director** (depth 2, no assistant managers) with its own Worktree and branch, marked `manager: true` (#2673). It breaks the Director's brief into work for **Staff** and reports back to the Director. It cannot create Sessions or ask the developer, and it edits nothing itself. Its composer takes side questions only; the developer instructs it with **Tell the Director**. Manager is also the model role `manager` in Settings > Models.
 _Avoid_: team lead, sub-director
 
 **Staff**:

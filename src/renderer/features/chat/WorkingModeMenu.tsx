@@ -1,7 +1,7 @@
 import { ModePill } from '@/components/ModePill'
 import { useSessionsStore, useSettingsStore } from '@/state'
 import type { WorkingMode } from '../../../shared/workingMode'
-import { MODE_ITEMS, modeTriggerLabel } from './WorkingModeMenu.model'
+import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './WorkingModeMenu.model'
 
 /** Per-Session working-mode picker; Approval mode stays app-wide in its own pill. */
 export function WorkingModeMenu({ sessionId }: { sessionId: string }) {
@@ -22,7 +22,7 @@ export function WorkingModeMenu({ sessionId }: { sessionId: string }) {
     <ModePill
       scope={sessionId}
       noun="working mode"
-      items={MODE_ITEMS}
+      items={modeItemsFor(session)}
       value={currentMode}
       pendingLabel={pendingItem ? `${pendingItem.label} after this turn` : null}
       triggerLabel={modeTriggerLabel(currentMode, directorStrict)}

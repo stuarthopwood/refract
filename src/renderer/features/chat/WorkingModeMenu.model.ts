@@ -10,6 +10,11 @@ export const MODE_ITEMS: ModePillItem<WorkingMode>[] = [
   { value: 'director', label: 'Director mode', hint: 'Delegates to Staff; cannot edit files or run commands.', icon: NetworkIcon }
 ]
 
+/** A Manager cannot enter Director mode (FR-707), so its picker never offers the item. */
+export function modeItemsFor(session: { manager?: boolean } | null | undefined): ModePillItem<WorkingMode>[] {
+  return session?.manager === true ? MODE_ITEMS.filter((item) => item.value !== 'director') : MODE_ITEMS
+}
+
 /**
  * The pill's text. Strict reads as a word beside Director, never colour alone, and is the accessible
  * name too. `undefined` keeps the item's own label for every other mode.

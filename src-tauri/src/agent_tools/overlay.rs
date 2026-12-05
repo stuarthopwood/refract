@@ -50,6 +50,7 @@ mod tests {
         let child = ToolAccess {
             role: super::super::Role::Child,
             depth: 1,
+            manager: false,
         };
         assert_eq!(
             render(child),
@@ -64,6 +65,7 @@ mod tests {
             ToolAccess {
                 role: super::super::Role::Child,
                 depth: 1,
+                manager: false,
             },
         ] {
             // Parsed, not matched as text: an unquoted `off` is a boolean in YAML 1.1 readers, and

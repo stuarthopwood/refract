@@ -3,17 +3,17 @@ use crate::omp::director_tools::ToolProfile;
 
 #[test]
 fn plan_mode_adds_a_plan_only_instruction() {
-    let text = instruction_for(WorkingMode::Plan).unwrap();
+    let text = instruction_for(WorkingMode::Plan, true).unwrap();
     assert!(text.contains("Plan only"));
     assert!(text.contains("Write the plan in your reply"));
 }
 
 #[test]
 fn only_interactive_adds_no_instruction() {
-    assert!(instruction_for(WorkingMode::Interactive).is_none());
-    assert!(instruction_for(WorkingMode::Grill).is_some());
-    assert!(instruction_for(WorkingMode::Away).is_some());
-    assert!(instruction_for(WorkingMode::Director).is_some());
+    assert!(instruction_for(WorkingMode::Interactive, true).is_none());
+    assert!(instruction_for(WorkingMode::Grill, true).is_some());
+    assert!(instruction_for(WorkingMode::Away, true).is_some());
+    assert!(instruction_for(WorkingMode::Director, true).is_some());
 }
 
 fn state(mode: WorkingMode, launched_plan: bool) -> State {
@@ -415,7 +415,7 @@ async fn a_director_session_carries_the_instruction_on_prompts_but_not_on_slash_
         prompt,
         format!(
             "fix the build{HIDDEN_INSTRUCTION_OPEN}{}",
-            director::INSTRUCTION
+            director::instruction(true)
         )
     );
     assert_eq!(command, "/compact");

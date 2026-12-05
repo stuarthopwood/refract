@@ -81,6 +81,7 @@ fn make_session_for_notice(last_message_count: Option<i64>) -> crate::store::reg
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        manager: false,
         persona: None,
         paused_held: None,
         current_turn_subagents: None,

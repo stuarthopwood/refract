@@ -5,10 +5,12 @@ pub mod away;
 mod away_form;
 mod director;
 pub(in crate::session) mod director_mcp;
+mod manager;
 mod store;
 
 pub(in crate::session) use director::profile_for_launch;
 pub use director::{enter as enter_director, is_on as is_director, Entered};
+pub(crate) use manager::decorate_first_turn;
 
 use std::sync::Arc;
 
@@ -217,12 +219,12 @@ pub(crate) fn keep_modes_in_scratch_for_test(dir: std::path::PathBuf) {
     store::use_scratch_dir(dir);
 }
 
-fn instruction_for(mode: WorkingMode) -> Option<&'static str> {
+fn instruction_for(mode: WorkingMode, use_managers: bool) -> Option<&'static str> {
     match mode {
         WorkingMode::Plan => Some(PLAN_INSTRUCTION),
         WorkingMode::Grill => Some(GRILL_INSTRUCTION),
         WorkingMode::Away => Some(AWAY_INSTRUCTION),
-        WorkingMode::Director => Some(director::INSTRUCTION),
+        WorkingMode::Director => Some(director::instruction(use_managers)),
         WorkingMode::Interactive => None,
     }
 }
@@ -231,7 +233,8 @@ fn instruction_for(mode: WorkingMode) -> Option<&'static str> {
 pub(in crate::session) async fn decorate_prompt(agent: &SessionAgent, text: String) -> String {
     ensure_loaded(agent).await;
     let mode = agent.with_working_mode_state(|s| s.mode).await;
-    let Some(instruction) = instruction_for(mode) else {
+    let use_managers = agent.use_managers().await;
+    let Some(instruction) = instruction_for(mode, use_managers) else {
         return text;
     };
     if text.trim_start().starts_with('/') {
@@ -320,6 +323,9 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
     let target = WorkingMode::parse(raw).ok_or_else(|| {
         AgentError::new("invalid-argument", format!("unknown working mode: {raw}"))
     })?;
+    if target == WorkingMode::Director && manager::is_manager(agent).await {
+        return Err(manager::refuse_director());
+    }
     ensure_loaded(agent).await;
     let (previous, applied) = agent
         .with_working_mode_and_status(|s, status, has_process| {

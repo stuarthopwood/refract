@@ -47,7 +47,7 @@ async fn director_overlay_args(
     profile: ToolProfile,
     deny: &Deny,
 ) -> Result<Vec<String>, ProcessError> {
-    if !matches!(profile, ToolProfile::Director { .. }) || deny.names.is_empty() {
+    if !profile.limits_mcp() || deny.names.is_empty() {
         return Ok(Vec::new());
     }
     let path = super::director_overlay::write(dir, deny).await.map_err(|err| {

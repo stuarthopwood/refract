@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
@@ -27,6 +27,14 @@ struct FakeHost {
     block_start: bool,
     start_entered: Notify,
     start_release: Notify,
+    /// The caller's working mode, Use Managers, and whether a `manager` model role is set.
+    director: AtomicBool,
+    managers_on: AtomicBool,
+    /// Director mode / Use Managers turned off while the card is open.
+    director_off_on_ask: bool,
+    managers_off_on_ask: bool,
+    manager_role: bool,
+    personas: Mutex<Vec<(String, Spec)>>,
 }
 
 impl Host for FakeHost {
@@ -39,6 +47,18 @@ impl Host for FakeHost {
     fn registry(&self) -> &SharedRegistry {
         &self.registry
     }
+    async fn managers_enabled(&self) -> bool {
+        self.managers_on.load(Ordering::SeqCst)
+    }
+    async fn caller_is_director(&self) -> bool {
+        self.director.load(Ordering::SeqCst)
+    }
+    async fn assign_persona(&self, id: &str, spec: &Spec) {
+        self.personas
+            .lock()
+            .unwrap()
+            .push((id.into(), spec.clone()));
+    }
     async fn is_yolo(&self) -> bool {
         self.yolo
     }
@@ -49,6 +69,12 @@ impl Host for FakeHost {
         } = card
         {
             self.cards.lock().unwrap().push((target, details));
+        }
+        if self.director_off_on_ask {
+            self.director.store(false, Ordering::SeqCst);
+        }
+        if self.managers_off_on_ask {
+            self.managers_on.store(false, Ordering::SeqCst);
         }
         if let Some(id) = &self.delete_on_ask {
             self.registry.lock().await.remove_session(id).await.unwrap();
@@ -81,7 +107,11 @@ impl Host for FakeHost {
         }
     }
     async fn known_roles(&self) -> Result<Vec<String>, ToolError> {
-        Ok(vec!["default".into(), "smol".into()])
+        let mut roles = vec!["default".to_string(), "smol".to_string()];
+        if self.manager_role {
+            roles.push("manager".into());
+        }
+        Ok(roles)
     }
     async fn start(&self, id: &str, role: Option<&str>, turn: String) -> Result<(), ToolError> {
         if self.block_start {
@@ -123,6 +153,7 @@ fn row(id: &str, repo: &str, parent: Option<&str>) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        manager: false,
         persona: None,
         paused_held: None,
         current_turn_subagents: None,
@@ -174,6 +205,12 @@ async fn host(rows: Vec<Session>) -> FakeHost {
         block_start: false,
         start_entered: Notify::new(),
         start_release: Notify::new(),
+        director: AtomicBool::new(true),
+        managers_on: AtomicBool::new(true),
+        director_off_on_ask: false,
+        managers_off_on_ask: false,
+        manager_role: true,
+        personas: Mutex::new(Vec::new()),
     }
 }
 
@@ -643,4 +680,299 @@ async fn a_project_caller_still_creates_a_child_beside_a_personal_agent() {
     let created = create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
     assert_eq!(created["parentId"], "me");
     assert_eq!(session_count(&h).await, 3);
+}
+
+fn manager_row(id: &str, parent: Option<&str>) -> Session {
+    let mut m = row(id, "repo", parent);
+    m.manager = true;
+    m
+}
+
+async fn manager_host(rows: Vec<Session>) -> FakeHost {
+    let mut h = host(rows).await;
+    h.yolo = false;
+    h
+}
+
+#[tokio::test]
+async fn a_manager_with_another_parent_or_a_null_parent_is_invalid_input_and_creates_nothing() {
+    let mut rows = me();
+    rows.push(row("other", "repo", None));
+    let h = Arc::new(manager_host(rows).await);
+    for args in [
+        json!({ "prompt": "p", "manager": true, "parent_id": "other" }),
+        json!({ "prompt": "p", "manager": true, "parent_id": null }),
+    ] {
+        assert_eq!(code(create_with(&h, &args).await), INVALID_INPUT, "{args}");
+    }
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 2);
+}
+
+#[tokio::test]
+async fn a_non_director_gets_not_director_before_the_card_and_nothing_is_created() {
+    let mut h = manager_host(me()).await;
+    h.director = false.into();
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), NOT_DIRECTOR);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn use_managers_off_gets_managers_off_before_the_card_and_nothing_is_created() {
+    let mut h = manager_host(me()).await;
+    h.managers_on = false.into();
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), MANAGERS_OFF);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn use_managers_turned_off_while_the_card_is_open_gives_managers_off_and_creates_nothing() {
+    let mut h = manager_host(me()).await;
+    h.managers_off_on_ask = true;
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), MANAGERS_OFF);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_leaving_director_mode_while_the_card_is_open_gets_not_director_and_creates_nothing(
+) {
+    let mut h = manager_host(me()).await;
+    h.director_off_on_ask = true;
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), NOT_DIRECTOR);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn turning_managers_off_while_the_card_is_open_does_not_block_an_ordinary_child() {
+    let mut h = manager_host(me()).await;
+    h.managers_off_on_ask = true;
+    h.director_off_on_ask = true;
+    let h = Arc::new(h);
+    create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(session_count(&h).await, 2);
+}
+
+#[tokio::test]
+async fn the_manager_flag_is_not_checked_for_an_ordinary_child() {
+    let mut h = host(me()).await;
+    h.director = false.into();
+    h.managers_on = false.into();
+    let h = Arc::new(h);
+    create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    create_with(&h, &json!({ "prompt": "p", "manager": false }))
+        .await
+        .unwrap();
+    assert!(h
+        .registry
+        .lock()
+        .await
+        .snapshot()
+        .sessions
+        .iter()
+        .all(|s| !s.manager));
+    assert!(h.personas.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_director_makes_a_manager_row_under_itself_with_the_manager_role_and_a_persona() {
+    let h = Arc::new(host(me()).await);
+    let prompt = "g".repeat(250);
+    let out = create_with(
+        &h,
+        &json!({ "prompt": prompt, "manager": true, "parent_id": "me" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(out["parentId"], "me");
+    let sessions = h.registry.lock().await.snapshot().sessions;
+    let created = sessions.iter().find(|s| s.id == out["id"]).unwrap();
+    assert!(created.manager);
+    assert_eq!(created.parent_session_id.as_deref(), Some("me"));
+    assert!(!sessions.iter().find(|s| s.id == "me").unwrap().manager);
+    assert_eq!(h.started.lock().unwrap()[0].1.as_deref(), Some("manager"));
+    let personas = h.personas.lock().unwrap();
+    assert_eq!(personas.len(), 1);
+    assert_eq!(personas[0].0, created.id);
+    assert_eq!(personas[0].1.agent, None);
+    assert_eq!(
+        personas[0].1.task.as_deref(),
+        Some("g".repeat(200).as_str())
+    );
+}
+
+#[tokio::test]
+async fn an_explicit_role_beats_the_manager_role_and_no_manager_role_leaves_the_default() {
+    let h = Arc::new(host(me()).await);
+    create_with(
+        &h,
+        &json!({ "prompt": "a", "manager": true, "role": "smol" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(h.started.lock().unwrap()[0].1.as_deref(), Some("smol"));
+    let mut bare = host(me()).await;
+    bare.manager_role = false;
+    let bare = Arc::new(bare);
+    create_with(&bare, &json!({ "prompt": "a", "manager": true }))
+        .await
+        .unwrap();
+    assert_eq!(bare.started.lock().unwrap()[0].1, None);
+}
+
+#[tokio::test]
+async fn an_ordinary_child_of_a_director_gets_no_persona_and_no_manager_role() {
+    let h = Arc::new(host(me()).await);
+    create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert!(h.personas.lock().unwrap().is_empty());
+    assert_eq!(h.started.lock().unwrap()[0].1, None);
+}
+
+#[tokio::test]
+async fn a_manager_caller_is_refused_with_and_without_parent_id_and_nothing_is_created() {
+    let mut rows = vec![manager_row("me", None)];
+    rows.push(row("other", "repo", None));
+    let h = Arc::new(manager_host(rows).await);
+    for args in [
+        json!({ "prompt": "p" }),
+        json!({ "prompt": "p", "parent_id": "other" }),
+        json!({ "prompt": "p", "parent_id": "me" }),
+        json!({ "prompt": "p", "parent_id": null }),
+        json!({ "prompt": "p", "manager": true }),
+        json!({ "prompt": "p", "manager": true, "parent_id": null, "role": "nope" }),
+    ] {
+        assert_eq!(
+            code(create_with(&h, &args).await),
+            MANAGER_CANNOT_CREATE,
+            "{args}"
+        );
+    }
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 2);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_that_becomes_a_manager_while_the_card_is_open_creates_nothing() {
+    let mut h = manager_host(me()).await;
+    h.delete_on_ask = Some("me".into());
+    *h.add_on_ask.lock().unwrap() = vec![manager_row("me", None)];
+    let h = Arc::new(h);
+    let result = create_with(&h, &json!({ "prompt": "p" })).await;
+    assert_eq!(code(result), MANAGER_CANNOT_CREATE);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+    assert_eq!(session_count(&h).await, 1);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_manager_at_depth_two_is_refused_although_a_plain_session_there_may_create() {
+    let rows = vec![row("top", "repo", None), manager_row("me", Some("top"))];
+    let h = Arc::new(manager_host(rows).await);
+    let sessions = h.registry.lock().await.snapshot().sessions;
+    assert!(
+        crate::store::session_tree::depth_of(&sessions, "me")
+            < crate::store::session_tree::MAX_DEPTH
+    );
+    assert_eq!(
+        code(create_with(&h, &json!({ "prompt": "p" })).await),
+        MANAGER_CANNOT_CREATE
+    );
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 2);
+    assert!(h.started.lock().unwrap().is_empty());
+    let plain = Arc::new(
+        host(vec![
+            row("top", "repo", None),
+            row("me", "repo", Some("top")),
+        ])
+        .await,
+    );
+    assert!(create_with(&plain, &json!({ "prompt": "p" })).await.is_ok());
+}
+
+fn director_with_managers(managers: usize) -> Vec<Session> {
+    let mut rows = me();
+    for n in 0..managers {
+        rows.push(manager_row(&format!("m{n}"), Some("me")));
+    }
+    rows
+}
+
+#[tokio::test]
+async fn a_fifth_manager_gets_child_limit_and_nothing_is_created_but_an_archived_one_frees_a_slot()
+{
+    let h = Arc::new(host(director_with_managers(4)).await);
+    let args = json!({ "prompt": "p", "manager": true });
+    assert_eq!(code(create_with(&h, &args).await), "child_limit");
+    assert_eq!(session_count(&h).await, 5);
+    assert!(h.started.lock().unwrap().is_empty());
+    assert!(h.personas.lock().unwrap().is_empty());
+    h.registry
+        .lock()
+        .await
+        .update_session(
+            "m0",
+            crate::store::registry::SessionPatch {
+                archived_at: Some(Some("2026-01-02T00:00:00.000Z".into())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(create_with(&h, &args).await.is_ok());
+}
+
+#[tokio::test]
+async fn managers_count_toward_the_four_child_limit_of_ordinary_children_too() {
+    let h = Arc::new(host(director_with_managers(4)).await);
+    assert_eq!(
+        code(create_with(&h, &json!({ "prompt": "p" })).await),
+        "child_limit"
+    );
+    assert_eq!(session_count(&h).await, 5);
+}
+
+#[tokio::test]
+async fn a_project_at_six_live_sessions_refuses_a_manager_with_session_limit_and_no_card() {
+    let mut rows = me();
+    rows.push(manager_row("m0", Some("me")));
+    for n in 0..4 {
+        rows.push(row(&format!("o{n}"), "repo", None));
+    }
+    let h = Arc::new(manager_host(rows).await);
+    let result = create_with(&h, &json!({ "prompt": "p", "manager": true })).await;
+    assert_eq!(code(result), "session_limit");
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+    assert_eq!(session_count(&h).await, 6);
+    assert!(h.started.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_director_with_managers_may_still_make_an_ordinary_child() {
+    let h = Arc::new(host(director_with_managers(3)).await);
+    let out = create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(out["parentId"], "me");
+    let sessions = h.registry.lock().await.snapshot().sessions;
+    let child = sessions.iter().find(|s| s.id == out["id"]).unwrap();
+    assert!(!child.manager);
+    assert_eq!(h.started.lock().unwrap()[0].1, None);
+    assert!(h.personas.lock().unwrap().is_empty());
 }

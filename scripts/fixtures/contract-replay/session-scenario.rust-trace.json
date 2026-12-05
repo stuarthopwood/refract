@@ -39,6 +39,7 @@
         "kind": "project",
         "lastActivityAt": "<TIMESTAMP>",
         "lastMessageCount": null,
+        "manager": false,
         "name": "<BRANCH_NAME>",
         "pinnedModel": false,
         "repositoryId": "<REPO_ID>",

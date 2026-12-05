@@ -54,6 +54,8 @@ pub enum Role {
 pub struct ToolAccess {
     pub role: Role,
     pub depth: u8,
+    /// A Manager (#2673) never addresses the developer, so `refract_ask` is not registered for it.
+    pub manager: bool,
 }
 
 impl ToolAccess {
@@ -63,12 +65,16 @@ impl ToolAccess {
         Self {
             role: Role::Root,
             depth: u8::try_from(depth).unwrap_or(u8::MAX),
+            manager: false,
         }
     }
 
-    /// The access for Session `id`, from its depth in the registry rows.
+    /// The access for Session `id`, from its depth and Manager flag in the registry rows.
     pub fn for_session(sessions: &[crate::store::registry::Session], id: &str) -> Self {
-        Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        Self {
+            manager: sessions.iter().any(|s| s.id == id && s.manager),
+            ..Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        }
     }
 }
 
@@ -79,7 +85,9 @@ pub fn tools_for(access: ToolAccess) -> Vec<&'static str> {
             let mut names = vec![LIST_PANELS, OPEN_PANEL, INVOKE_PANEL_ACTION];
             names.extend(sessions::SESSION_TOOLS);
             names.push(checklist_schema::CHECKLIST);
-            names.push(ask_schema::ASK);
+            if !access.manager {
+                names.push(ask_schema::ASK);
+            }
             names.push(staff_names_schema::STAFF_NAMES);
             names
         }

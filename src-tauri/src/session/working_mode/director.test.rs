@@ -68,3 +68,17 @@ fn a_launch_still_settling_mcp_tools_is_not_a_settled_relaunch() {
 
     assert!(!launch_settled(&state));
 }
+
+#[test]
+fn the_instruction_names_managers_only_while_use_managers_is_on() {
+    let table = [
+        (true, "refract_create_session", "Delegate to Staff only"),
+        (false, "Delegate to Staff only", "refract_create_session"),
+    ];
+    for (use_managers, present, absent) in table {
+        let text = instruction(use_managers);
+        assert!(text.contains(present), "{use_managers}: {text}");
+        assert!(!text.contains(absent), "{use_managers}: {text}");
+        assert!(text.starts_with("Director mode is on"), "{text}");
+    }
+}

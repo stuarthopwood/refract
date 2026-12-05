@@ -15,7 +15,8 @@ interface InjectBlockProps {
   sent: boolean
   /** Why the block cannot be sent right now; shown as text, never only a disabled look. */
   blockedReason: string | undefined
-  onInject(): void
+  /** Undefined where the main session takes no injection (a Manager): the block stays readable and copyable, with no send action. */
+  onInject: (() => void) | undefined
 }
 
 export function InjectBlock({ text, complete, sent, blockedReason, onInject }: InjectBlockProps) {
@@ -27,34 +28,35 @@ export function InjectBlock({ text, complete, sent, blockedReason, onInject }: I
       {complete && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <CopyButton getText={() => text} label="Copy steering prompt" announcement="Steering prompt copied" />
-          {sent ? (
-            <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-              <CheckIcon aria-hidden className="size-4" />
-              Sent
-            </span>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="sm"
-                  aria-disabled={blocked}
-                  aria-describedby={blocked ? reasonId : undefined}
-                  aria-keyshortcuts={INJECT_SHORTCUT_LABEL}
-                  className="aria-disabled:opacity-60 focus-visible:aria-disabled:opacity-100"
-                  onClick={() => {
-                    if (!blocked) onInject()
-                  }}
-                >
-                  <CornerUpLeftIcon aria-hidden />
-                  Inject into main session
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <Kbd>{INJECT_SHORTCUT_LABEL}</Kbd>
-              </TooltipContent>
-            </Tooltip>
-          )}
+          {onInject !== undefined &&
+            (sent ? (
+              <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                <CheckIcon aria-hidden className="size-4" />
+                Sent
+              </span>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-disabled={blocked}
+                    aria-describedby={blocked ? reasonId : undefined}
+                    aria-keyshortcuts={INJECT_SHORTCUT_LABEL}
+                    className="aria-disabled:opacity-60 focus-visible:aria-disabled:opacity-100"
+                    onClick={() => {
+                      if (!blocked) onInject()
+                    }}
+                  >
+                    <CornerUpLeftIcon aria-hidden />
+                    Inject into main session
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <Kbd>{INJECT_SHORTCUT_LABEL}</Kbd>
+                </TooltipContent>
+              </Tooltip>
+            ))}
         </div>
       )}
       {blocked && !sent && (

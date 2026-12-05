@@ -2,6 +2,7 @@
 // contract's order, the developer approves unless the caller runs in `yolo`, then the row, the
 // agent and the first turn are made. The core is generic over `Host` so the races are testable.
 
+use std::future::Future;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -15,6 +16,7 @@ use super::sessions_send::MAX_TEXT_BYTES;
 use super::tree_gate;
 use crate::git::worktrees::list_branches;
 use crate::ipc::sessions_lifecycle::create_session_record_on_listed_base;
+use crate::personas::registry::Spec;
 use crate::session::agent::{PendingRequest, SessionAgent, SharedRegistry};
 use crate::store::registry::Session;
 use crate::store::session_tree::validate_parent;
@@ -23,9 +25,15 @@ pub const CREATE_SESSION: &str = "refract_create_session";
 pub const START_FAILED: &str = "start_failed";
 pub const SESSION_LIMIT: &str = "session_limit";
 pub const NO_WORKTREE: &str = "no_worktree";
+pub const NOT_DIRECTOR: &str = "not_director";
+pub const MANAGERS_OFF: &str = "managers_off";
+pub const MANAGER_CANNOT_CREATE: &str = "manager_cannot_create";
 /// Live (unarchived) Sessions one Project may hold before an agent can make another (#1859).
 pub const MAX_LIVE_SESSIONS: usize = 6;
 const PREVIEW_CHARS: usize = 150;
+const PERSONA_TASK_CHARS: usize = 200;
+/// The model role a Manager starts under when the developer has set one (FR-689).
+const MANAGER_ROLE: &str = "manager";
 
 pub fn description() -> &'static str {
     "Create a child Session: its own Worktree and branch, a running agent, and your prompt as its \
@@ -33,7 +41,11 @@ first turn. Rule of thumb: a bounded report is a subagent (OMP `task`, async); t
 parallel is a background agent; an own-branch, long-lived, user-visible piece of work is a child \
 Session. Depth is at most 3, a parent has at most 4 live children, and a Project at most 6 live Sessions. The child reports back with \
 refract_send_session_message. `parent_id` defaults to you; null makes a root Session. Unless you run \
-in yolo, the developer approves first."
+in yolo, the developer approves first. `manager: true` makes the child a Manager: one goal or lane \
+with its own branch and its own Staff (`task` subagents), reporting back to you. Only a Director may \
+do it, only while Use Managers is on, and its parent is always you (`parent_id` must be omitted or \
+your own id). A Manager counts as an ordinary child, so the limits above apply. A Manager cannot \
+create Sessions itself (`manager_cannot_create`); it delegates to Staff."
 }
 
 pub fn parameters() -> Value {
@@ -44,7 +56,8 @@ pub fn parameters() -> Value {
             "name": { "type": "string", "description": "Session name; omit for the generated one." },
             "base_branch": { "type": "string", "description": "Branch to cut the Worktree from; omit for the Project default." },
             "role": { "type": "string", "description": "Model role; omit for the Project default. Never inherited." },
-            "parent_id": { "type": ["string", "null"], "description": "Parent Session id; omit for yourself, null for a root Session." }
+            "parent_id": { "type": ["string", "null"], "description": "Parent Session id; omit for yourself, null for a root Session." },
+            "manager": { "type": "boolean", "description": "Make the child a Manager (Director only, while Use Managers is on). Its parent is you." }
         },
         "required": ["prompt"],
         "additionalProperties": false
@@ -61,14 +74,20 @@ pub(super) trait Host: Send + Sync + 'static {
     /// Raises the card and waits: `Ok` only when the developer approved.
     async fn ask(&self, card: PendingRequest) -> Result<(), ToolError>;
     async fn known_roles(&self) -> Result<Vec<String>, ToolError>;
+    /// Whether Settings > Sessions > Use Managers is on.
+    fn managers_enabled(&self) -> impl Future<Output = bool> + Send;
+    /// Whether the calling Session is in Director mode.
+    fn caller_is_director(&self) -> impl Future<Output = bool> + Send;
+    /// Gives a new Manager its persona; a no-op while personas are off.
+    fn assign_persona(&self, id: &str, spec: &Spec) -> impl Future<Output = ()> + Send;
     /// Starts the agent, applies `role`, then sends the first turn.
     fn start(
         &self,
         id: &str,
         role: Option<&str>,
         first_turn: String,
-    ) -> impl std::future::Future<Output = Result<(), ToolError>> + Send;
-    fn status(&self, id: &str) -> impl std::future::Future<Output = String> + Send;
+    ) -> impl Future<Output = Result<(), ToolError>> + Send;
+    fn status(&self, id: &str) -> impl Future<Output = String> + Send;
 }
 
 enum ParentArg {
@@ -83,6 +102,7 @@ struct Request {
     base_branch: Option<String>,
     role: Option<String>,
     parent: ParentArg,
+    manager: bool,
 }
 
 fn invalid(message: impl Into<String>) -> ToolError {
@@ -117,6 +137,7 @@ fn parse(args: &Value) -> Result<Request, ToolError> {
         base_branch: args["base_branch"].as_str().map(str::to_string),
         role: args["role"].as_str().map(str::to_string),
         parent,
+        manager: args["manager"].as_bool().unwrap_or(false),
     })
 }
 
@@ -203,6 +224,67 @@ fn check_tree(
     Ok(parent.map(|p| (p.name.clone(), p.id.clone())))
 }
 
+/// The Manager-only checks, after the caller is known: a Manager's parent is always the Director
+/// that called, and only a Director may make one while Use Managers is on.
+async fn check_manager_request(
+    host: &impl Host,
+    caller: &Session,
+    request: &mut Request,
+) -> Result<(), ToolError> {
+    match &request.parent {
+        ParentArg::Caller => {}
+        ParentArg::Id(id) if *id == caller.id => request.parent = ParentArg::Caller,
+        ParentArg::Id(_) | ParentArg::Root => {
+            return Err(invalid(
+                "a Manager's parent is always the Session that creates it; omit parent_id",
+            ))
+        }
+    }
+    check_manager_conditions(host).await
+}
+
+/// Director mode and Use Managers; checked before the card and again under the create gate, since
+/// the developer can change either while the card is open.
+async fn check_manager_conditions(host: &impl Host) -> Result<(), ToolError> {
+    if !host.caller_is_director().await {
+        return Err(ToolError::new(
+            NOT_DIRECTOR,
+            "only a Session in Director mode can create a Manager",
+        ));
+    }
+    if !host.managers_enabled().await {
+        return Err(ToolError::new(
+            MANAGERS_OFF,
+            "Use Managers is off in Settings > Sessions, so Managers cannot be created; delegate to Staff",
+        ));
+    }
+    Ok(())
+}
+
+fn manager_cannot_create() -> ToolError {
+    ToolError::new(
+        MANAGER_CANNOT_CREATE,
+        "a Manager cannot create Sessions; delegate to your Staff with `task` and report to your Director",
+    )
+}
+
+/// The role the child starts under: the explicit one when known, else the `manager` role for a
+/// Manager that has one set, else none so the Project default applies.
+async fn resolve_role(host: &impl Host, request: &Request) -> Result<Option<String>, ToolError> {
+    if request.role.is_none() && !request.manager {
+        return Ok(None);
+    }
+    let roles = host.known_roles().await?;
+    match &request.role {
+        Some(role) if !roles.contains(role) => Err(invalid(format!("{role} is not a known role"))),
+        Some(role) => Ok(Some(role.clone())),
+        None => Ok(roles
+            .iter()
+            .any(|r| r == MANAGER_ROLE)
+            .then(|| MANAGER_ROLE.to_string())),
+    }
+}
+
 async fn sessions_of(host: &impl Host) -> Vec<Session> {
     host.registry().lock().await.snapshot().sessions
 }
@@ -221,23 +303,26 @@ struct Commit {
     request: Request,
     repository_id: String,
     base: String,
+    role: Option<String>,
 }
 
 async fn create_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, ToolError> {
-    let request = parse(args)?;
+    let mut request = parse(args)?;
     let sessions = sessions_of(&**host).await;
     let caller = sessions
         .iter()
         .find(|s| s.id == host.caller_id())
         .ok_or_else(caller_gone)?;
+    if caller.manager {
+        return Err(manager_cannot_create());
+    }
     if caller.is_personal() {
         return Err(no_worktree());
     }
-    if let Some(role) = &request.role {
-        if !host.known_roles().await?.iter().any(|r| r == role) {
-            return Err(invalid(format!("{role} is not a known role")));
-        }
+    if request.manager {
+        check_manager_request(&**host, caller, &mut request).await?;
     }
+    let role = resolve_role(&**host, &request).await?;
     let caller_repository_id = caller
         .repository_id
         .as_deref()
@@ -270,7 +355,10 @@ async fn create_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
         if let Some(name) = &request.name {
             details.push(format!("Name: {name}"));
         }
-        if let Some(role) = &request.role {
+        if request.manager {
+            details.push("Type: Manager".to_string());
+        }
+        if let Some(role) = &role {
             details.push(format!("Role: {role}"));
         }
         details.push(START_MODE_LINE.to_string());
@@ -290,6 +378,7 @@ async fn create_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
         request,
         repository_id: repository.id,
         base,
+        role,
     };
     tokio::spawn(commit_create(host.clone(), commit))
         .await
@@ -303,6 +392,7 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
         request,
         repository_id,
         base,
+        role,
     } = commit;
     let gate = tree_gate::lock(&repository_id).await;
     let sessions = sessions_of(&*host).await;
@@ -310,6 +400,12 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
         .iter()
         .find(|s| s.id == host.caller_id())
         .ok_or_else(caller_gone)?;
+    if caller.manager {
+        return Err(manager_cannot_create());
+    }
+    if request.manager {
+        check_manager_conditions(&*host).await?;
+    }
     let parent = check_tree(&sessions, caller, &request)?;
     let parent_id = parent.as_ref().map(|(_, id)| id.clone());
     let created = create_session_record_on_listed_base(
@@ -317,6 +413,7 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
         &repository_id,
         &base,
         parent_id.clone(),
+        request.manager,
     )
     .await
     .map_err(|e| match e.code {
@@ -328,7 +425,15 @@ async fn commit_create<H: Host>(host: Arc<H>, commit: Commit) -> Result<Value, T
 
     let (name, warning) = apply_name(host.registry(), &created, request.name.as_deref()).await;
     let turn = first_turn(parent_id.as_deref(), &request.prompt);
-    host.start(&created.id, request.role.as_deref(), turn)
+    if request.manager {
+        let task: String = request.prompt.chars().take(PERSONA_TASK_CHARS).collect();
+        let spec = Spec {
+            agent: None,
+            task: Some(task),
+        };
+        host.assign_persona(&created.id, &spec).await;
+    }
+    host.start(&created.id, role.as_deref(), turn)
         .await
         .map_err(|e| {
             ToolError::new(
@@ -429,6 +534,21 @@ impl Host for AppHost {
             .await
             .map_err(|e| ToolError::new(e.code, e.message))
     }
+    async fn managers_enabled(&self) -> bool {
+        self.manager
+            .settings
+            .lock()
+            .await
+            .get()
+            .director
+            .use_managers
+    }
+    async fn caller_is_director(&self) -> bool {
+        crate::session::working_mode::is_director(&self.agent).await
+    }
+    async fn assign_persona(&self, id: &str, spec: &Spec) {
+        self.manager.assign_manager_persona(id, spec).await;
+    }
     async fn start(
         &self,
         id: &str,
@@ -444,6 +564,8 @@ impl Host for AppHost {
                 .await
                 .map_err(fail)?;
         }
+        let first_turn =
+            crate::session::working_mode::decorate_first_turn(&child, first_turn).await;
         child.send_session_message(first_turn).await.map_err(fail)?;
         Ok(())
     }

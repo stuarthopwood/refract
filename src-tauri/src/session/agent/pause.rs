@@ -74,6 +74,7 @@ pub fn mark_stopped(object: &mut serde_json::Map<String, Value>, held: &Option<V
 /// restart.
 pub(super) fn is_envelope(text: &str) -> bool {
     crate::agent_tools::envelope::parse(text).is_some()
+        || crate::agent_tools::envelope::parse_user(text).is_some()
         || crate::agent_tools::checklist_envelope::parse(text).is_some()
         || crate::agent_tools::parent_envelope::parse(text).is_some()
 }

@@ -300,6 +300,39 @@ No violations; the Complexity Tracking table stays empty.
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust unit tests for `allow_list` and `profile_for`; verified in the running app (SC-170 to SC-175). |
 
+## Amendment 2026-12-04: Managers as child Sessions (issue #2673, epic #2671)
+
+**Summary**: a Director creates Manager child Sessions (FR-700 to FR-719, SC-194 to SC-199). A Manager is an ordinary child Session made by `refract_create_session` and marked `manager: true`; it launches with the `ToolProfile::Manager` variant #2672 reserved (FR-693), cannot create Sessions, cannot ask the developer, and its composer takes side questions only with **Tell the Director** as the way to instruct (FR-712 to FR-715). Checklist ownership (#2674) and persona names (#2675) are separate.
+
+**Evidence (read-only, 2026-12-04)**:
+- Child creation: `agent_tools/sessions_create.rs` (`create_with`, `check_tree`, `commit_create`, `Host::start(id, role, turn)`, `MAX_LIVE_SESSIONS = 6`), `agent_tools/tree_gate.rs` (one gate per Project), `store/session_tree.rs` (`MAX_DEPTH = 3`, `MAX_LIVE_CHILDREN = 4`, `validate_parent`), `store/registry.rs` (`Session.parent_session_id`, no role or tier marker).
+- Tools: `agent_tools/mod.rs` (`ToolAccess { role, depth }` is `Root` at every depth; `tools_for` lists the same host tools for all), `sessions_send.rs` (`plan_send`, `send`, `envelope::wrap`, refuses a stopped target).
+- Composer: `MessageInput.tsx:274-399` (`sendOnce`, `/btw` route into `useSideChatStore.ask`), `state/side-chat-store.ts`, `session/side_chat.rs`, `ipc/side_chat.rs`. Confirmed by T1751 (FINDINGS item 69, omp 19.4.1): omp accepts `set_host_tools` without `refract_ask` and then drops the tool, and a Manager `--tools` launch lists the same built-ins as the Director's; the rest is the T1720 result.
+
+**Files to change**:
+- `src-tauri/src/omp/director_tools.rs`: `ToolProfile::Manager` and its `allow_list` entry (FR-706).
+- `src-tauri/src/store/registry.rs`, `store/settings.rs`, `ipc/settings.rs`: `Session.manager`, `useManagers`, `settings.setUseManagers` (FR-700, FR-701).
+- `src-tauri/src/agent_tools/sessions_create.rs` (+ tests), `agent_tools/mod.rs`, `agent_tools/router.rs`: `manager` argument, `not_director`, `managers_off`, `manager_cannot_create`, `manager_cannot_ask`, the `manager` flag on `ToolAccess` (FR-702 to FR-705, FR-710).
+- `src-tauri/src/session/agent/launch.rs`, `session/working_mode/director.rs` and a new `working_mode/manager.rs`: profile from the row, Director and Manager instructions (FR-707, FR-709). `mod.rs` of working mode is near the 600-line cap, so new code lives in the new file.
+- `src-tauri/src/ipc/` (new `sessions_tell_director.rs`), `agent_tools/envelope.rs`: `sessions.tellDirector` and a user envelope (FR-715).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts`, `src/renderer/state/settings-store.ts`, `features/settings/SessionsSection.tsx`: contract and the **Use Managers** switch.
+- `src/renderer/features/chat/` (a new composer-mode module and hook beside `MessageInput.tsx`, which stays under the cap), `side-chat-store.ts`, the Session list and header: side-question mode, label, **Tell the Director**, inline block, **Manager** badge (FR-712 to FR-717).
+- `CONTEXT.md`, the Director ADR, `contracts/ipc.md`, `quickstart.md`, `docs/PLAN.md` (FR-719).
+
+**Contract change**: see `contracts/ipc.md` "Managers". `settings.setUseManagers` and `sessions.tellDirector` are new; the Session summary gains `manager`; `refract_create_session` gains `manager`; no new event.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The tool limit is omp's `--tools` (FR-706); child Sessions and messages use the existing tools; no tool dispatch is re-implemented. |
+| II. RPC wire contract | Pass | No RPC change; a Manager launch reuses the Director's launch path. |
+| III. Session and process lifecycle | Pass | Depth and limits are enforced in Rust under the existing per-Project gate; `tellDirector` never starts a stopped Session. |
+| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 70). |
+| V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-194 to SC-199). |
+
 No violations; the Complexity Tracking table stays empty.
 
 ## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter

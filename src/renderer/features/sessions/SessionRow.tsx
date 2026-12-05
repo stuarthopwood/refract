@@ -4,6 +4,7 @@ import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
 import { PersonaName } from '@/components/PersonaName'
 import { HiddenMarker } from './HiddenMarker'
+import { MANAGER_ACCESSIBLE_PART, ManagerMarker } from './ManagerMarker'
 import { GoalMarker, goalAccessiblePart, useSessionGoal } from './GoalMarker'
 import { EllipsisVerticalIcon, FolderGit2Icon, RotateCwIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
@@ -147,6 +148,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     session.startProgress ? describeStartProgressLabel(session.startProgress.kind) : displayLabel(session),
     session.archivedAt ? 'Archived' : null,
     session.hiddenAt ? 'Hidden' : null,
+    session.manager ? MANAGER_ACCESSIBLE_PART : null,
     goalAccessiblePart(goal),
     isSplitOpen && isFocusedPane ? 'focused pane' : null,
     props.tree ? treeNamePart(props.tree) : null,
@@ -287,6 +289,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
                     {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
                     {session.hiddenAt && <HiddenMarker compact />}
+                    {session.manager && <ManagerMarker compact />}
                     <GoalMarker sessionId={session.id} compact />
                   </span>
                   {lineTwoNode}

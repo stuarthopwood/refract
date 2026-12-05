@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { SessionSummary } from '../../../shared/ipc'
 import type { Repository } from '../../../shared/model'
 import { HiddenMarker } from './HiddenMarker'
+import { ManagerMarker } from './ManagerMarker'
 import { GoalMarker } from './GoalMarker'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTime } from './sessionDisplay'
 import { ContextActionItems, DropdownActionItems, RowBranchText, SessionRenameInput, onContextMenuOpenChange, onDropdownOpenChange } from './SessionRowParts'
@@ -103,6 +104,7 @@ export function SessionRowTable({
                     </Badge>
                   )}
                   {session.hiddenAt && <HiddenMarker />}
+                  {session.manager && <ManagerMarker />}
                   <GoalMarker sessionId={session.id} />
                 </span>
                 <span className="text-right text-xs text-muted-foreground">{formatRelativeTime(session.lastActivityAt)}</span>

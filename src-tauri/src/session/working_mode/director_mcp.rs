@@ -12,7 +12,6 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use crate::omp::director_overlay::{denied, mcp_names, remember, remembered, Deny};
-use crate::omp::director_tools::ToolProfile;
 use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::agent::{AgentError, PendingRequest, SessionAgent};
 use crate::store::registry::Session;
@@ -72,7 +71,7 @@ pub(in crate::session) fn prepare(
     project: &str,
     allow: &[String],
 ) -> Option<Cover> {
-    if !matches!(opts.tool_profile, ToolProfile::Director { .. }) {
+    if !opts.tool_profile.limits_mcp() {
         return None;
     }
     let allow = opted_in(allow);

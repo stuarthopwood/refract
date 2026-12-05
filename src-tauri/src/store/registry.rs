@@ -49,8 +49,11 @@ pub enum ProjectColor {
 #[path = "registry_delete_pending.rs"]
 mod delete_pending;
 pub use delete_pending::{DeletePending, DeleteResidue};
+#[path = "registry_session_types.rs"]
+mod session_types;
 #[path = "registry_trust.rs"]
 mod trust;
+pub use session_types::{LastModel, OriginIssue};
 
 /// A persisted Session. The stopped-on-request fields collapse absent/null into `None`: nothing
 /// reads the "explicitly null" state.
@@ -116,6 +119,10 @@ pub struct Session {
     /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub branch_untrusted: bool,
+    /// A Manager Session (#2673): a Director's child that owns one goal; written once, with the row.
+    /// Old rows read `false`.
+    #[serde(default)]
+    pub manager: bool,
     /// A Manager's persona, kept across restarts so it is the same at every launch; absent for
     /// every other Session, whose personas live only in the in-memory registry (#2675, FR-757).
     #[serde(
@@ -124,23 +131,6 @@ pub struct Session {
         deserialize_with = "crate::personas::validate::valid_or_none"
     )]
     pub persona: Option<Persona>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OriginIssue {
-    pub number: u64,
-    pub title: String,
-    pub url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastModel {
-    pub provider: String,
-    pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
 }
 
 /// Only the value cleanup writes is read back; a hand-edited or future value reads as none.
