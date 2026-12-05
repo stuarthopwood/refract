@@ -23,7 +23,7 @@ fn pinned() -> Selection<'static> {
 }
 
 fn entered(selection: &Selection<'_>) -> Swap {
-    match step(true, None, selection, true) {
+    match step("plan", true, None, selection, true) {
         Step::Enter { swap, .. } => swap,
         other => panic!("expected Enter, got {other:?}"),
     }
@@ -31,7 +31,7 @@ fn entered(selection: &Selection<'_>) -> Swap {
 
 #[test]
 fn entering_plan_queues_the_plan_role_and_remembers_the_role() {
-    let step = step(true, None, &on_role("slow"), true);
+    let step = step("plan", true, None, &on_role("slow"), true);
     assert_eq!(
         step,
         Step::Enter {
@@ -57,7 +57,7 @@ fn entering_plan_over_a_pinned_model_remembers_the_pin() {
 
 #[test]
 fn a_session_already_on_the_plan_role_is_not_switched_again() {
-    let step = step(true, None, &on_role("plan"), true);
+    let step = step("plan", true, None, &on_role("plan"), true);
     assert_eq!(
         step,
         Step::Enter {
@@ -71,20 +71,26 @@ fn a_session_already_on_the_plan_role_is_not_switched_again() {
 
 #[test]
 fn an_unset_plan_role_leaves_the_session_alone() {
-    assert_eq!(step(true, None, &on_role("slow"), false), Step::Keep);
+    assert_eq!(
+        step("plan", true, None, &on_role("slow"), false),
+        Step::Keep
+    );
 }
 
 #[test]
 fn a_restart_inside_the_plan_stint_changes_nothing() {
     let swap = entered(&on_role("slow"));
-    assert_eq!(step(true, Some(&swap), &on_role("plan"), true), Step::Keep);
+    assert_eq!(
+        step("plan", true, Some(&swap), &on_role("plan"), true),
+        Step::Keep
+    );
 }
 
 #[test]
 fn leaving_plan_restores_the_role_the_session_was_on() {
     let swap = entered(&on_role("slow"));
     assert_eq!(
-        step(false, Some(&swap), &on_role("plan"), true),
+        step("plan", false, Some(&swap), &on_role("plan"), true),
         Step::Leave {
             restore: role("slow")
         }
@@ -94,7 +100,7 @@ fn leaving_plan_restores_the_role_the_session_was_on() {
 #[test]
 fn leaving_plan_restores_a_pinned_model() {
     let swap = entered(&pinned());
-    let step = step(false, Some(&swap), &on_role("plan"), true);
+    let step = step("plan", false, Some(&swap), &on_role("plan"), true);
     assert_eq!(
         step,
         Step::Leave {
@@ -110,10 +116,13 @@ fn leaving_plan_restores_a_pinned_model() {
 fn a_choice_made_during_plan_mode_survives_leaving_it() {
     let swap = entered(&on_role("slow"));
     assert_eq!(
-        step(false, Some(&swap), &on_role("smol"), true),
+        step("plan", false, Some(&swap), &on_role("smol"), true),
         Step::Forget
     );
-    assert_eq!(step(false, Some(&swap), &pinned(), true), Step::Forget);
+    assert_eq!(
+        step("plan", false, Some(&swap), &pinned(), true),
+        Step::Forget
+    );
 }
 
 #[test]
@@ -147,7 +156,7 @@ fn a_role_the_user_queued_while_stopped_becomes_the_restore_target() {
         ..on_role("slow")
     };
     assert_eq!(
-        step(true, None, &selection, true),
+        step("plan", true, None, &selection, true),
         Step::Enter {
             swap: Swap {
                 restore: role("smol")
@@ -167,7 +176,7 @@ fn plans_own_queued_switch_is_not_a_user_pick() {
     let swap = entered(&selection);
     assert_eq!(swap.restore, role("default"));
     assert!(matches!(
-        step(false, Some(&swap), &selection, true),
+        step("plan", false, Some(&swap), &selection, true),
         Step::Leave { .. }
     ));
 }
@@ -180,12 +189,18 @@ fn a_pick_queued_while_stopped_survives_leaving_plan() {
         queued: Some(&queued),
         ..on_role("plan")
     };
-    assert_eq!(step(false, Some(&swap), &selection, true), Step::Forget);
+    assert_eq!(
+        step("plan", false, Some(&swap), &selection, true),
+        Step::Forget
+    );
 }
 
 #[test]
 fn an_interactive_launch_with_no_stint_changes_nothing() {
-    assert_eq!(step(false, None, &on_role("slow"), true), Step::Keep);
+    assert_eq!(
+        step("plan", false, None, &on_role("slow"), true),
+        Step::Keep
+    );
 }
 
 // `on_launch` is what the plan-mode restart runs: `working_mode::restart` -> `start()` -> `launch()`
@@ -193,7 +208,7 @@ fn an_interactive_launch_with_no_stint_changes_nothing() {
 
 use crate::session::pending_selection;
 use crate::session::subagents::test_support::agent_fixture;
-use crate::session::working_mode::set_launched_plan_for_test;
+use crate::session::working_mode::{set_launched_director_for_test, set_launched_plan_for_test};
 
 async fn agent_on_role(name: &str) -> std::sync::Arc<SessionAgent> {
     let fx = agent_fixture(false).await;
@@ -208,11 +223,11 @@ async fn queued_role(agent: &SessionAgent) -> Option<String> {
     wire["role"].as_str().map(str::to_string)
 }
 
-async fn plan_role_is_set() -> bool {
+async fn role_is_set(_role: &'static str) -> bool {
     true
 }
 
-async fn plan_role_is_unset() -> bool {
+async fn role_is_unset(_role: &'static str) -> bool {
     false
 }
 
@@ -221,7 +236,7 @@ async fn a_plan_launch_queues_the_plan_role_and_records_the_displaced_role() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("plan"));
     let swap = agent.with_model_state(|s| s.plan_swap.clone()).await;
@@ -233,7 +248,7 @@ async fn a_plan_launch_without_a_configured_plan_role_queues_nothing() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
 
-    on_launch_with(&agent, plan_role_is_unset).await;
+    on_launch_with(&agent, role_is_unset).await;
 
     assert_eq!(queued_role(&agent).await, None);
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -251,7 +266,7 @@ async fn a_restart_inside_the_plan_stint_does_not_read_the_role_map_or_queue_aga
         })
         .await;
 
-    on_launch_with(&agent, || async {
+    on_launch_with(&agent, |_role| async {
         panic!("a launch inside a plan stint must not read the role map")
     })
     .await;
@@ -264,14 +279,14 @@ async fn a_restart_inside_the_plan_stint_does_not_read_the_role_map_or_queue_aga
 async fn leaving_plan_queues_the_displaced_role_back_and_ends_the_stint() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     // omp applied the queued switch, so the Session now sits on the Plan role.
     agent
         .with_model_state(|s| s.current_role = Some("plan".to_string()))
         .await;
     set_launched_plan_for_test(&agent, false).await;
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("slow"));
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -302,7 +317,7 @@ async fn point_conversation_at(agent: &SessionAgent, role_in_file: &str) {
 async fn leaving_plan_restores_the_role_after_the_restart_re_reads_an_ad_hoc_switch() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     agent
         .with_model_state(|s| s.current_role = Some("plan".to_string()))
         .await;
@@ -310,7 +325,7 @@ async fn leaving_plan_restores_the_role_after_the_restart_re_reads_an_ad_hoc_swi
     set_launched_plan_for_test(&agent, false).await;
 
     model_support::seed_role_at_launch(&agent).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("slow"));
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -333,7 +348,7 @@ async fn an_app_restart_in_plan_mode_leaves_to_the_default_role() {
         Some("temporary")
     );
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     assert_eq!(queued_role(&agent).await.as_deref(), Some("plan"));
     // omp applied the switch (the file still reads `temporary`) and the user then leaves plan mode.
     agent
@@ -341,7 +356,7 @@ async fn an_app_restart_in_plan_mode_leaves_to_the_default_role() {
         .await;
     set_launched_plan_for_test(&agent, false).await;
     model_support::seed_role_at_launch(&agent).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("default"));
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -353,11 +368,11 @@ async fn an_app_restart_in_plan_mode_leaves_to_the_default_role() {
 async fn forgetting_the_stint_clears_plans_own_unapplied_switch() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     assert_eq!(queued_role(&agent).await.as_deref(), Some("plan"));
     set_launched_plan_for_test(&agent, false).await;
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await, None);
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -367,11 +382,11 @@ async fn forgetting_the_stint_clears_plans_own_unapplied_switch() {
 async fn forgetting_the_stint_keeps_a_switch_the_user_queued() {
     let agent = agent_on_role("slow").await;
     set_launched_plan_for_test(&agent, true).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     pending_selection::queue(&agent, role("smol")).await;
     set_launched_plan_for_test(&agent, false).await;
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("smol"));
     assert!(agent.with_model_state(|s| s.plan_swap.is_none()).await);
@@ -383,13 +398,183 @@ async fn a_role_queued_while_stopped_is_restored_not_overwritten_by_the_plan_lau
     pending_selection::queue(&agent, role("smol")).await;
     set_launched_plan_for_test(&agent, true).await;
 
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
     assert_eq!(queued_role(&agent).await.as_deref(), Some("plan"));
     agent
         .with_model_state(|s| s.current_role = Some("plan".to_string()))
         .await;
     set_launched_plan_for_test(&agent, false).await;
-    on_launch_with(&agent, plan_role_is_set).await;
+    on_launch_with(&agent, role_is_set).await;
 
     assert_eq!(queued_role(&agent).await.as_deref(), Some("smol"));
+}
+
+#[test]
+fn entering_director_queues_the_director_role_and_remembers_the_role() {
+    let step = step("director", true, None, &on_role("slow"), true);
+    assert_eq!(
+        step,
+        Step::Enter {
+            swap: Swap {
+                restore: role("slow")
+            },
+            apply: true
+        }
+    );
+}
+
+#[test]
+fn an_unset_director_role_leaves_the_session_on_its_model() {
+    assert_eq!(
+        step("director", true, None, &on_role("slow"), false),
+        Step::Keep
+    );
+}
+
+#[test]
+fn leaving_director_restores_the_role_the_session_was_on() {
+    let swap = Swap {
+        restore: role("slow"),
+    };
+    assert_eq!(
+        step("director", false, Some(&swap), &on_role("director"), true),
+        Step::Leave {
+            restore: role("slow")
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_director_launch_queues_the_director_role_and_records_the_displaced_role() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await.as_deref(), Some("director"));
+    let (director, plan) = agent
+        .with_model_state(|s| (s.director_swap.clone(), s.plan_swap.clone()))
+        .await;
+    assert_eq!(director.unwrap().restore, role("slow"));
+    assert!(plan.is_none());
+}
+
+#[tokio::test]
+async fn a_director_launch_without_a_configured_director_role_queues_nothing() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+
+    on_launch_with(&agent, role_is_unset).await;
+
+    assert_eq!(queued_role(&agent).await, None);
+    assert!(agent.with_model_state(|s| s.director_swap.is_none()).await);
+}
+
+#[tokio::test]
+async fn a_restart_inside_the_director_stint_does_not_read_the_role_map_or_queue_again() {
+    let agent = agent_on_role("director").await;
+    set_launched_director_for_test(&agent, true).await;
+    agent
+        .with_model_state(|s| {
+            s.director_swap = Some(Swap {
+                restore: role("slow"),
+            })
+        })
+        .await;
+
+    on_launch_with(&agent, |_role| async {
+        panic!("a launch inside a Director stint must not read the role map")
+    })
+    .await;
+
+    assert_eq!(queued_role(&agent).await, None);
+    assert!(agent.with_model_state(|s| s.director_swap.is_some()).await);
+}
+
+#[tokio::test]
+async fn leaving_director_queues_the_displaced_role_back_and_ends_the_stint() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+    on_launch_with(&agent, role_is_set).await;
+    agent
+        .with_model_state(|s| s.current_role = Some("director".to_string()))
+        .await;
+    set_launched_director_for_test(&agent, false).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await.as_deref(), Some("slow"));
+    assert!(agent.with_model_state(|s| s.director_swap.is_none()).await);
+}
+
+#[tokio::test]
+async fn a_choice_made_during_director_mode_survives_leaving_it() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+    on_launch_with(&agent, role_is_set).await;
+    agent
+        .with_model_state(|s| s.current_role = Some("smol".to_string()))
+        .await;
+    set_launched_director_for_test(&agent, false).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await, None);
+    assert!(agent.with_model_state(|s| s.director_swap.is_none()).await);
+}
+
+#[tokio::test]
+async fn a_pick_queued_while_stopped_wins_over_the_director_restore() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+    on_launch_with(&agent, role_is_set).await;
+    pending_selection::queue(&agent, role("smol")).await;
+    set_launched_director_for_test(&agent, false).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await.as_deref(), Some("smol"));
+    assert!(agent.with_model_state(|s| s.director_swap.is_none()).await);
+}
+
+/// Plan to Director in one restart: the role before plan mode must survive both swaps.
+#[tokio::test]
+async fn switching_from_plan_to_director_carries_the_original_role() {
+    let agent = agent_on_role("slow").await;
+    set_launched_plan_for_test(&agent, true).await;
+    on_launch_with(&agent, role_is_set).await;
+    agent
+        .with_model_state(|s| s.current_role = Some("plan".to_string()))
+        .await;
+    set_launched_director_for_test(&agent, true).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await.as_deref(), Some("director"));
+    let (director, plan) = agent
+        .with_model_state(|s| (s.director_swap.clone(), s.plan_swap.clone()))
+        .await;
+    assert_eq!(director.unwrap().restore, role("slow"));
+    assert!(plan.is_none());
+}
+
+#[tokio::test]
+async fn switching_from_director_to_plan_carries_the_original_role() {
+    let agent = agent_on_role("slow").await;
+    set_launched_director_for_test(&agent, true).await;
+    on_launch_with(&agent, role_is_set).await;
+    agent
+        .with_model_state(|s| s.current_role = Some("director".to_string()))
+        .await;
+    set_launched_director_for_test(&agent, false).await;
+    set_launched_plan_for_test(&agent, true).await;
+
+    on_launch_with(&agent, role_is_set).await;
+
+    assert_eq!(queued_role(&agent).await.as_deref(), Some("plan"));
+    let (director, plan) = agent
+        .with_model_state(|s| (s.director_swap.clone(), s.plan_swap.clone()))
+        .await;
+    assert!(director.is_none());
+    assert_eq!(plan.unwrap().restore, role("slow"));
 }

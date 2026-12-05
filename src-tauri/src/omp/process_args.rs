@@ -54,7 +54,10 @@ async fn director_overlay_args(
             "OmpProcess: Director mode needs its MCP tool policy file and it could not be written ({err}); not launching without it"
         ))
     })?;
-    Ok(vec!["--config".to_string(), path.to_string_lossy().into_owned()])
+    Ok(vec![
+        "--config".to_string(),
+        path.to_string_lossy().into_owned(),
+    ])
 }
 
 /// The `--config` pair that switches the Project's MCP configuration off and pins the settings that

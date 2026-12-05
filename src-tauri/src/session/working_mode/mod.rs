@@ -8,6 +8,7 @@ pub(in crate::session) mod director_mcp;
 mod store;
 
 pub(in crate::session) use director::profile_for_launch;
+pub use director::{enter as enter_director, is_on as is_director, Entered};
 
 use std::sync::Arc;
 
@@ -165,6 +166,11 @@ pub(in crate::session) async fn launched_plan(agent: &SessionAgent) -> bool {
     agent.with_working_mode_state(|s| s.launched_plan).await
 }
 
+/// Whether the process now running was launched with the Director tool list.
+pub(in crate::session) async fn launched_director(agent: &SessionAgent) -> bool {
+    agent.with_working_mode_state(|s| s.launched_director).await
+}
+
 /// Marks a fixture agent as launched in plan mode or not, without the persistence `set_mode` does.
 #[cfg(test)]
 pub(crate) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool) {
@@ -174,6 +180,23 @@ pub(crate) async fn set_launched_plan_for_test(agent: &SessionAgent, plan: bool)
             s.launched_plan = plan;
             s.mode = if plan {
                 WorkingMode::Plan
+            } else {
+                WorkingMode::Interactive
+            };
+        })
+        .await;
+}
+
+/// Marks a fixture agent as launched in Director mode or not, without the persistence `set_mode` does.
+#[cfg(test)]
+pub(crate) async fn set_launched_director_for_test(agent: &SessionAgent, director: bool) {
+    agent
+        .with_working_mode_state(|s| {
+            s.loaded = true;
+            s.launched_plan = false;
+            s.launched_director = director;
+            s.mode = if director {
+                WorkingMode::Director
             } else {
                 WorkingMode::Interactive
             };

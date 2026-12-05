@@ -60,7 +60,10 @@ fn a_known_project_is_done_once_every_remembered_name_is_back_and_none_is_new() 
 fn a_project_never_launched_waits_for_its_first_names() {
     let cover = Cover::new(None, &BTreeSet::new());
 
-    assert_eq!(step(&cover, &BTreeSet::new(), Some(&BTreeSet::new())), Step::Wait);
+    assert_eq!(
+        step(&cover, &BTreeSet::new(), Some(&BTreeSet::new())),
+        Step::Wait
+    );
 }
 
 #[test]

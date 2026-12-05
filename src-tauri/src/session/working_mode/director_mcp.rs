@@ -153,7 +153,9 @@ pub(in crate::session) async fn on_request(agent: &SessionAgent, request: &Pendi
         .await
     {
         Ok(()) => {
-            let text = format!("Director mode refused {tool}: a Director does not use MCP tools. Staff can.");
+            let text = format!(
+                "Director mode refused {tool}: a Director does not use MCP tools. Staff can."
+            );
             agent.lane_notice(text, "info").await;
         }
         Err(err) => log::warn!("director: could not refuse {tool}: {err}"),

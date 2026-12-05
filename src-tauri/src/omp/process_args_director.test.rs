@@ -5,7 +5,10 @@ fn names(list: &[&str]) -> BTreeSet<String> {
 }
 
 fn scratch(label: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("refract-director-args-{label}-{}", uuid::Uuid::new_v4()))
+    std::env::temp_dir().join(format!(
+        "refract-director-args-{label}-{}",
+        uuid::Uuid::new_v4()
+    ))
 }
 
 #[tokio::test]
@@ -53,6 +56,10 @@ async fn a_director_overlay_that_cannot_be_written_fails_the_launch() {
     .await
     .expect_err("a Director must not launch without its MCP policy");
 
-    assert!(err.message.contains("not launching without it"), "{}", err.message);
+    assert!(
+        err.message.contains("not launching without it"),
+        "{}",
+        err.message
+    );
     let _ = std::fs::remove_file(&dir);
 }

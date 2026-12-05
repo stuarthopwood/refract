@@ -252,9 +252,16 @@ impl SessionAgent {
         pass_cwd_flag: bool,
         failure_prefix: &str,
     ) -> Result<(), AgentError> {
-        let first = self.launch_attempt(session, work_dir.clone(), pass_cwd_flag, failure_prefix, true);
+        let first = self.launch_attempt(
+            session,
+            work_dir.clone(),
+            pass_cwd_flag,
+            failure_prefix,
+            true,
+        );
         if first.await? {
-            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false).await?;
+            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false)
+                .await?;
         }
         Ok(())
     }
