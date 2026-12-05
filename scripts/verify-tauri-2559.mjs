@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate, getAccessibleName, rightClick } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, clickQuickCreate, getAccessibleName, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,7 +61,9 @@ function expectedView(items, view) {
     if (last && last.layer === entry.layer) last.ids.push(entry.id);
     else groups.push({ layer: entry.layer, ids: [entry.id] });
   }
-  return { ids: shown.map((entry) => entry.id), groups: groups.filter((g) => g.ids.length > 1).map((g) => g.ids) };
+  const wired = items.some((item) => (item.dependsOn ?? []).some((parent) => byId.has(parent)));
+  // A checklist with no dependency has no layers to share, so no run is a group.
+  return { ids: shown.map((entry) => entry.id), groups: wired ? groups.filter((g) => g.ids.length > 1).map((g) => g.ids) : [] };
 }
 
 /** Role and name of the accessibility subtree under `selector`, keeping the nodes a screen reader announces as structure. */
@@ -124,8 +126,8 @@ async function drag(cdp, from, to) {
   await sleep(500);
 }
 
-const LONG_STEP =
-  'Run the full end-to-end regression suite against the staging environment and confirm every database migration, including supercalifragilistic-migration-2026-12-05-rollback-snapshot-verification, completes without data loss';
+// Under the 200-byte step cap (`CHECKLIST_CAPS.maxTextBytes`) and still long, with a long hyphenated token.
+const LONG_STEP = 'Run the full regression suite on staging and confirm supercalifragilistic-migration-2026-12-05-rollback-snapshot-verification completes without data loss, then tag the release candidate';
 
 async function main() {
   const dataDir = path.join(ROOT, 'data');
@@ -192,7 +194,14 @@ async function main() {
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge mounted' });
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
     await addRepository(cdp, repoDir);
-    await createSessionViaQuickCreate(cdp, repoName);
+    // A new Project asks to be trusted before its first Session starts; decline, which still starts the Session and keeps the scratch data free of a trust record.
+    const rowCount = `(Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelectorAll('li').length ?? 0)`;
+    const rowsBefore = await cdp.evaluate(rowCount);
+    await clickQuickCreate(cdp, repoName);
+    const declineTrust = `Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent.trim() === 'Start without trusting')`;
+    await cdp.waitFor(`!!${declineTrust}`, { timeoutMs: 15_000, label: 'trust prompt shown' });
+    await cdp.click(declineTrust);
+    await cdp.waitFor(`(() => { const msg = document.querySelector('[aria-label="Message"]'); return ${rowCount} > ${rowsBefore} && !!msg && !msg.disabled; })()`, { timeoutMs: 60_000, label: 'Session row added and composer enabled' });
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
     const pid = await pidOfNewestSession();
@@ -326,7 +335,7 @@ async function main() {
       pid
     );
     check(!wired.isError && wired.body.error === undefined, 'agent wired the dependencies', wired.body);
-    await cdp.waitFor(`${SECTION}.querySelector('[data-slot="parallel-bracket"]')`, { timeoutMs: 15_000, label: 'brackets appear once dependencies exist' });
+    await cdp.waitFor(`!!${SECTION}.querySelector('[data-slot="parallel-bracket"]')`, { timeoutMs: 15_000, label: 'brackets appear once dependencies exist' });
     log('pane width at demo time', await paneWidth());
 
     const DEMO = { ids: ['i1', 'i7', 'i2', 'i3', 'i4', 'i5', 'i6'], groups: [['i1', 'i7'], ['i3', 'i4'], ['i5', 'i6']] };
@@ -394,6 +403,7 @@ async function main() {
     // 5. 240, 320 and 380 px with a long step: no clipping, no sideways scroll, the long text wraps inside its row.
     const added = await call({ action: 'update', baseRev: (await call({ action: 'get', full: true }, pid)).body.seenRev, requestId: 'live-2559-long', ops: [{ op: 'add', item: { text: LONG_STEP, owner: 'either' } }] }, pid);
     check(!added.isError && added.body.error === undefined, 'agent added the long step', added.body);
+    await showView('To do');
     await cdp.waitFor(`!!${rowSel('i8')}`, { timeoutMs: 15_000, label: 'long step row' });
     const fit = () =>
       cdp.evaluate(`(() => {
@@ -464,6 +474,7 @@ async function main() {
       pid
     );
     check(!flat.isError && flat.body.error === undefined, 'agent replaced the checklist with a flat one', flat.body);
+    await showView('To do');
     await cdp.waitFor(`${SECTION}.innerText.includes('Flat plan') && !!${rowSel('i4')}`, { timeoutMs: 15_000, label: 'flat checklist rendered' });
     for (const [label, view] of [['To do', 'todo'], ['All', 'all']]) await checkList(`flat-${view}`, label, view, { ids: ['i1', 'i2', 'i3', 'i4'], groups: [] });
     await checkGraph('flat-graph', await liveItems());
