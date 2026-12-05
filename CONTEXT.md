@@ -219,6 +219,14 @@ _Avoid_: Plan (for the Checklist), todo list, task list
 One step of a **Checklist**, with a stable id that is never reused, a status, an owner (agent, human or either), an optional value and a flag for whether the agent can complete it. The owner, the value requirement and the agent-completable flag are fixed when the item is created; to change one, remove the item and add it again. A completed item is frozen for the agent, and only the developer can reopen it. Ids are per **Session**. Messages about a step name its id. A **Checklist item** is not a **Todo task**.
 _Avoid_: Todo task, task, step (in UI text), plan item
 
+**Dependency order**:
+The order a **Checklist**'s items are listed in the lists and the Graph (issue #2559): an item comes after every item it lists in `dependsOn`, ties keep the stored order, and each item shows its step number. The stored order is not changed; this is a display order only.
+_Avoid_: Sort order, priority
+
+**Parallel group**:
+Items of a **Checklist** that share the same dependencies and so can run at the same time (issue #2559). The lists draw them in one bracket labelled "Can run in parallel" and the accessibility tree names the group.
+_Avoid_: Batch, swimlane
+
 **Waiting**:
 The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Do this item** button is disabled. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
 _Avoid_: Blocked (for a derived wait), pending

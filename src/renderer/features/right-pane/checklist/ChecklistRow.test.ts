@@ -17,12 +17,23 @@ const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.ex
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
 
 describe('ChecklistRow', () => {
-  it('tick_labelled_by_item_text', () => {
-    const html = render(makeItem({ id: 'a', text: 'Write the spec' }))
-    const labelledBy = /aria-labelledby="([^"]+)"/.exec(tickTag(html))?.[1]
-    expect(labelledBy).toBeDefined()
-    expect(html).toContain(`id="${labelledBy}"`)
-    expect(new RegExp(`id="${labelledBy}"[^>]*>Write the spec<`).test(html)).toBe(true)
+  it('tick_labelled_by_the_number_then_the_item_text', () => {
+    const html = render(makeItem({ id: 'i3', text: 'Write the spec' }))
+    const [numberId, textId] = /aria-labelledby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
+    expect(numberId).toBeDefined()
+    expect(textId).toBeDefined()
+    expect(new RegExp(`id="${numberId}"[^>]*>#i3<`).test(html)).toBe(true)
+    expect(new RegExp(`id="${textId}"[^>]*>Write the spec<`).test(html)).toBe(true)
+  })
+
+  it('shows_the_item_id_as_a_muted_number_before_the_text', () => {
+    const html = render(makeItem({ id: 'i3', text: 'Write the spec' }))
+    expect(html).toMatch(/id="[^"]*" data-checklist-number="true" class="[^"]*text-muted-foreground[^"]*">#i3<\/span><span[^>]*>Write the spec</)
+  })
+
+  it('a_complete_row_gets_the_success_tone_check_and_an_upcoming_one_none', () => {
+    expect(render(makeItem({ id: 'a', status: 'complete' }))).toContain('text-severity-success')
+    expect(render(makeItem({ id: 'a', status: 'upcoming' }))).not.toContain('text-severity-success')
   })
 
   it('tick_has_a_24px_target_around_a_16px_box', () => {
