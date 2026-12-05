@@ -419,6 +419,7 @@ pub async fn write_key(
     }
     set_config_with(executor, key, value, &[])
         .await
+        .map(|_| ())
         .map_err(omp_error)
 }
 

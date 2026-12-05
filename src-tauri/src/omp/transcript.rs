@@ -37,9 +37,9 @@ mod turn_error;
 use turn_error::{build_turn_error_item, current_turn_has_error};
 mod stream_delta;
 use stream_delta::DeltaStream;
+mod notice_source;
 #[cfg(test)]
 mod notice_source_tests;
-mod notice_source;
 
 /// One renderer-facing transcript row, wire-identical to `model.ts`'s `TranscriptItem`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
