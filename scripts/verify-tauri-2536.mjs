@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-// Live CDP check for #2536 (FR-577..FR-589, SC-126..SC-129, tasks T1540 live part and T1556): Rewind to here, Fork from here,
-// Copy and Edit and resend on chat log messages. The scratch debug exe runs against the fake `omp` in serve mode with a seeded
-// tree of three user turns and two agent replies (the Session then adds one live turn), so get_tree / navigate_tree / fork
-// answer like OMP 18.22.2. All data is scratch (REFRACT_DATA_DIR, REFRACT_OMP_SESSIONS_DIR = the fake's serve root), never
-// the real %APPDATA%\refract-tauri or ~/.omp.
-// Usage: CARGO_TARGET_DIR=<shared target> node scripts/verify-tauri-2536.mjs
-// REFRACT_2536_REUSE_EXE=<path to an exe built from this checkout> skips the rebuild while iterating on the script.
+// Live CDP check for #2536 (FR-577..FR-589, SC-126..SC-129, T1540 live part, T1556): Rewind/Fork/Copy/Edit-and-resend on chat
+// log messages. The scratch debug exe runs against the fake `omp` in serve mode with a seeded tree (three user turns, two agent
+// replies, one live turn added by the Session) so get_tree/navigate_tree/fork answer like OMP 18.22.2. All data is scratch
+// (REFRACT_DATA_DIR, REFRACT_OMP_SESSIONS_DIR = the fake's serve root), never the real %APPDATA%\refract-tauri or ~/.omp.
+// Usage: CARGO_TARGET_DIR=<shared target> node scripts/verify-tauri-2536.mjs [REFRACT_2536_REUSE_EXE=<exe> skips the rebuild].
 
 import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readFileSync, statSync, copyFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
