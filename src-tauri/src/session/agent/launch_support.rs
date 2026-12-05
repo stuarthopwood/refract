@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 
-use crate::omp::process::{ApprovalMode as ProcApprovalMode, OmpProcess};
+use crate::omp::process::{ApprovalMode as ProcApprovalMode, OmpProcess, OmpProcessOptions};
 use crate::store::registry::Session;
 use crate::store::settings::ApprovalMode;
 
@@ -25,6 +25,24 @@ pub(super) fn to_process_mode(mode: ApprovalMode) -> ProcApprovalMode {
         ApprovalMode::EditFreely => ProcApprovalMode::EditFreely,
         ApprovalMode::Auto => ProcApprovalMode::Auto,
     }
+}
+
+/// Which optional blocks the Session rules file carries: the `gh stack` block (#1867) and the
+/// persona staffing block (#2675).
+pub(super) async fn apply_rule_flags(agent: &SessionAgent, opts: &mut OmpProcessOptions) {
+    let (stack_setting, personas) = {
+        let settings = agent.settings.lock().await;
+        let settings = settings.get();
+        (
+            settings.stacked_pull_requests,
+            settings.agent_personas.enabled,
+        )
+    };
+    opts.stacked_prs = crate::github::gh_stack_state::stack_rules_enabled(
+        stack_setting,
+        &crate::github::gh_stack_state::state(crate::github::gh_stack_state::runtime()).await,
+    );
+    opts.staff_names = personas;
 }
 
 /// Also bounds approval-dialog target strings in `agent::requests`.

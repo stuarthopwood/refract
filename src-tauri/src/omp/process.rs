@@ -82,6 +82,8 @@ pub struct OmpProcessOptions {
     pub project_tools: BTreeSet<String>,
     /// Adds the `gh stack` block to the Session rules (#1867).
     pub stacked_prs: bool,
+    /// Adds the persona staffing block to the Session rules (#2675).
+    pub staff_names: bool,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
     /// spawn cwd is its own home folder, which is the Personal Agent's cwd.
     pub pass_cwd_flag: bool,
@@ -104,6 +106,7 @@ impl OmpProcessOptions {
             project_untrusted: false,
             project_tools: BTreeSet::new(),
             stacked_prs: false,
+            staff_names: false,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
             ready_ceiling_ms: READY_CEILING_MS,

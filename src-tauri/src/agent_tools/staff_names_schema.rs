@@ -13,13 +13,14 @@ pub const STAFF_NAMES: &str = "refract_staff_names";
 pub const MAX_COUNT: usize = 8;
 
 pub fn description() -> &'static str {
-    "Reserve display names for the subagents you are about to spawn. Call this once before you \
-spawn them and use each returned `taskName` as the `name` of one `task` entry; Refract shows the \
-person's `displayName` and `title` for that agent. `count` is how many names (1 to 8). Pass `for` \
-to say what each is for, one `{ agent, task }` per name in order (`agent` the agent type, `task` a \
-few words), so the title fits; it can be shorter than `count`. A reserved name is held for a few \
-minutes, so spawn soon. When `personas` is false in the result, there are no names: name your \
-tasks as you did before."
+    "Reserve display names for the subagents you are about to spawn. ALWAYS call this once, before \
+you call `task` to spawn subagents, with `count` the number of `task` entries (1 to 8). Then give \
+each `task` entry one returned `taskName` as its name, unchanged; do not invent names. Refract \
+shows the person's `displayName` and `title` for that agent. Pass `for` to say what each is for, \
+one `{ agent, task }` per name in order (`agent` the agent type, `task` a few words), so the \
+title fits; it can be shorter than `count`. A reserved name is held for a few minutes, so spawn \
+soon. When `personas` is false in the result, there are no names: name your tasks as you did \
+before."
 }
 
 pub fn parameters() -> Value {
