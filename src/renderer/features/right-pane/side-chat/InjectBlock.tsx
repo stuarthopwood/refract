@@ -22,7 +22,7 @@ export function InjectBlock({ text, complete, sent, blockedReason, onInject }: I
   const reasonId = useId()
   const blocked = blockedReason !== undefined
   return (
-    <div role="group" aria-label="Steering prompt for the main session" className="flex flex-col gap-2 rounded-lg border border-primary/50 bg-chat-card-bg p-2">
+    <div role="group" aria-label="Steering prompt for the main session" className="flex flex-col gap-2 rounded-lg border border-primary bg-chat-card-bg p-2">
       <p className="whitespace-pre-wrap break-words text-sm">{text}</p>
       {complete && (
         <div className="flex flex-wrap items-center justify-end gap-2">
