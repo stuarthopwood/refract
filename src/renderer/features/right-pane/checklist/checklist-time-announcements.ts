@@ -22,3 +22,13 @@ export function timeAnnouncements(before: ReadonlyMap<string, TimeState>, items:
   }
   return { lines, states }
 }
+
+/**
+ * One clock change: the sentence to speak (null when nothing entered `warning` or `overdue`) and the states to pass next time.
+ * With no `before` the states are only recorded, so the first look at a checklist speaks nothing.
+ */
+export function followTimeStates(before: ReadonlyMap<string, TimeState> | null, items: readonly ChecklistItem[], now: number): { message: string | null; states: Map<string, TimeState> } {
+  if (before === null) return { message: null, states: timeStates(items, now) }
+  const { lines, states } = timeAnnouncements(before, items, now)
+  return { message: lines.length === 0 ? null : lines.join('. '), states }
+}

@@ -133,7 +133,7 @@ function RailButton({ panel, sessionId, reorderProps, pressed, tabIndex, buttonR
       <Icon aria-hidden />
       {pressed && <ActiveIndicatorBar />}
       {count && <CountBadge value={count.value} tone={count.tone ?? (panel.id === 'subagents' ? 'accent' : 'neutral')} />}
-      {panel.id === 'checklist' && <ChecklistRailClock sessionId={sessionId} />}
+      {panel.id === 'checklist' && <ChecklistRailClock sessionId={sessionId} panelShown={pressed} />}
     </RailIconButton>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeItem } from './checklist-fixtures'
-import { timeAnnouncements, timeStates } from './checklist-time-announcements'
+import { followTimeStates, timeAnnouncements, timeStates } from './checklist-time-announcements'
 
 const START = Date.parse('2026-12-04T10:00:00Z')
 const running = (id: string, minutes: number) =>
@@ -27,5 +27,25 @@ describe('timeAnnouncements', () => {
     const items = [running('a', 15)]
     const done = [{ ...items[0]!, status: 'complete' as const, completedAt: '2026-12-04T10:10:00Z' }]
     expect(timeAnnouncements(timeStates(items, minute(1)), done, minute(11)).lines).toEqual([])
+  })
+})
+
+describe('followTimeStates', () => {
+  it('seeds_silently_then_speaks_a_step_entering_warning_once_and_plain_ticks_say_nothing', () => {
+    const items = [running('a', 15), running('b', 60)]
+    const seed = followTimeStates(null, items, minute(1))
+    expect(seed.message).toBeNull()
+    const quiet = followTimeStates(seed.states, items, minute(2))
+    expect(quiet.message).toBeNull()
+    const warned = followTimeStates(quiet.states, items, minute(10))
+    expect(warned.message).toBe('Step a: 5 min left')
+    expect(followTimeStates(warned.states, items, minute(10) + 1000).message).toBeNull()
+    expect(followTimeStates(warned.states, items, minute(11)).message).toBeNull()
+  })
+
+  it('joins_steps_that_cross_together_into_one_sentence', () => {
+    const items = [running('a', 15), running('b', 15)]
+    const seed = followTimeStates(null, items, minute(1))
+    expect(followTimeStates(seed.states, items, minute(10)).message).toBe('Step a: 5 min left. Step b: 5 min left')
   })
 })

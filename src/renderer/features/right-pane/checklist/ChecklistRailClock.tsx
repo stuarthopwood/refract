@@ -1,9 +1,9 @@
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
-import { useChecklistClock } from './useChecklistClock'
+import { useChecklistRailClock } from './useChecklistClock'
 
-/** Renders nothing: the rail is mounted while the panel is closed, so it keeps the shared clock running for the overdue badge (FR-655). */
-export function ChecklistRailClock({ sessionId }: { sessionId: string | null }) {
+/** Renders nothing: the rail is mounted while the panel is closed, so it keeps the shared clock right for the overdue badge (FR-655); the shown panel's own clock takes over. */
+export function ChecklistRailClock({ sessionId, panelShown }: { sessionId: string | null; panelShown: boolean }) {
   const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
-  useChecklistClock(items)
+  useChecklistRailClock(items, panelShown)
   return null
 }
