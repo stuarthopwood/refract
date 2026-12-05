@@ -16,11 +16,14 @@ export function useRepositoryUserName(repositoryId: string | null): string | und
       return
     }
     let cancelled = false
-    void window.refract.repositories.userName(repositoryId).then((result) => {
-      if (cancelled || !result.ok) return
-      userNameCache.set(repositoryId, result.value)
-      setName(result.value)
-    })
+    void window.refract.repositories
+      .userName(repositoryId)
+      .then((result) => {
+        if (cancelled || !result.ok) return
+        userNameCache.set(repositoryId, result.value)
+        setName(result.value)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }

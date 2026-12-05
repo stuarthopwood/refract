@@ -28,7 +28,7 @@ describe('layoutGraph', () => {
 
   it('keeps_the_grid_gaps_on_the_8px_grid', () => {
     const { nodes } = layoutGraph(diamond)
-    expect((nodes.get('i2')?.x ?? 0) - (nodes.get('i1')?.x ?? 0) - 64).toBe(32)
+    expect((nodes.get('i2')?.x ?? 0) - (nodes.get('i1')?.x ?? 0) - 84).toBe(32)
     expect((nodes.get('i3')?.y ?? 0) - (nodes.get('i2')?.y ?? 0) - 24).toBe(16)
   })
 

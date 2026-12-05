@@ -1,11 +1,25 @@
 // The repo has no DOM, so the avatar renders to a string. The file is `.test.ts` because vitest only includes `src/**/*.test.ts`.
-import { createElement } from 'react'
+import { createElement, Fragment, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ItemOwner } from '../../../../shared/checklist'
 import { OwnerAvatar, OWNER_LABEL } from './OwnerAvatar'
+import type * as TooltipModule from '@/components/ui/tooltip'
+import type * as UserAvatarModule from '@/components/UserAvatar'
 
+type UserAvatarProps = ComponentProps<typeof UserAvatarModule.UserAvatar>
+
+// Radix renders tooltip content in a portal that is empty on the server, so the content is inlined to read its text.
+vi.mock('@/components/ui/tooltip', async (importActual) => ({
+  ...(await importActual<typeof TooltipModule>()),
+  TooltipContent: ({ children }: { children: ReactNode }) => createElement('span', { 'data-slot': 'tooltip-content' }, children)
+}))
+// The image only loads in a browser, so the human avatar is read through the `src` it is given.
+vi.mock('@/components/UserAvatar', async (importActual) => {
+  const actual = await importActual<typeof UserAvatarModule>()
+  return { UserAvatar: (props: UserAvatarProps) => createElement(Fragment, null, createElement('i', { 'data-src': props.src }), createElement(actual.UserAvatar, props)) }
+})
 const render = (owner: ItemOwner, extra: { userName?: string; userAvatarUrl?: string } = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(OwnerAvatar, { owner, agentName: 'Refract', userName: 'Stuart Hopwood', ...extra })))
 
@@ -17,6 +31,7 @@ describe('OwnerAvatar', () => {
   ] as const)('%s_is_one_image_named_%s', (owner, name) => {
     const html = render(owner)
     expect(OWNER_LABEL[owner]).toBe(name)
+    expect(html).toContain(`data-slot="tooltip-content">${name.replace("'", '&#x27;')}<`)
     expect(html.match(/role="img"/g)).toHaveLength(1)
     expect(html).toContain(`aria-label="${name.replace("'", '&#x27;')}"`)
   })
@@ -29,6 +44,10 @@ describe('OwnerAvatar', () => {
     const html = render('human')
     expect(html).toContain('data-glyph="SH"')
     expect(html).not.toContain('lucide-bot')
+  })
+
+  it('human_avatar_gets_the_passed_image_url', () => {
+    expect(render('human', { userAvatarUrl: 'data:image/png;base64,AAAA' })).toContain('data-src="data:image/png;base64,AAAA"')
   })
 
   it('agent_shows_a_bot_icon_not_a_letter_and_not_the_users_initials', () => {

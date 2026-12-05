@@ -37,7 +37,7 @@ export function nextLine(items: readonly GraphItem[], nextId: string | null): st
   return next === undefined ? [] : [`Next: ${describeItem(next)}`]
 }
 
-const NODE_W = 64
+const NODE_W = 84
 const NODE_H = 24
 const GAP_X = 32
 const GAP_Y = 16
@@ -163,7 +163,7 @@ export function DependencyGraph({ items, nextId = null, onOpenItem }: GraphProps
                 style={{ left: at?.x, top: at?.y, width: NODE_W, height: NODE_H }}
               >
                 {`#${item.id}`}
-                {isNext && <span className="text-[10px]">Next</span>}
+                {isNext && <span className="text-xs">Next</span>}
                 {complete && <CheckIcon aria-hidden className="size-3" />}
               </Button>
             )

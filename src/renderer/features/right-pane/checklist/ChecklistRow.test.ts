@@ -73,9 +73,11 @@ describe('ChecklistRow', () => {
     const holder = render(makeItem({ id: 'a', status: 'upcoming' }), { isNext: true })
     expect(holder).toMatch(/<li[^>]*aria-current="step"/)
     expect(textOf(holder)).toContain('Next')
+    expect(holder).toMatch(/data-slot="next-badge"[^>]*><svg[^>]*lucide-circle-arrow-right/)
     const storedOnly = render(makeItem({ id: 'a', status: 'next' }))
     expect(storedOnly).not.toContain('aria-current')
     expect(textOf(storedOnly)).not.toContain('Next')
+    expect(storedOnly).not.toContain('lucide-circle-arrow-right')
   })
 
   it('every_row_names_its_owner_to_assistive_tech_in_the_ticks_description', () => {
