@@ -8,6 +8,7 @@ const agent = (name: string, overrides: Partial<SubAgentItem> = {}): SubAgentIte
   toolCallId: 'c',
   specIndex: 0,
   name,
+  displayName: name,
   status: 'finished',
   ...overrides
 })

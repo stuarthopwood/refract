@@ -18,7 +18,14 @@ export interface SubAgentItem {
   key: string
   toolCallId: string
   specIndex: number
+  /** The agent's OMP name; the key that dependencies, Stage titles and `agent://` references use. */
   name: string
+  /** The persona's display name when one is shown, else `name`; what every surface draws (FR-751). */
+  displayName: string
+  /** The persona's title; present only while a persona is shown. */
+  title?: string
+  /** The name OMP knows the agent by, shown in the tooltip next to a persona. */
+  ompId?: string
   role?: string
   /** One-line outcome: the result's first line, else the summary's `taskSummary`. */
   whatItDid?: string

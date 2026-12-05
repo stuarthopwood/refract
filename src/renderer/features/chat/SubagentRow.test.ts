@@ -52,7 +52,7 @@ type SubagentItem = Extract<TranscriptItem, { kind: 'subagent' }>
 const ITEM: SubagentItem = { kind: 'subagent', id: 'i1', toolCallId: 't1', specIndex: 0, name: 'GateA11y', task: 'Check it', status: 'done', messageId: 'm1' }
 
 function agent(overrides: Partial<SubAgentItem> = {}): SubAgentItem {
-  return { id: 'GateA11y', key: 't1:0', toolCallId: 't1', specIndex: 0, name: 'GateA11y', status: 'finished', ...overrides }
+  return { id: 'GateA11y', key: 't1:0', toolCallId: 't1', specIndex: 0, name: 'GateA11y', displayName: 'GateA11y', status: 'finished', ...overrides }
 }
 
 const render = (a: SubAgentItem, flat = false) => renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, flat }))

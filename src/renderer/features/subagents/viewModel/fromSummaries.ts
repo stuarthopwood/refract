@@ -13,6 +13,8 @@ function fromSummaryOnly(item: SubagentSummary): AgentInput {
     toolCallId: item.toolCallId,
     specIndex: item.specIndex,
     name: item.nameOrTask,
+    persona: item.persona,
+    ompId: item.ompId,
     status: item.status,
     startedAt: item.startedAt,
     durationMs: item.durationMs,
