@@ -12,7 +12,7 @@ use crate::checklist::item_message::prepare;
 use crate::checklist::model::{Actor, SendAction};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
-use crate::events::checklist_update_payload;
+use crate::events::checklist::emit_checklist_update;
 use crate::session::agent::{outcome_name, MessageDelivery};
 use crate::session::AgentError;
 
@@ -47,7 +47,8 @@ pub async fn item_message_with(
     action: SendAction,
     text: Option<String>,
 ) -> Result<Value, IpcError> {
-    let live = live_session(host, session_id).await?;
+    let home = host.home_of(session_id).await;
+    let live = live_session(host, &home).await?;
     if !host.has_agent(session_id) {
         return Err(IpcError::new(
             "agent-not-running",
@@ -56,7 +57,7 @@ pub async fn item_message_with(
     }
     let (wanted, item) = (checklist_id.to_string(), item_id.to_string());
     let emit = host.emitter();
-    let session = session_id.to_string();
+    let audience = host.audience(&home).await;
     let prepared = host
         .store()
         .apply_detached_then(
@@ -68,19 +69,20 @@ pub async fn item_message_with(
             },
             move |out| {
                 if out.changed {
-                    emit(checklist_update_payload(
-                        &session,
+                    emit_checklist_update(
+                        &emit,
+                        &audience,
                         &out.checklist,
                         Actor::Developer,
                         false,
-                    ));
+                    );
                 }
             },
         )
         .await;
     let prepared = match prepared {
         Ok(prepared) => prepared,
-        Err(StoreError::Op(e)) => return refusal(host, session_id, &e).await,
+        Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
     };
     match host.deliver(session_id, prepared.text.clone()).await {
@@ -91,7 +93,17 @@ pub async fn item_message_with(
         Err(err) => {
             // `prompt-failed` tells the panel the value is saved; `restore-failed` says the undo itself failed, so the item may not be as it was.
             let refused = IpcError::new("prompt-failed", err.message);
-            match undo_send(host, session_id, checklist_id, item_id, action, &prepared).await {
+            match undo_send(
+                host,
+                session_id,
+                &home,
+                checklist_id,
+                item_id,
+                action,
+                &prepared,
+            )
+            .await
+            {
                 Ok(()) => Err(refused),
                 Err(undo) => Err(IpcError::new(
                     "restore-failed",
@@ -110,14 +122,15 @@ pub async fn item_message_with(
 async fn undo_send(
     host: &impl ItemHost,
     session_id: &str,
+    home: &str,
     checklist_id: &str,
     item_id: &str,
     action: SendAction,
     prepared: &crate::checklist::item_message::Prepared,
 ) -> Result<(), IpcError> {
-    let live = live_session(host, session_id).await?;
+    let live = live_session(host, home).await?;
     let emit = host.emitter();
-    let session = session_id.to_string();
+    let audience = host.audience(home).await;
     let (checklist_id, item_id) = (checklist_id.to_string(), item_id.to_string());
     let (rev, text) = (prepared.rev, prepared.text.clone());
     host.store()
@@ -133,12 +146,7 @@ async fn undo_send(
             },
             move |restored| {
                 if let Some(list) = restored {
-                    emit(checklist_update_payload(
-                        &session,
-                        list,
-                        Actor::Developer,
-                        false,
-                    ));
+                    emit_checklist_update(&emit, &audience, list, Actor::Developer, false);
                 }
             },
         )

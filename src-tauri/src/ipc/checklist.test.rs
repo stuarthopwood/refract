@@ -12,6 +12,8 @@ struct FakeHost {
     emitted: Arc<tokio::sync::Notify>,
     /// `(payload, whether the Session's file was on disk when the event was emitted)`.
     emits: Arc<Mutex<Vec<(Value, bool)>>>,
+    /// The Director's home and every Session sharing its list; `None` keeps each Session's own.
+    tree: Option<(String, Vec<String>)>,
 }
 
 impl Host for FakeHost {
@@ -24,6 +26,16 @@ impl Host for FakeHost {
     }
     fn is_deleting(&self, _id: &str) -> bool {
         false
+    }
+    async fn home_of(&self, id: &str) -> String {
+        self.tree
+            .as_ref()
+            .map_or_else(|| id.to_string(), |(home, _)| home.clone())
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        self.tree
+            .as_ref()
+            .map_or_else(|| vec![owner.to_string()], |(_, members)| members.clone())
     }
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {
         let (emits, emitted) = (Arc::clone(&self.emits), Arc::clone(&self.emitted));
@@ -45,6 +57,7 @@ fn host(live: bool) -> FakeHost {
         entered: tokio::sync::Notify::new(),
         emitted: Arc::new(tokio::sync::Notify::new()),
         emits: Arc::new(Mutex::new(Vec::new())),
+        tree: None,
     }
 }
 
@@ -126,6 +139,40 @@ async fn mutate_item_changed_returns_current_checklist() {
         json!(Actor::Agent)
     );
     assert!(host.emits.lock().unwrap().is_empty());
+}
+
+fn director_tree() -> Option<(String, Vec<String>)> {
+    Some(("s1".into(), vec!["s1".into(), "m1".into()]))
+}
+
+#[tokio::test]
+async fn a_managers_panel_reads_and_writes_the_home_list_and_every_member_hears_it() {
+    let mut host = host(true);
+    host.tree = director_tree();
+    seed(&host).await;
+
+    let got = get_with(&host, "m1").await.unwrap();
+    assert_eq!(got["checklist"]["id"], json!("p1"));
+    let out = mutate_with(&host, "m1", "p1", 1, None, &tick())
+        .await
+        .unwrap();
+
+    assert_eq!(out["items"][0]["status"], json!("complete"));
+    let emits = host.emits.lock().unwrap();
+    let heard: Vec<_> = emits.iter().map(|(p, _)| p["sessionId"].clone()).collect();
+    assert_eq!(heard, [json!("s1"), json!("m1")]);
+    assert!(emits.iter().all(|(p, _)| p["checklist"] == out));
+    assert!(!host.dir.path().join("m1.json").exists());
+}
+
+#[tokio::test]
+async fn outside_a_director_tree_a_session_keeps_its_own_list() {
+    let host = host(true);
+    seed(&host).await;
+
+    let got = get_with(&host, "m1").await.unwrap();
+
+    assert_eq!(got["checklist"], Value::Null);
 }
 
 #[tokio::test]

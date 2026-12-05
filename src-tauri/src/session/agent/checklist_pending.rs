@@ -11,6 +11,8 @@ use crate::checklist::records::{
     has_send_record, refuse_complete, settle_all, settle_started, settle_unstarted, start_entry,
 };
 use crate::checklist::store::LiveSession;
+use crate::checklist::tree_live::{audience_live, resolve_live};
+use crate::events::checklist::emit_checklist_update;
 use crate::omp::transcript::TranscriptItem;
 
 impl SessionAgent {
@@ -137,21 +139,19 @@ impl SessionAgent {
         let Some(manager) = self.tool_manager() else {
             return;
         };
-        let known = self
-            .registry
-            .lock()
+        let home = resolve_live(&self.registry, &manager, &self.session_id)
             .await
-            .get_session(&self.session_id)
-            .is_some();
+            .map_or_else(|| self.session_id.clone(), |tree| tree.home_id);
+        let known = self.registry.lock().await.get_session(&home).is_some();
         let Ok(live) = LiveSession::check(
-            &self.session_id,
+            &home,
             |_| known,
             crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting,
         ) else {
             return;
         };
         let events = self.events.clone();
-        let session_id = self.session_id.clone();
+        let audience = audience_live(&self.registry, &manager, &home).await;
         let result = manager
             .checklists()
             .apply_detached_then(
@@ -170,12 +170,13 @@ impl SessionAgent {
                 },
                 move |list: &Option<Checklist>| {
                     if let Some(list) = list {
-                        events.emit_checklist_update(crate::events::checklist_update_payload(
-                            &session_id,
+                        emit_checklist_update(
+                            |payload| events.emit_checklist_update(payload),
+                            &audience,
                             list,
                             Actor::Developer,
                             false,
-                        ));
+                        );
                     }
                 },
             )

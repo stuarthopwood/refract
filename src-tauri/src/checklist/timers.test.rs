@@ -155,14 +155,13 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
         "i1".into(),
         5,
         60_000,
-        move |v| tx.send(v).unwrap(),
+        move |list| tx.send(list.rev).unwrap(),
     )
     .await
     .unwrap();
 
     assert_eq!(until, 360_000);
-    let payload = rx.try_recv().unwrap();
-    assert_eq!(payload["sessionId"], "s1");
+    assert_eq!(rx.try_recv().unwrap(), before.0);
     let after = store
         .read(&live("s1"), |f| {
             let list = f.active.clone().unwrap();

@@ -4,13 +4,10 @@
 
 use std::sync::Arc;
 
-use serde_json::Value;
-
-use super::model::{Actor, ChecklistFile, ItemStatus, TimerEntry};
+use super::model::{Checklist, ChecklistFile, ItemStatus, TimerEntry};
 use super::ops::{find, ChecklistError, ErrorCode};
 use super::store::{ChecklistStore, LiveSession, StoreError};
 use super::time_box::{due_at, iso};
-use crate::events::checklist_update_payload;
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -142,8 +139,9 @@ pub fn snooze_step(
     Ok(until)
 }
 
-/// `checklist:update` after a snooze, so the panel can show it. The write is detached from the
-/// caller, so a dropped call cannot leave a snooze half-saved. Returns the instant it will sound.
+/// Runs `announce` with the checklist after a snooze, so the panel can show it. The write is
+/// detached from the caller, so a dropped call cannot leave a snooze half-saved. Returns the
+/// instant it will sound.
 pub async fn snooze(
     store: &Arc<ChecklistStore>,
     live: LiveSession,
@@ -151,9 +149,8 @@ pub async fn snooze(
     item_id: String,
     minutes: u32,
     now_ms: i64,
-    emit: impl Fn(Value) + Send + 'static,
+    announce: impl FnOnce(&Checklist) + Send + 'static,
 ) -> Result<i64, StoreError> {
-    let session = live.id().to_string();
     store
         .apply_detached_then(
             live,
@@ -162,14 +159,7 @@ pub async fn snooze(
                 let list = file.active.clone().expect("snooze_step found the list");
                 Ok((until, list))
             },
-            move |(_, list)| {
-                emit(checklist_update_payload(
-                    &session,
-                    list,
-                    Actor::Developer,
-                    false,
-                ))
-            },
+            move |(_, list)| announce(list),
         )
         .await
         .map(|(until, _)| until)

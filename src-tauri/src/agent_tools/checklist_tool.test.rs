@@ -22,6 +22,8 @@ struct FakeHost {
     /// Set to make the fake caller a member of a Director tree whose home is `s1`.
     tree: Option<TreeCaller>,
     children: Vec<String>,
+    /// Who the fake registry says shares the home's file; `None` means the owner alone.
+    audience: Option<Vec<String>>,
 }
 
 impl Host for FakeHost {
@@ -47,6 +49,11 @@ impl Host for FakeHost {
     }
     async fn live_children(&self, _home_id: &str) -> Vec<String> {
         self.children.clone()
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        (self.audience)
+            .clone()
+            .unwrap_or_else(|| vec![owner.to_string()])
     }
     async fn ask(&self, _card: PendingRequest) -> Result<(), ToolError> {
         self.asks.fetch_add(1, Ordering::SeqCst);
@@ -86,6 +93,7 @@ fn host(approve: bool) -> Arc<FakeHost> {
         emits: Arc::new(Mutex::new(Vec::new())),
         tree: None,
         children: Vec::new(),
+        audience: None,
     })
 }
 
@@ -514,6 +522,7 @@ fn member(base: &FakeHost, caller: &str, role: Option<Role>) -> FakeHost {
             role,
         }),
         children: vec!["m1".into()],
+        audience: role.map(|_| vec!["s1".into(), "m1".into(), "m2".into()]),
     }
 }
 
@@ -576,6 +585,25 @@ async fn manager_changes_its_own_step_in_the_home_list() {
         !base.file_of("m1").exists(),
         "a tree caller never gets a list of its own"
     );
+}
+
+#[tokio::test]
+async fn one_tree_write_announces_one_payload_per_member_at_one_rev() {
+    let (base, _director) = assigned_tree().await;
+    let manager = member(&base, "m1", Some(Role::Manager));
+    let seen = call(&manager, json!({ "action": "get" })).await["seenRev"].clone();
+    let own = json!({
+        "action": "update", "baseRev": seen,
+        "ops": [{ "op": "setStatus", "id": "i1", "status": "complete" }],
+    });
+
+    call(&manager, own).await;
+
+    let emits = manager.emits.lock().unwrap();
+    let sessions: Vec<_> = emits.iter().map(|(p, _)| p["sessionId"].clone()).collect();
+    assert_eq!(sessions, ["s1", "m1", "m2"]);
+    assert!(emits.iter().all(|(p, _)| p["checklist"]["rev"] == json!(3)));
+    assert!(emits.iter().all(|(p, _)| p["by"] == json!("agent")));
 }
 
 #[tokio::test]

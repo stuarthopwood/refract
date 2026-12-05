@@ -18,6 +18,8 @@ struct FakeHost {
     /// Set once `deliver` has run, so the undo that follows finds the Session gone.
     vanish_on_deliver: bool,
     gone: AtomicBool,
+    /// The Director's home and every Session sharing its list; `None` keeps each Session's own.
+    tree: Option<(String, Vec<String>)>,
 }
 
 impl Host for FakeHost {
@@ -29,6 +31,16 @@ impl Host for FakeHost {
     }
     fn is_deleting(&self, _id: &str) -> bool {
         false
+    }
+    async fn home_of(&self, id: &str) -> String {
+        self.tree
+            .as_ref()
+            .map_or_else(|| id.to_string(), |(home, _)| home.clone())
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        self.tree
+            .as_ref()
+            .map_or_else(|| vec![owner.to_string()], |(_, members)| members.clone())
     }
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {
         let emits = Arc::clone(&self.emits);
@@ -65,6 +77,7 @@ fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
         emits: Arc::new(Mutex::new(Vec::new())),
         vanish_on_deliver: false,
         gone: AtomicBool::new(false),
+        tree: None,
     }
 }
 
@@ -92,6 +105,32 @@ async fn send(host: &FakeHost, action: SendAction, text: Option<&str>) -> Value 
     item_message_with(host, "s1", "p1", "i1", 1, action, text.map(str::to_string))
         .await
         .unwrap()
+}
+
+#[tokio::test]
+async fn a_managers_item_send_edits_the_home_list_and_every_member_hears_it() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    seed(&host, checklist(vec![developer_item("i1")])).await;
+
+    let out = item_message_with(
+        &host,
+        "m1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Value,
+        Some("7".into()),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(out["checklist"]["items"][0]["value"], json!("7"));
+    let stored = file(&host).await.active.unwrap();
+    assert_eq!(stored.items[0].value.as_deref(), Some("7"));
+    let emits = host.emits.lock().unwrap();
+    let heard: Vec<_> = emits.iter().map(|p| p["sessionId"].clone()).collect();
+    assert_eq!(heard, [json!("s1"), json!("m1")]);
 }
 
 fn one_developer_item() -> Checklist {

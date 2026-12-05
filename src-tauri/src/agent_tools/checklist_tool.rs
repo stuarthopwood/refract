@@ -3,7 +3,6 @@
 // registry, and no argument can name another. The core is generic over `Host` so the card, the
 // ordering of the update event and cancellation are testable.
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -25,10 +24,10 @@ use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
 use crate::checklist::result::{build_result, error_payload, none_result, ResultInput, TreeView};
 use crate::checklist::store::{ChecklistStore, LiveSession, StoreError};
-use crate::checklist::tree::{resolve, Role, TreeCaller};
-use crate::events::checklist_update_payload;
-use crate::session::working_mode::WorkingMode;
-use crate::store::session_tree::{self, root_of};
+use crate::checklist::tree::{Role, TreeCaller};
+use crate::checklist::tree_live::{audience_live, resolve_live};
+use crate::events::checklist::emit_checklist_update;
+use crate::store::session_tree;
 
 /// Everything the handler needs from the app, so tests supply a fake.
 pub trait Host: Send + Sync {
@@ -42,6 +41,9 @@ pub trait Host: Send + Sync {
     fn tree_caller(&self) -> impl Future<Output = Option<TreeCaller>> + Send;
     /// Live children of `home_id`: the Sessions a Director may assign a step to.
     fn live_children(&self, home_id: &str) -> impl Future<Output = Vec<String>> + Send;
+    /// Every Session to tell about a write to `owner`'s file: the Sessions sharing it when `owner`
+    /// is a Director's home, else `owner` alone.
+    fn audience(&self, owner: &str) -> impl Future<Output = Vec<String>> + Send;
     /// Raises the card and waits for the developer.
     fn ask(
         &self,
@@ -309,14 +311,13 @@ fn replace_card(call_id: &str, developer_items: usize) -> crate::session::agent:
     )
 }
 
-/// Runs on the store's task after a write, so a call dropped mid-flight still announces it.
-/// `session_id` is the Session whose file was written.
+/// Runs on the store's task after a write, so a call dropped mid-flight still announces it. One
+/// payload goes to each Session in `audience`, which share the written file's list.
 fn announce<T: Host>(
     host: &T,
-    session_id: &str,
+    audience: Vec<String>,
 ) -> impl FnOnce(&Outcome) + Send + 'static + use<T> {
     let emit = host.emitter();
-    let session_id = session_id.to_string();
     move |outcome| {
         if let Outcome::Done {
             checklist,
@@ -325,12 +326,7 @@ fn announce<T: Host>(
             ..
         } = outcome
         {
-            emit(checklist_update_payload(
-                &session_id,
-                checklist,
-                Actor::Agent,
-                *opened,
-            ));
+            emit_checklist_update(&emit, &audience, checklist, Actor::Agent, *opened);
         }
     }
 }
@@ -377,6 +373,7 @@ pub async fn checklist_with(
                 }));
             };
             let replace = args.replace.unwrap_or(false);
+            let audience = host.audience(&target).await;
             let mut approved = false;
             loop {
                 let (request_id, title, items) =
@@ -395,7 +392,7 @@ pub async fn checklist_with(
                             };
                             do_create(file, &reader, role, &args, approved)
                         },
-                        announce(host, &target),
+                        announce(host, audience.clone()),
                     )
                     .await;
                 match outcome {
@@ -431,6 +428,7 @@ pub async fn checklist_with(
             let request_id = args.request_id.clone();
             let reader = host.caller_id().to_string();
             let scope = scope_of(host, tree.as_ref()).await;
+            let audience = host.audience(&target).await;
             store
                 .apply_detached_then(
                     live_session(host, &target).await?,
@@ -444,7 +442,7 @@ pub async fn checklist_with(
                             &ops,
                         )
                     },
-                    announce(host, &target),
+                    announce(host, audience),
                 )
                 .await
         }
@@ -502,14 +500,14 @@ impl Host for AppHost {
         self.agent.tool_session_id()
     }
     async fn tree_caller(&self) -> Option<TreeCaller> {
-        let sessions = self.agent.tool_registry().lock().await.snapshot().sessions;
-        let root_id = root_of(&sessions, self.caller_id())?.id.clone();
-        let root = self.agent.tool_manager()?.get_agent(&root_id)?;
-        let mut modes = HashMap::new();
-        if crate::session::working_mode::is_director(&root).await {
-            modes.insert(root_id, WorkingMode::Director);
+        let manager = self.agent.tool_manager()?;
+        resolve_live(self.agent.tool_registry(), &manager, self.caller_id()).await
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        match self.agent.tool_manager() {
+            Some(manager) => audience_live(self.agent.tool_registry(), &manager, owner).await,
+            None => vec![owner.to_string()],
         }
-        resolve(&sessions, &modes, self.caller_id())
     }
     async fn live_children(&self, home_id: &str) -> Vec<String> {
         let sessions = self.agent.tool_registry().lock().await.snapshot().sessions;

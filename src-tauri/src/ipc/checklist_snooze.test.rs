@@ -10,6 +10,8 @@ struct FakeHost {
     _dir: tempfile::TempDir,
     live: bool,
     emits: Arc<Mutex<Vec<Value>>>,
+    /// The Director's home and every Session sharing its list; `None` keeps each Session's own.
+    tree: Option<(String, Vec<String>)>,
 }
 
 impl Host for FakeHost {
@@ -21,6 +23,16 @@ impl Host for FakeHost {
     }
     fn is_deleting(&self, _id: &str) -> bool {
         false
+    }
+    async fn home_of(&self, id: &str) -> String {
+        self.tree
+            .as_ref()
+            .map_or_else(|| id.to_string(), |(home, _)| home.clone())
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        self.tree
+            .as_ref()
+            .map_or_else(|| vec![owner.to_string()], |(_, members)| members.clone())
     }
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {
         let emits = Arc::clone(&self.emits);
@@ -35,6 +47,7 @@ async fn host(live: bool) -> FakeHost {
         _dir: dir,
         live,
         emits: Arc::new(Mutex::new(Vec::new())),
+        tree: None,
     };
     let session = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
@@ -57,6 +70,20 @@ async fn a_snooze_answers_the_instant_it_will_sound() {
 
     assert_eq!(answer["snoozedUntil"], iso(360_000));
     assert_eq!(host.emits.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_managers_snooze_lands_in_the_home_list_and_every_member_hears_it() {
+    let mut host = host(true).await;
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+
+    snooze_with(&host, "m1", "p1", "i1", 5, 60_000)
+        .await
+        .unwrap();
+
+    let emits = host.emits.lock().unwrap();
+    let heard: Vec<_> = emits.iter().map(|p| p["sessionId"].clone()).collect();
+    assert_eq!(heard, [json!("s1"), json!("m1")]);
 }
 
 #[tokio::test]

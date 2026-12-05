@@ -21,6 +21,7 @@ pub mod time_box;
 pub mod time_box_ops;
 pub mod timers;
 pub mod tree;
+pub mod tree_live;
 pub mod validate;
 
 #[cfg(test)]
