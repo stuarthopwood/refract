@@ -84,8 +84,19 @@ export function createServe({ emit, root, cwd, pid, env }) {
     switch (cmd.type) {
       case 'negotiate_protocol':
         return reply({ data: { protocolVersion: 2 } });
-      case 'set_ask_dialog':
-        return reply({ data: { enabled: true } });
+      case 'set_ask_dialog': {
+        reply({ data: { enabled: true } });
+        // Opt-in `REFRACT_FAKE_OMP_SERVE_COMMANDS` is the builtin list omp reports after set_ask_dialog, as `name=sub|sub,...`; without it a slash command is refused as commands-unavailable.
+        const entries = (env.REFRACT_FAKE_OMP_SERVE_COMMANDS ?? '').split(',').filter(Boolean);
+        if (entries.length > 0) {
+          const commands = entries.map((entry) => {
+            const [name, subs = ''] = entry.split('=');
+            return { name, description: `Fake ${name} command`, source: 'builtin', subcommands: subs.split('|').filter(Boolean).map((sub) => ({ name: sub, description: `Fake ${sub}` })) };
+          });
+          emit({ type: 'available_commands_update', commands });
+        }
+        return;
+      }
       case 'get_state': {
         // A scratch file of tool names stands in for the MCP tools omp reports after its servers join; read per reply so a check changes it between launches.
         const dumpFile = env.REFRACT_FAKE_OMP_SERVE_DUMP_TOOLS_FILE;
@@ -139,7 +150,8 @@ export function createServe({ emit, root, cwd, pid, env }) {
           return;
         }
         emit({ type: 'agent_start' });
-        const message = { role: 'user', content: [{ type: 'text', text }], timestamp: 0 };
+        const images = Array.isArray(cmd.images) ? cmd.images : [];
+        const message = { role: 'user', content: [{ type: 'text', text }, ...images], timestamp: 0 };
         emit({ type: 'message_start', messageId: `msg-u${messageCount}`, message });
         emit({ type: 'message_end', messageId: `msg-u${messageCount}`, message });
         if (tree) tree.addMessage(message);

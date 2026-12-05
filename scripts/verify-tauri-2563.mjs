@@ -2,8 +2,8 @@
 // Live CDP check for the Auto-prewalk switch, styled notice rows and the suggest-mode ask (#2563, SC-130 to SC-134).
 // A fake omp plays the agent: `PREWALK_NOTICE:<key>` in a prompt makes it send that prewalk notice, `HOLD` keeps the turn open,
 // `GOAL_ON` makes a goal live, and `/prewalk` / `/prewalk off` get omp's command_output wording (verify-tauri-fake-omp-serve.mjs).
-// No real-model judge arm: the pill and `/prewalk` are driven through the fake. NOT covered here: the "Re-attach and resend from
-// the composer." reason for a prompt with an image (see prewalkSuggestAsk.test.ts) and the real omp's own router.
+// No real-model judge arm: the pill and `/prewalk` are driven through the fake. The image-prompt reason is driven by sending a PNG
+// through `chat.send`; NOT covered here: the real omp's own router.
 // Two launches, each with its own data dir and a scratch PI_CODING_AGENT_DIR beside it (the off->on migration runs only then):
 //   1: empty config store, Settings > Models reads On.   2: store seeded `prewalk.auto: off`, which becomes On once; the rest runs here.
 // Usage: REFRACT_2563_ROOT=<task folder> REFRACT_2563_EXE=<private exe copy> node scripts/verify-tauri-2563.mjs
@@ -36,6 +36,7 @@ const UNKNOWN_TEXT = 'Auto-prewalk: the router is warming up';
 const STOPPED_REASON = 'Start the agent to use Goal and Prewalk.';
 const GOAL_REASON = 'Exit the goal to arm Prewalk.';
 const FINISHED_REASON = 'That turn has already finished.';
+const REATTACH_REASON = 'Re-attach and resend from the composer.';
 
 const transcript = [];
 const failures = [];
@@ -72,6 +73,7 @@ async function launch(name, seed) {
     REFRACT_FAKE_OMP_NODE: process.execPath,
     REFRACT_FAKE_OMP_SCENARIO: 'conversations-1861',
     REFRACT_FAKE_OMP_SERVE_ROOT: path.join(dir, 'serve'),
+    REFRACT_FAKE_OMP_SERVE_COMMANDS: 'prewalk=off',
     REFRACT_FAKE_OMP_DEBUG_LOG: debugLog,
     REFRACT_FAKE_OMP_CONFIG_STORE: storeFile,
     REFRACT_FAKE_OMP_CONFIG_LIST: '1',
@@ -93,7 +95,11 @@ async function launch(name, seed) {
 }
 
 const openSettingsModels = async (cdp) => {
-  await cdp.waitFor(`!!document.querySelector('[aria-label="Settings"]')`, { timeoutMs: 60_000, label: 'Settings button' });
+  await cdp.waitFor(`!!document.querySelector('[aria-label="Settings"]')`, { timeoutMs: 60_000, label: 'Settings button' }).catch(async (err) => {
+    await cdp.screenshot(path.join(EVIDENCE, 'debug-no-settings.png'));
+    log('body', await cdp.evaluate(`document.body.innerText.slice(0, 1500)`));
+    throw err;
+  });
   await cdp.click(`document.querySelector('[aria-label="Settings"]')`);
   await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'Settings opened' });
   await cdp.click(`Array.from(document.querySelectorAll('nav[aria-label="Settings sections"] button')).find((el) => el.textContent.trim() === 'Models')`);
@@ -105,9 +111,16 @@ const openSettingsModels = async (cdp) => {
 const segment = (label) => `Array.from(Array.from(document.querySelectorAll('[data-slot="toggle-group"]')).find((g) => g.textContent.includes('Suggest'))?.querySelectorAll('[data-slot="toggle-group-item"]') ?? []).find((el) => el.textContent.trim() === ${JSON.stringify(label)})`;
 const selected = (cdp) => cdp.evaluate(`Array.from(Array.from(document.querySelectorAll('[data-slot="toggle-group"]')).find((g) => g.textContent.includes('Suggest')).querySelectorAll('[data-slot="toggle-group-item"]')).filter((el) => el.getAttribute('data-state') === 'on').map((el) => el.textContent.trim())`);
 
+/** The welcome screen has no Settings button, so each launch adds a scratch project first. */
+async function addScratchRepo(cdp, repoDir) {
+  await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
+  await addRepository(cdp, repoDir);
+}
+
 async function runFresh() {
   const run = await launch('fresh', {});
   try {
+    await addScratchRepo(run.cdp, makeScratchRepo(path.join(ROOT, 'repo-fresh'), 'verify-2563-fresh'));
     await openSettingsModels(run.cdp);
     await run.cdp.waitFor(`${segment('On')}?.getAttribute('data-state') === 'on'`, { timeoutMs: 20_000, label: 'On selected' }).catch(() => {});
     const on = await selected(run.cdp);
@@ -130,24 +143,24 @@ async function runMain() {
   const count = async (text) => (await body()).split(text).length - 1;
   try {
     // 1: a preset `off` becomes `on` once (SC-130), then each choice writes through `config set`.
+    const repoDir = makeScratchRepo(path.join(ROOT, 'repo'), 'verify-2563');
+    const repoName = path.basename(repoDir);
+    await addScratchRepo(cdp, repoDir);
     await openSettingsModels(cdp);
     for (let i = 0; i < 80 && stored() !== 'on'; i++) await sleep(250);
     check(stored() === 'on', 'a preset `off` in the scratch OMP config becomes `on` once (SC-130)', stored());
     await cdp.waitFor(`${segment('On')}?.getAttribute('data-state') === 'on'`, { timeoutMs: 20_000, label: 'On selected after migration' }).catch(() => {});
     check(JSON.stringify(await selected(cdp)) === '["On"]', 'Settings > Models then shows On', await selected(cdp));
     for (const [label, value] of [['Suggest', 'suggest'], ['Off', 'off'], ['Suggest', 'suggest']]) {
+      // The row is aria-disabled until the token guard store has loaded and while a write is in flight.
+      await cdp.waitFor(`${segment(label)}?.getAttribute('aria-disabled') !== 'true'`, { timeoutMs: 60_000, label: `${label} segment enabled` });
       await cdp.click(segment(label));
       for (let i = 0; i < 40 && stored() !== value; i++) await sleep(250);
       check(stored() === value, `choosing ${label} writes prewalk.auto=${value} through config set (FR-590)`, stored());
     }
     await shot('02-settings-suggest.png');
     await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
-
     // Session with the fake omp.
-    const repoDir = makeScratchRepo(path.join(ROOT, 'repo'), 'verify-2563');
-    const repoName = path.basename(repoDir);
-    await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
-    await addRepository(cdp, repoDir);
     await clickQuickCreate(cdp, repoName);
     const decline = `Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent.trim() === 'Start without trusting')`;
     await cdp.waitFor(`!!${decline}`, { timeoutMs: 15_000, label: 'trust prompt' });
@@ -239,7 +252,18 @@ async function runMain() {
     await cdp.pressEnter();
     await sleep(1000);
     check((await lastAskText()).includes('You chose') && chatSends() === sendsNo, 'No answers the row and sends nothing; the turn keeps running (FR-601)', await lastAskText());
-    check(await cdp.evaluate(`document.querySelector('[aria-label="Message"]') !== null`) && (await cdp.evaluate(`window.refract.sessions.list().then((l) => (l.value ?? l).find((s) => s.id === ${JSON.stringify(session.id)})?.status`)) === 'working', 'the Session is still working after No', {});
+    check(await cdp.evaluate(`document.querySelector('[aria-label="Message"]') !== null`) && (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.ok && r.value.find((s) => s.id === ${JSON.stringify(session.id)})?.status === 'working')`)) === true, 'the Session is still working after No', {});
+    await stopTurn();
+
+    // 5b: a prompt that carried an image cannot be resent unchanged, so Yes/No are disabled with the re-attach reason (FR-602).
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const sent = await cdp.evaluate(`window.refract.chat.send(${JSON.stringify(session.id)}, 'with picture PREWALK_NOTICE:suggested HOLD', [{ type: 'image', mimeType: 'image/png', data: ${JSON.stringify(PNG)} }]).then((r) => r.ok)`);
+    check(sent === true, 'a prompt with an image was sent through chat.send', sent);
+    await waitForSessionStatus(cdp, session.id, 'working');
+    await cdp.waitFor(`document.body.innerText.includes(${JSON.stringify(REATTACH_REASON)})`, { timeoutMs: 20_000, label: 'reattach reason' }).catch(() => {});
+    const imaged = await cdp.evaluate(`[${askButton('Yes')}?.getAttribute('aria-disabled'), ${askButton('No')}?.getAttribute('aria-disabled')]`);
+    check(imaged[0] === 'true' && imaged[1] === 'true' && (await lastAskText()).includes(REATTACH_REASON), 'for a prompt with an image both buttons are disabled with the re-attach reason', await lastAskText());
+    await shot('05b-image-disabled.png');
     await stopTurn();
 
     // 6: disabled reasons (FR-602): a finished turn, then an active goal, then a stopped agent.
