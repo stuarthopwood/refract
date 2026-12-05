@@ -33,6 +33,8 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves to the refusal message, or null once saved; applies from the next Director launch. */
+  setDirectorMcpAllow(names: string[]): Promise<string | null>
   setShowAiCredits(enabled: boolean): Promise<void>
   setAnimatedStatusText(enabled: boolean): Promise<boolean>
   setCodeLigatures(enabled: boolean): Promise<void>
@@ -231,6 +233,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok
+  },
+  setDirectorMcpAllow: async (names) => {
+    const result = await window.refract.settings.setDirectorMcpAllow(names)
+    if (!result.ok) return result.error.message
+    set({ settings: result.value })
+    return null
   },
   setShowAiCredits: async (enabled) => {
     const result = await window.refract.settings.setShowAiCredits(enabled)
