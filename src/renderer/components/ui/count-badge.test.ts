@@ -1,4 +1,4 @@
-// The danger tone is the red fill an overdue Checklist rail count uses (FR-655); the others keep their fills.
+// The danger tone is the red fill an overdue Checklist rail count uses; the others keep their fills.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'

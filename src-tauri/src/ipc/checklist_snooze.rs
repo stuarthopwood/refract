@@ -1,5 +1,5 @@
 // `checklist.snooze`: the developer asks a step's alarm to sound again in 5 or 15 minutes. The saved
-// instant lives in the file's `timers` and never touches `rev` (FR-652), so this is not an edit.
+// instant lives in the file's `timers` and never touches `rev`, so this is not an edit.
 
 use serde_json::{json, Value};
 

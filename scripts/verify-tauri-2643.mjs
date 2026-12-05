@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #2643 (Checklist time boxes and alarms; T1688). A fake omp plays the agent; real short durations, no fake clock.
+// Live CDP check for #2643 (Checklist time boxes and alarms). A fake omp plays the agent; real short durations, no fake clock.
 // The OS notification is unobservable over CDP: the shell raises it from the call that emits `checklist:alarm`, so the event stands in (inferred).
 // Usage: REFRACT_2643_ROOT=<task folder> REFRACT_2643_EXE=<private exe copy> node scripts/verify-tauri-2643.mjs
 

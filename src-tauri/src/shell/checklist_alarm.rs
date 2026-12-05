@@ -1,4 +1,4 @@
-// The OS side of a checklist alarm (FR-650). `checklist::alarms` decides when an alarm sounds; this
+// The OS side of a checklist alarm. `checklist::alarms` decides when an alarm sounds; this
 // shows it. The click opens the Session through the shared handler in `notifications::init`, which
 // calls `reveal` when the notification carries an `itemId`.
 

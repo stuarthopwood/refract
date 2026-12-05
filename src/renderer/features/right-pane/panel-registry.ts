@@ -3,7 +3,7 @@ import { useAgentsStore, useGitChangesStore, totalRunningAgents } from '@/state'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import panelContract from '../../../../specs/124-tool-channel-1193/contracts/panel-actions.json'
-import { isOverdue } from './checklist/time-box'
+import { overdueCount } from './checklist/time-box'
 import type { TabItem } from './tab-items'
 
 export type PanelId =
@@ -96,7 +96,7 @@ export type PanelCount =
   | { kind: 'additions-deletions'; files: number; additions: number; deletions: number }
   | null
 
-/** Spec 024 FR-010: the figure a rail badge shows and the phrase its accessible name carries; `tone` is set only where the badge must be red (FR-655). */
+/** Spec 024 FR-010: the figure a rail badge shows and the phrase its accessible name carries; `tone` is set only where the badge must be red. */
 export function railCountLabel(count: PanelCount): { value: number; phrase: string; tone?: 'danger' } | null {
   if (!count) return null
   if (count.kind === 'running') return { value: count.value, phrase: `${count.value} running` }
@@ -131,10 +131,9 @@ export function usePanelCount(id: PanelId, sessionId: string | null): PanelCount
     id === 'git-changes' && sessionId ? (s.bySession[sessionId]?.snapshot ?? null) : null
   )
   const checklistItems = useChecklistStore((s) => (id === 'checklist' ? selectSessionChecklist(s, sessionId).checklist?.items : undefined))
-  // The shared clock, so the badge moves with the chips; other rail buttons never subscribe to its ticks.
-  const now = useChecklistClockStore((s) => (id === 'checklist' ? s.now : 0))
+  // The shared clock, as the overdue figure alone, so the badge re-renders when a step turns overdue and not on every tick; other rail buttons never subscribe to it.
+  const overdue = useChecklistClockStore((s) => (id === 'checklist' && checklistItems ? overdueCount(checklistItems, s.now) : 0))
   if (id === 'checklist') {
-    const overdue = checklistItems?.filter((item) => isOverdue(item, now)).length ?? 0
     return overdue > 0 ? { kind: 'overdue', value: overdue } : null
   }
   if (id === 'subagents') return running > 0 ? { kind: 'running', value: running } : null

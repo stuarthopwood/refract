@@ -1,5 +1,5 @@
 // Where a step stands against its time box. Pure: the instants come from the item and the caller's
-// `now`, nothing here is stored (FR-644), so the scheduler, the agent's `get` and the panel's
+// `now`, nothing here is stored, so the scheduler, the agent's `get` and the panel's
 // TypeScript mirror all read the same numbers (one golden fixture pins both).
 
 use super::model::{ChecklistItem, ItemStatus, TimeBox, DEFAULT_WARN_MINUTES};
@@ -118,7 +118,7 @@ pub fn state(item: &ChecklistItem, now_ms: i64) -> TimeState {
     }
 }
 
-/// The instants Refract may act on beyond a bell: the due instant and a window's start (FR-657).
+/// The instants Refract may act on beyond a bell: the due instant and a window's start.
 /// Sorted, so a later "run automatically" arming reads the earliest first.
 pub fn trigger_instants(item: &ChecklistItem) -> Vec<i64> {
     let window_start = match item.time_box.as_ref() {

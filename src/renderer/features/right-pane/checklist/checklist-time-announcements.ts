@@ -6,6 +6,11 @@ export function timeStates(items: readonly ChecklistItem[], now: number): Map<st
   return new Map(items.map((item) => [item.id, timeState(item, now)]))
 }
 
+/** The states of all steps as one string, which changes only when some step enters another state: what an announcer needs from the clock, and no more. */
+export function timeStatesKey(items: readonly ChecklistItem[], now: number): string {
+  return items.map((item) => timeState(item, now)).join()
+}
+
 /**
  * The sentences for steps that entered `warning` or `overdue` since `before`, and the states to compare against
  * next time. A step first seen already in one of them is not news: the panel opening must not read out old alarms.

@@ -1,4 +1,4 @@
-// Runtime alarm state, kept in the file's `timers` list beside the items (FR-640). A stamp or a
+// Runtime alarm state, kept in the file's `timers` list beside the items. A stamp or a
 // snooze is written through the store like any change but never touches `rev`, so it is not a
 // developer edit and never reaches the agent's `userChanges`.
 

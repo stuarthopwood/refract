@@ -35,22 +35,6 @@ const subscribeVisibility = (notify: () => void): (() => void) => {
 }
 const isVisible = (): boolean => document.visibilityState !== 'hidden'
 
-/** Drives the shared clock while the panel is mounted and the window is visible, and stops it otherwise. */
-export function useChecklistClock(items: readonly ChecklistItem[] | undefined): void {
-  const visible = useSyncExternalStore(subscribeVisibility, isVisible, () => true)
-  const itemsRef = useRef(items)
-  itemsRef.current = items
-  const timed = items?.some((item) => item.timeBox !== undefined) === true
-  useEffect(() => {
-    if (!visible || !timed) return
-    return startChecklistClock(
-      () => itemsRef.current ?? [],
-      (now) => useChecklistClockStore.setState({ now })
-    )
-    // A change in the items' statuses moves the next boundary, so the pace is re-read when they change.
-  }, [visible, timed, items])
-}
-
 /** `setTimeout` reads a longer wait as 1 ms, so a far-off instant is reached in several hops. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
@@ -77,13 +61,31 @@ export function startRailClock(readItems: () => readonly ChecklistItem[], onNow:
   return () => clearTimeout(timer)
 }
 
-/** Keeps the overdue badge right while the panel is not shown: one timeout to the next due instant, no interval (FR-646, FR-655). */
-export function useChecklistRailClock(items: readonly ChecklistItem[] | undefined, panelShown: boolean): void {
-  useEffect(() => {
-    if (panelShown) return
-    return startRailClock(
-      () => items ?? [],
-      (now) => useChecklistClockStore.setState({ now })
-    )
-  }, [panelShown, items])
+/**
+ * Starts whichever writer owns the shared clock, or none. While the panel is shown the ticking clock owns it, on a visible
+ * window and only when a step is timed. Otherwise the rail's single timeout to the next due instant owns it, so the overdue
+ * badge stays right with no interval running. Never both: the two are told apart by one flag.
+ */
+export function startSharedClock(panelShown: boolean, windowVisible: boolean, readItems: () => readonly ChecklistItem[], onNow: (now: number) => void): (() => void) | undefined {
+  if (!panelShown) return startRailClock(readItems, onNow)
+  if (!windowVisible || !readItems().some((item) => item.timeBox !== undefined)) return undefined
+  return startChecklistClock(readItems, onNow)
+}
+
+/** Keeps the shared clock right for the Session's checklist: one writer at a time, chosen by whether the panel is shown. */
+export function useChecklistClock(items: readonly ChecklistItem[] | undefined, panelShown: boolean): void {
+  const windowVisible = useSyncExternalStore(subscribeVisibility, isVisible, () => true)
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  useEffect(
+    () =>
+      startSharedClock(
+        panelShown,
+        windowVisible,
+        () => itemsRef.current ?? [],
+        (now) => useChecklistClockStore.setState({ now })
+      ),
+    // A change in the items' statuses moves the next boundary, so the pace is re-read when they change.
+    [panelShown, windowVisible, items]
+  )
 }

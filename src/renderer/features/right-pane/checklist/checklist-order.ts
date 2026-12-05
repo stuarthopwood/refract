@@ -37,7 +37,7 @@ export function listSegments(items: readonly ChecklistItem[], view: ChecklistVie
 }
 
 /**
- * The list for a view as headed sections (FR-653, FR-654). With no timed unfinished step it is one plain section in
+ * The list for a view as headed sections. With no timed unfinished step it is one plain section in
  * dependency order. Otherwise unfinished steps sort by due instant under their time heading, a step taking the earliest
  * rank among itself and everything that waits on it, and a parallel group never crosses a heading; complete steps
  * (under **All**) follow in stored order. The stored order is never touched.

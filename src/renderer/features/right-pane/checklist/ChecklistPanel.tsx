@@ -8,7 +8,7 @@ import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
 import { ParallelBracket } from '@/components/ParallelBracket'
-import type { Checklist } from '../../../../shared/checklist'
+import type { Checklist, ChecklistItem } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { useRepositoryAvatarUrl } from '../../chat/useRepositoryAvatarUrl'
 import { useRepositoryUserName } from '../../chat/useRepositoryUserName'
@@ -20,11 +20,11 @@ import { useRevealRequest } from './reveal'
 import { listSections } from './checklist-order'
 import { isHiddenByView } from './checklist-view'
 import { useChecklistView } from './useChecklistView'
-import { useChecklistClock } from './useChecklistClock'
-import { useChecklistClockStore } from '@/state/checklist-clock'
+import { useOrderingNow } from './useOrderingNow'
 import { useChecklistAnnouncer } from './useChecklistAnnouncer'
 import { useKeepRowFocus } from './useKeepRowFocus'
 
+const NO_ITEMS: readonly ChecklistItem[] = []
 // The agent has no avatar of its own yet, so its owner avatar is a bot icon named for the product.
 const AGENT_NAME = 'Refract'
 const VIEW_TABS: ReadonlyArray<{ value: ChecklistView; label: string }> = [
@@ -44,13 +44,13 @@ interface ChecklistListProps {
   pending: Record<string, true>
   refusals: Record<string, ItemRefusal>
   onTick: (itemId: string) => void
-  /** The shared clock's `now`, read by the panel so the list's order follows it. */
+  /** The clock's `now` for the sort, from `useOrderingNow`, so it changes only when a step moves to another time group. */
   now: number
 }
 
 /** The active checklist's rows for the chosen view in dependency order under their time headings, keyed by item id so a row keeps its focus and state across updates. */
 export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, onTick }: ChecklistListProps) {
-  // Memoised so a tick or a refusal elsewhere never re-sorts the list; the graph draws its own layers.
+  // Memoised so a refusal elsewhere never re-sorts the list, and `now` moves only when a step changes time group; the graph draws its own layers.
   const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
   const nextId = useMemo(() => computeNextId(checklist.items), [checklist.items])
@@ -137,8 +137,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
   const regionRef = useRef<HTMLElement>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const { checklist, toolUnavailable, loaded, error, errorCode, pending, refusals } = state
-  useChecklistClock(checklist?.items)
-  const now = useChecklistClockStore((s) => s.now)
+  const now = useOrderingNow(checklist?.items ?? NO_ITEMS)
   const agentRunning = useSessionsStore((s) => (s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped') !== 'stopped')
   const repositoryId = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.repositoryId ?? null)
   const userName = useRepositoryUserName(repositoryId)

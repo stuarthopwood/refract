@@ -24,7 +24,7 @@ export function TimeChipView({ item, now }: { item: ChecklistItem; now: number }
   )
 }
 
-/** The row's time chip, read from the one shared clock (FR-646). */
+/** The row's time chip, read from the one shared clock. */
 export function TimeChip({ item }: { item: ChecklistItem }) {
   const now = useChecklistClockStore((state) => state.now)
   return <TimeChipView item={item} now={now} />

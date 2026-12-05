@@ -1,6 +1,6 @@
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
 
-/** Where a step stands against its time box, derived from the item and `now`, never stored (FR-644). */
+/** Where a step stands against its time box, derived from the item and `now`, never stored. */
 export type TimeState = 'none' | 'not_started' | 'starts_in' | 'running' | 'warning' | 'overdue' | 'done'
 
 const MINUTE_MS = 60_000
@@ -99,6 +99,13 @@ export function timeLabel(item: ChecklistItem, now: number): string | null {
 /** Whether the step is timed, unfinished and past its due instant. */
 export function isOverdue(item: ChecklistItem, now: number): boolean {
   return item.status !== 'complete' && timeState(item, now) === 'overdue'
+}
+
+/** How many steps are overdue at `now`: the figure the rail badge shows. */
+export function overdueCount(items: readonly ChecklistItem[], now: number): number {
+  let count = 0
+  for (const item of items) if (isOverdue(item, now)) count += 1
+  return count
 }
 
 /** Milliseconds until this step's next state change (start, warning or due), or null when none is ahead. */

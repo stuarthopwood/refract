@@ -272,7 +272,7 @@ pub fn set_status(item: &mut ChecklistItem, status: ItemStatus, rev: u64, actor:
     stamp(item, rev, actor);
 }
 
-/// Keeps `startedAt` and `completedAt` in step with a status that just changed from `was` (FR-643):
+/// Keeps `startedAt` and `completedAt` in step with a status that just changed from `was`:
 /// entering `in_progress` starts a new stretch, so a reopened step that goes back to work restarts
 /// its clock; leaving it for anything but `complete` drops the stretch; `complete` keeps it so the
 /// time taken can be read.

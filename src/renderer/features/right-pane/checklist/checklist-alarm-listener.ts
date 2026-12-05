@@ -11,7 +11,7 @@ interface OpenAlarm {
   itemId: string
 }
 
-/** True once the step can no longer alarm: it is gone, complete, or its box or bell was cleared (FR-651). */
+/** True once the step can no longer alarm: it is gone, complete, or its box or bell was cleared. */
 function isAnswered(alarm: OpenAlarm): boolean {
   const held = selectSessionChecklist(useChecklistStore.getState(), alarm.sessionId).checklist
   // Not loaded here (another Session's checklist, or a newer one) says nothing about this step.

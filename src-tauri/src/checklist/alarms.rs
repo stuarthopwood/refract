@@ -1,4 +1,4 @@
-// The checklist alarm scheduler (FR-649, FR-652): one task for the app that raises each step's
+// The checklist alarm scheduler: one task for the app that raises each step's
 // warning and due alarm once. What was raised lives in the file's `timers` (stamped through
 // `timers::stamp_*`), so a restart never repeats an alarm. The clock and the place alarms go are
 // traits, so the tests drive `pass` with a fake clock and never sleep.

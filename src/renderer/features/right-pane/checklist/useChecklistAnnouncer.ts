@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import { selectSessionChecklist, useChecklistStore, type ChecklistAnnouncement } from '@/state/checklist-store'
-import { followTimeStates } from './checklist-time-announcements'
+import { followTimeStates, timeStatesKey } from './checklist-time-announcements'
 import type { TimeState } from './time-box'
 
 /** How old a line may be and still count as news; the panel mounts a moment after the update that opened it. */
@@ -25,7 +25,8 @@ export function nextLine(line: AnnouncerLine, announcement: ChecklistAnnouncemen
 export function useChecklistAnnouncer(sessionId: string | null): AnnouncerLine {
   const pending = useChecklistStore((state) => selectSessionChecklist(state, sessionId).announcement)
   const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
-  const now = useChecklistClockStore((state) => state.now)
+  // The key, not `now`: the effect needs the clock only when a step has entered another state, so a tick that moves none leaves the panel alone.
+  const statesKey = useChecklistClockStore((state) => (items === undefined ? '' : timeStatesKey(items, state.now)))
   const [line, setLine] = useState(SILENT_LINE)
   const seenStates = useRef<ReadonlyMap<string, TimeState> | null>(null)
   useEffect(() => {
@@ -46,6 +47,6 @@ export function useChecklistAnnouncer(sessionId: string | null): AnnouncerLine {
     seenStates.current = followed.states
     const { message } = followed
     if (message !== null) setLine((previous) => ({ message, serial: previous.serial + 1 }))
-  }, [items, now, sessionId])
+  }, [items, statesKey, sessionId])
   return line
 }

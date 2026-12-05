@@ -161,7 +161,7 @@ interface TimeBoxFieldsProps {
   item: ChecklistItem
 }
 
-/** The time box form for one step: validates locally, so an invalid entry changes nothing (FR-647), then saves through the store. */
+/** The time box form for one step: validates locally, so an invalid entry changes nothing, then saves through the store. */
 export function TimeBoxFields({ sessionId, item }: TimeBoxFieldsProps) {
   const [draft, setDraft] = useState(() => draftFromItem(item))
   const [error, setError] = useState<string | null>(null)

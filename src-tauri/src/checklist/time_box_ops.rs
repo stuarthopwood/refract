@@ -1,4 +1,4 @@
-// Validation of the `timeBox` and `alarm` an `add` or an `edit` carries (FR-641). Both engines call
+// Validation of the `timeBox` and `alarm` an `add` or an `edit` carries. Both engines call
 // it through `ops`, so the agent and the developer are held to one set of rules. The values arrive
 // as raw JSON, not typed fields, so an unknown `kind` or a fractional `minutes` is refused with
 // `invalid_time_box` or `invalid_alarm` instead of an undecodable op.
@@ -72,7 +72,7 @@ pub fn validate_time_box(value: &Value) -> Result<Option<TimeBox>, ChecklistErro
 }
 
 /// `Ok(None)` is `{kind:"none"}`, which clears the bell. A missing `warnMinutes` becomes the
-/// default and is stored, so the bell is explicit from the first save (FR-648).
+/// default and is stored, so the bell is explicit from the first save.
 pub fn validate_alarm(value: &Value) -> Result<Option<Alarm>, ChecklistError> {
     let map = value.as_object().ok_or_else(bad_alarm)?;
     if map.get("kind").and_then(Value::as_str) == Some("none") {
@@ -121,7 +121,7 @@ pub fn validate_time_fields(
 impl TimeFields {
     /// Writes what was sent and returns the wire names of the fields the caller named. The first
     /// time a box is set with no bell stored or sent, the bell is created: on for the developer,
-    /// off for the agent, so the agent never makes the app ring unasked (FR-648).
+    /// off for the agent, so the agent never makes the app ring unasked.
     pub fn apply(self, item: &mut ChecklistItem, actor: Actor) -> Vec<&'static str> {
         let mut changed = Vec::new();
         if let Some(time_box) = self.time_box {

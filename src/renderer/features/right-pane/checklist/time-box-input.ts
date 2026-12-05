@@ -34,7 +34,7 @@ function localParts(iso: string | undefined): { date: string; time: string } {
   return { date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` }
 }
 
-/** The bell as the item holds it; a box not yet set follows who made the step (FR-648). */
+/** The bell as the item holds it; a box not yet set follows who made the step. */
 function bellOf(item: ChecklistItem): { on: boolean; warn: number } {
   return { on: item.alarm?.on ?? item.createdBy === 'developer', warn: item.alarm?.warnMinutes ?? CHECKLIST_CAPS.defaultWarnMinutes }
 }
@@ -98,7 +98,7 @@ function resolveBell(draft: TimeBoxDraft): { alarm: Alarm } | { message: string 
 
 /**
  * The form's answer as the change to send, or the sentence that says what to fix. Nothing is sent for an invalid
- * entry (FR-647). `now` anchors a bare clock time's next occurrence.
+ * entry. `now` anchors a bare clock time's next occurrence.
  */
 export function resolveTimeBox(draft: TimeBoxDraft, now: number): TimeBoxResolution {
   if (draft.kind === 'none') return { ok: true, change: { timeBox: { kind: 'none' } } }
