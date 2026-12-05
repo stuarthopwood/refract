@@ -502,6 +502,39 @@ async fn a_manager_launch_passes_the_director_tool_list() {
     assert_eq!(pairs(&manager, "--tools").len(), 1, "{manager:?}");
 }
 
+#[tokio::test]
+async fn no_director_launch_passes_a_flag_that_could_hand_task_subagents_host_tools() {
+    // Host tools reach a Session only through `set_host_tools` after launch, so a subagent can only
+    // get one through a launch flag; every flag a Director, strict Director or Manager launch passes
+    // must be one this list names, and none of them registers tools.
+    const KNOWN: [&str; 7] = [
+        "--mode",
+        "--approval-mode",
+        "--tools",
+        "--config",
+        "--hook",
+        "--cwd",
+        "--append-system-prompt",
+    ];
+    for (label, profile) in [
+        ("staff-director", ToolProfile::Director { strict: false }),
+        ("staff-strict", ToolProfile::Director { strict: true }),
+        ("staff-manager", ToolProfile::Manager),
+    ] {
+        let args = launch_args_for(profile, label).await.unwrap();
+        for arg in args.iter().filter(|a| a.starts_with("--")) {
+            let flag = arg.split('=').next().unwrap();
+            assert!(
+                KNOWN.contains(&flag),
+                "{label}: unexpected flag {arg} in {args:?}"
+            );
+        }
+        for list in pairs(&args, "--tools") {
+            assert!(!list.contains("refract_"), "{label}: {list}");
+        }
+    }
+}
+
 #[test]
 fn a_director_profile_with_no_list_fails_the_launch() {
     let profile = ToolProfile::Director { strict: false };
