@@ -161,7 +161,14 @@ pub(super) fn issues_new_session(state: AppState, args: Vec<Value>) -> HandlerFu
             .map_err(map_gh_error)?;
         let (owner, repo) = owner_repo_for(&repo_path).await.map_err(map_gh_error)?;
 
-        let added = add_worktree_for_issue(&repo_path, number, &issue.title)
+        let trust = state
+            .registry
+            .lock()
+            .await
+            .get_repository(repository_id)
+            .map(|r| r.repo_trust(false))
+            .unwrap_or_default();
+        let added = add_worktree_for_issue(&repo_path, number, &issue.title, trust)
             .await
             .map_err(map_git_error)?;
         let base_branch = default_branch(&repo_path)
@@ -187,6 +194,7 @@ pub(super) fn issues_new_session(state: AppState, args: Vec<Value>) -> HandlerFu
             archived_by: None,
             hidden_at: None,
             delete_pending: None,
+            branch_untrusted: false,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,

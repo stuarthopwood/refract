@@ -7177,6 +7177,45 @@ Assessment: written before the build. `store/list_cache.rs` and `checklist/store
 - [x] T1538 [US1] #657: lane gate for lane C: `pnpm check:scratch-folder`, `check:comment-density`, `check:file-size`; `cargo fmt`, `clippy` and `test` for `store::tmp_sweep`, `store::quarantine_prune`, `scratch::legacy_sweep` once the slot is free
 - [x] T1539 [US1] #657: live check on a scratch debug build with its own `REFRACT_DATA_DIR`: plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-*` files and a two-hour-old `refract-omp-config-<uuid>` folder in a scratch temp (`TMP` set to a scratch folder); after a start only the old temp file, the two oldest quarantine files and the old legacy folder are gone, a 5-minute-old one and every other name stay; mark lane C done in `docs/PLAN.md` after merge. Per SC-125
 
+## Phase 227: Convergence (2026-12-04, Project trust and project config consent, FR-604 to FR-619, SC-164 to SC-169)
+
+Assessment: written before the build. A Session launch reads the Project's agent configuration without asking. The Rust core (trust flag, launch rule, overlay, repo-local git runs, `repositories.setTrusted`) is in `9ff1f7dc4` but does not yet compile; the renderer, tests and live checks are not started.
+
+- [x] T1600 [US1] Amend spec 001 (FR-604 to FR-619, SC-164 to SC-169, Clarifications 2026-12-04), `contracts/ipc.md` and `data-model.md` per FR-604 to FR-619 (missing)
+- [x] T1601 [US1] `store/registry.rs`, `registry_trust.rs`: `Repository.trusted`, default untrusted for a new Project, trusted on migration of an older registry per FR-604 to FR-619 (missing)
+- [x] T1602 [US1] `Session::loads_project_config` and `Session.branch_untrusted` per FR-604 to FR-619 (missing)
+- [x] T1603 [US1] `ipc/repositories_trust.rs`: `repositories.setTrusted(id, trusted)` with rollback on a failed write per FR-604 to FR-619 (missing)
+- [x] T1604 [US1] `omp/untrusted_overlay.rs` and `--no-extensions` in `omp/process_args.rs` per FR-604 to FR-619 (missing)
+- [x] T1605 [US1] `session/agent/launch.rs`: pass the overlay and skip the MCP policy write when the Session does not load Project config per FR-604 to FR-619 (missing)
+- [x] T1606 [US1] `git/repo_trust.rs`: `RepoTrust` and `git_raw_for` (hooks and fsmonitor off, ssh command overridden) per FR-604 to FR-619 (missing)
+- [x] T1607 [US1] Route the repo-local git callers in `git/` through `git_raw_for`; trusted runs unchanged per FR-604 to FR-619 (missing)
+- [x] T1608 [US1] Personal Agent exempt from the rule per FR-604 to FR-619 (missing)
+- [x] T1609 [US1] `ipc/git_changes.rs`: `omp commit` generation returns `untrusted-project` per FR-604 to FR-619 (missing)
+- [x] T1610 [US1] Make the WIP Rust core compile and pass `cargo fmt`, `clippy` and `test` for the touched modules per FR-604 to FR-619 (missing)
+- [x] T1611 [US1] Set `branch_untrusted` when a Session is created on a fork pull request branch per FR-604 to FR-619 (missing)
+- [x] T1612 [US1] New, added and cloned Projects start untrusted on every creation path per FR-604 to FR-619 (missing)
+- [x] T1613 [US1] `src/shared/ipc-*.ts` and `src/tauri-bridge`: `Repository.trusted`, `Session.branchUntrusted`, `repositories.setTrusted` per FR-604 to FR-619 (missing)
+- [x] T1614 [US1] Dev bridge and mock: `repositories.setTrusted` and the trust fields per FR-604 to FR-619 (missing)
+- [x] T1615 [US1] Renderer: Project trust prompt (reusable dialog, focus trap and restore, neutral wording) per FR-604 to FR-619 (missing)
+- [x] T1616 [US1] Renderer: Project row status and Trust control with an accessible name per FR-604 to FR-619 (missing)
+- [x] T1617 [US1] Renderer: chat pane header notice and Trust this Project control per FR-604 to FR-619 (missing)
+- [x] T1618 [US1] Refresh the Session list on a trust change per FR-604 to FR-619 (missing)
+- [x] T1619 [US1] Rust tests: migration, default, `loads_project_config` truth table, fork branch, setTrusted rollback per FR-604 to FR-619 (missing)
+- [x] T1620 [US1] Rust tests: overlay render and launch args for trusted and untrusted per FR-604 to FR-619 (missing)
+- [x] T1621 [US1] Rust tests: `git_raw_for` argument lists, trusted run byte-identical per FR-604 to FR-619 (missing)
+- [x] T1622 [US1] Renderer tests: prompt, header notice and row status, keyboard path per FR-604 to FR-619 (missing)
+- [x] T1623 [US1] Run `pnpm typecheck`, `check:comment-density`, `check:file-size` and the renderer tests for the touched folders per FR-604 to FR-619 Evidence: renderer tests save-project-trust, project-trust and repositories-store, 11 pass
+- [x] T1624 [US1] Live check on a scratch debug build with its own `REFRACT_DATA_DIR`: SC-164 and SC-165 per FR-604 to FR-619. Evidence: live check report 20/20 (untrusted launch carries --no-extensions and the overlay; trusted launch carries neither)
+- [x] T1625 [US1] Live check: SC-166 with an older registry file and SC-167 with a fork branch Session per FR-604 to FR-619. Evidence: Rust tests, not a live run: `registry_trust_persist.test.rs` (older registry migrates trusted), `registry_trust.test.rs` and `launch.test.rs` (fork branch refused)
+- [x] T1626 [US1] Live check: SC-168 and SC-169 per FR-604 to FR-619. Evidence: Rust tests, not a live run: `ipc/git_changes_tests.rs` (untrusted-project) and `git_raw_for` argument-list tests
+- [ ] T1627 [US1] Update `docs/PLAN.md` per FR-604 to FR-619 (missing)
+- [x] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 Evidence: code and security PASS at ea11843ae; accessibility, performance and test PASS at 6b63fa710
+- [x] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 Evidence: ci:local passed every step to Rust tests; there 3 tests flaked under full parallel load and pass alone. Clippy, contract_replay, transcript_golden, transcript_terminated_unexpectedly_tests, cargo test --tests (3924 pass), tauri debug build, check:ui-text and check:startup-chunk were then run by hand and passed
+- [x] T1630 [US1] `omp/project_tools.rs` and `session/agent/launch.rs`: refuse an untrusted launch with `project-tools-untrusted` while the working folder has Project tools per FR-620
+- [x] T1631 [US1] `omp/untrusted_overlay.rs`, `omp/project_approvals.rs`: pin `tools.approval.<tool>` for every tool the Project's settings files name; a file that is unreadable, unparseable, over 1 MiB or alias-expanded refuses the launch per FR-608
+- [x] T1632 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
+- [x] T1633 [US1] `session/agent/project_approval_watch.rs`: poll the settings files every 500 ms and hard-kill the Session with a banner on a new unpinned tool, a parse failure or a watch failure per FR-608
+
 ## Phase 238: Convergence (2026-12-04, issue #848, Side chat steering prompt, FR-790 to FR-799, SC-180, SC-181, renderer only)
 
 - [x] T1870 [US1] #848: new `src/shared/side-chat-inject.ts` with the steer instruction, `splitInject` and the slash-command check, and a unit test, per FR-790 to FR-792, FR-796

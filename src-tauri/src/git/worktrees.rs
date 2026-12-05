@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::git::{git, git_raw, GitError, GitErrorCode};
+use super::repo_trust::{git_raw_for, RepoTrust};
 
 /// Picks a random index in `0..len` from a fresh UUID v4 (`rand` is not a dependency).
 fn random_index(len: usize) -> usize {
@@ -117,6 +118,7 @@ pub struct AddWorktreeResult {
 pub async fn add_worktree_with_generated_name(
     repo: &Path,
     base_branch: &str,
+    trust: RepoTrust,
 ) -> Result<AddWorktreeResult, GitError> {
     let existing_branches: HashSet<String> = list_branches(repo)
         .await?
@@ -158,7 +160,7 @@ pub async fn add_worktree_with_generated_name(
             continue;
         }
 
-        match try_reserve_and_create(repo, base_branch, &candidate).await? {
+        match try_reserve_and_create(repo, base_branch, &candidate, trust).await? {
             CandidateOutcome::Created(result) => return Ok(result),
             CandidateOutcome::Collision => continue,
         }
@@ -176,9 +178,10 @@ pub(crate) async fn add_worktree_with_candidates(
     repo: &Path,
     base_branch: &str,
     candidates: impl IntoIterator<Item = String>,
+    trust: RepoTrust,
 ) -> Result<AddWorktreeResult, GitError> {
     for candidate in candidates {
-        match try_reserve_and_create(repo, base_branch, &candidate).await? {
+        match try_reserve_and_create(repo, base_branch, &candidate, trust).await? {
             CandidateOutcome::Created(result) => return Ok(result),
             CandidateOutcome::Collision => continue,
         }
@@ -201,6 +204,7 @@ async fn try_reserve_and_create(
     repo: &Path,
     base_branch: &str,
     candidate: &str,
+    trust: RepoTrust,
 ) -> Result<CandidateOutcome, GitError> {
     // Held until the folder exists and git knows it, so the leftover scan never reads it as abandoned.
     let _in_flight = super::worktree_in_flight::begin(repo, candidate);
@@ -250,9 +254,11 @@ async fn try_reserve_and_create(
     }
 
     let worktree_path_str = worktree_path.to_string_lossy().into_owned();
-    let result = git_raw(
+    let result = git_raw_for(
+        trust,
         repo,
         &["worktree", "add", "--", &worktree_path_str, candidate],
+        &[],
         None,
     )
     .await;
@@ -365,11 +371,14 @@ pub async fn remove_worktree(
 pub async fn add_worktree_from_pull_request_branch(
     repo: &Path,
     number: u64,
+    trust: RepoTrust,
 ) -> Result<AddWorktreeResult, GitError> {
     let temp_ref = format!("refs/pinion/tmp/{}", uuid::Uuid::new_v4());
-    let fetch_result = git_raw(
+    let fetch_result = git_raw_for(
+        trust,
         repo,
         &["fetch", "origin", &format!("pull/{number}/head:{temp_ref}")],
+        &[],
         None,
     )
     .await;
@@ -387,7 +396,7 @@ pub async fn add_worktree_from_pull_request_branch(
         const MAX_ATTEMPTS: u32 = 1000;
         let candidates = std::iter::once(base.clone())
             .chain((2..=MAX_ATTEMPTS).map(move |suffix| format!("{base}-{suffix}")));
-        add_worktree_with_candidates(repo, &temp_ref, candidates).await
+        add_worktree_with_candidates(repo, &temp_ref, candidates, trust).await
     };
 
     // Scratch ref, always deleted; a missing ref (fetch failed early) is expected, so debug-log only.
@@ -406,6 +415,7 @@ pub async fn recreate_worktree(
     repo: &Path,
     worktree_path: &Path,
     branch: &str,
+    trust: RepoTrust,
 ) -> Result<(), GitError> {
     if let Some(parent) = worktree_path.parent() {
         if let Err(err) = tokio::fs::create_dir_all(parent).await {
@@ -420,9 +430,11 @@ pub async fn recreate_worktree(
     }
 
     let worktree_path_str = worktree_path.to_string_lossy().into_owned();
-    let result = git_raw(
+    let result = git_raw_for(
+        trust,
         repo,
         &["worktree", "add", "-f", "--", &worktree_path_str, branch],
+        &[],
         None,
     )
     .await;

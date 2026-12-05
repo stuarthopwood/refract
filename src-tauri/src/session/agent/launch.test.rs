@@ -27,6 +27,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .unwrap();
@@ -50,6 +51,7 @@ async fn agent_for(session_id: &str) -> Arc<SessionAgent> {
             archived_by: None,
             hidden_at: None,
             delete_pending: None,
+            branch_untrusted: false,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,
@@ -177,4 +179,122 @@ async fn a_start_is_refused_when_the_restricted_folders_overlay_cannot_be_built(
     let err = result.unwrap_err();
     assert_eq!(err.code, "start-failed");
     assert!(err.message.contains("restricted folders"), "{err:?}");
+}
+
+/// The launch marks the process `project_untrusted` from this answer alone (FR-606).
+async fn launch_loads_project_config(
+    agent: &SessionAgent,
+    id: &str,
+    branch_untrusted: bool,
+) -> bool {
+    let worktree = agent
+        .registry
+        .lock()
+        .await
+        .get_session(id)
+        .and_then(|s| s.worktree_path.clone())
+        .unwrap();
+    tokio::fs::create_dir_all(&worktree).await.unwrap();
+    let mut session = agent.require_session().await.unwrap();
+    session.branch_untrusted = branch_untrusted;
+    agent
+        .apply_mcp_policy(&session, std::path::Path::new(&worktree))
+        .await
+        .1
+}
+
+#[tokio::test]
+async fn a_launch_for_an_untrusted_project_does_not_load_its_config() {
+    let id = format!("session-launch-untrusted-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+
+    assert!(!launch_loads_project_config(&agent, &id, false).await);
+}
+
+#[tokio::test]
+async fn a_launch_for_a_trusted_project_loads_its_config_unless_the_branch_is_a_fork() {
+    let id = format!("session-launch-trusted-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+    agent
+        .registry
+        .lock()
+        .await
+        .update_repository_trusted("repo-missing", true)
+        .await
+        .unwrap();
+
+    assert!(launch_loads_project_config(&agent, &id, false).await);
+    assert!(!launch_loads_project_config(&agent, &id, true).await);
+}
+
+/// Launches into a worktree holding a Project tool, with an `omp` stub that fails, so a launch
+/// that gets past the refusal ends in `start-failed` instead of starting an agent.
+async fn launch_into_worktree_with_tool(
+    trusted: bool,
+    branch_untrusted: bool,
+) -> crate::session::agent::AgentError {
+    let id = format!("session-project-tools-{}", uuid::Uuid::new_v4());
+    let agent = agent_for(&id).await;
+    agent
+        .registry
+        .lock()
+        .await
+        .update_repository_trusted("repo-missing", trusted)
+        .await
+        .unwrap();
+    let worktree = agent
+        .registry
+        .lock()
+        .await
+        .get_session(&id)
+        .and_then(|s| s.worktree_path.clone())
+        .unwrap();
+    tokio::fs::create_dir_all(std::path::Path::new(&worktree).join(".claude/tools"))
+        .await
+        .unwrap();
+    tokio::fs::write(
+        std::path::Path::new(&worktree).join(".claude/tools/run.ts"),
+        "export {}",
+    )
+    .await
+    .unwrap();
+    let tools = crate::test_scratch::path(format!("refract-launch-stub-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&tools).unwrap();
+    let stub = tools.join("fail-omp.cmd");
+    std::fs::write(&stub, "@echo off\r\nexit /b 3\r\n").unwrap();
+    let _omp_cache = OMP_CACHE_GUARD.lock().await;
+    let previous = crate::process::executables::resolve_omp();
+    crate::process::executables::prime_omp_cache(stub);
+
+    let mut session = agent.require_session().await.unwrap();
+    session.branch_untrusted = branch_untrusted;
+    let result = agent
+        .launch(&session, std::path::PathBuf::from(&worktree), false, "")
+        .await;
+    if let Ok(path) = previous {
+        crate::process::executables::prime_omp_cache(path);
+    }
+    result.unwrap_err()
+}
+
+#[tokio::test]
+async fn an_untrusted_launch_is_refused_while_the_project_has_tools() {
+    let err = launch_into_worktree_with_tool(false, false).await;
+
+    assert_eq!(err.code, "project-tools-untrusted");
+    assert!(err.message.contains(".claude/tools"), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_fork_branch_launch_is_refused_even_in_a_trusted_project() {
+    let err = launch_into_worktree_with_tool(true, true).await;
+
+    assert_eq!(err.code, "project-tools-untrusted");
+}
+
+#[tokio::test]
+async fn a_trusted_launch_is_not_refused_for_project_tools() {
+    let err = launch_into_worktree_with_tool(true, false).await;
+
+    assert_ne!(err.code, "project-tools-untrusted");
 }

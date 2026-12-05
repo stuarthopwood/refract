@@ -123,6 +123,7 @@ async fn repositories_rename_notifies_the_list_and_returns_the_updated_repositor
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -174,6 +175,7 @@ async fn repositories_rename_recomputes_the_real_remote_for_a_configured_origin(
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -228,6 +230,7 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");
@@ -271,6 +274,7 @@ async fn state_with_repository(dir: &std::path::Path) -> (AppState, std::path::P
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");

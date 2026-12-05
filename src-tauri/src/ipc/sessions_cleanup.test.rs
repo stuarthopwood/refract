@@ -95,6 +95,7 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add repository");
@@ -107,9 +108,13 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
 }
 
 async fn seed(fx: &Fixture, kind: Kind) -> Seeded {
-    let added = add_worktree_with_generated_name(&fx.repo, "main")
-        .await
-        .expect("create worktree");
+    let added = add_worktree_with_generated_name(
+        &fx.repo,
+        "main",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("create worktree");
     let id = uuid::Uuid::new_v4().to_string();
     let archived = !matches!(kind, Kind::Live);
     let session = Session {
@@ -131,6 +136,7 @@ async fn seed(fx: &Fixture, kind: Kind) -> Seeded {
         archived_by: matches!(kind, Kind::ArchivedByCleanup).then(|| ARCHIVED_BY_CLEANUP.into()),
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,

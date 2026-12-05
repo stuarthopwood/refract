@@ -31,6 +31,10 @@ pub struct Repository {
     /// Folders omp always asks about for this Project's Sessions (#2525); absolute, validated on save.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restricted_folders: Vec<String>,
+    /// The developer trusted this Project's agent configuration; absent reads as untrusted. Always
+    /// written, so a consumer never has to guess what an absent field means (FR-613).
+    #[serde(default)]
+    pub trusted: bool,
 }
 
 /// A Project colour: a named preset or a custom hex stored as typed (#887).
@@ -44,6 +48,8 @@ pub enum ProjectColor {
 #[path = "registry_delete_pending.rs"]
 mod delete_pending;
 pub use delete_pending::{DeletePending, DeleteResidue};
+#[path = "registry_trust.rs"]
+mod trust;
 
 /// A persisted Session. The stopped-on-request fields collapse absent/null into `None`: nothing
 /// reads the "explicitly null" state.
@@ -106,6 +112,9 @@ pub struct Session {
     /// Set before a delete removes anything; a restart resumes it (#657, FR-555).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_pending: Option<DeletePending>,
+    /// Started from a fork branch: its agent configuration is never loaded, trusted Project or not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub branch_untrusted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,9 +185,12 @@ pub struct Registry {
     pub sessions: Vec<Session>,
 }
 
+/// Version 2 added the per-Project trust flag; version 1 files predate it (see `registry_trust`).
+pub const REGISTRY_VERSION: u8 = 2;
+
 fn default_registry() -> Registry {
     Registry {
-        version: 1,
+        version: REGISTRY_VERSION,
         repositories: Vec::new(),
         sessions: Vec::new(),
     }
@@ -198,6 +210,10 @@ impl RegistryStore {
             quarantine(&file).await;
             data = default_registry();
         }
+        if data.migrate_project_trust() {
+            // A failed save leaves version 1 on disk, so the next launch migrates the same file again.
+            let _ = write_json_file(&file, &data).await;
+        }
         Ok(Self { file, data })
     }
 
@@ -213,7 +229,7 @@ impl RegistryStore {
 
     pub fn snapshot(&self) -> Registry {
         Registry {
-            version: 1,
+            version: REGISTRY_VERSION,
             repositories: self.data.repositories.clone(),
             sessions: self.data.sessions.clone(),
         }
@@ -221,6 +237,19 @@ impl RegistryStore {
 
     async fn persist(&self) -> std::io::Result<()> {
         write_json_file(&self.file, &self.data).await
+    }
+
+    fn repository_index(&self, id: &str) -> Result<usize, RegistryError> {
+        self.data
+            .repositories
+            .iter()
+            .position(|r| r.id == id)
+            .ok_or_else(|| {
+                RegistryError::new(
+                    RegistryErrorCode::NotFound,
+                    format!("Project not found: {id}"),
+                )
+            })
     }
 
     pub async fn add_repository(&mut self, r: Repository) -> Result<(), RegistryStoreError> {
@@ -247,17 +276,7 @@ impl RegistryStore {
         id: &str,
         name: String,
     ) -> Result<Repository, RegistryStoreError> {
-        let index = self
-            .data
-            .repositories
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or_else(|| {
-                RegistryError::new(
-                    RegistryErrorCode::NotFound,
-                    format!("Project not found: {id}"),
-                )
-            })?;
+        let index = self.repository_index(id)?;
         let previous_name = self.data.repositories[index].name.clone();
         self.data.repositories[index].name = name;
         if let Err(err) = self.persist().await {
@@ -274,17 +293,7 @@ impl RegistryStore {
         id: &str,
         color: Option<ProjectColor>,
     ) -> Result<Repository, RegistryStoreError> {
-        let index = self
-            .data
-            .repositories
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or_else(|| {
-                RegistryError::new(
-                    RegistryErrorCode::NotFound,
-                    format!("Project not found: {id}"),
-                )
-            })?;
+        let index = self.repository_index(id)?;
         let previous = std::mem::replace(&mut self.data.repositories[index].color, color);
         if let Err(err) = self.persist().await {
             self.data.repositories[index].color = previous;
@@ -300,17 +309,7 @@ impl RegistryStore {
         id: &str,
         folders: Vec<String>,
     ) -> Result<Repository, RegistryStoreError> {
-        let index = self
-            .data
-            .repositories
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or_else(|| {
-                RegistryError::new(
-                    RegistryErrorCode::NotFound,
-                    format!("Project not found: {id}"),
-                )
-            })?;
+        let index = self.repository_index(id)?;
         let previous = std::mem::replace(
             &mut self.data.repositories[index].restricted_folders,
             folders,
@@ -329,17 +328,7 @@ impl RegistryStore {
         id: &str,
         policy: Option<crate::mcp_policy::McpPolicy>,
     ) -> Result<Repository, RegistryStoreError> {
-        let index = self
-            .data
-            .repositories
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or_else(|| {
-                RegistryError::new(
-                    RegistryErrorCode::NotFound,
-                    format!("Project not found: {id}"),
-                )
-            })?;
+        let index = self.repository_index(id)?;
         let previous = std::mem::replace(&mut self.data.repositories[index].mcp_policy, policy);
         if let Err(err) = self.persist().await {
             self.data.repositories[index].mcp_policy = previous;
@@ -554,6 +543,11 @@ impl RegistryStore {
 
     pub fn get_repository(&self, id: &str) -> Option<&Repository> {
         self.data.repositories.iter().find(|r| r.id == id)
+    }
+
+    /// The Projects, borrowed; callers that only look must not copy the registry with `snapshot`.
+    pub fn repositories(&self) -> &[Repository] {
+        &self.data.repositories
     }
 }
 

@@ -88,3 +88,46 @@ fn too_many_or_oversized_paths_are_refused() {
     let err = rejected(vec![json!("s1"), json!("untracked"), json!([long])]);
     assert!(err.message.contains("oversized path"));
 }
+
+#[test]
+fn the_commit_message_command_runs_only_where_project_config_may_load() {
+    assert!(require_project_config_trusted(true).is_ok());
+
+    let err = require_project_config_trusted(false).unwrap_err();
+
+    assert_eq!(err.code, "untrusted-project");
+}
+
+#[tokio::test]
+async fn generating_a_commit_message_is_refused_for_a_session_in_an_untrusted_project() {
+    let state =
+        crate::ipc::list_test_support::state_with_projects("commit-msg-untrusted", &[("r1", "")])
+            .await;
+    state
+        .settings
+        .lock()
+        .await
+        .set_ai_commit_message(true)
+        .await
+        .unwrap();
+    let session: crate::store::registry::Session = serde_json::from_value(json!({
+        "id": "s1", "repositoryId": "r1", "name": "n", "branch": "b", "baseBranch": "main",
+        "worktreePath": "C:/wt/b", "sessionDir": null, "currentConversation": null,
+        "lastMessageCount": null, "createdAt": "x", "lastActivityAt": "x",
+        "archivedAt": null, "branchUntrusted": false,
+    }))
+    .unwrap();
+    state
+        .registry
+        .lock()
+        .await
+        .add_session(session)
+        .await
+        .unwrap();
+
+    let err = git_changes_generate_commit_message(state, vec![json!("s1")])
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "untrusted-project");
+}

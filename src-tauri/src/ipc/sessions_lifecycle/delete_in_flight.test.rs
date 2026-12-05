@@ -38,9 +38,13 @@ async fn session_in(
     label: &str,
     repo: &std::path::Path,
 ) -> (std::path::PathBuf, i64) {
-    let added = crate::git::worktrees::add_worktree_with_generated_name(repo, "main")
-        .await
-        .expect("create worktree");
+    let added = crate::git::worktrees::add_worktree_with_generated_name(
+        repo,
+        "main",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("create worktree");
     let check = crate::git::worktree_delete_check::delete_check_for_session(
         repo,
         &added.worktree_path,

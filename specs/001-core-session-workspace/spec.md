@@ -2291,6 +2291,19 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - A delete is interrupted and the worktree now holds more uncommitted files or unpushed commits than the confirmed counts, or a holder is named: it is not resumed; the row stays with `needs-confirm` or `held` residue (FR-558).
 - A leftover folder is a junction or link out of the worktrees root, or a branch is checked out in a worktree: neither is offered or removed (FR-568).
 - A legacy `refract-*` temp folder belongs to a second running Refract, is under an hour old, or has an unrecognised name shape: it is left alone (FR-573).
+### Session 2026-12-04 (Project trust and project config consent; Decided Away Mode, Skippy, 2026-12-04; provisional until Stuart reviews)
+
+- Q: Where is trust stored? -> A: Per Project, as `Repository.trusted`. New, added and cloned Projects default to untrusted; Projects already in a registry migrate as trusted because they have already loaded their config.
+- Q: Which Sessions are always untrusted? -> A: A Session on a fork pull request branch is always `branch_untrusted`.
+- Q: Who is exempt? -> A: The Personal Agent, which has no Project.
+- Q: What does an untrusted launch do? -> A: It passes the `--config` overlay with extensions off and skips the MCP policy write. The rule is `Session::loads_project_config`.
+- Q: What does `omp commit` generation do? -> A: It returns `untrusted-project` unless the Session loads Project config.
+- Q: How are repo-local git runs treated? -> A: Repo-local git and `gh` runs are hardened by default (`git_raw`, `gh_raw`), which turns off hooks and fsmonitor and overrides the ssh command. A run for a Session whose Project config loads uses `git_raw_for` with `RepoTrust::Trusted` and is byte-identical to before.
+- Q: What does an untrusted launch keep? -> A: The developer's own context files (`~/.omp/agent/AGENTS.md`), rules, skills and Approval mode are kept on purpose. omp's `--no-context-files`, `--no-rules` and `--no-skills` are global and would drop them, and a `tools.approval` entry would override Approval mode (FR-614, FR-015). A Project's own `AGENTS.md` and rules still reach the model as text; this is accepted, because Approval mode governs tool use. The code-running settings are pinned to the developer's global values instead of blanked (Decided Away Mode, Skippy, 2026-12-04).
+- Q: What is the IPC? -> A: `repositories.setTrusted(id, trusted)`.
+- Q: Does an untrusted launch stop the Project's own custom tools? -> A: omp has no narrow switch for it. omp loads `.omp/tools`, `.claude/tools` and the codex provider's tools from the working folder even with `--no-extensions`; the only setting that reaches them is `disabledProviders`, which switches off the whole `native`, `claude` and `codex` providers and so also drops the developer's own context files, rules and skills that this launch keeps (omp 19.4.1). `--tools` cannot help, because the tool module is imported before the allowlist applies. So an untrusted launch fails closed: it is refused with `project-tools-untrusted` while the working folder holds a non-empty tools location (FR-620) (Decided Away Mode, Skippy, 2026-12-04).
+- Q: Does an untrusted git run stop a remote's `uploadpack` or `receivepack` program? -> A: No. Git has no wildcard override for `remote.<name>.uploadpack` and `receivepack`, which run a local program only for a path remote; naming every remote per call would cost an extra git run each time. The trust prompt is the control (Decided Away Mode, Skippy, 2026-12-04).
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -3459,6 +3472,35 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-784** (new, 2026-12-04, issues #2488 and #2489, Decided Away Mode, Skippy, 2026-12-04, epic #2229 v1): `text-muted-foreground` on `--sidebar` MUST still meet 4.5:1 in every theme (WCAG 1.4.3).
 
 
+- **FR-604** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): Each Project MUST carry a trust decision, stored per Project in the registry as `Repository.trusted`. A Project that is new, added or cloned MUST default to untrusted. A Project already in a registry when this ships MUST migrate as trusted, because it has already loaded its configuration.
+- **FR-605** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): The developer MUST be able to trust or untrust a Project after reading what trusting allows, from the Project row and from the first Session start in an untrusted Project, through `repositories.setTrusted(id, trusted)`. A running Session keeps the launch it started with; the next launch reads the new decision.
+- **FR-606** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): A Session MUST load its Project config (agent configuration kept inside the Project: MCP servers, hooks and extensions) only when `Session::loads_project_config` is true: the Project is trusted and the Session is not `branch_untrusted`. The Personal Agent has no Project and is exempt.
+- **FR-607** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): A Session on a fork pull request branch MUST be `branch_untrusted` for its whole life, whatever the Project's trust decision.
+- **FR-608** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): An untrusted launch MUST pass a `--config` overlay file that is per working folder (two Projects start side by side with different pins), MUST pass `--no-extensions` and `--no-lsp`, and MUST skip the MCP policy write. The overlay MUST switch Project MCP config off and keep image URL uploads off (`images.urls.enabled: false`, `options: {}`, `backends: []`). It MUST pin every setting that runs code or reaches the network (programs, shells, interpreters, endpoints, hosts and URLs: `shellPath`, `shellCommandPrefix`, the interpreters, the `installDir` keys, the browser, collab, share, search, memory, live and other endpoint and URL keys, `bash.direnv`, `bash.patterns`, `bash.allowedEnvVars`, `extensions`) to the developer's own global value, so the Project cannot change it; a key the developer has not set pins to null or empty (null, or an empty list), and a key whose global value cannot be read does the same and warns at launch. The overlay MUST also pin `tools.approval.<tool>` for each tool Refract polices and for every tool the Project's `.omp/config.yml` or `.omp/settings.json` names, to the developer's own policy or to unset; the plan and Refract-tool policies load after it and keep their say. A Project settings file that cannot be read, cannot be parsed, is over 1 MiB, or expands through YAML aliases to more nodes than it has bytes MUST refuse the launch. While the process runs, Refract MUST watch both files every 500 ms; a tool name without a pin, a parse failure or a failed watch MUST hard-kill the Session with a banner. The launch MUST NOT pass `--no-skills`, `--no-rules` or `--no-context-files`. A trusted launch MUST be unchanged byte for byte.
+- **FR-609** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): A Session that does not load Project config MUST say so in the chat pane header, with a keyboard-reachable control to trust the Project.
+- **FR-610** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): `omp commit` message generation MUST return the code `untrusted-project` and run nothing when the Session does not load Project config.
+- **FR-611** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): Repo-local git and `gh` runs are hardened by default (`git_raw`, `gh_raw`); runs for a Session whose Project config loads use `git_raw_for` with `RepoTrust::Trusted` and are byte-identical to before.
+- **FR-612** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): Adding, cloning or opening a Session in an untrusted Project MUST NOT fail or be blocked by trust; the Session opens and the agent runs without Project config.
+- **FR-613** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): The trust decision MUST survive a restart and MUST be readable from `repositories.list` as `trusted: boolean`; a registry file without the field MUST load as trusted for a Project that existed before.
+- **FR-614** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): Trusting a Project MUST NOT change Approval mode (FR-033 family) or any per-tool setting; it only lets Project config load on the next launch.
+- **FR-615** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): The consent prompt and the trust control MUST be operable by keyboard alone, trap and restore focus, and use neutral wording ("Trust this Project", "Project config").
+- **FR-616** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): `repositories.setTrusted` MUST refuse an unknown Project id with a `not-found` error and MUST roll back the stored value when the write fails.
+- **FR-617** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): A change of trust MUST refresh the Session list so each Session's header state is correct without a reload.
+- **FR-618** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): The Project row MUST show a small status for an untrusted Project, with an accessible name that does not rely on colour.
+- **FR-619** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): Trust state MUST NOT be written to a Session's Conversation files or sent to the agent as prompt text.
+- **FR-620** (new, 2026-12-04, Decided Away Mode, Skippy, 2026-12-04): A launch or restart of a Session that does not load Project config MUST fail with the code `project-tools-untrusted`, and start no agent, while the Session's working folder holds a non-empty `.omp/tools`, `.claude/tools`, `.codex/tools` or `.opencode/tools` folder, or a non-empty `.omp/plugins/installed_plugins.json`. The message MUST name the location and say to trust the Project to use its tools, and the failure shows in the chat pane's existing start-failed banner. A launch that loads Project config is not affected, and an empty folder does not block.
+
+### Acceptance Scenarios: Project trust and project config consent
+
+1. **Given** a Project is added, **When** the developer starts a Session, **Then** the Session opens and its header says Project config is not loaded, with a Trust this Project control (FR-604, FR-606, FR-609, FR-612).
+2. **Given** an untrusted Project, **When** the developer trusts it and starts a new Session, **Then** Project config loads for that Session (FR-605, FR-606).
+3. **Given** a trusted Project, **When** a Session is opened on a fork pull request branch, **Then** that Session does not load Project config (FR-607).
+4. **Given** a registry from before this change, **When** the app starts, **Then** every Project is trusted (FR-604, FR-613).
+5. **Given** the Personal Agent, **When** it starts, **Then** it loads as before (FR-606).
+6. **Given** an untrusted Project, **When** commit message generation is requested, **Then** it returns `untrusted-project` and nothing runs (FR-610).
+7. **Given** a failed registry write, **When** `repositories.setTrusted` runs, **Then** the stored value is unchanged and the call reports the error (FR-616).
+8. **Given** keyboard only use, **When** the developer opens the consent prompt, **Then** focus is trapped and restored on close (FR-615).
+
 ### Key Entities
 
 - **Repository**: A local git repository registered with Refract; has a path and owns zero or more sessions.
@@ -3599,6 +3641,13 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-178** (issue #2668, FR-770, FR-771, FR-773): A one-Stage turn and a 2+-Stage turn render the same Subagents card, with one robot Show link in the header and the goal brief inside the expanded Stage.
 - **SC-179** (issue #2668, FR-772, FR-774, FR-775): A 121-Stage card never overflows at any pane width, its strip shows every failed or running Stage as its own block, and its list shows the fold row, the last 5 and any unfinished or failed Stage.
 
+
+- **SC-164**: In the running app on a scratch build with its own data dir, a Project added after this ships starts untrusted: its Session launch carries `--no-extensions` and the overlay, and none of the Project's MCP servers or hooks start.
+- **SC-165**: On the same build, trusting the Project and starting a new Session loads Project config; untrusting and relaunching stops it. A running Session is not interrupted by the change.
+- **SC-166**: A registry written before this ships loads with every Project trusted and its Sessions launch as before.
+- **SC-167**: A Session on a fork pull request branch never loads Project config, even in a trusted Project.
+- **SC-168**: `omp commit` in an untrusted Project returns `untrusted-project`; in a trusted Project it is unchanged.
+- **SC-169**: With an untrusted Project, repo-local git runs disable hooks and fsmonitor; with a trusted Project the argument list is identical to before.
 
 ## Assumptions
 
