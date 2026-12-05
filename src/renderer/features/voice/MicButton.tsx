@@ -55,6 +55,8 @@ export function MicButton({ chord, listening, onStart, onStop, onCancel }: MicBu
         onCancel()
       }}
       onKeyDown={(event) => {
+        // Modified Enter yields no toggle, but must still not fire the button's native click.
+        if (event.key === 'Enter') event.preventDefault()
         const action = micKeyAction(event.nativeEvent, listening)
         if (!action) return
         event.preventDefault()

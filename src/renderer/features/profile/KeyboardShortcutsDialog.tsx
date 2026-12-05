@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getActions, spokenChord, type Chord } from '@/features/palette/actionRegistry'
+import { chordDisplay } from '@/features/voice/voiceChord'
 import { useSettingsStore } from '@/state'
 
 export interface KeyboardShortcutsDialogProps {
@@ -43,7 +44,7 @@ const GROUP_ORDER = ['Message box', 'Sessions', 'Pause', 'Chat pane', 'Right pan
 // Dictate has no registry chord: its key is the user's push-to-talk setting, shown only while voice input is on.
 export function buildShortcutGroups(voiceKey: string | null): ShortcutGroup[] {
   const rows = new Map<string, ShortcutRow[]>(Object.entries(CONTEXTUAL_ROWS).map(([heading, list]) => [heading, [...list]]))
-  if (voiceKey) rows.get('Message box')?.push({ action: 'Dictate (hold to talk)', chords: [voiceKey.split('+')] })
+  if (voiceKey) rows.get('Message box')?.push({ action: 'Dictate (hold to talk)', chords: [chordDisplay(voiceKey)] })
   for (const action of getActions()) {
     if (!action.chord) continue
     const list = rows.get(action.group) ?? []

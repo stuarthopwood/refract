@@ -13,6 +13,10 @@ describe('keyboard shortcuts dictate row (#2500)', () => {
     expect(dictateRow('Ctrl+Shift+Space')?.chords).toEqual([['Ctrl', 'Shift', 'Space']])
   })
 
+  it('shows_key_codes_as_people_read_them', () => {
+    expect(dictateRow('Ctrl+Alt+KeyD')?.chords).toEqual([['Ctrl', 'Alt', 'D']])
+  })
+
   it('follows_a_changed_chord', () => {
     expect(dictateRow('F9')?.chords).toEqual([['F9']])
   })
