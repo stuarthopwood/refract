@@ -165,6 +165,8 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::DependencyCycle => "That dependency would make the items wait on each other. Drop one of the dependsOn ids named here.",
         ErrorCode::TooManyDependencies => "An item may depend on at most 10 others. Shorten dependsOn and call again.",
         ErrorCode::WaitingOnDependency => "The item waits on unfinished items. Finish the items it depends on first, or edit its dependsOn.",
+        ErrorCode::InvalidTimeBox => "timeBox is not valid. Use {kind:\"duration\",minutes:1-10080}, {kind:\"due\",at}, {kind:\"window\",start,end} or {kind:\"none\"}.",
+        ErrorCode::InvalidAlarm => "alarm is not valid. Use {on:boolean,warnMinutes:0-1440} or {kind:\"none\"}.",
     }
 }
 

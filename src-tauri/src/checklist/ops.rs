@@ -32,11 +32,13 @@ pub enum ErrorCode {
     DependencyCycle,
     TooManyDependencies,
     WaitingOnDependency,
+    InvalidTimeBox,
+    InvalidAlarm,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -53,6 +55,8 @@ impl ErrorCode {
         Self::DependencyCycle,
         Self::TooManyDependencies,
         Self::WaitingOnDependency,
+        Self::InvalidTimeBox,
+        Self::InvalidAlarm,
     ];
 
     /// The wire name of the code.
@@ -74,6 +78,8 @@ impl ErrorCode {
             Self::DependencyCycle => "dependency_cycle",
             Self::TooManyDependencies => "too_many_dependencies",
             Self::WaitingOnDependency => "waiting_on_dependency",
+            Self::InvalidTimeBox => "invalid_time_box",
+            Self::InvalidAlarm => "invalid_alarm",
         }
     }
 }

@@ -134,14 +134,16 @@ fn add_op_unknown_owner_invalid_input() {
 }
 
 #[test]
-fn error_code_all_has_sixteen() {
-    assert_eq!(ErrorCode::ALL.len(), 16);
+fn error_code_all_has_eighteen() {
+    assert_eq!(ErrorCode::ALL.len(), 18);
     let names: std::collections::HashSet<_> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(names.len(), 16);
+    assert_eq!(names.len(), 18);
     assert_eq!(
         ErrorCode::NotAgentCompletable.as_str(),
         "not_agent_completable"
     );
+    assert_eq!(ErrorCode::InvalidTimeBox.as_str(), "invalid_time_box");
+    assert_eq!(ErrorCode::InvalidAlarm.as_str(), "invalid_alarm");
 }
 
 fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
