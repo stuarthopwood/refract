@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { MessageCircleQuestionIcon, TriangleAlertIcon } from 'lucide-react'
 import { SideChatAnswer } from '@/features/right-pane/side-chat/SideChatAnswer'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { useSessionsStore, useSideChatStore } from '@/state'
 import type { SideChatRecord } from '../../../shared/frames'
 import { stripSteerInstruction } from '../../../shared/side-chat-inject'
@@ -34,6 +35,15 @@ function AnswerBody({ record }: { record: SideChatRecord }) {
   )
 }
 
+// Only the status is announced; the streaming tokens stay outside the live region so they are not read out piecemeal.
+function statusText(record: SideChatRecord): string {
+  if (record.status === 'error') return record.error ?? 'The side question failed.'
+  if (record.status === 'cancelled') return 'Side question cancelled.'
+  if (record.status === 'interrupted') return 'Side question interrupted.'
+  if (record.status === 'running') return record.answer ? 'Answering…' : 'Thinking…'
+  return 'Answer ready.'
+}
+
 export function SideQuestionAnswer({ sessionId }: { sessionId: string }) {
   const record = useSideChatStore((s) => s.bySession[sessionId]?.records.at(-1))
   const loaded = useSideChatStore((s) => s.bySession[sessionId]?.loaded ?? false)
@@ -46,12 +56,13 @@ export function SideQuestionAnswer({ sessionId }: { sessionId: string }) {
   }, [sessionId, loaded, sessionStatus, loadHistory])
   if (!record) return null
   return (
-    <section aria-label="Side question answer" className="flex max-h-48 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-4 py-2">
+    <section aria-label="Side question answer" tabIndex={0} className={`flex max-h-48 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider px-4 py-2 ${INSET_FOCUS_RING_CLASS}`}>
       <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
         <MessageCircleQuestionIcon aria-hidden className="size-4 shrink-0" />
         <span className="sr-only">You asked: </span>
         <span className="min-w-0 truncate">{stripSteerInstruction(record.question)}</span>
       </p>
+      <p role="status" className="sr-only">{statusText(record)}</p>
       <AnswerBody record={record} />
     </section>
   )

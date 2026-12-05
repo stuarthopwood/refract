@@ -74,4 +74,11 @@ describe('Feature: a Manager side-question answer', () => {
     expect(useTranscriptStore.getState().bySession).toBe(before)
     expect(useTranscriptStore.getState().bySession.m1?.items).toBe(items)
   })
+
+  it('Scenario: Given any state, Then a polite status region names it and the scroll section is focusable', () => {
+    const html = render([record({ status: 'running', answer: '' })])
+    expect(html).toMatch(/<p role="status"[^>]*>Thinking…<\/p>/)
+    expect(html).toMatch(/<section[^>]*tabindex="0"/)
+    expect(render([record({})])).toMatch(/role="status"[^>]*>Answer ready\./)
+  })
 })
