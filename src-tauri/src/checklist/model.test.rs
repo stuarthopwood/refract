@@ -14,6 +14,17 @@ fn golden_fixture_round_trips_byte_equal() {
 }
 
 #[test]
+fn version_three_fixture_round_trips_byte_equal() {
+    let fixture = include_str!("fixtures/checklist-v3.json");
+    let mut file: ChecklistFile = serde_json::from_str(fixture).unwrap();
+    // `waitingOn` is derived, never read from disk, so it is recomputed before the comparison.
+    crate::checklist::dependencies::refresh_file_waiting(&mut file);
+    assert_eq!(file.version, FILE_VERSION);
+    assert_eq!(file.timers.len(), 1);
+    assert_eq!(pretty(&file), fixture.replace("\r\n", "\n"));
+}
+
+#[test]
 fn ids_never_reused_after_remove() {
     let mut file = ChecklistFile::empty();
     assert_eq!(take_checklist_id(&mut file), "p1");

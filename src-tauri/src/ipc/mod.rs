@@ -392,7 +392,7 @@ pub fn now_iso8601() -> String {
     format_unix_timestamp(secs, subsec_millis)
 }
 
-fn format_unix_timestamp(secs: i64, millis: u32) -> String {
+pub(crate) fn format_unix_timestamp(secs: i64, millis: u32) -> String {
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

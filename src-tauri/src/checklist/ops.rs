@@ -336,6 +336,10 @@ pub fn add_item(
             last_developer_ops: Vec::new(),
             depends_on,
             waiting_on: Vec::new(),
+            time_box: None,
+            alarm: None,
+            started_at: None,
+            completed_at: None,
         },
     );
     Ok(id)
