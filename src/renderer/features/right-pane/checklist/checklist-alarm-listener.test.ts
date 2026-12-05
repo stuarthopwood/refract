@@ -35,6 +35,14 @@ describe('ChecklistAlarmToastView', () => {
     const html = renderToStaticMarkup(createElement(ChecklistAlarmToastView, { payload, onSnooze: () => {}, onOpen: () => {} }))
     for (const text of ['Snooze 5 min', 'Snooze 15 min', 'Open', 'Due now: Write the spec']) expect(html).toContain(text)
   })
+
+  it('names_the_button_group_by_the_headline_so_the_step_is_announced_with_the_buttons', () => {
+    const html = renderToStaticMarkup(createElement(ChecklistAlarmToastView, { payload, onSnooze: () => {}, onOpen: () => {} }))
+    const labelledBy = /role="group"[^>]*aria-labelledby="([^"]+)"/.exec(html)?.[1]
+    expect(labelledBy).toBeDefined()
+    const headline = new RegExp(`<p[^>]*id="${labelledBy}"[^>]*>([^<]*)</p>`).exec(html)?.[1]
+    expect(headline).toContain('Write the spec')
+  })
 })
 
 describe('checklist alarm listener', () => {

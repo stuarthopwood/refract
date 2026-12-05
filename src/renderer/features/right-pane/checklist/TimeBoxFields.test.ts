@@ -39,7 +39,7 @@ describe('TimeBoxFieldsView', () => {
 
   it('a_duration_asks_for_minutes_up_to_the_cap_and_says_when_it_starts', () => {
     const html = render({ draft: { kind: 'duration', minutes: '25' } })
-    expect(labels(html)).toContain('Duration in minutes for Write the spec')
+    expect(labels(html)).toContain('Minutes for Write the spec')
     expect(html).toContain(`max="${CHECKLIST_CAPS.maxDurationMinutes}"`)
     expect(textOf(html)).toContain('The clock starts when the step is in progress.')
   })
@@ -59,7 +59,7 @@ describe('TimeBoxFieldsView', () => {
 
   it('a_timed_step_shows_the_bell_toggle_and_warn_me_minutes_within_the_cap', () => {
     const html = render({ draft: { kind: 'due', bell: true, warn: '10' } })
-    expect(labels(html)).toEqual(expect.arrayContaining(['Bell for Write the spec', 'Warn me minutes before for Write the spec']))
+    expect(labels(html)).toEqual(expect.arrayContaining(['Bell for Write the spec', 'Warn me (minutes before, 0 for off) for Write the spec']))
     expect(html).toContain(`max="${CHECKLIST_CAPS.maxWarnMinutes}"`)
     expect(/<button[^>]*role="switch"[^>]*>/.exec(html)?.[0]).toContain('aria-checked="true"')
   })

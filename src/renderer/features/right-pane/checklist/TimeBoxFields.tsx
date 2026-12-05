@@ -103,7 +103,7 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
           <FieldLabel htmlFor={`${id}-minutes`}>Minutes</FieldLabel>
           <NumberField
             id={`${id}-minutes`}
-            aria-label={`Duration in minutes for ${itemText}`}
+            aria-label={`Minutes for ${itemText}`}
             min={1}
             max={CHECKLIST_CAPS.maxDurationMinutes}
             className="w-28"
@@ -132,7 +132,7 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
             <FieldLabel htmlFor={`${id}-warn`}>Warn me (minutes before, 0 for off)</FieldLabel>
             <NumberField
               id={`${id}-warn`}
-              aria-label={`Warn me minutes before for ${itemText}`}
+              aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
               min={0}
               max={CHECKLIST_CAPS.maxWarnMinutes}
               className="w-28"

@@ -20,12 +20,17 @@ interface ChecklistAlarmToastViewProps {
 
 /** The toast body as a pure view, so each button is testable without sonner. */
 export function ChecklistAlarmToastView({ payload, onSnooze, onOpen }: ChecklistAlarmToastViewProps) {
+  const headlineId = `${alarmToastId(payload.sessionId, payload.itemId)}:headline`
   return (
     <div
       data-slot="checklist-alarm-toast"
+      role="group"
+      aria-labelledby={headlineId}
       className="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
     >
-      <p className="font-medium wrap-break-word">{alarmHeadline(payload)}</p>
+      <p id={headlineId} className="font-medium wrap-break-word">
+        {alarmHeadline(payload)}
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => onSnooze(5)}>
           Snooze 5 min
