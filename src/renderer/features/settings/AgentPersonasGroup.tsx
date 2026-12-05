@@ -6,6 +6,7 @@ import { AGENT_PERSONA_TONES, type AgentPersonaTone } from '../../../shared/agen
 import { RadioSettingRow } from './advanced/RadioSettingRow'
 
 const TONE_OPTIONS = AGENT_PERSONA_TONES.map((tone) => ({ value: tone, label: `${tone[0]?.toUpperCase() ?? ''}${tone.slice(1)}` }))
+const TONE_ID = 'agent-persona-tone'
 const TONE_OFF_NOTE_ID = 'agent-persona-tone-off-note'
 
 export function AgentPersonasGroup() {
@@ -23,13 +24,13 @@ export function AgentPersonasGroup() {
         onCheckedChange={(checked) => void setAgentPersonas(checked)}
       />
       <RadioSettingRow
-        id="agent-persona-tone"
+        id={TONE_ID}
         label="Tone"
         description="The style of names given to agents from now on. Agents already named keep their names."
         options={TONE_OPTIONS}
         value={tone}
         disabled={!enabled}
-        describedBy={enabled ? undefined : TONE_OFF_NOTE_ID}
+        describedBy={enabled ? undefined : `${TONE_ID}-description ${TONE_OFF_NOTE_ID}`}
         note={enabled ? undefined : <span id={TONE_OFF_NOTE_ID} className="text-xs text-muted-foreground">Turn on Agent personas to choose a tone.</span>}
         onChange={(value) => void setAgentPersonaTone(value as AgentPersonaTone)}
       />

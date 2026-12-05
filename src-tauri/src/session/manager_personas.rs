@@ -73,12 +73,11 @@ impl SessionManager {
         settings.enabled.then_some(settings.tone)
     }
 
-    async fn has_manager_persona(&self, session_id: &str) -> bool {
-        self.registry
-            .lock()
-            .await
-            .get_session(session_id)
-            .is_some_and(|session| session.persona.is_some())
+    /// The Project and stored persona of a Manager Session; `None` for any other Session.
+    async fn manager_persona_of(&self, session_id: &str) -> Option<(String, Persona)> {
+        let registry = self.registry.lock().await;
+        let session = registry.get_session(session_id)?;
+        Some((project_key(session).to_string(), session.persona.clone()?))
     }
 
     async fn store_manager_persona(&self, session_id: &str, persona: &Persona) {
@@ -120,22 +119,35 @@ fn reclaim(
     }
 }
 
-/// Keeps a Manager's registry name in step with its status: an idle Manager with no running Staff
-/// frees it (Staff names are freed one by one as they settle), a working one holds it again unless
-/// another agent took it meanwhile. Sessions with no stored persona are untouched.
+/// Keeps a Manager's registry name in step with its status. Idle with no running Staff frees the
+/// Manager's own entry only (Staff names are freed one by one as they settle, and one claimed
+/// meanwhile stays). Working holds the name again unless the Session already holds it: a Manager
+/// that launched under `--agent-name` never changes persona while its process lives. Stopped is
+/// the end of every exit, crash and failed launch, so it frees everything the Session holds.
+/// Sessions with no stored persona are untouched while idle or working.
 pub(in crate::session) async fn sync_with_status(agent: &SessionAgent) {
     let status = agent.status().await;
+    if status == SessionStatus::Stopped {
+        super::subagents::release_personas(agent).await;
+        return;
+    }
     if !matches!(status, SessionStatus::Idle | SessionStatus::Working) {
         return;
     }
     let Some(manager) = agent.tool_manager() else {
         return;
     };
-    if !manager.has_manager_persona(agent.session_id()).await {
+    let session_id = agent.tool_session_id();
+    let Some((project, persona)) = manager.manager_persona_of(session_id).await else {
         return;
-    }
+    };
+    let holds = manager
+        .personas()
+        .holds_running(&project, &persona.task_name, session_id);
     if status == SessionStatus::Working {
-        manager.reclaim_manager_persona(agent.session_id()).await;
+        if !holds {
+            manager.reclaim_manager_persona(session_id).await;
+        }
         return;
     }
     let running = super::subagents::subagent_count(agent)
@@ -143,7 +155,9 @@ pub(in crate::session) async fn sync_with_status(agent: &SessionAgent) {
         .and_then(|count| count.get("running").and_then(serde_json::Value::as_u64))
         .unwrap_or(0);
     if running == 0 {
-        manager.personas().release_session(agent.session_id());
+        manager
+            .personas()
+            .release_running(&project, &persona.task_name, session_id);
     }
 }
 

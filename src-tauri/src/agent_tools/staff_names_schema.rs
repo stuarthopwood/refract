@@ -12,6 +12,10 @@ pub const STAFF_NAMES: &str = "refract_staff_names";
 /// Most names one call reserves.
 pub const MAX_COUNT: usize = 8;
 
+/// Longest `for[].agent` or `for[].task`: the title only needs a few words, and the value is
+/// model-supplied text that ends up in the registry.
+pub const MAX_TEXT: usize = 200;
+
 pub fn description() -> &'static str {
     "Reserve display names for the subagents you are about to spawn. ALWAYS call this once, before \
 you call `task` to spawn subagents, with `count` the number of `task` entries (1 to 8). Then give \
@@ -39,8 +43,8 @@ pub fn parameters() -> Value {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "agent": { "type": "string", "description": "The agent type, such as `task` or `reviewer`." },
-                        "task": { "type": "string", "description": "A few words on what the agent will do." }
+                        "agent": { "type": "string", "maxLength": MAX_TEXT, "description": "The agent type, such as `task` or `reviewer`." },
+                        "task": { "type": "string", "maxLength": MAX_TEXT, "description": "A few words on what the agent will do." }
                     },
                     "additionalProperties": false
                 },
@@ -102,7 +106,10 @@ fn spec(item: &Value) -> Result<Spec, ToolError> {
     }
     let text = |key: &str| match object.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(Value::String(s)) if s.chars().count() <= MAX_TEXT => Ok(Some(s.clone())),
+        Some(Value::String(_)) => Err(invalid(format!(
+            "arguments.for.{key} must be at most {MAX_TEXT} characters"
+        ))),
         Some(_) => Err(invalid(format!("arguments.for.{key} must be a string"))),
     };
     Ok(Spec {

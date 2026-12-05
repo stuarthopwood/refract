@@ -67,6 +67,14 @@ fn no_persona_or_an_empty_name_gets_no_flag() {
     assert!(flag_args(Some("  "), Some((19, 4, 4))).is_empty());
 }
 
+#[test]
+fn a_name_that_is_not_a_valid_task_name_gets_no_flag() {
+    let too_long = "a".repeat(33);
+    for bad in ["--cwd", "Priya Shah", "Priya\nLead", too_long.as_str()] {
+        assert!(flag_args(Some(bad), Some((19, 4, 4))).is_empty(), "{bad:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_current_omp_is_asked_once_and_the_flag_follows() {
     let omp = Version::new(Ok("omp/19.4.4\n"));

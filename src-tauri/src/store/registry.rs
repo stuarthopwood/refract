@@ -118,7 +118,11 @@ pub struct Session {
     pub branch_untrusted: bool,
     /// A Manager's persona, kept across restarts so it is the same at every launch; absent for
     /// every other Session, whose personas live only in the in-memory registry (#2675, FR-757).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::personas::validate::valid_or_none"
+    )]
     pub persona: Option<Persona>,
 }
 

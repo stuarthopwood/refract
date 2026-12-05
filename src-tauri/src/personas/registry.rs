@@ -152,6 +152,25 @@ impl PersonaRegistry {
         freed
     }
 
+    /// Whether `task_name` is running for `session` in `project`.
+    pub fn holds_running(&self, project: &str, task_name: &str, session: &str) -> bool {
+        self.projects.get(project).is_some_and(|entries| {
+            entries.iter().any(|entry| {
+                entry.persona.task_name == task_name
+                    && matches!(&entry.state, State::Running { session: s } if s == session)
+            })
+        })
+    }
+
+    /// Frees the entry named `task_name` only while it is running for `session`, so a name that
+    /// another entry took meanwhile is never freed by its old holder; returns whether one was freed.
+    pub fn release_running(&mut self, project: &str, task_name: &str, session: &str) -> bool {
+        if !self.holds_running(project, task_name, session) {
+            return false;
+        }
+        self.release(project, task_name)
+    }
+
     /// Frees every running entry of `session` in any Project; returns how many.
     pub fn release_session(&mut self, session: &str) -> usize {
         let mut freed = 0;
@@ -411,6 +430,21 @@ mod tests {
             "a reservation belongs to no session"
         );
         assert_eq!(reg.release_session("s1"), 0);
+    }
+
+    #[test]
+    fn release_running_frees_only_an_entry_running_for_that_session() {
+        let (_, mut reg) = registry();
+        let mine = reg.assign_running("p", "s1", Tone::Normal, &Spec::default());
+        let theirs = reg.assign_running("p", "s2", Tone::Normal, &Spec::default());
+        let reserved = reg.reserve("p", 1, Tone::Normal, &[]);
+
+        assert!(!reg.release_running("p", &theirs.task_name, "s1"));
+        assert!(!reg.release_running("p", &reserved[0].task_name, "s1"));
+        assert!(reg.holds("p", &theirs.task_name) && reg.holds("p", &reserved[0].task_name));
+        assert!(reg.holds_running("p", &mine.task_name, "s1"));
+        assert!(reg.release_running("p", &mine.task_name, "s1"));
+        assert!(!reg.holds("p", &mine.task_name));
     }
 
     #[test]

@@ -93,6 +93,105 @@ async fn a_name_taken_meanwhile_gives_the_manager_a_new_persona() {
     assert_eq!(stored(&fx).await, Some(reclaimed));
 }
 
+async fn working_manager_with_a_staff_name(fx: &AgentFixture) -> (Persona, Persona) {
+    let persona = assigned(fx).await;
+    fx.agent
+        .set_status(SessionStatus::Working, None, None)
+        .await;
+    let staff =
+        fx.manager
+            .personas()
+            .assign_running(PROJECT, &fx.id, Tone::Normal, &Spec::default());
+    assert!(fx.manager.personas().holds(PROJECT, &persona.task_name));
+    assert!(fx.manager.personas().holds(PROJECT, &staff.task_name));
+    (persona, staff)
+}
+
+#[tokio::test]
+async fn an_exit_or_crash_frees_the_manager_and_staff_names() {
+    let fx = agent_fixture(false).await;
+    let (persona, staff) = working_manager_with_a_staff_name(&fx).await;
+
+    fx.agent
+        .set_status(SessionStatus::Stopped, Some("agent-exited"), None)
+        .await;
+
+    assert!(!fx.manager.personas().holds(PROJECT, &persona.task_name));
+    assert!(!fx.manager.personas().holds(PROJECT, &staff.task_name));
+    assert_eq!(stored(&fx).await, Some(persona), "the stored persona stays");
+}
+
+#[tokio::test]
+async fn a_failed_launch_frees_the_manager_and_staff_names() {
+    let fx = agent_fixture(false).await;
+    let (persona, staff) = working_manager_with_a_staff_name(&fx).await;
+
+    fx.agent.record_start_failure("omp did not start").await;
+
+    assert!(!fx.manager.personas().holds(PROJECT, &persona.task_name));
+    assert!(!fx.manager.personas().holds(PROJECT, &staff.task_name));
+}
+
+#[tokio::test]
+async fn waiting_on_the_user_keeps_the_names_because_the_process_is_alive() {
+    let fx = agent_fixture(false).await;
+    let (persona, staff) = working_manager_with_a_staff_name(&fx).await;
+
+    fx.agent
+        .set_status(SessionStatus::NeedsYou, None, None)
+        .await;
+
+    assert!(fx.manager.personas().holds(PROJECT, &persona.task_name));
+    assert!(fx.manager.personas().holds(PROJECT, &staff.task_name));
+}
+
+#[tokio::test]
+async fn working_again_keeps_the_persona_the_session_already_holds() {
+    let fx = agent_fixture(false).await;
+    let persona = assigned(&fx).await;
+
+    for _ in 0..2 {
+        fx.agent
+            .set_status(SessionStatus::Working, None, None)
+            .await;
+    }
+
+    assert_eq!(stored(&fx).await, Some(persona.clone()));
+    assert!(fx
+        .manager
+        .personas()
+        .holds_running(PROJECT, &persona.task_name, &fx.id));
+}
+
+#[tokio::test]
+async fn idle_frees_only_the_managers_own_name_not_a_staff_name_the_session_holds() {
+    let fx = agent_fixture(false).await;
+    let (persona, staff) = working_manager_with_a_staff_name(&fx).await;
+
+    fx.agent.set_status(SessionStatus::Idle, None, None).await;
+
+    assert!(!fx.manager.personas().holds(PROJECT, &persona.task_name));
+    assert!(fx.manager.personas().holds(PROJECT, &staff.task_name));
+}
+
+#[tokio::test]
+async fn idle_never_frees_a_name_another_session_took_from_the_manager() {
+    let fx = agent_fixture(false).await;
+    let persona = assigned(&fx).await;
+    fx.manager.personas().release_session(&fx.id);
+    assert!(fx
+        .manager
+        .personas()
+        .adopt_running(PROJECT, &persona, "another-session"));
+
+    fx.agent.set_status(SessionStatus::Idle, None, None).await;
+
+    assert!(fx
+        .manager
+        .personas()
+        .holds_running(PROJECT, &persona.task_name, "another-session"));
+}
+
 #[tokio::test]
 async fn personas_off_sets_no_persona_and_reclaims_none() {
     let fx = agent_fixture(false).await;

@@ -60,7 +60,7 @@ describe('Agent personas settings (FR-740, SC-193)', () => {
     expect(html).toMatch(/id="agent-personas-toggle"[^>]*aria-checked="false"|aria-checked="false"[^>]*id="agent-personas-toggle"/)
     expect(html).toContain('Turn on Agent personas to choose a tone.')
     expect(html).toContain('id="agent-persona-tone-off-note"')
-    expect(html).toContain('aria-describedby="agent-persona-tone-off-note"')
+    expect(html).toContain('aria-describedby="agent-persona-tone-description agent-persona-tone-off-note"')
     expect(html.match(/role="radio"[^>]*disabled=""|disabled=""[^>]*role="radio"/g)).toHaveLength(3)
   })
 

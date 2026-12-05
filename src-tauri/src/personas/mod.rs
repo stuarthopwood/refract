@@ -11,6 +11,7 @@ pub mod names_silly;
 pub mod registry;
 pub mod task_name;
 pub mod titles;
+pub mod validate;
 
 /// How playful names and titles are; the wire value is the lowercase variant name.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

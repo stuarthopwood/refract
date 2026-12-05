@@ -41,7 +41,7 @@ pub(super) async fn resolve(
         .registry
         .lock()
         .await
-        .get_session(agent.session_id())
+        .get_session(agent.tool_session_id())
         .map(|session| project_key(session).to_string());
     let Some(project) = project else {
         return none();
@@ -51,7 +51,7 @@ pub(super) async fn resolve(
     resolve_in(
         &mut registry,
         &project,
-        agent.session_id(),
+        agent.tool_session_id(),
         settings.tone,
         shared_agent,
         specs,
@@ -134,7 +134,7 @@ pub(in crate::session) async fn release_session(agent: &SessionAgent) {
     agent
         .with_subagents_state(|s| release_all(Some(&manager), &mut s.summaries))
         .await;
-    manager.personas().release_session(agent.session_id());
+    manager.personas().release_session(agent.tool_session_id());
 }
 
 #[cfg(test)]

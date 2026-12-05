@@ -4,6 +4,13 @@ use super::Persona;
 /// OMP's limit on a `task` name.
 pub const MAX_LEN: usize = 32;
 
+/// Whether `name` is safe to hand to omp as a `task` or `--agent-name` value: ASCII letters and
+/// digits only, at most `MAX_LEN` long. Every name `build` makes passes; a stored or received one
+/// may not.
+pub fn is_valid(name: &str) -> bool {
+    (1..=MAX_LEN).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 /// `first` is never cut; trailing title words go first, then the last one is cut to fit. `suffix`
 /// is the numeral that keeps a name unique when a tone's list is exhausted and is always kept.
 pub fn build(first: &str, surname: &str, title: &str, suffix: Option<u32>) -> Persona {
@@ -149,6 +156,26 @@ mod tests {
                     assert!(name.starts_with(first), "{name}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn only_short_ascii_alphanumeric_names_are_valid() {
+        let longest = "a".repeat(MAX_LEN);
+        let too_long = "a".repeat(MAX_LEN + 1);
+        for good in ["Sam", "PriyaTestLead2", longest.as_str()] {
+            assert!(is_valid(good), "{good}");
+        }
+        for bad in [
+            "",
+            "Priya Shah",
+            "Priya-Lead",
+            "--flag",
+            "Sam\n",
+            "caf\u{e9}",
+            too_long.as_str(),
+        ] {
+            assert!(!is_valid(bad), "{bad:?}");
         }
     }
 }
