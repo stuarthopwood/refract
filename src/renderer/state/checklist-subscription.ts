@@ -3,9 +3,9 @@ import { useRightPaneStore } from './right-pane-store'
 import { useSessionsStore } from './sessions-store'
 import { frontSessionIdOf, useSplitStore } from './split-store'
 
-type TreeSession = { id: string; parentSessionId?: string; workingMode?: string | null }
+type TreeSession = { id: string; parentSessionId?: string; directorTree?: boolean }
 
-/** Names the shared list a Session reads: its tree root while that root is a Director, else the Session itself. A change of key means the Session left a tree or joined one. */
+/** Names the shared list a Session reads: its tree root while that root is a Director (Away from Director included), else the Session itself. A change of key means the Session left a tree or joined one. */
 export function checklistTreeKey(byId: ReadonlyMap<string, TreeSession>, id: string): string {
   const seen = new Set<string>()
   let root = byId.get(id)
@@ -16,7 +16,7 @@ export function checklistTreeKey(byId: ReadonlyMap<string, TreeSession>, id: str
     if (parent === undefined) break
     root = parent
   }
-  return root !== undefined && root.id !== id && root.workingMode === 'director' ? root.id : id
+  return root !== undefined && root.id !== id && root.directorTree === true ? root.id : id
 }
 
 /** Feeds `checklist:update` into the checklist store, opens the panel for an agent-created checklist, and hydrates whichever Session comes to the front. Returns the disposer. */

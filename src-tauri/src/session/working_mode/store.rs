@@ -37,6 +37,14 @@ pub(super) async fn load(session_id: &str) -> Option<WorkingMode> {
     load_from(&file(), session_id).await
 }
 
+/// Every stored mode, for a caller that reads many Sessions at once.
+pub(super) async fn load_all() -> BTreeMap<String, WorkingMode> {
+    let _guard = STORE_LOCK.lock().await;
+    read_json_file(&file(), Modes::new)
+        .await
+        .unwrap_or_default()
+}
+
 /// Away is never written, so a restart or crash always drops back to Interactive.
 pub(super) async fn save(session_id: &str, mode: WorkingMode) {
     save_to(&file(), session_id, mode).await;

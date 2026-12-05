@@ -162,6 +162,8 @@ export interface SessionSummaryFields {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  /** The Session is a Director, or is Away from Director, so its tree shares one checklist. */
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
   pinned?: boolean;
   pendingSelection?: {
@@ -194,6 +196,7 @@ export interface SessionRuntimeView {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
   unread: boolean;
   transcript: TranscriptItem[];
@@ -260,6 +263,7 @@ export interface SessionStatusEvent {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
 }
 

@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use tokio::sync::Mutex;
 
 use super::tree::{members, resolve, TreeCaller};
-use crate::session::working_mode::{is_director, WorkingMode};
+use crate::session::working_mode::{is_director, persisted_is_director, WorkingMode};
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::session_tree::root_of;
 
-/// The shared list `caller_id` works in, or `None` when it keeps its own. A root with no live
-/// agent is not in Director mode.
+/// The shared list `caller_id` works in, or `None` when it keeps its own. A root with no live agent
+/// is read from its stored mode, so a Director that has not been started since a restart still owns
+/// its tree; nothing is spawned to ask it.
 pub async fn resolve_live(
     registry: &Mutex<RegistryStore>,
     manager: &SessionManager,
@@ -21,9 +22,12 @@ pub async fn resolve_live(
 ) -> Option<TreeCaller> {
     let sessions = registry.lock().await.snapshot().sessions;
     let root_id = root_of(&sessions, caller_id)?.id.clone();
-    let root = manager.get_agent(&root_id)?;
+    let director = match manager.get_agent(&root_id) {
+        Some(root) => is_director(&root).await,
+        None => persisted_is_director(&root_id).await,
+    };
     let mut modes = HashMap::new();
-    if is_director(&root).await {
+    if director {
         modes.insert(root_id, WorkingMode::Director);
     }
     resolve(&sessions, &modes, caller_id)
@@ -43,3 +47,7 @@ pub async fn audience_live(
         _ => vec![owner.to_string()],
     }
 }
+
+#[cfg(test)]
+#[path = "tree_live.test.rs"]
+mod tests;

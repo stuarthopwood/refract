@@ -106,7 +106,7 @@ describe('initChecklistSubscription', () => {
   })
 
   describe('a_session_that_leaves_its_tree', () => {
-    const director = (mode: string) => ({ id: 'd', workingMode: mode }) as never
+    const director = (mode: string) => ({ id: 'd', workingMode: mode, directorTree: mode === 'director' || mode === 'away' }) as never
     const manager = (parentSessionId?: string) => ({ id: 'm1', parentSessionId }) as never
     const own = (overrides = {}) => get.mockResolvedValue({ ok: true, value: { checklist: makeChecklist({ id: 'own', ...overrides }), toolUnavailable: false } })
     const read = () => selectSessionChecklist(useChecklistStore.getState(), 'm1').checklist
@@ -137,6 +137,13 @@ describe('initChecklistSubscription', () => {
 
     it('keeps_the_shared_list_while_the_tree_is_unchanged', () => {
       useSessionsStore.setState({ sessions: [director('director'), manager('d'), { id: 'x' } as never] })
+      expect(read()?.id).toBe('tree')
+    })
+
+    it('keeps_the_shared_list_while_the_director_is_away', () => {
+      get.mockClear()
+      useSessionsStore.setState({ sessions: [director('away'), manager('d')] })
+      expect(get).not.toHaveBeenCalled()
       expect(read()?.id).toBe('tree')
     })
   })

@@ -135,6 +135,40 @@ async fn summaries_reports_the_right_stop_reason_for_every_session_sharing_one_r
 }
 
 #[tokio::test]
+async fn a_session_with_no_agent_reports_its_stored_mode_and_whether_it_roots_a_director_tree() {
+    use crate::session::subagents::test_support::agent_fixture;
+    use crate::session::working_mode::{
+        keep_modes_in_scratch_for_test, persist_mode_for_test, WorkingMode,
+    };
+    let fx = agent_fixture(false).await;
+    keep_modes_in_scratch_for_test(fx.dir.clone());
+    let template = fx.manager.registry.lock().await.snapshot().sessions[0].clone();
+    for id in ["cold-director", "cold-plan"] {
+        let mut row = template.clone();
+        row.id = id.to_string();
+        row.worktree_path = Some(format!("{}-{id}", row.worktree_path.as_deref().unwrap()));
+        row.branch = Some(id.to_string());
+        fx.manager
+            .registry
+            .lock()
+            .await
+            .add_session(row)
+            .await
+            .unwrap();
+    }
+    persist_mode_for_test("cold-director", WorkingMode::Director).await;
+    persist_mode_for_test("cold-plan", WorkingMode::Plan).await;
+
+    let summaries = fx.manager.summaries().await;
+    let find = |id: &str| summaries.iter().find(|s| s["id"] == id).unwrap();
+
+    assert_eq!(find("cold-director")["workingMode"], "director");
+    assert_eq!(find("cold-director")["directorTree"], true);
+    assert_eq!(find("cold-plan")["workingMode"], "plan");
+    assert_eq!(find("cold-plan")["directorTree"], false);
+}
+
+#[tokio::test]
 async fn checklist_store_lives_under_the_registry_dir() {
     let dir = temp_dir("checklist-dir");
     let registry = Arc::new(AsyncMutex::new(RegistryStore::open(&dir).await.unwrap()));
