@@ -49,8 +49,11 @@ pub enum ProjectColor {
 #[path = "registry_delete_pending.rs"]
 mod delete_pending;
 pub use delete_pending::{DeletePending, DeleteResidue};
+#[path = "registry_session_types.rs"]
+mod session_types;
 #[path = "registry_trust.rs"]
 mod trust;
+pub use session_types::{LastModel, OriginIssue};
 
 /// A persisted Session. The stopped-on-request fields collapse absent/null into `None`: nothing
 /// reads the "explicitly null" state.
@@ -128,23 +131,6 @@ pub struct Session {
         deserialize_with = "crate::personas::validate::valid_or_none"
     )]
     pub persona: Option<Persona>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OriginIssue {
-    pub number: u64,
-    pub title: String,
-    pub url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LastModel {
-    pub provider: String,
-    pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
 }
 
 /// Only the value cleanup writes is read back; a hand-edited or future value reads as none.
