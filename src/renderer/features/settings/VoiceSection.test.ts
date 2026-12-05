@@ -1,0 +1,80 @@
+// No jsdom: the section is rendered to a string and each switch is read through the props the real switch row receives.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import { VOICE_CREDIT, VoiceSection } from './VoiceSection'
+
+const mocks = vi.hoisted(() => ({
+  settings: {} as Record<string, unknown>,
+  voice: {} as Record<string, unknown>,
+  setVoiceInputEnabled: vi.fn(),
+  setVoiceSendOnRelease: vi.fn(),
+  rows: [] as { id: string; label: string; checked: boolean; disabled?: boolean; onCheckedChange: (checked: boolean) => void }[]
+}))
+
+vi.mock('@/state', () => ({
+  useSettingsStore: (select: (state: object) => unknown) =>
+    select({ settings: mocks.settings, setVoiceInputEnabled: mocks.setVoiceInputEnabled, setVoiceSendOnRelease: mocks.setVoiceSendOnRelease, setVoicePushToTalkKey: vi.fn() })
+}))
+vi.mock('@/state/voice-store', () => ({
+  useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice)
+}))
+vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
+  const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
+  return {
+    SettingSwitchRow: (props: Parameters<typeof SettingSwitchRowComponent>[0]) => {
+      mocks.rows.push(props)
+      return actual.SettingSwitchRow(props)
+    }
+  }
+})
+
+function render(settings: Record<string, unknown>, model: string | null): string {
+  mocks.settings = settings
+  mocks.voice = { available: true, status: model && { model, downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 1, recording: null }, progress: null, lastError: null }
+  mocks.rows.length = 0
+  return renderToStaticMarkup(createElement(VoiceSection))
+}
+
+const row = (id: string) => mocks.rows.find((r) => r.id === id)!
+
+describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('renders_both_switches_off_by_default_in_the_order_input_key_send', () => {
+    const html = render({}, 'missing')
+    expect(mocks.rows.map((r) => [r.label, r.checked])).toEqual([
+      ['Voice input', false],
+      ['Send on release', false]
+    ])
+    expect(html.indexOf('Voice input')).toBeLessThan(html.indexOf('Push-to-talk key'))
+    expect(html.indexOf('Push-to-talk key')).toBeLessThan(html.indexOf('Send on release'))
+  })
+
+  it.each(['missing', 'downloading', 'corrupt'])('keeps_voice_input_off_and_disabled_while_the_model_is_%s_even_if_the_setting_is_on', (model) => {
+    render({ voiceInputEnabled: true }, model)
+    expect(row('voice-input')).toMatchObject({ checked: false, disabled: true })
+  })
+
+  it('lets_voice_input_be_turned_on_once_the_model_is_ready', () => {
+    render({ voiceInputEnabled: true }, 'ready')
+    expect(row('voice-input')).toMatchObject({ checked: true, disabled: false })
+    row('voice-input').onCheckedChange(false)
+    expect(mocks.setVoiceInputEnabled).toHaveBeenCalledWith(false)
+  })
+
+  it('writes_send_on_release_through_its_setter', () => {
+    render({ voiceSendOnRelease: false }, 'ready')
+    row('voice-send-on-release').onCheckedChange(true)
+    expect(mocks.setVoiceSendOnRelease).toHaveBeenCalledWith(true)
+  })
+
+  it('shows_the_exact_model_credit_with_a_CC_BY_4_link_under_About', () => {
+    const html = render({}, 'ready')
+    expect(VOICE_CREDIT).toBe('Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra.')
+    const about = html.slice(html.indexOf('About'))
+    expect(about).toContain(VOICE_CREDIT)
+    expect(about).toMatch(/<a [^>]*href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"/)
+  })
+})
