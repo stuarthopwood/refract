@@ -376,6 +376,8 @@ fn scrub_known_divergences(value: &mut Value) {
                 map.remove("pinnedModel");
                 // Issue #2004: Session `kind` is Rust-only.
                 map.remove("kind");
+                // Issue #2673: Session `manager` (Manager Session flag) is Rust-only.
+                map.remove("manager");
             }
             // FR-604/FR-613: a Repository's `trusted` (Project trust) is Rust-only. Discriminated by
             // `defaultBranch`/`addedAt`, two sibling keys unique to a Repository object shape.
