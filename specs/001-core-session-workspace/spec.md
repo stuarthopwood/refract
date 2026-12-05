@@ -1973,7 +1973,6 @@
 - Q: Away and goal mode? -> A: Goal mode is not refused. INFERENCE: Away entered from Director keeps the Director profile and returns to Director (FR-696); a fuller combination is left to Stuart.
 - Q: What is left for #2673, #2674 and #2675? -> A: The Manager tool profile and "Use Managers" (#2673) add one `ToolProfile` variant (FR-693); checklist ownership (#2674, FR-694) and persona names (#2675, FR-695) need nothing here.
 - Q: Numbers and lanes? -> A: FR-680 to FR-699, SC-170 to SC-175, acceptance scenarios 71 to 75, Phase 231 (T1720 to T1749, a spec gate, lane A Rust, lane B renderer), three quickstart scenarios and a contracts/ipc.md section. Docs only in this step.
-<<<<<<< ours
 - Q: What keeps the developer's MCP tools out of a Director or Manager? -> A: Decided (Away Mode, Probe2672b, 2026-12-04; FINDINGS item 69, omp 19.4.1): no launch flag or RPC option does it without breaking Staff. `--tools` does not limit MCP tools (they join about 15 s after `set_host_tools`, which Refract always sends, including with `loadMode: discoverable`); naming `mcp__*` in `--tools` changes nothing; `--no-tools` keeps MCP out but also leaves the `task` subagent with no tools, so it breaks FR-686 and is refused; `tools.approval` keys take exact names, a `mcp__*` wildcard is ignored. What works: an exact-name `tools.approval.<name>: deny` on the launch `--config` overlay blocks the call at dispatch, for the Director and for Staff alike, while Staff keep `write`. So FR-687 becomes unconditional: a per-name `deny` overlay plus an approval-path denial for any `mcp__*` name outside it, and an opt-in list `directorMcpAllow` (default empty). Rejected: (a) `--no-tools` (kills Staff); a pure (b) approval-path denial (never fires under `--approval-mode=yolo`, probed).
 
 ### Session 2026-12-04 (Checklist time boxes, due times, windows and alarms, issue #2643 under epic #2226; grilled 2026-12-03 by Stuart; the details beyond the issue are Decided in Away Mode, provisional until Stuart reviews)
@@ -2029,7 +2028,6 @@
 ### Session 2026-12-04 (one Subagents card and strip scaling, issue #2668 under epic #2222; Decided Away Mode grill, Skippy, Stuart away)
 
 - Q: Numbers and tasks? -> A: FR-770 to FR-776, SC-178 to SC-179; Phase 236 (T1850 to T1858). UI ruling from ui-architect-v3 adopted by Stuart on 2026-12-04.
-=======
 - Q: Who owns the checklist in a Director tree? -> A: Stuart (Decided Grill, 2026-12-04, issue #2674 under epic #2671; spec by Spec2674): the Director's Session. Manager Sessions show and update the same checklist; each Manager changes only the steps assigned to it (FR-720, FR-724, FR-726).
 - Q: Can Staff change it? -> A: Stuart: no; Staff report to their Manager or the Director (FR-728).
 - Q: Can Refract tell a Staff call from its Manager's? -> A: Decided (Away Mode, no Stuart answer, 2026-12-04, T1780 probe on omp 19.4.1, FINDINGS item 71): no. The `host_tool_call` frame carries only `type`, `id`, `toolCallId`, `toolName` and `arguments`, so a Staff call would be treated as its Manager's. But a `task` Staff subagent has no `refract_checklist` (host tools are not in its tool list), so it cannot call it; Staff write refusal is enforced by that tool list, not by a caller id (FR-728). A Staff call that ever reaches the tool stops the phase and goes to Stuart.
@@ -2042,7 +2040,6 @@
 - Q: Leaving Director mode or deleting a Manager? -> A: INFERENCE: the list stays with the former Director, a Manager's earlier list reappears, steps keep a departed `assignee` shown as "Ended Manager" (FR-736, FR-737).
 - Q: Overlap with #2643, #2642, #2672, #2673? -> A: #2643 (`feat/2643-checklist-time`) also edits `checklist/model.rs` (`FILE_VERSION` 3, a file `timers` list, item time fields), `src/shared/checklist.ts` and the golden fixtures; the two add different fields, so the merge is mechanical but the version number and the fixture name go to whichever merges second (FR-735). Detail in plan.md "Amendment 2026-12-04: One checklist per Session tree".
 - Q: Numbers and lanes? -> A: FR-720 to FR-739, SC-182 to SC-187, acceptance scenarios 80 to 83, Phase 233 (T1780 to T1809, a spec gate, lane A Rust, lane B renderer), six quickstart steps and a contracts/ipc.md section. Docs only in this step.
->>>>>>> theirs
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -2120,7 +2117,6 @@ A developer opens Refract, points it at a git repository, and creates a session,
 73. **Given** a Director Session asked to change a file, **When** it delegates with `task`, **Then** the Staff subagent edits the file in its own tool set, the result returns to the Director, and the Director itself still has no edit tool (issue #2672, FR-686, FR-688).
 74. **Given** Settings > Models, **When** the developer sets **Director**, **Manager** and **Staff**, **Then** each value is stored and shown, **Staff** left blank shows that it follows **Task**, and entering Director mode switches the Session to the Director model and leaving restores the previous one (issue #2672, FR-689 to FR-691).
 75. **Given** a Director Session, **When** the developer types `/director off`, or the Director tool list cannot be applied at launch, **Then** the Session returns to Interactive with its normal tools, or no process starts and the reason is shown (issue #2672, FR-681, FR-684, FR-696, FR-697).
-<<<<<<< ours
 64. **Given** an idle Session with several turns, **When** the developer hovers or tabs to one of their own messages and chooses **Edit and resend**, **Then** after the rewind confirmation the Conversation ends before that message, its text is in the focused composer and unsent, files are unchanged, and **Rewind to here** instead leaves the composer draft alone while **Fork from here** opens a new Conversation up to that message (issue #2536, FR-577 to FR-586).
 65. **Given** an agent reply, or any message while the agent is working, **When** the developer opens its actions, **Then** a reply offers Copy and Fork from here, and while working Rewind, Fork and Edit are disabled with the not-idle reason and Copy still copies (issue #2536, FR-579, FR-582, FR-587).
 68. **Given** a checklist where #i5 depends on #i7, **When** **To do**, **Mine** or **All** shows it, **Then** #i7 is listed above #i5, steps with no such constraint keep their creation order, and the stored order and the agent's read-back are unchanged (issue #2559, FR-660 to FR-662).
@@ -2134,12 +2130,10 @@ A developer opens Refract, points it at a git repository, and creates a session,
 76. **Given** a timed step and Refract quit, **When** it starts again after the box expired, **Then** the step shows **Overdue**, nothing notifies, and a box still running continues from its saved instants (issue #2643, FR-640, FR-644, FR-649, FR-652).
 77. **Given** overdue and dated steps with dependencies, **When** the list shows, **Then** overdue steps sort first, **Overdue**, **Today**, **Later** and **No date** headings appear, a step never sits above one it waits on, and the rail icon shows the overdue count (issue #2643, FR-653 to FR-655).
 
-=======
 80. **Given** a Director Session with two Managers and the Director's checklist, **When** the Director creates steps and assigns two of them to Manager A and one to Manager B, **Then** each Manager's Checklist panel shows the same list, its own steps marked "Yours" and every step's owner by avatar and name (issue #2674, FR-720, FR-725, FR-738).
 81. **Given** that tree, **When** Manager A completes its own step, **Then** the step shows complete in the Director's panel and Manager B's panel within one second; and when A tries to complete B's step the call is refused with `not-assignee` and nothing changes (issue #2674, FR-726, FR-730).
 82. **Given** a Manager that starts a `task` Staff subagent, **When** the Staff is asked to call `refract_checklist`, **Then** it has no such tool, no call reaches Refract and the list is unchanged (issue #2674, FR-728).
 83. **Given** that tree, **When** the developer ticks a step assigned to Manager A from Manager B's panel and later types `/director off`, **Then** every panel shows the tick within one second, the list stays on the former Director and Manager B shows its own earlier checklist again (issue #2674, FR-729, FR-737).
->>>>>>> theirs
 ---
 
 ### User Story 2 - Approve tool calls and answer agent questions (Priority: P1)
@@ -3566,7 +3560,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-697** (new, 2026-12-04, issue #2672, Decided Grill, Stuart, 2026-12-04, epic #2671): Because `--tools` is launch-only, switching into or out of Director mode with a live process MUST restart `omp` once, waiting for the turn to settle as Plan does (`working_mode/mod.rs:1-2`, `relaunch_if_stale`); staleness becomes "the launched profile differs from the mode's profile". A Session with no process stores the mode and launches with it.
 - **FR-698** (new, 2026-12-04, issue #2672, Decided Grill, Stuart, 2026-12-04, epic #2671): The composer MUST show Director mode in the mode chip as text plus an icon (never colour alone), with **Strict** shown when it is on, operable by keyboard; the picker item's hint reads "Delegates to Staff; cannot edit files or run commands."
 - **FR-699** (new, 2026-12-04, issue #2672, Decided Grill, Stuart, 2026-12-04, epic #2671): `CONTEXT.md` **Working mode** MUST list `director`, define **Director**, **Manager** and **Staff** (Director to Managers to Staff, two levels deep), and a new ADR (the next free number when written) MUST record that Director mode restricts the tool list at launch rather than by prompt or approval, with the probe result and the Strict list.
-<<<<<<< ours
 - **FR-620** (new, 2026-12-03, issue #2642, Grilled Stuart, epic #2226): Every Checklist row, in **To do**, **All** and **Mine**, MUST show a small owner avatar from the item's `owner`: `human` shows the shared `UserAvatar` with the same name and image as your chat messages (`useRepositoryUserName`, `useRepositoryAvatarUrl`); `agent` shows the Session's agent avatar; `either` shows both, overlapped, through the shared `AvatarGroup`. Complete rows keep their avatar, muted with the row.
 - **FR-621** (new, 2026-12-03, issue #2642, Grilled Stuart): The avatar MUST have a tooltip and an accessible name of exactly "Yours" (human), "Agent's" (agent) or "Either of you" (either), put on one wrapper with `role="img"`, because `UserAvatar` is decorative (`aria-hidden`, #505). The owner is not shown by the avatar alone: the same word is in the row's accessible description. The avatar is not a tab stop. INFERENCE (Skippy).
 - **FR-622** (new, 2026-12-03, issue #2642, INFERENCE Skippy): Until the Session has its own agent avatar, the agent's avatar MUST be `UserAvatar` with a bot icon as `fallback`, not a letter. The component takes `name` and `src` from its caller so that #2510 or #2683 changes only the caller. The owner stays fixed after creation (the existing rule), so nothing here edits it. The graph nodes do not show owners (their layout is #2558's).
@@ -3702,7 +3695,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 6. **Given** an untrusted Project, **When** commit message generation is requested, **Then** it returns `untrusted-project` and nothing runs (FR-610).
 7. **Given** a failed registry write, **When** `repositories.setTrusted` runs, **Then** the stored value is unchanged and the call reports the error (FR-616).
 8. **Given** keyboard only use, **When** the developer opens the consent prompt, **Then** focus is trapped and restored on close (FR-615).
-=======
 - **FR-720** (new, 2026-12-04, issue #2674, Decided Grill, Stuart, 2026-12-04, epic #2671, Q1): A Session tree whose root Session is in Director mode has exactly one active Checklist, kept in the root's checklist file; the root is the **home Session** and is the Director. The Director's Session owns it; no copy is made for any Manager.
 - **FR-721** (new, 2026-12-04, issue #2674, epic #2671; INFERENCE): Only a tree whose root is in Director mode shares a list. A Session tree started by `refract_create_session` under an Interactive, Plan, Grill or Away root keeps one checklist per Session exactly as today (`agent_tools/checklist_schema.rs:1-2`); the issue and epic scope the change to Director mode.
 - **FR-722** (new, 2026-12-04, issue #2674, epic #2671): Every checklist call from a member of the tree (the `refract_checklist` tool, every `checklist.*` request, item sends, the `checklist:update` fan-out) MUST resolve the home Session from the registry parent chain (`store/session_tree.rs`; a dangling or looping parent counts as a root) before the store lock is taken, so the one per-Session lock in `checklist/store.rs` orders every writer and no second file is written.
@@ -3724,7 +3716,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **FR-738** (new, 2026-12-04, issue #2674, epic #2671): The Checklist panel in any member shows the one list with the one panel. A step assigned to the Session whose panel is open is marked with the text "Yours" beside the `OwnerAvatar`; the marker is never colour alone. The panel's controls follow the developer's authority (FR-729) in every member, so no step control is disabled because of `assignee`.
 - **FR-739** (new, 2026-12-04, issue #2674, epic #2671): The `refract_checklist` `description()` gains one sentence that a Director tree shares one list whose steps carry an `assignee` (kept inside the cap `checklist_schema.test.rs` enforces, rechecked after #2642 and #2643 add theirs); `CONTEXT.md` **Checklist** gains **tree list** and **assignee**; `docs/design/checklist-protocol.md` line 127 ("ids are per Session") is amended to "per list, and a tree list is keyed by its home Session"; ADR 0011 gets a dated amendment recording that the home Session owns the list, the role table and the T1780 result.
 
->>>>>>> theirs
 
 ### Key Entities
 
@@ -3865,7 +3856,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-173**: In the running app on a scratch build with its own data dir, **Settings > Models** shows **Director**, **Manager** and **Staff** rows; a saved value is stored and read back, a blank **Staff** row shows that it follows **Task**, and an invalid role id is refused at the IPC boundary (issue #2672, FR-689, FR-691).
 - **SC-174**: In the running app on a scratch build with the `director` role set, entering Director mode switches the Session to that role's model, and leaving restores the previous role or pinned model, including when the user chose another model meanwhile (issue #2672, FR-690).
 - **SC-175**: In the running app on a scratch build, when the Director tool list cannot be applied, the Session does not start an `omp` process and shows the reason; it never starts with the prompt instruction alone (issue #2672, FR-684, FR-687).
-<<<<<<< ours
 - **SC-146**: Unit tests cover FR-623 to FR-625 and FR-628 to FR-630 and fail when each guard is removed: dependency order, the agent override, the tie rule, in-progress and blocked skipping, all-complete, and the Mine owner filter (issue #2642, FR-632).
 - **SC-147**: In the running app on a scratch build, a checklist with one step of each owner shows the right avatar on each row with the names "Yours", "Agent's" and "Either of you" in the accessibility tree; exactly one Next badge shows in the lists and the graph, moves when its step is ticked, and an agent `next` step takes it; **Mine** hides agent-only steps in dependency order and survives a restart (issue #2642, FR-620 to FR-631).
 - **SC-148**: `pnpm check:theme-contrast`, `check:literal-colours` and `check:hit-targets` pass with the badge and avatars in every theme, and the four tabs do not clip at 240, 320 and 380 px (issue #2642, FR-625, FR-631).
@@ -3900,7 +3890,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-167**: A Session on a fork pull request branch never loads Project config, even in a trusted Project.
 - **SC-168**: `omp commit` in an untrusted Project returns `untrusted-project`; in a trusted Project it is unchanged.
 - **SC-169**: With an untrusted Project, repo-local git runs disable hooks and fsmonitor; with a trusted Project the argument list is identical to before.
-=======
 - **SC-182**: In the running app on a scratch build, in a Director tree with two Managers, a step a Manager completes shows complete in the Director's panel and in the other Manager's panel within one second, every time (issue #2674, FR-720, FR-722, FR-730).
 - **SC-183**: A `refract_checklist` `update` from a Manager that names a step assigned to another Manager, or an unassigned step, is refused with `not-assignee`, changes nothing (the whole call is refused) and lists the step ids, 100% of the time; the same call on its own step succeeds (issue #2674, FR-726, FR-727).
 - **SC-184**: A `task` Staff subagent has no `refract_checklist` tool, so it cannot `create`, `update` or `get`, 100% of the time on omp 19.4.1 and on every later version the probe is re-run on; a Staff call that reaches the tool fails SC-184 and stops the phase (issue #2674, FR-728).
@@ -3908,7 +3897,6 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - **SC-186**: A Manager's `get` never hides a developer change from the Director: after the developer edits a step and a Manager calls `get`, the Director's next `get` still lists the change in `userChanges`, and a Manager's step change appears in the Director's `peerChanges` (issue #2674, FR-731, FR-732).
 - **SC-187**: After `/director off` the list stays on the former Director and each Manager shows its own earlier checklist again; a step assigned to an archived or deleted Manager shows the text "Ended Manager" and can be reassigned by the Director; a version 2 checklist file loads with no loss (issue #2674, FR-735 to FR-737).
 
->>>>>>> theirs
 
 ## Assumptions
 

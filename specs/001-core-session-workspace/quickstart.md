@@ -215,7 +215,6 @@ pnpm build        # must pass before a change lands on main
 4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
 5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
 
-<<<<<<< ours
 **Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
 
 1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).
@@ -234,7 +233,6 @@ pnpm build        # must pass before a change lands on main
 7. Make a step with no date a dependency of an overdue step. Expect: it moves up under **Overdue**, above its dependent, never below it; two independent steps that share a layer but sit under different headings are not drawn as one **Can run in parallel** group (SC-156, FR-653, FR-659).
 8. Switch to **Mine**. Expect: only your steps and the shared ones are listed, grouped by the same headings, and the **Next** badge is still on the same step as under **All**, because Next follows the stored order and not the time headings (FR-659).
 9. With an overdue step in the active Session, look at the Checklist icon in the right-pane rail. Expect: a count badge in the error tone and the accessible name "N overdue"; the count disappears when the step completes or its box is cleared (SC-156, FR-655).
-=======
 **One checklist per Session tree (FR-720 to FR-739, SC-182 to SC-187, issue #2674)**
 1. On a scratch build, put a Session in Director mode and have it start two Manager Sessions (needs #2673), then open each Session's Checklist panel. Expect: one list, the same in all three, each step showing its Manager's avatar and name and the open Session's own steps marked "Yours" (FR-720, FR-725, FR-738).
 2. Ask Manager A to finish its step. Expect: the step is complete in the Director's panel and Manager B's panel within one second (FR-730, SC-182).
@@ -242,7 +240,6 @@ pnpm build        # must pass before a change lands on main
 4. Have a Manager start a `task` Staff subagent and ask it to call `refract_checklist`. Expect: it has no such tool, reports so, and the list is unchanged (FR-728, SC-184).
 5. From Manager B's panel, tick a step assigned to Manager A. Expect: every panel shows it within one second (FR-729, SC-185). Edit a step as the developer, call `get` as Manager A, then as the Director: the Director's `userChanges` still lists the edit (FR-731, SC-186).
 6. Archive Manager A, then type `/director off`. Expect: A's steps read "Ended Manager" and the Director can reassign them; after `/director off` the list stays on the former Director and Manager B shows its own earlier checklist (FR-736, FR-737, SC-187).
->>>>>>> theirs
 
 ## First-task gates
 

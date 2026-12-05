@@ -268,7 +268,6 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
-<<<<<<< ours
 ## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
 
 **Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
@@ -369,7 +368,6 @@ export function parallelGroupName(ids: readonly string[]): string
 Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
-=======
 ## Amendment 2026-12-04: One checklist per Session tree (issue #2674, epic #2671)
 
 **Summary**: a Director tree shares one Checklist kept in the Director's Session file; Managers read it and change only the steps assigned to them, Staff cannot change it, and the developer ticks from any Session. Spec: FR-720 to FR-739, SC-182 to SC-187, scenarios 80 to 83; tasks: Phase 233 (T1780 to T1809). Docs only until the build starts.
@@ -414,7 +412,6 @@ Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (1
 | Development Workflow | Pass | Rust table tests for `resolve` and `apply_scoped`; verified in the running app (SC-182 to SC-187). |
 
 No violations; the Complexity Tracking table stays empty.
->>>>>>> theirs
 
 ## Complexity Tracking
 
