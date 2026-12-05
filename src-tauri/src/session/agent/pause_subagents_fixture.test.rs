@@ -136,6 +136,7 @@ fn session_row(id: &str, repo: &str, dir: &std::path::Path) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,

@@ -258,6 +258,10 @@ pnpm build        # must pass before a change lands on main
 7. Make a step with no date a dependency of an overdue step. Expect: it moves up under **Overdue**, above its dependent, never below it; two independent steps that share a layer but sit under different headings are not drawn as one **Can run in parallel** group (SC-156, FR-653, FR-659).
 8. Switch to **Mine**. Expect: only your steps and the shared ones are listed, grouped by the same headings, and the **Next** badge is still on the same step as under **All**, because Next follows the stored order and not the time headings (FR-659).
 9. With an overdue step in the active Session, look at the Checklist icon in the right-pane rail. Expect: a count badge in the error tone and the accessible name "N overdue"; the count disappears when the step completes or its box is cleared (SC-156, FR-655).
+**Agent personas (FR-740 to FR-759, SC-188 to SC-193, issue #2675)**
+1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
+2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
+3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
 
 ## First-task gates
 

@@ -56,6 +56,19 @@ describe('fromSummaries', () => {
   it('has no stages and a zeroed header for an empty readout', () => {
     expect(fromSummaries([])).toMatchObject({ stages: [], headerStats: '0 stages, 0 agents' })
   })
+
+  it('shows the persona with its title and keeps the OMP id, or the plain name when there is none (FR-751)', () => {
+    const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+    const [withPersona, off, chosen] = fromSummaries([
+      subagentSummary({ nameOrTask: 'Flake2668', toolCallId: 'c1', persona, ompId: 'Flake2668' }),
+      subagentSummary({ nameOrTask: 'Flake2669', toolCallId: 'c2', persona: null, ompId: 'Flake2669' }),
+      subagentSummary({ nameOrTask: 'Gatekeeper', toolCallId: 'c3', persona: null, ompId: 'Gatekeeper' })
+    ]).stages.map((stage) => stage.agents[0]!)
+    expect(withPersona).toMatchObject({ displayName: 'Priya Shah', title: 'Test lead', ompId: 'Flake2668', name: 'Flake2668', id: 'call1:Flake2668' })
+    expect(off).toMatchObject({ displayName: 'Flake2669', ompId: 'Flake2669' })
+    expect(off).not.toHaveProperty('title')
+    expect(chosen).toMatchObject({ displayName: 'Gatekeeper' })
+  })
 })
 
 describe('the two entry points agree on one stage', () => {

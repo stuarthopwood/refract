@@ -24,7 +24,8 @@ fn root_sessions_get_the_session_tools_and_the_panel_tools() {
             "refract_new_conversation",
             "refract_switch_conversation",
             "refract_checklist",
-            "refract_ask"
+            "refract_ask",
+            "refract_staff_names"
         ]
     );
     assert!(names.iter().all(|n| n.starts_with(TOOL_PREFIX)));
@@ -37,7 +38,7 @@ fn every_depth_registers_every_session_tool() {
         for tool in sessions::SESSION_TOOLS {
             assert!(names.contains(&tool), "depth {depth}: {tool}");
         }
-        assert_eq!(host_tool_defs(ToolAccess::for_depth(depth)).len(), 19);
+        assert_eq!(host_tool_defs(ToolAccess::for_depth(depth)).len(), 20);
     }
 }
 
@@ -50,6 +51,7 @@ fn director_and_strict_launches_still_register_the_delegation_and_reporting_tool
         "refract_send_session_message",
         "refract_checklist",
         "refract_ask",
+        "refract_staff_names",
     ];
     for profile in [
         ToolProfile::Standard,
@@ -124,6 +126,16 @@ fn child_role_gets_no_checklist_tool() {
 fn router_plans_the_checklist_tool_as_native() {
     let plan = router::plan("refract_checklist", &json!({ "action": "get" })).unwrap();
     assert!(matches!(plan, router::Plan::Native { .. }));
+}
+
+#[test]
+fn router_plans_the_staff_names_tool_as_native_and_refuses_a_bad_count() {
+    let plan = router::plan("refract_staff_names", &json!({ "count": 2 })).unwrap();
+    assert!(matches!(plan, router::Plan::Native { .. }));
+    for count in [0, 9] {
+        let err = router::plan("refract_staff_names", &json!({ "count": count })).unwrap_err();
+        assert_eq!(err.code, router::INVALID_INPUT);
+    }
 }
 
 #[test]

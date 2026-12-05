@@ -8,6 +8,7 @@ pub mod github;
 pub mod ipc;
 pub mod mcp_policy;
 pub mod omp;
+pub mod personas;
 pub mod preinstalled;
 pub mod process;
 pub mod scratch;

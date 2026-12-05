@@ -10,6 +10,7 @@ import { useGhStackStore } from '@/state/gh-stack-store'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
 import { DirectorMcpAllowGroup } from './DirectorMcpAllowGroup'
 import { DirectorStrictGroup } from './DirectorStrictGroup'
+import { AgentPersonasGroup } from './AgentPersonasGroup'
 import { IdleStopGroup } from './IdleStopGroup'
 import { LeftoverWorktreesGroup } from './LeftoverWorktreesGroup'
 import { SessionCleanupGroup } from './SessionCleanupGroup'
@@ -71,6 +72,7 @@ export function SessionsSection() {
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
       </SettingsGroup>
+      <AgentPersonasGroup />
       <DirectorStrictGroup />
       <DirectorMcpAllowGroup />
       <IdleStopGroup />
