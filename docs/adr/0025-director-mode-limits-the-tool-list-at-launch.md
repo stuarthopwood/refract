@@ -34,3 +34,14 @@ Director mode makes the **Session**'s agent a **Director** that delegates and ca
 - The MCP deny keys name tools Refract knows at launch, so an MCP tool added later is not denied until the next Director launch.
 - A new omp built-in that can change files needs the allow-list re-checked; an allow-list defaults to excluding it, which is the reason for choosing one over a deny-list.
 - Managers (#2673) add one variant to `ToolProfile` and reuse the launch path.
+
+## Addendum: Managers are child Sessions (#2673, FR-700 to FR-719)
+
+Date: 2026-12-04. Decider: Stuart (#2673 grill, epic #2671). Probe: T1751, `omp` 19.4.1, [FINDINGS](../spike/FINDINGS.md) item 70.
+
+- **Child Session.** A **Manager** is an ordinary child **Session** made by `refract_create_session` with `manager: true`. It has its own Worktree and branch and its own **Staff**. The registry row records `manager: true` (serde default `false`), and the launch profile follows the row, so a restart keeps it. Only a Director may create one, and only while **Use Managers** is on.
+- **Depth and limits.** The existing limits apply unchanged: 4 live children per parent and 6 live Sessions per Project, so a Director holds at most four live Managers. A Manager cannot create Sessions: `refract_create_session` from a Manager row is refused with `manager_cannot_create`, in Rust, never by prompt. The tree is Director, Managers, Staff, with Staff as `task` subagents rather than Sessions.
+- **Tool profile.** A Manager launches with `ToolProfile::Manager`, the variant this ADR reserved. Its list equals the non-strict Director list, so a Manager delegates to Staff and cannot edit or run commands itself. Staff keep their write tools. The probe confirmed the list and that a `task` subagent still edits.
+- **No ask.** `refract_ask` is left out of a Manager's host tools, and a call by name is refused with `manager_cannot_ask`. Tool approval cards still reach the developer.
+- **Side-question composer.** A Manager's composer sends only side questions (`/btw`), never a steer or a turn. The developer instructs a Manager through **Tell the Director**, which sends the text to the Director, not to the Manager.
+- **Not a Director.** A Manager cannot enter Director mode.
