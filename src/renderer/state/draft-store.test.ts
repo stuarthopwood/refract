@@ -122,3 +122,25 @@ describe('Esc stash against later edits (#71)', () => {
     expect(store().bySession.nope).toBeUndefined()
   })
 })
+
+describe('insertText for dictation (#2500)', () => {
+  it('splices into the draft at the selection and returns the caret after it', () => {
+    store().setText('s1', 'fix bug')
+    const caret = store().insertText('s1', { start: 3, end: 3 }, 'the')
+    expect(draft().text).toBe('fix the bug')
+    expect(caret).toBe(7)
+  })
+
+  it('creates the draft for a Session with none', () => {
+    expect(store().insertText('s1', { start: 0, end: 0 }, 'hello')).toBe(5)
+    expect(draft().text).toBe('hello')
+  })
+
+  it('supersedes the Esc stash like any typing', () => {
+    // Mutation: write the text without going through setText, leaving a stale Esc stash to resurrect.
+    store().setText('s1', 'old')
+    store().clearForEscape('s1')
+    store().insertText('s1', { start: 0, end: 0 }, 'spoken')
+    expect(store().restoreEscapeCleared('s1')).toBeNull()
+  })
+})

@@ -8,6 +8,8 @@ import { DEFAULT_CHECKLIST_VIEW, type ChecklistView } from '../../shared/checkli
 import { DEFAULT_RIGHT_PANE } from '../../shared/rightPane'
 import { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX } from './pull-requests-layout-store'
 import { notify } from './notify'
+import type { Result } from '../../shared/ipc'
+import { voiceApi } from './voice-store'
 import { useChatScrollStore } from './scroll-store'
 
 interface SettingsState {
@@ -38,6 +40,10 @@ interface SettingsState {
   setShowScrollbarMap(enabled: boolean): Promise<void>
   setStackedPullRequests(enabled: boolean): Promise<void>
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
+  /** #2500: each resolves `true` on success; `false` when Rust refused or the shell ships no voice bridge. */
+  setVoiceInputEnabled(enabled: boolean): Promise<boolean>
+  setVoicePushToTalkKey(chord: string): Promise<boolean>
+  setVoiceSendOnRelease(enabled: boolean): Promise<boolean>
   /** #2161: resolves `true` on success; Rust clamps `days`. */
   setConversationRetention(value: ConversationRetention): Promise<boolean>
   /** #476: whole-row write; resolves `true` on success. Main rejects a period outside the allowed choices. */
@@ -50,6 +56,16 @@ interface SettingsState {
   /** Resolves `true` on success so the form closes only after a real save. */
   upsertAlarm(alarm: Alarm): Promise<boolean>
   deleteAlarm(id: string): Promise<boolean>
+}
+
+/** Matches the Rust default so the composer binds the right chord before the settings row arrives. */
+export const DEFAULT_VOICE_PUSH_TO_TALK_KEY = 'Ctrl+Shift+Space'
+
+function commitVoiceSetting(set: (partial: Pick<SettingsState, 'settings'>) => void, result: Result<Settings> | undefined): boolean {
+  if (!result) return false
+  if (result.ok) set({ settings: result.value })
+  else notify(result.error)
+  return result.ok
 }
 
 // The app-wide Settings (contracts/ipc.md "Settings"): Approval mode and (spec 004) which
@@ -77,7 +93,10 @@ export const DEFAULT_SETTINGS: Settings = {
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   checklistView: DEFAULT_CHECKLIST_VIEW,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
-  wordPredictionEnabled: true
+  wordPredictionEnabled: true,
+  voiceInputEnabled: false,
+  voicePushToTalkKey: DEFAULT_VOICE_PUSH_TO_TALK_KEY,
+  voiceSendOnRelease: false
 }
 
 /** #2155: a settings row from before the MCP policy has no field; that reads as no policy (every server on and on). */
@@ -260,6 +279,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },
+  setVoiceInputEnabled: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setInputEnabled(enabled)),
+  setVoicePushToTalkKey: async (chord) => commitVoiceSetting(set, await voiceApi()?.setPushToTalkKey(chord)),
+  setVoiceSendOnRelease: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setSendOnRelease(enabled)),
   setConversationRetention: async (value) => {
     const result = await window.refract.settings.setConversationRetention(value)
     if (result.ok) set({ settings: result.value })
