@@ -125,6 +125,15 @@ The IPC names follow the existing `agentTools.result` pattern (`src-tauri/src/ip
 - **Every `checklist.*` IPC handler resolves `sessionId` against the live Session registry** before it touches the store, with the pattern of `with_router` (`ipc/agent_tools.rs:47-63`): `registry.lock().await.get_session(session_id)`, then `not_found` when it is missing. The file path is built only from the id the registry returns, never from the renderer's string. Without this, a crafted `sessionId` such as `..\working-modes` would make `write_json_file` (`atomic_json.rs:49-67`) overwrite another `.json` file in the data directory, and `read_json_file` (`:12-32`) would quarantine it.
 - **`checklistId` must belong to that Session's store.** Otherwise `checklist.mutate` and `checklist.itemMessage` return `unknown_checklist`.
 - **Checklist and item ids are per Session** (`p1`, `i1` repeat across Sessions). Nothing keys a checklist by `checklistId` alone. A `<checklist-item>` that reaches another Session through `refract_send_session_message` is wrapped in a `session-message` envelope and never parsed as a `checklist-item` (see "Envelope").
+- **A Director tree shares one list, keyed by its home Session** (issue #2674, ADR 0011 amendment). A tree list uses the home Session's `p` and `i` ids for every member. Every call from a member resolves the home Session from the registry parent chain before the store lock is taken. Refract computes the caller's role, never reads it from an argument:
+
+  | Role | `create`, `replace`, `archive`, `assign` | `get` | `update` ops on existing steps | `add` |
+  |---|---|---|---|---|
+  | Director (home Session) | yes | yes | any step | yes |
+  | Manager (live child) | refused `not-assignee` | yes, the whole list | only steps whose `assignee` is its own Session id | yes, stamped with its own `assignee` |
+  | Staff (`task` subagent) | no access: no host tools (T1780 probe, FINDINGS item 71) | no | no | no |
+
+  A call that breaks the table is refused whole. The developer's panel ops are never scoped by `assignee`.
 
 ### Emit
 

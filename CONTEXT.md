@@ -219,6 +219,14 @@ _Avoid_: Plan (for the Checklist), todo list, task list
 One step of a **Checklist**, with a stable id that is never reused, a status, an owner (agent, human or either), an optional value and a flag for whether the agent can complete it. The owner, the value requirement and the agent-completable flag are fixed when the item is created; to change one, remove the item and add it again. A completed item is frozen for the agent, and only the developer can reopen it. Ids are per **Session**. Messages about a step name its id. A **Checklist item** is not a **Todo task**.
 _Avoid_: Todo task, task, step (in UI text), plan item
 
+**Tree checklist**:
+The one **Checklist** that a **Director** tree shares (issue #2674, epic #2671, ADR 0011 amendment). It belongs to the root, the home Session (the Director), and is kept in that Session's checklist file; no Manager has a copy. Every member of the tree (the Director and its Managers) reads and writes the same list through the **Checklist tool**, which resolves the caller's role from the Session registry, never from an argument. A `task` Staff subagent has no host tools and cannot reach it. Leaving Director mode keeps the list with the former Director, and a Manager's earlier own **Checklist** reappears.
+_Avoid_: Shared plan, team checklist
+
+**Assignee**:
+The optional `assignee` of a **Checklist item** in a **Tree checklist**: the Session id of the Manager that owns the step; an unassigned step belongs to the Director. Only the Director sets it (`assign`, or at `create`), and it must name a live child of the home Session. It is not `owner` (agent, human or either). A Manager may edit, complete or remove only its own steps and may add a step, which is stamped with its own `assignee`. The developer is not limited by it. The panel marks the open Session's own steps "Yours".
+_Avoid_: Owner (for the Session), claimant
+
 **Dependency order**:
 The order a **Checklist**'s items are listed in the lists and the Graph (issue #2559): an item comes after every item it lists in `dependsOn`, ties keep the stored order, and each item shows its step number. The stored order is not changed; this is a display order only.
 _Avoid_: Sort order, priority
