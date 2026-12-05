@@ -141,6 +141,14 @@ describe('findRevealRow', () => {
     expect(flashRowHighlight).toHaveBeenCalledWith(b)
   })
 
+  it('finds_a_row_inside_a_parallel_group_by_a_descendant_query_not_a_direct_child_one', () => {
+    const inGroup = fakeElement('i5', 150)
+    const querySelectorAll = vi.fn(() => [fakeElement('i1', 30), inGroup] as unknown as HTMLElement[])
+    const row = findRevealRow({ ...scrollerOf([]), querySelectorAll }, 'i5')
+    expect(querySelectorAll).toHaveBeenCalledWith('[data-checklist-item]')
+    expect(row).toMatchObject({ top: 180, height: 24 })
+  })
+
   it('returns_null_for_an_unknown_item', () => {
     expect(findRevealRow(scrollerOf([fakeElement('i1', 30)]), 'i3')).toBeNull()
   })
