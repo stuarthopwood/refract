@@ -89,7 +89,8 @@ export type ChecklistRole = 'director' | 'manager';
 
 /** A step another Manager changed since the caller last read, as a `refract_checklist` result lists it beside `userChanges`. */
 export interface PeerChange {
-  id: string;
+  rev: number;
+  itemId: string;
   /** The Session id of the Manager that made the change. */
   by: string;
   status: ItemStatus;
