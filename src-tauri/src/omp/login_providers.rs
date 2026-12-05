@@ -59,6 +59,7 @@ pub async fn read_omp_login_providers() -> Option<Vec<OmpLoginProvider>> {
         omp_path: None,
         no_session: true,
         plan_mode: false,
+        tool_profile: Default::default(),
         extra_config: None,
         restricted_config: None,
         project_untrusted: false,

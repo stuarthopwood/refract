@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::director_tools::{allow_list, ToolProfile};
 use super::preinstalled_overlay;
 use super::process::{OmpProcessOptions, ProcessError};
 use crate::preinstalled::install;
@@ -15,6 +16,26 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
         ))
     })?;
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
+/// The `--tools <list>` pair for a profile, or nothing for `Standard`. A Director launch without
+/// its list would give the agent every tool, so a profile that limits tools but has no list fails
+/// the launch (ADR 0025).
+fn tools_args(profile: ToolProfile) -> Result<Vec<String>, ProcessError> {
+    tools_args_for(profile, allow_list(profile))
+}
+
+fn tools_args_for(
+    profile: ToolProfile,
+    list: Option<Vec<&'static str>>,
+) -> Result<Vec<String>, ProcessError> {
+    match (profile, list) {
+        (ToolProfile::Standard, _) => Ok(Vec::new()),
+        (_, Some(list)) if !list.is_empty() => Ok(vec!["--tools".to_string(), list.join(",")]),
+        _ => Err(ProcessError::new(
+            "OmpProcess: Director mode needs its tool list and none is defined; not launching without it",
+        )),
+    }
 }
 
 /// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
@@ -171,6 +192,7 @@ async fn build_args_in(
     if opts.plan_mode {
         args.extend(plan_overlay_args(data_dir).await?);
     }
+    args.extend(tools_args(opts.tool_profile)?);
     match goal_overlay_args(data_dir).await {
         Ok(pair) => args.extend(pair),
         Err(warning) => {

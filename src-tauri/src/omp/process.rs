@@ -66,6 +66,8 @@ pub struct OmpProcessOptions {
     pub no_session: bool,
     /// Launches in plan mode: write tools denied and `bash` asks, since rpc-ui has no plan toggle (#433, #2116).
     pub plan_mode: bool,
+    /// The tool list the launch limits `omp` to; `Standard` passes no `--tools` (#2672, ADR 0025).
+    pub tool_profile: super::director_tools::ToolProfile,
     /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
     pub extra_config: Option<PathBuf>,
     /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
@@ -93,6 +95,7 @@ impl OmpProcessOptions {
             omp_path: None,
             no_session: false,
             plan_mode: false,
+            tool_profile: super::director_tools::ToolProfile::Standard,
             extra_config: None,
             restricted_config: None,
             project_untrusted: false,

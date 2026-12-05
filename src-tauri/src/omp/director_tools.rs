@@ -4,10 +4,13 @@
 // later that can change files stays out until someone adds it here.
 
 /// What a launch may use. Managers (#2673) add one variant and reuse the launch path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ToolProfile {
+    #[default]
     Standard,
-    Director { strict: bool },
+    Director {
+        strict: bool,
+    },
 }
 
 /// Reads, searches, delegation and the todo list; nothing that writes a file or runs a command.
