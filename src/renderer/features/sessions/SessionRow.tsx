@@ -2,6 +2,7 @@ import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
+import { PersonaName } from '@/components/PersonaName'
 import { HiddenMarker } from './HiddenMarker'
 import { MANAGER_ACCESSIBLE_PART, ManagerMarker } from './ManagerMarker'
 import { GoalMarker, goalAccessiblePart, useSessionGoal } from './GoalMarker'
@@ -143,6 +144,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // "focused pane" is announced only while a Split is open; in a single pane it repeats `aria-current`.
   const accessibleName = [
     session.name,
+    session.persona ? `${session.persona.displayName}, ${session.persona.title}` : null,
     session.startProgress ? describeStartProgressLabel(session.startProgress.kind) : displayLabel(session),
     session.archivedAt ? 'Archived' : null,
     session.hiddenAt ? 'Hidden' : null,
@@ -285,6 +287,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                       rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={displayStatus(session)} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
+                    {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
                     {session.hiddenAt && <HiddenMarker compact />}
                     {session.manager && <ManagerMarker compact />}
                     <GoalMarker sessionId={session.id} compact />

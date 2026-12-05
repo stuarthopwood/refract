@@ -73,6 +73,7 @@ pub mod sessions_lifecycle;
 pub mod sessions_sync;
 pub mod sessions_visibility;
 pub mod settings;
+pub mod settings_agent_personas;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_chat_row_density;
@@ -211,6 +212,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
     settings_use_managers::register(dispatcher);
+    settings_agent_personas::register(dispatcher);
     settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);

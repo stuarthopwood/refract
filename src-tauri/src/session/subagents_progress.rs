@@ -57,6 +57,7 @@ pub(super) async fn apply_progress_to_batch(
     if progress_list.is_empty() {
         return;
     }
+    let manager = agent.tool_manager();
     let (summaries_value, visible_ops, settles) = agent
         .with_subagents_state(|s| {
             let batch_indices: Vec<usize> = s
@@ -119,6 +120,7 @@ pub(super) async fn apply_progress_to_batch(
                     );
                 }
             }
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
             let summaries_value = snapshot_for_emit(s, immediate, heartbeat);
             (summaries_value, visible_ops, settles)
         })
@@ -138,6 +140,7 @@ pub(super) async fn apply_progress_to_batch(
 /// Settles a running summary with no `progress[]` entry, matched by label. A missing status
 /// on arrival counts as done.
 pub(super) async fn apply_jobs(agent: &SessionAgent, jobs: &[Value]) {
+    let manager = agent.tool_manager();
     let (summaries_value, settles) = agent
         .with_subagents_state(|s| {
             let mut changed = false;
@@ -167,6 +170,7 @@ pub(super) async fn apply_jobs(agent: &SessionAgent, jobs: &[Value]) {
                 }
                 settles.extend(settle_of(entry));
             }
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
             (snapshot_for_emit(s, changed, false), settles)
         })
         .await;
@@ -205,6 +209,7 @@ pub(super) async fn apply_subagent_frame(agent: &SessionAgent, frame_type: &str,
     };
     let detached = payload.get("detached").and_then(Value::as_bool) == Some(true);
     let is_lifecycle = frame_type == "subagent_lifecycle";
+    let manager = agent.tool_manager();
     let (summaries_value, visible_ops, settles) = agent
         .with_subagents_state(|s| {
             let mut settles: Vec<TranscriptSettle> = Vec::new();
@@ -259,6 +264,7 @@ pub(super) async fn apply_subagent_frame(agent: &SessionAgent, frame_type: &str,
                 };
                 (immediate, heartbeat, ops)
             })();
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
             (snapshot_for_emit(s, immediate, heartbeat), ops, settles)
         })
         .await;
@@ -417,6 +423,11 @@ pub(super) fn summaries_to_value(summaries: &[super::SummaryEntry]) -> Value {
                 if !e.recent_steps.is_empty() {
                     obj["recentSteps"] =
                         Value::Array(e.recent_steps.iter().map(step_value).collect());
+                }
+                if let Some(held) = &e.persona {
+                    obj["persona"] =
+                        serde_json::to_value(&held.persona).expect("a persona serialises to JSON");
+                    obj["ompId"] = json!(held.omp_id);
                 }
                 obj
             })

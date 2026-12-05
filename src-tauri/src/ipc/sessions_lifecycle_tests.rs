@@ -79,6 +79,7 @@ pub(super) fn make_session(
         delete_pending: None,
         branch_untrusted: false,
         manager: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,

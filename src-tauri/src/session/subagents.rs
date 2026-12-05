@@ -27,6 +27,10 @@ pub(in crate::session) use subagents_progress::{notify_agents_aggregate, SUMMARI
 mod subagents_synthesis_hook;
 use subagents_synthesis_hook::SynthesisState;
 
+#[path = "subagents_persona.rs"]
+mod subagents_persona;
+use subagents_persona::EntryPersona;
+
 #[path = "subagents_retention.rs"]
 mod subagents_retention;
 pub(super) use subagents_retention::subagent_count;
@@ -94,6 +98,8 @@ pub(super) struct SummaryEntry {
     stage_key: String,
     /// Which turn (`State::turn`) created this agent; never serialized (#1085).
     turn: u32,
+    /// The persona shown for this agent, when personas are on and its name gave one (#2675).
+    persona: Option<EntryPersona>,
 }
 
 /// Subagent runtime state held inside `AgentState`, reached via `with_subagents_state`.
@@ -250,6 +256,7 @@ async fn settle_running_subagents(
     target_status: SummaryStatus,
     notice_text: &str,
 ) {
+    let manager = agent.tool_manager();
     let (summaries_value, visible_ops) = agent
         .with_subagents_state(|s| {
             let mut changed = false;
@@ -261,6 +268,7 @@ async fn settle_running_subagents(
                     settled_ids.push(entry.id.clone());
                 }
             }
+            subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
             let mut visible_ops = Vec::new();
             for id in settled_ids {
                 let is_empty = s
@@ -325,9 +333,11 @@ pub(crate) async fn discard_synthesis_cache(agent: &SessionAgent) {
 
 /// Conversation hook: clears the previous Conversation's subagents (#577).
 pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
+    let manager = agent.tool_manager();
     let had_any = agent
         .with_subagents_state(|s| {
             let had = !s.summaries.is_empty();
+            subagents_persona::release_all(manager.as_deref(), &mut s.summaries);
             s.summaries.clear();
             s.streams.clear();
             s.stream_ids.clear();
@@ -342,6 +352,12 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent) {
     }
     super::readout::schedule_readout_update(agent).await;
     subscribe_to_subagent_frames(agent).await;
+}
+
+/// Frees the persona names this Session holds: its agent was stopped, paused, archived or
+/// deleted, or the app is quitting (#2675).
+pub(super) async fn release_personas(agent: &SessionAgent) {
+    subagents_persona::release_session(agent).await;
 }
 
 /// Selects which subagent's live stream is forwarded as `subagent:patch`.
@@ -471,6 +487,7 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
         *base_id_counts.entry(base_id.as_str()).or_insert(0) += 1;
     }
     let mut occurrence_index: HashMap<&str, u32> = HashMap::new();
+    let mut personas = subagents_persona::resolve(agent, args, &specs).await;
     let mut created = Vec::with_capacity(specs.len());
     for (index, spec) in specs.iter().enumerate() {
         let base_id = base_ids[index].as_str();
@@ -499,6 +516,7 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
             card_summary: None,
             files_touched: Vec::new(),
             recent_steps: Vec::new(),
+            persona: personas[index].take(),
         });
     }
 

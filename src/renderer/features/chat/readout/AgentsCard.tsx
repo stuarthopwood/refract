@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { SubagentSummary } from '../../../../shared/model'
+import { PersonaName } from '@/components/PersonaName'
+import { agentDisplay } from '../../subagents/viewModel/agentDisplay'
 import { formatElapsed } from '../formatElapsed'
 import { STATUS_GLYPH } from '../statusGlyph'
 import { deriveSubagentSettledPhrase, type SubagentCount } from './subagentDerive'
@@ -43,7 +45,9 @@ export function AgentsCard({
                   {/* Gate round 1 fix 6: the agent's own NAME leads (never falls back to the
                       task text the way `nameOrTask` does), the one-line summary follows below
                       in muted text -- truncated, never a multi-line wrap. */}
-                  <span data-slot="agents-card-name" className="truncate">{agent.name ?? agent.nameOrTask}</span>
+                  <span data-slot="agents-card-name" className="min-w-0 flex-1">
+                    <PersonaName {...agentDisplay(agent, agent.name ?? agent.nameOrTask)} />
+                  </span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">{formatElapsed(now - agent.startedAt)}</span>
                 </div>
                 {/* Decision record: "inert text" -- a plain span, never a live region or a focusable row. */}

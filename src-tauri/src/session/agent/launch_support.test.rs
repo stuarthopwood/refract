@@ -82,6 +82,7 @@ fn make_session_for_notice(last_message_count: Option<i64>) -> crate::store::reg
         delete_pending: None,
         branch_untrusted: false,
         manager: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -697,4 +698,41 @@ async fn enable_message_deltas_reports_false_on_an_error_response_or_a_failed_re
     assert!(!enable_message_deltas_core(&refused).await);
     let failed = filter_spy(Err("timed out".to_string()));
     assert!(!enable_message_deltas_core(&failed).await);
+}
+
+#[tokio::test]
+async fn a_manager_with_a_stored_persona_launches_under_its_task_name() {
+    use crate::personas::registry::Spec;
+    use crate::session::subagents::test_support::agent_fixture;
+    let fx = agent_fixture(false).await;
+    let persona = fx
+        .manager
+        .assign_manager_persona(&fx.id, &Spec::default())
+        .await
+        .unwrap();
+    fx.manager.personas().release_session(&fx.id);
+
+    assert_eq!(manager_agent_name(&fx.agent).await, Some(persona.task_name));
+}
+
+#[tokio::test]
+async fn a_session_with_no_persona_or_with_personas_off_launches_without_a_name() {
+    use crate::personas::registry::Spec;
+    use crate::session::subagents::test_support::agent_fixture;
+    let plain = agent_fixture(false).await;
+    assert_eq!(manager_agent_name(&plain.agent).await, None);
+
+    let off = agent_fixture(false).await;
+    off.manager
+        .assign_manager_persona(&off.id, &Spec::default())
+        .await
+        .unwrap();
+    off.manager
+        .settings
+        .lock()
+        .await
+        .set_agent_personas(false)
+        .await
+        .unwrap();
+    assert_eq!(manager_agent_name(&off.agent).await, None);
 }

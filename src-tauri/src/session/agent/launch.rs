@@ -350,11 +350,7 @@ impl SessionAgent {
                 }
             }
         }
-        let setting_on = self.settings.lock().await.get().stacked_pull_requests;
-        opts.stacked_prs = crate::github::gh_stack_state::stack_rules_enabled(
-            setting_on,
-            &crate::github::gh_stack_state::state(crate::github::gh_stack_state::runtime()).await,
-        );
+        super::launch_support::apply_rule_flags(self, &mut opts).await;
 
         // Process-wide start slot and low-memory defer.
         let slot_guard = crate::session::start_queue::acquire_slot(self).await?;
@@ -570,6 +566,8 @@ impl SessionAgent {
             // Bumped under this lock, before `start_lock` is awaited.
             state.shutdown_generation = state.shutdown_generation.wrapping_add(1);
         }
+        // Stop, archive, delete and app quit all end here, so none can leave a name held.
+        crate::session::subagents::release_personas(self).await;
         // Also reaches a start still queued or deferred, which has no process yet.
         self.cancel_start().await;
         let proc = { self.state.lock().await.process.clone() };

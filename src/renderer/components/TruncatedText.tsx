@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 're
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-/** The tooltip opens only when it was asked to and the text is wider than its box; no element means nothing to measure. */
-export function shouldOpenTooltip(open: boolean, element: { scrollWidth: number; clientWidth: number } | null): boolean {
-  return open && element !== null && element.scrollWidth > element.clientWidth
+/** The tooltip opens only when it was asked to and the text is wider than its box (or `always`: it carries more than the text); no element means nothing to measure. */
+export function shouldOpenTooltip(open: boolean, element: { scrollWidth: number; clientWidth: number } | null, always = false): boolean {
+  if (!open || element === null) return false
+  return always || element.scrollWidth > element.clientWidth
 }
 
 /** Whether keyboard focus is inside the element these handlers go on; a click's focus does not count. */
@@ -28,16 +29,18 @@ interface TruncatedTextProps {
   className?: string
   /** True while the button holding this text has keyboard focus. */
   focused?: boolean
+  /** Opens the tooltip even when the text fits, for a tooltip that says more than the text does. */
+  alwaysTooltip?: boolean
 }
 
-export function TruncatedText({ tooltip, children, className, focused = false }: TruncatedTextProps) {
+export function TruncatedText({ tooltip, children, className, focused = false, alwaysTooltip = false }: TruncatedTextProps) {
   const textRef = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
   // The element is measured when the tooltip would open: a width that changed since the render is still right.
-  const handleOpenChange = (next: boolean) => setOpen(shouldOpenTooltip(next, textRef.current))
+  const handleOpenChange = (next: boolean) => setOpen(shouldOpenTooltip(next, textRef.current, alwaysTooltip))
   useEffect(() => {
-    setOpen(shouldOpenTooltip(focused, textRef.current))
-  }, [focused])
+    setOpen(shouldOpenTooltip(focused, textRef.current, alwaysTooltip))
+  }, [focused, alwaysTooltip])
   return (
     <Tooltip open={open} onOpenChange={handleOpenChange}>
       <TooltipTrigger asChild aria-describedby={undefined}>

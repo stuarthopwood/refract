@@ -11,6 +11,7 @@ fn entry(id: &str, stage: &str, turn: u32, status: SummaryStatus) -> SummaryEntr
         tool_call_id: format!("call-{stage}"),
         stage_key: stage.into(),
         turn,
+        persona: None,
         spec_index: 0,
         name_or_task: id.into(),
         name: None,

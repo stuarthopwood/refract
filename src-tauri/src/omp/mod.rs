@@ -1,4 +1,5 @@
 pub mod advisor_roster;
+mod agent_name;
 pub mod blob_store;
 pub mod commit_message;
 pub mod config;

@@ -235,6 +235,7 @@ impl SessionAgent {
             }
         }
         self.cancel_running_subagents().await;
+        crate::session::subagents::release_personas(self).await;
         self.emit_status().await;
         self.emit_pause_queue().await;
         Ok(json!({ "paused": true }))

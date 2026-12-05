@@ -435,6 +435,46 @@ export function parallelGroupName(ids: readonly string[]): string
 Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
+## Amendment 2026-12-04: Agent personas (issue #2675, epic #2671, supersedes #2078)
+
+**Summary**: adds the **Agent personas** setting and **Tone**, the `refract_staff_names` host tool, a per-Project persona registry, display of a persona in the Subagents card, panel and chat rows, a persona on Manager Sessions passed with `--agent-name`, and Refract-assigned personas for fallback-named subagents (spec.md FR-740 to FR-759, SC-188 to SC-193, Clarifications 2026-12-04). Names come from local lists; no model call. It builds on the Director seams (FR-693 to FR-695) and changes none of Director mode.
+
+**Evidence (read-only probe, 2026-12-04, branch `feat/2672-director`)**:
+- One name drives every surface: `SummaryEntry.name_or_task` and `subagent_name_or_task` (`src-tauri/src/session/subagents.rs:384`), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx` (`agent.name ?? agent.nameOrTask`), `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx` (`subagentCardButtonName`), `chat/ChainStageLine.tsx`, `components/SessionRefText`. ADR 0013 makes the view-model the one shared place.
+- The Session list shows no subagent name: `sessions/SessionAgentsButton.tsx` shows a count and `SessionRow.tsx` the Session's own name. A Manager's persona goes beside the name there (FR-753).
+- Host tools are registered by `agent_tools::tools_for` (`src-tauri/src/agent_tools/mod.rs`), with read tools in `agent_tools/sessions.rs` (`SESSION_TOOLS`, `description`, `parameters`). A new `staff_names.rs` follows that shape; `tools_for` already keeps host tools under Director and Strict (FR-692).
+- `omp --version` is 19.4.1 and `omp --help` lists no `--agent-name`; the issue names OMP 19.4.3. Hence the gate T1810 and the version check in FR-755.
+- `directorStrict` (`src/shared/model.ts:145`, `store/director_strict.rs` planned in #2672) is the pattern for a whole-row setting; `settings/DirectorStrictGroup.tsx` and `SettingsSection` composition for the group; `settings/advanced/RadioSettingRow.tsx` is the existing shared radio row for **Tone**.
+- No Personal Agent name injection (#2510) exists in the tree yet, so the launch instruction (FR-756) uses the seam of the Director instruction (`working_mode/director.rs`, #2672) and the tool description; T1821 reads the launch path before choosing.
+- Not confirmed (gates for T1810): (1) the flag name, version and task-name charset and length in OMP 19.4.3 or newer; (2) that `--agent-name` shows in `get_state` or the `task` parent record; (3) that an agent given a `name` in `task` keeps it exactly (no suffix) so the persona claim by name works.
+
+**Files to change**:
+- `src-tauri/src/personas/` (new, each file under the 600-line cap): `mod.rs` (`Tone`, `Persona`), `names_serious.rs`, `names_normal.rs`, `names_silly.rs` (lists), `titles.rs`, `task_name.rs` (the one pure builder), `registry.rs` (`PersonaRegistry`: `reserve`, `claim`, `release`, `release_session`, `expire` with an injected clock), `fallback.rs` (`is_omp_fallback_name`, display assignment).
+- `src-tauri/src/agent_tools/staff_names.rs` (new), `agent_tools/mod.rs`, `agent_tools/router.rs`, `agent_tools/sessions.rs` -- registers and routes `refract_staff_names` (FR-742, FR-756).
+- `src-tauri/src/session/subagents.rs` (+ a new `session/subagents_persona.rs` for the claim, assign and release hooks, to keep it under the cap) -- `SummaryEntry.persona` and `omp_id`, claim on `on_task_start`, release on terminal statuses (FR-745, FR-746, FR-750, FR-751).
+- `src-tauri/src/session/agent/` stop, pause, archive and delete paths and `app` quit -- `release_session` (FR-745).
+- `src-tauri/src/store/settings.rs` (+ `store/agent_personas.rs`), `src-tauri/src/ipc/settings.rs`, `src/shared/model.ts` -- `agentPersonas`, `agentPersonaTone`, two setters (FR-740).
+- `src-tauri/src/omp/process_args.rs` (a new helper in a new file if the cap needs it), `OmpProcessOptions.agent_name`, the omp version check -- FR-754, FR-755. Session record `persona` in `store/` for Managers (FR-757).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts` -- `SubagentSummary.persona`, `ompId`, `SessionSummaryFields.persona`, the setters.
+- `src/renderer/components/PersonaName.tsx` (new shared component), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx`, `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx`, `chat/ChainStageLine.tsx`, `subagents/card/stageRowModel.ts`, `sessions/SessionRow.tsx` -- display (FR-751 to FR-753).
+- `src/renderer/features/settings/AgentPersonasGroup.tsx` (new, composed in `SessionsSection.tsx`) -- switch plus **Tone** via `RadioSettingRow` (FR-740).
+- `CONTEXT.md`, a new ADR (`docs/adr/`), `contracts/ipc.md`, `quickstart.md`, `docs/spike/FINDINGS.md` -- FR-759 and this amendment.
+
+**Contract change**: see `contracts/ipc.md` "Agent personas". One host tool, two settings and two setters, `persona` and `ompId` on subagent summaries and Session rows; no new event (`subagents:update` and `sessions:changed` carry them). `OmpProcessOptions` gains `agent_name`.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass, with a gate | The name reaches OMP through `task` `name` and `--agent-name`, OMP's own inputs; Refract only reserves and displays. T1810 confirms the flag. |
+| II. RPC wire contract | Pass | No RPC change; the flag is a launch argument added only on a supporting omp. |
+| III. Session and process lifecycle | Pass | An older omp starts as before; a name freed on every end path. |
+| IV. Evidence before design | Pass, with a gate | T1810 records the flag behaviour before any Manager launch code. |
+| V. Tauri security baseline | Pass | One typed host tool with a bounded `count`; two allowlisted setters; no network, no model call. |
+| Platform and Stack | Pass | No new dependency; lists compiled in. |
+| Development Workflow | Pass | Rust tests for registry, lists, titles and the tool; renderer tests for the view-model and display; verified in the running app (SC-190 to SC-193). |
+
+No violations; the Complexity Tracking table stays empty.
 
 ## Complexity Tracking
 

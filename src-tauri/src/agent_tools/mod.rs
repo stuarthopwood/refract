@@ -26,6 +26,8 @@ mod sessions_end_tools;
 mod sessions_limit;
 pub mod sessions_send;
 mod sessions_update;
+mod staff_names;
+mod staff_names_schema;
 pub mod tree_gate;
 
 use serde_json::{json, Value};
@@ -86,6 +88,7 @@ pub fn tools_for(access: ToolAccess) -> Vec<&'static str> {
             if !access.manager {
                 names.push(ask_schema::ASK);
             }
+            names.push(staff_names_schema::STAFF_NAMES);
             names
         }
         Role::Child => Vec::new(),
@@ -106,6 +109,11 @@ pub fn host_tool_defs(access: ToolAccess) -> Vec<Value> {
                 )
             } else if name == ask_schema::ASK {
                 (ask_schema::description(), ask_schema::parameters())
+            } else if name == staff_names_schema::STAFF_NAMES {
+                (
+                    staff_names_schema::description(),
+                    staff_names_schema::parameters(),
+                )
             } else {
                 (tool_description(name), tool_parameters(name))
             };
