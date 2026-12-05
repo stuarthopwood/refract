@@ -5,7 +5,7 @@
 // tool list was emptied at build time proves a failed list build starts no process and shows its reason.
 // Usage: REFRACT_2672_ROOT=<task folder> REFRACT_2672_EXE=<private exe copy> [REFRACT_2672_EXPECT_FAIL=1] node scripts/verify-tauri-2672.mjs
 
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
@@ -150,6 +150,8 @@ async function main() {
       await openSettings('Sessions');
       const sel = `document.getElementById('director-strict-toggle')`;
       await cdp.waitFor(`!!${sel}`, { timeoutMs: 15_000, label: 'Strict toggle mounted' });
+      await cdp.evaluate(`${sel}.scrollIntoView({ block: 'center' })`);
+      await sleep(300);
       if ((await cdp.evaluate(`${sel}.getAttribute('aria-checked') === 'true'`)) !== on) await cdp.click(sel);
       await cdp.waitFor(`${sel}.getAttribute('aria-checked') === ${JSON.stringify(String(on))}`, { timeoutMs: 10_000, label: `Strict ${on}` });
       await closeSettings();
@@ -178,6 +180,8 @@ async function main() {
     check(toolsOf(director) === FULL_LIST, 'Director --tools is exactly the read tools, task, wait and todo (FR-684, SC-170)', { tools: toolsOf(director) });
     const listed = (toolsOf(director) ?? '').split(',');
     check(WRITE_TOOLS.every((t) => !listed.includes(t)), 'the Director list has no edit, write, ast_edit or bash (SC-172)', { listed });
+    // A first Director launch in a Project holds for its MCP servers to join (up to 20 s) before the host tools are registered.
+    for (let i = 0; i < 160 && !HOST_TOOLS.every((t) => hostToolText(director.pid).includes(t)); i++) await sleep(250);
     check(HOST_TOOLS.every((t) => hostToolText(director.pid).includes(t)), 'the Refract host tools are still registered for the Director launch (FR-692)', { frame: hostToolText(director.pid).slice(0, 400) });
     check(JSON.stringify(await chipText()).includes('Director mode'), 'the mode chip reads Director', await chipText());
 
@@ -223,25 +227,37 @@ async function main() {
     await cdp.waitFor(`!!document.getElementById('model-role-staff-current')`, { timeoutMs: 20_000, label: 'Staff row mounted' });
     const rowText = (role) => cdp.evaluate(`document.getElementById('model-role-${role}-current')?.textContent.trim() ?? null`);
     await cdp.waitFor(`document.getElementById('model-role-director-current')?.textContent.includes('Claude Opus 5.5')`, { timeoutMs: 20_000, label: 'Director row shows its model' });
-    check((await rowText('staff')).includes('Follows Task'), 'Staff left blank shows that it follows Task (FR-689)', await rowText('staff'));
+    const staffDescription = await cdp.evaluate(`document.getElementById('model-role-staff-description')?.textContent.trim() ?? null`);
+    // The picker is hidden at rest; its blank option is where a blank Staff says what it follows.
+    await cdp.click(`document.getElementById('model-role-staff-change')`);
+    await cdp.click(`document.querySelector('[aria-label="Change Staff model"]')`);
+    await cdp.waitFor(`document.querySelectorAll('[role="option"]').length > 0`, { timeoutMs: 10_000, label: 'Staff picker options' });
+    const blankOption = await cdp.evaluate(`document.querySelector('[role="option"]')?.textContent.trim() ?? null`);
+    await shot('04a-staff-picker.png');
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    check((blankOption ?? '').includes('Follows Task') && (staffDescription ?? '').includes('falls back to Task'), 'Staff left blank shows that it follows Task (FR-689)', { blankOption, description: staffDescription, summary: await rowText('staff') });
     check((await rowText('director')).includes('Claude Opus 5.5') && (await rowText('manager')).includes('Claude Haiku 5.5'), 'Settings shows the stored Director and Manager models', { director: await rowText('director'), manager: await rowText('manager') });
     await shot('04-models.png');
     await closeSettings();
-    const modelFrames = (pid) => received(pid).filter((f) => /"type":"set_model"|"type":"cycle_model"|Opus/.test(f));
+    const switchFrames = (pid) => received(pid).filter((f) => /@\w+/.test(f) && /switch|set_model|cycle_model/.test(f));
     n = launches().length;
     await slash('/director');
     await waitLaunches(n + 1, 'director with role');
     await sleep(2500);
     const withRole = launches().at(-1);
-    const directorModel = modelFrames(withRole.pid).concat((await rolesInArgv(withRole)) ? ['argv'] : []);
-    check(directorModel.length > 0, 'entering Director switches to the Director model (FR-690, SC-174)', { frames: modelFrames(withRole.pid), argv: withRole.argv });
+    const directorSwitched = received(withRole.pid).some((f) => f.includes('@director'));
+    check(directorSwitched, 'entering Director switches to the Director model role (FR-690, SC-174)', { frames: switchFrames(withRole.pid) });
+    // The fake omp never records the switch it is sent; real omp writes a model_change entry, which is how Refract learns the Session is on the role.
+    appendFileSync(newestConversationFile(), `${JSON.stringify({ type: 'model_change', id: 'mc-director', timestamp: new Date().toISOString(), model: 'anthropic/claude-opus-5.5', role: 'director', resolvedModelIsFallback: false })}\n`);
     n = launches().length;
     await slash('/director off');
     await waitLaunches(n + 1, 'director off 3');
     await sleep(2500);
     const restored = launches().at(-1);
     log('restored launch frames', received(restored.pid));
-    check(!received(restored.pid).some((f) => /Opus/.test(f)) || received(restored.pid).some((f) => /fable/.test(f)), '/director off puts the earlier model back (FR-691)', { frames: modelFrames(restored.pid) });
+    check(received(restored.pid).some((f) => /\/switch @(?!director)\w+/.test(f)), '/director off queues the earlier role back and never leaves the Session on the director role (FR-691)', { frames: switchFrames(restored.pid) });
 
     // MCP denial: the first Director launch after the names appear relaunches once with every name denied.
     writeFileSync(dumpFile, JSON.stringify([...READ_TOOLS, ...MCP_NAMES]));
@@ -263,11 +279,17 @@ async function main() {
     check(overlays(launches().at(-1).pid).every((o) => !o.content.includes('mcp__')), 'a Standard launch carries no MCP denial overlay (FR-687)', {});
   } finally {
     await cdp.close?.();
-    stopLauncher(started.child);
+    await stopLauncher(started.child);
   }
 
-  async function rolesInArgv() {
-    return false;
+  /** The conversation file the fake omp most recently opened for a launch. */
+  function newestConversationFile() {
+    const serveRoot = path.join(ROOT, 'fake', 'serve');
+    const files = readdirSync(serveRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .flatMap((d) => readdirSync(path.join(serveRoot, d.name)).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(serveRoot, d.name, f)));
+    if (files.length === 0) throw new Error(`no conversation file under ${serveRoot}`);
+    return files.map((f) => ({ f, t: statSync(f).mtimeMs })).sort((a, b) => b.t - a.t)[0].f;
   }
 
   async function launchApp() {
