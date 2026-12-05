@@ -7215,7 +7215,7 @@ Assessment: written before the build. The two groups touch disjoint files and ca
 
 ### Docs (main agent)
 
-- [ ] T1588 [US1] #2563: `quickstart.md` gains one scenario each for SC-130, SC-131, SC-132 and SC-134, written with the build, per SC-130 to SC-132, SC-134
+- [ ] T1588 [US1] #2563: `quickstart.md` gains one scenario each for SC-130, SC-131, SC-132 and SC-134, written with the build, per SC-130 to SC-132, SC-134 (written before the live check; T1587 confirms)
 
 ## Phase 227: Convergence (2026-12-04, Project trust and project config consent, FR-604 to FR-619, SC-164 to SC-169)
 

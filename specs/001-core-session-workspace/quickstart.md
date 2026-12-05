@@ -208,6 +208,31 @@ pnpm build        # must pass before a change lands on main
 
 1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
 
+**Auto-prewalk setting (FR-590 to FR-592, SC-130, issue #2563)**
+
+1. On a scratch build with its own data dir and agent dir, open Settings > Models on a fresh install. Expect: an **Auto-prewalk** row with **Off**, **Suggest** and **On**, **On** selected (FR-590, FR-591).
+2. Choose **Suggest**. Expect: `prewalk.auto` is `suggest` in the scratch OMP config; start a new Session and it launches with `suggest`. A Session that was already running does not pick the change up, because the setting applies to Sessions started afterwards (FR-591).
+3. Seed a config whose `prewalk.auto` is `off` with no marker and start the app. Expect: it becomes `on` once and never again after you set it back (FR-591). Turn **Start Sessions with prewalk** off. Expect: the Auto-prewalk choice does not change (FR-592).
+
+**Auto-prewalk armed row (FR-593 to FR-595, SC-131, issue #2563)**
+
+1. With Auto-prewalk **On** on a scratch build, send a prompt the judge arms, then arm another Session with the Prewalk composer pill and a third with `/prewalk`. Expect: each chat shows one styled row with **Plan** -> **Task** chips and "I'll plan this first, then hand the build to a cheaper model." (FR-593, FR-595).
+2. Hover each row. Expect: the tooltip holds OMP's raw text and the target model (FR-595).
+3. Send a prompt the judge decides is direct. Expect: no row appears (FR-595).
+
+**Auto-prewalk suggest rows (FR-596, FR-597, SC-132, issue #2563)**
+
+1. Set Auto-prewalk to **Suggest** on a scratch build and send prompts the judge scores as direct, primary, prewalk and below threshold. Expect: each shows its own styled row, the score is in the tooltip, and no row claims the Session is armed (FR-596).
+2. Expect: the prewalk row asks "I feel this should be planned out first then implemented. Would you like me to do that?" with **Yes** and **No** (FR-596).
+3. With the fake-omp harness, emit a prewalk-source notice Refract does not recognise. Expect: OMP's text shows unchanged in the generic info row (FR-597).
+
+**Auto-prewalk Yes and No (FR-600 to FR-603, SC-134, issue #2563)**
+
+1. In **Suggest** mode with an agent running, trigger the suggested row and press **Yes**. Expect: the turn stops, `/prewalk` is sent unless the Session is already armed, the same prompt is resent as a new user message, and the transcript shows OMP's armed row. OMP does not suggest again for the resent prompt (FR-601).
+2. Repeat and press **No**. Expect: the buttons go, the turn finishes and nothing is sent (FR-601).
+3. Expect: after either answer the row shows "You chose Yes" or "You chose No" with no buttons, and the answer survives scrolling (FR-603).
+4. With no running agent, an active goal, a finished turn, or a prompt with attachments, open a suggested row. Expect: both buttons are disabled and a visible reason says why (FR-602).
+
 ## First-task gates
 
 These OMP or platform facts are unverified and are checked before the work that depends on them:
