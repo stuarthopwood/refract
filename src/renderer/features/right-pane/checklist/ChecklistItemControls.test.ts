@@ -194,4 +194,23 @@ describe('ChecklistItemControls', () => {
     await submitAndRefocus(() => Promise.resolve(false), { focus: refusedFocus })
     expect(refusedFocus).not.toHaveBeenCalled()
   })
+
+  it('a_step_assigned_to_another_manager_keeps_every_control_for_the_developer', () => {
+    const onDoItem = vi.fn()
+    const own = makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer' })
+    const theirs = makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer', assignee: 'm2' })
+
+    const markup = html(theirs, { open: true })
+    expect(markup).toContain('Ask or provide a value')
+    expect(markup.match(/<form/g)).toHaveLength(1)
+    expect(textOf(markup)).toContain('Do this item')
+    const doItem = buttonWith(view(theirs, { onDoItem }), isDoItem)
+    expect(doItem?.props['aria-disabled']).toBe(buttonWith(view(own), isDoItem)?.props['aria-disabled'])
+    expect(doItem?.props['aria-disabled']).toBe(false)
+    ;(doItem?.props.onClick as () => void)()
+    expect(onDoItem).toHaveBeenCalledOnce()
+
+    const needs = makeItem({ id: 'b', requiresValue: true, assignee: 'm2' })
+    expect(textOf(html(needs))).toContain('Needs a value')
+  })
 })
