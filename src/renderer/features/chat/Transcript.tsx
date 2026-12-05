@@ -40,6 +40,7 @@ import { newestRunningRowId } from './newestRunningRow'
 import { findPrecedingAskItem } from './findPrecedingAskItem'
 import { type UserItem } from './UserMessageRow'
 import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
+import { useRepositoryUserName } from './useRepositoryUserName'
 import { loadEarlierAnnouncement, restoreScrollTop, windowTranscriptTurns } from './windowTranscriptTurns'
 import { ChatNavBridge } from '../chat-nav/ChatNavBridge'
 import { MessageActionsProvider } from './MessageActions'
@@ -54,34 +55,6 @@ function clampAnnouncement(text: string | undefined): string | undefined {
   if (!text) return text
   const chars = Array.from(text)
   return chars.length > ANNOUNCEMENT_MAX_CHARS ? `${chars.slice(0, ANNOUNCEMENT_MAX_CHARS - 1).join('')}…` : text
-}
-
-
-const userNameCache = new Map<string, string>()
-
-function useRepositoryUserName(repositoryId: string | null): string | undefined {
-  const [name, setName] = React.useState<string | undefined>(repositoryId ? userNameCache.get(repositoryId) : undefined)
-  React.useEffect(() => {
-    if (!repositoryId) {
-      setName(undefined)
-      return
-    }
-    const cached = userNameCache.get(repositoryId)
-    if (cached !== undefined) {
-      setName(cached)
-      return
-    }
-    let cancelled = false
-    void window.refract.repositories.userName(repositoryId).then((result) => {
-      if (cancelled || !result.ok) return
-      userNameCache.set(repositoryId, result.value)
-      setName(result.value)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [repositoryId])
-  return name
 }
 
 interface TurnTotalLineProps {

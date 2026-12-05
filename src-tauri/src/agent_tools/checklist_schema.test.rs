@@ -109,6 +109,12 @@ fn description_carries_keep_current_guidance_under_the_cap() {
 }
 
 #[test]
+fn description_says_refract_works_out_next_and_next_only_overrides() {
+    assert!(description()
+        .contains("Refract works out the Next step itself: set `next` only to override it"));
+}
+
+#[test]
 fn depends_on_is_capped_on_create_items_add_item_and_edit() {
     let schema = parameters();
     let op = &schema["properties"]["ops"]["items"]["properties"];

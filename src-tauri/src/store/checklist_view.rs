@@ -8,6 +8,7 @@ use super::{Settings, SettingsStore};
 #[serde(rename_all = "kebab-case")]
 pub enum ChecklistView {
     Todo,
+    Mine,
     All,
     Graph,
 }
@@ -16,6 +17,7 @@ impl ChecklistView {
     pub fn parse_str(value: &str) -> Option<Self> {
         match value {
             "todo" => Some(Self::Todo),
+            "mine" => Some(Self::Mine),
             "all" => Some(Self::All),
             "graph" => Some(Self::Graph),
             _ => None,
