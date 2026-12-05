@@ -48,7 +48,7 @@ import type {
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { WorkingMode, WorkingModeApi } from './workingMode';
 import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-roster';
-import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';
+import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause'; import type { ManagerSessionsApi, ManagerSettingsApi } from './ipc-managers';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
 import type { DeleteConfirmedCounts, DeleteResidueRow, LeftoverList, LeftoverRemoveRequest } from './ipc-worktree-hygiene';
@@ -608,7 +608,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     userName(id: string): Promise<Result<string>>;
   };
 
-  sessions: SessionCleanupApi & SessionSyncApi & {
+  sessions: SessionCleanupApi & SessionSyncApi & ManagerSessionsApi & {
     list(): Promise<Result<SessionSummary[]>>;
     create(input: { repositoryId: string; baseBranch: string }): Promise<Result<Session>>;
     /** The singleton Personal Agent: created on first call, the same Session afterwards. */
@@ -707,7 +707,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   };
   issues: IssuesApi; itemRefs: ItemRefsApi; home: HomeApi; listCache: ListCacheApi;
 
-  settings: SettingsCloneApi & {
+  settings: SettingsCloneApi & ManagerSettingsApi & {
     get(): Promise<Result<Settings>>;
     setApprovalMode(mode: ApprovalMode): Promise<Result<Settings>>;
     setReadoutVisibility(kind: ReadoutKind, visible: boolean): Promise<Result<Settings>>;

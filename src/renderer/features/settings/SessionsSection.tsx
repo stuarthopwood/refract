@@ -13,6 +13,7 @@ import { DirectorStrictGroup } from './DirectorStrictGroup'
 import { IdleStopGroup } from './IdleStopGroup'
 import { LeftoverWorktreesGroup } from './LeftoverWorktreesGroup'
 import { SessionCleanupGroup } from './SessionCleanupGroup'
+import { UseManagersGroup } from './UseManagersGroup'
 
 export function SessionsSection() {
   const showAgentStoppedBar = useSettingsStore((state) => state.settings.showAgentStoppedBar !== false)
@@ -71,6 +72,7 @@ export function SessionsSection() {
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
       </SettingsGroup>
+      <UseManagersGroup />
       <DirectorStrictGroup />
       <DirectorMcpAllowGroup />
       <IdleStopGroup />

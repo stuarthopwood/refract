@@ -33,6 +33,8 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves `true` on success; changes only what a Director may create from then on. */
+  setUseManagers(enabled: boolean): Promise<boolean>
   /** Resolves to the refusal message, or null once saved; applies from the next Director launch. */
   setDirectorMcpAllow(names: string[]): Promise<string | null>
   setShowAiCredits(enabled: boolean): Promise<void>
@@ -81,7 +83,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   checklistView: DEFAULT_CHECKLIST_VIEW,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
-  wordPredictionEnabled: true
+  wordPredictionEnabled: true,
+  useManagers: true
 }
 
 /** #2155: a settings row from before the MCP policy has no field; that reads as no policy (every server on and on). */
@@ -230,6 +233,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setDirectorStrict: async (enabled) => {
     const result = await window.refract.settings.setDirectorStrict(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setUseManagers: async (enabled) => {
+    const result = await window.refract.settings.setUseManagers(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok
