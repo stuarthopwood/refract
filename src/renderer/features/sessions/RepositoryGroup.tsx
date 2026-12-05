@@ -27,8 +27,10 @@ import { collapsedActiveSessions, groupWaitingState } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
-import { buildRepositoryActions } from './repositoryActions'
+import { buildRepositoryActions, toggleProjectTrust } from './repositoryActions'
+import { requestProjectSessionStart } from './startSessionRequest'
 import { IconButton } from '@/components/IconButton'
+import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
 
 export function RepositoryGroup({
   repository,
@@ -77,11 +79,15 @@ export function RepositoryGroup({
   // A rename that stops this group matching the active search unmounts it; shared with `useSessionRowActions.ts` (#559).
   useFocusSearchOnStrandedUnmount(groupRootRef)
 
-  async function handleQuickCreate(): Promise<void> {
+  const trusted = isProjectTrusted(repository)
+
+  function handleQuickCreate(): void {
     // A second click while a create is in flight is ignored.
     if (useSessionsStore.getState().creatingRepositoryIds.has(repository.id)) return
-    const result = await createSession(repository.id, repository.defaultBranch)
-    if (!result.ok) notify(result.error)
+    requestProjectSessionStart(repository.id, async () => {
+      const result = await createSession(repository.id, repository.defaultBranch)
+      if (!result.ok) notify(result.error)
+    })
   }
 
   function startRenaming(): void {
@@ -163,9 +169,11 @@ export function RepositoryGroup({
       onReport: () => {
         reportRequestedRef.current = true
       },
-      onRemove: () => setRemoveOpen(true)
+      onRemove: () => setRemoveOpen(true),
+      onToggleTrust: () => void toggleProjectTrust(repository)
     },
-    !!githubRemoteSlug(repository.remote)
+    !!githubRemoteSlug(repository.remote),
+    trusted
   )
 
   function handleMenuCloseAutoFocus(event: Event): void {
@@ -228,6 +236,7 @@ export function RepositoryGroup({
               activeSessions={collapsedActiveSessions(active, isOpen)}
               containsOpenSession={containsOpenSession}
               color={projectColor}
+              status={trusted ? undefined : TRUST_ROW_STATUS}
             />
           )}
           {/* These buttons' total width feeds `GROUP_HEADER_ACTIONS_OFFSET_PX` and `GROUP_HEADER_ACTIONS_WIDTH_PX` (GroupHeader.tsx); change size or count in both or #908 marker drift returns. */}

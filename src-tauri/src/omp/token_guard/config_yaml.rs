@@ -197,69 +197,66 @@ fn is_quoted_key(line: &str, key: &str) -> bool {
     })
 }
 
-/// Where `parent.leaf` is written: a top-level dotted entry, or `leaf:` inside the top-level
-/// `parent:` block. Returns the line index and the indent of that line, `None` when the key is
-/// not there. A `parent` written in a shape this reader cannot follow (quoted key, flow map,
-/// scalar, tab indent) is an `Err`: reading it as absent would let a caller replace the list.
-fn find_key(lines: &[&str], parent: &str, leaf: &str) -> Result<Option<(usize, usize)>, String> {
-    let dotted = format!("{parent}.{leaf}");
-    let unsupported = || format!("{parent} is written in a form that cannot be read here");
+/// Where the key at `path` is written within `lines` (the whole file, or one block's lines): a
+/// dotted entry such as `images.urls.command:` or a nested block, at any depth. Returns the line
+/// index and the indent of that line, `None` when the key is not there. A key written in a shape
+/// this reader cannot follow (quoted key, flow map, scalar parent, tab indent) is an `Err`: reading
+/// it as absent would let a caller replace the value.
+fn find_path(lines: &[&str], path: &[&str]) -> Result<Option<(usize, usize)>, String> {
+    let Some(level) = lines.iter().find(|l| is_content(l)).map(|l| indent_of(l)) else {
+        return Ok(None);
+    };
+    let unsupported = || format!("{} is written in a form that cannot be read here", path[0]);
     for (i, line) in lines.iter().enumerate() {
-        if !is_content(line) || indent_of(line) != 0 {
+        if !is_content(line) || indent_of(line) != level {
             continue;
         }
-        if is_quoted_key(line, parent) {
+        if is_quoted_key(line, path[0]) {
             return Err(unsupported());
         }
-        if is_entry(line, &dotted) {
-            return Ok(Some((i, 0)));
-        }
-        if is_entry(line, parent) && !is_block_header(line, parent) {
-            let value = line.split_once(':').map_or("", |(_, v)| v);
-            if matches!(without_comment(value.trim()), "null" | "~") {
+        for depth in 1..=path.len() {
+            let key = path[..depth].join(".");
+            if !is_entry(line, &key) {
                 continue;
             }
-            return Err(unsupported());
+            if depth == path.len() {
+                return Ok(Some((i, level)));
+            }
+            if !is_block_header(line.trim_start(), &key) {
+                let value = line.split_once(':').map_or("", |(_, v)| v);
+                if matches!(without_comment(value.trim()), "null" | "~") {
+                    break;
+                }
+                return Err(unsupported());
+            }
+            let end = lines[i + 1..]
+                .iter()
+                .position(|l| is_content(l) && indent_of(l) <= level)
+                .map_or(lines.len(), |n| i + 1 + n);
+            let block = &lines[i + 1..end];
+            if block.iter().any(|l| is_content(l) && l.starts_with('\t')) {
+                return Err(unsupported());
+            }
+            return Ok(find_path(block, &path[depth..])?.map(|(j, indent)| (i + 1 + j, indent)));
         }
-        if !is_block_header(line, parent) {
-            continue;
-        }
-        let block_end = lines[i + 1..]
-            .iter()
-            .position(|l| is_content(l) && indent_of(l) == 0)
-            .map_or(lines.len(), |n| i + 1 + n);
-        let block = &lines[i + 1..block_end];
-        if block.iter().any(|l| is_content(l) && l.starts_with('\t')) {
-            return Err(unsupported());
-        }
-        let Some(child_indent) = block.iter().find(|l| is_content(l)).map(|l| indent_of(l)) else {
-            return Ok(None);
-        };
-        if block
-            .iter()
-            .any(|l| is_content(l) && indent_of(l) == child_indent && is_quoted_key(l, leaf))
-        {
-            return Err(unsupported());
-        }
-        return Ok((i + 1..block_end)
-            .find(|&j| {
-                is_content(lines[j])
-                    && indent_of(lines[j]) == child_indent
-                    && is_entry(lines[j], leaf)
-            })
-            .map(|j| (j, child_indent)));
     }
     Ok(None)
 }
 
-/// The string list at `parent.leaf`; an absent key or `null` is an empty list. A shape this
-/// line-based reader does not understand (a multi-line flow list, a nested entry, an unreadable
-/// `parent`) is an `Err`, so the caller can refuse to copy a value it might get wrong.
+/// The string list at `parent.leaf`; see `string_list_at`.
 pub fn string_list(text: &str, parent: &str, leaf: &str) -> Result<Vec<String>, String> {
+    string_list_at(text, &[parent, leaf])
+}
+
+/// The string list at `path`; an absent key or `null` is an empty list. A shape this line-based
+/// reader does not understand (a multi-line flow list, a nested entry, an unreadable parent) is an
+/// `Err`, so the caller can refuse to copy a value it might get wrong.
+pub fn string_list_at(text: &str, path: &[&str]) -> Result<Vec<String>, String> {
     let lines: Vec<&str> = text.lines().collect();
-    let Some((at, indent)) = find_key(&lines, parent, leaf)? else {
+    let Some((at, indent)) = find_path(&lines, path)? else {
         return Ok(Vec::new());
     };
+    let name = path.join(".");
     let value = lines[at].split_once(':').map_or("", |(_, v)| v);
     let value = without_comment(value.trim());
     if value.is_empty() {
@@ -275,9 +272,7 @@ pub fn string_list(text: &str, parent: &str, leaf: &str) -> Result<Vec<String>, 
                 break;
             }
             let Some(entry) = entry else {
-                return Err(format!(
-                    "{parent}.{leaf} holds something other than a list of text"
-                ));
+                return Err(format!("{name} holds something other than a list of text"));
             };
             items.push(scalar(entry)?);
         }
@@ -288,8 +283,35 @@ pub fn string_list(text: &str, parent: &str, leaf: &str) -> Result<Vec<String>, 
     }
     match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
         Some(inner) => flow_list(inner),
-        None => Err(format!("{parent}.{leaf} is not a list of text")),
+        None => Err(format!("{name} is not a list of text")),
     }
+}
+
+/// The text at `path`; an absent, empty or `null` key is `None`. A number, a boolean, a list or a
+/// map is an `Err`: the caller writes the value back as text, so any other type would change.
+pub fn string_at(text: &str, path: &[&str]) -> Result<Option<String>, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some((at, level)) = find_path(&lines, path)? else {
+        return Ok(None);
+    };
+    let not_text = || format!("{} is not text", path.join("."));
+    let value = lines[at].split_once(':').map_or("", |(_, v)| v);
+    let value = without_comment(value.trim());
+    if value == "null" || value == "~" {
+        return Ok(None);
+    }
+    if value.is_empty() {
+        let nested = lines[at + 1..]
+            .iter()
+            .find(|l| is_content(l))
+            .is_some_and(|l| indent_of(l) > level || l.trim_start().starts_with("- "));
+        return if nested { Err(not_text()) } else { Ok(None) };
+    }
+    let plain = !value.starts_with(['"', '\'']);
+    if plain && (matches!(value, "true" | "false") || value.parse::<f64>().is_ok()) {
+        return Err(not_text());
+    }
+    scalar(value).map(Some)
 }
 
 #[cfg(test)]
@@ -467,6 +489,50 @@ mod tests {
         assert_eq!(
             string_list(text, "skills", "customDirectories").unwrap(),
             vec!["C:\\O'Brien", "x", "it's, ok", "a,b"]
+        );
+    }
+
+    #[test]
+    fn reads_nested_and_dotted_paths_and_top_level_keys() {
+        let text = "shellPath: 'C:\\sh\\bash.exe' # mine\nimages:\n  urls:\n    command: fetch\nbrowser.webkitPath: \"p q\"\nextensions:\n  - /e1\npython:\n  interpreter: null\n";
+        assert_eq!(
+            string_at(text, &["shellPath"]).unwrap().as_deref(),
+            Some("C:\\sh\\bash.exe")
+        );
+        assert_eq!(
+            string_at(text, &["images", "urls", "command"])
+                .unwrap()
+                .as_deref(),
+            Some("fetch")
+        );
+        assert_eq!(
+            string_at(text, &["browser", "webkitPath"])
+                .unwrap()
+                .as_deref(),
+            Some("p q")
+        );
+        assert_eq!(string_at(text, &["python", "interpreter"]).unwrap(), None);
+        assert_eq!(string_at(text, &["ovnfs", "path"]).unwrap(), None);
+        assert_eq!(string_list_at(text, &["extensions"]).unwrap(), vec!["/e1"]);
+    }
+
+    #[test]
+    fn a_value_of_another_type_is_an_error_not_text() {
+        for text in [
+            "bash:\n  direnv: true\n",
+            "bash:\n  direnv: 3\n",
+            "bash:\n  direnv:\n    a: 1\n",
+            "bash:\n  direnv:\n    - a\n",
+            "bash:\n  direnv: [a]\n",
+            "bash: {direnv: off}\n",
+        ] {
+            assert!(string_at(text, &["bash", "direnv"]).is_err(), "{text}");
+        }
+        assert_eq!(
+            string_at("bash:\n  direnv: off\n", &["bash", "direnv"])
+                .unwrap()
+                .as_deref(),
+            Some("off")
         );
     }
 }

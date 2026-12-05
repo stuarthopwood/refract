@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils"
 const CARD_EDGE_CLASS = {
   subtle: "ring-elevated-edge",
   strong: "ring-border",
+  // Borderless: the caller supplies a lower surface so the card's extent reads from fill alone.
+  none: "ring-0",
 } as const
 
 function Card({

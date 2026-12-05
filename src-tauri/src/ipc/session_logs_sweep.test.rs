@@ -33,6 +33,7 @@ fn session_row(id: &str, dir: &Path) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -63,6 +64,7 @@ fn rig() -> Rig {
             color: None,
             mcp_policy: None,
             restricted_folders: Vec::new(),
+            trusted: false,
         }],
         sessions: Vec::new(),
     };

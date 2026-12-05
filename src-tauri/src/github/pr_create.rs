@@ -12,11 +12,12 @@ use tauri::AppHandle;
 use crate::fs::git_changes_watch_state::notify_refresh;
 use crate::fs::worktree_access::with_read_guard;
 use crate::git::git::{GitError, GitErrorCode};
+use crate::git::repo_trust::RepoTrust;
 use crate::git::sync_default::current_branch;
 use crate::session::agent::SessionAgent;
 use crate::session::readout::{invalidate_pull_request, schedule_readout_update};
 
-use super::gh::{gh_raw, map_gh_failure, non_empty_or, GhError, GhErrorCode, GhRawResult};
+use super::gh::{gh_raw_for, map_gh_failure, non_empty_or, GhError, GhErrorCode, GhRawResult};
 use super::gh_stack_state::{self, GhStackState};
 use super::repo_ref::RepoRef;
 use super::stack_merge::{stack_path_allowed, Route};
@@ -42,6 +43,8 @@ pub struct PrCreateInput<'a> {
     pub draft: bool,
     /// The stacked-pull-requests setting; the stack route also needs `gh stack` ready.
     pub stack_setting_on: bool,
+    /// The Session's trust: a trusted Project's hooks run in the git `gh` spawns, an untrusted one's do not.
+    pub trust: RepoTrust,
 }
 
 /// The pull request a create call opened or found.
@@ -227,15 +230,21 @@ fn map_create_failure(stderr: &str, stdout: &str) -> GhError {
 
 /// One `gh` call under its own worktree read guard; a guard that cannot be taken is a git error.
 async fn run_gh(
-    session_id: &str,
+    input: &PrCreateInput<'_>,
     worktree: &Path,
     argv: &[String],
     timeout: Duration,
 ) -> Result<GhRawResult, PrCreateError> {
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     let result = with_read_guard(
-        session_id,
-        gh_raw(worktree, &args, Some(GhErrorCode::GhNotFound), timeout),
+        input.session_id,
+        gh_raw_for(
+            input.trust,
+            worktree,
+            &args,
+            Some(GhErrorCode::GhNotFound),
+            timeout,
+        ),
     )
     .await??;
     if result.timed_out {
@@ -249,13 +258,13 @@ async fn run_gh(
 }
 
 async fn find_open_pull_request(
-    session_id: &str,
+    input: &PrCreateInput<'_>,
     worktree: &Path,
     repo: &RepoRef,
     branch: &str,
 ) -> Result<Option<CreatedPullRequest>, PrCreateError> {
     let argv = pr_lookup_argv(repo, branch);
-    let result = run_gh(session_id, worktree, &argv, GH_TIMEOUT).await?;
+    let result = run_gh(input, worktree, &argv, GH_TIMEOUT).await?;
     if result.code != 0 {
         return Err(map_create_failure(&result.stderr, &result.stdout).into());
     }
@@ -279,7 +288,7 @@ async fn create_on_stack(
     let outcome = with_read_guard(session_id, view_stack(worktree, branch)).await?;
     if matches!(outcome, ViewOutcome::NotStacked) {
         let init = run_gh(
-            session_id,
+            input,
             worktree,
             &stack_init_argv(input.base, branch),
             GH_TIMEOUT,
@@ -291,11 +300,11 @@ async fn create_on_stack(
         }
     }
     let submit_argv = stack_submit_argv(input.draft);
-    let submit = run_gh(session_id, worktree, &submit_argv, SUBMIT_TIMEOUT).await?;
+    let submit = run_gh(input, worktree, &submit_argv, SUBMIT_TIMEOUT).await?;
     if submit.code != 0 {
         return stack_step_failed(&submit);
     }
-    let Some(created) = find_open_pull_request(session_id, worktree, repo, branch).await? else {
+    let Some(created) = find_open_pull_request(input, worktree, repo, branch).await? else {
         return Err(GhError::new(
             GhErrorCode::GhFailed,
             "gh stack submit finished but no pull request was found for this branch.",
@@ -303,7 +312,7 @@ async fn create_on_stack(
         .into());
     };
     let edit_argv = pr_edit_argv(created.number, input.title, input.body);
-    let edit = run_gh(session_id, worktree, &edit_argv, GH_TIMEOUT).await?;
+    let edit = run_gh(input, worktree, &edit_argv, GH_TIMEOUT).await?;
     if edit.code != 0 {
         return Err(map_create_failure(&edit.stderr, &edit.stdout).into());
     }
@@ -324,14 +333,14 @@ async fn create_plain(
     input: &PrCreateInput<'_>,
 ) -> Result<CreatedPullRequest, PrCreateError> {
     let argv = pr_create_argv(branch, input.base, input.title, input.body, input.draft);
-    let result = run_gh(input.session_id, worktree, &argv, GH_TIMEOUT).await?;
+    let result = run_gh(input, worktree, &argv, GH_TIMEOUT).await?;
     if result.code != 0 {
         return Err(map_create_failure(&result.stderr, &result.stdout).into());
     }
     if let Some(created) = parse_created_url(&result.stdout) {
         return Ok(created);
     }
-    find_open_pull_request(input.session_id, worktree, repo, branch)
+    find_open_pull_request(input, worktree, repo, branch)
         .await?
         .ok_or_else(|| {
             GhError::new(
@@ -357,9 +366,7 @@ pub async fn create_pull_request(
                 "HEAD is detached, so there is no branch to open a pull request from.",
             )
         })?;
-    if let Some(existing) =
-        find_open_pull_request(input.session_id, worktree, repo, &branch).await?
-    {
+    if let Some(existing) = find_open_pull_request(input, worktree, repo, &branch).await? {
         return Ok(existing);
     }
     let runtime = gh_stack_state::runtime();

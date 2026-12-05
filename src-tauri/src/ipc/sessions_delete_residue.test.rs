@@ -49,6 +49,7 @@ fn session(id: &str) -> Session {
         archived_by: None,
         hidden_at: None,
         delete_pending: None,
+        branch_untrusted: false,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -74,6 +75,7 @@ async fn should_list_only_the_marked_rows_that_have_residue() {
                 color: None,
                 mcp_policy: None,
                 restricted_folders: Vec::new(),
+                trusted: false,
             })
             .await
             .expect("add_repository");

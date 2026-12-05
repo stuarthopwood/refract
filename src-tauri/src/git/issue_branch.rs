@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::git::GitError;
+use super::repo_trust::RepoTrust;
 use super::worktrees::{add_worktree_with_candidates, default_branch, AddWorktreeResult};
 
 const MAX_SLUG_CHARS: usize = 40;
@@ -42,13 +43,14 @@ pub async fn add_worktree_for_issue(
     repo: &Path,
     number: u64,
     title: &str,
+    trust: RepoTrust,
 ) -> Result<AddWorktreeResult, GitError> {
     let base_branch = default_branch(repo).await?;
     let base = issue_branch_name(number, title);
     const MAX_ATTEMPTS: u32 = 1000;
     let candidates = std::iter::once(base.clone())
         .chain((2..=MAX_ATTEMPTS).map(move |suffix| format!("{base}-{suffix}")));
-    add_worktree_with_candidates(repo, &base_branch, candidates).await
+    add_worktree_with_candidates(repo, &base_branch, candidates, trust).await
 }
 
 #[cfg(test)]
