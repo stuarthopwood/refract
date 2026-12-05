@@ -5,8 +5,7 @@ import { useViewStore } from '@/state/view-store'
 import { useVoiceStore } from '@/state/voice-store'
 import type { IpcError } from '../../../shared/ipc'
 import type { VoiceStatus } from '../../../shared/ipc-voice'
-import { chordMatches } from '../palette/actionRegistry'
-import { chordFromSetting, keyupEndsChord } from './voiceChord'
+import { chordFromSetting, codeChordMatches, keyupEndsChord } from './voiceChord'
 import { PTT_IDLE, pttReduce, type BackendPhase, type PttCommand, type PttEvent, type PttState } from './pushToTalkMachine'
 
 // A failed start or a lost device sets `lastError`, which outranks the (already cleared) recording phase.
@@ -63,7 +62,7 @@ export function startPushToTalk(): () => void {
     if (event.isComposing) return
     const { settings } = useSettingsStore.getState()
     if (!settings.voiceInputEnabled) return
-    if (!chordMatches(event, chordFromSetting(settings.voicePushToTalkKey ?? ''))) return
+    if (!codeChordMatches(event, chordFromSetting(settings.voicePushToTalkKey ?? ''))) return
     const sessionId = useViewStore.getState().view === 'chat' ? frontSessionIdOf(useSplitStore.getState()) : null
     if (!sessionId) return
     event.preventDefault()

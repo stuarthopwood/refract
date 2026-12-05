@@ -1,11 +1,18 @@
 // The repo has no DOM, so the view renders to a string.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
 import { formatElapsed } from './ListeningStatus'
-import { micKeyAction } from './MicButton'
+import { micClickAction, micKeyAction } from './MicButton'
+import { chordDisplay } from './voiceChord'
+
+// A closed Radix tooltip renders no content, so its text is made visible to assert the chord keys.
+vi.mock('@/components/ui/tooltip', () => {
+  const passthrough = ({ children }: { children?: unknown }) => children
+  return { TooltipProvider: passthrough, Tooltip: passthrough, TooltipTrigger: passthrough, TooltipContent: passthrough }
+})
 
 const noop = () => undefined
 const base: ComposerVoiceViewProps = {
@@ -16,7 +23,6 @@ const base: ComposerVoiceViewProps = {
   motionReduced: false,
   errorCode: null,
   downloadPercent: null,
-  retryBusy: false,
   onStart: noop,
   onStop: noop,
   onCancel: noop,
@@ -45,6 +51,12 @@ describe('ComposerVoiceView', () => {
     expect(html).toContain('aria-label="Dictate"')
     expect(html).toContain('aria-pressed="false"')
     expect(html).not.toContain('data-voice-status')
+  })
+
+  test('Given a rebound chord, Then the tooltip shows its printed keys and the attribute names them', () => {
+    const html = render({ chord: chordDisplay('Ctrl+Alt+KeyD') })
+    expect([...html.matchAll(/<kbd[^>]*>([^<]*)<\/kbd>/g)].map((match) => match[1])).toEqual(['Ctrl', 'Alt', 'D'])
+    expect(html).toContain('aria-keyshortcuts="Control+Alt+D"')
   })
 
   test('Given a recording on this composer, Then the button is pressed and the clock shows', () => {
@@ -102,5 +114,17 @@ describe('micKeyAction', () => {
     expect(micKeyAction(key({ repeat: true }), false)).toBeNull()
     expect(micKeyAction(key({ ctrlKey: true }), false)).toBeNull()
     expect(micKeyAction(key({ key: 'a' }), false)).toBeNull()
+  })
+})
+
+describe('micClickAction', () => {
+  test('Given a synthetic click, Then it toggles', () => {
+    expect(micClickAction(0, false)).toBe('start')
+    expect(micClickAction(0, true)).toBe('stop')
+  })
+
+  test('Given a real pointer click, Then it does nothing because the pointer path already ran', () => {
+    expect(micClickAction(1, false)).toBeNull()
+    expect(micClickAction(2, true)).toBeNull()
   })
 })

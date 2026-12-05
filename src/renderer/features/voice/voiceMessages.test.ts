@@ -1,5 +1,17 @@
 import { describe, expect, test } from 'vitest'
-import { createAnnouncementDeduper, createProgressThrottle, downloadAnnouncement, percentOf, voiceMessageFor, VOICE_MESSAGES } from './voiceMessages'
+import {
+  ANNOUNCE_INSERTED,
+  ANNOUNCE_LISTENING,
+  ANNOUNCE_TRANSCRIBING,
+  createAnnouncementDeduper,
+  createDownloadAnnouncer,
+  createProgressThrottle,
+  downloadAnnouncement,
+  outcomeAnnouncement,
+  percentOf,
+  voiceMessageFor,
+  VOICE_MESSAGES
+} from './voiceMessages'
 
 const CODES = ['model_missing', 'model_corrupt', 'mic_unavailable', 'mic_disconnected', 'mic_silent', 'busy', 'internal', 'voice-disabled', 'insufficient-space', 'network']
 
@@ -48,5 +60,32 @@ describe('voiceMessages', () => {
     expect(dedupe('Listening')).toBeNull()
     expect(dedupe('Transcribing')).toBe('Transcribing')
     expect(dedupe('Listening')).toBe('Listening')
+  })
+
+  test('Given a download that ended and a new one that starts at 0, Then the first announcement is heard again', () => {
+    // Mutation: keep the throttle bucket and the last text across downloads, so the second download's "0 percent" is swallowed.
+    const announce = createDownloadAnnouncer(createAnnouncementDeduper())
+    expect(announce(0)).toBe(downloadAnnouncement(0))
+    expect(announce(5)).toBeNull()
+    expect(announce(null)).toBeNull()
+    expect(announce(0)).toBe(downloadAnnouncement(0))
+  })
+
+  test('Given any message or announcement, Then it carries no transcript text, only fixed wording', () => {
+    const transcript = 'my secret dictated sentence'
+    const texts = [
+      ...Object.values(VOICE_MESSAGES).flatMap((entry) => [entry.message, entry.actionLabel]),
+      ANNOUNCE_LISTENING,
+      ANNOUNCE_TRANSCRIBING,
+      ANNOUNCE_INSERTED,
+      ...(['cancelled', 'too-short', 'empty'] as const).map(outcomeAnnouncement),
+      downloadAnnouncement(40)
+    ]
+    // The builders take no transcript argument, so the check is on the finished wording: no braces, quotes or free text slots.
+    for (const text of texts) {
+      expect(text).not.toContain(transcript)
+      expect(text).not.toMatch(/[{}"]|undefined|\[object/)
+    }
+    expect(ANNOUNCE_INSERTED).toBe('Dictation inserted')
   })
 })

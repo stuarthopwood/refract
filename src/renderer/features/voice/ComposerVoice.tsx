@@ -3,7 +3,7 @@ import { isMotionReduced } from '@/lib/reducedMotion'
 import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useVoiceStore } from '@/state/voice-store'
-import { chordFromSetting } from './voiceChord'
+import { chordDisplay } from './voiceChord'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
 import { MicButton } from './MicButton'
 import {
@@ -11,8 +11,7 @@ import {
   ANNOUNCE_LISTENING,
   ANNOUNCE_TRANSCRIBING,
   createAnnouncementDeduper,
-  createProgressThrottle,
-  downloadAnnouncement,
+  createDownloadAnnouncer,
   outcomeAnnouncement,
   percentOf,
   voiceMessageFor
@@ -28,7 +27,6 @@ export interface ComposerVoiceViewProps {
   /** Set on the focused Session's composer only. */
   errorCode: string | null
   downloadPercent: number | null
-  retryBusy: boolean
   onStart: () => void
   onStop: () => void
   onCancel: () => void
@@ -44,7 +42,7 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
       <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
       {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
       {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
-      {props.errorCode && <VoiceErrorAlert code={props.errorCode} onAction={props.onErrorAction} retryBusy={props.retryBusy} handoffTo={errorHandoff} />}
+      {props.errorCode && <VoiceErrorAlert code={props.errorCode} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
     </>
   )
 }
@@ -53,14 +51,19 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
 const DOWNLOAD_RETRY_CODES: Record<string, true> = { network: true, 'insufficient-space': true }
 
 /** One announcement at a time into the polite region; a repeat of the same text is not re-read. */
-function useAnnouncer(): [string, (text: string) => void] {
+function useAnnouncer(): [string, (text: string) => void, (percent: number | null) => void] {
   const [text, setText] = React.useState('')
   const dedupe = React.useRef(createAnnouncementDeduper())
+  const download = React.useRef(createDownloadAnnouncer(dedupe.current))
   const announce = React.useCallback((next: string) => {
     const fresh = dedupe.current(next)
     if (fresh !== null) setText(fresh)
   }, [])
-  return [text, announce]
+  const announceDownload = React.useCallback((percent: number | null) => {
+    const fresh = download.current(percent)
+    if (fresh !== null) setText(fresh)
+  }, [])
+  return [text, announce, announceDownload]
 }
 
 /** Mounted in each composer footer. The recording shows on the recording Session's composer; errors and download progress on the focused one. */
@@ -73,7 +76,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const lastError = useVoiceStore((s) => s.lastError)
   const terminal = useVoiceStore((s) => s.terminal)
   const focused = useSplitStore((s) => frontSessionIdOf(s) === sessionId)
-  const [announcement, announce] = useAnnouncer()
+  const [announcement, announce, announceDownload] = useAnnouncer()
 
   const phase = recording?.sessionId === sessionId ? recording.phase : null
   const startedAt = recording?.sessionId === sessionId ? recording.startedAt : 0
@@ -112,12 +115,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   }, [terminal, sessionId, announce])
 
   const downloadPercent = focused && progress ? percentOf(progress.downloadedBytes, progress.totalBytes) : null
-  const throttle = React.useRef(createProgressThrottle())
-  React.useEffect(() => {
-    if (downloadPercent === null) return
-    const bucket = throttle.current(downloadPercent)
-    if (bucket !== null) announce(downloadAnnouncement(bucket))
-  }, [downloadPercent, announce])
+  React.useEffect(() => announceDownload(downloadPercent), [downloadPercent, announceDownload])
 
   if (!enabled || !available) return null
   const errorCode = focused && lastError ? lastError.code : null
@@ -132,14 +130,13 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     <>
       <ComposerVoiceView
         enabled
-        chord={chordFromSetting(key) as string[]}
+        chord={chordDisplay(key)}
         phase={phase}
         elapsedMs={Math.max(0, now - startedAt)}
         motionReduced={isMotionReduced()}
         errorCode={errorCode}
         downloadPercent={downloadPercent}
-        retryBusy={false}
-        onStart={phase === 'listening' ? onToggle : onStart}
+        onStart={onToggle}
         onStop={phase === 'listening' ? onToggle : onStop}
         onCancel={onCancel}
         onErrorAction={onErrorAction}

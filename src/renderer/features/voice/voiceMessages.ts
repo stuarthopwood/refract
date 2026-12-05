@@ -65,12 +65,29 @@ export function createProgressThrottle(): (percent: number) => number | null {
   }
 }
 
-/** Returns the text when it differs from the last one given, else null. */
-export function createAnnouncementDeduper(): (text: string) => string | null {
+export type AnnouncementDeduper = ((text: string) => string | null) & { reset(): void }
+
+/** Returns the text when it differs from the last one given, else null; `reset` forgets the last text. */
+export function createAnnouncementDeduper(): AnnouncementDeduper {
   let last: string | null = null
-  return (text) => {
+  const dedupe = (text: string): string | null => {
     if (text === last) return null
     last = text
     return text
+  }
+  return Object.assign(dedupe, { reset: () => { last = null } })
+}
+
+/** Maps each download percent to the text worth announcing, else null; a null percent (download over) rearms both guards so the next download is heard from its start. */
+export function createDownloadAnnouncer(dedupe: AnnouncementDeduper): (percent: number | null) => string | null {
+  let throttle = createProgressThrottle()
+  return (percent) => {
+    if (percent === null) {
+      throttle = createProgressThrottle()
+      dedupe.reset()
+      return null
+    }
+    const bucket = throttle(percent)
+    return bucket === null ? null : dedupe(downloadAnnouncement(bucket))
   }
 }

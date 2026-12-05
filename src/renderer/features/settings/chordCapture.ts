@@ -39,6 +39,7 @@ export function captureChord(event: ChordKeyEvent, actions: readonly PaletteActi
   const { code, ctrlKey, altKey, shiftKey, metaKey } = event
   if (event.isComposing || code === '' || code === 'Unidentified' || MODIFIER_CODE.test(code)) return { kind: 'ignore' }
   if (code === 'Tab' && !ctrlKey && !altKey && !metaKey) return { kind: 'ignore' }
+  if (code === 'Tab') return { kind: 'refused', message: 'Ctrl, Alt or Meta with Tab switches focus or windows, so it cannot be the push-to-talk key.' }
   if (code === 'Escape') return { kind: 'refused', message: 'Escape cancels dictation, so it cannot be the push-to-talk key.' }
   if (code === 'Enter' || code === 'NumpadEnter') return { kind: 'refused', message: 'Enter sends the message, so it cannot be the push-to-talk key.' }
   if (!ctrlKey && !altKey && !metaKey && (!shiftKey || PRINTABLE_CODE.test(code))) {

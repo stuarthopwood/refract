@@ -15,7 +15,7 @@ import { registerComposer } from '../chat/composerSend'
 import { ComposerVoiceView } from './ComposerVoice'
 import { startTranscriptDelivery } from './deliverTranscript'
 import { startPushToTalk } from './usePushToTalk'
-import { chordFromSetting } from './voiceChord'
+import { chordDisplay } from './voiceChord'
 
 type Listener = (event: never) => void
 
@@ -151,13 +151,12 @@ function renderComposerVoice(): string {
   const noop = () => {}
   const view = createElement(ComposerVoiceView, {
     enabled: voiceInputEnabled === true,
-    chord: chordFromSetting(voicePushToTalkKey ?? '') as string[],
+    chord: chordDisplay(voicePushToTalkKey ?? ''),
     phase: recording?.sessionId === 's1' ? recording.phase : null,
     elapsedMs: 0,
     motionReduced: false,
     errorCode: null,
     downloadPercent: null,
-    retryBusy: false,
     onStart: noop,
     onStop: noop,
     onCancel: noop,

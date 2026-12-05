@@ -11,6 +11,12 @@ export function micKeyAction(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrl
   return listening ? 'stop' : 'start'
 }
 
+/** A click with no pointer behind it (`detail` 0: a screen reader or voice-control "press") toggles; a real click already ran the pointer path. */
+export function micClickAction(detail: number, listening: boolean): MicKeyAction {
+  if (detail !== 0) return null
+  return listening ? 'stop' : 'start'
+}
+
 interface MicButtonProps {
   /** The push-to-talk chord, shown in the tooltip. */
   chord: string[]
@@ -21,13 +27,14 @@ interface MicButtonProps {
   onCancel: () => void
 }
 
-/** Hold to dictate with a pointer, or press Space/Enter to start and again to stop. It has no click handler: a click would double the pointer path. */
+/** Hold to dictate with a pointer, press Space/Enter to start and again to stop, or activate it synthetically to toggle. */
 export function MicButton({ chord, listening, onStart, onStop, onCancel }: MicButtonProps) {
   // The pointer that started the recording, so a second finger or button cannot end it.
   const holder = React.useRef<number | null>(null)
   return (
     <IconButton
       label="Dictate"
+      size="icon-xs"
       shortcut={chord}
       aria-pressed={listening}
       className="cursor-pointer border-composer-control-border"
@@ -53,6 +60,15 @@ export function MicButton({ chord, listening, onStart, onStop, onCancel }: MicBu
         event.preventDefault()
         if (action === 'start') onStart()
         else onStop()
+      }}
+      // The Space keydown already toggled, so its keyup click must not toggle again.
+      onKeyUp={(event) => {
+        if (event.key === ' ') event.preventDefault()
+      }}
+      onClick={(event) => {
+        const action = micClickAction(event.detail, listening)
+        if (action === 'start') onStart()
+        else if (action === 'stop') onStop()
       }}
     >
       <MicIcon />

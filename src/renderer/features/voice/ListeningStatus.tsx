@@ -46,12 +46,11 @@ interface VoiceErrorAlertProps {
   code: string
   /** Re-runs the failed step; the label comes from the message table. */
   onAction: () => void
-  retryBusy: boolean
   handoffTo: React.RefObject<HTMLElement | null>
 }
 
 /** The inline error under the composer controls, with the one action its code offers. */
-export function VoiceErrorAlert({ code, onAction, retryBusy, handoffTo }: VoiceErrorAlertProps) {
+export function VoiceErrorAlert({ code, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
   return (
     <Alert variant="destructive" box="inline" className="basis-full">
@@ -59,7 +58,7 @@ export function VoiceErrorAlert({ code, onAction, retryBusy, handoffTo }: VoiceE
       <AlertDescription>{message}</AlertDescription>
       <AlertActions>
         {action === 'retry' ? (
-          <RetryButton busy={retryBusy} onRetry={onAction} handoffTo={handoffTo} />
+          <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
         ) : (
           <Button size="sm" variant="ghost" onClick={onAction}>
             {actionLabel}

@@ -224,13 +224,31 @@ describe('startPushToTalk (#2500)', () => {
   })
 
   it('Given the chord is rebound, When the new chord is pressed, Then it records without a remount and the old one does not', async () => {
-    enableVoice({ voicePushToTalkKey: 'Ctrl+Alt+K' })
+    enableVoice({ voicePushToTalkKey: 'Ctrl+Alt+KeyK' })
     keydown(SPACE)
     await settle()
     expect(voice.startRecording).not.toHaveBeenCalled()
     keydown({ key: 'k', code: 'KeyK', ctrlKey: true, altKey: true })
     await settle()
     expect(voice.startRecording).toHaveBeenCalledTimes(1)
+  })
+
+  // Mutation: compare the final token to `event.key`, so a stored `KeyD`, `F9` or `Digit5` (the capture field's names) never fires.
+  it.each([
+    ['Ctrl+Alt+KeyD', { key: 'd', code: 'KeyD', ctrlKey: true, altKey: true }, { key: 'x', code: 'KeyD', ctrlKey: true, altKey: true, shiftKey: true }],
+    ['Ctrl+Alt+F9', { key: 'F9', code: 'F9', ctrlKey: true, altKey: true }, { key: 'F9', code: 'F9', ctrlKey: true }],
+    ['Ctrl+Shift+Digit5', { key: '%', code: 'Digit5', ctrlKey: true, shiftKey: true }, { key: '5', code: 'Digit5', ctrlKey: true }]
+  ])('Given the chord is rebound to %s, When it is pressed and released, Then it starts then stops, and wrong modifiers never start', async (setting, chord, wrongModifiers) => {
+    enableVoice({ voicePushToTalkKey: setting })
+    keydown(wrongModifiers)
+    await settle()
+    expect(voice.startRecording).not.toHaveBeenCalled()
+    keydown(chord)
+    await settle()
+    expect(voice.startRecording).toHaveBeenCalledWith('s1')
+    keyup({ key: chord.key, code: chord.code })
+    await settle()
+    expect(voice.stopRecording).toHaveBeenCalledTimes(1)
   })
 
   it('Given modifiers are pressed one by one before the key, When Space lands, Then one recording starts', async () => {

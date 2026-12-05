@@ -54,7 +54,10 @@ describe('Push-to-talk key field (#2500, FR-009)', () => {
     ['Escape', keyEvent('Escape'), /Escape/],
     ['Enter', keyEvent('Enter'), /Enter/],
     ['a bare letter', keyEvent('KeyD'), /single letter/],
-    ['Shift plus a letter', keyEvent('KeyD', { shift: true }), /single letter/]
+    ['Shift plus a letter', keyEvent('KeyD', { shift: true }), /single letter/],
+    ['Ctrl plus Tab', keyEvent('Tab', { ctrl: true }), /Tab/],
+    ['Alt plus Tab', keyEvent('Tab', { alt: true }), /Tab/],
+    ['Ctrl plus Shift plus Tab', keyEvent('Tab', { ctrl: true, shift: true }), /Tab/]
   ])('refuses_%s_and_saves_nothing', async (_name, event, message) => {
     await press(event)
     expect(commit).not.toHaveBeenCalled()
