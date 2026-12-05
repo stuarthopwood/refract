@@ -13,7 +13,7 @@ fn untrusted_options() -> OmpProcessOptions {
 fn position_of(args: &[String], wanted: &str) -> usize {
     args.iter()
         .position(|arg| arg == wanted)
-        .unwrap_or_else(|| panic!("{wanted} missing from {args:?}"))
+        .unwrap_or_else(|| panic!("{wanted} missing from the launch arguments"))
 }
 
 #[tokio::test]
@@ -21,7 +21,7 @@ async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_before_the_goal
     let dir = data_dir_with("build-untrusted", Vec::new()).await;
     let agent_config = scratch_dir("build-untrusted-agent").join("config.yml");
 
-    let (trusted, _) = build_args_in(
+    let (plain_args, _) = build_args_in(
         &launch_options(false, None),
         &dir,
         Some(&agent_config),
@@ -46,16 +46,16 @@ async fn an_untrusted_launch_adds_only_the_overlay_and_the_flags_before_the_goal
     let goal = crate::omp::goal_overlay::path(&dir)
         .to_string_lossy()
         .into_owned();
-    let mut expected = trusted.clone();
-    let before_goal = position_of(&trusted, &goal) - 1;
+    let mut expected = plain_args.clone();
+    let before_goal = position_of(&plain_args, &goal) - 1;
     expected.splice(
         before_goal..before_goal,
         strings(&["--config", &overlay, "--no-extensions", "--no-lsp"]),
     );
     assert_eq!(untrusted, expected);
     assert!(
-        !trusted.contains(&"--no-extensions".to_string()),
-        "{trusted:?}"
+        !plain_args.contains(&"--no-extensions".to_string()),
+        "{plain_args:?}"
     );
     assert!(warnings.is_empty(), "{warnings:?}");
 }
