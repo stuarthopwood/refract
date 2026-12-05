@@ -92,7 +92,7 @@ impl SessionManager {
             .update_session(session_id, patch)
             .await
         {
-            log::warn!("personas: could not store the Manager persona of {session_id}: {err:?}");
+            log::warn!("personas: could not store a Manager persona: {err:?}");
         }
     }
 }
