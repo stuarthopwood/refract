@@ -90,7 +90,7 @@ fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("token-guard-migration.json"),
-        r#"{"cacheRetentionApplied":true}"#,
+        r#"{"cacheRetentionApplied":true,"prewalkAutoApplied":true}"#,
     )
     .unwrap();
     dir
