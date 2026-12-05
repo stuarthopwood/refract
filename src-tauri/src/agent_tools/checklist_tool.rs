@@ -18,7 +18,7 @@ use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
     CreateOutcome,
 };
-use crate::checklist::manager_ops::{apply_scoped, Caller};
+use crate::checklist::manager_ops::{apply_scoped, check_added_assignees, Caller};
 use crate::checklist::model::{Actor, Checklist, ChecklistFile};
 use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
@@ -192,7 +192,10 @@ fn do_update(
             };
             apply_scoped(list, &caller, &scope.live_children, base_rev, ops)?
         }
-        None => crate::checklist::agent_ops::apply_agent(list, reader, base_rev, ops)?,
+        None => {
+            check_added_assignees(ops)?;
+            crate::checklist::agent_ops::apply_agent(list, reader, base_rev, ops)?
+        }
     };
     let mut next = applied.checklist;
     acknowledge(&mut next, reader, Some(base_rev));
@@ -374,10 +377,15 @@ pub async fn checklist_with(
             };
             let replace = args.replace.unwrap_or(false);
             let audience = host.audience(&target).await;
+            let live_children = scope_of(host, tree.as_ref())
+                .await
+                .map(|scope| scope.live_children)
+                .unwrap_or_default();
             let mut approved = false;
             loop {
                 let (request_id, title, items) =
                     (args.request_id.clone(), title.clone(), items.clone());
+                let live_children = live_children.clone();
                 let reader = host.caller_id().to_string();
                 let live_again = live_session(host, &target).await?;
                 let outcome = store
@@ -389,6 +397,7 @@ pub async fn checklist_with(
                                 title: &title,
                                 items: &items,
                                 replace,
+                                live_children: &live_children,
                             };
                             do_create(file, &reader, role, &args, approved)
                         },

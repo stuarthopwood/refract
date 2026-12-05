@@ -567,6 +567,59 @@ async fn director_assigns_a_step_to_a_live_child_in_the_shared_list() {
     assert_eq!(refused["error"]["code"], json!("invalid_assignee"));
 }
 
+fn create_assigned(assignee: &str) -> Value {
+    json!({
+        "action": "create", "requestId": "r-assigned", "title": "Plan",
+        "items": [{ "text": "first", "assignee": assignee }],
+    })
+}
+
+#[tokio::test]
+async fn director_create_assigns_to_a_live_child_and_refuses_a_stranger() {
+    let base = host(true);
+    let director = member(&base, "s1", Some(Role::Director));
+
+    let refused = call(&director, create_assigned("nobody")).await;
+    assert_eq!(
+        refused["error"]["code"],
+        json!("invalid_assignee"),
+        "{refused}"
+    );
+    assert!(
+        !base.file_of("s1").exists(),
+        "a refused create writes nothing"
+    );
+
+    let created = call(&director, create_assigned("m1")).await;
+    assert!(created["error"].is_null(), "{created}");
+    let got = call(&director, json!({ "action": "get" })).await;
+    assert_eq!(got["items"][0]["assignee"], json!("m1"), "{got}");
+}
+
+#[tokio::test]
+async fn a_session_outside_a_director_tree_cannot_assign_on_create_or_add() {
+    let host = host(true);
+
+    let refused = call(&host, create_assigned("m1")).await;
+    assert_eq!(
+        refused["error"]["code"],
+        json!("invalid_assignee"),
+        "{refused}"
+    );
+
+    let created = call(&host, create_args("r1", false)).await;
+    let add = json!({
+        "action": "update", "baseRev": created["seenRev"], "requestId": "r2",
+        "ops": [{ "op": "add", "item": { "text": "third", "assignee": "m1" } }],
+    });
+    let refused = call(&host, add).await;
+    assert_eq!(
+        refused["error"]["code"],
+        json!("invalid_assignee"),
+        "{refused}"
+    );
+}
+
 #[tokio::test]
 async fn manager_changes_its_own_step_in_the_home_list() {
     let (base, _director) = assigned_tree().await;

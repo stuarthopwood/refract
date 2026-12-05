@@ -59,14 +59,39 @@ fn check_assignees(live_children: &[String], ops: &[ChecklistOp]) -> Result<(), 
             ChecklistOp::Assign { assignee, .. } => assignee.as_deref(),
             _ => None,
         };
-        if named.is_some_and(|id| !live_children.iter().any(|c| c == id)) {
-            return Err(ChecklistError::field(
-                ErrorCode::InvalidAssignee,
-                "assignee",
-            ));
-        }
+        check_named(live_children, named)?;
     }
     Ok(())
+}
+
+fn check_named(live_children: &[String], named: Option<&str>) -> Result<(), ChecklistError> {
+    if named.is_some_and(|id| !live_children.iter().any(|c| c == id)) {
+        return Err(ChecklistError::field(
+            ErrorCode::InvalidAssignee,
+            "assignee",
+        ));
+    }
+    Ok(())
+}
+
+/// The steps a `create` brings: each may name a live child of the home Session or nobody. Outside a
+/// Director's tree `live_children` is empty, so any assignee is refused.
+pub fn check_new_assignees(
+    live_children: &[String],
+    items: &[NewItem],
+) -> Result<(), ChecklistError> {
+    items
+        .iter()
+        .try_for_each(|item| check_named(live_children, item.assignee.as_deref()))
+}
+
+/// The `add` ops of an update by a caller outside any Director's tree, which has no child to assign
+/// to.
+pub fn check_added_assignees(ops: &[ChecklistOp]) -> Result<(), ChecklistError> {
+    ops.iter().try_for_each(|op| match op {
+        ChecklistOp::Add { item, .. } => check_named(&[], item.assignee.as_deref()),
+        _ => Ok(()),
+    })
 }
 
 /// The batch a Manager may run: its own steps, plus adds that Refract stamps with the Manager's id
