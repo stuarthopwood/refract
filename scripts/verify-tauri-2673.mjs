@@ -1,14 +1,10 @@
 #!/usr/bin/env node
-// Live CDP check for Managers (#2673, T1774): quickstart "Managers" steps 1 and 2 against the fake omp.
-// A Director Session (the fake omp plays the agent) calls `refract_create_session` with `manager: true` through the
-// host-tool call file, so the Manager Session, its launch and its row are made by the real Rust backend. The checks are
-// the Use Managers switch (default on, off, persists across a relaunch), the Manager launch (tool list, host tools, role),
-// `managers_off`, `manager_cannot_create`, `child_limit`, the Manager badge, the side-question composer, a refused slash
-// command, the keyboard-reachable Tell the Director button and the Director picker hidden for a Manager.
-// Not covered live (unit tests only; the fake omp cannot show them): the manager model role the Manager starts under, the Manager first-turn instruction and the Director's
-// Managers-aware instruction text, `session_limit` at six live Sessions, the real side-chat answer, and a Manager's question
-// card (a Manager has no `refract_ask` to raise one). Usage:
-// REFRACT_2673_ROOT=<task folder> REFRACT_2673_EXE=<private exe copy> node scripts/verify-tauri-2673.mjs
+// Live CDP check for Managers (#2673, T1774): quickstart "Managers" steps 1 and 2 against the fake omp. A Director
+// Session (the fake omp) calls `refract_create_session` with `manager: true` through the host-tool call file, so the
+// real Rust backend makes the Manager, its launch and its row; the checks cover the Use Managers switch, the launch,
+// the refusals, the badge, the side-question composer and the keyboard-reachable Tell the Director button.
+// Unit tests only (the fake omp cannot show them): model role, instruction texts, `session_limit`, side-chat answer.
+// Usage: REFRACT_2673_ROOT=<task folder> REFRACT_2673_EXE=<private exe copy> node scripts/verify-tauri-2673.mjs
 
 import { mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';

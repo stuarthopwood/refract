@@ -176,6 +176,20 @@ describe('UserMessageRow session source', () => {
     expect(html).toMatch(/data-slot="message-header"[^>]*>Stuart<\/div>/)
     expect(mocks.select).not.toHaveBeenCalled()
   })
+
+  it('shows a Tell-the-Director note: its body, and a From developer via Manager line that names the bubble', () => {
+    const source: MessageSource = { kind: 'developer', managerId: 'm-1', managerName: 'Docs', developer: 'Stu' }
+    const html = render({ ...base, text: 'Please re-run the audit', source })
+    expect(html).toContain('Please re-run the audit')
+    const lineId = /<div id="([^"]+)" class="mb-1 flex justify-end text-xs">/.exec(html)?.[1]
+    expect(lineId).toBeDefined()
+    expect(html).toContain(`role="group" aria-labelledby="${lineId}"`)
+    const line = new RegExp(`<div id="${lineId}"[^>]*>(.*?)</div>`).exec(html)?.[1] ?? ''
+    expect([...line.matchAll(/>([^<]*)</g)].map((m) => m[1]).join('')).toBe('From Stu, via Manager Docs')
+    expect(html.indexOf('From Stu')).toBeLessThan(html.indexOf('Please re-run the audit'))
+    expect(html).not.toContain('From Session')
+    expect(mocks.select).not.toHaveBeenCalled()
+  })
 })
 
 describe('UserMessageRow checklist source', () => {
