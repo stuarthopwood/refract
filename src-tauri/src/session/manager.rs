@@ -31,6 +31,7 @@ pub struct SessionManager {
     checklists: Arc<ChecklistStore>,
     /// Pending-emit state for the aggregated `agents:update` (#490).
     agents_aggregate: manager_agents::AgentsAggregate,
+    pub(super) personas: super::manager_personas::PersonaSlot,
 }
 
 /// Caps concurrent `git worktree list` calls across repositories.
@@ -88,6 +89,7 @@ impl SessionManager {
             self_ref: self_ref.clone(),
             checklists,
             agents_aggregate: Default::default(),
+            personas: Default::default(),
             focus: Default::default(),
         })
     }

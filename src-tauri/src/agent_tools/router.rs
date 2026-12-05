@@ -159,6 +159,13 @@ pub fn plan(tool: &str, args: &Value) -> Result<Plan, ToolError> {
             tool: tool.to_string(),
             args: args.clone(),
         }),
+        super::staff_names_schema::STAFF_NAMES => {
+            super::staff_names_schema::parse(args)?;
+            Ok(Plan::Native {
+                tool: tool.to_string(),
+                args: args.clone(),
+            })
+        }
         other if sessions::is_session_tool(other) => {
             sessions::check_args(other, args)?;
             Ok(Plan::Native {
