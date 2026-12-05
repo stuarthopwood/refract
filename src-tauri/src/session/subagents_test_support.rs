@@ -115,6 +115,7 @@ pub(in crate::session) async fn seed_running_subagent(agent: &SessionAgent) {
                 recent_steps: Vec::new(),
                 stage_key: "m1".into(),
                 turn: 0,
+                persona: None,
             });
         })
         .await;
