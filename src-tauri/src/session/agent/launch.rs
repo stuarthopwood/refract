@@ -260,15 +260,14 @@ impl SessionAgent {
 
         // Before the launch arguments are built, so omp reads the worktree file on this start.
         let (policy_notice, loads_project_config) = self.apply_mcp_policy(session, &work_dir).await;
-        // omp cannot be told to skip a Project's custom tools, so an untrusted launch must not reach them.
+        // omp cannot be told to skip a Project's custom tools, so an untrusted launch must not
+        // reach them.
         if !loads_project_config {
             if let Some(location) = crate::omp::project_tools::blocking_location(&work_dir).await {
-                let detail = format!(
-                    "{failure_prefix}{}",
-                    crate::omp::project_tools::refusal_message(location)
-                );
-                self.record_start_failure(&detail).await;
-                return Err(AgentError::new("project-tools-untrusted", detail));
+                let message = crate::omp::project_tools::refusal_message(location);
+                return Err(self
+                    .fail_start("project-tools-untrusted", failure_prefix, &message)
+                    .await);
             }
         }
         let approval_watch = self
@@ -277,6 +276,10 @@ impl SessionAgent {
         let approval_mode = self.settings.lock().await.get().approval_mode;
         let mut opts = OmpProcessOptions::new(work_dir.clone(), to_process_mode(approval_mode));
         opts.project_untrusted = !loads_project_config;
+        opts.project_tools = approval_watch
+            .as_ref()
+            .map(|watch| watch.project_tools().clone())
+            .unwrap_or_default();
         opts.pass_cwd_flag = pass_cwd_flag;
         // Always set, so a restart out of Plan launches without the plan-mode tool policy.
         opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
@@ -378,9 +381,9 @@ impl SessionAgent {
                     "SessionAgent: start cancelled",
                 ));
             }
-            let detail = format!("{failure_prefix}{}", err.message);
-            self.record_start_failure(&detail).await;
-            return Err(AgentError::new("start-failed", detail));
+            return Err(self
+                .fail_start("start-failed", failure_prefix, &err.message)
+                .await);
         }
         // Clears any start-progress stage as soon as the ready frame arrives.
         crate::session::start_queue::clear_stage_on_ready(self).await;
@@ -535,9 +538,21 @@ impl SessionAgent {
                 "SessionAgent: stop requested during launch",
             ));
         }
-        let detail = format!("{failure_prefix}agent exited during start");
+        Err(self
+            .fail_start("start-failed", failure_prefix, "agent exited during start")
+            .await)
+    }
+
+    /// Records a failed start under `failure_prefix` and returns the error that ends the attempt.
+    pub(super) async fn fail_start(
+        &self,
+        code: &'static str,
+        failure_prefix: &str,
+        message: &str,
+    ) -> AgentError {
+        let detail = format!("{failure_prefix}{message}");
         self.record_start_failure(&detail).await;
-        Err(AgentError::new("start-failed", detail))
+        AgentError::new(code, detail)
     }
 
     /// Adds an error notice and sets `start-failed`, so a failed start never leaves a blank chat.

@@ -30,11 +30,9 @@ impl SessionAgent {
         }
         match Watch::arm(work_dir).await {
             Ok(watch) => Ok(Some(watch)),
-            Err(message) => {
-                let detail = format!("{failure_prefix}{message}");
-                self.record_start_failure(&detail).await;
-                Err(AgentError::new("start-failed", detail))
-            }
+            Err(message) => Err(self
+                .fail_start("start-failed", failure_prefix, &message)
+                .await),
         }
     }
 

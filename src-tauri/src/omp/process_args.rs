@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::preinstalled_overlay;
@@ -19,20 +20,21 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
 /// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
 /// run code, and the tool approvals the Project names, to the developer's global values, plus a
 /// warning when some could not be read. A launch without it would run what an untrusted Project
-/// names, so a failed write, or a Project settings file that cannot be read, fails the launch.
+/// names, so a failed write fails the launch.
 async fn untrusted_overlay_args(
     dir: &Path,
     agent_config: Option<&Path>,
     work_dir: &Path,
+    project_tools: &BTreeSet<String>,
 ) -> Result<([String; 2], Option<String>), ProcessError> {
-    let (path, warning) = super::untrusted_overlay::write(dir, agent_config, work_dir)
-        .await
-        .map_err(|err| match err {
-            super::untrusted_overlay::WriteError::Write(err) => ProcessError::new(format!(
-                "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
-            )),
-            super::untrusted_overlay::WriteError::Project(message) => ProcessError::new(message),
-        })?;
+    let (path, warning) =
+        super::untrusted_overlay::write(dir, agent_config, work_dir, project_tools)
+            .await
+            .map_err(|err| {
+                ProcessError::new(format!(
+                    "OmpProcess: an untrusted Project needs its safe-start file and it could not be written ({err}); not launching without it"
+                ))
+            })?;
     Ok((
         ["--config".to_string(), path.to_string_lossy().into_owned()],
         warning,
@@ -160,7 +162,8 @@ async fn build_args_in(
     let (guard_args, mut warnings) = guard;
     args.extend(guard_args);
     if opts.project_untrusted {
-        let (pair, warning) = untrusted_overlay_args(data_dir, agent_config, &opts.cwd).await?;
+        let (pair, warning) =
+            untrusted_overlay_args(data_dir, agent_config, &opts.cwd, &opts.project_tools).await?;
         args.extend(pair);
         warnings.extend(warning);
         args.extend(super::untrusted_overlay::FLAGS.map(String::from));

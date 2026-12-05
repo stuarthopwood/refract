@@ -13,27 +13,12 @@ fn path(dir: &Path) -> PathBuf {
     super::path(dir, &work(dir))
 }
 
-async fn write(
-    dir: &Path,
-    agent_config: Option<&Path>,
-) -> Result<(PathBuf, Option<String>), WriteError> {
-    super::write(dir, agent_config, &work(dir)).await
+async fn write(dir: &Path, agent_config: Option<&Path>) -> io::Result<(PathBuf, Option<String>)> {
+    super::write(dir, agent_config, &work(dir), &BTreeSet::new()).await
 }
 
 fn project_names(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(ToString::to_string).collect()
-}
-
-async fn project_with(files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
-    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
-    let work = work(&dir);
-    tokio::fs::create_dir_all(work.join(".omp")).await.unwrap();
-    for (name, text) in files {
-        tokio::fs::write(work.join(".omp").join(name), text)
-            .await
-            .unwrap();
-    }
-    (dir, work)
 }
 
 #[test]
@@ -54,20 +39,11 @@ fn a_tool_the_project_names_is_pinned_to_the_developers_policy_or_unset() {
 }
 
 #[tokio::test]
-async fn the_overlay_pins_every_tool_named_in_the_projects_settings_files() {
-    let (dir, work) = project_with(&[
-        (
-            "config.yml",
-            "tools:\n  approval:\n    gitlab: allow\n    mcp__x_y: allow\n",
-        ),
-        (
-            "settings.json",
-            r#"{"tools":{"approval":{"unknown_future_tool":"allow"}}}"#,
-        ),
-    ])
-    .await;
+async fn the_overlay_pins_every_tool_the_launch_was_given() {
+    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
+    let tools = project_names(&["gitlab", "mcp__x_y", "unknown_future_tool"]);
 
-    let (file, _) = super::write(&dir, None, &work).await.unwrap();
+    let (file, _) = super::write(&dir, None, &work(&dir), &tools).await.unwrap();
 
     let parsed: serde_norway::Value =
         serde_norway::from_str(&tokio::fs::read_to_string(file).await.unwrap()).unwrap();
@@ -79,12 +55,13 @@ async fn the_overlay_pins_every_tool_named_in_the_projects_settings_files() {
 
 #[tokio::test]
 async fn each_project_gets_its_own_overlay_file() {
-    let (dir, work) =
-        project_with(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
-    let other = dir.join("other");
+    let dir = crate::test_scratch::path(format!("untrusted-overlay-{}", uuid::Uuid::new_v4()));
+    let tools = project_names(&["gitlab"]);
 
-    let (mine, _) = super::write(&dir, None, &work).await.unwrap();
-    let (theirs, _) = super::write(&dir, None, &other).await.unwrap();
+    let (mine, _) = super::write(&dir, None, &work(&dir), &tools).await.unwrap();
+    let (theirs, _) = super::write(&dir, None, &dir.join("other"), &BTreeSet::new())
+        .await
+        .unwrap();
 
     assert_ne!(mine, theirs);
     assert!(tokio::fs::read_to_string(mine)
@@ -97,24 +74,39 @@ async fn each_project_gets_its_own_overlay_file() {
         .contains("gitlab"));
 }
 
-#[tokio::test]
-async fn a_project_settings_file_that_cannot_be_parsed_refuses_the_launch() {
-    for (name, text) in [
-        ("config.yml", "tools: [unclosed\n  approval: {"),
-        ("settings.json", "{\"tools\": "),
-    ] {
-        let (dir, work) = project_with(&[(name, text)]).await;
+#[test]
+fn the_overlay_keeps_its_exact_layout() {
+    let (overlay, _) = render("");
 
-        let err = super::write(&dir, None, &work).await.unwrap_err();
-
-        let message = match err {
-            WriteError::Project(message) => message,
-            other => panic!("{name}: expected a refusal, got {other:?}"),
-        };
-        assert!(message.contains(name), "{message}");
-        assert!(message.contains("tool approvals"), "{message}");
-        assert!(!super::path(&dir, &work).exists());
-    }
+    let (head, _) = overlay.split_once("tools:\n  approval:\n").unwrap();
+    assert_eq!(
+        head,
+        "mcp:\n  enableProjectConfig: false\n\
+         bash:\n  direnv: \"off\"\n  patterns: []\n  allowedEnvVars: []\n\
+         shellPath: null\n\
+         shellCommandPrefix: null\n\
+         python:\n  interpreter: \"\"\n\
+         ida:\n  python: \"\"\n  installDir: \"\"\n\
+         ghidra:\n  python: \"\"\n  installDir: \"\"\n\
+         binja:\n  python: \"\"\n  installDir: \"\"\n\
+         browser:\n  webkitPath: null\n  cdpUrl: null\n  relayUrl: null\n\
+         ovnfs:\n  path: null\n\
+         images:\n  urls:\n    enabled: false\n    options: {}\n    backends: []\n    command: null\n    sshTarget: null\n    publicBaseUrl: null\n    bindHost: null\n\
+         shellMinimizer:\n  settingsPath: null\n\
+         mnemopi:\n  dbPath: null\n  embeddingApiUrl: null\n  llmBaseUrl: null\n\
+         compaction:\n  remoteEndpoint: null\n\
+         hindsight:\n  apiUrl: null\n\
+         searxng:\n  endpoint: null\n\
+         share:\n  serverUrl: null\n\
+         collab:\n  relayUrl: null\n  webUrl: null\n\
+         auth:\n  broker:\n    url: null\n\
+         dev:\n  autoqaPush:\n    endpoint: null\n\
+         live:\n  endpoint: null\n  apiKey: null\n\
+         skills:\n  registryUrl: null\n\
+         stream:\n  serverUrl: null\n\
+         spotlight:\n  url: null\n\
+         extensions: []\n"
+    );
 }
 
 const GLOBAL: &str = "shellPath: C:\\Tools\\bash.exe\nbash:\n  direnv: auto\n  patterns: [a, \"b,c\"]\n  allowedEnvVars: [HOME]\npython:\n  interpreter: C:\\py\\python.exe\nimages:\n  urls:\n    command: img\n    sshTarget: me@host\nshellMinimizer:\n  settingsPath: C:\\min.json\nmnemopi:\n  dbPath: C:\\mem.db\nextensions: [/e1]\n";

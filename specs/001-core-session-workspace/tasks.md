@@ -7200,3 +7200,6 @@ Assessment: written before the build. A Session launch reads the Project's agent
 - [ ] T1628 [US1] Reviewer gate on the branch per FR-604 to FR-619 (missing)
 - [ ] T1629 [US1] Run `node scripts/ci-local.mjs` per FR-604 to FR-619 (missing)
 - [x] T1630 [US1] `omp/project_tools.rs` and `session/agent/launch.rs`: refuse an untrusted launch with `project-tools-untrusted` while the working folder has Project tools per FR-620
+- [x] T1631 [US1] `omp/untrusted_overlay.rs`, `omp/project_approvals.rs`: pin `tools.approval.<tool>` for every tool the Project's settings files name; a file that is unreadable, unparseable, over 1 MiB or alias-expanded refuses the launch per FR-608
+- [x] T1632 [US1] `omp/yaml_expansion.rs`: reject YAML whose aliases expand to more nodes than the file has bytes, with a test per FR-608
+- [x] T1633 [US1] `session/agent/project_approval_watch.rs`: poll the settings files every 500 ms and hard-kill the Session with a banner on a new unpinned tool, a parse failure or a watch failure per FR-608

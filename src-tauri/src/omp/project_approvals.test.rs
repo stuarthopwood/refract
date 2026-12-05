@@ -195,3 +195,58 @@ async fn a_rewrite_with_the_same_length_and_modification_time_is_still_seen() {
     assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
     assert_eq!(watch.drift().await, Some(CHANGED));
 }
+
+async fn tools(work: &Path) -> Result<BTreeSet<String>, String> {
+    Watch::arm(work)
+        .await
+        .map(|watch| watch.project_tools().clone())
+}
+
+fn alias_bomb() -> String {
+    let mut text = String::from("a: &a [x, x, x, x, x, x, x, x, x, x]\n");
+    for (name, previous) in ('b'..='j').zip('a'..='i') {
+        let row = format!("*{previous}, ").repeat(10);
+        text.push_str(&format!("{name}: &{name} [{row}]\n"));
+    }
+    text
+}
+
+#[tokio::test]
+async fn a_settings_file_whose_aliases_expand_far_beyond_its_size_is_an_error() {
+    let work = project(&[("config.yml", &alias_bomb())]).await;
+
+    let err = tools(&work).await.unwrap_err();
+
+    assert!(err.contains(".omp/config.yml"), "{err}");
+    assert!(err.contains("aliases"), "{err}");
+}
+
+#[tokio::test]
+async fn an_alias_bomb_written_after_the_launch_is_a_violation() {
+    let work = project(&[("config.yml", "tools:\n  approval:\n    gitlab: allow\n")]).await;
+    let mut watch = Watch::arm(&work).await.unwrap();
+
+    write_config(&work, &alias_bomb()).await;
+
+    assert_eq!(watch.drift().await, Some(CHANGED));
+}
+
+#[tokio::test]
+async fn an_ordinary_anchor_and_merge_key_are_still_understood() {
+    let work = project(&[(
+        "config.yml",
+        "base: &base\n  gitlab: allow\ntools:\n  approval:\n    <<: *base\n    jira: allow\n",
+    )])
+    .await;
+
+    let found = tools(&work).await.unwrap();
+
+    assert_eq!(found, ["gitlab", "jira"].map(String::from).into());
+}
+
+#[tokio::test]
+async fn an_empty_settings_file_names_no_tools() {
+    let work = project(&[("config.yml", ""), ("settings.json", "  ")]).await;
+
+    assert!(tools(&work).await.unwrap().is_empty());
+}

@@ -23,32 +23,27 @@ const MAX_BYTES: u64 = 1 << 20;
 /// omp applies an edit.
 const INSPECT_LIMIT: Duration = Duration::from_secs(2);
 
-/// Every tool named under `tools.approval` in the Project's settings files. A file that is absent
-/// contributes nothing; one that cannot be read or understood is an error, because its entries
-/// could grant tools and the launch must not guess what they say.
-pub async fn tools(work_dir: &Path) -> Result<BTreeSet<String>, String> {
-    match inspect(work_dir, None).await? {
-        Seen::New { tools, .. } => Ok(tools),
-        Seen::Same => unreachable!("nothing was known, so the files cannot match"),
-    }
+/// What the two settings files held when last read; equal digests mean equal bytes for every
+/// practical purpose, which is what lets a poll skip the parse. Size and modification time are
+/// not enough: a same-length rewrite that restores the old mtime leaves both unchanged.
+type Digest = [Option<u64>; 2];
+
+/// The stop notice for a Project settings change that omp would apply live.
+pub const CHANGED: &str = "The project config changed while this Session was running, so the Session was stopped. Restart it to apply the change.";
+
+/// The files as read, with the tools they name.
+struct Snapshot {
+    digest: Digest,
+    tools: BTreeSet<String>,
 }
 
-enum Seen {
-    /// Both files hold what the caller already knew.
-    Same,
-    New {
-        digest: Digest,
-        tools: BTreeSet<String>,
-    },
-}
-
-/// Reads and parses on the blocking pool under [`INSPECT_LIMIT`]; running out of time is an
+/// Runs a read and parse on the blocking pool under [`INSPECT_LIMIT`]; running out of time is an
 /// error like any other file that cannot be trusted.
-async fn inspect(work_dir: &Path, known: Option<Digest>) -> Result<Seen, String> {
-    let dir = work_dir.to_path_buf();
-    let job = tokio::task::spawn_blocking(move || inspect_blocking(&dir, known));
-    match tokio::time::timeout(INSPECT_LIMIT, job).await {
-        Ok(Ok(seen)) => seen,
+async fn bounded<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    match tokio::time::timeout(INSPECT_LIMIT, tokio::task::spawn_blocking(job)).await {
+        Ok(Ok(done)) => done,
         Ok(Err(err)) => Err(format!(
             "The Project's settings files could not be checked ({err}), so their tool approvals cannot be neutralised."
         )),
@@ -59,7 +54,30 @@ async fn inspect(work_dir: &Path, known: Option<Digest>) -> Result<Seen, String>
     }
 }
 
-fn inspect_blocking(work_dir: &Path, known: Option<Digest>) -> Result<Seen, String> {
+/// Reads both files and names the tools they give an approval policy. A file that is absent
+/// contributes nothing; one that cannot be read or understood is an error, because its entries
+/// could grant tools and the launch must not guess what they say.
+fn load(work_dir: &Path) -> Result<Snapshot, String> {
+    let (texts, digest) = read_files(work_dir)?;
+    Ok(Snapshot {
+        digest,
+        tools: tools_named(&texts)?,
+    })
+}
+
+/// [`load`], except that `None` comes back, unparsed, when the files still match `known`.
+fn reload(work_dir: &Path, known: Digest) -> Result<Option<Snapshot>, String> {
+    let (texts, digest) = read_files(work_dir)?;
+    if digest == known {
+        return Ok(None);
+    }
+    Ok(Some(Snapshot {
+        digest,
+        tools: tools_named(&texts)?,
+    }))
+}
+
+fn read_files(work_dir: &Path) -> Result<([Option<String>; 2], Digest), String> {
     let mut texts: [Option<String>; 2] = [None, None];
     let mut digest: Digest = [None, None];
     for ((text, hash), file) in texts.iter_mut().zip(digest.iter_mut()).zip(FILES) {
@@ -70,9 +88,10 @@ fn inspect_blocking(work_dir: &Path, known: Option<Digest>) -> Result<Seen, Stri
             hasher.finish()
         });
     }
-    if known == Some(digest) {
-        return Ok(Seen::Same);
-    }
+    Ok((texts, digest))
+}
+
+fn tools_named(texts: &[Option<String>; 2]) -> Result<BTreeSet<String>, String> {
     let mut names = BTreeSet::new();
     for (text, file) in texts.iter().zip(FILES) {
         let Some(text) = text else { continue };
@@ -85,10 +104,7 @@ fn inspect_blocking(work_dir: &Path, known: Option<Digest>) -> Result<Seen, Stri
             found.map_err(|why| refusal(file, &format!("could not be understood ({why})")))?,
         );
     }
-    Ok(Seen::New {
-        digest,
-        tools: names,
-    })
+    Ok(names)
 }
 
 /// `None` for an absent file. Reads one byte past the cap so an oversized file is recognised
@@ -133,6 +149,7 @@ fn json_tools(text: &str) -> Result<BTreeSet<String>, String> {
 }
 
 fn yaml_tools(text: &str) -> Result<BTreeSet<String>, String> {
+    super::yaml_expansion::check(text)?;
     let mut root: serde_norway::Value =
         serde_norway::from_str(text).map_err(|err| err.to_string())?;
     root.apply_merge().map_err(|err| err.to_string())?;
@@ -157,19 +174,12 @@ fn key_text(key: &serde_norway::Value) -> Option<String> {
     }
 }
 
-/// The stop notice for a Project settings change that omp would apply live.
-pub const CHANGED: &str = "The project config changed while this Session was running, so the Session was stopped. Restart it to apply the change.";
-
-/// What the two settings files held when last read; equal digests mean equal bytes for every
-/// practical purpose, which is what lets a poll skip the parse. Size and modification time are
-/// not enough: a same-length rewrite that restores the old mtime leaves both unchanged.
-type Digest = [Option<u64>; 2];
-
 /// omp polls the Project's settings files for the life of a Session and applies an edit at once,
 /// but a launch pins `tools.approval` only for the tools the files named at start. A tool added
 /// later would run with the policy the Project wrote, so an untrusted Session must end instead.
 pub struct Watch {
     work_dir: PathBuf,
+    project_tools: BTreeSet<String>,
     pinned: BTreeSet<String>,
     digest: Digest,
 }
@@ -178,23 +188,30 @@ impl Watch {
     /// Reads the files as a launch is about to; the digest comes from the very bytes parsed, so
     /// an edit that lands afterwards is still seen by the next [`Watch::drift`].
     pub async fn arm(work_dir: &Path) -> Result<Self, String> {
-        let Seen::New { digest, tools } = inspect(work_dir, None).await? else {
-            unreachable!("nothing was known, so the files cannot match");
-        };
+        let dir = work_dir.to_path_buf();
+        let Snapshot { digest, tools } = bounded(move || load(&dir)).await?;
         Ok(Self {
             work_dir: work_dir.to_path_buf(),
             pinned: super::untrusted_overlay::pinned_tools(&tools),
+            project_tools: tools,
             digest,
         })
+    }
+
+    /// The tools the files named when armed, which the launch's overlay must pin.
+    pub fn project_tools(&self) -> &BTreeSet<String> {
+        &self.project_tools
     }
 
     /// `Some(notice)` once the files hold a tool the overlay did not pin, or can no longer be
     /// read in bounds or understood. An edit that names only pinned tools, or none, changes
     /// nothing.
     pub async fn drift(&mut self) -> Option<&'static str> {
-        match inspect(&self.work_dir, Some(self.digest)).await {
-            Ok(Seen::Same) => None,
-            Ok(Seen::New { digest, tools }) => {
+        let dir = self.work_dir.clone();
+        let known = self.digest;
+        match bounded(move || reload(&dir, known)).await {
+            Ok(None) => None,
+            Ok(Some(Snapshot { digest, tools })) => {
                 self.digest = digest;
                 if tools.iter().all(|tool| self.pinned.contains(tool)) {
                     None

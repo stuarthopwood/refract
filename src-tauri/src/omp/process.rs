@@ -4,7 +4,7 @@
 mod latency;
 pub use latency::RpcSample;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -73,6 +73,9 @@ pub struct OmpProcessOptions {
     /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
     /// A launch in a Project folder sets it unless the developer trusted the Project.
     pub project_untrusted: bool,
+    /// The tools the untrusted Project's settings files give an approval policy, read once by
+    /// the launch so the overlay pins what the watch expects.
+    pub project_tools: BTreeSet<String>,
     /// Adds the `gh stack` block to the Session rules (#1867).
     pub stacked_prs: bool,
     /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
@@ -93,6 +96,7 @@ impl OmpProcessOptions {
             extra_config: None,
             restricted_config: None,
             project_untrusted: false,
+            project_tools: BTreeSet::new(),
             stacked_prs: false,
             pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
