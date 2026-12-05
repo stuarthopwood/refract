@@ -89,6 +89,7 @@ pub(crate) async fn create_session_record(
         repository_id,
         base_branch,
         parent_session_id,
+        false,
         true,
     )
     .await
@@ -96,18 +97,21 @@ pub(crate) async fn create_session_record(
 
 /// As `create_session_record` for a caller that has just listed the branches itself, so the
 /// agent tool does not list them a second time while holding the tree gate. A base deleted since
-/// then fails in `git worktree add` instead.
+/// then fails in `git worktree add` instead. `manager` writes the row as a Manager in the same
+/// registry write that creates it.
 pub(crate) async fn create_session_record_on_listed_base(
     registry: &SharedRegistry,
     repository_id: &str,
     base_branch: &str,
     parent_session_id: Option<String>,
+    manager: bool,
 ) -> Result<Session, IpcError> {
     insert_session(
         registry,
         repository_id,
         base_branch,
         parent_session_id,
+        manager,
         false,
     )
     .await
@@ -118,6 +122,7 @@ async fn insert_session(
     repository_id: &str,
     base_branch: &str,
     parent_session_id: Option<String>,
+    manager: bool,
     verify_base: bool,
 ) -> Result<Session, IpcError> {
     let repository = {
@@ -163,7 +168,7 @@ async fn insert_session(
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
-        manager: false,
+        manager,
         persona: None,
         paused_held: None,
         current_turn_subagents: None,
