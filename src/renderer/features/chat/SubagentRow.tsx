@@ -15,8 +15,8 @@ import { SubStepList } from '../subagents/card/SubStepList'
 import { repeatsStageTitle } from '../subagents/card/stageRowModel'
 import type { SubagentItem } from './subagentChainStatus'
 
-/** The bordered card shape; the sub-card button (`ListCardButton` surface variant) and the panel's multi-agent rows draw this. */
-export const SUBAGENT_CARD_SURFACE_CLASS = 'rounded-lg border border-divider bg-surface-1 p-2'
+/** The padding of an agent row; the Stage's list draws the divider between rows, so a row has no box of its own (#2668). */
+export const SUBAGENT_ROW_CLASS = 'p-2'
 
 interface SubagentCardBodyProps {
   agent: SubAgentItem
@@ -137,10 +137,10 @@ export function SubagentCardButton({ item, agent, sessionId, flat = false, stage
   // Nothing to draw under the Stage header: no button either, so no empty guide line or invisible tab stop remains.
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
   const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} sessionId={sessionId} />
-  if (!match || !sessionId) return <div className={cn('min-w-0', !flat && SUBAGENT_CARD_SURFACE_CLASS)}>{body}</div>
+  if (!match || !sessionId) return <div className={cn('min-w-0', !flat && SUBAGENT_ROW_CLASS)}>{body}</div>
   return (
     <ListCardButton
-      variant={flat ? 'flush' : 'surface'}
+      variant={flat ? 'flush' : 'divided'}
       ariaLabel={subagentCardButtonName(agent)}
       // The name is the agent and its status; the outcome is reachable as the description, not repeated in the name.
       ariaDescribedBy={hasOutcome ? outcomeId : undefined}

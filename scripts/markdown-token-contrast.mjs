@@ -29,6 +29,9 @@ export const MARKDOWN_PAIRS = [
   ...SYNTAX.map((fg) => ({ fg, bg: 'card', min: 4.5, onlyThemes: STANDARD_THEMES })),
   ...SYNTAX.map((fg) => ({ fg, bg: 'code-block-bg', min: 7, onlyThemes: HIGH_CONTRAST_THEMES })),
   ...SYNTAX.map((fg) => ({ fg, bg: 'card', min: 7, onlyThemes: HIGH_CONTRAST_THEMES })),
+  // The Rendered editor's code highlight also reaches a link title (string) and an HTML comment (comment) on the page background.
+  ...['syntax-string', 'syntax-comment'].map((fg) => ({ fg, bg: 'background', min: 4.5, onlyThemes: STANDARD_THEMES })),
+  ...['syntax-string', 'syntax-comment'].map((fg) => ({ fg, bg: 'background', min: 7, onlyThemes: HIGH_CONTRAST_THEMES })),
 ]
 
 // Mermaid accent drift and contrast: accent == --accent-text (within rounding), accent stroke 3:1 on

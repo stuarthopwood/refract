@@ -78,16 +78,18 @@ describe('ChainStageLine', () => {
       expect(html).not.toContain('data-agent-chip')
     })
 
-    it('lays the expanded agents out through a card-width container query, not the viewport', () => {
+    it('stacks the expanded agents in one column inside a card-width container', () => {
+      // Mutation: bring back the two-column viewport grid for parallel agents.
       expect(html).toContain('@container')
-      expect(html).toContain('@md:grid-cols-2')
+      expect(html).not.toContain('grid-cols-2')
     })
   })
 
   describe('given each agent in the Stage list', () => {
-    it('renders it as a card, not a collapsed line', () => {
+    it('renders it as a divider row, not a box in a box', () => {
+      // Mutation: give the agent row its own surface and border again.
       const html = render(RUNNING_GATE())
-      expect(html.match(/rounded-lg border border-divider bg-surface-1/g)).toHaveLength(2)
+      expect(html).not.toMatch(/rounded-lg border border-divider bg-surface-1/)
       expect(html).not.toContain('bg-surface-subtle')
       expect(html).toContain('GateA')
       expect(html).toContain('GateB')
