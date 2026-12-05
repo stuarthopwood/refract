@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Live CDP check for #2672 (Director mode). A fake omp plays the agent and records the argv and `--config` overlays each launch was
+// Live CDP check for Director mode. A fake omp plays the agent and records the argv and `--config` overlays each launch was
 // really started with; that argv is the only place a restricted tool list is observable without a model turn.
-// SC-175 (a failed Director list build starts no process) is covered by the Rust unit test a_director_profile_with_no_list_fails_the_launch, not live.
+// A failed Director list build starts no process; the Rust unit test a_director_profile_with_no_list_fails_the_launch covers that, not this live check.
 // Usage: REFRACT_2672_ROOT=<task folder> REFRACT_2672_EXE=<private exe copy> node scripts/verify-tauri-2672.mjs
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync, readdirSync, statSync } from 'node:fs';
@@ -155,7 +155,7 @@ async function main() {
       await closeSettings();
     };
 
-    // SC-175 (a failed list build starts no process) is covered by a Rust unit test rather than a second exe with an emptied list.
+    // A failed list build starts no process; a Rust unit test covers it rather than a second exe with an emptied list.
     log('SC-175 covered by unit test', 'src-tauri/src/omp/process_args.test.rs: a_director_profile_with_no_list_fails_the_launch; build_args runs (and its error returns) before the spawn in process.rs');
     console.log('COVERED BY UNIT TEST (not run live): a Director launch whose tool list cannot be built starts no process (SC-175, FR-684): a_director_profile_with_no_list_fails_the_launch');
 

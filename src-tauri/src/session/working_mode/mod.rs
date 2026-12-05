@@ -204,6 +204,12 @@ pub(crate) async fn set_launched_director_for_test(agent: &SessionAgent, directo
         .await;
 }
 
+/// Keeps this test thread's mode changes out of the real data folder.
+#[cfg(test)]
+pub(crate) fn keep_modes_in_scratch_for_test(dir: std::path::PathBuf) {
+    store::use_scratch_dir(dir);
+}
+
 fn instruction_for(mode: WorkingMode) -> Option<&'static str> {
     match mode {
         WorkingMode::Plan => Some(PLAN_INSTRUCTION),

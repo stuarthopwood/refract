@@ -1,5 +1,5 @@
-// "Strict Director" switch (#2672, ADR 0025): shrinks a Director launch's tool list to task, wait and
-// todo. Child module of `settings.rs` for the size cap (#806).
+// "Strict Director" switch: shrinks a Director launch's tool list to task, wait and
+// todo. Child module of `settings.rs` for the size cap.
 use serde_json::{Map, Value};
 
 use super::{Settings, SettingsStore};

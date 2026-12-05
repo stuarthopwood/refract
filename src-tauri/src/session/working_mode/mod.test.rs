@@ -569,7 +569,11 @@ async fn is_director_is_true_in_director_and_in_away_entered_from_it_only() {
         (WorkingMode::Interactive, false, false),
     ] {
         probe(mode, from_director).await;
-        assert_eq!(is_director(&fx.agent).await, want, "{mode:?} {from_director}");
+        assert_eq!(
+            is_director(&fx.agent).await,
+            want,
+            "{mode:?} {from_director}"
+        );
     }
 }
 

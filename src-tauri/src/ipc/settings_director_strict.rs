@@ -1,4 +1,4 @@
-// IPC handler for `settings.setDirectorStrict` (#2672). Own file to respect the 600-line cap (#806).
+// IPC handler for `settings.setDirectorStrict`. Own file to respect the 600-line cap.
 use serde_json::Value;
 
 use super::settings::require_bool;

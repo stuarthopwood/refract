@@ -76,7 +76,7 @@ export function createServe({ emit, root, cwd, pid, env }) {
       case 'set_ask_dialog':
         return reply({ data: { enabled: true } });
       case 'get_state': {
-        // A scratch file of tool names stands in for the MCP tools omp reports after its servers join (#2672); read per reply so a check changes it between launches.
+        // A scratch file of tool names stands in for the MCP tools omp reports after its servers join; read per reply so a check changes it between launches.
         const dumpFile = env.REFRACT_FAKE_OMP_SERVE_DUMP_TOOLS_FILE;
         const dumpTools = dumpFile && existsSync(dumpFile) ? JSON.parse(readFileSync(dumpFile, 'utf8')) : undefined;
         return reply({ data: { sessionFile: current, sessionId: tree?.sessionId ?? `sess-1861-${pid}`, messageCount: tree ? tree.messages().length : messageCount, isSettled: !held, isStreaming: held, model: MODEL, thinkingLevel: 'medium', ...(dumpTools ? { dumpTools } : {}) } });

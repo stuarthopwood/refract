@@ -1,4 +1,4 @@
-// A working mode that has its own model role owns the Session's model role while it lasts (#1946).
+// A working mode that has its own model role owns the Session's model role while it lasts.
 // Under rpc-ui omp never picks `modelRoles.plan` itself (only its TUI does), and no mode picks
 // `director`, so Refract queues a switch to the mode's role when a launch in that mode starts and
 // queues the previous role or pinned model back once a launch outside the mode follows.

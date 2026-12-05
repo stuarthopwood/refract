@@ -3,7 +3,9 @@ use super::*;
 fn names(list: &[&str]) -> Deny {
     Deny::new(
         "project-a",
-        list.iter().map(ToString::to_string).collect::<BTreeSet<_>>(),
+        list.iter()
+            .map(ToString::to_string)
+            .collect::<BTreeSet<_>>(),
     )
 }
 

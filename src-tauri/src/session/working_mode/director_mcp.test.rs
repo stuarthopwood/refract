@@ -26,21 +26,45 @@ fn step_decides_each_poll_from_what_the_launch_covers_and_what_it_sees() {
     let table = [
         // A name the overlay never saw is a relaunch, but only once the list has stopped changing.
         (Some(alpha.clone()), both.clone(), None, false, Step::Wait),
-        (Some(alpha.clone()), both.clone(), Some(alpha.clone()), false, Step::Wait),
-        (Some(alpha.clone()), both.clone(), Some(both.clone()), false, done(true)),
+        (
+            Some(alpha.clone()),
+            both.clone(),
+            Some(alpha.clone()),
+            false,
+            Step::Wait,
+        ),
+        (
+            Some(alpha.clone()),
+            both.clone(),
+            Some(both.clone()),
+            false,
+            done(true),
+        ),
         (None, both.clone(), Some(both.clone()), false, done(true)),
         // Everything seen before is back and nothing is new: nothing to restart for.
         (Some(alpha.clone()), alpha.clone(), None, false, done(false)),
         // The tool list answered with no MCP tool and nothing was remembered: nothing to wait for.
         (None, none(), None, false, done(false)),
-        (Some(alpha.clone()), both.clone(), Some(both.clone()), false, done(true)),
+        (
+            Some(alpha.clone()),
+            both.clone(),
+            Some(both.clone()),
+            false,
+            done(true),
+        ),
         // Servers still joining: a remembered name is missing.
         (Some(alpha.clone()), none(), None, false, Step::Wait),
         (None, none(), Some(none()), false, done(false)),
         // A Project that had no MCP tools last time has nothing to wait for.
         (Some(none()), none(), None, false, done(false)),
         // The ceiling goes with what is there: it restarts for a missed name and for nothing else.
-        (Some(alpha.clone()), both.clone(), Some(alpha.clone()), true, done(true)),
+        (
+            Some(alpha.clone()),
+            both.clone(),
+            Some(alpha.clone()),
+            true,
+            done(true),
+        ),
         (Some(alpha.clone()), none(), None, true, done(false)),
         (None, none(), Some(none()), true, done(false)),
     ];

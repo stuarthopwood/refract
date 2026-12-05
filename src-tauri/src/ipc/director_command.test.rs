@@ -21,3 +21,23 @@ fn the_director_command_splits_into_on_off_and_a_prompt() {
         assert_eq!(parse(rest), want, "{rest:?}");
     }
 }
+
+#[tokio::test]
+async fn off_during_away_that_began_in_director_leaves_director() {
+    use super::apply;
+    use crate::session::working_mode::{is_director, keep_modes_in_scratch_for_test, set_mode};
+
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    keep_modes_in_scratch_for_test(fx.dir.clone());
+    set_mode(&fx.agent, "director").await.unwrap();
+    set_mode(&fx.agent, "away").await.unwrap();
+    assert!(
+        is_director(&fx.agent).await,
+        "Away from Director still limits tools"
+    );
+
+    let sent = apply(&fx.agent, "off").await.unwrap();
+
+    assert_eq!(sent, None);
+    assert!(!is_director(&fx.agent).await);
+}

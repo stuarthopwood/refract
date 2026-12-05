@@ -83,8 +83,14 @@ async fn two_projects_write_their_own_files_and_neither_overwrites_the_other() {
     let second_file = write(&dir, &second).await.unwrap();
 
     assert_ne!(first_file, second_file);
-    assert_eq!(std::fs::read_to_string(&first_file).unwrap(), render(&first.names));
-    assert_eq!(std::fs::read_to_string(&second_file).unwrap(), render(&second.names));
+    assert_eq!(
+        std::fs::read_to_string(&first_file).unwrap(),
+        render(&first.names)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&second_file).unwrap(),
+        render(&second.names)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

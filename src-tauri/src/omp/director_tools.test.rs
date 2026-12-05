@@ -1,6 +1,6 @@
 use super::*;
 
-/// Built-ins of omp 19.4.1 that can change a file or run a command (FINDINGS item 68).
+/// Built-ins of omp 19.4.1 that can change a file or run a command.
 const MUTATING: [&str; 8] = [
     "edit", "write", "ast_edit", "bash", "eval", "debug", "lsp", "notebook",
 ];

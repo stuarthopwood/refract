@@ -6,7 +6,6 @@ pub(super) const INSTRUCTION: &str = "Director mode is on: you cannot edit files
 use std::future::Future;
 use std::time::Duration;
 
-use super::WorkingMode;
 use crate::omp::director_tools::ToolProfile;
 use crate::session::agent::{AgentError, SessionAgent};
 
@@ -42,9 +41,7 @@ const RELAUNCH_POLL: Duration = Duration::from_millis(100);
 /// Director counts: it keeps the Director tool list, so it is still Director's to switch off.
 pub async fn is_on(agent: &SessionAgent) -> bool {
     super::ensure_loaded(agent).await;
-    agent
-        .with_working_mode_state(|s| s.wants_director())
-        .await
+    agent.with_working_mode_state(|s| s.wants_director()).await
 }
 
 /// What `enter` left the Session in.

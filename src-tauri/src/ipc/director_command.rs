@@ -1,4 +1,4 @@
-// `/director` typed in the composer (#2672): bare turns Director mode on, `off` returns to Interactive,
+// `/director` typed in the composer bare turns Director mode on, `off` returns to Interactive,
 // anything else turns it on and is sent as the next prompt. Never forwarded to omp.
 
 use crate::session::working_mode::{enter_director, is_director, set_mode, Entered};

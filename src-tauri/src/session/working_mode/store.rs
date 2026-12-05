@@ -12,7 +12,23 @@ type Modes = BTreeMap<String, WorkingMode>;
 static STORE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn file() -> PathBuf {
+    #[cfg(test)]
+    if let Some(scratch) = SCRATCH_DIR.with(|dir| dir.borrow().clone()) {
+        return scratch.join("working-modes.json");
+    }
     crate::data_dir().join("working-modes.json")
+}
+
+// A test that switches modes through `set_mode` would otherwise write its Session into the real data
+// folder. The override is per thread, which is where a `#[tokio::test]` runs its futures.
+#[cfg(test)]
+thread_local! {
+    static SCRATCH_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn use_scratch_dir(dir: PathBuf) {
+    SCRATCH_DIR.with(|slot| *slot.borrow_mut() = Some(dir));
 }
 
 pub(super) async fn load(session_id: &str) -> Option<WorkingMode> {

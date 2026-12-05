@@ -51,9 +51,7 @@ async fn a_live_process_is_ready_once_the_restart_settles() {
 async fn a_restart_that_never_settles_fails_at_the_wait_ceiling() {
     let started = tokio::time::Instant::now();
 
-    let err = entered(true, false, || async { false })
-        .await
-        .unwrap_err();
+    let err = entered(true, false, || async { false }).await.unwrap_err();
 
     assert_eq!(err.code, "director-restart-timeout");
     assert!(err.message.contains("did not restart in time"));

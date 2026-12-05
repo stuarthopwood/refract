@@ -31,7 +31,7 @@ interface SettingsState {
   setShowAgentStoppedBar(enabled: boolean): Promise<boolean>
   setSummariseAgentCards(enabled: boolean): Promise<boolean>
   setAiCommitMessage(enabled: boolean): Promise<boolean>
-  /** #2672: resolves `true` on success; applies from the next Director launch. */
+  /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
   setShowAiCredits(enabled: boolean): Promise<void>
   setAnimatedStatusText(enabled: boolean): Promise<boolean>

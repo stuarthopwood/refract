@@ -1,9 +1,9 @@
-// Director mode (#2672, ADR 0025): the limit is the tool list `omp` is launched with, because omp has
+// Director mode: the limit is the tool list `omp` is launched with, because omp has
 // no tool toggle in rpc-ui and a prompt or an approval rule is not a limit. Every name here is an
-// omp 19.4.1 built-in (FINDINGS item 68). An allow-list rather than a deny-list, so a tool omp adds
+// omp 19.4.1 built-in. An allow-list rather than a deny-list, so a tool omp adds
 // later that can change files stays out until someone adds it here.
 
-/// What a launch may use. Managers (#2673) add one variant and reuse the launch path.
+/// What a launch may use. Managers add one variant and reuse the launch path.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ToolProfile {
     #[default]
