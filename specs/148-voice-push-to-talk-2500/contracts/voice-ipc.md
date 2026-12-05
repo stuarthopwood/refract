@@ -36,6 +36,8 @@ interface VoiceStatus {
 }
 ```
 
+`recording.startedAt` is epoch milliseconds (the backend's wall clock at the start of capture), so the renderer shows elapsed time as `Date.now() - startedAt`.
+
 ## Events (backend to renderer)
 
 | Event | Payload |

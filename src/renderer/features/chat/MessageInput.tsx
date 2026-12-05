@@ -71,6 +71,7 @@ import { ComposerIndentHint } from './ComposerIndentHint'
 import type { ImagePathAttachFailureReason, ImagePathCandidate, PendingTextChip } from './attachments'
 import type { QueuedMessages } from './useQueuedMessages'
 import { computeEnterSendsQueuedFollowUp } from './enterSendsQueuedFollowUp'
+import { registerComposer, sendFromComposer } from './composerSend'
 import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, sendFailureRecovery, sendRefusal } from './newPromptCommand'
 import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
 
@@ -271,6 +272,23 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       release()
     }
   }
+
+  // Ref so the registered handle always runs the latest render's closure (draft, attachments, status).
+  const handleSendRef = useRef(handleSend)
+  handleSendRef.current = handleSend
+  useEffect(
+    () =>
+      registerComposer(sessionId, {
+        send: (overrideText) => handleSendRef.current(overrideText),
+        selection: () => {
+          const field = textareaRef.current
+          const end = field?.value.length ?? 0
+          return { start: field?.selectionStart ?? end, end: field?.selectionEnd ?? end }
+        },
+        restoreCaret: (caret) => requestAnimationFrame(() => textareaRef.current?.setSelectionRange(caret, caret))
+      }),
+    [sessionId]
+  )
 
   async function sendOnce(releaseSendGuard: () => void, overrideText?: string) {
     // Refuse mid-read, or Enter sends the message without the pending image.
@@ -566,7 +584,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
     if (indent.handleKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      void (enterQueuedFollowUp.applies ? queued.sendNow(enterQueuedFollowUp.chip) : handleSend())
+      void (enterQueuedFollowUp.applies ? queued.sendNow(enterQueuedFollowUp.chip) : sendFromComposer(sessionId))
       return
     }
     if (event.key === 'Escape') {
@@ -925,7 +943,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
               busy={sending}
               dimWhenBlocked={!disabled}
               keyShortcuts={enterQueuedFollowUp.applies ? undefined : 'Enter'}
-              onSend={() => void handleSend()}
+              onSend={() => void sendFromComposer(sessionId)}
               tooltip={
                 // The button is aria-disabled when blank and Radix wires the tooltip into aria-describedby, so it must not describe an impossible action.
                 enterQueuedFollowUp.applies ? 'Send' : <Kbd>Enter</Kbd>
