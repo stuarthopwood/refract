@@ -11,7 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::sync::{OnceCell, Semaphore};
 
 use crate::git::git::{git_raw, repo_info};
-use crate::git::remote::{repository_remote, RepositoryRemoteKind};
+use crate::git::remote::{repository_remote_within, RepositoryRemoteKind, REMOTE_CHECK_TIMEOUT};
 use crate::git::worktrees::{default_branch, list_branches};
 use crate::store::registry::{Repository, Session, REPOSITORY_HAS_SESSIONS_MESSAGE};
 
@@ -196,6 +196,7 @@ pub(super) async fn add_repository_at(
         color: None,
         mcp_policy: None,
         restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -347,9 +348,21 @@ const REMOTE_CONCURRENCY: usize = 8;
 /// Deadline for the WHOLE `repositories.remotes` sweep, on top of each call's own 3s cap.
 const REMOTE_DEADLINE: Duration = Duration::from_secs(10);
 
+/// The two time bounds of one sweep; a test widens both so a loaded machine cannot cut a check off.
+#[derive(Clone, Copy)]
+struct SweepBounds {
+    check: Duration,
+    deadline: Duration,
+}
+
+const DEFAULT_SWEEP_BOUNDS: SweepBounds = SweepBounds {
+    check: REMOTE_CHECK_TIMEOUT,
+    deadline: REMOTE_DEADLINE,
+};
+
 /// Runs remote checks concurrently under one semaphore and deadline. A check cut off is omitted
 /// (never an `unknown` overwriting a confirmed value) and aborted so `kill_on_drop` reaps it (#528).
-async fn remotes_bounded(repositories: Vec<Repository>) -> Value {
+async fn remotes_bounded(repositories: Vec<Repository>, bounds: SweepBounds) -> Value {
     let semaphore = Arc::new(Semaphore::new(REMOTE_CONCURRENCY));
     let remotes = Arc::new(StdMutex::new(serde_json::Map::new()));
     let mut handles = Vec::with_capacity(repositories.len());
@@ -363,7 +376,7 @@ async fn remotes_bounded(repositories: Vec<Repository>) -> Value {
             };
             let path = std::path::Path::new(&repository.path);
             // Only a settled check (`Some`) is recorded; `None` (3s timeout) is left out.
-            if let Some(kind) = repository_remote(path).await {
+            if let Some(kind) = repository_remote_within(path, bounds.check).await {
                 let value = serde_json::to_value(kind)
                     .expect("RepositoryRemoteKind is always JSON-serialisable");
                 remotes
@@ -380,7 +393,7 @@ async fn remotes_bounded(repositories: Vec<Repository>) -> Value {
             let _ = handle.await;
         }
     };
-    if tokio::time::timeout(REMOTE_DEADLINE, wait_all)
+    if tokio::time::timeout(bounds.deadline, wait_all)
         .await
         .is_err()
     {
@@ -399,33 +412,35 @@ static REMOTES_IN_FLIGHT: LazyLock<StdMutex<Option<Arc<OnceCell<Value>>>>> =
     LazyLock::new(|| StdMutex::new(None));
 
 pub fn repositories_remotes(state: AppState, _args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        let cell = {
-            let mut in_flight = REMOTES_IN_FLIGHT
-                .lock()
-                .expect("remotes in-flight mutex poisoned");
-            match in_flight.as_ref() {
-                Some(existing) => existing.clone(),
-                None => {
-                    let fresh = Arc::new(OnceCell::new());
-                    *in_flight = Some(fresh.clone());
-                    fresh
-                }
+    Box::pin(remotes_single_flight(state, DEFAULT_SWEEP_BOUNDS))
+}
+
+async fn remotes_single_flight(state: AppState, bounds: SweepBounds) -> Result<Value, IpcError> {
+    let cell = {
+        let mut in_flight = REMOTES_IN_FLIGHT
+            .lock()
+            .expect("remotes in-flight mutex poisoned");
+        match in_flight.as_ref() {
+            Some(existing) => existing.clone(),
+            None => {
+                let fresh = Arc::new(OnceCell::new());
+                *in_flight = Some(fresh.clone());
+                fresh
             }
-        };
-        let repositories = state.registry.lock().await.snapshot().repositories;
-        let result = cell
-            .get_or_init(|| async move {
-                let computed = remotes_bounded(repositories).await;
-                // Clear the slot once settled so the next call starts a fresh sweep.
-                *REMOTES_IN_FLIGHT
-                    .lock()
-                    .expect("remotes in-flight mutex poisoned") = None;
-                computed
-            })
-            .await;
-        Ok(result.clone())
-    })
+        }
+    };
+    let repositories = state.registry.lock().await.snapshot().repositories;
+    let result = cell
+        .get_or_init(|| async move {
+            let computed = remotes_bounded(repositories, bounds).await;
+            // Clear the slot once settled so the next call starts a fresh sweep.
+            *REMOTES_IN_FLIGHT
+                .lock()
+                .expect("remotes in-flight mutex poisoned") = None;
+            computed
+        })
+        .await;
+    Ok(result.clone())
 }
 
 pub fn repositories_branches(state: AppState, args: Vec<Value>) -> HandlerFuture {

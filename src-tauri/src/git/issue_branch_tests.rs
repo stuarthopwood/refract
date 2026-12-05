@@ -34,9 +34,14 @@ fn a_title_with_no_ascii_words_falls_back_to_the_bare_issue_number() {
 async fn a_new_issue_gets_its_named_branch_and_a_checked_out_worktree() {
     let repo = init_repo().await;
 
-    let added = add_worktree_for_issue(&repo, 7, "Fix the login bug")
-        .await
-        .expect("create issue worktree");
+    let added = add_worktree_for_issue(
+        &repo,
+        7,
+        "Fix the login bug",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("create issue worktree");
 
     assert_eq!(added.branch, "issue-7-fix-the-login-bug");
     assert!(branch_exists(&repo, &added.branch).await);
@@ -51,12 +56,22 @@ async fn a_taken_branch_name_gets_the_next_free_suffix() {
     let repo = init_repo().await;
     run_git(&repo, &["branch", "issue-7-fix-login"]).await;
 
-    let second = add_worktree_for_issue(&repo, 7, "Fix login")
-        .await
-        .expect("second start on the same issue");
-    let third = add_worktree_for_issue(&repo, 7, "Fix login")
-        .await
-        .expect("third start on the same issue");
+    let second = add_worktree_for_issue(
+        &repo,
+        7,
+        "Fix login",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("second start on the same issue");
+    let third = add_worktree_for_issue(
+        &repo,
+        7,
+        "Fix login",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("third start on the same issue");
 
     assert_eq!(second.branch, "issue-7-fix-login-2");
     assert_eq!(third.branch, "issue-7-fix-login-3");
@@ -72,9 +87,14 @@ async fn a_leftover_folder_under_the_base_name_is_skipped_and_left_untouched() {
         .await
         .unwrap();
 
-    let added = add_worktree_for_issue(&repo, 4, "Flaky test")
-        .await
-        .expect("start with a leftover folder");
+    let added = add_worktree_for_issue(
+        &repo,
+        4,
+        "Flaky test",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .expect("start with a leftover folder");
 
     assert_eq!(added.branch, "issue-4-flaky-test-2");
     assert!(leftover.join("keep.txt").is_file());

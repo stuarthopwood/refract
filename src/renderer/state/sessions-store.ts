@@ -149,7 +149,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       useBinaryAnswerStore.getState().pruneSessions(listedIds)
       const liveIds = new Set(result.value.filter((session) => !session.archivedAt).map((session) => session.id))
       useGitChangesStore.getState().pruneSessionUi(liveIds)
-      useSideChatStore.getState().pruneDrafts(liveIds)
+      useSideChatStore.getState().pruneSessions(liveIds)
     } else {
       notify(result.error)
     }

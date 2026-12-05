@@ -341,6 +341,7 @@ async fn state_for(data_dir: &Path, stores_dir: &Path, repo: Option<&Path>) -> A
                 color: None,
                 mcp_policy: None,
                 restricted_folders: Vec::new(),
+                trusted: false,
             })
             .await
             .expect("add_repository");

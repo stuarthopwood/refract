@@ -13,9 +13,10 @@ async fn state_with_marked_worktree(
     let dir = temp_registry_dir(label);
     let state = make_state(&dir).await;
     let repo = init_repo().await;
-    let added = add_worktree_with_generated_name(&repo, "main")
-        .await
-        .expect("create worktree");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
     // The counts a developer would have confirmed: whatever a fresh worktree reports (a repo
     // with no remote counts its commits as unpushed).
     let check = delete_check_for_session(&repo, &added.worktree_path, &added.branch)

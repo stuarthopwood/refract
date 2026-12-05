@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { ProjectColor, Repository, RepositoryRemote } from '../../shared/model'
 import { notify } from './notify'
 import { useSessionListStore } from './session-list-store'
+import { useSessionsStore } from './sessions-store'
 
 function remoteEquals(current: RepositoryRemote | undefined, next: RepositoryRemote): boolean {
   if (!current) return false
@@ -20,6 +21,7 @@ interface RepositoriesState {
   rename(id: string, name: string): Promise<string | null>
   setColor(id: string, color: ProjectColor | null): Promise<string | null>
   setRestrictedFolders(id: string, folders: string[]): Promise<string | null>
+  setTrusted(id: string, trusted: boolean): Promise<string | null>
 }
 
 function refreshRemotesAfterAdd(): void {
@@ -97,6 +99,18 @@ export const useRepositoriesStore = create<RepositoriesState>((set, get) => ({
         repository.id === id ? { ...result.value, remote: repository.remote } : repository
       )
     })
+    return null
+  },
+  setTrusted: async (id, trusted) => {
+    const result = await window.refract.repositories.setTrusted(id, trusted)
+    if (!result.ok) return result.error.message
+    set({
+      repositories: get().repositories.map((repository) =>
+        repository.id === id ? { ...result.value, remote: repository.remote } : repository
+      )
+    })
+    // Trust changes which Sessions load Project config, so their headers must re-read (FR-617).
+    void useSessionsStore.getState().refresh()
     return null
   }
 }))

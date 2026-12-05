@@ -58,6 +58,7 @@ import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
+import type { RepositoriesTrustApi } from './ipc-repositories-trust';
 
 /** The four top-level items of the in-app menu bar. */
 export const APP_MENU_IDS = ['file', 'edit', 'view', 'window'] as const;
@@ -304,6 +305,7 @@ export const IPC_REQUESTS = {
   REPOSITORIES_RENAME: 'repositories.rename',
   REPOSITORIES_SET_COLOR: 'repositories.setColor',
   REPOSITORIES_SET_RESTRICTED_FOLDERS: 'repositories.setRestrictedFolders',
+  REPOSITORIES_SET_TRUSTED: 'repositories.setTrusted',
   REPOSITORIES_BRANCHES: 'repositories.branches',
   REPOSITORIES_REMOTES: 'repositories.remotes',
   REPOSITORIES_PICK_FOLDER: 'repositories.pickFolder',
@@ -591,7 +593,7 @@ export const THEME_BOOTSTRAP_CHANNEL = 'theme:bootstrap';
 export type Unsubscribe = () => void;
 
 export interface RefractApi extends UpdatesApi, ImagesApi {
-  repositories: RepositoriesCloneApi & {
+  repositories: RepositoriesCloneApi & RepositoriesTrustApi & {
     list(): Promise<Result<Repository[]>>;
     add(path: string): Promise<Result<Repository>>;
     remove(id: string): Promise<Result<void>>;

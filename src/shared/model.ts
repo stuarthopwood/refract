@@ -3,10 +3,10 @@ import type { ThemeId } from './themes'; import type { StatusStyle } from './sta
 import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
-import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images';
+import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 
 /** A local git project the developer has added to Refract. */
-export interface Repository {
+export interface Repository extends ProjectTrustFields {
   id: string;
   path: string;
   // An empty (after trimming) rename resets it back to the folder's own basename.
@@ -35,7 +35,7 @@ export type RepositoryRemote =
   | { kind: 'unknown' };
 
 /** Fields shared by both Session kinds. */
-export interface SessionBase {
+export interface SessionBase extends SessionTrustFields {
   id: string;
   name: string;
   sessionDir: string | null;

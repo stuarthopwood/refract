@@ -7,10 +7,6 @@
     "commentLines": 16,
     "maxBlock": 15
   },
-  "src/renderer/features/chat/SlashMenu.tsx": {
-    "commentLines": 19,
-    "maxBlock": 11
-  },
   "src/renderer/features/sessions/GroupHeader.tsx": {
     "commentLines": 30,
     "maxBlock": 9
