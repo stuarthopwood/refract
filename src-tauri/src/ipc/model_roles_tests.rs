@@ -425,7 +425,8 @@ fn staff_follows_task_unless_it_has_its_own_model() {
             .map(|(role, model)| (role.to_string(), model.to_string()))
             .collect()
     };
-    let cases: [(&[(&str, &str)], Option<&str>); 6] = [
+    type Pairs<'a> = &'a [(&'a str, &'a str)];
+    let cases: [(Pairs, Option<&str>); 6] = [
         (&[("staff", "a/s"), ("task", "a/t")], Some("a/s")),
         (&[("task", "a/t")], Some("a/t")),
         (&[("staff", "  "), ("task", "a/t")], Some("a/t")),
