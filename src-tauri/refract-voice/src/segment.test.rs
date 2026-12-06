@@ -29,7 +29,7 @@ fn total(segments: &[Vec<f32>], tail: &[f32]) -> usize {
 }
 
 #[test]
-fn speech_pause_speech_yields_two_segments() {
+fn a_pause_closes_the_first_phrase_and_leaves_the_second_as_the_tail() {
     let input = audio(&[speech(1000), pause(1000), speech(1000)]);
 
     let (segments, tail) = run(&input, 1600);

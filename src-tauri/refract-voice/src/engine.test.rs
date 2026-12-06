@@ -121,3 +121,27 @@ fn pcm16_mono_samples(wav: &[u8]) -> Vec<f32> {
         .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
         .collect()
 }
+
+/// The structs are copied from sherpa-onnx's header by hand, so a drift in size or offset would
+/// hand the DLL garbage with no compile error. These are the 64-bit offsets of
+/// `SHERPA_ONNX_VERSION`'s header.
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn the_mirrored_config_layout_matches_the_pinned_sherpa_onnx_header() {
+    use std::mem::{offset_of, size_of};
+
+    assert_eq!(SHERPA_ONNX_VERSION, "2.0.3");
+    assert_eq!(size_of::<FeatureConfig>(), 8);
+    assert_eq!(size_of::<TransducerConfig>(), 24);
+    assert_eq!(size_of::<WhisperConfig>(), 48);
+    assert_eq!(size_of::<ModelConfigHead>(), 128);
+    assert_eq!(size_of::<RecognizerConfig>(), 8 + 128 + 4096);
+
+    assert_eq!(offset_of!(RecognizerConfig, model_config), 8);
+    assert_eq!(offset_of!(ModelConfigHead, whisper), 40);
+    assert_eq!(offset_of!(ModelConfigHead, tdnn), 88);
+    assert_eq!(offset_of!(ModelConfigHead, tokens), 96);
+    assert_eq!(offset_of!(ModelConfigHead, num_threads), 104);
+    assert_eq!(offset_of!(ModelConfigHead, provider), 112);
+    assert_eq!(offset_of!(ModelConfigHead, model_type), 120);
+}

@@ -3,7 +3,7 @@
 //! held and each phrase is queued for transcription at once, so `stop` waits only for the last one.
 
 use std::fmt::Display;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -14,11 +14,15 @@ use thiserror::Error;
 
 use crate::capture::Capture;
 use crate::engine::{EngineError, Recognizer};
-use crate::protocol::{decode_line, encode_line, Command, ErrorCode, Event};
+use crate::protocol::{decode_line, encode_line, Command, ErrorCode, Event, ProtocolError};
 use crate::resample::TARGET_RATE;
 use crate::segment::{rms, Segmenter};
 use crate::silence::SilenceDetector;
 use crate::worker::{worker, Job, Reply};
+
+/// The longest command line, newline included, that is parsed. Real commands are a few hundred
+/// bytes; the cap keeps a runaway writer from growing the line buffer without bound.
+const MAX_LINE_BYTES: usize = 64 * 1024;
 
 /// Threads handed to the model when neither the command line nor `load` names a count.
 pub const DEFAULT_THREADS: u32 = 2;
@@ -92,18 +96,39 @@ impl Outcome {
 
 enum Msg {
     Line(Vec<u8>),
+    /// A line past `MAX_LINE_BYTES`; the bytes were dropped unread.
+    OverlongLine,
     InputClosed,
     Worker(Reply),
 }
 
 fn read_commands(mut input: impl BufRead, messages: Sender<Msg>) {
     let mut line = Vec::new();
+    // True while the rest of an over-long line, already reported, is still being thrown away.
+    let mut skipping = false;
     loop {
-        match input.read_until(b'\n', &mut line) {
+        // One byte past the cap tells a line that fits exactly from one that overflows.
+        match (&mut input)
+            .take(MAX_LINE_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line)
+        {
             Ok(0) | Err(_) => break,
             Ok(_) => {
-                if messages.send(Msg::Line(std::mem::take(&mut line))).is_err() {
-                    return;
+                let ended = line.last() == Some(&b'\n');
+                let msg = if skipping {
+                    skipping = !ended;
+                    None
+                } else if line.len() > MAX_LINE_BYTES {
+                    skipping = !ended;
+                    Some(Msg::OverlongLine)
+                } else {
+                    Some(Msg::Line(std::mem::take(&mut line)))
+                };
+                line.clear();
+                if let Some(msg) = msg {
+                    if messages.send(msg).is_err() {
+                        return;
+                    }
                 }
             }
         }
@@ -246,6 +271,13 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         match msg {
             Msg::InputClosed => Ok(Some(self.close(Outcome::Clean))),
             Msg::Line(bytes) => self.command(&bytes),
+            Msg::OverlongLine => {
+                let e = ProtocolError::Malformed(format!(
+                    "command line longer than {MAX_LINE_BYTES} bytes"
+                ));
+                self.error(None, e.code(), e.to_string())?;
+                Ok(None)
+            }
             Msg::Worker(reply) => self.reply(reply),
         }
     }
@@ -283,6 +315,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
             }
             Command::Start { device_id, .. } => self.start(id, device_id.as_deref())?,
             Command::Stop { .. } => return self.stop(id),
+            // Only a live recording is cancelled; a take already stopped still delivers its transcript.
             Command::Cancel { .. } => {
                 if let Some(recording) = self.recording.take() {
                     self.capture.stop();

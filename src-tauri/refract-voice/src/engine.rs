@@ -14,6 +14,10 @@ use crate::protocol::ErrorCode;
 /// Name of the sherpa-onnx library, which ships beside the sidecar executable.
 pub const SHERPA_DLL_NAME: &str = "sherpa-onnx-c-api.dll";
 
+/// The sherpa-onnx release whose `c-api.h` the `#[repr(C)]` structs below mirror by hand. Bump it
+/// only together with a re-check of those structs.
+pub const SHERPA_ONNX_VERSION: &str = "2.0.3";
+
 const SAMPLE_RATE: i32 = 16_000;
 const FEATURE_DIM: i32 = 80;
 

@@ -52,9 +52,7 @@ fn an_open_failure_maps_to_mic_unavailable() {
 
 #[test]
 fn an_unparseable_device_id_maps_to_mic_unavailable() {
-    let host = cpal::default_host();
-
-    let error = pick_device(&host, Some("no-colon-here")).unwrap_err();
+    let error = parse_device_id("no-colon-here").unwrap_err();
 
     assert_eq!(error.code, ErrorCode::MicUnavailable);
 }

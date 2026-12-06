@@ -303,15 +303,24 @@ fn start_before_load_transcribes_after_ready() {
 
     h.send(&start(1));
     h.capture.feed(&[0.1; 1600]);
+    loop {
+        match h.next_event() {
+            Event::Level { rms } if rms > 0.0 => break,
+            Event::Level { .. } => {}
+            other => panic!("expected a level, got {other:?}"),
+        }
+    }
     h.send(&load(2));
     h.send(&Command::Stop { id: 3 });
-    thread::sleep(Duration::from_millis(60));
-    while let Some(event) = h.try_event() {
-        assert!(
-            matches!(event, Event::Level { .. }),
-            "nothing but levels may be reported while the model loads, got {event:?}"
-        );
-    }
+    h.send(&Command::Devices { id: 4 });
+    assert_eq!(
+        h.next_reply(),
+        Event::Devices {
+            id: 4,
+            list: Vec::new()
+        },
+        "nothing but levels may be reported while the model loads"
+    );
     release.send(()).unwrap();
 
     assert_eq!(h.next_reply(), Event::Ready { id: 2, load_ms: 7 });
@@ -553,6 +562,23 @@ fn a_malformed_line_is_reported_without_ending_the_loop() {
 }
 
 #[test]
+fn an_over_long_line_is_reported_and_the_loop_reads_on() {
+    let mut h = Harness::new();
+
+    h.send_raw(&format!("{}\n", "a".repeat(MAX_LINE_BYTES * 3)));
+    h.send(&Command::Devices { id: 2 });
+
+    assert_eq!(error_of(h.next_reply()), (None, ErrorCode::Internal));
+    assert_eq!(
+        h.next_reply(),
+        Event::Devices {
+            id: 2,
+            list: Vec::new()
+        }
+    );
+}
+
+#[test]
 fn the_joined_transcript_equals_the_unsegmented_one() {
     let audio = [
         phrase(700),
@@ -594,6 +620,19 @@ fn phrase(ms: usize) -> Vec<f32> {
 /// Room noise: below the pause threshold, but not the exact zeros that mean a muted microphone.
 fn hush(ms: usize) -> Vec<f32> {
     vec![0.001; 16 * ms]
+}
+
+/// Returns once the loop has taken everything fed so far. It drains the whole buffer in one tick
+/// and queues each closed phrase before it reads the next command.
+fn wait_for_drain(capture: &FakeCapture) {
+    let deadline = Instant::now() + TIMEOUT;
+    while !capture.0.lock().unwrap().pending.is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "the loop never drained the capture"
+        );
+        thread::sleep(Duration::from_millis(2));
+    }
 }
 
 fn wait_for_calls(h: &Harness, count: usize) {
@@ -669,7 +708,7 @@ fn cancel_drops_phrases_still_queued_and_the_next_recording_starts_clean() {
     h.send(&load(2));
     h.capture
         .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
-    thread::sleep(Duration::from_millis(60));
+    wait_for_drain(&h.capture);
     h.send(&Command::Cancel { id: 3 });
     h.send(&Command::Devices { id: 4 });
     assert!(matches!(h.next_reply(), Event::Devices { id: 4, .. }));
@@ -701,7 +740,7 @@ fn a_failed_phrase_becomes_the_one_error_for_stop() {
     h.send(&start(1));
     h.capture
         .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
-    thread::sleep(Duration::from_millis(60));
+    wait_for_drain(&h.capture);
     h.send(&Command::Stop { id: 2 });
 
     assert_eq!(error_of(h.next_reply()), (Some(2), ErrorCode::ModelMissing));

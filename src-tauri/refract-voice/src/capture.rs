@@ -149,12 +149,15 @@ impl CpalCapture {
     }
 }
 
+fn parse_device_id(text: &str) -> Result<cpal::DeviceId, CaptureError> {
+    text.parse::<cpal::DeviceId>()
+        .map_err(|e| CaptureError::unavailable(format!("bad device id: {e}")))
+}
+
 fn pick_device(host: &cpal::Host, device_id: Option<&str>) -> Result<cpal::Device, CaptureError> {
     match device_id {
         Some(text) => {
-            let id = text
-                .parse::<cpal::DeviceId>()
-                .map_err(|e| CaptureError::unavailable(format!("bad device id: {e}")))?;
+            let id = parse_device_id(text)?;
             host.device_by_id(&id)
                 .ok_or_else(|| CaptureError::unavailable("that microphone is not available"))
         }
