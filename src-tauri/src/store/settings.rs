@@ -333,7 +333,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 48] = [
+        const KNOWN_FIELDS: [&str; 50] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -382,6 +382,8 @@ impl SettingsStore {
             voice::ENABLED_KEY,
             voice::CHORD_KEY,
             voice::SEND_KEY,
+            voice::REPLIES_KEY,
+            voice::CLIP_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()

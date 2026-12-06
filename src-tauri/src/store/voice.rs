@@ -1,5 +1,5 @@
-// Voice input settings: the on/off switch, the push-to-talk chord and send-on-release.
-// Child module of `settings.rs` for the size cap.
+// Voice settings: input (on/off, push-to-talk chord, send-on-release) and spoken replies
+// (on/off, the reply-voice clip's display name). Child module of `settings.rs` for the size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -8,10 +8,15 @@ use super::{Settings, SettingsStore};
 pub(super) const ENABLED_KEY: &str = "voiceInputEnabled";
 pub(super) const CHORD_KEY: &str = "voicePushToTalkKey";
 pub(super) const SEND_KEY: &str = "voiceSendOnRelease";
+pub(super) const REPLIES_KEY: &str = "voiceRepliesEnabled";
+pub(super) const CLIP_KEY: &str = "voiceReplyClip";
+
+/// The longest clip display name a file system allows.
+const MAX_CLIP_NAME: usize = 255;
 
 pub const DEFAULT_CHORD: &str = "Ctrl+Shift+Space";
 
-/// All three travel flat in `Settings`, under their own keys.
+/// All five travel flat in `Settings`, under their own keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceSettings {
@@ -21,6 +26,11 @@ pub struct VoiceSettings {
     pub push_to_talk_key: String,
     #[serde(rename = "voiceSendOnRelease")]
     pub send_on_release: bool,
+    #[serde(rename = "voiceRepliesEnabled")]
+    pub replies_enabled: bool,
+    /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
+    #[serde(rename = "voiceReplyClip")]
+    pub reply_clip: Option<String>,
 }
 
 impl Default for VoiceSettings {
@@ -29,6 +39,8 @@ impl Default for VoiceSettings {
             input_enabled: false,
             push_to_talk_key: DEFAULT_CHORD.to_string(),
             send_on_release: false,
+            replies_enabled: false,
+            reply_clip: None,
         }
     }
 }
@@ -100,6 +112,15 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
             .get(SEND_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(defaults.send_on_release),
+        replies_enabled: object
+            .get(REPLIES_KEY)
+            .and_then(Value::as_bool)
+            .unwrap_or(defaults.replies_enabled),
+        reply_clip: object
+            .get(CLIP_KEY)
+            .and_then(Value::as_str)
+            .filter(|name| is_valid_clip_name(name))
+            .map(str::to_string),
     }
 }
 
@@ -110,6 +131,13 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
         Value::from(settings.push_to_talk_key.as_str()),
     );
     map.insert(SEND_KEY.to_string(), Value::Bool(settings.send_on_release));
+    map.insert(
+        CLIP_KEY.to_string(),
+        settings
+            .reply_clip
+            .as_deref()
+            .map_or(Value::Null, Value::from),
+    );
 }
 
 impl SettingsStore {
