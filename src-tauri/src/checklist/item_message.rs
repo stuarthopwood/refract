@@ -22,7 +22,8 @@ pub struct Prepared {
     pub changed: bool,
 }
 
-/// Applies one item action to `file`. On any error `file` is left exactly as it was.
+/// Applies one item action to `file` for the turn that goes to `session_id`. On any error `file`
+/// is left exactly as it was.
 pub fn prepare(
     file: &mut ChecklistFile,
     checklist_id: &str,
@@ -30,12 +31,13 @@ pub fn prepare(
     base_rev: u64,
     action: SendAction,
     text: Option<&str>,
+    session_id: &str,
 ) -> Result<Prepared, ChecklistError> {
     find(active_list(file, checklist_id)?, item_id)?;
     match action {
-        SendAction::Ask => ask(file, checklist_id, item_id, text),
-        SendAction::Value => value(file, checklist_id, item_id, base_rev, text),
-        SendAction::Complete => complete(file, checklist_id, item_id, base_rev),
+        SendAction::Ask => ask(file, checklist_id, item_id, text, session_id),
+        SendAction::Value => value(file, checklist_id, item_id, base_rev, text, session_id),
+        SendAction::Complete => complete(file, checklist_id, item_id, base_rev, session_id),
     }
 }
 
@@ -66,13 +68,22 @@ fn ask(
     checklist_id: &str,
     item_id: &str,
     text: Option<&str>,
+    session_id: &str,
 ) -> Result<Prepared, ChecklistError> {
     let body = checked_text(text, MAX_ITEM_MESSAGE_BYTES)?;
     let list = active_list(file, checklist_id)?;
     let rev = list.rev;
     let checklist = list.clone();
     let turn = wrap(checklist_id, item_id, rev, SendAction::Ask, body);
-    add_send_record(file, checklist_id, item_id, rev, SendAction::Ask, &turn);
+    add_send_record(
+        file,
+        checklist_id,
+        item_id,
+        rev,
+        SendAction::Ask,
+        &turn,
+        session_id,
+    );
     Ok(Prepared {
         checklist,
         rev,
@@ -87,6 +98,7 @@ fn value(
     item_id: &str,
     base_rev: u64,
     text: Option<&str>,
+    session_id: &str,
 ) -> Result<Prepared, ChecklistError> {
     let body = checked_text(text, MAX_VALUE_BYTES)?;
     let op = ChecklistOp::SetValue {
@@ -97,7 +109,15 @@ fn value(
     let rev = next.rev;
     let turn = wrap(checklist_id, item_id, rev, SendAction::Value, body);
     file.active = Some(next.clone());
-    add_send_record(file, checklist_id, item_id, rev, SendAction::Value, &turn);
+    add_send_record(
+        file,
+        checklist_id,
+        item_id,
+        rev,
+        SendAction::Value,
+        &turn,
+        session_id,
+    );
     Ok(Prepared {
         checklist: next,
         rev,
@@ -111,6 +131,7 @@ fn complete(
     checklist_id: &str,
     item_id: &str,
     base_rev: u64,
+    session_id: &str,
 ) -> Result<Prepared, ChecklistError> {
     let list = active_list(file, checklist_id)?;
     let item = &list.items[find(list, item_id)?];
@@ -137,7 +158,7 @@ fn complete(
     // Developer-edited text must never be labelled as the agent's own.
     let agent_wrote = item.created_by == Actor::Agent && !item.edited_by_developer;
     let step = item.text.clone();
-    let (rev, turn) = accept_complete(file, item_id, |rev| {
+    let (rev, turn) = accept_complete(file, item_id, session_id, |rev| {
         wrap(
             checklist_id,
             item_id,

@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::director_overlay::Deny;
+use super::director_tools::{allow_list, ToolProfile};
 use super::preinstalled_overlay;
 use super::process::{OmpProcessOptions, ProcessError};
 use crate::preinstalled::install;
@@ -15,6 +17,48 @@ async fn plan_overlay_args(dir: &Path) -> Result<[String; 2], ProcessError> {
         ))
     })?;
     Ok(["--config".to_string(), path.to_string_lossy().into_owned()])
+}
+
+/// The `--tools <list>` pair for a profile, or nothing for `Standard`. A Director launch without
+/// its list would give the agent every tool, so a profile that limits tools but has no list fails
+/// the launch.
+fn tools_args(profile: ToolProfile) -> Result<Vec<String>, ProcessError> {
+    tools_args_for(profile, allow_list(profile))
+}
+
+fn tools_args_for(
+    profile: ToolProfile,
+    list: Option<Vec<&'static str>>,
+) -> Result<Vec<String>, ProcessError> {
+    match (profile, list) {
+        (ToolProfile::Standard, _) => Ok(Vec::new()),
+        (_, Some(list)) if !list.is_empty() => Ok(vec!["--tools".to_string(), list.join(",")]),
+        _ => Err(ProcessError::new(
+            "OmpProcess: Director mode needs its tool list and none is defined; not launching without it",
+        )),
+    }
+}
+
+/// The `--config` pair that denies the developer's MCP tools to a Director launch, or nothing for
+/// another profile or when no name is known. A failed write fails the launch: without it the
+/// Director would see tools `--tools` cannot limit.
+async fn director_overlay_args(
+    dir: &Path,
+    profile: ToolProfile,
+    deny: &Deny,
+) -> Result<Vec<String>, ProcessError> {
+    if !profile.limits_mcp() || deny.names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let path = super::director_overlay::write(dir, deny).await.map_err(|err| {
+        ProcessError::new(format!(
+            "OmpProcess: Director mode needs its MCP tool policy file and it could not be written ({err}); not launching without it"
+        ))
+    })?;
+    Ok(vec![
+        "--config".to_string(),
+        path.to_string_lossy().into_owned(),
+    ])
 }
 
 /// The `--config` pair that switches the Project's MCP configuration off and pins the settings that
@@ -133,9 +177,13 @@ pub(super) async fn build_args(
 ) -> Result<(Vec<String>, Vec<String>), ProcessError> {
     let ready = crate::preinstalled::ensure_ready().await;
     let data_dir = crate::data_dir();
-    let guard = super::token_guard::args::launch_args(&data_dir, opts.stacked_prs).await;
+    let guard =
+        super::token_guard::args::launch_args(&data_dir, opts.stacked_prs, opts.staff_names).await;
     let agent_config = super::advisor_roster::agent_dir().map(|dir| dir.join("config.yml"));
-    build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await
+    let (mut args, warnings) =
+        build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await?;
+    args.extend(super::agent_name::launch_args(opts.agent_name.as_deref()).await);
+    Ok((args, warnings))
 }
 
 /// Split from `build_args` so a test can pass its own folders and the token guard result without
@@ -171,6 +219,8 @@ async fn build_args_in(
     if opts.plan_mode {
         args.extend(plan_overlay_args(data_dir).await?);
     }
+    args.extend(tools_args(opts.tool_profile)?);
+    args.extend(director_overlay_args(data_dir, opts.tool_profile, &opts.mcp_deny).await?);
     match goal_overlay_args(data_dir).await {
         Ok(pair) => args.extend(pair),
         Err(warning) => {
@@ -202,3 +252,7 @@ pub(super) fn trust_system_ca(command: &mut tokio::process::Command) {
 #[cfg(test)]
 #[path = "process_args.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "process_args_director.test.rs"]
+mod director_tests;

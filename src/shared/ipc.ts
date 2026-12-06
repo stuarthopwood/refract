@@ -46,9 +46,10 @@ import type {
   TranscriptItem,
 } from './model';
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
+import type { AgentPersonaTone } from './agentPersonas';
 import type { WorkingMode, WorkingModeApi } from './workingMode';
 import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-roster';
-import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause';
+import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause'; import type { ManagerSessionsApi, ManagerSettingsApi } from './ipc-managers';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
 import type { GithubStackApi } from './ipc-github-stack';
 import type { DeleteConfirmedCounts, DeleteResidueRow, LeftoverList, LeftoverRemoveRequest } from './ipc-worktree-hygiene';
@@ -129,7 +130,7 @@ export type IpcErrorCode =
   | 'commit-message-failed' | 'cancelled' // gitChanges.generateCommitMessage: no usable message; the run was cancelled
   | 'push-rejected' // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
   | 'confirm-required' // sessions.delete: the worktree holds more than the counts the developer confirmed
-  | 'not-leftover' // sessions.removeLeftoverWorktree: the folder or branch is gone or a Session now owns it
+  | 'not-leftover' | 'session_not_running' | 'not-a-manager' // not-leftover: sessions.removeLeftoverWorktree finds the folder or branch gone or a Session owning it; the others are sessions.tellDirector (Director not running, Session not a Manager)
   | 'model_missing' | 'model_corrupt' | 'mic_unavailable' | 'mic_disconnected' | 'mic_silent' | 'busy' | 'internal' // spec 148 voice.*
   | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active';
 
@@ -163,6 +164,8 @@ export interface SessionSummaryFields {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  /** The Session is a Director, or is Away from Director, so its tree shares one checklist. */
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
   pinned?: boolean;
   pendingSelection?: {
@@ -195,6 +198,7 @@ export interface SessionRuntimeView {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
   unread: boolean;
   transcript: TranscriptItem[];
@@ -261,6 +265,7 @@ export interface SessionStatusEvent {
   launchedMode: ApprovalMode;
   pendingMode: ApprovalMode | null;
   workingMode?: WorkingMode;
+  directorTree?: boolean;
   workingModePending?: WorkingMode | null;
 }
 
@@ -421,8 +426,12 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SHOW_AGENT_STOPPED_BAR: 'settings.setShowAgentStoppedBar',
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
   SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
+  SETTINGS_SET_DIRECTOR_STRICT: 'settings.setDirectorStrict',
+  SETTINGS_SET_DIRECTOR_MCP_ALLOW: 'settings.setDirectorMcpAllow',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
   SETTINGS_SET_ANIMATED_STATUS_TEXT: 'settings.setAnimatedStatusText',
+  SETTINGS_SET_AGENT_PERSONAS: 'settings.setAgentPersonas',
+  SETTINGS_SET_AGENT_PERSONA_TONE: 'settings.setAgentPersonaTone',
   SETTINGS_SET_CODE_LIGATURES: 'settings.setCodeLigatures',
   SETTINGS_SET_REDUCE_MOTION: 'settings.setReduceMotion',
   SETTINGS_SET_SHOW_SCROLLBAR_MAP: 'settings.setShowScrollbarMap',
@@ -608,7 +617,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     userName(id: string): Promise<Result<string>>;
   };
 
-  sessions: SessionCleanupApi & SessionSyncApi & {
+  sessions: SessionCleanupApi & SessionSyncApi & ManagerSessionsApi & {
     list(): Promise<Result<SessionSummary[]>>;
     create(input: { repositoryId: string; baseBranch: string }): Promise<Result<Session>>;
     /** The singleton Personal Agent: created on first call, the same Session afterwards. */
@@ -707,7 +716,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   };
   issues: IssuesApi; itemRefs: ItemRefsApi; home: HomeApi; listCache: ListCacheApi;
 
-  settings: SettingsCloneApi & {
+  settings: SettingsCloneApi & ManagerSettingsApi & {
     get(): Promise<Result<Settings>>;
     setApprovalMode(mode: ApprovalMode): Promise<Result<Settings>>;
     setReadoutVisibility(kind: ReadoutKind, visible: boolean): Promise<Result<Settings>>;
@@ -722,10 +731,14 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setShowAgentStoppedBar(enabled: boolean): Promise<Result<Settings>>; // Issue #1205 (FR-107): only hides the "Agent stopped" bar; never changes history-only opening.
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
     setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
+    setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Applies from the next Director launch; never restarts a running Session.
+    setDirectorMcpAllow(names: string[]): Promise<Result<Settings>>; // Exact `mcp__` tool names a Director launch leaves callable; applies from the next Director launch.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
     setHolidayTouches(value: HolidayTouches): Promise<Result<Settings>>; // Issue #1048: whole-row persist, same race-safety pattern as setChatWidth. Applies live, no separate preview channel.
     setAnimatedStatusText(enabled: boolean): Promise<Result<Settings>>; // Issue #1242 (FR-042): the shared status-text shimmer switch; applies live.
+    setAgentPersonas(enabled: boolean): Promise<Result<Settings>>; // #2675 (FR-740): default on; a running agent keeps its persona.
+    setAgentPersonaTone(tone: AgentPersonaTone): Promise<Result<Settings>>; // #2675 (FR-740): applies to agents named afterwards.
     setCodeLigatures(enabled: boolean): Promise<Result<Settings>>; setShowScrollbarMap(enabled: boolean): Promise<Result<Settings>>; // Issue #1246; #754 (spec 041) scrollbar map switch
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.

@@ -219,6 +219,14 @@ _Avoid_: Plan (for the Checklist), todo list, task list
 One step of a **Checklist**, with a stable id that is never reused, a status, an owner (agent, human or either), an optional value and a flag for whether the agent can complete it. The owner, the value requirement and the agent-completable flag are fixed when the item is created; to change one, remove the item and add it again. A completed item is frozen for the agent, and only the developer can reopen it. Ids are per **Session**. Messages about a step name its id. A **Checklist item** is not a **Todo task**.
 _Avoid_: Todo task, task, step (in UI text), plan item
 
+**Tree checklist**:
+The one **Checklist** that a **Director** tree shares (issue #2674, epic #2671, ADR 0011 amendment). It belongs to the root, the home Session (the Director), and is kept in that Session's checklist file; no Manager has a copy. Every member of the tree (the Director and its Managers) reads and writes the same list through the **Checklist tool**, which resolves the caller's role from the Session registry, never from an argument. A `task` Staff subagent has no host tools and cannot reach it. Leaving Director mode keeps the list with the former Director, and a Manager's earlier own **Checklist** reappears.
+_Avoid_: Shared plan, team checklist
+
+**Assignee**:
+The optional `assignee` of a **Checklist item** in a **Tree checklist**: the Session id of the Manager that owns the step; an unassigned step belongs to the Director. Only the Director sets it (`assign`, or at `create`), and it must name a live child of the home Session. It is not `owner` (agent, human or either). A Manager may edit, complete or remove only its own steps and may add a step, which is stamped with its own `assignee`. The developer is not limited by it. The panel marks the open Session's own steps "Yours".
+_Avoid_: Owner (for the Session), claimant
+
 **Dependency order**:
 The order a **Checklist**'s items are listed in the lists and the Graph (issue #2559): an item comes after every item it lists in `dependsOn`, ties keep the stored order, and each item shows its step number. The stored order is not changed; this is a display order only.
 _Avoid_: Sort order, priority
@@ -244,12 +252,36 @@ _Avoid_: Version, sequence number
 _Avoid_: Plan tool, todo tool
 
 **Working mode**:
-How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill` or `away` (see **Away Mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's.
+How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill`, `away` or `director` (see **Away Mode** and **Director mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's.
 _Avoid_: Plan (for the Checklist), OMP plan mode (for Refract's plan mode), agent mode
 
 **Away Mode**:
 The **Working mode** for when the developer is not at the computer. Refract answers every question and approval for the agent so the turn keeps going, and never cancels one: a choice takes its first option, a yes-or-no question gets No, an approval is denied, and a form is submitted with its defaults. Each automatic action is tagged as coming from Away Mode and told to the agent with a reason, and the developer sees them in a "While you were away" summary on return. The agent is also told it is unattended, so it does not ask and decides on its own judgement (#2031, #2236, ADR 0014).
 _Avoid_: unattended mode, auto mode, autopilot
+
+**Director mode**:
+The **Working mode** where the **Session**'s agent, the **Director**, delegates and cannot change anything itself (#2672, ADR 0025). Refract restricts the tool list when it launches `omp` (`--tools`): the Director keeps the read tools, `web_search`, `task`, `wait` and `todo`, and has no `edit`, `write`, `bash`, `eval` or other tool that changes files or runs commands. A hidden instruction steers the model; only the tool list is the limit. **Strict** is a global setting that also removes the read tools, so the Director sees only what **Staff** report. Switching in or out restarts `omp` once, after the turn settles, because the tool list is fixed at launch. Unlike Plan mode, this limit is not an approval policy ([ADR 0015](docs/adr/0015-plan-mode-is-an-approval-policy.md)).
+_Avoid_: read-only mode (the Director can still read and delegate), supervisor mode
+
+**Director**:
+The agent of a **Session** in **Director mode**. It briefs **Staff**, checks what they return and reports to the developer. It can also create up to four **Managers** as **Child Sessions** while **Use Managers** is on (#2673, ADR 0025 addendum). It is also the model role `director` in Settings > Models.
+_Avoid_: lead agent, orchestrator
+
+**Manager**:
+The middle level of the hierarchy Director to Managers to Staff, which is two levels deep (epic #2671). A Manager is a child **Session** of a **Director** (depth 2, no assistant managers) with its own Worktree and branch, marked `manager: true` (#2673). It breaks the Director's brief into work for **Staff** and reports back to the Director. It cannot create Sessions or ask the developer, and it edits nothing itself. Its composer takes side questions only; the developer instructs it with **Tell the Director**. Manager is also the model role `manager` in Settings > Models.
+_Avoid_: team lead, sub-director
+
+**Staff**:
+An OMP **Subagent** that the **Director** (or a **Manager**) starts with the `task` tool to do the work. Staff keep their normal tools, `edit`, `write` and `bash` included: the Director's tool list does not reach them. Refract starts no Staff process of its own. A blank `staff` model role follows the `task` role.
+_Avoid_: worker, child agent (a **Child Session** is a different thing)
+
+**Agent persona**:
+A display name and a title that Refract gives an agent, such as "Priya Shah, Test lead" (#2675, ADR 0026). It is chosen from local lists, unique among the running agents of a **Project**, and shown in the Subagents card, the **Subagent panel** and chat rows, and beside a Manager's **Session** name. The agent reserves it with the `refract_staff_names` tool before it spawns and uses the returned task name. It is display only: ids and the `omp` name are unchanged, and the `omp` id shows in the tooltip. Settings > Sessions > Agent personas turns it off, and then every surface shows the original names.
+_Avoid_: nickname, agent name (the `omp` name), avatar
+
+**Tone**:
+The Settings choice (Sessions, Agent personas) between **Serious**, **Normal** (default) and **Silly** for the names and titles an **Agent persona** gets (#2675). It applies to the next reservation and never renames a running agent.
+_Avoid_: mood, style, theme
 
 **Subagent chain**:
 The per-turn summary row listing a turn's **Stages** and their agents with status and duration (issue #563); its stage-to-stage list is also connected by a **Spine** (issue #565).

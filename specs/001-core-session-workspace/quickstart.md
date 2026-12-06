@@ -208,12 +208,71 @@ pnpm build        # must pass before a change lands on main
 
 1. In a scratch data dir plant a two-hour-old `registry.json.1.1.tmp`, five `registry.json.corrupt-<millis>` files and, in a scratch temp folder (`TMP` set), a two-hour-old `refract-omp-config-<uuid>` folder and a 5-minute-old one. Start the app. Expect: the old temp file, the two oldest quarantine files and the old folder are gone and everything else stays (FR-571 to FR-573).
 
+**Auto-prewalk setting (FR-590 to FR-592, SC-130, issue #2563)**
+
+1. On a scratch build with its own data dir and agent dir, open Settings > Models on a fresh install. Expect: an **Auto-prewalk** row with **Off**, **Suggest** and **On**, **On** selected (FR-590, FR-591).
+2. Choose **Suggest**. Expect: `prewalk.auto` is `suggest` in the scratch OMP config; start a new Session and it launches with `suggest`. A Session that was already running does not pick the change up, because the setting applies to Sessions started afterwards (FR-591).
+3. Seed a config whose `prewalk.auto` is `off` with no marker and start the app. Expect: it becomes `on` once and never again after you set it back (FR-591). Turn **Start Sessions with prewalk** off. Expect: the Auto-prewalk choice does not change (FR-592).
+
+**Auto-prewalk armed row (FR-593 to FR-595, SC-131, issue #2563)**
+
+1. With Auto-prewalk **On** on a scratch build, send a prompt the judge arms, then arm another Session with the Prewalk composer pill and a third with `/prewalk`. Expect: each chat shows one styled row with **Plan** -> **Task** chips and "I'll plan this first, then hand the build to a cheaper model." (FR-593, FR-595).
+2. Hover each row. Expect: the tooltip holds OMP's raw text and the target model (FR-595).
+3. Send a prompt the judge decides is direct. Expect: no row appears (FR-595).
+
+**Auto-prewalk suggest rows (FR-596, FR-597, SC-132, issue #2563)**
+
+1. Set Auto-prewalk to **Suggest** on a scratch build and send prompts the judge scores as direct, primary, prewalk and below threshold. Expect: each shows its own styled row, the score is in the tooltip, and no row claims the Session is armed (FR-596).
+2. Expect: the prewalk row asks "I feel this should be planned out first then implemented. Would you like me to do that?" with **Yes** and **No** (FR-596).
+3. With the fake-omp harness, emit a prewalk-source notice Refract does not recognise. Expect: OMP's text shows unchanged in the generic info row (FR-597).
+
+**Auto-prewalk Yes and No (FR-600 to FR-603, SC-134, issue #2563)**
+
+1. In **Suggest** mode with an agent running, trigger the suggested row and press **Yes**. Expect: the turn stops, `/prewalk` is sent unless the Session is already armed, the same prompt is resent as a new user message, and the transcript shows OMP's armed row. OMP does not suggest again for the resent prompt (FR-601).
+2. Repeat and press **No**. Expect: the buttons go, the turn finishes and nothing is sent (FR-601).
+3. Expect: after either answer the row shows "You chose Yes" or "You chose No" with no buttons, and the answer survives scrolling (FR-603).
+4. With no running agent, an active goal, a finished turn, or a prompt with attachments, open a suggested row. Expect: both buttons are disabled and a visible reason says why (FR-602).
+
+**Director mode (FR-680 to FR-699, SC-170 to SC-175, issue #2672)**
+1. On a scratch build with its own data dir, open a Session and type `/director`. Expect: the mode chip reads Director, `omp` restarts once after the turn settles, and the Session's active tool list (ask the agent to list its tools, or read `get_state`) has `read`, `task`, `wait`, `todo` and the Refract host tools but no `edit`, `write`, `ast_edit` or `bash` (FR-680, FR-684, SC-170, SC-172).
+2. Ask the Director to add a line to a scratch file. Expect: it starts a `task` Staff subagent, the Subagents card shows it, the file changes, and the Director's own tool list is unchanged (FR-686, FR-688, SC-170).
+3. Turn **Strict Director** on in Settings > Sessions and restart the Session. Expect: the Director lists no `read`, `grep`, `glob`, `find`, `ast_grep` or `web_search`; with Strict off it lists them again after the next launch (FR-685, SC-171).
+4. Set **Director**, **Manager** and **Staff** in Settings > Models. Expect: each stores and reads back, **Staff** left blank shows that it follows **Task**, and entering Director mode switches to the Director model and `/director off` restores the earlier one (FR-689 to FR-691, SC-173, SC-174).
+5. Break the launch on purpose (a scratch build with the tool list builder forced to fail). Expect: no `omp` process starts and the reason shows (FR-684, SC-175).
+
 **Message actions (FR-577 to FR-589, SC-126 to SC-129, issue #2536)**
 
 1. On a scratch build, open a Session with three exchanges. Hover and then Tab to your second message. Expect: Rewind to here, Fork from here, Copy and Edit and resend with names, not covering the text; an agent reply shows only Copy and Fork from here (FR-577 to FR-579, FR-588).
 2. Choose **Edit and resend**, confirm. Expect: the Conversation ends before that message, its text sits unsent in the focused composer, files unchanged. **Rewind to here** leaves a typed draft untouched (FR-583 to FR-585).
 3. Choose **Fork from here** on a message. Expect: a new current Conversation up to it; the original is still in the switcher (FR-586).
 4. Send a long task and open a message's actions while it runs. Expect: Rewind, Fork and Edit are disabled with the not-idle reason, Copy works (FR-582, FR-587).
+
+**Checklist time boxes, alarms and time groups (FR-640 to FR-659, SC-152 to SC-156, issue #2643)**
+
+1. On a scratch build with its own `REFRACT_DATA_DIR`, open a Session with a checklist of three steps. Give the first a **Duration** of 2 minutes, the second a **Due time** 3 minutes away and the third a **Window** starting in 1 minute, each from the row's form. Expect: each row shows a chip in text ("Starts in 1 min" on the window, "N min left" once a step runs), amber when the warning time is reached and red once it is past, with no reload; clearing a time box from the row, or through `refract_checklist`, removes its chip (SC-152, FR-640 to FR-648).
+2. Press the **Bell for …** button beside a timed step's chip (it is shown pressed when the bell is on and swaps to a crossed bell when off, and is absent on a step with no time box or one already complete), set **Warn me** to 1 minute in the step's form, and minimise the window until the warning time arrives. Expect: pressing the bell flips it at once and keeps the warning time; one OS notification titled with the Session name; restore the window and a toast shows **Snooze 5 min**, **Snooze 15 min** and **Open**. **Open** switches to the Session and reveals the step. The due instant raises one more notification (SC-153, FR-648 to FR-650).
+3. Choose **Snooze 5 min** on a toast. Expect: the toast closes and the alert comes again about five minutes later; a bell-off step raises nothing at either instant (SC-153, FR-651, FR-652).
+4. Start a timed step, quit Refract, wait until its box has expired and start again. Expect: the step shows **Overdue** with no notification, while a box that has not expired still counts down and a saved snooze still fires at its time (SC-154, FR-644, FR-649, FR-652).
+5. Take one step from in progress to complete. Expect: its row shows "Took N min" (against its box when it has one, with "N min over" when late); a step ticked without ever being in progress shows no time taken (SC-155, FR-643, FR-645).
+6. In a checklist with an overdue step, a step due later today, a step due tomorrow and a step with no date, open **To do**. Expect: the headings **Overdue**, **Today**, **Later** and **No date** in that order, the overdue step first, and no headings at all when no unfinished step has a time box (SC-156, FR-653, FR-654).
+7. Make a step with no date a dependency of an overdue step. Expect: it moves up under **Overdue**, above its dependent, never below it; two independent steps that share a layer but sit under different headings are not drawn as one **Can run in parallel** group (SC-156, FR-653, FR-659).
+8. Switch to **Mine**. Expect: only your steps and the shared ones are listed, grouped by the same headings, and the **Next** badge is still on the same step as under **All**, because Next follows the stored order and not the time headings (FR-659).
+9. With an overdue step in the active Session, look at the Checklist icon in the right-pane rail. Expect: a count badge in the error tone and the accessible name "N overdue"; the count disappears when the step completes or its box is cleared (SC-156, FR-655).
+**One checklist per Session tree (FR-720 to FR-739, SC-182 to SC-187, issue #2674)**
+1. On a scratch build, put a Session in Director mode and have it start two Manager Sessions (needs #2673), then open each Session's Checklist panel. Expect: one list, the same in all three, each step showing its Manager's avatar and name and the open Session's own steps marked "Yours" (FR-720, FR-725, FR-738).
+2. Ask Manager A to finish its step. Expect: the step is complete in the Director's panel and Manager B's panel within one second (FR-730, SC-182).
+3. Ask Manager A to complete one of Manager B's steps. Expect: the call is refused with `not-assignee` and no step changes (FR-726, SC-183).
+4. Have a Manager start a `task` Staff subagent and ask it to call `refract_checklist`. Expect: it has no such tool, reports so, and the list is unchanged (FR-728, SC-184).
+5. From Manager B's panel, tick a step assigned to Manager A. Expect: every panel shows it within one second (FR-729, SC-185). Edit a step as the developer, call `get` as Manager A, then as the Director: the Director's `userChanges` still lists the edit (FR-731, SC-186).
+6. Archive Manager A, then type `/director off`. Expect: A's steps read "Ended Manager" and the Director can reassign them; after `/director off` the list stays on the former Director and Manager B shows its own earlier checklist (FR-736, FR-737, SC-187).
+**Managers (FR-700 to FR-719, SC-194 to SC-199, issue #2673)**
+
+1. On a scratch build in Director mode with **Use Managers** on, ask the Director to start a lane on its own branch. Expect: a child Session appears under it with the **Manager** badge, its own Worktree, the `manager` model when one is set, and a tool list with no `edit`, `write`, `bash` or `refract_ask`; ask the Manager to create a Session and expect `manager_cannot_create`; turn the setting off and expect `managers_off` and Staff-only delegation (FR-700 to FR-710, SC-194 to SC-196).
+2. In that Manager's Session type a question and press Enter. Expect the accent border and **Ask without steering**, an answer in the chat and the side chat, and no new turn for the Manager. Type an instruction and click **Tell the Director**. Expect it in the Director's Session with its reply there; stop the Director and expect the button to report it and send nothing (FR-712 to FR-716, SC-197 to SC-199).
+**Agent personas (FR-740 to FR-759, SC-188 to SC-193, issue #2675)**
+1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
+2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
+3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
 
 ## First-task gates
 

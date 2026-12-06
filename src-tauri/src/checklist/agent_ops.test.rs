@@ -2,11 +2,11 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::checklist::model::{ItemOwner, ItemStatus};
-use crate::checklist::test_support::{checklist, completed, developer_item, get, item, op};
+use crate::checklist::test_support::{checklist, completed, developer_item, get, item, op, READER};
 
 fn run(list: &Checklist, ops: Vec<Value>) -> Result<Applied, ChecklistError> {
     let ops: Vec<ChecklistOp> = ops.into_iter().map(op).collect();
-    apply_agent(list, list.rev, &ops)
+    apply_agent(list, READER, list.rev, &ops)
 }
 
 fn code(result: Result<Applied, ChecklistError>) -> ErrorCode {
@@ -48,7 +48,7 @@ fn agent_cannot_reopen_own_completed_item() {
     .unwrap()
     .checklist;
     let mut done = done;
-    done.issued_seen_rev = done.rev;
+    done.cursor_mut(READER).issued_seen_rev = done.rev;
     assert_eq!(get(&done, "i1").completed_by, Some(Actor::Agent));
     assert_eq!(
         code(run(
@@ -187,13 +187,13 @@ fn stale_base_rev_conflict_applies_nothing() {
     let mut moved = item("i2");
     moved.rev = 5;
     let mut list = checklist(vec![item("i1"), moved]);
-    list.issued_seen_rev = 3;
+    list.cursor_mut(READER).issued_seen_rev = 3;
     let before = list.clone();
     let ops = vec![
         op(json!({"op": "edit", "id": "i1", "text": "x"})),
         op(json!({"op": "setStatus", "id": "i2", "status": "next"})),
     ];
-    let err = apply_agent(&list, 3, &ops).unwrap_err();
+    let err = apply_agent(&list, READER, 3, &ops).unwrap_err();
     assert_eq!(
         (err.code, err.item_ids),
         (ErrorCode::Conflict, vec!["i2".to_string()])
@@ -206,9 +206,9 @@ fn base_rev_above_issued_seen_rev_still_conflicts_on_unseen_change() {
     let mut unseen = item("i2");
     unseen.rev = 5;
     let mut list = checklist(vec![item("i1"), unseen]);
-    list.issued_seen_rev = 3;
+    list.cursor_mut(READER).issued_seen_rev = 3;
     let ops = vec![op(json!({"op": "setStatus", "id": "i2", "status": "next"}))];
-    let err = apply_agent(&list, 99, &ops).unwrap_err();
+    let err = apply_agent(&list, READER, 99, &ops).unwrap_err();
     assert_eq!(
         (err.code, err.item_ids),
         (ErrorCode::Conflict, vec!["i2".to_string()])
@@ -248,7 +248,7 @@ fn agent_cannot_complete_item_it_added_for_human() {
     .unwrap()
     .checklist;
     let mut added = added;
-    added.issued_seen_rev = added.rev;
+    added.cursor_mut(READER).issued_seen_rev = added.rev;
     assert_eq!(
         code(run(
             &added,
@@ -355,7 +355,7 @@ fn property_completed_items_and_developer_values_survive_any_agent_ops() {
             let ops: Vec<ChecklistOp> = (0..=rng.below(4))
                 .map(|_| op(random_op(&mut rng)))
                 .collect();
-            if let Ok(applied) = apply_agent(&list, list.rev, &ops) {
+            if let Ok(applied) = apply_agent(&list, READER, list.rev, &ops) {
                 assert_survives(&list, &applied.checklist, case);
                 list = applied.checklist;
                 accepted += 1;
@@ -417,7 +417,7 @@ fn add_and_edit_dependencies_go_through_the_agent_ops_and_a_cycle_is_refused() {
     assert_eq!(get(&out, "i2").depends_on, ["i1"]);
 
     let mut cleared = out.clone();
-    cleared.issued_seen_rev = cleared.rev;
+    cleared.cursor_mut(READER).issued_seen_rev = cleared.rev;
     let out = run(
         &cleared,
         vec![json!({"op": "edit", "id": "i3", "dependsOn": []})],
@@ -481,4 +481,79 @@ fn agent_remove_is_refused_when_a_dependent_is_developer_written_edited_or_compl
         let refused = run(&list, vec![json!({"op": "remove", "id": "i1"})]);
         assert_eq!(code(refused), expected);
     }
+}
+
+#[test]
+fn agent_sets_edits_and_clears_a_box_and_its_bell_starts_off() {
+    use crate::checklist::model::{Alarm, TimeBox};
+    let list = checklist(vec![item("i1")]);
+    let set = run(
+        &list,
+        vec![json!({"op": "edit", "id": "i1", "timeBox": {"kind": "duration", "minutes": 30}})],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(
+        get(&set, "i1").time_box,
+        Some(TimeBox::Duration { minutes: 30 })
+    );
+    assert_eq!(
+        get(&set, "i1").alarm,
+        Some(Alarm {
+            on: false,
+            warn_minutes: Some(5)
+        })
+    );
+
+    let mut next = set.clone();
+    next.cursor_mut(READER).issued_seen_rev = next.rev;
+    let added = run(
+        &next,
+        vec![json!({"op": "add", "item": {"text": "n", "timeBox": {"kind": "due", "at": "2026-12-04T10:00:00Z"}, "alarm": {"on": true}}})],
+    )
+    .unwrap();
+    let made = get(&added.checklist, &added.added_ids[0]);
+    assert_eq!(made.alarm.as_ref().map(|a| a.on), Some(true));
+
+    let cleared = run(
+        &next,
+        vec![json!({"op": "edit", "id": "i1", "timeBox": {"kind": "none"}, "alarm": {"kind": "none"}})],
+    )
+    .unwrap()
+    .checklist;
+    assert_eq!(
+        (
+            get(&cleared, "i1").time_box.clone(),
+            get(&cleared, "i1").alarm.clone()
+        ),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_bad_box_fails_the_whole_batch_and_agent_cannot_time_a_developer_or_complete_item() {
+    let list = checklist(vec![
+        item("i1"),
+        developer_item("i2"),
+        completed("i3", Actor::Agent),
+    ]);
+    let timed = json!({"timeBox": {"kind": "duration", "minutes": 5}});
+    let edit = |id: &str| {
+        let mut v = json!({"op": "edit", "id": id});
+        v.as_object_mut()
+            .unwrap()
+            .extend(timed.as_object().unwrap().clone());
+        v
+    };
+    assert_eq!(code(run(&list, vec![edit("i2")])), ErrorCode::DeveloperItem);
+    assert_eq!(code(run(&list, vec![edit("i3")])), ErrorCode::ItemComplete);
+    let bad = run(
+        &list,
+        vec![
+            edit("i1"),
+            json!({"op": "edit", "id": "i1", "alarm": {"on": true, "warnMinutes": 2000}}),
+        ],
+    );
+    assert_eq!(code(bad), ErrorCode::InvalidAlarm);
+    assert_eq!(get(&list, "i1").time_box, None);
 }

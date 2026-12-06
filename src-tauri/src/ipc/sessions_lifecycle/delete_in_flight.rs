@@ -9,6 +9,7 @@ use tokio::sync::OwnedRwLockWriteGuard;
 use crate::fs::explorer_watch_state::{WorktreeOperationGuard, WorktreeOperationOutcome};
 use crate::ipc::{AppState, IpcError};
 use crate::store::registry::{Repository, Session};
+use crate::store::session_tree::root_of;
 
 use super::delete_pending::run_steps;
 use super::sessions_delete_support::on_worktree_released;
@@ -188,6 +189,8 @@ async fn remove(
     {
         crate::mcp_policy::cleanup(&target).await;
     }
+    // Read before the row goes: afterwards the registry no longer says which tree the Session sat in.
+    let tree_home = tree_home_of(&state, id).await;
     run_steps(&state, &session, &repository).await?;
     state.session_manager.remove_agent(id);
     crate::session::subagents_synthesis_cache::remove_session_cache(&data_dir, id).await;
@@ -195,6 +198,19 @@ async fn remove(
     // already removed, so a failure here only leaves an orphan file and must not fail the delete.
     if let Err(err) = state.session_manager.checklists().discard(id).await {
         log::warn!("sessions.delete: could not remove the checklist file for {id}: {err}");
+    }
+    // A tree member also leaves a cursor in the root's shared list; only that entry goes.
+    if let Some(home) = tree_home {
+        if let Err(err) = state
+            .session_manager
+            .checklists()
+            .forget_reader(&home, id)
+            .await
+        {
+            log::warn!(
+                "sessions.delete: could not clear {id} from the checklist of {home}: {err:?}"
+            );
+        }
     }
     // Drop this Session's absolute-path allow-list entry, so the map does not grow.
     crate::ipc::file_attachments::forget_session(id);
@@ -213,6 +229,14 @@ async fn remove(
     }
     worktree_guard.finish(WorktreeOperationOutcome::Forgotten);
     Ok(())
+}
+
+/// The root of the tree `id` sits below, whose checklist file may hold a cursor for it.
+async fn tree_home_of(state: &AppState, id: &str) -> Option<String> {
+    let registry = state.registry.lock().await;
+    root_of(&registry.snapshot().sessions, id)
+        .filter(|root| root.id != id)
+        .map(|root| root.id.clone())
 }
 
 #[cfg(test)]

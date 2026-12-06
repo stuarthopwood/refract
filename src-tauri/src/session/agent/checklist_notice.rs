@@ -16,7 +16,7 @@ impl SessionAgent {
                 if conversation_due {
                     conversation_line(file)
                 } else {
-                    checklist_hint(file)
+                    checklist_hint(file, &self.session_id)
                 }
             })
             .await

@@ -6,15 +6,61 @@ import { draftKey, selectItemDraft, useChecklistDraftsStore } from '@/state/chec
 import type { ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeItem } from './checklist-fixtures'
 
-const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemRefusal } = {}): string =>
+const ROW_DEFAULTS = { sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract' }
+
+const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemRefusal; isNext?: boolean; sessionId?: string; assigneeName?: string } = {}): string =>
   renderToStaticMarkup(
-    createElement('ol', null, createElement(ChecklistRow, { item, sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: extra.pending ?? false, onTick: () => {}, refusal: extra.refusal }))
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(
+        'ol',
+        null,
+        createElement(ChecklistRow, {
+          ...ROW_DEFAULTS,
+          ...(extra.sessionId === undefined ? {} : { sessionId: extra.sessionId }),
+          item,
+          isNext: extra.isNext ?? false,
+          pending: extra.pending ?? false,
+          onTick: () => {},
+          refusal: extra.refusal,
+          assigneeName: extra.assigneeName
+        })
+      )
+    )
   )
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
+
+describe('ChecklistRow assignee', () => {
+  it('a_step_assigned_to_the_open_session_says_Yours_in_text_the_tick_is_described_by', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 's1' }), { assigneeName: 'Priya Shah' })
+    const yoursId = /id="([^"]+)" data-slot="assigned-to-open-session"/.exec(html)?.[1]
+    expect(yoursId).toBeDefined()
+    expect(textOf(html)).toContain('Yours')
+    expect(tickTag(html)).toContain(yoursId ?? 'missing')
+  })
+
+  it('a_step_assigned_to_another_session_shows_its_name_and_no_Yours_marker', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 'm2' }), { assigneeName: 'Priya Shah' })
+    expect(html).not.toContain('assigned-to-open-session')
+    expect(html).toMatch(/data-slot="assignee-name"[^>]*>Priya Shah</)
+  })
+
+  it('an_unassigned_step_shows_neither', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent' }))
+    expect(html).not.toContain('assigned-to-open-session')
+    expect(html).not.toContain('assignee-name')
+  })
+
+  it('an_assigned_step_keeps_its_tick_enabled_because_no_control_follows_assignee', () => {
+    expect(tickTag(render(makeItem({ id: 'a', owner: 'human', assignee: 'm2' }), { assigneeName: 'Priya Shah' }))).toContain('aria-disabled="false"')
+  })
+})
 
 describe('ChecklistRow', () => {
   it('tick_labelled_by_the_number_then_the_item_text', () => {
@@ -62,9 +108,24 @@ describe('ChecklistRow', () => {
     expect(tag).not.toContain('aria-busy="true"')
   })
 
-  it('next_row_has_aria_current_step', () => {
-    expect(render(makeItem({ id: 'a', status: 'next' }))).toMatch(/<li[^>]*aria-current="step"/)
-    expect(render(makeItem({ id: 'a', status: 'upcoming' }))).not.toContain('aria-current')
+  it('the_computed_next_row_has_aria_current_step_and_a_text_badge_a_stored_next_alone_does_not', () => {
+    const holder = render(makeItem({ id: 'a', status: 'upcoming' }), { isNext: true })
+    expect(holder).toMatch(/<li[^>]*aria-current="step"/)
+    expect(textOf(holder)).toContain('Next')
+    expect(holder).toMatch(/data-slot="next-badge"[^>]*><svg[^>]*lucide-circle-arrow-right/)
+    const storedOnly = render(makeItem({ id: 'a', status: 'next' }))
+    expect(storedOnly).not.toContain('aria-current')
+    expect(textOf(storedOnly)).not.toContain('Next')
+    expect(storedOnly).not.toContain('lucide-circle-arrow-right')
+  })
+
+  it('every_row_names_its_owner_to_assistive_tech_in_the_ticks_description', () => {
+    for (const [owner, label] of [['human', 'Yours'], ['agent', "Agent's"], ['either', 'Either of you']] as const) {
+      const html = render(makeItem({ id: 'a', owner }))
+      const ownerId = /aria-describedby="([^"\s]+)/.exec(tickTag(html))?.[1] ?? ''
+      const escaped = label.replaceAll("'", '&#x27;')
+      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${escaped}"`))
+    }
   })
 
   it('status_word_visible_for_blocked_and_screen_reader_only_for_complete', () => {
@@ -94,21 +155,21 @@ describe('ChecklistRow', () => {
     expect(tag).toContain('aria-disabled="true"')
     expect(tag).not.toMatch(/\sdisabled(=|\s|>)/)
     const describedBy = /aria-describedby="([^"]+)"/.exec(tag)?.[1]?.split(' ') ?? []
-    expect(describedBy).toHaveLength(1)
-    expect(html).toMatch(new RegExp(`id="${describedBy[0]}"[^>]*>This item needs a value before it can be ticked.<`))
+    expect(describedBy).toHaveLength(2)
+    expect(html).toMatch(new RegExp(`id="${describedBy[1]}"[^>]*>This item needs a value before it can be ticked.<`))
   })
 
-  it('tick_is_described_by_the_visible_status_and_the_reason', () => {
+  it('tick_is_described_by_the_owner_the_visible_status_and_the_reason', () => {
     const html = render(makeItem({ id: 'a', status: 'blocked', requiresValue: true }))
     const ids = /aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
-    expect(ids).toHaveLength(2)
-    expect(html).toMatch(new RegExp(`id="${ids[0]}"[^>]*>.*Blocked`))
+    expect(ids).toHaveLength(3)
+    expect(html).toMatch(new RegExp(`id="${ids[1]}"[^>]*>.*Blocked`))
   })
 
   it('upcoming_row_renders_no_status_line', () => {
     const html = render(makeItem({ id: 'a', status: 'upcoming' }))
     expect(textOf(html)).not.toContain('Upcoming')
-    expect(tickTag(html)).not.toContain('aria-describedby')
+    expect(/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ')).toHaveLength(1)
   })
 
   it('requires_value_with_value_shows_no_reason', () => {
@@ -157,7 +218,11 @@ describe('ChecklistRow', () => {
 describe('ChecklistRow controls', () => {
   const html = (...items: ChecklistItem[]): string =>
     renderToStaticMarkup(
-      createElement('ol', null, ...items.map((item) => createElement(ChecklistRow, { key: item.id, item, sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: false, onTick: () => {} })))
+      createElement(
+        TooltipProvider,
+        null,
+        createElement('ol', null, ...items.map((item) => createElement(ChecklistRow, { ...ROW_DEFAULTS, key: item.id, item, pending: false, onTick: () => {} })))
+      )
     )
 
   beforeEach(() => useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} }))
@@ -194,7 +259,7 @@ describe('ChecklistRow memo comparator', () => {
   // React's memo type does not expose its comparator, but the memo object carries it.
   const compare = (ChecklistRow as unknown as { compare: (a: Props, b: Props) => boolean }).compare
   const onTick = (): void => {}
-  const base: Props = { item: makeItem({ id: 'a', rev: 1 }), sessionId: 's1', checklistId: 'p1', agentRunning: true, pending: false, onTick, refusal: undefined }
+  const base: Props = { ...ROW_DEFAULTS, item: makeItem({ id: 'a', rev: 1 }), pending: false, onTick, refusal: undefined }
 
   it('same_rev_pending_refusal_and_onTick_skip_the_render', () => {
     expect(compare(base, { ...base, item: { ...base.item } })).toBe(true)
@@ -207,7 +272,8 @@ describe('ChecklistRow memo comparator', () => {
     ['onTick', { onTick: () => {} }],
     ['sessionId', { sessionId: 's2' }],
     ['checklistId', { checklistId: 'p2' }],
-    ['agentRunning', { agentRunning: false }]
+    ['agentRunning', { agentRunning: false }],
+    ['assigneeName', { assigneeName: 'Priya Shah' }]
   ])('a_changed_%s_re_renders', (_name, change) => {
     expect(compare(base, { ...base, ...change })).toBe(false)
   })

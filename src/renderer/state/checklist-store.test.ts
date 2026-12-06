@@ -43,6 +43,17 @@ describe('useChecklistStore.applyUpdate', () => {
     expect(read('s2').checklist?.rev).toBe(1)
   })
 
+  it('two_sessions_hold_one_rev_of_a_tree_list_and_a_lower_rev_is_dropped_in_each', () => {
+    // The Rust side emits the same whole checklist and `rev` once per tree member.
+    const tree = makeChecklist({ id: 'tree', rev: 4 })
+    expect(update('director', tree)).toBe(true)
+    expect(update('manager', tree)).toBe(true)
+    expect(update('manager', makeChecklist({ id: 'tree', rev: 3 }))).toBe(false)
+    expect(update('director', makeChecklist({ id: 'tree', rev: 5 }))).toBe(true)
+    expect(read('director').checklist?.rev).toBe(5)
+    expect(read('manager').checklist?.rev).toBe(4)
+  })
+
   it('new_checklist_id_replaces', () => {
     update('s1', makeChecklist({ id: 'p1', rev: 9 }))
     expect(update('s1', makeChecklist({ id: 'p2', rev: 1 }))).toBe(true)

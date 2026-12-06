@@ -226,6 +226,146 @@ No violations; the Complexity Tracking table stays empty.
 
 No violations; the Complexity Tracking table stays empty.
 
+## Amendment 2026-12-04: Auto-prewalk switch and styled notice rows
+
+**Summary**: closes issue #2563 (Decided Stuart 2026-12-04, three rounds; spec.md FR-590 to FR-603, SC-130 to SC-134, acceptance scenarios 66 to 69, Clarifications 2026-12-04). Settings > Models gets an **Auto-prewalk** Off / Suggest / On control (default **On**) writing OMP's `prewalk.auto`; the forced-off overrides go; OMP's `source: "prewalk"` notices are kept in the transcript and drawn as styled rows with role chips. In Suggest mode the `suggested` row asks "I feel this should be planned out first then implemented. Would you like me to do that?" through a new shared inline Yes/No row (`BinaryAskRow`, the simple binary ask): **Yes** stops the turn, arms prewalk and resends the prompt; **No** dismisses.
+
+**Evidence (read on `8c6a64fee`)**:
+- `src-tauri/src/omp/token_guard/values.rs`: `KEYS` has no `prewalk.auto`; `write_key` writes `prewalk.auto: off` after `prewalk.enabled` is set false (about lines 419-421). `overlay.rs` `render` does the same for the legacy overlay (about lines 83-84).
+- `src-tauri/src/omp/transcript.rs`: `apply_frame_items` turns every `notice` frame into a sourceless item through `push_notice(..., None)`; `NoticeSource` has only `Extension`; `src/shared/model.ts` mirrors it.
+- `src-tauri/src/session/prewalk.rs` reads `source: prewalk` notices only for the pill state; it does not shape the transcript and stays unchanged.
+- `token_guard/migrate.rs` already has a marker-flag catch-up for `providers.cacheRetention` (#2209); this reuses its pattern.
+- `src/shared/tokenGuard.ts` rows feed Settings > Advanced; the Advisor model is outside them with its own row (`AdvisorModelRow.tsx`). Auto-prewalk follows that shape. `prewalk.enabled` ("Start Sessions with prewalk") stays an Advanced row.
+- OMP 19.4.1 binary strings give the five notice shapes (contracts/ipc.md, Auto-prewalk).
+- Arm path for **Yes** (read on `9cd0866eb`): `features/sessions/prewalkActions.ts` `setPrewalk(sessionId, true)` sends OMP's `/prewalk` through `chat.send`; the Prewalk pill's `applyChoice` in `GoalPrewalkMenu.model.ts` calls it only when the state is not already `armed`, and `goalPrewalkItems` holds the blocked reasons (agent stopped, a goal exists). `chat.stop` plus `restoreQueuedMessages` in `restoreQueue.ts` is what the Stop button does. `TurnErrorRow.tsx` is the precedent for resending a prompt: it finds the preceding `user` item, resends text only, refuses attachments, and reads `status === 'working'` from the sessions store.
+- No shared binary-choice row exists in `src/renderer/components/` (`AskChoiceGroup` and `AskFormFooter` serve the multi-option ask card). The repo has no jsdom, so component tests render to a string and the click and focus rules live in pure helpers, as `AskChoiceGroup.test.ts` does.
+
+**Files to change**:
+- Rust group: `omp/token_guard/values.rs`, `overlay.rs`, `migrate.rs`, `omp/transcript.rs` (a small mapping helper in a new `omp/transcript/` file if the size gate demands it), and their test files.
+- Renderer group: `src/shared/model.ts`, `frames.ts`, `tokenGuard.ts`, new `src/shared/prewalkNotice.ts`; the Settings > Advanced changed-rows helper; new `PrewalkAutoRow.tsx` beside `AdvisorModelRow.tsx` and one line in `ModelRolesSection.tsx`; new `PrewalkNoticeRow.tsx` in `features/chat/` and one dispatch line in `NoticeRow.tsx`. For the binary ask: new `src/renderer/components/BinaryAskRow.tsx` (and its test), a small answers store in `src/renderer/state/` keyed by Session and item id, new `features/chat/prewalkSuggestAsk.ts` (the disabled-reason order, the resendable prompt, and the stop, arm, resend sequence) with its test, `PrewalkNoticeRow.tsx` rendering `suggested` through `BinaryAskRow`, and a `docs/design/components.md` entry.
+- `contracts/ipc.md`: new "Auto-prewalk" section.
+
+**Contract change**: no new request. `tokenGuard.get/set/reset` carry the string key `prewalk.auto`; transcript notice items may carry `source: "prewalk"`. **Yes** reuses `chat.stop` and `chat.send` only (contracts/ipc.md, Auto-prewalk).
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The judge and the arm stay OMP's; Refract only writes the config key and draws OMP's own notice. |
+| II. RPC wire contract | Pass | Reads the documented `notice` frame fields `message`, `level` and `source`; unrecognised text has a raw-text fallback. |
+| IV. Evidence before design | Pass | The five shapes come from the OMP 19.4.1 binary strings; the live check re-reads them. |
+| V. Tauri security baseline | Pass | The renderer never writes OMP's config directly; `source` is mapped from one exact value, never forwarded as-is. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Verified by running the app (quickstart), with focused unit tests for the parser and the catch-up. |
+
+No violations; the Complexity Tracking table stays empty.
+
+## Amendment 2026-12-04: Director mode (issue #2672, epic #2671)
+
+**Summary**: adds a `director` Working mode, `/director`, a Strict setting and the `director`, `manager` and `staff` model roles (spec.md FR-680 to FR-699, SC-170 to SC-175, Clarifications 2026-12-04). The Director's read-only limit is a launch `--tools` allow-list, so write and shell tools are absent from its tool list; the prompt instruction only steers (FR-683, FR-684). Staff are `task` subagents. Managers (#2673), the shared checklist (#2674) and persona names (#2675) are separate issues and get seams only (FR-693 to FR-695).
+
+**Evidence (read-only probe, 2026-12-04)**:
+- Plan mode is prompt plus overlay: `src-tauri/src/session/working_mode/mod.rs:16` (`PLAN_INSTRUCTION`), `:20-28` (`WorkingMode`), `src-tauri/src/omp/plan_overlay.rs` (`tools.approval` deny/prompt in a launch `--config` file), `src-tauri/src/omp/process_args.rs` (`plan_mode` in `OmpProcessOptions`, a plan launch without its overlay fails), ADR `docs/adr/0015-plan-mode-is-an-approval-policy.md`.
+- No tool-list restriction exists. `refract_ask` removes native `ask` with an overlay `ask.enabled: false` (`src-tauri/src/agent_tools/overlay.rs`, ADR 0012, which names `--tools` as the fallback). `--no-tools` is used only by `src-tauri/src/session/subagents_synthesis.rs:529`. `omp --help` (19.4.1) lists `--tools <names>`, and the built-in names `read`, `edit`, `write`, `bash`, `grep`, `find`, `ast_grep`, `ast_edit`, `eval`, `task`, `wait`, `todo`, `web_search`, `debug`, `lsp`.
+- Host tools are registered by `agent_tools::tools_for` (`src-tauri/src/agent_tools/mod.rs`), through the Refract tool bridge rather than omp's built-in set, so an allow-list of built-ins does not remove them (to be confirmed by T1720 on a real launch).
+- Roles: `MODEL_ROLE_IDS` (`src-tauri/src/ipc/model_roles.rs:16-33`), `ModelRoleId`, `CHAT_MODEL_ROLES`, `ROLE_CATALOG_KIND` (`src/shared/model.ts:150-202`), `CHAT_ROLE_DESCRIPTORS` and groups in `src/renderer/features/settings/ModelRolesSection.tsx`. The Plan role swap lives in `src-tauri/src/session/model/plan_role.rs` and `session/pending_selection.rs` (`Target::Role`).
+- Commands: `NATIVE_RESERVED_COMMANDS` and `NATIVE_BUILT_COMMANDS` in `src-tauri/src/session/agent/commands.rs:53-95`; slash dispatch in `src-tauri/src/ipc/chat.rs:279`. Mode IPC: `src-tauri/src/ipc/working_mode.rs`, `src/tauri-bridge/index.ts:402`, `src/renderer/features/chat/WorkingModeMenu.tsx`.
+- Not confirmed (gates for T1720): (1) `--tools` exact name set and that the Refract host tools survive it; (2) whether `--tools` also limits `task` subagents (FR-686); (3) that `omp config` accepts `modelRoles.director|manager|staff` (FR-691); (4) whether `/director` can restart `omp` through the existing `relaunch_if_stale` seam.
+
+**Files to change**:
+- `src-tauri/src/omp/director_tools.rs` (new) -- `ToolProfile` and the pure `allow_list(profile)`; the single place Managers later extend (FR-693).
+- `src-tauri/src/omp/process_args.rs` -- `OmpProcessOptions.tool_profile`; adds `--tools <list>`; a failed build fails the launch. The file is near the 600-line cap, so the new code lives in `director_tools.rs`.
+- `src-tauri/src/omp/director_overlay.rs` (new; required, FINDINGS item 69: per-name `deny` for the developer's `mcp__` tools, minus `directorMcpAllow`; FR-687).
+- `src-tauri/src/session/working_mode/mod.rs`, `working_mode/store.rs`, `working_mode/director.rs` (new: the instruction, `profile_for(mode, strict)`, the staleness test) -- the `Director` variant, hidden instruction, profile-based `relaunch_if_stale`, Away round trip (FR-680, FR-682, FR-683, FR-696, FR-697). `mod.rs` is 403 lines; new logic goes to the new file.
+- `src-tauri/src/session/agent/launch.rs` -- passes `tool_profile` from the mode and `directorStrict` at both launch sites (as `plan_for_launch` already is).
+- `src-tauri/src/session/model/plan_role.rs` -- the Plan swap helper is generalised to a role-for-mode swap so `director` reuses it (FR-690); no second copy.
+- `src-tauri/src/session/agent/commands.rs`, `src-tauri/src/ipc/chat.rs` (or a new `ipc/director_command.rs`) -- `/director` (FR-681).
+- `src-tauri/src/ipc/model_roles.rs`, `src/shared/model.ts` -- three new ids, all `chat` (FR-689).
+- `src-tauri/src/store/settings.rs` (+ a `director_strict.rs` beside `mcp_policy.rs`), `src-tauri/src/ipc/settings.rs`, `src/shared/model.ts` -- `directorStrict`, `settings.setDirectorStrict`.
+- `src/shared/workingMode.ts`, `src/tauri-bridge/index.ts` -- `'director'`.
+- `src/renderer/features/chat/WorkingModeMenu.tsx` (+ a mode chip), `src/renderer/features/settings/ModelRolesSection.tsx`, `src/renderer/features/settings/SessionsSection.tsx` -- picker item, Director group, Strict switch (FR-689, FR-698). Built from shared `components/ui` primitives; no new one-off control.
+- `CONTEXT.md`, a new ADR (`docs/adr/`), `specs/001-core-session-workspace/contracts/ipc.md`, `quickstart.md` -- FR-699 and this amendment.
+
+**Contract change**: see `contracts/ipc.md` "Director mode". `WorkingMode` gains `'director'`, `ModelRoleId` gains three ids, `Settings` gains `directorStrict`, one new setter, one new native command; no new event.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass, with a gate | The tool limit is omp's own `--tools` flag; Refract does not re-implement tool dispatch. T1720 confirms the flag's behaviour. |
+| II. RPC wire contract | Pass | No RPC change; the restart reuses the existing launch path. |
+| III. Session and process lifecycle | Pass | One restart per mode change, after the turn settles; a failed list build starts no process. |
+| IV. Evidence before design | Pass, with a gate | T1720 (spec gate) probes `--tools`, subagent reach and role keys on a real omp before any build, recorded in `docs/spike/FINDINGS.md`. |
+| V. Tauri security baseline | Pass | One typed, allowlisted setter; the role id list is checked at the IPC boundary. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust unit tests for `allow_list` and `profile_for`; verified in the running app (SC-170 to SC-175). |
+
+## Amendment 2026-12-04: Managers as child Sessions (issue #2673, epic #2671)
+
+**Summary**: a Director creates Manager child Sessions (FR-700 to FR-719, SC-194 to SC-199). A Manager is an ordinary child Session made by `refract_create_session` and marked `manager: true`; it launches with the `ToolProfile::Manager` variant #2672 reserved (FR-693), cannot create Sessions, cannot ask the developer, and its composer takes side questions only with **Tell the Director** as the way to instruct (FR-712 to FR-715). Checklist ownership (#2674) and persona names (#2675) are separate.
+
+**Evidence (read-only, 2026-12-04)**:
+- Child creation: `agent_tools/sessions_create.rs` (`create_with`, `check_tree`, `commit_create`, `Host::start(id, role, turn)`, `MAX_LIVE_SESSIONS = 6`), `agent_tools/tree_gate.rs` (one gate per Project), `store/session_tree.rs` (`MAX_DEPTH = 3`, `MAX_LIVE_CHILDREN = 4`, `validate_parent`), `store/registry.rs` (`Session.parent_session_id`, no role or tier marker).
+- Tools: `agent_tools/mod.rs` (`ToolAccess { role, depth }` is `Root` at every depth; `tools_for` lists the same host tools for all), `sessions_send.rs` (`plan_send`, `send`, `envelope::wrap`, refuses a stopped target).
+- Composer: `MessageInput.tsx:274-399` (`sendOnce`, `/btw` route into `useSideChatStore.ask`), `state/side-chat-store.ts`, `session/side_chat.rs`, `ipc/side_chat.rs`. Confirmed by T1751 (FINDINGS item 72, omp 19.4.1): omp accepts `set_host_tools` without `refract_ask` and then drops the tool, and a Manager `--tools` launch lists the same built-ins as the Director's; the rest is the T1720 result.
+
+**Files to change**:
+- `src-tauri/src/omp/director_tools.rs`: `ToolProfile::Manager` and its `allow_list` entry (FR-706).
+- `src-tauri/src/store/registry.rs`, `store/settings.rs`, `ipc/settings.rs`: `Session.manager`, `useManagers`, `settings.setUseManagers` (FR-700, FR-701).
+- `src-tauri/src/agent_tools/sessions_create.rs` (+ tests), `agent_tools/mod.rs`, `agent_tools/router.rs`: `manager` argument, `not_director`, `managers_off`, `manager_cannot_create`, `manager_cannot_ask`, the `manager` flag on `ToolAccess` (FR-702 to FR-705, FR-710).
+- `src-tauri/src/session/agent/launch.rs`, `session/working_mode/director.rs` and a new `working_mode/manager.rs`: profile from the row, Director and Manager instructions (FR-707, FR-709). `mod.rs` of working mode is near the 600-line cap, so new code lives in the new file.
+- `src-tauri/src/ipc/` (new `sessions_tell_director.rs`), `agent_tools/envelope.rs`: `sessions.tellDirector` and a user envelope (FR-715).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts`, `src/renderer/state/settings-store.ts`, `features/settings/SessionsSection.tsx`: contract and the **Use Managers** switch.
+- `src/renderer/features/chat/` (a new composer-mode module and hook beside `MessageInput.tsx`, which stays under the cap), `side-chat-store.ts`, the Session list and header: side-question mode, label, **Tell the Director**, inline block, **Manager** badge (FR-712 to FR-717).
+- `CONTEXT.md`, the Director ADR, `contracts/ipc.md`, `quickstart.md`, `docs/PLAN.md` (FR-719).
+
+**Contract change**: see `contracts/ipc.md` "Managers". `settings.setUseManagers` and `sessions.tellDirector` are new; the Session summary gains `manager`; `refract_create_session` gains `manager`; no new event.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The tool limit is omp's `--tools` (FR-706); child Sessions and messages use the existing tools; no tool dispatch is re-implemented. |
+| II. RPC wire contract | Pass | No RPC change; a Manager launch reuses the Director's launch path. |
+| III. Session and process lifecycle | Pass | Depth and limits are enforced in Rust under the existing per-Project gate; `tellDirector` never starts a stopped Session. |
+| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 72). |
+| V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-194 to SC-199). |
+
+No violations; the Complexity Tracking table stays empty.
+
+## Amendment 2026-12-03: Checklist owner avatars, a computed Next badge and a Mine filter
+
+**Summary**: closes issue #2642 (epic #2226, p0). Every Checklist row shows who owns the step, the renderer works out the one **Next** step instead of waiting for the agent to set it, and a **Mine** view lists the steps that are the developer's (spec.md FR-620 to FR-633, Clarifications 2026-12-03 Checklist owner avatars). Stuart's three grilled decisions are fixed; the rest of the spec text is marked INFERENCE and is for him to veto.
+
+**Evidence (read at `origin/main` 3c7a64b29, 2026-12-05, after #2559 landed as PR #2689)**:
+- `src-tauri/src/checklist/model.rs:44-50,66-70` has `ItemStatus::Next` and `ItemOwner { Agent, Human, Either }`; nothing derives Next. No Rust change is needed for Next, so `model.rs` and the file schema stay as they are.
+- `ChecklistRow.tsx:56` sets `aria-current` from `status === 'next'`; `checklist-status.ts:19` gives `next` the icon, colour and a visible word. Both change to follow the computed Next.
+- `item-controls.ts:18` is the only place `owner` is read in the renderer (it gates **Do it**).
+- `UserAvatar.tsx:26` is `aria-hidden`, so the owner name goes on a wrapper with `role="img"`. `Transcript.tsx:165-166` takes the name and image from `useRepositoryUserName` (a private function at `Transcript.tsx:62`, so T1640 moves it to `features/chat/useRepositoryUserName.ts` for both callers) and `useRepositoryAvatarUrl`; `UserMessageRow.tsx:137` shows the pattern. `components/ui/avatar.tsx:73` already has `AvatarGroup`, used for the overlapped Either pair. No agent avatar exists yet (#2683 is your own avatar, #2510 names the Personal Agent), hence the bot-icon fallback.
+- `ChecklistView` is `'todo' | 'all' | 'graph'` in `src/shared/checklistView.ts:2`, `store/checklist_view.rs:9` and `ipc/settings_checklist_view.rs:18`; an unknown stored value already falls back to `todo` (`store/checklist_view.rs:29-33`). `checklist-view.ts` holds `visibleItems` and `isHiddenByView`; `ChecklistPanel.tsx:194` builds `FilterTabs` from `VIEW_TABS` (lines 23-27).
+
+**Design**:
+- **Pure Next function** `computeNextId(items): string | null` in a new `checklist-next.ts` beside `checklist-dependencies.ts`: it takes the ids in dependency order (`dependencyOrder` in `src/renderer/lib/dependency-order.ts`, merged by #2559), skips complete, `in_progress` and `blocked` steps and any step with an incomplete dependency, and returns the first `next` step if any qualify (the agent override), else the first `upcoming`. A loop in the data is not followed (the existing cycle guard). `ChecklistPanel` calls it once per snapshot and passes `nextId` to the rows and the graph.
+- **Row**: a new `ChecklistRow` prop `isNext` replaces `status === 'next'` for `aria-current` and for the badge; a stored `next` step that is not the badge holder renders as Upcoming through a small `displayStatus(item, nextId)` in `checklist-status.ts`, so the status glyph map keeps its five entries.
+- **Owner avatar**: new feature-local `OwnerAvatar.tsx` (`owner`, `userName`, `userAvatarUrl`, `agentName`), the single place that maps owner to avatar and name; the panel resolves the user name and image once with the same two hooks the transcript uses and passes them down. Built from `UserAvatar` and `AvatarGroup`, not a new avatar (ADR 0003).
+- **Mine**: `'mine'` added to the TypeScript type, the Rust enum (`#[serde(rename_all = "kebab-case")]` already writes it as `mine`) and the `parse_str` and IPC error text; `visibleItems` and `isHiddenByView` handle it; `ChecklistPanel` adds the tab and the empty message.
+- **Graph**: `DependencyGraph` gains an optional `nextId`, which marks that node with a "Next" text marker and ", next" in its accessible name. No layout change.
+- **Agent text**: one sentence added to `agent_tools/checklist_schema.rs` `description()`, inside the cap its test enforces.
+
+**Overlap with #2643, #2558 and #2559 (same Checklist files)**:
+
+| Issue | Files shared with this lane | Order and ownership |
+| --- | --- | --- |
+| #2559 (dependency order, parallel bracket) | `checklist-dependencies.ts`, `ChecklistPanel.tsx`, `ChecklistRow.tsx`, `DependencyGraph.tsx` (`layoutLayers`) | Landed first (PR #2689); it owns the dependency-order helper `src/renderer/lib/dependency-order.ts`, and `checklist-order.ts` builds the list segments from it. T1630 re-read it on 2026-12-05 and this lane uses it as is: no second ordering. |
+| #2558 (graph nodes, cards, hover) | `DependencyGraph.tsx`, `ChecklistPanel.tsx` | Needs #2559. Owns node layout and the status text; this lane adds only the `nextId` prop and marker (T1642), so whichever of the two lands second rebases that one hunk. |
+| #2643 (time boxes, due, overdue, bell) | `ChecklistRow.tsx`, `checklist-status.ts`, `checklist-view.ts`, `ChecklistPanel.tsx`, `model.rs` | #2643 adds row chips and fields to `model.rs`; this lane does not touch `model.rs`. Both add props to `ChecklistRow` and sort rules to the list: the order is a merge task, not a design change. Overdue sorting (#2643) applies to the list order and Next is computed over dependency order, so an overdue step above a dependency still never takes the badge ahead of it. |
+
+If any of the three lands first, T1630 re-reads the changed files and the line cites above before coding, and the later PR carries the rebase. Files near their size cap: `ChecklistRow.tsx` and `ChecklistPanel.tsx` stay under 600 lines (new code goes in the two new files).
+
+**Constitution check (this amendment)**: I. no new dependency; II. one new pure function with tests, `OwnerAvatar` built from shared parts; III. text plus icon, never colour alone; IV. `role="img"` wrapper because `UserAvatar` is `aria-hidden`; V. no new IPC, only a wider enum on an existing typed setter. No violations.
+
 ## Amendment 2026-12-04: Message actions on the chat log (issue #2536)
 
 Reuses the Conversation tree backend; no new IPC request and no Rust unless T1540 disproves the ordinal match (FR-580). Files:
@@ -295,7 +435,118 @@ export function parallelGroupName(ids: readonly string[]): string
 Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
+## Amendment 2026-12-04: One checklist per Session tree (issue #2674, epic #2671)
+
+**Summary**: a Director tree shares one Checklist kept in the Director's Session file; Managers read it and change only the steps assigned to them, Staff cannot change it, and the developer ticks from any Session. Spec: FR-720 to FR-739, SC-182 to SC-187, scenarios 80 to 83; tasks: Phase 233 (T1780 to T1809). Docs only until the build starts.
+
+**Evidence (read at `origin/feat/2672-director` 454240ab5, 2026-12-04)**:
+- `checklist/store.rs` holds one lock per Session id across load, apply, write and swap; `agent_tools/checklist_tool.rs` takes the Session from `host.caller_id()`. Resolving the home id before the lock is the whole routing change; no new lock is needed.
+- `checklist/agent_ops.rs` `apply_agent` is all-or-none on a clone and `check_conflicts` is per step (`item.rev > min(baseRev, issued_seen_rev)`). Role scoping is a pre-check in front of it, so no rule in `apply_agent` is copied.
+- `Checklist.agent_seen_rev` and `issued_seen_rev` (`model.rs:168-169`) are single cursors, `SendRecord` and `PendingComplete` (`model.rs:200`) have no Session id, and `events::emit_checklist_update` sends one event for one Session id (callers: `agent_tools/checklist_tool.rs:454`, `ipc/checklist.rs:168`, `session/agent/checklist_pending.rs:173`): all three assume one Session per list and are the real cost of this story.
+- `store/session_tree.rs` already walks the parent chain safely (dangling and looping parents are roots, `MAX_DEPTH` 3, `MAX_LIVE_CHILDREN` 4), and `descendants` gives a tree's members. `ToolProfile` and `WorkingMode::Director` come from #2672 (FR-693, FR-694). `FILE_VERSION` is 2 here (`model.rs:10`).
+- `docs/design/checklist-protocol.md:127` says checklist and item ids are per Session; with a tree list they are per list, keyed by the home Session, and a `<checklist-item>` always carries the home's `checklistId`.
+- OMP `task` subagents run in the parent's process (spike items 22 and 36) and a host tool call names no subagent, but a subagent's tool list omits the host tools, so Staff cannot reach `refract_checklist` (FINDINGS item 71, T1780).
+
+**Design**:
+- New `checklist/tree.rs`: pure `resolve(sessions, modes, caller_id) -> Option<TreeCaller { home_id, role }>`, `None` when the root is not in Director mode (the Session uses its own file), and `members(sessions, home_id)` over `descendants`. When #2673 stores an explicit Manager role, `resolve` reads it instead of the depth.
+- New `checklist/manager_ops.rs`: `apply_scoped(list, caller, live_children, base_rev, ops)` checks the role table (FR-724, FR-726, FR-728), stamps `assignee` and `updatedBySession`, then calls `apply_agent`; `ChecklistOp::Assign` and `ErrorCode::{NotAssignee, ReadOnlyRole, InvalidAssignee}` live in `ops.rs`.
+- `readers: map<sessionId, { agentSeenRev, issuedSeenRev }>` replaces the two cursors; `changes.rs` takes the reader id and adds `peer_changes`.
+- `ChecklistStore` and every `checklist.*` handler (`ipc/checklist.rs`, `ipc/checklist_item.rs`) call `tree::resolve` first; one write fans out through `events::emit_checklist_update` to `tree::members`; `checklist/records.rs`, `checklist/item_message.rs` and `session/agent/checklist_pending.rs` route by the target `sessionId`.
+- Renderer: `checklist-store.ts` already keys by Session, so it receives the fan-out unchanged; `OwnerAvatar` (#2642) gains an `assignee` input through a new `checklist-assignee.ts` resolver; `ChecklistRow` adds the "Yours" text marker. No new panel, tab or colour.
+
+**Overlap with #2643, #2642, #2672, #2673, #2644 (same files or seams)**:
+
+| Issue | Shared files or seam | Order and ownership |
+|---|---|---|
+| #2643 (`feat/2643-checklist-time`) | `checklist/model.rs` (`FILE_VERSION` 3, file `timers` list, item `timeBox`, `alarm`, `startedAt`, `completedAt`), `src/shared/checklist.ts`, `src/shared/checklist.test.ts` (golden), `src-tauri/src/checklist/fixtures/` (`checklist-v3.json`, `time-box.json`) | Different fields, so a mechanical merge. The lane that merges second renumbers `FILE_VERSION` (3 then 4), adds its line to the version comment in `model.rs` and keeps the older fixture. The #2643 alarm scheduler reads each home file once, so a timed Manager step alarms once; its notification should open the `assignee` Session when set (raise on that lane when T1782 starts). |
+| #2642 (`feat/2642-checklist-owners`) | `OwnerAvatar.tsx`, `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `agent_tools/checklist_schema.rs` `description()` | Build after #2642 merges; no Rust model change there. Three lanes now add a sentence to `description()`, so the cap test is rechecked at the join and wording is shortened there. |
+| #2672 | `WorkingMode::Director`, `ToolProfile` | T1781 needs the Director mode value; this lane stacks on `feat/2672-director`. |
+| #2673 | Manager Sessions, depth 2, Manager role | `tree::resolve` uses registry depth until #2673 stores a role. |
+| #2644 | Time fields, scheduled steps | Builds on #2643's fields; touches the same `model.rs` versions, so it follows the same renumber rule. |
+
+**Contract change**: see `contracts/ipc.md` "One checklist per Session tree". No new request and no new event; item gains `assignee` and `updatedBySession`, the tool gains one op, one item field, three error codes and three result fields.
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The agent still reaches the list only through `refract_checklist`; T1780 found a Staff call cannot be told from its Manager's, and that Staff have no host tool, so none arrives. |
+| II. RPC wire contract | Pass | No RPC change. |
+| III. Session and process lifecycle | Pass | No process starts or restarts; the list outlives a Manager's delete. |
+| IV. Evidence before design | Pass | T1780 probed Staff access on a real omp (19.4.1) and recorded it in `docs/spike/FINDINGS.md` item 71. |
+| V. Tauri security baseline | Pass | Role comes from the registry, never from an argument; existing requests only. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust table tests for `resolve` and `apply_scoped`; verified in the running app (SC-182 to SC-187). |
+## Amendment 2026-12-04: Agent personas (issue #2675, epic #2671, supersedes #2078)
+
+**Summary**: adds the **Agent personas** setting and **Tone**, the `refract_staff_names` host tool, a per-Project persona registry, display of a persona in the Subagents card, panel and chat rows, a persona on Manager Sessions passed with `--agent-name`, and Refract-assigned personas for fallback-named subagents (spec.md FR-740 to FR-759, SC-188 to SC-193, Clarifications 2026-12-04). Names come from local lists; no model call. It builds on the Director seams (FR-693 to FR-695) and changes none of Director mode.
+
+**Evidence (read-only probe, 2026-12-04, branch `feat/2672-director`)**:
+- One name drives every surface: `SummaryEntry.name_or_task` and `subagent_name_or_task` (`src-tauri/src/session/subagents.rs:384`), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx` (`agent.name ?? agent.nameOrTask`), `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx` (`subagentCardButtonName`), `chat/ChainStageLine.tsx`, `components/SessionRefText`. ADR 0013 makes the view-model the one shared place.
+- The Session list shows no subagent name: `sessions/SessionAgentsButton.tsx` shows a count and `SessionRow.tsx` the Session's own name. A Manager's persona goes beside the name there (FR-753).
+- Host tools are registered by `agent_tools::tools_for` (`src-tauri/src/agent_tools/mod.rs`), with read tools in `agent_tools/sessions.rs` (`SESSION_TOOLS`, `description`, `parameters`). A new `staff_names.rs` follows that shape; `tools_for` already keeps host tools under Director and Strict (FR-692).
+- `omp --version` is 19.4.1 and `omp --help` lists no `--agent-name`; the issue names OMP 19.4.3. Hence the gate T1810 and the version check in FR-755.
+- `directorStrict` (`src/shared/model.ts:145`, `store/director_strict.rs` planned in #2672) is the pattern for a whole-row setting; `settings/DirectorStrictGroup.tsx` and `SettingsSection` composition for the group; `settings/advanced/RadioSettingRow.tsx` is the existing shared radio row for **Tone**.
+- No Personal Agent name injection (#2510) exists in the tree yet, so the launch instruction (FR-756) uses the seam of the Director instruction (`working_mode/director.rs`, #2672) and the tool description; T1821 reads the launch path before choosing.
+- Not confirmed (gates for T1810): (1) the flag name, version and task-name charset and length in OMP 19.4.3 or newer; (2) that `--agent-name` shows in `get_state` or the `task` parent record; (3) that an agent given a `name` in `task` keeps it exactly (no suffix) so the persona claim by name works.
+
+**Files to change**:
+- `src-tauri/src/personas/` (new, each file under the 600-line cap): `mod.rs` (`Tone`, `Persona`), `names_serious.rs`, `names_normal.rs`, `names_silly.rs` (lists), `titles.rs`, `task_name.rs` (the one pure builder), `registry.rs` (`PersonaRegistry`: `reserve`, `claim`, `release`, `release_session`, `expire` with an injected clock), `fallback.rs` (`is_omp_fallback_name`, display assignment).
+- `src-tauri/src/agent_tools/staff_names.rs` (new), `agent_tools/mod.rs`, `agent_tools/router.rs`, `agent_tools/sessions.rs` -- registers and routes `refract_staff_names` (FR-742, FR-756).
+- `src-tauri/src/session/subagents.rs` (+ a new `session/subagents_persona.rs` for the claim, assign and release hooks, to keep it under the cap) -- `SummaryEntry.persona` and `omp_id`, claim on `on_task_start`, release on terminal statuses (FR-745, FR-746, FR-750, FR-751).
+- `src-tauri/src/session/agent/` stop, pause, archive and delete paths and `app` quit -- `release_session` (FR-745).
+- `src-tauri/src/store/settings.rs` (+ `store/agent_personas.rs`), `src-tauri/src/ipc/settings.rs`, `src/shared/model.ts` -- `agentPersonas`, `agentPersonaTone`, two setters (FR-740).
+- `src-tauri/src/omp/process_args.rs` (a new helper in a new file if the cap needs it), `OmpProcessOptions.agent_name`, the omp version check -- FR-754, FR-755. Session record `persona` in `store/` for Managers (FR-757).
+- `src/shared/ipc.ts`, `src/tauri-bridge/index.ts` -- `SubagentSummary.persona`, `ompId`, `SessionSummaryFields.persona`, the setters.
+- `src/renderer/components/PersonaName.tsx` (new shared component), `subagents/viewModel/fromSummaries.ts`, `chat/readout/AgentsCard.tsx`, `subagents/SubagentPanelTree.tsx`, `chat/SubagentRow.tsx`, `chat/ChainStageLine.tsx`, `subagents/card/stageRowModel.ts`, `sessions/SessionRow.tsx` -- display (FR-751 to FR-753).
+- `src/renderer/features/settings/AgentPersonasGroup.tsx` (new, composed in `SessionsSection.tsx`) -- switch plus **Tone** via `RadioSettingRow` (FR-740).
+- `CONTEXT.md`, a new ADR (`docs/adr/`), `contracts/ipc.md`, `quickstart.md`, `docs/spike/FINDINGS.md` -- FR-759 and this amendment.
+
+**Contract change**: see `contracts/ipc.md` "Agent personas". One host tool, two settings and two setters, `persona` and `ompId` on subagent summaries and Session rows; no new event (`subagents:update` and `sessions:changed` carry them). `OmpProcessOptions` gains `agent_name`.
+
+**Constitution check (re-run)**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass, with a gate | The name reaches OMP through `task` `name` and `--agent-name`, OMP's own inputs; Refract only reserves and displays. T1810 confirms the flag. |
+| II. RPC wire contract | Pass | No RPC change; the flag is a launch argument added only on a supporting omp. |
+| III. Session and process lifecycle | Pass | An older omp starts as before; a name freed on every end path. |
+| IV. Evidence before design | Pass, with a gate | T1810 records the flag behaviour before any Manager launch code. |
+| V. Tauri security baseline | Pass | One typed host tool with a bounded `count`; two allowlisted setters; no network, no model call. |
+| Platform and Stack | Pass | No new dependency; lists compiled in. |
+| Development Workflow | Pass | Rust tests for registry, lists, titles and the tool; renderer tests for the view-model and display; verified in the running app (SC-190 to SC-193). |
+
+No violations; the Complexity Tracking table stays empty.
 
 ## Complexity Tracking
 
 None.
+
+## Amendment 2026-12-04: Checklist time boxes, due times, windows and alarms (issue #2643, epic #2226)
+
+**Scope.** Three optional kinds of time box on a Checklist step (duration, due time, window), a countdown chip, a bell that raises an OS notification and an in-app toast with snoozes, overdue ordering, time groups and a rail badge, plus time taken on every step. Spec: FR-640 to FR-659; tasks: Phase 229 (T1664 to T1689 and T1709 to T1712). Docs only until the build starts. Stuart grilled the issue on 2026-12-03; the design below that the issue leaves open is Decided in Away Mode and provisional.
+
+**Time model (the base #2644 builds on).**
+- On the item: `timeBox` (`duration {minutes}` | `due {at}` | `window {start, end}`), `alarm {on, warnMinutes}`, `startedAt`, `completedAt`. Instants are absolute UTC strings, so a restart needs no recomputation: state is always a pure function of the item and `now` (`checklist/time_box.rs`, mirrored in `time-box.ts` over one golden fixture).
+- Not on the item: `warnedAt`, `dueFiredAt` and `snoozedUntil`, in a `timers` list on the file (file version 3), so a snooze never bumps `rev` or lands in the agent's `userChanges`.
+- `time_box::trigger_instants` and the `alarms.rs` scheduler are what #2644 reuses: it adds its own fields (run automatically, scheduled start, a Missed record) under the next file version and arms its "complete this step" turn from the same instants. This phase builds none of that.
+
+**Scheduler and notifications.** One tokio task for the app sleeps to the nearest instant (at most 60 seconds, to survive a clock change or a resume) and wakes on a store change. Launch stamps passed instants silently, so a box that expired while Refract was closed shows Overdue and nothing notifies. The OS notification lives in a new `shell/checklist_alarm.rs`; the notification plugin gives no desktop action buttons (`notifications.rs` registers none), so a click opens the step and the Snooze 5 min, Snooze 15 min and Open buttons are on the in-app toast, which waits on restore. Whether a native toast with buttons is worth building is an open question for Stuart.
+
+**Ordering.** Display only, in `checklist-time-order.ts`: a step takes the earliest group (Overdue, Today, Later, No date) among itself and everything that waits on it, so a dependency is pulled up and a step never sits above one it waits on. #2559's dependency order is not in the tree (only `waitingOn`), so the function takes `waitingOn` as its input and the stored order as the tie-break, which keeps it correct whichever way #2559 lands.
+
+**Overlap with #2642 (owners, Next badge, Mine).** Both edit `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `checklist-view.ts`, `ItemForm.tsx` and `src/shared/checklist.ts`, and both add tests beside them. #2642 has no spec commit on `origin/main` yet (its branch `feat/2642-checklist-owners` is at `origin/main`), so there is no number clash in spec 001 now; acceptance scenarios here are 74 to 77. Mitigations: every addition here is a new file plus one mount line; the chip, bell, toast and headings use their own slots; **Mine** filters before `orderByTime`; the Next badge uses stored order, so a time heading never moves it (FR-659, T1685). Merge #2642 first if it is ready (its change is smaller), then rebase this; T1685 is the check.
+
+**Constitution check.**
+
+| Principle | Status | How this amendment meets it |
+| --- | --- | --- |
+| I. OMP is the engine | Pass | Checklist is Refract's own; the agent reaches it through the existing `refract_checklist` tool only. |
+| II. RPC wire contract | Pass | Not touched. |
+| III. Session and process lifecycle | Pass | Alarms read loaded checklist files only; a stopped Session raises none (FR-649). |
+| IV. Evidence before design | Pass, with a gate | The missing desktop notification actions are read from `notifications.rs`; T1668 confirms it in the running app before the toast is relied on. |
+| V. Tauri security baseline | Pass | One new typed `Result<T>` command (`checklist.snooze`) with a closed set of minutes; no new capability. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Tests first per group; one golden fixture ties Rust and TypeScript. |
+
+No violations; the Complexity Tracking table stays empty.

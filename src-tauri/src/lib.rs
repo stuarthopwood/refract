@@ -8,6 +8,7 @@ pub mod github;
 pub mod ipc;
 pub mod mcp_policy;
 pub mod omp;
+pub mod personas;
 pub mod preinstalled;
 pub mod process;
 pub mod scratch;
@@ -19,6 +20,7 @@ pub mod terminal;
 mod test_scratch;
 pub mod updates;
 pub mod usage;
+pub mod voice;
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -223,12 +225,15 @@ pub fn run() {
     let data_dir_for_setup = data_dir.clone();
     let data_dir_for_exit = data_dir.clone();
 
+    let voice = ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone());
+    let voice_for_exit = voice.clone();
     let app_state = AppState {
         data_dir,
         registry,
         settings,
         app_handle: app_handle_slot,
         session_manager,
+        voice,
     };
     let mut dispatcher = Dispatcher::new();
     ipc::register_handlers(&mut dispatcher);
@@ -326,6 +331,7 @@ pub fn run() {
 
             shell::notifications::init(app.handle());
             shell::alarms::spawn(app.handle().clone(), managed.app_state.settings.clone());
+            shell::checklist_alarm::spawn(app.handle().clone(), managed.app_state.clone());
             session::cleanup::scheduler::spawn(managed.app_state.clone());
             session::idle_reaper::spawn(managed.app_state.session_manager.clone());
 
@@ -362,10 +368,13 @@ pub fn run() {
                 return;
             }
             let session_manager = session_manager_for_exit.clone();
+            let voice = voice_for_exit.clone();
             let app_handle = app_handle.clone();
             let update_state = update_state_for_exit.clone();
             let updates_dir = data_dir_for_exit.join("updates");
             tauri::async_runtime::spawn(async move {
+                // Kills the speech sidecar and any model download first, so neither outlives the app.
+                voice.shutdown();
                 // Every shell and its children end with the app (FR-015); the saved tab list stays for relaunch.
                 terminal::manager().shutdown_all();
                 let _ = tokio::time::timeout(

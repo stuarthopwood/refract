@@ -11,6 +11,8 @@ use crate::checklist::records::{
     has_send_record, refuse_complete, settle_all, settle_started, settle_unstarted, start_entry,
 };
 use crate::checklist::store::LiveSession;
+use crate::checklist::tree_live::{audience_live, resolve_live};
+use crate::events::checklist::emit_checklist_update;
 use crate::omp::transcript::TranscriptItem;
 
 impl SessionAgent {
@@ -128,8 +130,10 @@ impl SessionAgent {
         .await;
     }
 
-    /// Applies `change` to this Session's checklist and announces the result only when it changed
-    /// something. A Session that is gone, or has no store, has nothing to settle.
+    /// Applies `change` to this Session's own pending entries of its checklist and announces the
+    /// result only when it changed something. A Session in a tree shares the Director's file, so
+    /// entries sent to another Session stay out of `change`'s reach; an entry with no Session is
+    /// the home's. A Session that is gone, or has no store, has nothing to settle.
     async fn apply_pending<F>(&self, change: F)
     where
         F: FnOnce(&mut ChecklistFile) -> bool + Send + 'static,
@@ -137,21 +141,21 @@ impl SessionAgent {
         let Some(manager) = self.tool_manager() else {
             return;
         };
-        let known = self
-            .registry
-            .lock()
+        let home = resolve_live(&self.registry, &manager, &self.session_id)
             .await
-            .get_session(&self.session_id)
-            .is_some();
+            .map_or_else(|| self.session_id.clone(), |tree| tree.home_id);
+        let own_id = self.session_id.clone();
+        let is_home = own_id == home;
+        let known = self.registry.lock().await.get_session(&home).is_some();
         let Ok(live) = LiveSession::check(
-            &self.session_id,
+            &home,
             |_| known,
             crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting,
         ) else {
             return;
         };
         let events = self.events.clone();
-        let session_id = self.session_id.clone();
+        let audience = audience_live(&self.registry, &manager, &home).await;
         let result = manager
             .checklists()
             .apply_detached_then(
@@ -163,19 +167,28 @@ impl SessionAgent {
                     }
                     // Only a change to the checklist itself is announced; starting an entry is not.
                     let before = file.active.clone();
+                    let (mine, others): (Vec<_>, Vec<_>) =
+                        std::mem::take(&mut file.pending_complete)
+                            .into_iter()
+                            .partition(|e| {
+                                e.session_id == own_id || (is_home && e.session_id.is_empty())
+                            });
+                    file.pending_complete = mine;
                     change(file);
+                    file.pending_complete.extend(others);
                     Ok((file.active != before)
                         .then(|| file.active.clone())
                         .flatten())
                 },
                 move |list: &Option<Checklist>| {
                     if let Some(list) = list {
-                        events.emit_checklist_update(crate::events::checklist_update_payload(
-                            &session_id,
+                        emit_checklist_update(
+                            |payload| events.emit_checklist_update(payload),
+                            &audience,
                             list,
                             Actor::Developer,
                             false,
-                        ));
+                        );
                     }
                 },
             )

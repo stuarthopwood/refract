@@ -1,5 +1,7 @@
 // The one set of derivations both entry points share, so the chat card and the panel can never disagree on a title or a count.
 import type { SubagentRecentStep } from '../../../../shared/model'
+import type { AgentPersona } from '../../../../shared/agentPersonas'
+import { agentDisplay } from './agentDisplay'
 import { formatElapsed } from '../../chat/formatElapsed'
 import { extractContextLabel, resolveStageDependencies, stageOutcomeText, stageRollupText, stripShellSetup, type StageDependency } from '../../chat/stageMeta'
 import { overallStatus } from '../../chat/subagentChainStatus'
@@ -33,6 +35,9 @@ export interface AgentInput {
   toolCallId: string
   specIndex: number
   name: string
+  /** The persona Refract gave the agent, when personas are on and the name was not the agent's own choice. */
+  persona?: AgentPersona | null
+  ompId?: string
   status: SubagentRowStatus
   startedAt?: number
   durationMs?: number
@@ -91,6 +96,7 @@ export function deriveAgent(input: AgentInput, triggeredBy: string | undefined):
     toolCallId: input.toolCallId,
     specIndex: input.specIndex,
     name: input.name,
+    ...agentDisplay(input, input.name),
     status: input.status,
     ...(input.role ? { role: input.role } : {}),
     ...(whatItDid ? { whatItDid } : {}),

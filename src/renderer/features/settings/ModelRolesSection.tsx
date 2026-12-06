@@ -19,6 +19,7 @@ import { CHAT_MODEL_ROLES, MODEL_KIND_ROLES, ROLE_CATALOG_KIND } from '../../../
 import type { CatalogKind, ModelRoleId } from '../../../shared/model'
 import { defaultProvider, providersInCatalog } from './modelProviderFilter'
 import { AdvisorModelRow } from './AdvisorModelRow'
+import { PrewalkAutoRow } from './PrewalkAutoRow'
 import { ProviderSwitch } from './ProviderSwitch'
 import { CATALOG_KIND_LABEL, RoleCatalogStatus } from './RoleCatalogStatus'
 import { RoleRow } from './RoleRow'
@@ -42,7 +43,10 @@ export const CHAT_ROLE_DESCRIPTORS: RoleDescriptor[] = [
   { role: 'widget', label: 'Widget', description: 'Designs background job charts; uses Smol until set.' },
   { role: 'memory', label: 'Memory', description: 'Recall and memory work; falls back to Tiny.' },
   { role: 'task', label: 'Task', description: 'Subagents started by the task tool.' },
-  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on); falls back to Slow." }
+  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on); falls back to Slow." },
+  { role: 'director', label: 'Director', description: 'The Session in Director mode: plans and delegates, never edits.' },
+  { role: 'manager', label: 'Manager', description: 'Manager Sessions that own one goal or lane (used by Managers).' },
+  { role: 'staff', label: 'Staff', description: 'Subagents the Director and Managers start; falls back to Task.' }
 ]
 
 const KIND_ROLE_DESCRIPTORS: RoleDescriptor[] = [
@@ -71,16 +75,18 @@ export const ROLE_FALLBACK_LABEL: Partial<Record<ModelRoleId, string>> = {
 }
 
 // Display order; Advisor's row reads Refract's launch value.
-const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRoleId[] }> = [
+export const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRoleId[] }> = [
   { title: 'Main', roles: ['default', 'task', 'advisor', 'plan', 'slow'] },
+  { title: 'Director mode', roles: ['director', 'manager', 'staff'] },
   { title: 'Background', roles: ['smol', 'tiny', 'widget', 'memory', 'commit'] },
   { title: 'Media', roles: ['vision'] },
   { title: 'Model kinds', roles: ['image', 'web', 'speech', 'dictation', 'judge'] }
 ]
 
-// Only the two links the probe confirmed (omp-probe.md) name a fallback; every other unset role
-// is described by OMP picking one automatically.
-function unsetLabelFor(role: ModelRoleId): string {
+// Only the links the probe confirmed (omp-probe.md) name a fallback; Staff follows Task by Refract's own rule.
+// Every other unset role is described by OMP picking one automatically.
+export function unsetLabelFor(role: ModelRoleId): string {
+  if (role === 'staff') return 'Follows Task'
   return role === 'smol' || role === 'slow' ? 'Inherit Default' : 'The agent picks one automatically'
 }
 
@@ -303,6 +309,9 @@ export function ModelRolesSection() {
             }}
           />
           {ROLE_GROUPS.map(renderGroup)}
+          <SettingsGroup title="Auto-prewalk">
+            <PrewalkAutoRow announcePolite={announcePolite} />
+          </SettingsGroup>
         </>
       )}
     </SettingsPage>

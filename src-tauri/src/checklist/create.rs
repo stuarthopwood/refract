@@ -4,6 +4,7 @@
 
 use super::dependencies::refresh_waiting;
 use super::ids::take_checklist_id;
+use super::manager_ops::check_new_assignees;
 use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, RecentRequest, MAX_ARCHIVED, MAX_ITEMS,
     MAX_RECENT_REQUESTS,
@@ -17,6 +18,8 @@ pub struct CreateArgs<'a> {
     pub title: &'a str,
     pub items: &'a [NewItem],
     pub replace: bool,
+    /// The ids an item's `assignee` may name; empty when the caller has no Director tree.
+    pub live_children: &'a [String],
 }
 
 /// Result of a create: made, or a replace that needs the developer's approval card.
@@ -133,6 +136,7 @@ pub fn create(
     if args.items.len() > MAX_ITEMS {
         return Err(ChecklistError::field(ErrorCode::TooLarge, "items"));
     }
+    check_new_assignees(args.live_children, args.items)?;
 
     let mut next = file.clone();
     let mut list = Checklist::empty(

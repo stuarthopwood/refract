@@ -5,9 +5,11 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use super::changes::{ChangeSet, UserChange};
-use super::model::{Checklist, ChecklistItem};
+use super::changes::{ChangeSet, PeerChange, PeerSet, UserChange};
+use super::model::{Checklist, ChecklistItem, ItemStatus};
 use super::ops::{ChecklistError, ErrorCode};
+use super::time_box;
+use super::tree::Role;
 
 /// Total byte budget of a tool result.
 pub const RESULT_BUDGET_BYTES: usize = 7168;
@@ -33,8 +35,39 @@ fn preview(text: &str) -> (&str, bool) {
     (&text[..end], true)
 }
 
+/// What the clock says about a step's box, read from the same engine the scheduler uses. `raw` adds
+/// the stored fields a compact item otherwise leaves out; a full item already carries them.
+fn insert_time(out: &mut Map<String, Value>, item: &ChecklistItem, now_ms: i64, raw: bool) {
+    if item.time_box.is_some() {
+        if raw {
+            out.insert("timeBox".into(), tag(&item.time_box));
+            if item.alarm.is_some() {
+                out.insert("alarm".into(), tag(&item.alarm));
+            }
+            if let Some(at) = &item.started_at {
+                out.insert("startedAt".into(), json!(at));
+            }
+            if let Some(at) = &item.completed_at {
+                out.insert("completedAt".into(), json!(at));
+            }
+        }
+        if let Some(due) = time_box::due_at(item) {
+            out.insert("dueAt".into(), json!(time_box::iso(due)));
+        }
+        out.insert(
+            "timeState".into(),
+            json!(time_box::state(item, now_ms).as_str()),
+        );
+    }
+    if item.status == ItemStatus::Complete {
+        if let Some(seconds) = time_box::time_taken_seconds(item) {
+            out.insert("timeTakenSeconds".into(), json!(seconds));
+        }
+    }
+}
+
 /// A value is never inlined, only its presence and size; `get { itemId }` reads it whole.
-pub fn compact_item(item: &ChecklistItem) -> Value {
+pub fn compact_item(item: &ChecklistItem, now_ms: i64) -> Value {
     let (text, truncated) = preview(&item.text);
     let mut out = Map::new();
     out.insert("id".into(), json!(item.id));
@@ -53,32 +86,52 @@ pub fn compact_item(item: &ChecklistItem) -> Value {
     }
     out.insert("updatedBy".into(), tag(&item.updated_by));
     out.insert("editedByDeveloper".into(), json!(item.edited_by_developer));
+    insert_time(&mut out, item, now_ms, true);
     Value::Object(out)
 }
 
 /// The stored item for `get { full }` and `get { itemId }`, less the change record the agent
 /// reads through `userChanges` instead.
-pub fn full_item(item: &ChecklistItem) -> Value {
+pub fn full_item(item: &ChecklistItem, now_ms: i64) -> Value {
     let mut value = tag(item);
     if let Some(map) = value.as_object_mut() {
+        insert_time(map, item, now_ms, false);
         map.remove("lastDeveloperOps");
         map.remove("statusRev");
+        // A tree caller gets `assignee` back from `page`; the rest never reaches the agent.
+        map.remove("assignee");
+        map.remove("updatedBySession");
     }
     value
 }
 
 /// Fills by bytes, not count, and always returns the first item: one full item fits the budget.
-pub fn items_page(items: &[&ChecklistItem], full: bool) -> (Vec<Value>, bool) {
+pub fn items_page(items: &[&ChecklistItem], full: bool, now_ms: i64) -> (Vec<Value>, bool) {
+    page(items, full, now_ms, false, ITEMS_BUDGET_BYTES)
+}
+
+/// `tree` adds each item's `assignee`, which a Session outside a Director tree never sees; the
+/// bytes it adds are charged to `budget` like any other item field.
+fn page(
+    items: &[&ChecklistItem],
+    full: bool,
+    now_ms: i64,
+    tree: bool,
+    budget: usize,
+) -> (Vec<Value>, bool) {
     let mut page = Vec::new();
     let mut used = 0;
     for item in items {
-        let value = if full {
-            full_item(item)
+        let mut value = if full {
+            full_item(item, now_ms)
         } else {
-            compact_item(item)
+            compact_item(item, now_ms)
         };
+        if let (true, Some(assignee), Some(map)) = (tree, &item.assignee, value.as_object_mut()) {
+            map.insert("assignee".into(), json!(assignee));
+        }
         let size = value.to_string().len() + usize::from(!page.is_empty());
-        if !page.is_empty() && used + size > ITEMS_BUDGET_BYTES {
+        if !page.is_empty() && used + size > budget {
             return (page, true);
         }
         used += size;
@@ -105,6 +158,14 @@ fn change_json(change: &UserChange) -> Value {
     Value::Object(out)
 }
 
+/// A caller in a Director tree's shared list: the role it holds there and the steps other
+/// Sessions' agents changed since it last saw the list, read before a plain `get` moves its
+/// watermark.
+pub struct TreeView {
+    pub role: Role,
+    pub peers: PeerSet,
+}
+
 /// Everything build_result needs to render a result.
 pub struct ResultInput<'a> {
     pub list: &'a Checklist,
@@ -113,13 +174,50 @@ pub struct ResultInput<'a> {
     pub assigned: Option<(&'static str, &'a [String])>,
     pub items: Vec<&'a ChecklistItem>,
     pub full: bool,
+    /// The instant `timeState` is read at.
+    pub now_ms: i64,
     pub changes: &'a ChangeSet,
+    /// `None` for a Session with its own list, whose result carries none of the tree fields.
+    pub tree: Option<TreeView>,
+}
+
+fn peer_json(change: &PeerChange) -> Value {
+    json!({
+        "rev": change.rev,
+        "itemId": change.item_id,
+        "by": change.by,
+        "status": tag(&change.status),
+    })
+}
+
+/// What only a tree caller is told: its role and the steps other Sessions' agents changed.
+fn tree_fields(tree: &TreeView) -> Map<String, Value> {
+    let peers = &tree.peers;
+    let mut out = Map::new();
+    out.insert("role".into(), json!(tree.role.as_str()));
+    out.insert(
+        "peerChanges".into(),
+        Value::Array(peers.changes.iter().map(peer_json).collect()),
+    );
+    out.insert("morePeerChanges".into(), json!(peers.more));
+    out
 }
 
 /// Renders a bounded result for the agent from the checklist and changes.
 pub fn build_result(input: &ResultInput) -> Value {
     let list = input.list;
-    let (items, more_items) = items_page(&input.items, input.full);
+    let tree = input.tree.as_ref().map(tree_fields);
+    // The tree fields come out of the items' share, so the result never outgrows its budget.
+    let charged = tree.as_ref().map_or(0, |fields| {
+        serde_json::to_string(fields).map_or(0, |s| s.len())
+    });
+    let (items, more_items) = page(
+        &input.items,
+        input.full,
+        input.now_ms,
+        input.tree.is_some(),
+        ITEMS_BUDGET_BYTES.saturating_sub(charged),
+    );
     let mut out = Map::new();
     out.insert("checklistId".into(), json!(list.id));
     out.insert("rev".into(), json!(list.rev));
@@ -138,6 +236,7 @@ pub fn build_result(input: &ResultInput) -> Value {
         Value::Array(input.changes.changes.iter().map(change_json).collect()),
     );
     out.insert("moreChanges".into(), json!(input.changes.more));
+    out.extend(tree.into_iter().flatten());
     Value::Object(out)
 }
 
@@ -165,12 +264,17 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::DependencyCycle => "That dependency would make the items wait on each other. Drop one of the dependsOn ids named here.",
         ErrorCode::TooManyDependencies => "An item may depend on at most 10 others. Shorten dependsOn and call again.",
         ErrorCode::WaitingOnDependency => "The item waits on unfinished items. Finish the items it depends on first, or edit its dependsOn.",
+        ErrorCode::InvalidTimeBox => "timeBox is not valid. Use {kind:\"duration\",minutes:1-10080}, {kind:\"due\",at}, {kind:\"window\",start,end} or {kind:\"none\"}.",
+        ErrorCode::InvalidAlarm => "alarm is not valid. Use {on:boolean,warnMinutes:0-1440} or {kind:\"none\"}.",
+        ErrorCode::NotAssignee => "That step is not assigned to your Session. Nothing was applied; change only your own steps.",
+        ErrorCode::ReadOnlyRole => "Your Session's role cannot make this call. Ask the Director's Session to do it.",
+        ErrorCode::InvalidAssignee => "assignee must be the id of a live Manager Session under this Director, or null to clear it.",
     }
 }
 
 /// Lists the items the error is about when any still exist, else the first page of the checklist,
 /// so the agent can re-plan without another `get`.
-pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>) -> Value {
+pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>, now_ms: i64) -> Value {
     let mut error = Map::new();
     error.insert("code".into(), json!(err.code.as_str()));
     error.insert("message".into(), json!(message(err.code)));
@@ -192,7 +296,7 @@ pub fn error_payload(err: &ChecklistError, list: Option<&Checklist>) -> Value {
         } else {
             named
         };
-        let (items, more) = items_page(&shown, false);
+        let (items, more) = items_page(&shown, false, now_ms);
         out.insert("items".into(), Value::Array(items));
         out.insert("moreItems".into(), json!(more));
     }

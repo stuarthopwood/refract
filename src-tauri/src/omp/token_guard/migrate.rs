@@ -20,6 +20,7 @@ const MARKER_FILE: &str = "token-guard-migration.json";
 const PENDING_FILE: &str = "token-guard-migration-backup.json";
 const RETIRED_SUFFIX: &str = ".migrated";
 const CACHE_RETENTION_KEY: &str = "providers.cacheRetention";
+const PREWALK_AUTO_KEY: &str = "prewalk.auto";
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +31,9 @@ struct Marker {
     /// `providers.cacheRetention: long` joined the token guard after the first migration (#2209).
     #[serde(default)]
     cache_retention_applied: bool,
+    /// `prewalk.auto: on` became the default after the first migration, and the forced `off` it replaces was no choice (#2563).
+    #[serde(default)]
+    prewalk_auto_applied: bool,
 }
 
 /// What `tokenGuard.get` reports as `migration`.
@@ -45,7 +49,7 @@ pub struct Status {
 
 static RUN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
-/// Set when this launch has tried the cache retention catch-up, so a failing `omp` costs one read per launch, not one per call.
+/// Set when this launch has tried the catch-up writes, so a failing `omp` costs one read per launch, not one per call.
 static CATCH_UP_TRIED: AtomicBool = AtomicBool::new(false);
 
 fn marker_path(dir: &Path) -> PathBuf {
@@ -143,7 +147,7 @@ fn backup_path(config: &Path, date: &str, taken: impl Fn(&Path) -> bool) -> Path
 
 /// Backs up, writes Refract's set with the user's `token-guard.json` choices on top, then marks done and retires the file.
 /// A key whose value in `current` (one `omp config list`, `None` when the read failed) already equals the target is not written again.
-/// `providers.cacheRetention` is written only over an unset or `auto` value; a failed read leaves it for the next launch's catch-up.
+/// `providers.cacheRetention` and `prewalk.auto` are written only over an unset value; a failed read leaves them for the next launch's catch-up.
 async fn attempt<W, F>(
     dir: &Path,
     current: Option<&Value>,
@@ -180,6 +184,9 @@ where
         if key == CACHE_RETENTION_KEY && !current.is_some_and(retention_is_unset) {
             continue;
         }
+        if key == PREWALK_AUTO_KEY && !current.is_some_and(prewalk_auto_is_unset) {
+            continue;
+        }
         write(key.clone(), value)
             .await
             .map_err(|err| format!("Could not write {key}: {err}"))?;
@@ -188,6 +195,7 @@ where
         backup_path: backup,
         notice_dismissed: false,
         cache_retention_applied: current.is_some(),
+        prewalk_auto_applied: current.is_some(),
     };
     write_json_file(&marker_path(dir), &marker)
         .await
@@ -243,8 +251,9 @@ async fn ensure_once_per_launch(
     let _guard = RUN_LOCK.lock().await;
     if let Some(marker) = read_marker(dir).await {
         // Tried even when it fails: the flag stays unset on disk, so the next launch retries.
-        if !marker.cache_retention_applied && !catch_up_tried.swap(true, Ordering::SeqCst) {
-            catch_up_cache_retention(executor, dir, config, marker).await;
+        let pending = !marker.cache_retention_applied || !marker.prewalk_auto_applied;
+        if pending && !catch_up_tried.swap(true, Ordering::SeqCst) {
+            catch_up_writes(executor, dir, config, marker).await;
         }
         return true;
     }
@@ -266,8 +275,8 @@ async fn ensure_once_per_launch(
     }
 }
 
-/// A failed catch-up only warns: the launch goes on and the next one retries.
-async fn catch_up_cache_retention(
+/// A failed catch-up only warns: the launch goes on and the next one retries. One read serves both catch-ups.
+async fn catch_up_writes(
     executor: &dyn OmpExecutor,
     dir: &Path,
     config: Option<&Path>,
@@ -278,15 +287,26 @@ async fn catch_up_cache_retention(
         Ok(current) => current,
         Err(err) => {
             log::warn!(
-                "token guard: could not read the omp config for cache retention: {}",
+                "token guard: could not read the omp config for the catch-up writes: {}",
                 err.message
             );
             return;
         }
     };
     let write = |key, value| write_to_omp(executor, config, key, value);
-    if let Err(err) = apply_cache_retention(dir, marker, &current, write).await {
-        log::warn!("token guard: cache retention catch-up failed: {err}");
+    if !marker.cache_retention_applied {
+        if let Err(err) = apply_cache_retention(dir, marker, &current, &write).await {
+            log::warn!("token guard: cache retention catch-up failed: {err}");
+        }
+    }
+    // The retention step rewrote the marker, so the next step starts from what is on disk.
+    let Some(marker) = read_marker(dir).await else {
+        return;
+    };
+    if !marker.prewalk_auto_applied {
+        if let Err(err) = apply_prewalk_auto(dir, marker, &current, &write).await {
+            log::warn!("token guard: prewalk catch-up failed: {err}");
+        }
     }
 }
 
@@ -320,6 +340,38 @@ where
     write_json_file(&marker_path(dir), &marker)
         .await
         .map_err(|err| format!("Could not record the cache retention: {err}"))
+}
+
+/// omp lists an unset `prewalk.auto` as its own default `off`, and the forced override (#695, FR-592) wrote `off` too, so neither is a choice. A missing or non-string value counts as unset.
+fn prewalk_auto_is_unset(current: &Value) -> bool {
+    values::raw_value(current, PREWALK_AUTO_KEY)
+        .and_then(Value::as_str)
+        .is_none_or(|v| v == "off")
+}
+
+/// Moves an unset or forced-off `prewalk.auto` to `on` once for an install migrated earlier (FR-591); `suggest`, `on` and `escalate` stay.
+async fn apply_prewalk_auto<W, F>(
+    dir: &Path,
+    marker: Marker,
+    current: &Value,
+    write: W,
+) -> Result<(), String>
+where
+    W: Fn(String, Value) -> F,
+    F: Future<Output = Result<(), String>>,
+{
+    if prewalk_auto_is_unset(current) {
+        write(PREWALK_AUTO_KEY.to_string(), json!("on"))
+            .await
+            .map_err(|err| format!("Could not write {PREWALK_AUTO_KEY}: {err}"))?;
+    }
+    let marker = Marker {
+        prewalk_auto_applied: true,
+        ..marker
+    };
+    write_json_file(&marker_path(dir), &marker)
+        .await
+        .map_err(|err| format!("Could not record the prewalk catch-up: {err}"))
 }
 
 pub async fn status(dir: &Path) -> Status {

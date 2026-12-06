@@ -60,6 +60,7 @@ const ipcPreinstalledSource = readFile(path.join(repoRoot, 'src/shared/ipc-prein
 const ipcConversationSource = readFile(path.join(repoRoot, 'src/shared/ipc-conversation-changed.ts'));
 const ipcGoalSource = readFile(path.join(repoRoot, 'src/shared/ipc-goal.ts'));
 const ipcWorktreeHygieneSource = readFile(path.join(repoRoot, 'src/shared/ipc-worktree-hygiene.ts'));
+const ipcManagersSource = readFile(path.join(repoRoot, 'src/shared/ipc-managers.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
@@ -67,6 +68,7 @@ const requests = [
   ...extractConstObject(ipcPreinstalledSource, 'IPC_PREINSTALLED_REQUESTS'),
   ...extractConstObject(ipcGoalSource, 'IPC_GOAL_REQUESTS'),
   ...extractConstObject(ipcWorktreeHygieneSource, 'IPC_WORKTREE_HYGIENE_REQUESTS'),
+  ...extractConstObject(ipcManagersSource, 'IPC_MANAGER_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),

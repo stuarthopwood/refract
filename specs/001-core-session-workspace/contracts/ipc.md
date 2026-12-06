@@ -158,6 +158,10 @@ Dependencies (issue #2167):
 | `settings.setChecklistView(view)` | `Settings`. Persists `checklistView` (`'todo' \| 'all' \| 'graph'`, default `'todo'`; issue #2150, FR-329), the Checklist panel tab; an unknown stored value resets to `'todo'` on load; `invalid-argument` for any other value. Same whole-row pattern as `setChatRowDensity`; emits `settings:changed`. |
 | `settings.setSessionNotificationSounds(enabled)` | `Settings`. Persists the boolean `sessionNotificationSounds` (default on; issue #1666, spec 122), used by the Settings > Notifications "Session notification sounds" switch: the Session needs-you OS notification plays `Reminder` and the finished one plays `Default`, once each; off shows them silently. `invalid-argument` for a non-boolean. Same whole-row pattern as `setShowFinishedTurnTimes`; emits `settings:changed`. |
 | `settings.setAlarmSounds(enabled)` | `Settings`. Persists the boolean `alarmSounds` (default on; issue #1666, spec 122), used by the Settings > Notifications "Alarm sounds" switch: the alarm toast (Windows alarm scenario) loops `Looping.Alarm` until dismissed; off shows it silently. `invalid-argument` for a non-boolean. Same whole-row pattern as `setShowFinishedTurnTimes`; emits `settings:changed`. |
+| `settings.setDirectorStrict(enabled)` | `Settings`. Persists the boolean `directorStrict` (default off; issue #2672, FR-685), used by the Settings > Sessions "Strict Director" switch: on, the next Director launch lists no read tool (only `task`, `wait`, `todo` and the Refract host tools). It never restarts a running Session; `invalid-argument` for a non-boolean. Same whole-row pattern as `setAiCommitMessage`; emits `settings:changed`. |
+| `settings.setDirectorMcpAllow(names)` | `Settings`. Replaces the list `directorMcpAllow` (default empty; issue #2672, FR-687) of exact `mcp__<server>__<tool>` names a Director launch leaves callable. Names are trimmed and stored once each; `invalid-argument` for a non-array, a non-string entry, a name that does not start with `mcp__` or exceeds 256 characters, or more than 500 names. Applies from the next Director launch and never restarts a running Session. Emits `settings:changed`. |
+| `settings.setAgentPersonas(enabled)` | `Settings`. Persists the boolean `agentPersonas` (default on; issue #2675, FR-740), used by the Settings > Sessions "Agent personas" switch. A non-boolean is `invalid-argument`. Same whole-row pattern as `setDirectorStrict`; emits `settings:changed`. A change never renames a running agent. |
+| `settings.setAgentPersonaTone(tone)` | `Settings`. Persists `agentPersonaTone`: `'serious' \| 'normal' \| 'silly'` (default `'normal'`; issue #2675, FR-740). Any other value is `invalid-argument`; an invalid stored value reads as `'normal'`. Emits `settings:changed`. |
 ### Model (lane RM, issues #454/#740/#741/#762/#766/#760/#564)
 
 Per-Session model/role/reasoning actions over the live RPC connection (never OMP's persisted
@@ -227,6 +231,22 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 
 There is no `window.toggleMaximize`: verified live (tasks.md T100) that double-clicking a `.drag-region` area already maximises/restores the window entirely at the OS level (HTCAPTION) before the double-click ever reaches the renderer's own JS, so a renderer-driven toggle IPC was unreachable dead code and was removed rather than kept.
 
+### Auto-prewalk (issue #2563, FR-590 to FR-603)
+
+No new request. The control uses the existing token guard channels with one more key.
+
+| Channel | Change |
+|---|---|
+| `tokenGuard.get()` | `values` and `defaults` carry `prewalk.auto`: `"off" \| "suggest" \| "on" \| "escalate"`, default `"on"`. It is not a Settings > Advanced row. |
+| `tokenGuard.set("prewalk.auto", value)` | Validates against the four strings and writes OMP's `prewalk.auto`. It no longer writes `prewalk.auto: off` after `prewalk.enabled: false`. |
+| `tokenGuard.reset("prewalk.auto")` | Writes `"on"`. |
+
+Transcript notice items (`TranscriptItem` of kind `notice`) may now carry `source: "extension" \| "prewalk"`. `prewalk` is set only for an inbound OMP frame `{ type: "notice", level: "info", message, source: "prewalk" }` (OMP 19.4.1); every other source value leaves the item sourceless. The `prewalk:update` event and the Prewalk pill's states are unchanged.
+
+Known OMP 19.4.1 `message` shapes (parsed in `src/shared/prewalkNotice.ts`; anything else renders as OMP's raw text): `Prewalk: armed for <provider>/<id> \u2014 will switch at the first edit/write once the todo list exists.`; `Auto-prewalk: direct (prewalk <score>)`; `Auto-prewalk: primary (prewalk <score>)`; `Auto-prewalk: prewalk <score>` with an optional `; escalate would plan on <provider>/<id>`; `Auto-prewalk: prewalk <score> (below threshold)`.
+
+Suggested row, **Yes** (FR-601): no new channel. In order: `chat.stop(sessionId)` (its `StopResult` queue goes back to the composer), `chat.send(sessionId, "/prewalk")` unless the Session's Prewalk state is already `armed` (the Prewalk pill's own call, `setPrewalk`), then `chat.send(sessionId, <the prompt text>)`. **No** calls nothing. The answer lives only in renderer state.
+
 ## Events (main to renderer)
 
 | Event | Payload | Purpose |
@@ -247,6 +267,48 @@ There is no `window.toggleMaximize`: verified live (tasks.md T100) that double-c
 
 Streaming is off the renderer's critical path: main normalises OMP frames into `TranscriptItem`s (data-model.md) and keeps the full transcript per Session; the renderer receives patches for the visible Session and asks for a full snapshot via `sessions.open` when it switches. A renderer reload therefore loses nothing.
 
+## Director mode (issue #2672, FR-680 to FR-699)
+
+- `workingMode.set(sessionId, mode)`: `mode` also accepts `'director'` (`WorkingMode = 'interactive' | 'plan' | 'grill' | 'away' | 'director'`, `src/shared/workingMode.ts`). Any other string stays `invalid-argument`. Like `plan`, a change with a live process returns `{ mode, pending: true }` while the turn runs and restarts `omp` once at the settle, because the tool list is a launch argument (FR-697). Away entered from Director keeps the Director profile (FR-696).
+- `modelRoles.set(role, value)` and `modelRoles.get`: `role` also accepts `director`, `manager` and `staff` (19 ids; the Rust list `MODEL_ROLE_IDS` and `ModelRoleId` in `src/shared/model.ts` stay in step, checked by `pnpm check:parity`). All three belong to the `chat` catalog kind. A blank `staff` is stored blank and shown as following `task` (FR-689, FR-691).
+- Native command `/director` (never forwarded to `omp`): handled in `ipc/chat.rs` beside `/goal`; `/director`, `/director off` and `/director <text>` as FR-681. It appears in `commands:update` as a Refract-native entry.
+- Launch contract (not an IPC channel): `OmpProcessOptions` gains `tool_profile: ToolProfile`; `ToolProfile::Director { strict }` makes `process_args` add `--tools <comma list>` from `omp/director_tools.rs`. A launch that cannot build the list returns the launch error and starts no process (FR-684, SC-175).
+
+## One checklist per Session tree (issue #2674, FR-720 to FR-739)
+
+- Every `checklist.*` request keeps its shape. `sessionId` may be any member of a Director tree and the reply is the home Session's list (FR-722); for any other Session it is that Session's own list as today (FR-721). Developer ops are never scoped by role (FR-729).
+- `ChecklistItem` gains `assignee?: string` (a Session id) and `updatedBySession?: string`, both omitted when unset, never `null`. The list's `readers` map is stored but not sent. `ChecklistFile.version` rises (FR-735); `src/shared/checklist.ts` mirrors the new fields over the golden fixture.
+- `checklist:update` is emitted once for every member of the tree with the same whole checklist and `rev`; `sessionId` is the member (FR-730). No new event.
+- `refract_checklist`: `create` items accept `assignee`; `update` gains op `assign { id, assignee: string | null }` (Director only); a result gains `role` (`'director' | 'manager'`), per-item `assignee` and `peerChanges: { id, by, status }[]` beside `userChanges` (FR-725, FR-732, FR-733). New error codes: `not-assignee` (a Manager touched another's or an unassigned step; lists the ids), `read-only-role` (a Manager `create` or `replace`; a Session deeper than a Manager) and `invalid-assignee` (not a live child of the home Session).
+- Authority: Director, everything; Manager, `get` and `update` on its own steps plus `add` (stamped with itself); developer, everything (FR-724 to FR-729). Staff have no tool and so no authority (FR-728).
+## Managers (issue #2673, FR-700 to FR-719)
+
+- `settings.setUseManagers(enabled)`: one boolean, default `true`; a non-boolean is `invalid-argument`; emits `settings:changed`. Read back with the other settings (FR-700).
+- `sessions.tellDirector(sessionId, text)`: `text` is 1 byte to 32 KB. Main reads the parent Director from the Manager's row, never from the renderer, wraps the text in a user envelope naming the developer and the Manager, and delivers it as a steer or a new turn. Returns `{ outcome }` like `refract_send_session_message`. Errors: `not-found` (no such Session), `not-a-manager` (the Session's row has `manager: false`), `session_not_running` (Director stopped, archived or deleted; nothing is started), `invalid-argument` (empty or over-size text) (FR-715).
+- The Session summary (`sessions:list`, `sessions:update`) gains `manager: boolean`, `false` for old rows (FR-701, FR-717).
+- Agent tool `refract_create_session` gains `manager?: boolean`. New refusal codes: `not_director`, `managers_off` (before the card), `manager_cannot_create` (the caller is a Manager, whatever `parent_id` says) and `invalid_input` for a `parent_id` other than the caller with `manager: true`. Existing codes (`depth_limit`, `child_limit`, `session_limit`, `no_worktree`) are unchanged (FR-702 to FR-704).
+- Agent tool `refract_ask` is not registered for a Manager; a call by name returns `manager_cannot_ask` (FR-710).
+- Launch contract: `ToolProfile::Manager` joins `Standard` and `Director { strict }`; `process_args` adds `--tools` from `omp/director_tools.rs` exactly as for the Director, chosen from the row's `manager` flag (FR-706, FR-707).
+## Agent personas (issue #2675, FR-740 to FR-759)
+
+- Host tool `refract_staff_names` (registered for every Session, every launch profile, read class, no approval card): parameters `{ count: integer 1..=8, for?: { agent?: string, task?: string }[] }` (`for` at most `count` long). Result `{ personas: true, tone: 'serious' | 'normal' | 'silly', names: { taskName: string, displayName: string, title: string }[] }`; with personas off `{ personas: false, names: [], message }`. `count` out of range or a malformed `for` is `invalid_input`. `taskName` is PascalCase letters and digits, at most 32 (FR-743). Each name is reserved in the calling Session's Project and is held until a subagent with that task name claims it, its agent ends, or 5 minutes pass (FR-744 to FR-746).
+- `SubagentSummary` (`subagents:update`, `sessions.open` snapshot) gains `persona: { displayName: string, title: string } | null` and `ompId: string` (the name OMP knows; equals the old `name ?? nameOrTask`). `id`, `toolCallId` and `nameOrTask` keep their meaning. `persona` is `null` when personas are off or the agent keeps a name the agent chose (FR-750, FR-751).
+- `SessionSummaryFields` gains `persona?: { displayName: string, title: string } | null`, set only for Manager Sessions (FR-753, FR-757); carried by the existing `sessions:changed` and `sessions.list`.
+- Launch contract (not an IPC channel): `OmpProcessOptions` gains `agent_name: Option<String>`; `process_args` adds `--agent-name <taskName>` only when it is set and the installed omp is at least the version T1810 records; otherwise nothing is added and the launch succeeds (FR-754, FR-755).
+
 ## Windows notifications (FR-027)
 
 Main sends a notification when a Session becomes `needs-you` or finishes (`working` to `idle`) and no Refract window is focused. Clicking it focuses the window and emits `ui:open-session`. Nothing else notifies. Dev mode calls `app.setAppUserModelId(process.execPath)` first, or notifications may not show.
+
+## Checklist time boxes and alarms (issue #2643, FR-640 to FR-659)
+
+`checklist.mutate` ops `add` and `edit` accept `timeBox` and `alarm` (shapes in data-model.md); `{ "kind": "none" }` clears the box; refusals come back as data with `invalid_time_box` or `invalid_alarm`.
+
+`checklist.snooze({ sessionId, checklistId, itemId, minutes })` with `minutes` 5 or 15 returns `{ snoozedUntil }`; any other value, an unknown item or a Session that is not live is an `IpcError`. A snooze never changes the checklist `rev`.
+
+| Event | Payload | Purpose |
+| --- | --- | --- |
+| `checklist:alarm` | `{ sessionId, checklistId, itemId, kind: 'warning' \| 'due', text, dueAt }` | A timed step's bell fired; the renderer shows the in-app toast with Snooze 5 min, Snooze 15 min and Open. |
+| `ui:reveal-checklist-item` | `{ sessionId, itemId }` | Emitted when the user clicks a checklist alarm notification, after `ui:open-session`. |
+
+`refract_checklist` accepts the same fields on its item schema and ops, and `get` returns, for a timed item, `dueAt`, `timeState`, `startedAt`, `completedAt` and, for any completed item, `timeTakenSeconds`.

@@ -19,6 +19,11 @@ struct FakeHost {
     emitted: Arc<Notify>,
     /// `(payload, whether the Session's file was on disk when the event was emitted)`.
     emits: Arc<Mutex<Vec<(Value, bool)>>>,
+    /// Set to make the fake caller a member of a Director tree whose home is `s1`.
+    tree: Option<TreeCaller>,
+    children: Vec<String>,
+    /// Who the fake registry says shares the home's file; `None` means the owner alone.
+    audience: Option<Vec<String>>,
 }
 
 impl Host for FakeHost {
@@ -38,6 +43,17 @@ impl Host for FakeHost {
     }
     fn is_deleting(&self, _id: &str) -> bool {
         false
+    }
+    async fn tree_caller(&self) -> Option<TreeCaller> {
+        self.tree.clone()
+    }
+    async fn live_children(&self, _home_id: &str) -> Vec<String> {
+        self.children.clone()
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        (self.audience)
+            .clone()
+            .unwrap_or_else(|| vec![owner.to_string()])
     }
     async fn ask(&self, _card: PendingRequest) -> Result<(), ToolError> {
         self.asks.fetch_add(1, Ordering::SeqCst);
@@ -75,6 +91,9 @@ fn host(approve: bool) -> Arc<FakeHost> {
         checks: AtomicUsize::new(0),
         emitted: Arc::new(Notify::new()),
         emits: Arc::new(Mutex::new(Vec::new())),
+        tree: None,
+        children: Vec::new(),
+        audience: None,
     })
 }
 
@@ -302,6 +321,7 @@ async fn seed_pending_complete(host: &FakeHost) {
                 item_id: "i1".into(),
                 turn_marker: marker,
                 started: false,
+                session_id: "s1".into(),
             });
             Ok(())
         })
@@ -367,7 +387,9 @@ fn many_items_args(count: usize) -> Value {
 async fn hint_of(host: &FakeHost) -> Option<String> {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
-        .read(&live, crate::checklist::hint::checklist_hint)
+        .read(&live, |file| {
+            crate::checklist::hint::checklist_hint(file, "s1")
+        })
         .await
         .unwrap()
 }
@@ -375,7 +397,9 @@ async fn hint_of(host: &FakeHost) -> Option<String> {
 async fn agent_seen_of(host: &FakeHost) -> u64 {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
-        .read(&live, |file| file.active.as_ref().unwrap().agent_seen_rev)
+        .read(&live, |file| {
+            file.active.as_ref().unwrap().cursor("s1").seen_rev
+        })
         .await
         .unwrap()
 }
@@ -481,3 +505,6 @@ async fn get_with_no_active_checklist_changes_nothing() {
     assert_eq!(got, json!({ "state": "none" }));
     assert!(!host.file_of("s1").exists());
 }
+
+#[path = "checklist_tool_tree.test.rs"]
+mod tree;

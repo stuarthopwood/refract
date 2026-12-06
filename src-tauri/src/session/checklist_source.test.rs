@@ -21,13 +21,13 @@ fn user(text: &str, source: Option<MessageSource>) -> Arc<TranscriptItem> {
 
 fn sent(text: &str) -> Vec<SendRecord> {
     let mut file = ChecklistFile::empty();
-    add_send_record(&mut file, "c1", "i1", 3, SendAction::Ask, text);
+    add_send_record(&mut file, "c1", "i1", 3, SendAction::Ask, text, "s1");
     file.send_records
 }
 
 fn sent_as(text: &str, action: SendAction) -> Vec<SendRecord> {
     let mut file = ChecklistFile::empty();
-    add_send_record(&mut file, "c1", "i1", 3, action, text);
+    add_send_record(&mut file, "c1", "i1", 3, action, text, "s1");
     file.send_records
 }
 

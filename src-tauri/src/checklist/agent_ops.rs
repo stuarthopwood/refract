@@ -4,18 +4,21 @@
 use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus};
 use super::ops::{
-    add_item, bump_rev, check_op_count, edit_item, find, move_item, reject_locked, remove_item,
-    set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
+    add_item, assign_item, bump_rev, check_op_count, edit_item, find, move_item, reject_locked,
+    remove_item, set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields,
+    ErrorCode,
 };
 
-/// Applies an agent's op batch to a checklist all-or-none under agent authority.
+/// Applies an agent's op batch to a checklist all-or-none under agent authority. `reader` is the
+/// Session that makes the call: its own issued watermark bounds the `base_rev` it may quote.
 pub fn apply_agent(
     list: &Checklist,
+    reader: &str,
     base_rev: u64,
     ops: &[ChecklistOp],
 ) -> Result<Applied, ChecklistError> {
     check_op_count(ops.len())?;
-    check_conflicts(list, base_rev, ops)?;
+    check_conflicts(list, reader, base_rev, ops)?;
     // Ops run on a clone so the first failing op leaves the caller's checklist untouched.
     let mut next = list.clone();
     let rev = bump_rev(&mut next);
@@ -35,11 +38,12 @@ pub fn apply_agent(
 /// listing every such item.
 fn check_conflicts(
     list: &Checklist,
+    reader: &str,
     base_rev: u64,
     ops: &[ChecklistOp],
 ) -> Result<(), ChecklistError> {
     // A rev the agent was never told about must not hide a change it has not seen.
-    let base_rev = base_rev.min(list.issued_seen_rev);
+    let base_rev = base_rev.min(list.cursor(reader).issued_seen_rev);
     let mut changed: Vec<String> = Vec::new();
     for id in ops.iter().filter_map(ChecklistOp::target_id) {
         let stale = list.items.iter().any(|i| i.id == id && i.rev > base_rev);
@@ -115,6 +119,8 @@ fn apply_one(
             text,
             group,
             depends_on,
+            time_box,
+            alarm,
             ..
         } => {
             let at = find(list, id)?;
@@ -127,6 +133,8 @@ fn apply_one(
                 text: text.as_deref(),
                 group: group.as_deref(),
                 depends_on: depends_on.as_deref(),
+                time_box: time_box.as_ref(),
+                alarm: alarm.as_ref(),
             };
             edit_item(list, id, fields, rev, Actor::Agent)?;
         }
@@ -159,6 +167,11 @@ fn apply_one(
                 return Err(ChecklistError::item(ErrorCode::DeveloperItem, id));
             }
             set_value(&mut list.items[at], value, rev, Actor::Agent)?;
+        }
+        ChecklistOp::Assign { id, assignee } => {
+            let at = find(list, id)?;
+            frozen(&list.items[at])?;
+            assign_item(&mut list.items[at], assignee.as_deref(), rev, Actor::Agent)?;
         }
     }
     Ok(())

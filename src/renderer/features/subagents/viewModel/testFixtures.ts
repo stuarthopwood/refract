@@ -23,6 +23,8 @@ export function subagentSummary(overrides: Partial<SubagentSummary> & { nameOrTa
     specIndex: 0,
     status: 'finished',
     startedAt: 1000,
+    persona: null,
+    ompId: overrides.nameOrTask,
     ...overrides
   }
 }

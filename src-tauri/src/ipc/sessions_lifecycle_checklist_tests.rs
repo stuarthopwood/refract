@@ -85,6 +85,65 @@ async fn delete_removes_checklist_file_and_tombstones_the_session() {
 }
 
 #[tokio::test]
+async fn deleting_a_manager_clears_its_cursor_from_the_homes_list_and_keeps_the_list() {
+    use crate::checklist::test_support::{checklist, item};
+    let dir = temp_registry_dir("checklist-manager-delete");
+    let state = make_state(&dir).await;
+    let repo = init_repo().await;
+    state
+        .registry
+        .lock()
+        .await
+        .add_repository(make_repository("repo-1", &repo.to_string_lossy()))
+        .await
+        .expect("add_repository");
+    let added =
+        add_worktree_with_generated_name(&repo, "main", crate::git::repo_trust::RepoTrust::Trusted)
+            .await
+            .expect("create worktree");
+    let mut manager = make_session(
+        "tree-manager",
+        "repo-1",
+        &added.worktree_path.to_string_lossy(),
+        &added.branch,
+    );
+    manager.parent_session_id = Some("tree-home".to_string());
+    manager.manager = true;
+    {
+        let mut registry = state.registry.lock().await;
+        let home = make_session("tree-home", "repo-1", "C:/nowhere/worktree", "feature");
+        registry.add_session(home).await.expect("add_session");
+        registry.add_session(manager).await.expect("add_session");
+    }
+    let store = state.session_manager.checklists();
+    store
+        .apply(&live("tree-home"), |f| {
+            let mut list = checklist(vec![item("i1")]);
+            list.cursor_mut("tree-home").seen_rev = 1;
+            list.cursor_mut("tree-manager").seen_rev = 1;
+            f.active = Some(list);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let args = super::shown_counts::confirmed_delete_args(&state, "tree-manager").await;
+    sessions_delete(state.clone(), args)
+        .await
+        .expect("delete must succeed");
+    wait_until_settled("tree-manager").await;
+
+    let list = store
+        .read(&live("tree-home"), |f| f.active.clone())
+        .await
+        .unwrap()
+        .expect("the home's list survives");
+    assert!(!list.readers.contains_key("tree-manager"));
+    assert_eq!(list.cursor("tree-home").seen_rev, 1);
+    assert_eq!(list.items.len(), 1);
+}
+
+#[tokio::test]
 async fn archive_keeps_checklist_file() {
     let dir = temp_registry_dir("checklist-archive");
     let state = make_state(&dir).await;

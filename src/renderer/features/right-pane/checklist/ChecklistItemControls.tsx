@@ -1,12 +1,14 @@
 import { ChevronDownIcon, ChevronRightIcon, PencilLineIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/ui/spinner'
-import { useEffect, useRef, useState, type FocusEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
+import { useSessionsStore } from '@/state/sessions-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ItemForm, ItemNoteLine } from './ItemForm'
+import { TimeBoxFields } from './TimeBoxFields'
 import {
   canDoItem,
   canRefocusAfterSend,
@@ -20,6 +22,7 @@ import {
   showsDoItem,
   showsDoItemHint,
   submitAndRefocus,
+  itemTargetSession,
   type ItemFormMode
 } from './item-controls'
 
@@ -36,6 +39,7 @@ interface ControlsViewProps {
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
   textareaRef?: Ref<HTMLTextAreaElement>
+  timeFields?: ReactNode
   onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onToggle: () => void
@@ -67,6 +71,7 @@ export function ChecklistItemControlsView({
   rootRef,
   disclosureRef,
   textareaRef,
+  timeFields,
   onFocusWithin,
   onBlurWithin,
   onToggle,
@@ -148,6 +153,7 @@ export function ChecklistItemControlsView({
             agentRunning={agentRunning}
             inFlight={inFlight}
             textareaRef={textareaRef}
+            timeFields={timeFields}
             onModeChange={onModeChange}
             onTextChange={onTextChange}
             onSend={onSend}
@@ -167,7 +173,10 @@ interface ChecklistItemControlsProps {
 }
 
 /** Wires one item's controls to the drafts store and the send path; only this item's slice re-renders it. */
-export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning }: ChecklistItemControlsProps) {
+export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning }: ChecklistItemControlsProps) {
+  // The turn goes to the step's Manager, so whether "the agent" is running is that Session's state, not the open panel's.
+  const targetId = itemTargetSession(item, sessionId)
+  const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
   const open = useChecklistDraftsStore((s) => s.openKey === key)
   const draft = useChecklistDraftsStore((s) => s.drafts[key])
@@ -211,6 +220,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       rootRef={rootRef}
       disclosureRef={disclosureRef}
       textareaRef={textareaRef}
+      timeFields={<TimeBoxFields sessionId={sessionId} item={item} />}
       onFocusWithin={() => setFocused(true)}
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)

@@ -1,6 +1,6 @@
 {
   "name": "refract",
-  "version": "0.77.0",
+  "version": "0.78.0",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "description": "Desktop workspace that drives omp --mode rpc-ui, one process per session worktree.",
@@ -47,7 +47,8 @@
     "ci:local": "node scripts/ci-local.mjs",
     "cache:sweep": "node scripts/cache-sweep.mjs",
     "release": "node scripts/release.mjs",
-    "release:local": "node scripts/release-local.mjs"
+    "release:local": "node scripts/release-local.mjs",
+    "voice:build": "node scripts/fetch-voice-binaries.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

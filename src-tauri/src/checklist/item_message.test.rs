@@ -20,7 +20,7 @@ fn run(
     text: Option<&str>,
 ) -> Result<Prepared, ChecklistError> {
     let base = rev_of(file);
-    prepare(file, "p1", "i1", base, action, text)
+    prepare(file, "p1", "i1", base, action, text, "s1")
 }
 
 /// A refused call leaves the file byte-for-byte as it was.
@@ -126,7 +126,16 @@ fn complete_checks_order_unknown_then_not_completable_then_value_required() {
     let mut file = file_with(vec![blocked]);
     let base = rev_of(&file);
 
-    let unknown = prepare(&mut file, "p1", "i9", base, SendAction::Complete, None).unwrap_err();
+    let unknown = prepare(
+        &mut file,
+        "p1",
+        "i9",
+        base,
+        SendAction::Complete,
+        None,
+        "s1",
+    )
+    .unwrap_err();
     let not_completable = refused(&mut file, SendAction::Complete, None);
     assert_eq!(unknown.code, ErrorCode::UnknownItem);
     assert_eq!(not_completable.code, ErrorCode::NotAgentCompletable);
@@ -194,11 +203,11 @@ fn stale_base_rev_is_item_changed_on_value_and_complete() {
         let mut file = file_with(vec![touched.clone()]);
         let before = file.clone();
 
-        let err = prepare(&mut file, "p1", "i1", 3, action, Some("x")).unwrap_err();
+        let err = prepare(&mut file, "p1", "i1", 3, action, Some("x"), "s1").unwrap_err();
 
         assert_eq!(err.code, ErrorCode::ItemChanged);
         assert_eq!(file, before);
-        assert!(prepare(&mut file, "p1", "i1", 5, action, Some("x")).is_ok());
+        assert!(prepare(&mut file, "p1", "i1", 5, action, Some("x"), "s1").is_ok());
     }
 }
 
@@ -252,7 +261,8 @@ fn a_refused_call_writes_no_record() {
     let mut file = file_with(vec![item("i1")]);
 
     refused(&mut file, SendAction::Ask, Some(" "));
-    let wrong_list = prepare(&mut file, "p9", "i1", 1, SendAction::Ask, Some("x")).unwrap_err();
+    let wrong_list =
+        prepare(&mut file, "p9", "i1", 1, SendAction::Ask, Some("x"), "s1").unwrap_err();
 
     assert_eq!(
         wrong_list,
@@ -269,14 +279,32 @@ fn do_this_item_is_refused_while_waiting_and_works_after_the_dependency_complete
     let before = file.clone();
     let base = rev_of(&file);
 
-    let err = prepare(&mut file, "p1", "i2", base, SendAction::Complete, None).unwrap_err();
+    let err = prepare(
+        &mut file,
+        "p1",
+        "i2",
+        base,
+        SendAction::Complete,
+        None,
+        "s1",
+    )
+    .unwrap_err();
     assert_eq!(err.code, ErrorCode::WaitingOnDependency);
     assert_eq!(err.item_ids, ["i1"]);
     assert_eq!(file, before);
 
     let list = file.active.as_mut().unwrap();
     list.items[0] = crate::checklist::test_support::completed("i1", Actor::Developer);
-    let out = prepare(&mut file, "p1", "i2", base, SendAction::Complete, None).unwrap();
+    let out = prepare(
+        &mut file,
+        "p1",
+        "i2",
+        base,
+        SendAction::Complete,
+        None,
+        "s1",
+    )
+    .unwrap();
     assert!(out.changed);
     assert!(file.pending_complete.iter().any(|e| e.item_id == "i2"));
 }

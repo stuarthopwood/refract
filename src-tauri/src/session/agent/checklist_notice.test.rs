@@ -11,7 +11,8 @@ use crate::session::agent::pause_subagents::fixture::{fixture_with, Fixture, Stu
 const HINT: &str = "Checklist p1 changed by the developer after rev 0: tick i1. \
                     Call refract_checklist get.";
 
-fn ticked_by_developer(seen: bool) -> Checklist {
+/// A list the developer ticked; `seen_by` is the reader that has already confirmed the change.
+fn ticked_by_developer(seen_by: Option<&str>) -> Checklist {
     let list = checklist(vec![item("i1")]);
     let mut list = apply_developer(
         &list,
@@ -20,8 +21,8 @@ fn ticked_by_developer(seen: bool) -> Checklist {
     )
     .unwrap()
     .checklist;
-    if seen {
-        list.agent_seen_rev = list.rev;
+    if let Some(reader) = seen_by {
+        list.cursor_mut(reader).seen_rev = list.rev;
     }
     list
 }
@@ -54,7 +55,7 @@ async fn last_prompt(fx: &Fixture) -> String {
 #[tokio::test]
 async fn checklist_hint_added_when_agent_behind() {
     let fx = fixture_with(Stub::default()).await;
-    seed(&fx, ticked_by_developer(false)).await;
+    seed(&fx, ticked_by_developer(None)).await;
 
     fx.agent.send("hello".to_string(), None).await.unwrap();
 
@@ -65,7 +66,7 @@ async fn checklist_hint_added_when_agent_behind() {
 #[tokio::test]
 async fn no_hint_when_seen() {
     let fx = fixture_with(Stub::default()).await;
-    seed(&fx, ticked_by_developer(true)).await;
+    seed(&fx, ticked_by_developer(Some(&fx.agent.session_id))).await;
 
     fx.agent.send("hello".to_string(), None).await.unwrap();
 
@@ -76,7 +77,7 @@ async fn no_hint_when_seen() {
 #[tokio::test]
 async fn hint_line_appended_after_handoff_line() {
     let fx = fixture_with(Stub::default()).await;
-    seed(&fx, ticked_by_developer(false)).await;
+    seed(&fx, ticked_by_developer(None)).await;
     fx.agent.state.lock().await.pending_agent_notice = vec!["Handoff failed: boom".to_string()];
 
     fx.agent.send("hello".to_string(), None).await.unwrap();
@@ -91,7 +92,7 @@ async fn hint_line_appended_after_handoff_line() {
 #[tokio::test]
 async fn a_new_conversation_hears_the_checklist_once() {
     let fx = fixture_with(Stub::default()).await;
-    seed(&fx, ticked_by_developer(true)).await;
+    seed(&fx, ticked_by_developer(Some(&fx.agent.session_id))).await;
     fx.agent.state.lock().await.checklist_line_due = true;
 
     fx.agent.send("one".to_string(), None).await.unwrap();

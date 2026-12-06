@@ -5,8 +5,8 @@
 use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemStatus, LastDeveloperOp, OpKind};
 use super::ops::{
-    add_item, bump_rev, edit_item, find, move_item, reject_locked, remove_item, set_status,
-    set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
+    add_item, assign_item, bump_rev, edit_item, find, move_item, reject_locked, remove_item,
+    set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
 };
 
 /// One op per call (`checklist.mutate`). `base_rev` only guards the agent's changes: two developer
@@ -32,6 +32,8 @@ pub fn apply_developer(
             text,
             group,
             depends_on,
+            time_box,
+            alarm,
             ..
         } => {
             find(&next, id)?;
@@ -40,6 +42,8 @@ pub fn apply_developer(
                 text: text.as_deref(),
                 group: group.as_deref(),
                 depends_on: depends_on.as_deref(),
+                time_box: time_box.as_ref(),
+                alarm: alarm.as_ref(),
             };
             let changed = edit_item(&mut next, id, fields, rev, Actor::Developer)?;
             let at = find(&next, id)?;
@@ -79,6 +83,12 @@ pub fn apply_developer(
             let item = &mut next.items[at];
             set_value(item, value, rev, Actor::Developer)?;
             record(item, OpKind::SetValue, rev, Vec::new());
+        }
+        ChecklistOp::Assign { id, assignee } => {
+            let at = find(&next, id)?;
+            let item = &mut next.items[at];
+            assign_item(item, assignee.as_deref(), rev, Actor::Developer)?;
+            record(item, OpKind::Edit, rev, vec!["assignee".into()]);
         }
     }
     refresh_waiting(&mut next);

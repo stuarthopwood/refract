@@ -134,6 +134,13 @@ pub struct Settings {
     pub idle_stop_minutes: Option<u32>,
     /// Global default MCP policy; a Project may override it (`mcp_policy.rs`, #2155).
     pub mcp_policy: crate::mcp_policy::McpPolicy,
+    #[serde(flatten)]
+    pub director: director_strict::DirectorSettings,
+    #[serde(flatten)]
+    pub agent_personas: agent_personas::AgentPersonaSettings,
+    /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
+    #[serde(flatten)]
+    pub voice: voice::VoiceSettings,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -144,8 +151,9 @@ pub struct Settings {
 mod settings_parse;
 pub(crate) use settings_parse::sanitize_collapsed_ids;
 use settings_parse::{
-    clamp_pull_requests_list_width_px, default_session_list_collapse, parse_session_list_collapse,
-    parse_session_readout, parse_split_layout, PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT,
+    clamp_pull_requests_list_width_px, default_session_list_collapse,
+    parse_pull_requests_list_width_px, parse_session_list_collapse, parse_session_readout,
+    parse_split_layout,
 };
 #[path = "activity_text.rs"]
 mod activity_text;
@@ -180,8 +188,12 @@ pub use conversation_retention::ConversationRetention;
 #[path = "session_cleanup.rs"]
 pub mod session_cleanup;
 pub use session_cleanup::SessionCleanup;
+#[path = "agent_personas.rs"]
+mod agent_personas;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
+#[path = "director_strict.rs"]
+mod director_strict;
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
 #[path = "idle_stop.rs"]
@@ -208,6 +220,8 @@ pub use transcript_display::{ToolTargets, TranscriptDisplaySettings};
 pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
+#[path = "voice.rs"]
+pub mod voice;
 use right_pane::RightPaneState;
 
 pub struct SettingsStore {
@@ -310,11 +324,7 @@ impl SettingsStore {
             _ => default_session_list_collapse(),
         };
         // #930: one width for every Project; clamped rather than trusted.
-        let pull_requests_list_width_px = object
-            .get("pullRequestsListWidthPx")
-            .and_then(Value::as_i64)
-            .map(clamp_pull_requests_list_width_px)
-            .unwrap_or(PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT);
+        let pull_requests_list_width_px = parse_pull_requests_list_width_px(&object);
         let right_pane = right_pane::parse_from_disk(&object);
 
         let custom_theme = object
@@ -323,7 +333,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 43] = [
+        const KNOWN_FIELDS: [&str; 48] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -367,10 +377,15 @@ impl SettingsStore {
             session_cleanup::KEY,
             idle_stop::KEY,
             mcp_policy::KEY,
+            agent_personas::KEY,
+            agent_personas::TONE_KEY,
+            voice::ENABLED_KEY,
+            voice::CHORD_KEY,
+            voice::SEND_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()))
+            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !director_strict::owns(key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 
@@ -418,6 +433,9 @@ impl SettingsStore {
             session_cleanup,
             idle_stop_minutes,
             mcp_policy,
+            director: director_strict::parse(&object),
+            agent_personas: agent_personas::parse(&object),
+            voice: voice::parse(&object),
             extra,
         };
 
@@ -525,6 +543,9 @@ impl SettingsStore {
         session_cleanup::write(&mut map, self.data.session_cleanup);
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
+        director_strict::write(&mut map, &self.data.director);
+        agent_personas::write(&mut map, &self.data.agent_personas);
+        voice::write(&mut map, &self.data.voice);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,
@@ -548,30 +569,6 @@ impl SettingsStore {
     pub async fn set_approval_mode(&mut self, mode: ApprovalMode) -> std::io::Result<Settings> {
         let next = Settings {
             approval_mode: mode,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
-    }
-
-    /// An unrecognised `kind` is a no-op; the IPC handler validates it first.
-    pub async fn set_readout_visibility(
-        &mut self,
-        kind: &str,
-        visible: bool,
-    ) -> std::io::Result<Settings> {
-        let mut readout = self.data.session_readout.clone();
-        match kind {
-            "changes" => readout.changes = visible,
-            "context-usage" => readout.context_usage = visible,
-            "turn-time" => readout.turn_time = visible,
-            "current-time" => readout.current_time = visible,
-            "subagents" => readout.subagents = visible,
-            "todo-progress" => readout.todo_progress = visible,
-            "current-work" => readout.current_work = visible,
-            _ => return Ok(self.data.clone()),
-        }
-        let next = Settings {
-            session_readout: readout,
             ..self.data.clone()
         };
         self.persist_whole(next).await

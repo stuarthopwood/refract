@@ -129,12 +129,15 @@ async fn make_state(dir: &Path) -> AppState {
     let app_handle_slot: Arc<StdMutex<Option<tauri::AppHandle>>> = Arc::new(StdMutex::new(None));
     let events = EventSink::new(app_handle_slot.clone(), registry.clone());
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
+    let voice =
+        refract_tauri_lib::ipc::voice::app_service(dir.to_path_buf(), app_handle_slot.clone());
     AppState {
         data_dir: dir.to_path_buf(),
         registry,
         settings,
         app_handle: app_handle_slot,
         session_manager,
+        voice,
     }
 }
 
@@ -367,6 +370,9 @@ fn scrub_known_divergences(value: &mut Value) {
             // Issue #1639: `collabHostAvailable` (the Remote access gate) is a Rust-only runtime
             // view field -- Electron never had a collab surface (epic #797 rule 5 again).
             map.remove("collabHostAvailable");
+            // Issue #2674: `directorTree` (the Session is a Director or a Manager of one tree) is
+            // a Rust-only runtime view field, like `collabHostAvailable` (epic #797 rule 5 again).
+            map.remove("directorTree");
             // Issue #741: a Session's own `pinnedModel` field (the persisted pin state) is a
             // brand-new, Rust-only field -- `shared/ipc.ts`'s own doc comment already notes
             // Electron never ports this family either, so it never appears on that shell's
@@ -376,6 +382,8 @@ fn scrub_known_divergences(value: &mut Value) {
                 map.remove("pinnedModel");
                 // Issue #2004: Session `kind` is Rust-only.
                 map.remove("kind");
+                // Issue #2673: Session `manager` (Manager Session flag) is Rust-only.
+                map.remove("manager");
             }
             // FR-604/FR-613: a Repository's `trusted` (Project trust) is Rust-only. Discriminated by
             // `defaultBranch`/`addedAt`, two sibling keys unique to a Repository object shape.

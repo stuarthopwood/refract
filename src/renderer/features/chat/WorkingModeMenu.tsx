@@ -1,19 +1,13 @@
-import { BellOffIcon, ListChecksIcon, MessagesSquareIcon, MousePointerClickIcon } from 'lucide-react'
-import { ModePill, type ModePillItem } from '@/components/ModePill'
-import { useSessionsStore } from '@/state'
+import { ModePill } from '@/components/ModePill'
+import { useSessionsStore, useSettingsStore } from '@/state'
 import type { WorkingMode } from '../../../shared/workingMode'
-
-const MODE_ITEMS: ModePillItem<WorkingMode>[] = [
-  { value: 'interactive', label: 'Interactive', hint: 'Normal turns; you answer questions.', icon: MousePointerClickIcon },
-  { value: 'plan', label: 'Plan mode', hint: 'Plans first. Restarts the Session to switch.', icon: ListChecksIcon },
-  { value: 'grill', label: 'Grill mode', hint: 'Interviews you one question at a time before any code edits.', icon: MessagesSquareIcon },
-  { value: 'away', label: 'Away mode', hint: 'Answers questions itself; denies approvals.', icon: BellOffIcon }
-]
+import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './WorkingModeMenu.model'
 
 /** Per-Session working-mode picker; Approval mode stays app-wide in its own pill. */
 export function WorkingModeMenu({ sessionId }: { sessionId: string }) {
   const session = useSessionsStore((state) => state.sessions.find((candidate) => candidate.id === sessionId))
   const currentMode = session?.workingMode ?? 'interactive'
+  const directorStrict = useSettingsStore((state) => state.settings.directorStrict === true)
   const pendingMode = session?.workingModePending ?? null
   const pendingItem = pendingMode ? MODE_ITEMS.find((item) => item.value === pendingMode) : undefined
 
@@ -28,9 +22,10 @@ export function WorkingModeMenu({ sessionId }: { sessionId: string }) {
     <ModePill
       scope={sessionId}
       noun="working mode"
-      items={MODE_ITEMS}
+      items={modeItemsFor(session)}
       value={currentMode}
       pendingLabel={pendingItem ? `${pendingItem.label} after this turn` : null}
+      triggerLabel={modeTriggerLabel(currentMode, directorStrict)}
       onSelect={handleSelect}
     />
   )

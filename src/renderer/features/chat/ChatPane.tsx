@@ -43,6 +43,8 @@ import { HOLIDAY_CONTENT } from '../holidays/holidayContent'
 import { ChatHeader } from './ChatHeader'
 import { MessageInput } from './MessageInput'
 import { ComposerAboveStack } from './ComposerAboveStack'
+import { SideQuestionAnswer } from './SideQuestionAnswer'
+import { composerModeFor } from './composer-mode'
 import { useQueuedMessages } from './useQueuedMessages'
 import { SessionStartNotice } from './SessionStartNotice'
 import { pickStartingMessageIndex, STARTING_MESSAGES, STARTING_MESSAGE_EMOJI } from './startingMessages'
@@ -705,6 +707,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           }
         />
       </div>
+      {composerModeFor(session) === 'side-question' && <SideQuestionAnswer sessionId={sessionId} />}
       {sleeping && (
         <p id={sleepingHintId} data-testid="sleeping-hint" className="px-4 pb-1 text-xs text-muted-foreground">
           Agent stopped while idle. Send a message to wake this Session.

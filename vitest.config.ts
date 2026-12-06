@@ -18,6 +18,7 @@ export default defineConfig({
       'docs/spike/collab-gate.test.mjs',
       'docs/spike/2511-avatar/avatar.test.ts',
       'scripts/cargo-cache-helpers.test.mjs',
+      'scripts/fetch-voice-binaries.test.mjs',
       'scripts/check-parity.test.mjs',
       'scripts/check-drag-regions.test.mjs',
       'scripts/check-scratch-folder.test.mjs',

@@ -12,6 +12,7 @@ import { useGitChangesStore } from './git-changes-store'
 import { useSideChatStore } from './side-chat-store'
 import { useSessionListStore } from './session-list-store'
 import { useSyncStore } from './sync-store'
+import { useBinaryAnswerStore } from './binary-answer-store'
 
 interface SessionsState {
   sessions: SessionSummary[]
@@ -120,6 +121,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
               launchedMode: event.launchedMode,
               pendingMode: event.pendingMode,
               workingMode: event.workingMode,
+              directorTree: event.directorTree,
               workingModePending: event.workingModePending ?? null
             }
           : session
@@ -145,6 +147,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       useSessionListStore.getState().pruneParents(liveParentIds(result.value))
       useSessionListStore.getState().pruneConversationLists(listedIds)
       useSyncStore.getState().pruneSessions(listedIds)
+      useBinaryAnswerStore.getState().pruneSessions(listedIds)
       const liveIds = new Set(result.value.filter((session) => !session.archivedAt).map((session) => session.id))
       useGitChangesStore.getState().pruneSessionUi(liveIds)
       useSideChatStore.getState().pruneSessions(liveIds)

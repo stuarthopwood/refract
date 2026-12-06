@@ -7,13 +7,14 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 use super::dependencies::{clear_file_waiting, refresh_file_waiting};
 use super::model::ChecklistFile;
 use super::ops::ChecklistError;
 use super::records::settle_all;
 use super::store_load::{load, LoadError};
+use super::timers::prune;
 use crate::store::atomic_json::write_json_file;
 
 const MAX_SESSION_ID_BYTES: usize = 128;
@@ -75,6 +76,8 @@ pub struct ChecklistStore {
     slots: Mutex<HashMap<String, SlotHandle>>,
     /// Sessions whose omp refused the Refract tools, so the panel can say the agent cannot use a checklist.
     tool_unavailable: Mutex<HashSet<String>>,
+    /// Woken after each write that reached disk, so the alarm scheduler re-reads the instants.
+    changed: Notify,
 }
 
 /// A second guard behind the registry: even a live id never reaches the path unless it is plain.
@@ -93,9 +96,32 @@ impl ChecklistStore {
             dir,
             slots: Mutex::new(HashMap::new()),
             tool_unavailable: Mutex::new(HashSet::new()),
+            changed: Notify::new(),
         }
     }
 
+    /// Resolves after a write reached disk. One waiter is enough: the alarm scheduler.
+    pub fn changed(&self) -> &Notify {
+        &self.changed
+    }
+
+    /// Ids of the Sessions whose file is in memory, the ones the alarm scheduler reads.
+    pub async fn loaded_ids(&self) -> Vec<String> {
+        let slots: Vec<(String, SlotHandle)> = self
+            .slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(id, slot)| (id.clone(), Arc::clone(slot)))
+            .collect();
+        let mut ids = Vec::new();
+        for (id, slot) in slots {
+            if matches!(&*slot.lock().await, Slot::Loaded(_)) {
+                ids.push(id);
+            }
+        }
+        ids
+    }
     /// Marks a Session's agent as unable to call `refract_checklist`.
     pub fn set_tool_unavailable(&self, id: &str) {
         self.unavailable().insert(id.to_string());
@@ -149,6 +175,8 @@ impl ChecklistStore {
         };
         let mut next = ChecklistFile::clone(current);
         let out = apply(&mut next).map_err(StoreError::Op)?;
+        // Timer entries of steps that are gone or complete leave in the same write that removed them.
+        prune(&mut next);
         if next != **current {
             // `waitingOn` is wire-only: emptied for the write, then derived again for the swap.
             clear_file_waiting(&mut next);
@@ -156,6 +184,7 @@ impl ChecklistStore {
             refresh_file_waiting(&mut next);
             written.map_err(StoreError::StoreFailed)?;
             *slot = Slot::Loaded(Box::new(next));
+            self.changed.notify_one();
         }
         Ok(out)
     }
@@ -230,6 +259,26 @@ impl ChecklistStore {
         match tokio::fs::remove_file(&path).await {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
+        }
+    }
+
+    /// A deleted Session that was a member of `home_id`'s tree leaves its reader cursor out of the
+    /// shared lists and nothing else: the steps it owned stay, shown as an ended Manager's. The
+    /// home's own deletion goes through `discard`, which drops the file.
+    pub async fn forget_reader(&self, home_id: &str, reader_id: &str) -> Result<(), StoreError> {
+        let live = LiveSession::check(home_id, |_| true, |_| false)?;
+        let forgotten = self
+            .apply(&live, |file| {
+                for list in file.active.iter_mut().chain(file.archived.iter_mut()) {
+                    list.readers.remove(reader_id);
+                }
+                Ok(())
+            })
+            .await;
+        // A home that is already gone has no cursor left to forget.
+        match forgotten {
+            Err(StoreError::Tombstoned) => Ok(()),
+            other => other,
         }
     }
 }

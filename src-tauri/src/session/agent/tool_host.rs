@@ -39,13 +39,22 @@ impl SessionAgent {
     }
 
     /// The state the IPC cores run on, so a tool shares the handlers' gates; `None` at shutdown.
+    /// Tools never record, so this carries one idle voice service shared by every call rather than
+    /// the app's; building it reads the disk, which a tool call must not do each time.
     pub fn tool_app_state(&self) -> Option<crate::ipc::AppState> {
+        static TOOL_VOICE: std::sync::OnceLock<Arc<crate::voice::service::VoiceService>> =
+            std::sync::OnceLock::new();
         let manager = self.tool_manager()?;
+        let data_dir = crate::data_dir();
+        let app_handle = self.events.app_handle_slot();
+        let voice = TOOL_VOICE
+            .get_or_init(|| crate::ipc::voice::app_service(data_dir.clone(), app_handle.clone()));
         Some(crate::ipc::AppState {
-            data_dir: crate::data_dir(),
+            voice: Arc::clone(voice),
+            data_dir,
             registry: manager.registry.clone(),
             settings: manager.settings.clone(),
-            app_handle: self.events.app_handle_slot(),
+            app_handle,
             session_manager: manager,
         })
     }
@@ -57,6 +66,16 @@ impl SessionAgent {
     /// Yolo skips Refract's own approval card, as it skips OMP's.
     pub async fn tool_is_yolo(&self) -> bool {
         self.state.lock().await.launched_mode == ApprovalMode::Auto
+    }
+
+    /// The `mcp__` tool names the developer opted in to for Director launches, from Settings > Sessions.
+    pub(in crate::session) async fn director_mcp_allow(&self) -> Vec<String> {
+        self.settings.lock().await.get().director.mcp_allow
+    }
+
+    /// Whether Use Managers is on, read from Settings > Sessions at the time of the call.
+    pub(in crate::session) async fn use_managers(&self) -> bool {
+        self.settings.lock().await.get().director.use_managers
     }
 
     pub async fn tool_raise_approval(&self, request: PendingRequest) {

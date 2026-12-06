@@ -250,3 +250,25 @@ After starting an agent, binding it with `switch_session` to the saved Conversat
 1. `sessionFile` must equal `Session.currentConversation` (case-insensitive path compare).
 2. `messageCount` must be `> 0`. It may differ from `Session.lastMessageCount` in either direction: OMP appends messages (advisor, hooks, background notices) outside the turn and `session_settled` flow Refract counts, so exact equality would fail a healthy Session after a Stop or Recover; OMP can also drop messages (at least aborted assistant turns) on reload, so a lower count is not itself a failure either (FINDINGS item 44). A lower count re-baselines `lastMessageCount` to the observed value and shows a one-time notice; it does not fail verification.
 3. If either fails, the Session becomes `stopped` with a notice saying which check failed. The empty session OMP created is left unused and no message can be sent until the user chooses recover or another Conversation.
+
+## Checklist time boxes (issue #2643, FR-640 to FR-659)
+
+`ChecklistItem` gains, all optional and omitted when absent: `timeBox`, `alarm`, `startedAt`, `completedAt`.
+
+```ts
+type TimeBox =
+  | { kind: 'duration'; minutes: number }            // 1..10080; due = startedAt + minutes, only while in_progress
+  | { kind: 'due'; at: string }                      // UTC instant
+  | { kind: 'window'; start: string; end: string }   // end after start; due = end
+interface Alarm { on: boolean; warnMinutes?: number } // 0 = no warning; absent = 5; max 1440
+```
+
+`startedAt` is stamped when the item enters `in_progress` and cleared when it leaves for any status but `complete`; `completedAt` is stamped on `complete` and cleared on a reopen. Time taken is `completedAt - startedAt` and exists only when both do.
+
+`ChecklistFile` gains `timers: TimerEntry[]` (default empty, `FILE_VERSION` 3; versions 1 and 2 load with no time box and are rewritten as 3):
+
+```ts
+interface TimerEntry { checklistId: string; itemId: string; warnedAt?: string; dueFiredAt?: string; snoozedUntil?: string }
+```
+
+Entries are dropped when the item is removed or completed or the checklist is archived or replaced. They never change `rev` and never reach `userChanges`. State (`none`, `not_started`, `starts_in`, `running`, `warning`, `overdue`, `done`) is derived from the item and `now`, never stored.

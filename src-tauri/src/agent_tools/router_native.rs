@@ -35,6 +35,9 @@ pub(super) async fn run_native(
         super::checklist_schema::CHECKLIST => {
             super::checklist_tool::checklist(agent, call_id, args).await
         }
+        super::staff_names_schema::STAFF_NAMES => {
+            super::staff_names::staff_names(agent, args).await
+        }
         _ => sessions_send::send(agent, args).await,
     }
 }

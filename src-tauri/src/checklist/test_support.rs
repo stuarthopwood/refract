@@ -6,6 +6,9 @@ use serde_json::Value;
 use super::model::{Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus};
 use super::ops::{decode_op, ChecklistOp};
 
+/// The Session whose cursors the engine tests read and write.
+pub const READER: &str = "s1";
+
 /// An agent-created, agent-owned, upcoming item stamped at `rev` 1.
 pub fn item(id: &str) -> ChecklistItem {
     ChecklistItem {
@@ -28,6 +31,12 @@ pub fn item(id: &str) -> ChecklistItem {
         last_developer_ops: Vec::new(),
         depends_on: Vec::new(),
         waiting_on: Vec::new(),
+        time_box: None,
+        alarm: None,
+        started_at: None,
+        completed_at: None,
+        assignee: None,
+        updated_by_session: None,
     }
 }
 
@@ -54,7 +63,7 @@ pub fn completed(id: &str, by: Actor) -> ChecklistItem {
 pub fn checklist(items: Vec<ChecklistItem>) -> Checklist {
     let mut list = Checklist::empty("p1".into(), "plan".into(), "now".into());
     list.rev = items.iter().map(|i| i.rev).max().unwrap_or(0);
-    list.issued_seen_rev = list.rev;
+    list.cursor_mut(READER).issued_seen_rev = list.rev;
     list.next_item_seq = items.len() as u64 + 1;
     list.items = items;
     list

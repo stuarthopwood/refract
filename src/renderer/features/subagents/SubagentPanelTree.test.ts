@@ -84,6 +84,14 @@ describe('AgentsGroupSection', () => {
     expect(textOf(html)).toContain('Bg Background')
   })
 
+  it('leads a persona row with its display name and muted title, still followed by the Background marker', () => {
+    const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+    const html = render([subagentSummary({ nameOrTask: 'Flake2668', id: 'p', status: 'running', background: true, persona, ompId: 'Flake2668' })])
+    expect(html).toMatch(/text-muted-foreground[^>]*>, Test lead</)
+    expect(textOf(html)).toContain('Priya Shah, Test lead Background')
+    expect(textOf(html)).not.toContain('Flake2668')
+  })
+
   // #1864, FR-258: the group header and each agent row are one button, so a reference in them is a non-focusable span.
   it('shows a reference in the Session name or an agent name without adding a button or tab stop', () => {
     // Mutation: drop `nested` (a button inside the row button), or render the name as a plain string.

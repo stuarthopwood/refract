@@ -8,14 +8,15 @@ use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, OpKind, PendingComplete, SendAction, SendRecord,
     MAX_SEND_RECORDS,
 };
-use super::ops::{bump_rev, stamp};
+use super::ops::{bump_rev, stamp, stamp_times};
 
 /// Hashes send text so a record never stores the text itself.
 pub fn text_hash(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-/// Newest last; the oldest records are evicted once the cap is exceeded.
+/// Newest last; the oldest records are evicted once the cap is exceeded. `session_id` is the
+/// Session the turn is sent to.
 pub fn add_send_record(
     file: &mut ChecklistFile,
     checklist_id: &str,
@@ -23,6 +24,7 @@ pub fn add_send_record(
     rev: u64,
     action: SendAction,
     text: &str,
+    session_id: &str,
 ) {
     file.send_records.push(SendRecord {
         checklist_id: checklist_id.to_string(),
@@ -30,6 +32,7 @@ pub fn add_send_record(
         rev,
         action,
         text_hash: text_hash(text),
+        session_id: session_id.to_string(),
     });
     let excess = file.send_records.len().saturating_sub(MAX_SEND_RECORDS);
     file.send_records.drain(..excess);
@@ -99,13 +102,14 @@ fn has_complete_record(file: &ChecklistFile, entry: &PendingComplete) -> bool {
 }
 
 /// Under the Session lock, before the turn goes out: the item becomes `in_progress`, an entry and
-/// the send record are added. `build` receives the new `rev` and returns the turn text, so the
-/// envelope carries the `rev` it is recorded under and the record hashes the text actually sent.
-/// Returns the `turnMarker` and that text, or `None` when there is nothing to start (the caller
-/// checks owner and value rules).
+/// the send record are added for the Session the turn goes to. `build` receives the new `rev` and
+/// returns the turn text, so the envelope carries the `rev` it is recorded under and the record
+/// hashes the text actually sent. Returns the `turnMarker` and that text, or `None` when there is
+/// nothing to start (the caller checks owner and value rules).
 pub fn accept_complete(
     file: &mut ChecklistFile,
     item_id: &str,
+    session_id: &str,
     build: impl FnOnce(u64) -> String,
 ) -> Option<(u64, String)> {
     let list = file.active.as_mut()?;
@@ -121,8 +125,10 @@ pub fn accept_complete(
     let rev = bump_rev(list);
     let text = build(rev);
     let item = &mut list.items[idx];
-    item.previous_status = Some(item.status);
+    let was = item.status;
+    item.previous_status = Some(was);
     item.status = ItemStatus::InProgress;
+    stamp_times(item, was);
     item.status_rev = rev;
     stamp(item, rev, Actor::Developer);
     refresh_waiting(list);
@@ -131,6 +137,7 @@ pub fn accept_complete(
         item_id: item_id.to_string(),
         turn_marker: rev,
         started: false,
+        session_id: session_id.to_string(),
     });
     add_send_record(
         file,
@@ -139,6 +146,7 @@ pub fn accept_complete(
         rev,
         SendAction::Complete,
         &text,
+        session_id,
     );
     Some((rev, text))
 }
@@ -146,7 +154,9 @@ pub fn accept_complete(
 fn restore_previous(list: &mut Checklist, idx: usize) {
     let rev = bump_rev(list);
     let item = &mut list.items[idx];
+    let was = item.status;
     item.status = item.previous_status.take().unwrap_or(ItemStatus::Upcoming);
+    stamp_times(item, was);
     item.status_rev = rev;
     item.rev = rev;
     refresh_waiting(list);

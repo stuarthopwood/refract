@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import type { Checklist, ItemStatus } from '../../shared/checklist'
-import type { ChecklistOp, ChecklistUpdatePayload } from '../../shared/ipc-checklist'
+import type { Alarm, Checklist, ItemStatus } from '../../shared/checklist'
+import type { ChecklistOp, ChecklistUpdatePayload, SnoozeMinutes } from '../../shared/ipc-checklist'
+import type { TimeBoxChange } from '../features/right-pane/checklist/time-box-input'
 import { describeAgentChange, openedAnnouncement, REPLACED_ANNOUNCEMENT } from '../features/right-pane/checklist/checklist-announcements'
 import { useChecklistDraftsStore } from './checklist-drafts'
 import { needsValueToTick } from '../features/right-pane/checklist/checklist-tick'
@@ -9,8 +10,8 @@ import { needsValueToTick } from '../features/right-pane/checklist/checklist-tic
 export interface ItemRefusal {
   code: string
   message: string
-  /** What the developer tried: ticking an open item, unticking a completed one, or changing what it depends on. */
-  op: 'tick' | 'untick' | 'dependencies'
+  /** What the developer tried: ticking an open item, unticking a completed one, changing what it depends on, or setting its time box or snoozing its alarm. */
+  op: 'tick' | 'untick' | 'dependencies' | 'time'
   /** The item's status in the checklist the refusal returned; the `item_changed` sentence names it. */
   status?: ItemStatus
 }
@@ -53,12 +54,22 @@ interface ChecklistState {
   /** Stores one `checklist:update`; false when its rev is not above the one held for that checklist. */
   applyUpdate: (payload: ChecklistUpdatePayload) => boolean
   hydrate: (sessionId: string) => Promise<void>
+  /** A Session that left its tree (its Director left Director mode, or it was re-parented) drops the shared list and refetches its own, which may be none. */
+  refetchOwn: (sessionId: string) => Promise<void>
   /** Drops the state of Sessions that are gone, so a late result cannot bring one back. */
   pruneSessions: (keepIds: ReadonlySet<string>) => void
   /** Ticks the item, or unticks it when it is complete; never changes the row before the result. */
   mutateItem: (sessionId: string, itemId: string) => Promise<void>
   /** Replaces the item's dependencies; a refused change (a loop, an unknown item) shows on the row. */
   setDependencies: (sessionId: string, itemId: string, dependsOn: string[]) => Promise<void>
+  /** Sets, edits or clears the item's time box and bell in one `checklist.mutate`; a refusal (`invalid_time_box`, `invalid_alarm`) shows in the form. */
+  setTimeBox: (sessionId: string, itemId: string, change: TimeBoxChange) => Promise<void>
+  /** Sets the item's bell alone, through the same single `checklist.mutate` edit the time box form sends; a refusal shows on the row. */
+  setAlarm: (sessionId: string, itemId: string, alarm: Alarm) => Promise<void>
+  /** Re-alerts after 5 or 15 minutes through `checklist.snooze`; the checklist `rev` is untouched. Resolves true when the engine accepted it. */
+  snooze: (sessionId: string, itemId: string, minutes: SnoozeMinutes) => Promise<boolean>
+  /** Adds a line to the panel's live region, merged with one still waiting. */
+  announce: (sessionId: string, message: string) => void
   takeAnnouncement: (sessionId: string) => ChecklistAnnouncement | null
   requestReveal: (request: RevealRequest) => void
   clearReveal: () => void
@@ -182,6 +193,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       if (checklist !== null) accept(sessionId, checklist, null)
       patch(sessionId, () => ({ toolUnavailable, loaded: true, error: null, errorCode: null }))
     },
+    refetchOwn: async (sessionId) => {
+      // The `seq` carries over so a `get` still in flight for the shared list is dropped when it answers.
+      set((state) => ({ bySession: { ...state.bySession, [sessionId]: { ...EMPTY, seq: state.bySession[sessionId]?.seq ?? 0 } } }))
+      useChecklistDraftsStore.getState().pruneChecklists(sessionId, '')
+      await get().hydrate(sessionId)
+    },
     mutateItem: async (sessionId, itemId) => {
       const item = selectSessionChecklist(get(), sessionId).checklist?.items.find((candidate) => candidate.id === itemId)
       if (item === undefined) return
@@ -192,6 +209,21 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       await submit(sessionId, itemId, complete ? 'untick' : 'tick', { op: 'setStatus', id: itemId, status })
     },
     setDependencies: (sessionId, itemId, dependsOn) => submit(sessionId, itemId, 'dependencies', { op: 'edit', id: itemId, dependsOn }),
+    setTimeBox: (sessionId, itemId, { timeBox, alarm }) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, timeBox, ...(alarm === undefined ? {} : { alarm }) }),
+    setAlarm: (sessionId, itemId, alarm) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, alarm }),
+    snooze: async (sessionId, itemId, minutes) => {
+      const checklist = selectSessionChecklist(get(), sessionId).checklist
+      if (checklist === null) return false
+      const result = await window.refract.checklist.snooze(sessionId, checklist.id, itemId, minutes)
+      if (get().bySession[sessionId] === undefined) return false
+      if (!result.ok) {
+        patch(sessionId, (state) => ({ refusals: { ...state.refusals, [itemId]: { code: result.error.code, message: result.error.message, op: 'time' } } }))
+        return false
+      }
+      return true
+    },
+    announce: (sessionId, message) =>
+      patch(sessionId, (state) => ({ announcement: { message: state.announcement === null ? message : `${state.announcement.message}. ${message}`, at: Date.now() } })),
     takeAnnouncement: (sessionId) => {
       const { announcement } = selectSessionChecklist(get(), sessionId)
       if (announcement !== null) patch(sessionId, () => ({ announcement: null }))

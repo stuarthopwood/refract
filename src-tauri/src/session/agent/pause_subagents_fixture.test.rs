@@ -13,7 +13,7 @@ use crate::session::agent::{AgentError, SessionAgent};
 use crate::store::registry::Session;
 
 /// 5 min of 25 ms polls; a full parallel run can starve the stub process for over a minute.
-const POLLS: usize = 12_000;
+pub(in crate::session::agent) const POLLS: usize = 12_000;
 const STUB: &str = r#"
 const fs = require('fs');
 const [log, gateFile, configJson] = process.argv.slice(2);
@@ -136,6 +136,8 @@ fn session_row(id: &str, repo: &str, dir: &std::path::Path) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        manager: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,

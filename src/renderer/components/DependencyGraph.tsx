@@ -31,7 +31,13 @@ export function dependencyLines(items: readonly GraphItem[]): string[] {
   return [...waits, ...graphGroups(items).map((group) => parallelGroupName(group.ids))]
 }
 
-const NODE_W = 64
+/** The text list's one line for the Next step, so a reader who cannot use the drawing finds the same step the node marks; none when `nextId` is absent from `items`. */
+export function nextLine(items: readonly GraphItem[], nextId: string | null): string[] {
+  const next = items.find((item) => item.id === nextId)
+  return next === undefined ? [] : [`Next: ${describeItem(next)}`]
+}
+
+const NODE_W = 84
 const NODE_H = 24
 const GAP_X = 32
 const GAP_Y = 16
@@ -107,14 +113,17 @@ export function layoutGraph(items: readonly GraphItem[]): GraphLayout {
 
 interface GraphProps {
   items: readonly GraphItem[]
+  /** The one step the checklist shows as Next; its node gets a "Next" text marker and ", next" in its name. */
+  nextId?: string | null
   onOpenItem: (itemId: string) => void
 }
 
 /** The checklist's dependencies as layers of nodes with arrows; the list underneath says the same in words. */
-export function DependencyGraph({ items, onOpenItem }: GraphProps) {
+export function DependencyGraph({ items, nextId = null, onOpenItem }: GraphProps) {
   const markerId = useId()
-  const lines = dependencyLines(items)
-  if (lines.length === 0) return <p className="px-2 py-2 text-xs text-muted-foreground">No dependencies yet.</p>
+  const base = dependencyLines(items)
+  if (base.length === 0) return <p className="px-2 py-2 text-xs text-muted-foreground">No dependencies yet.</p>
+  const lines = [...base, ...nextLine(items, nextId)]
 
   const { width, height, nodes, edges, groups } = layoutGraph(items)
 
@@ -141,18 +150,20 @@ export function DependencyGraph({ items, onOpenItem }: GraphProps) {
           {items.map((item) => {
             const at = nodes.get(item.id)
             const complete = item.status === 'complete'
+            const isNext = item.id === nextId
             return (
               <Button
                 key={item.id}
                 type="button"
                 variant="outline"
                 size="xs"
-                aria-label={`Open #${item.id}: ${item.text}${complete ? ', complete' : ''}`}
+                aria-label={`Open #${item.id}: ${item.text}${complete ? ', complete' : ''}${isNext ? ', next' : ''}`}
                 onClick={() => onOpenItem(item.id)}
                 className={cn('absolute justify-center px-1', complete && 'text-muted-foreground')}
                 style={{ left: at?.x, top: at?.y, width: NODE_W, height: NODE_H }}
               >
                 {`#${item.id}`}
+                {isNext && <span className="text-xs">Next</span>}
                 {complete && <CheckIcon aria-hidden className="size-3" />}
               </Button>
             )

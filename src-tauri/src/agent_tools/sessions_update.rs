@@ -19,7 +19,7 @@ use crate::session::agent::{PendingRequest, SessionAgent, SharedRegistry};
 use crate::store::registry::{
     RegistryError, RegistryErrorCode, RegistryStoreError, Session, SessionPatch,
 };
-use crate::store::session_tree::{validate_parent, TreeError};
+use crate::store::session_tree::{descendants, root_of, validate_parent, TreeError};
 
 pub const UPDATE_SESSION: &str = "refract_update_session";
 
@@ -58,6 +58,8 @@ pub(super) trait Host: Send + Sync + 'static {
     /// The tool-vocabulary status; `stopped` when there is no live agent.
     fn status(&self, id: &str) -> impl Future<Output = String> + Send;
     fn set_role(&self, id: &str, role: &str) -> impl Future<Output = Result<(), ToolError>> + Send;
+    /// Tells each Session the checklist it reads now (`checklist:update`).
+    fn announce_reads(&self, ids: &[String]) -> impl Future<Output = ()> + Send;
 }
 
 enum ParentArg {
@@ -245,6 +247,7 @@ async fn commit_update<H: Host>(
         }
     }
 
+    let mut moved = None;
     {
         let _gate = tree_gate::lock(&repository_id).await;
         let sessions = sessions_of(&*host).await;
@@ -266,6 +269,7 @@ async fn commit_update<H: Host>(
             ParentArg::Id(id) => Some(Some(id.clone())),
         };
         if parent_patch.is_some() {
+            moved = Some(roots_of_subtree(&sessions, &request.id));
             host.registry()
                 .lock()
                 .await
@@ -289,8 +293,19 @@ async fn commit_update<H: Host>(
         }
     }
 
-    let updated = sessions_of(&*host)
-        .await
+    let sessions = sessions_of(&*host).await;
+    if let Some(before) = moved {
+        // Sessions whose tree changed read another list now; the rest keep the one they had.
+        let changed: Vec<String> = before
+            .into_iter()
+            .filter(|(id, root)| root_of(&sessions, id).map(|r| &r.id) != root.as_ref())
+            .map(|(id, _)| id)
+            .collect();
+        if !changed.is_empty() {
+            host.announce_reads(&changed).await;
+        }
+    }
+    let updated = sessions
         .into_iter()
         .find(|s| s.id == request.id)
         .ok_or_else(|| not_found(&request.id))?;
@@ -299,6 +314,18 @@ async fn commit_update<H: Host>(
         out["parentId"] = parent.into();
     }
     Ok(out)
+}
+
+/// The Session and everything below it, each with the id of the root it hangs from.
+fn roots_of_subtree(sessions: &[Session], id: &str) -> Vec<(String, Option<String>)> {
+    let mut ids = vec![id.to_string()];
+    ids.extend(descendants(sessions, id));
+    ids.into_iter()
+        .map(|id| {
+            let root = root_of(sessions, &id).map(|r| r.id.clone());
+            (id, root)
+        })
+        .collect()
 }
 
 fn inside_own_tree(sessions: &[Session], host: &impl Host, request: &Request) -> bool {
@@ -357,6 +384,16 @@ impl Host for AppHost {
             .await
             .map_err(|e| ToolError::new(e.code, e.message))?;
         Ok(())
+    }
+    async fn announce_reads(&self, ids: &[String]) {
+        let events = self.agent.tool_events();
+        crate::checklist::tree_live::announce_reads(
+            &self.registry,
+            &self.manager,
+            ids,
+            |payload| events.emit_checklist_update(payload),
+        )
+        .await;
     }
 }
 

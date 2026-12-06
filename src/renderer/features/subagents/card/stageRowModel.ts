@@ -37,7 +37,7 @@ export function stageRowModel(view: StageRowView): StageRowModel {
   const outcome = view.outcomeSummary?.trim() || (view.status === 'running' ? agents.find((agent) => agent.status === 'running')?.liveDetail?.trim() : undefined)
   const rawLabel = view.rawLabel?.trim()
   const solo = agents.length === 1 ? (agents[0] ?? null) : null
-  const repeatsTitle = solo != null && repeatsStageTitle(solo.name, view.cleanTitle)
+  const repeatsTitle = solo != null && repeatsStageTitle(solo.displayName, view.cleanTitle)
   return {
     chipAgent: repeatsTitle ? null : solo,
     parallelCount: agents.length > 1 ? agents.length : 0,

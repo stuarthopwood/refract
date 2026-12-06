@@ -1,7 +1,8 @@
 // The repo has no jsdom: components are rendered to a string and the markup is asserted on.
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as renderMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 // The real store needs `window`: mock it for ShimmerText (via CollapsedLine) and Markdown's code blocks.
 const openHostedPanel = vi.hoisted(() => vi.fn())
@@ -49,10 +50,13 @@ import { SubagentCardBody, SubagentCardButton, flatBodyHasContent, subagentCardB
 
 type SubagentItem = Extract<TranscriptItem, { kind: 'subagent' }>
 
+// A name drawn through `PersonaName` opens a tooltip, which needs the app's provider.
+const renderToStaticMarkup = (element: ReactElement) => renderMarkup(createElement(TooltipProvider, null, element))
+
 const ITEM: SubagentItem = { kind: 'subagent', id: 'i1', toolCallId: 't1', specIndex: 0, name: 'GateA11y', task: 'Check it', status: 'done', messageId: 'm1' }
 
 function agent(overrides: Partial<SubAgentItem> = {}): SubAgentItem {
-  return { id: 'GateA11y', key: 't1:0', toolCallId: 't1', specIndex: 0, name: 'GateA11y', status: 'finished', ...overrides }
+  return { id: 'GateA11y', key: 't1:0', toolCallId: 't1', specIndex: 0, name: 'GateA11y', displayName: 'GateA11y', status: 'finished', ...overrides }
 }
 
 const render = (a: SubAgentItem, flat = false) => renderToStaticMarkup(createElement(SubagentCardBody, { agent: a, flat }))
@@ -71,6 +75,14 @@ describe('SubagentCardBody (#1928, FR-148)', () => {
     expect(html).toMatch(/<div title="Flagged 1 minor badge contrast issue" class="text-sm[^"]*">/)
     expect(html).toContain('[&amp;_p]:line-clamp-2')
     expect(html).toContain('3m 12s')
+  })
+
+  it('shows a persona as the display name with its title in muted text, and the plain name otherwise', () => {
+    const persona = render(agent({ displayName: 'Priya Shah', title: 'Test lead', ompId: 'GateA11y' }))
+    expect(persona).toContain('Priya Shah')
+    expect(persona).toMatch(/text-muted-foreground[^>]*>, Test lead</)
+    expect(persona).not.toContain('font-mono')
+    expect(render(agent())).not.toContain(', Test lead')
   })
 
   it('shows the causal badge and the Files touched group on one row', () => {
@@ -161,6 +173,12 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
     for (const gone of ['GateA11y', 'Flagged one defect', '2m', 'bg-surface-1']) expect(html).not.toContain(gone)
   })
 
+  it('leads with the persona and its title when a flat agent has no role and a fallback label', () => {
+    const html = renderToStaticMarkup(createElement(SubagentCardBody, { agent: agent({ displayName: 'Priya Shah', title: 'Test lead' }), flat: true, fallbackLabel: 'Priya Shah' }))
+    expect(html).toContain('Priya Shah')
+    expect(html).toContain(', Test lead')
+  })
+
   it('shows no heartbeat for a running agent (the Stage header carries its live focus) and no divider above its sub-steps', () => {
     const html = render(agent({ status: 'running', liveDetail: 'On scenario (f)', subSteps: [{ label: 'running now', status: 'running' }] }), true)
     expect(html).not.toContain('On scenario (f)')
@@ -198,6 +216,7 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('type="button"')
     expect(html).toContain('aria-label="GateA11y, Finished, open in Subagents panel"')
+    expect(subagentCardButtonName(agent({ displayName: 'Priya Shah', title: 'Test lead', status: 'running' }))).toBe('Priya Shah, Test lead, Running, open in Subagents panel')
     expect(subagentCardButtonName(agent({ status: 'running' }))).toBe('GateA11y, Running, open in Subagents panel')
     expect(html).toContain('focus-visible:outline-ring')
   })

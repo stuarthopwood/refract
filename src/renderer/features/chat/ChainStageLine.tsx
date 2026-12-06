@@ -94,7 +94,7 @@ export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessio
                       <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
                     </div>
                     <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
-                      <AgentShowButton item={item} name={agent.name ?? item.name} sessionId={sessionId} />
+                      <AgentShowButton item={item} name={agent.displayName} sessionId={sessionId} />
                     </div>
                   </div>
                 </SpineItem>

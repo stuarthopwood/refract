@@ -6,10 +6,15 @@ import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from
 import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import type * as RowModule from './ChecklistRow'
+import type * as RevealModule from './reveal'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
+import type { ChecklistItem } from '../../../../shared/checklist'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 
-// A hook-using list cannot be called as a function, so the rows it renders report their props here.
+vi.mock('../../chat/useRepositoryUserName', () => ({ useRepositoryUserName: () => 'Stuart Hopwood' }))
+vi.mock('../../chat/useRepositoryAvatarUrl', () => ({ useRepositoryAvatarUrl: () => undefined }))
+
 const rowProps = vi.hoisted(() => [] as ComponentProps<typeof RowModule.ChecklistRow>[])
 vi.mock('./ChecklistRow', async (importOriginal) => {
   const actual = await importOriginal<typeof RowModule>()
@@ -21,6 +26,18 @@ vi.mock('./ChecklistRow', async (importOriginal) => {
   }
 })
 
+const revealControl = vi.hoisted(() => ({ current: null as RevealModule.RevealViewControl | null }))
+vi.mock('./reveal', async (importOriginal) => {
+  const actual = await importOriginal<typeof RevealModule>()
+  return {
+    ...actual,
+    useRevealRequest: (...args: Parameters<typeof actual.useRevealRequest>) => {
+      revealControl.current = args[2]
+      return actual.useRevealRequest(...args)
+    }
+  }
+})
+
 // Server rendering reads the store's initial snapshot, so patch that too.
 function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void {
   const bySession = session === null ? {} : { [sessionId]: { ...selectSessionChecklist({ bySession: {} }, sessionId), ...session } }
@@ -28,7 +45,7 @@ function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void
   Object.assign(useChecklistStore.getInitialState(), { bySession })
 }
 
-const render = (sessionId: string | null = 's1'): string => renderToStaticMarkup(createElement(ChecklistPanel, { sessionId }))
+const render = (sessionId: string | null = 's1'): string => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistPanel, { sessionId })))
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
 // Same reason as `seed`: server rendering never sees `setState`.
@@ -60,7 +77,7 @@ describe('ChecklistPanel', () => {
     const onTick = vi.fn()
     rowProps.length = 0
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    renderToStaticMarkup(createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, onTick }))
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick })))
     rowProps.find((props) => props.item.id === 'b')?.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
@@ -227,5 +244,101 @@ describe('ChecklistPanel', () => {
     expect(textOf(render())).toContain('1 of 2 items complete')
     seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a' })] }) })
     expect(textOf(render())).toContain('0 of 1 item complete')
+  })
+})
+
+describe('ChecklistList time headings', () => {
+  const NOW = new Date(2026, 11, 4, 12, 0).getTime()
+  const at = (hours: number, minutes = 0, day = 4): string => new Date(2026, 11, day, hours, minutes).toISOString()
+  const list = (items: ChecklistItem[]): string =>
+    renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, onTick: () => {} }))
+    )
+  const headings = (html: string): string[] => [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1] ?? '')
+
+  it('timed_steps_sit_under_text_headings_in_time_order_and_empty_groups_show_none', () => {
+    const html = list([
+      makeItem({ id: 'plain' }),
+      makeItem({ id: 'late', timeBox: { kind: 'due', at: at(9, 0, 9) } }),
+      makeItem({ id: 'past', timeBox: { kind: 'due', at: at(9, 0) } }),
+      makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } })
+    ])
+    expect(headings(html)).toEqual(['Overdue', 'Today', 'Later', 'No date'])
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['past', 'soon', 'late', 'plain'])
+    expect(html).not.toMatch(/<h4[^>]*aria-hidden/)
+  })
+
+  it('a_group_with_no_step_shows_no_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'plain' })])
+    expect(headings(html)).toEqual(['Today', 'No date'])
+  })
+
+  it('complete_steps_follow_the_groups_under_a_plain_labelled_list_without_a_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'done', status: 'complete' })])
+    expect(headings(html)).toEqual(['Today'])
+    expect(html).toContain('<ol aria-label="Complete">')
+  })
+
+  it('a_list_with_no_timed_step_is_the_plain_list_with_no_heading', () => {
+    const html = list([makeItem({ id: 'a' }), makeItem({ id: 'b' })])
+    expect(headings(html)).toEqual([])
+    expect(html).toContain('<ol aria-label="Ship it">')
+  })
+})
+
+describe('ChecklistPanel Mine tab', () => {
+  const items = [makeItem({ id: 'a', owner: 'human', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })]
+
+  it('puts_Mine_between_To_do_and_All_with_Graph_last', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    expect(render()).toMatch(/>To do<.*>Mine<.*>All<.*>Graph</s)
+  })
+
+  it('keeps_the_steps_owned_by_you_or_either_of_you_whatever_their_status', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    setView('mine')
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'c'])
+    expect(html).toMatch(/data-state="active"[^>]*>Mine</)
+  })
+
+  it('says_none_of_the_steps_are_yours_when_the_agent_owns_them_all', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'b', owner: 'agent' })] }) })
+    setView('mine')
+    const html = render()
+    expect(textOf(html)).toContain('None of the steps are yours.')
+    expect(html).not.toContain('data-checklist-item')
+  })
+
+  it('counts_every_item_not_just_the_mine_ones_and_leaves_Do_it_to_the_steps_that_allow_it', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [...items, makeItem({ id: 'd', owner: 'human' })] }) })
+    setView('mine')
+    const html = render()
+    expect(textOf(html)).toContain('1 of 4 items complete')
+    // Do it shows for the either-owned step only: not for a human-owned one, an agent-owned one is not listed, and the complete one has none.
+    expect(html.match(/aria-label="Do this item: [^"]*"/g)).toEqual(['aria-label="Do this item: Item c"'])
+  })
+
+  it('a_reveal_request_for_an_agent_step_asks_for_All', async () => {
+    const setChecklistView = vi.fn(async (view: ChecklistView) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistView: view } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistView } } })
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    setView('mine')
+    render()
+    expect(revealControl.current?.isHidden('b')).toBe(true)
+    expect(revealControl.current?.isHidden('c')).toBe(false)
+    revealControl.current?.showAll()
+    expect(setChecklistView).toHaveBeenCalledWith('all')
+  })
+
+  it('marks_Next_over_the_whole_checklist_so_a_hidden_agent_step_still_holds_it', () => {
+    rowProps.length = 0
+    const checklist = makeChecklist({ items: [makeItem({ id: 'a', owner: 'either', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })] })
+    const nextHolders = (['mine', 'all'] as const).map((view) => {
+      rowProps.length = 0
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: vi.fn() })))
+      return rowProps.filter((props) => props.isNext).map((props) => props.item.id)
+    })
+    expect(nextHolders).toEqual([[], ['b']])
   })
 })

@@ -4,6 +4,7 @@
 pub mod approval;
 pub(crate) mod ask_result;
 mod ask_schema;
+mod checklist_args;
 pub mod checklist_envelope;
 mod checklist_schema;
 mod checklist_tool;
@@ -26,6 +27,8 @@ mod sessions_end_tools;
 mod sessions_limit;
 pub mod sessions_send;
 mod sessions_update;
+mod staff_names;
+mod staff_names_schema;
 pub mod tree_gate;
 
 use serde_json::{json, Value};
@@ -52,6 +55,8 @@ pub enum Role {
 pub struct ToolAccess {
     pub role: Role,
     pub depth: u8,
+    /// A Manager (#2673) never addresses the developer, so `refract_ask` is not registered for it.
+    pub manager: bool,
 }
 
 impl ToolAccess {
@@ -61,12 +66,16 @@ impl ToolAccess {
         Self {
             role: Role::Root,
             depth: u8::try_from(depth).unwrap_or(u8::MAX),
+            manager: false,
         }
     }
 
-    /// The access for Session `id`, from its depth in the registry rows.
+    /// The access for Session `id`, from its depth and Manager flag in the registry rows.
     pub fn for_session(sessions: &[crate::store::registry::Session], id: &str) -> Self {
-        Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        Self {
+            manager: sessions.iter().any(|s| s.id == id && s.manager),
+            ..Self::for_depth(crate::store::session_tree::depth_of(sessions, id))
+        }
     }
 }
 
@@ -77,7 +86,10 @@ pub fn tools_for(access: ToolAccess) -> Vec<&'static str> {
             let mut names = vec![LIST_PANELS, OPEN_PANEL, INVOKE_PANEL_ACTION];
             names.extend(sessions::SESSION_TOOLS);
             names.push(checklist_schema::CHECKLIST);
-            names.push(ask_schema::ASK);
+            if !access.manager {
+                names.push(ask_schema::ASK);
+            }
+            names.push(staff_names_schema::STAFF_NAMES);
             names
         }
         Role::Child => Vec::new(),
@@ -98,6 +110,11 @@ pub fn host_tool_defs(access: ToolAccess) -> Vec<Value> {
                 )
             } else if name == ask_schema::ASK {
                 (ask_schema::description(), ask_schema::parameters())
+            } else if name == staff_names_schema::STAFF_NAMES {
+                (
+                    staff_names_schema::description(),
+                    staff_names_schema::parameters(),
+                )
             } else {
                 (tool_description(name), tool_parameters(name))
             };

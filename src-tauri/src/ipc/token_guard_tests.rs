@@ -112,7 +112,7 @@ fn scratch(name: &str) -> PathBuf {
 fn migrated(dir: &Path) {
     std::fs::write(
         dir.join("token-guard-migration.json"),
-        r#"{"cacheRetentionApplied":true}"#,
+        r#"{"cacheRetentionApplied":true,"prewalkAutoApplied":true}"#,
     )
     .unwrap();
 }
@@ -437,6 +437,7 @@ async fn state_for(data_dir: &Path, stores_dir: &Path) -> AppState {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     AppState {
         data_dir: data_dir.to_path_buf(),
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle,

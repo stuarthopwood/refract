@@ -25,6 +25,7 @@ pub mod chat;
 pub mod chat_pause;
 pub mod checklist;
 pub mod checklist_item;
+pub mod checklist_snooze;
 pub mod clipboard;
 pub mod conversations;
 pub mod conversations_core;
@@ -34,6 +35,7 @@ pub mod conversations_size;
 pub mod conversations_tree;
 pub mod copilot_plan;
 pub mod debug;
+mod director_command;
 pub mod file_attachments;
 pub mod file_explorer;
 pub mod files;
@@ -69,8 +71,10 @@ pub mod sessions_cleanup;
 pub mod sessions_delete_residue;
 pub mod sessions_lifecycle;
 pub mod sessions_sync;
+pub mod sessions_tell_director;
 pub mod sessions_visibility;
 pub mod settings;
+pub mod settings_agent_personas;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_chat_row_density;
@@ -79,6 +83,8 @@ pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_director_mcp_allow;
+pub mod settings_director_strict;
 pub mod settings_finished_turn_times;
 pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
@@ -90,6 +96,8 @@ pub mod settings_session_cleanup;
 pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
+pub mod settings_use_managers;
+pub mod settings_voice;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -99,6 +107,7 @@ pub mod token_guard;
 pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
+pub mod voice;
 pub mod working_mode;
 pub mod worktrees_leftover;
 
@@ -111,6 +120,7 @@ pub struct AppState {
     pub settings: Arc<AsyncMutex<SettingsStore>>,
     pub app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
     pub session_manager: Arc<crate::session::SessionManager>,
+    pub voice: Arc<crate::voice::service::VoiceService>,
 }
 
 /// The `error` field of the `Result<T>` envelope, matching the renderer's `IpcError`.
@@ -196,6 +206,8 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_notification_sounds::register(dispatcher);
     settings_session_cleanup::register(dispatcher);
     settings_idle_stop::register(dispatcher);
+    settings_voice::register(dispatcher);
+    voice::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);
@@ -204,6 +216,11 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_status_style::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
+    settings_director_strict::register(dispatcher);
+    settings_use_managers::register(dispatcher);
+    sessions_tell_director::register(dispatcher);
+    settings_agent_personas::register(dispatcher);
+    settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);
     debug::register(dispatcher);
@@ -392,7 +409,7 @@ pub fn now_iso8601() -> String {
     format_unix_timestamp(secs, subsec_millis)
 }
 
-fn format_unix_timestamp(secs: i64, millis: u32) -> String {
+pub(crate) fn format_unix_timestamp(secs: i64, millis: u32) -> String {
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

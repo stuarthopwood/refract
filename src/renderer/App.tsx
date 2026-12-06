@@ -28,6 +28,7 @@ import {
   useViewStore
 } from '@/state'
 import { IconRail } from '@/features/right-pane/IconRail'
+import { isPaneShown } from '@/features/right-pane/pane-shown'
 import { RightPaneShell } from '@/features/right-pane/RightPaneShell'
 import { RightPaneResizeHandle } from '@/features/right-pane/RightPaneResizeHandle'
 import { rightPaneRef } from '@/features/right-pane/right-pane-handle'
@@ -60,7 +61,7 @@ export function App() {
   const view = useViewStore((state) => state.view)
   const viewRef = useEnterOnSwitch(view, 'view')
   const rightPaneOpen = useRightPaneStore((state) => state.open)
-  const paneShown = rightPaneOpen && view === 'chat'
+  const paneShown = isPaneShown(rightPaneOpen, view)
   const paneSessionIds = useSplitStore((state) => state.paneSessionIds)
   const focusedIndex = useSplitStore((state) => state.focusedIndex)
   const dividerPercent = useSplitStore((state) => state.dividerPercent)

@@ -11,7 +11,9 @@ use super::model::{
     Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus, RemovedEntry, MAX_ITEMS, MAX_OPS,
     MAX_REMOVED,
 };
+use super::time_box_ops::validate_time_fields;
 use super::validate::{validate, Field, FieldError, FieldErrorKind};
+use crate::ipc::now_iso8601;
 
 /// Machine-readable reason an operation was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,11 +34,16 @@ pub enum ErrorCode {
     DependencyCycle,
     TooManyDependencies,
     WaitingOnDependency,
+    InvalidTimeBox,
+    InvalidAlarm,
+    NotAssignee,
+    ReadOnlyRole,
+    InvalidAssignee,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 21] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -53,6 +60,11 @@ impl ErrorCode {
         Self::DependencyCycle,
         Self::TooManyDependencies,
         Self::WaitingOnDependency,
+        Self::InvalidTimeBox,
+        Self::InvalidAlarm,
+        Self::NotAssignee,
+        Self::ReadOnlyRole,
+        Self::InvalidAssignee,
     ];
 
     /// The wire name of the code.
@@ -74,6 +86,11 @@ impl ErrorCode {
             Self::DependencyCycle => "dependency_cycle",
             Self::TooManyDependencies => "too_many_dependencies",
             Self::WaitingOnDependency => "waiting_on_dependency",
+            Self::InvalidTimeBox => "invalid_time_box",
+            Self::InvalidAlarm => "invalid_alarm",
+            Self::NotAssignee => "not_assignee",
+            Self::ReadOnlyRole => "read_only_role",
+            Self::InvalidAssignee => "invalid_assignee",
         }
     }
 }
@@ -139,6 +156,10 @@ pub struct NewItem {
     pub agent_completable: Option<bool>,
     pub group: Option<String>,
     pub depends_on: Option<Vec<String>>,
+    pub time_box: Option<Value>,
+    pub alarm: Option<Value>,
+    /// The Manager Session that owns the step; the Director's own tree list leaves it out.
+    pub assignee: Option<String>,
 }
 
 /// `Edit` carries the fixed fields so the engines can answer `field_locked` for them instead of
@@ -164,6 +185,8 @@ pub enum ChecklistOp {
         requires_value: Option<bool>,
         agent_completable: Option<bool>,
         depends_on: Option<Vec<String>>,
+        time_box: Option<Value>,
+        alarm: Option<Value>,
     },
     Move {
         id: String,
@@ -180,6 +203,18 @@ pub enum ChecklistOp {
         id: String,
         value: String,
     },
+    /// `assignee: null` clears the step back to the Director. The key is required so a dropped
+    /// field cannot clear an assignment by accident.
+    Assign {
+        id: String,
+        #[serde(deserialize_with = "nullable")]
+        assignee: Option<String>,
+    },
+}
+
+/// Makes a present-but-null key distinct from a missing one, which serde's `Option` would merge.
+fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(d)
 }
 
 impl ChecklistOp {
@@ -191,7 +226,8 @@ impl ChecklistOp {
             | Self::Move { id, .. }
             | Self::Remove { id }
             | Self::SetStatus { id, .. }
-            | Self::SetValue { id, .. } => Some(id),
+            | Self::SetValue { id, .. }
+            | Self::Assign { id, .. } => Some(id),
         }
     }
 }
@@ -255,8 +291,28 @@ pub fn set_status(item: &mut ChecklistItem, status: ItemStatus, rev: u64, actor:
     } else {
         item.status = status;
     }
+    stamp_times(item, was);
     item.status_rev = rev;
     stamp(item, rev, actor);
+}
+
+/// Keeps `startedAt` and `completedAt` in step with a status that just changed from `was`:
+/// entering `in_progress` starts a new stretch, so a reopened step that goes back to work restarts
+/// its clock; leaving it for anything but `complete` drops the stretch; `complete` keeps it so the
+/// time taken can be read.
+pub fn stamp_times(item: &mut ChecklistItem, was: ItemStatus) {
+    let status = item.status;
+    if status == was {
+        return;
+    }
+    match status {
+        ItemStatus::InProgress => item.started_at = Some(now_iso8601()),
+        ItemStatus::Complete => item.completed_at = Some(now_iso8601()),
+        _ => item.started_at = None,
+    }
+    if status != ItemStatus::Complete {
+        item.completed_at = None;
+    }
 }
 
 /// `unknown_item` for an id that never existed, `item_removed` for a retired one. The counter
@@ -305,6 +361,7 @@ pub fn add_item(
         Some(ids) => validate_depends_on(list, None, ids)?,
         None => Vec::new(),
     };
+    let time = validate_time_fields(new.time_box.as_ref(), new.alarm.as_ref())?;
     let at = match after {
         Some(anchor) => find(list, anchor)? + 1,
         None => list.items.len(),
@@ -314,30 +371,35 @@ pub fn add_item(
         Actor::Agent => ItemOwner::Agent,
         Actor::Developer => ItemOwner::Human,
     });
-    list.items.insert(
-        at,
-        ChecklistItem {
-            id: id.clone(),
-            text: new.text.clone(),
-            status: ItemStatus::Upcoming,
-            previous_status: None,
-            owner,
-            requires_value: new.requires_value.unwrap_or(false),
-            value: None,
-            value_by: None,
-            agent_completable: new.agent_completable.unwrap_or(true),
-            group: new.group.clone(),
-            rev,
-            status_rev: rev,
-            created_by: actor,
-            updated_by: actor,
-            completed_by: None,
-            edited_by_developer: false,
-            last_developer_ops: Vec::new(),
-            depends_on,
-            waiting_on: Vec::new(),
-        },
-    );
+    let mut item = ChecklistItem {
+        id: id.clone(),
+        text: new.text.clone(),
+        status: ItemStatus::Upcoming,
+        previous_status: None,
+        owner,
+        requires_value: new.requires_value.unwrap_or(false),
+        value: None,
+        value_by: None,
+        agent_completable: new.agent_completable.unwrap_or(true),
+        group: new.group.clone(),
+        rev,
+        status_rev: rev,
+        created_by: actor,
+        updated_by: actor,
+        completed_by: None,
+        edited_by_developer: false,
+        last_developer_ops: Vec::new(),
+        depends_on,
+        waiting_on: Vec::new(),
+        time_box: None,
+        alarm: None,
+        started_at: None,
+        completed_at: None,
+        assignee: new.assignee.clone(),
+        updated_by_session: None,
+    };
+    time.apply(&mut item, actor);
+    list.items.insert(at, item);
     Ok(id)
 }
 
@@ -378,9 +440,16 @@ pub fn edit_item(
         text,
         group,
         depends_on,
+        time_box,
+        alarm,
     } = fields;
     let at = find(list, id)?;
-    if text.is_none() && group.is_none() && depends_on.is_none() {
+    if text.is_none()
+        && group.is_none()
+        && depends_on.is_none()
+        && time_box.is_none()
+        && alarm.is_none()
+    {
         return Err(ChecklistError::field(ErrorCode::InvalidInput, "edit"));
     }
     if let Some(text) = text {
@@ -392,6 +461,7 @@ pub fn edit_item(
     let depends_on = depends_on
         .map(|ids| validate_depends_on(list, Some(id), ids))
         .transpose()?;
+    let time = validate_time_fields(time_box, alarm)?;
     let item = &mut list.items[at];
     let mut changed = Vec::new();
     if let Some(text) = text {
@@ -406,16 +476,20 @@ pub fn edit_item(
         item.depends_on = depends_on;
         changed.push("dependsOn".to_string());
     }
+    changed.extend(time.apply(item, actor).into_iter().map(str::to_string));
     stamp(item, rev, actor);
     Ok(changed)
 }
 
-/// The fields an `edit` may change, borrowed from the op.
+/// The fields an `edit` may change, borrowed from the op. `time_box` and `alarm` are raw JSON so
+/// `time_box_ops` can refuse an unknown shape with its own code.
 #[derive(Clone, Copy, Default)]
 pub struct EditFields<'a> {
     pub text: Option<&'a str>,
     pub group: Option<&'a str>,
     pub depends_on: Option<&'a [String]>,
+    pub time_box: Option<&'a Value>,
+    pub alarm: Option<&'a Value>,
 }
 
 /// With no `after` the item goes to the end, as `add` does. An anchor that is the item itself has
@@ -440,6 +514,33 @@ pub fn move_item(
         None => list.items.len(),
     };
     list.items.insert(at, item);
+    Ok(())
+}
+
+/// Whether the id is shaped like a Session id is all this checks; that it names a live child is
+/// the scoped engine's call, which alone knows the tree.
+pub fn check_assignee_shape(assignee: &str) -> Result<(), ChecklistError> {
+    if assignee.is_empty() {
+        return Err(ChecklistError::field(
+            ErrorCode::InvalidAssignee,
+            "assignee",
+        ));
+    }
+    Ok(())
+}
+
+/// `None` hands the step back to the Director.
+pub fn assign_item(
+    item: &mut ChecklistItem,
+    assignee: Option<&str>,
+    rev: u64,
+    actor: Actor,
+) -> Result<(), ChecklistError> {
+    if let Some(assignee) = assignee {
+        check_assignee_shape(assignee)?;
+    }
+    item.assignee = assignee.map(str::to_string);
+    stamp(item, rev, actor);
     Ok(())
 }
 

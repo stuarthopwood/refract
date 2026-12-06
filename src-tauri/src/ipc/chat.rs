@@ -76,6 +76,29 @@ fn manager(state: &AppState) -> &std::sync::Arc<SessionManager> {
     &state.session_manager
 }
 
+const MANAGER_SIDE_QUESTIONS_ONLY: &str =
+    "Managers take side questions only. Use Tell the Director to give an instruction.";
+
+/// The developer's own prompts and steers never reach a Manager (FR-712, FR-718): only side questions do,
+/// and those never touch the main chat. Agent-to-agent delivery (`send_session_message`) bypasses this
+/// handler, so the Director and Tell the Director still reach it.
+async fn refuse_manager_session(state: &AppState, session_id: &str) -> Result<(), IpcError> {
+    let is_manager = state
+        .registry
+        .lock()
+        .await
+        .get_session(session_id)
+        .map(|session| session.manager);
+    match is_manager {
+        None => Err(not_found(format!("Session not found: {session_id}"))),
+        Some(true) => Err(IpcError::new(
+            "manager-side-questions-only",
+            MANAGER_SIDE_QUESTIONS_ONLY,
+        )),
+        Some(false) => Ok(()),
+    }
+}
+
 /// Maps a chat agent error straight through to its IPC error code.
 fn map_chat_error(err: crate::session::AgentError) -> IpcError {
     IpcError::new(err.code, err.message)
@@ -265,15 +288,7 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
         };
         super::sessions_lifecycle::delete_in_flight::refuse_if_deleting(session_id)?;
         let parsed_images = parse_images_argument(args.get(2)).await?;
-        if state
-            .registry
-            .lock()
-            .await
-            .get_session(session_id)
-            .is_none()
-        {
-            return Err(not_found(format!("Session not found: {session_id}")));
-        }
+        refuse_manager_session(&state, session_id).await?;
         let agent = manager(&state).get_or_create_agent(session_id);
 
         if let Some((name, rest)) = parse_slash_command(text) {
@@ -296,6 +311,17 @@ pub fn chat_send(state: AppState, args: Vec<Value>) -> HandlerFuture {
             // Refract-native: `/goal <objective>` starts a goal through the same path as the pill.
             if name == "goal" {
                 return super::goal::send_goal_text(&agent, &rest).await;
+            }
+            // Refract-native: `/director` switches mode here; text after it is sent once Director is on.
+            if name == "director" {
+                let Some(prompt) = super::director_command::apply(&agent, &rest).await? else {
+                    return Ok(serde_json::json!({ "queued": false }));
+                };
+                let prompt = text_with_saved_image_paths(&prompt, parsed_images.as_deref()).await;
+                return agent
+                    .send(prompt, parsed_images)
+                    .await
+                    .map_err(map_chat_error);
             }
             // `/model` is a Refract-side rewrite to `/switch`; OMP's `model` opens its own role hub.
             let (name, rest, original_name) = rewrite_model_to_switch(name, rest);
@@ -517,15 +543,7 @@ pub fn chat_send_now(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 "chat.sendNow expects (sessionId, text) strings",
             ));
         };
-        if state
-            .registry
-            .lock()
-            .await
-            .get_session(session_id)
-            .is_none()
-        {
-            return Err(not_found(format!("Session not found: {session_id}")));
-        }
+        refuse_manager_session(&state, session_id).await?;
         let result = manager(&state)
             .get_or_create_agent(session_id)
             .send_now(text.to_string())
@@ -542,3 +560,7 @@ mod tests;
 #[cfg(test)]
 #[path = "chat_new_prompt.test.rs"]
 mod new_prompt_tests;
+
+#[cfg(test)]
+#[path = "chat_manager_guard.test.rs"]
+mod manager_guard_tests;

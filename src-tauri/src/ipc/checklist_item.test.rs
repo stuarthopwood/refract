@@ -18,6 +18,12 @@ struct FakeHost {
     /// Set once `deliver` has run, so the undo that follows finds the Session gone.
     vanish_on_deliver: bool,
     gone: AtomicBool,
+    /// The Director's home and every Session sharing its list; `None` keeps each Session's own.
+    tree: Option<(String, Vec<String>)>,
+    /// The Sessions with a live agent; `None` gives every Session one when `agent` is set.
+    live_agents: Option<Vec<String>>,
+    /// Every Session `deliver` was called for, in order.
+    delivered_to: Mutex<Vec<String>>,
 }
 
 impl Host for FakeHost {
@@ -30,6 +36,16 @@ impl Host for FakeHost {
     fn is_deleting(&self, _id: &str) -> bool {
         false
     }
+    async fn home_of(&self, id: &str) -> String {
+        self.tree
+            .as_ref()
+            .map_or_else(|| id.to_string(), |(home, _)| home.clone())
+    }
+    async fn audience(&self, owner: &str) -> Vec<String> {
+        self.tree
+            .as_ref()
+            .map_or_else(|| vec![owner.to_string()], |(_, members)| members.clone())
+    }
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {
         let emits = Arc::clone(&self.emits);
         move |payload| emits.lock().unwrap().push(payload)
@@ -37,10 +53,14 @@ impl Host for FakeHost {
 }
 
 impl ItemHost for FakeHost {
-    fn has_agent(&self, _id: &str) -> bool {
-        self.agent
+    fn has_agent(&self, id: &str) -> bool {
+        match &self.live_agents {
+            Some(live) => live.iter().any(|s| s == id),
+            None => self.agent,
+        }
     }
     async fn deliver(&self, id: &str, _text: String) -> Result<MessageDelivery, AgentError> {
+        self.delivered_to.lock().unwrap().push(id.to_string());
         if self.vanish_on_deliver {
             self.gone.store(true, Ordering::SeqCst);
         }
@@ -65,6 +85,9 @@ fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
         emits: Arc::new(Mutex::new(Vec::new())),
         vanish_on_deliver: false,
         gone: AtomicBool::new(false),
+        tree: None,
+        live_agents: None,
+        delivered_to: Mutex::new(Vec::new()),
     }
 }
 
@@ -92,6 +115,124 @@ async fn send(host: &FakeHost, action: SendAction, text: Option<&str>) -> Value 
     item_message_with(host, "s1", "p1", "i1", 1, action, text.map(str::to_string))
         .await
         .unwrap()
+}
+
+#[tokio::test]
+async fn a_managers_item_send_edits_the_home_list_and_every_member_hears_it() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    seed(&host, checklist(vec![developer_item("i1")])).await;
+
+    let out = item_message_with(
+        &host,
+        "m1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Value,
+        Some("7".into()),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(out["checklist"]["items"][0]["value"], json!("7"));
+    let stored = file(&host).await.active.unwrap();
+    assert_eq!(stored.items[0].value.as_deref(), Some("7"));
+    let emits = host.emits.lock().unwrap();
+    let heard: Vec<_> = emits.iter().map(|p| p["sessionId"].clone()).collect();
+    assert_eq!(heard, [json!("s1"), json!("m1")]);
+}
+
+fn assigned_to_m1() -> Checklist {
+    let mut it = developer_item("i1");
+    it.assignee = Some("m1".into());
+    checklist(vec![it])
+}
+
+#[tokio::test]
+async fn an_assigned_items_turn_goes_to_the_assignee_and_its_record_names_it() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    seed(&host, assigned_to_m1()).await;
+
+    send(&host, SendAction::Ask, Some("why")).await;
+
+    assert_eq!(*host.delivered_to.lock().unwrap(), ["m1"]);
+    assert_eq!(file(&host).await.send_records[0].session_id, "m1");
+}
+
+#[tokio::test]
+async fn a_complete_turn_for_an_assigned_item_waits_on_the_assignees_own_turn() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    let mut it = item("i1");
+    it.assignee = Some("m1".into());
+    seed(&host, checklist(vec![it])).await;
+
+    send(&host, SendAction::Complete, None).await;
+
+    assert_eq!(*host.delivered_to.lock().unwrap(), ["m1"]);
+    let stored = file(&host).await;
+    assert_eq!(stored.pending_complete[0].session_id, "m1");
+    assert_eq!(stored.send_records[0].session_id, "m1");
+}
+
+#[tokio::test]
+async fn an_unassigned_items_turn_goes_to_the_panels_own_session() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    seed(&host, checklist(vec![developer_item("i1")])).await;
+
+    item_message_with(
+        &host,
+        "m1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Ask,
+        Some("why".into()),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(*host.delivered_to.lock().unwrap(), ["m1"]);
+    assert_eq!(file(&host).await.send_records[0].session_id, "m1");
+}
+
+#[tokio::test]
+async fn an_assignee_that_left_the_tree_is_replaced_by_the_panels_own_session() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into()]));
+    seed(&host, assigned_to_m1()).await;
+
+    send(&host, SendAction::Ask, Some("why")).await;
+
+    assert_eq!(*host.delivered_to.lock().unwrap(), ["s1"]);
+    assert_eq!(file(&host).await.send_records[0].session_id, "s1");
+}
+
+#[tokio::test]
+async fn an_assignee_with_no_live_agent_is_refused_and_nothing_is_stored() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
+    host.live_agents = Some(vec!["s1".into()]);
+    seed(&host, assigned_to_m1()).await;
+
+    let err = item_message_with(
+        &host,
+        "s1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Ask,
+        Some("why".into()),
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(err.code, "agent-not-running");
+    assert!(host.delivered_to.lock().unwrap().is_empty());
+    assert!(file(&host).await.send_records.is_empty());
 }
 
 fn one_developer_item() -> Checklist {
@@ -276,6 +417,25 @@ async fn emits_checklist_update_with_developer_actor() {
 }
 
 #[tokio::test]
+async fn the_panel_snapshot_carries_each_steps_time_box_bell_and_stamps() {
+    use crate::checklist::model::{Alarm, TimeBox};
+    let host = host(true, Ok(MessageDelivery::Sent));
+    let mut timed = item("i1");
+    timed.time_box = Some(TimeBox::Duration { minutes: 20 });
+    timed.alarm = Some(Alarm {
+        on: true,
+        warn_minutes: Some(5),
+    });
+    timed.started_at = Some("2026-12-04T10:00:00.000Z".into());
+    seed(&host, checklist(vec![timed])).await;
+    let out = crate::ipc::checklist::get_with(&host, "s1").await.unwrap();
+    let step = &out["checklist"]["items"][0];
+    assert_eq!(step["timeBox"], json!({"kind": "duration", "minutes": 20}));
+    assert_eq!(step["alarm"], json!({"on": true, "warnMinutes": 5}));
+    assert_eq!(step["startedAt"], json!("2026-12-04T10:00:00.000Z"));
+}
+
+#[tokio::test]
 async fn ask_emits_nothing_because_nothing_changed() {
     let host = host(true, Ok(MessageDelivery::Sent));
     seed(&host, checklist(vec![item("i1")])).await;
@@ -297,6 +457,7 @@ async fn clear_resolved_runs_after_each_op_kind() {
                 item_id: "i1".into(),
                 turn_marker: 1,
                 started: false,
+                session_id: "s1".into(),
             });
             Ok(())
         })

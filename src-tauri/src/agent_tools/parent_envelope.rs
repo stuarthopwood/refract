@@ -4,6 +4,7 @@
 // so a body quoting any envelope tag can never close or forge another.
 
 use super::envelope::{escape_attr, escape_body, has_raw_tag, unescape_attr, unescape_body};
+use crate::omp::transcript::file_attachment_markers::HIDDEN_INSTRUCTION_OPEN;
 
 const OPEN: &str = "<parent-session id=\"";
 /// The tool the child reports back with; fixed text, never taken from the model.
@@ -28,8 +29,11 @@ pub fn wrap(parent_id: &str, prompt: &str) -> String {
     )
 }
 
-/// Accepts only text that is exactly one envelope; anything else is a plain user turn.
+/// Accepts only text that is exactly one envelope, optionally followed by the hidden instruction a
+/// Manager's first turn carries; anything else is a plain user turn. A marker inside the body cuts the
+/// footer off, so it cannot pass.
 pub fn parse(text: &str) -> Option<ParentEnvelope> {
+    let text = text.split(HIDDEN_INSTRUCTION_OPEN).next().unwrap_or(text);
     let rest = text.strip_prefix(OPEN)?;
     let (session_id, rest) = rest.split_once(REPORT_ATTR)?;
     let rest = rest.strip_prefix(REPORT_WITH)?.strip_prefix(HEADER_END)?;

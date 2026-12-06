@@ -50,6 +50,8 @@ fn session_row(id: &str, dir: &Path, current: &Path) -> Session {
         hidden_at: None,
         delete_pending: None,
         branch_untrusted: false,
+        manager: false,
+        persona: None,
         paused_held: None,
         current_turn_subagents: None,
         stopped_on_request_conversation: None,
@@ -119,6 +121,7 @@ async fn rig(layout: &[(&str, Option<SessionStatus>)], now: SystemTime) -> Rig {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     let state = AppState {
         data_dir: scratch.clone(),
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: slot,

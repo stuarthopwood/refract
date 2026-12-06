@@ -1,17 +1,19 @@
 use super::*;
+use crate::omp::director_tools::ToolProfile;
 
 #[test]
 fn plan_mode_adds_a_plan_only_instruction() {
-    let text = instruction_for(WorkingMode::Plan).unwrap();
+    let text = instruction_for(WorkingMode::Plan, true).unwrap();
     assert!(text.contains("Plan only"));
     assert!(text.contains("Write the plan in your reply"));
 }
 
 #[test]
 fn only_interactive_adds_no_instruction() {
-    assert!(instruction_for(WorkingMode::Interactive).is_none());
-    assert!(instruction_for(WorkingMode::Grill).is_some());
-    assert!(instruction_for(WorkingMode::Away).is_some());
+    assert!(instruction_for(WorkingMode::Interactive, true).is_none());
+    assert!(instruction_for(WorkingMode::Grill, true).is_some());
+    assert!(instruction_for(WorkingMode::Away, true).is_some());
+    assert!(instruction_for(WorkingMode::Director, true).is_some());
 }
 
 fn state(mode: WorkingMode, launched_plan: bool) -> State {
@@ -356,16 +358,36 @@ fn the_wire_state_carries_the_mode_and_only_a_waiting_switch() {
 }
 
 #[test]
-fn only_the_four_known_modes_parse() {
+fn the_wire_marks_a_director_tree_for_director_and_for_away_from_director_only() {
+    let tree = |s: &State| {
+        let mut wire = Map::new();
+        s.insert_wire(&mut wire);
+        wire["directorTree"].clone()
+    };
+    let mut s = state(WorkingMode::Director, false);
+    assert_eq!(tree(&s), json!(true));
+
+    s.mode = Away;
+    s.away_from_director = true;
+    assert_eq!(tree(&s), json!(true));
+
+    s.away_from_director = false;
+    assert_eq!(tree(&s), json!(false));
+    assert_eq!(tree(&state(Plan, false)), json!(false));
+}
+
+#[test]
+fn only_the_five_known_modes_parse() {
     for (raw, mode) in [
         ("interactive", Interactive),
         ("plan", Plan),
         ("grill", Grill),
         ("away", Away),
+        ("director", WorkingMode::Director),
     ] {
         assert_eq!(WorkingMode::parse(raw), Some(mode), "{raw}");
     }
-    for raw in ["", "Plan", "AWAY", "yolo", " plan"] {
+    for raw in ["", "Plan", "AWAY", "Director", "yolo", " plan", "manager"] {
         assert_eq!(WorkingMode::parse(raw), None, "{raw:?}");
     }
 }
@@ -373,7 +395,7 @@ fn only_the_four_known_modes_parse() {
 #[test]
 fn away_is_the_only_mode_that_does_not_survive_a_restart() {
     assert_eq!(Away.persistable(), Interactive);
-    for mode in [Interactive, Plan, Grill] {
+    for mode in [Interactive, Plan, Grill, WorkingMode::Director] {
         assert_eq!(mode.persistable(), mode);
     }
 }
@@ -393,4 +415,211 @@ async fn an_unknown_mode_is_refused_and_the_current_mode_is_untouched() {
     assert_eq!(err.code, "invalid-argument");
     assert!(err.message.contains("turbo"), "{}", err.message);
     assert_eq!(fx.agent.with_working_mode_state(|s| s.mode).await, Grill);
+}
+
+#[tokio::test]
+async fn a_director_session_carries_the_instruction_on_prompts_but_not_on_slash_commands() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    fx.agent
+        .with_working_mode_state(|s| {
+            s.loaded = true;
+            s.mode = WorkingMode::Director;
+        })
+        .await;
+
+    let prompt = decorate_prompt(&fx.agent, "fix the build".to_string()).await;
+    let command = decorate_prompt(&fx.agent, "/compact".to_string()).await;
+
+    assert_eq!(
+        prompt,
+        format!(
+            "fix the build{HIDDEN_INSTRUCTION_OPEN}{}",
+            director::instruction(true)
+        )
+    );
+    assert_eq!(command, "/compact");
+}
+
+fn director_state(mode: WorkingMode, launched_director: bool) -> State {
+    State {
+        launched_director,
+        ..state(mode, false)
+    }
+}
+
+#[test]
+fn entering_director_restarts_an_idle_process_and_leaving_restarts_it_again() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, entered) = decide(&mut s, WorkingMode::Director, SessionStatus::Idle, true);
+    assert!(matches!(entered, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Director);
+
+    // The relaunch records the profile it started with.
+    s.launched_director = true;
+    let (_, left) = decide(&mut s, WorkingMode::Interactive, SessionStatus::Idle, true);
+    assert!(matches!(left, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+}
+
+#[test]
+fn a_director_switch_mid_turn_waits_for_the_settle_then_restarts_once() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Director, SessionStatus::Working, true);
+    assert!(matches!(applied, Applied::Pending));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+
+    assert_eq!(settle_pending(&mut s), Some((WorkingMode::Director, true)));
+    assert_eq!(settle_pending(&mut s), None);
+}
+
+#[test]
+fn a_director_switch_during_start_leaves_the_new_process_stale() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Director, SessionStatus::Stopped, false);
+    assert!(matches!(applied, Applied::Switched));
+    assert!(launch_is_stale(&s));
+}
+
+#[test]
+fn a_director_launch_matches_the_mode_and_strict_never_makes_it_stale() {
+    assert!(!launch_is_stale(&director_state(
+        WorkingMode::Director,
+        true
+    )));
+    assert!(launch_is_stale(&director_state(
+        WorkingMode::Director,
+        false
+    )));
+    assert!(launch_is_stale(&director_state(
+        WorkingMode::Interactive,
+        true
+    )));
+    assert_eq!(
+        director::profile_for(true, false),
+        ToolProfile::Director { strict: false }
+    );
+    assert_eq!(
+        director::profile_for(true, true),
+        ToolProfile::Director { strict: true }
+    );
+    assert_eq!(director::profile_for(false, true), ToolProfile::Standard);
+}
+
+#[test]
+fn away_from_director_keeps_the_profile_and_leaving_returns_to_director() {
+    let mut s = director_state(WorkingMode::Director, true);
+    let (_, entered) = decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(
+        matches!(entered, Applied::Switched),
+        "no restart: the limit stays on"
+    );
+    assert!(s.wants_director());
+    assert!(!launch_is_stale(&s));
+
+    // A waiting restart while leaving Away holds the mode at Director, not Interactive.
+    let (_, left) = decide(&mut s, WorkingMode::Plan, SessionStatus::Working, true);
+    assert!(matches!(left, Applied::Pending));
+    assert_eq!(s.mode, WorkingMode::Director);
+    assert!(!s.away_from_director);
+}
+
+#[test]
+fn away_from_interactive_never_takes_the_director_profile() {
+    let mut s = director_state(WorkingMode::Interactive, false);
+    let (_, applied) = decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(matches!(applied, Applied::Switched));
+    assert!(!s.wants_director());
+}
+
+#[test]
+fn an_unexpected_exit_returns_a_director_away_to_director_so_the_next_launch_keeps_the_limit() {
+    let mut s = director_state(WorkingMode::Away, true);
+    s.away_from_director = true;
+
+    assert!(drop_away(&mut s));
+
+    assert_eq!(s.mode, WorkingMode::Director);
+    assert!(!s.away_from_director);
+    assert!(s.wants_director());
+    assert!(!launch_is_stale(&s), "the Director process is kept");
+    assert!(!drop_away(&mut s), "Director is left alone");
+    assert_eq!(s.mode, WorkingMode::Director);
+}
+
+#[test]
+fn an_unexpected_exit_drops_an_ordinary_away_to_interactive() {
+    let mut s = director_state(WorkingMode::Away, false);
+
+    assert!(drop_away(&mut s));
+
+    assert_eq!(s.mode, WorkingMode::Interactive);
+    assert!(!drop_away(&mut s));
+}
+
+#[test]
+fn switching_director_off_from_away_that_began_in_director_restarts_into_interactive() {
+    let mut s = director_state(WorkingMode::Director, true);
+    decide(&mut s, WorkingMode::Away, SessionStatus::Idle, true);
+    assert!(s.wants_director(), "is_on reads this");
+
+    let (_, applied) = decide(&mut s, WorkingMode::Interactive, SessionStatus::Idle, true);
+
+    assert!(matches!(applied, Applied::Restart));
+    assert_eq!(s.mode, WorkingMode::Interactive);
+    assert!(!s.wants_director());
+}
+
+#[tokio::test]
+async fn is_director_is_true_in_director_and_in_away_entered_from_it_only() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    let probe = |mode, from_director| {
+        fx.agent.with_working_mode_state(move |s| {
+            s.loaded = true;
+            s.mode = mode;
+            s.away_from_director = from_director;
+        })
+    };
+
+    for (mode, from_director, want) in [
+        (WorkingMode::Director, false, true),
+        (WorkingMode::Away, true, true),
+        (WorkingMode::Away, false, false),
+        (WorkingMode::Plan, false, false),
+        (WorkingMode::Interactive, false, false),
+    ] {
+        probe(mode, from_director).await;
+        assert_eq!(
+            is_director(&fx.agent).await,
+            want,
+            "{mode:?} {from_director}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_director_launch_gets_the_tool_list_and_an_interactive_one_gets_none() {
+    let fx = crate::session::subagents::test_support::agent_fixture(false).await;
+    let set_mode = |mode| {
+        fx.agent.with_working_mode_state(move |s| {
+            s.loaded = true;
+            s.mode = mode;
+        })
+    };
+
+    set_mode(WorkingMode::Director).await;
+    let director = profile_for_launch(&fx.agent, false).await;
+    let strict = profile_for_launch(&fx.agent, true).await;
+    assert_eq!(director, ToolProfile::Director { strict: false });
+    assert_eq!(strict, ToolProfile::Director { strict: true });
+    assert!(crate::omp::director_tools::allow_list(director).is_some());
+    assert!(!launch_is_stale_for(&fx.agent).await);
+
+    set_mode(WorkingMode::Interactive).await;
+    let interactive = profile_for_launch(&fx.agent, true).await;
+    assert_eq!(interactive, ToolProfile::Standard);
+    assert!(crate::omp::director_tools::allow_list(interactive).is_none());
+}
+
+async fn launch_is_stale_for(agent: &crate::session::agent::SessionAgent) -> bool {
+    agent.with_working_mode_state(|s| launch_is_stale(s)).await
 }

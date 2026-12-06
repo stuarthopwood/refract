@@ -10,9 +10,15 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
+import { TimeChip } from './TimeChip'
+import { AlarmBell } from './AlarmBell'
+import { showsBell } from './time-box-input'
+import { TookLine } from './TookLine'
 import { isWaiting } from './checklist-dependencies'
 import { DependsOnDisclosure } from './DependsOnDisclosure'
 import { needsValueToTick } from './checklist-tick'
+import { displayStatus } from './checklist-next'
+import { OwnerAvatar } from './OwnerAvatar'
 
 interface ChecklistRowProps {
   item: ChecklistItem
@@ -24,6 +30,14 @@ interface ChecklistRowProps {
   /** A `checklist.mutate` for this item is in flight. */
   pending: boolean
   refusal?: ItemRefusal
+  /** This is the checklist's one computed Next step (`computeNextId`); the stored `next` status alone never decides it. */
+  isNext: boolean
+  /** The developer's name and image and the agent's name, for the owner avatar. */
+  userName?: string
+  userAvatarUrl?: string
+  agentName: string
+  /** The Manager name for the item's `assignee` in a Director tree; absent when the step has none. */
+  assigneeName?: string
   onTick: (itemId: string) => void
 }
 
@@ -35,17 +49,25 @@ function showHighlight(sessionId: string, itemId: string): void {
 }
 
 /** One checklist item: tick, text, status with icon and word, who completed it, its value, and why a tick was refused. */
-function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, onTick }: ChecklistRowProps) {
+function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, isNext, userName, userAvatarUrl, agentName, assigneeName, onTick }: ChecklistRowProps) {
   const id = useId()
   const numberId = `${id}-number`
   const textId = `${id}-text`
   const reasonId = `${id}-reason`
   const complete = item.status === 'complete'
   const needsValue = needsValueToTick(item)
-  const { Icon, className, word, showWord } = CHECKLIST_STATUS_GLYPH[item.status]
+  const status = displayStatus(item, isNext ? item.id : null)
+  const { Icon, className, word, showWord: glyphShowsWord } = CHECKLIST_STATUS_GLYPH[status]
+  // The Next badge already says it, so the status line does not repeat it.
+  const showWord = glyphShowsWord && status !== 'next'
+  const ownerId = `${id}-owner`
+  const badgeId = `${id}-next`
+  const yoursId = `${id}-yours`
+  // The marker is text, never colour alone (FR-738); a step assigned to another Manager shows that name instead.
+  const assignedHere = item.assignee !== undefined && item.assignee === sessionId
   const completedBy = complete ? (item.completedBy ?? item.updatedBy) : undefined
   const statusId = `${id}-status`
-  const describedBy = [showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
+  const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
 
   return (
@@ -53,7 +75,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       data-slot="checklist-row"
       data-checklist-item={item.id}
       data-dependency-highlight={highlight?.relation}
-      aria-current={item.status === 'next' ? 'step' : undefined}
+      aria-current={isNext ? 'step' : undefined}
       // Hover or focus anywhere in the row marks its neighbours; leaving the row clears them unless focus is still inside it.
       onMouseEnter={() => showHighlight(sessionId, item.id)}
       onMouseLeave={(event) => clearHighlightUnlessFocusWithin(event.currentTarget, event.currentTarget.ownerDocument.activeElement)}
@@ -92,14 +114,35 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {item.text}
           </span>
         </span>
-        {(showWord || completedBy !== undefined) && (
-          <span id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
-            <Icon aria-hidden className="size-4 shrink-0" />
-            {!showWord && <span className="sr-only">{word}</span>}
-            {showWord && <span>{word}</span>}
-            {completedBy !== undefined && <span className="text-muted-foreground">Completed by {completedBy === 'agent' ? 'the agent' : 'you'}</span>}
+        <span className="flex flex-wrap items-center gap-1">
+          <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
+          {assignedHere && (
+            <span id={yoursId} data-slot="assigned-to-open-session" className="text-xs font-medium text-foreground">
+              Yours
+            </span>
+          )}
+          {isNext && (
+            <span id={badgeId} data-slot="next-badge" className={cn('inline-flex items-center gap-1 text-xs', CHECKLIST_STATUS_GLYPH.next.className)}>
+              <CHECKLIST_STATUS_GLYPH.next.Icon aria-hidden className="size-4 shrink-0" />
+              <span>{CHECKLIST_STATUS_GLYPH.next.word}</span>
+            </span>
+          )}
+          {(showWord || completedBy !== undefined) && (
+            <span id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
+              <Icon aria-hidden className="size-4 shrink-0" />
+              {!showWord && <span className="sr-only">{word}</span>}
+              {showWord && <span>{word}</span>}
+              {completedBy !== undefined && <span className="text-muted-foreground">Completed by {completedBy === 'agent' ? 'the agent' : 'you'}</span>}
+            </span>
+          )}
+        </span>
+        {showsBell(item) && (
+          <span className="flex flex-wrap items-center gap-1">
+            <TimeChip item={item} />
+            <AlarmBell sessionId={sessionId} item={item} />
           </span>
         )}
+        <TookLine item={item} />
         {item.value !== undefined && item.value !== '' && (
           <p className={cn('text-xs', PLAIN_TEXT)}>
             <span className="text-muted-foreground">Value: </span>
@@ -137,6 +180,11 @@ export const ChecklistRow = memo(
     a.sessionId === b.sessionId &&
     a.checklistId === b.checklistId &&
     a.agentRunning === b.agentRunning &&
+    a.isNext === b.isNext &&
+    a.userName === b.userName &&
+    a.userAvatarUrl === b.userAvatarUrl &&
+    a.agentName === b.agentName &&
+    a.assigneeName === b.assigneeName &&
     // Rust derives `waitingOn` per snapshot, so it can change while this item's own revision does not.
     (a.item.waitingOn ?? []).join() === (b.item.waitingOn ?? []).join()
 )

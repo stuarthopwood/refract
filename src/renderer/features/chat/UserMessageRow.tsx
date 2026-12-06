@@ -9,6 +9,7 @@ import { MessageImageGrid } from '@/components/MessageImageGrid'
 import { MessageMenu } from './MessageMenu'
 import { SessionSourceLine, useParentChipShown } from './SessionSourceLine'
 import { HandoffNoteLine } from './HandoffNoteLine'
+import { DeveloperSourceLine } from './DeveloperSourceLine'
 import { ChecklistItemSourceLine } from './ChecklistItemSourceLine'
 import { userTurnText } from './userTurnText'
 import { splitContextLines } from '../../../shared/contextLines'
@@ -76,8 +77,9 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
   const sender = source?.kind === 'session' ? source : undefined
   const fromParent = source?.kind === 'parent'
   // A Session-sent turn is authored by that Session, not the user: no user avatar or name. A child's
-  // first turn is authored by its parent, whose name is on the chip above, not repeated here.
-  const author = sender ? sender.name : fromParent ? 'Parent Session' : (userName ?? 'You')
+  // first turn is authored by its parent, whose name is on the chip above, not repeated here. A
+  // Tell-the-Director note is the developer's own words, so it keeps their name and avatar.
+  const author = sender ? sender.name : fromParent ? 'Parent Session' : source?.kind === 'developer' ? source.developer : (userName ?? 'You')
   const sourceLineId = React.useId()
   const bodyText = userTurnText(item)
   // Only a turn the user typed (no source) can carry Refract's own lines; the copy text below stays the original.
@@ -125,6 +127,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
         <SessionSourceLine source={source} id={sourceLineId} sessionId={sessionId} />
       )}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
+      {source?.kind === 'developer' && <DeveloperSourceLine source={source} id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
       <MessageMenu id={item.id} text={bodyText} align="end" entryActions={source ? 'fork' : 'full'}>
       <Message align="end">

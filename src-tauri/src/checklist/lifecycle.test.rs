@@ -18,7 +18,7 @@ fn accepted(ids: &[&str]) -> (ChecklistFile, Vec<u64>) {
         .iter()
         .map(|id| {
             let base = file.active.as_ref().unwrap().rev;
-            prepare(&mut file, "p1", id, base, SendAction::Complete, None)
+            prepare(&mut file, "p1", id, base, SendAction::Complete, None, "s1")
                 .unwrap()
                 .rev
         })

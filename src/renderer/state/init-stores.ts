@@ -41,6 +41,7 @@ import { useSplitStore } from './split-store'
 import { usePullRequestsLayoutStore } from './pull-requests-layout-store'
 import { initChecklistSubscription } from './checklist-subscription'
 import { initVoiceSubscription } from './voice-store'
+import { initChecklistAlarmListener } from '../features/right-pane/checklist/checklist-alarm-listener'
 import { useTerminalStore } from './terminal-store'
 import { restoreRightPane, startRightPanePersistence } from '../features/right-pane/right-pane-persistence'
 import { useSessionListStore } from './session-list-store'
@@ -85,6 +86,7 @@ async function loadInitialGithubAccounts(): Promise<
 export function initStores(): void {
   initChecklistSubscription()
   initVoiceSubscription()
+  initChecklistAlarmListener()
   // A tab that ends, restarts or is renamed reaches the panel only through this event (spec 144).
   window.refract.terminal.onTabState((event) => useTerminalStore.getState().applyTabState(event))
   window.refract.onSessionStatus((event) => {

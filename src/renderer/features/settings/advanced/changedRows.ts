@@ -1,6 +1,6 @@
 // The one source for "which token guard values differ from their defaults": the Optimise token
 // usage button's enabled state and its confirm dialog list both read it (#1581).
-import { COMPACTION_METHODS, TOKEN_GUARD_KEYS, formatUsd } from '../../../../shared/tokenGuard'
+import { COMPACTION_METHODS, PREWALK_AUTO_KEY, TOKEN_GUARD_KEYS, describePrewalkAuto, formatUsd, toPrewalkAuto } from '../../../../shared/tokenGuard'
 import type { TokenGuardKeyInfo, TokenGuardValue, TokenGuardValues } from '../../../../shared/tokenGuard'
 import { tokensToPercent } from './contextWindow'
 import { formatCount } from './NumberUnitField'
@@ -51,6 +51,12 @@ export function changedRows(values: TokenGuardValues, defaults: TokenGuardValues
   }
   if (!sameValue(values[ADVISOR_MODEL_KEY], defaults[ADVISOR_MODEL_KEY])) {
     rows.push({ key: ADVISOR_MODEL_KEY, label: 'Advisor model', from: describeValue({}, values[ADVISOR_MODEL_KEY], window), to: describeValue({}, defaults[ADVISOR_MODEL_KEY], window) })
+  }
+  // An unset value reads as the default, so only a stored choice that differs is a change to undo.
+  const prewalkNow = toPrewalkAuto(values[PREWALK_AUTO_KEY])
+  const prewalkDefault = toPrewalkAuto(defaults[PREWALK_AUTO_KEY])
+  if (prewalkNow !== prewalkDefault) {
+    rows.push({ key: PREWALK_AUTO_KEY, label: 'Auto-prewalk', from: describePrewalkAuto(prewalkNow), to: describePrewalkAuto(prewalkDefault) })
   }
   return rows
 }

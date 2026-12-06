@@ -1,4 +1,3 @@
-
 import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
@@ -142,6 +141,7 @@ export interface Settings {
   personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean;
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
+  directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings;
   voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; // #2500: voice is off until the model verifies
 }
@@ -160,7 +160,7 @@ export type ModelRoleId =
   | 'tiny'
   | 'memory'
   | 'task'
-  | 'advisor' | 'widget'
+  | 'advisor' | 'widget' | 'director' | 'manager' | 'staff'
   | 'image'
   | 'web'
   | 'speech'
@@ -168,7 +168,7 @@ export type ModelRoleId =
   | 'judge';
 
 /** Chat roles (`omp://models.md`): accept ordinary chat models (`tiny`/`memory` also accept `tiny`-catalog ones). */
-export const CHAT_MODEL_ROLES: readonly ModelRoleId[] = ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'widget', 'memory', 'task', 'advisor'];
+export const CHAT_MODEL_ROLES: readonly ModelRoleId[] = ['default', 'smol', 'slow', 'vision', 'plan', 'commit', 'tiny', 'widget', 'memory', 'task', 'advisor', 'director', 'manager', 'staff'];
 
 /** Model-kind roles (`omp://models.md`): each selects a different catalog kind's runner. */
 export const MODEL_KIND_ROLES: readonly ModelRoleId[] = ['image', 'web', 'speech', 'dictation', 'judge'];
@@ -194,7 +194,7 @@ export const ROLE_CATALOG_KIND: Record<ModelRoleId, CatalogKind> = {
   memory: 'chat',
   task: 'chat',
   advisor: 'chat',
-  widget: 'chat',
+  widget: 'chat', director: 'chat', manager: 'chat', staff: 'chat',
   image: 'image',
   web: 'search',
   speech: 'tts',
@@ -395,16 +395,17 @@ export interface FileAttachmentRef {
   isDirectory: boolean;
 }
 
-/** Who sent a user turn when it was not Stuart: another Session (#1858), or an agent's own handoff note (#1861). Absent for ordinary turns. */
+/** Who sent a user turn when it was not Stuart: another Session (#1858), an agent's own handoff note (#1861), or the developer through a Manager (#2673). Absent for ordinary turns. */
 export type MessageSource =
   | { kind: 'session'; sessionId: string; name: string }
   | { kind: 'handoff' }
   /** A child Session's first turn, from its parent (#2062); the name comes from the Session list. */
   | { kind: 'parent'; sessionId: string }
+  | { kind: 'developer'; managerId: string; managerName: string; developer: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
 
-/** Where a notice came from when Refract did not write it (#2114): an OMP extension's `notify` request. Absent for Refract's own notices. */
-export type NoticeSource = 'extension';
+/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
+export type NoticeSource = 'extension' | 'prewalk';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =

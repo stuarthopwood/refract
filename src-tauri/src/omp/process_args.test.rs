@@ -446,6 +446,110 @@ async fn a_plan_launch_orders_the_configs_and_only_the_last_one_writes_the_skill
     }
 }
 
+async fn launch_args_for(profile: ToolProfile, label: &str) -> Result<Vec<String>, ProcessError> {
+    let dir = data_dir_with(label, Vec::new()).await;
+    let mut opts = launch_options(false, None);
+    opts.tool_profile = profile;
+    build_args_in(&opts, &dir, None, Ok(()), guard_result())
+        .await
+        .map(|(args, _)| args)
+}
+
+#[tokio::test]
+async fn a_standard_launch_passes_no_tool_list() {
+    let args = launch_args_for(ToolProfile::Standard, "tools-standard")
+        .await
+        .unwrap();
+
+    assert!(!args.iter().any(|a| a == "--tools"), "{args:?}");
+}
+
+#[tokio::test]
+async fn a_director_launch_passes_its_tool_list_without_the_mutating_tools() {
+    let args = launch_args_for(ToolProfile::Director { strict: false }, "tools-director")
+        .await
+        .unwrap();
+
+    let list = pairs(&args, "--tools");
+    assert_eq!(list.len(), 1, "{args:?}");
+    let names: Vec<&str> = list[0].split(',').collect();
+    for mutating in ["edit", "write", "ast_edit", "bash", "eval", "debug", "lsp"] {
+        assert!(!names.contains(&mutating), "{mutating} in {names:?}");
+    }
+    assert!(names.contains(&"task"), "the Director must delegate");
+    assert!(!args.iter().any(|a| a == "--no-tools"), "{args:?}");
+}
+
+#[tokio::test]
+async fn a_strict_director_launch_passes_only_delegation_tools() {
+    let args = launch_args_for(ToolProfile::Director { strict: true }, "tools-strict")
+        .await
+        .unwrap();
+
+    assert_eq!(pairs(&args, "--tools"), vec!["task,wait,todo".to_string()]);
+}
+
+#[tokio::test]
+async fn a_manager_launch_passes_the_director_tool_list() {
+    let manager = launch_args_for(ToolProfile::Manager, "tools-manager")
+        .await
+        .unwrap();
+    let director = launch_args_for(ToolProfile::Director { strict: false }, "tools-director-2")
+        .await
+        .unwrap();
+
+    assert_eq!(pairs(&manager, "--tools"), pairs(&director, "--tools"));
+    assert_eq!(pairs(&manager, "--tools").len(), 1, "{manager:?}");
+}
+
+#[tokio::test]
+async fn no_director_launch_passes_a_flag_that_could_hand_task_subagents_host_tools() {
+    // Host tools reach a Session only through `set_host_tools` after launch, so a subagent can only
+    // get one through a launch flag; every flag a Director, strict Director or Manager launch passes
+    // must be one this list names, and none of them registers tools.
+    const KNOWN: [&str; 7] = [
+        "--mode",
+        "--approval-mode",
+        "--tools",
+        "--config",
+        "--hook",
+        "--cwd",
+        "--append-system-prompt",
+    ];
+    for (label, profile) in [
+        ("staff-director", ToolProfile::Director { strict: false }),
+        ("staff-strict", ToolProfile::Director { strict: true }),
+        ("staff-manager", ToolProfile::Manager),
+    ] {
+        let args = launch_args_for(profile, label).await.unwrap();
+        for arg in args.iter().filter(|a| a.starts_with("--")) {
+            let flag = arg.split('=').next().unwrap();
+            assert!(
+                KNOWN.contains(&flag),
+                "{label}: unexpected flag {arg} in {args:?}"
+            );
+        }
+        for list in pairs(&args, "--tools") {
+            assert!(!list.contains("refract_"), "{label}: {list}");
+        }
+    }
+}
+
+#[test]
+fn a_director_profile_with_no_list_fails_the_launch() {
+    let profile = ToolProfile::Director { strict: false };
+
+    for list in [None, Some(Vec::new())] {
+        let err =
+            tools_args_for(profile, list).expect_err("no list must not launch with all tools");
+        assert!(
+            err.message.contains("not launching without it"),
+            "{}",
+            err.message
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_launch_whose_items_are_not_ready_warns_and_goes_ahead() {
     let dir = scratch_dir("build-not-ready");
