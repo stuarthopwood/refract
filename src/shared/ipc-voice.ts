@@ -1,4 +1,4 @@
-// Voice push-to-talk channels (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md).
+// Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
 import type { Settings } from './model'
@@ -13,7 +13,12 @@ export const IPC_VOICE_REQUESTS = {
   CANCEL_RECORDING: 'voice.cancelRecording',
   SET_INPUT_ENABLED: 'settings.setVoiceInputEnabled',
   SET_PUSH_TO_TALK_KEY: 'settings.setVoicePushToTalkKey',
-  SET_SEND_ON_RELEASE: 'settings.setVoiceSendOnRelease'
+  SET_SEND_ON_RELEASE: 'settings.setVoiceSendOnRelease',
+  SPEAK: 'voice.speak',
+  STOP_SPEAKING: 'voice.stopSpeaking',
+  PICK_REPLY_CLIP: 'voice.pickReplyClip',
+  REMOVE_REPLY_CLIP: 'voice.removeReplyClip',
+  SET_REPLIES_ENABLED: 'settings.setVoiceRepliesEnabled'
 } as const
 
 export const IPC_VOICE_EVENTS = {
@@ -21,10 +26,51 @@ export const IPC_VOICE_EVENTS = {
   DOWNLOAD_PROGRESS: 'voice:downloadProgress',
   TRANSCRIPT: 'voice:transcript',
   OUTCOME: 'voice:outcome',
-  ERROR: 'voice:error'
+  ERROR: 'voice:error',
+  SPEAK_STATE: 'voice:speakState',
+  SPEAK_ERROR: 'voice:speakError'
 } as const
 
 export type ModelState = 'missing' | 'downloading' | 'ready' | 'corrupt'
+
+/** Which model a download, cancel or removal addresses; the speech-to-text model is the default. */
+export type VoiceModelKind = 'stt' | 'tts'
+
+export type TtsModelState = ModelState | 'verifying'
+
+export interface TtsStatus {
+  model: TtsModelState
+  downloadedBytes: number
+  totalBytes: number
+  freeBytes: number
+  clip: { name: string; bytes: number } | null
+  speaking: { sessionId: string; replyId: string } | null
+}
+
+export type SpeakErrorCode =
+  | 'tts_model_missing'
+  | 'tts_model_corrupt'
+  | 'clip_missing'
+  | 'clip_invalid'
+  | 'audio_output_unavailable'
+  | 'busy'
+  | 'internal'
+  | 'not-personal-agent'
+  | 'recording-active'
+  | 'replies-disabled'
+
+export interface VoiceSpeakState {
+  sessionId: string
+  replyId: string
+  state: 'speaking' | 'idle'
+}
+
+export interface VoiceSpeakError {
+  sessionId: string
+  replyId: string
+  code: SpeakErrorCode
+  message: string
+}
 
 export type VoiceErrorCode =
   | 'model_missing'
@@ -50,9 +96,11 @@ export interface VoiceStatus {
   totalBytes: number
   freeBytes: number
   recording: VoiceRecording | null
+  tts: TtsStatus
 }
 
 export interface VoiceDownloadProgress {
+  model: VoiceModelKind
   file: string
   fileBytes: number
   fileTotal: number
@@ -81,20 +129,28 @@ export interface VoiceErrorPayload {
 /** The setters live here rather than on `settings` so `ipc.ts` and the bridge index stay under the file cap. */
 export interface VoiceApi {
   getStatus(): Promise<Result<VoiceStatus>>
-  download(): Promise<Result<VoiceStatus>>
-  cancelDownload(): Promise<Result<void>>
-  removeModel(): Promise<Result<VoiceStatus>>
+  download(model?: VoiceModelKind): Promise<Result<VoiceStatus>>
+  cancelDownload(model?: VoiceModelKind): Promise<Result<void>>
+  removeModel(model?: VoiceModelKind): Promise<Result<VoiceStatus>>
   startRecording(sessionId: string): Promise<Result<void>>
   stopRecording(): Promise<Result<void>>
   cancelRecording(): Promise<Result<void>>
   setInputEnabled(enabled: boolean): Promise<Result<Settings>>
   setPushToTalkKey(chord: string): Promise<Result<Settings>>
   setSendOnRelease(enabled: boolean): Promise<Result<Settings>>
+  setRepliesEnabled(enabled: boolean): Promise<Result<Settings>>
+  speak(sessionId: string, replyId: string, index: number, text: string): Promise<Result<void>>
+  stopSpeaking(): Promise<Result<void>>
+  /** `null` when the dialog was cancelled. */
+  pickReplyClip(): Promise<Result<TtsStatus | null>>
+  removeReplyClip(): Promise<Result<TtsStatus>>
   onState(handler: (payload: VoiceStatus) => void): Unsubscribe
   onDownloadProgress(handler: (payload: VoiceDownloadProgress) => void): Unsubscribe
   onTranscript(handler: (payload: VoiceTranscript) => void): Unsubscribe
   onOutcome(handler: (payload: VoiceOutcome) => void): Unsubscribe
   onError(handler: (payload: VoiceErrorPayload) => void): Unsubscribe
+  onSpeakState(handler: (payload: VoiceSpeakState) => void): Unsubscribe
+  onSpeakError(handler: (payload: VoiceSpeakError) => void): Unsubscribe
 }
 
 declare module './ipc' {

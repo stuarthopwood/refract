@@ -104,7 +104,7 @@ interface FakeBridge {
 function fakeBridge(): FakeBridge {
   const calls: string[] = []
   const on = { state: (_: VoiceStatus) => {}, transcript: (_: VoiceTranscript) => {}, outcome: (_: VoiceOutcome) => {} }
-  const idle: VoiceStatus = { model: 'ready', downloadedBytes: 0, totalBytes: 0, freeBytes: 0, recording: null }
+  const idle: VoiceStatus = { model: 'ready', downloadedBytes: 0, totalBytes: 0, freeBytes: 0, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 0, freeBytes: 0, clip: null, speaking: null } }
   const recording = (sessionId: string, phase: 'listening' | 'transcribing'): VoiceStatus => ({ ...idle, recording: { sessionId, startedAt: 0, phase } })
   let sessionId = ''
   const api = {
@@ -130,7 +130,9 @@ function fakeBridge(): FakeBridge {
     onTranscript: (handler: typeof on.transcript) => ((on.transcript = handler), () => {}),
     onOutcome: (handler: typeof on.outcome) => ((on.outcome = handler), () => {}),
     onDownloadProgress: () => () => {},
-    onError: (_: (payload: VoiceErrorPayload) => void) => () => {}
+    onError: (_: (payload: VoiceErrorPayload) => void) => () => {},
+    onSpeakState: () => () => {},
+    onSpeakError: () => () => {}
   }
   return {
     api,

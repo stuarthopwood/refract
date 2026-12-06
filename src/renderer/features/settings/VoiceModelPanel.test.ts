@@ -32,7 +32,7 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
   }
 })
 
-const status = (patch: Partial<VoiceStatus>): VoiceStatus => ({ model: 'missing', downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 10e9, recording: null, ...patch })
+const status = (patch: Partial<VoiceStatus>): VoiceStatus => ({ model: 'missing', downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 10e9, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 98_337_865, freeBytes: 10e9, clip: null, speaking: null }, ...patch })
 
 function render(patch: Record<string, unknown>): string {
   mocks.voice = { available: true, status: status({}), progress: null, lastError: null, download: vi.fn(), cancelDownload: vi.fn(), removeModel: vi.fn(), ...patch }

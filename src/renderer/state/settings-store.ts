@@ -53,6 +53,7 @@ interface SettingsState {
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
   setVoicePushToTalkKey(chord: string): Promise<boolean>
   setVoiceSendOnRelease(enabled: boolean): Promise<boolean>
+  setVoiceRepliesEnabled(enabled: boolean): Promise<boolean>
   /** #2161: resolves `true` on success; Rust clamps `days`. */
   setConversationRetention(value: ConversationRetention): Promise<boolean>
   /** #476: whole-row write; resolves `true` on success. Main rejects a period outside the allowed choices. */
@@ -106,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceInputEnabled: false,
   voicePushToTalkKey: DEFAULT_VOICE_PUSH_TO_TALK_KEY,
   voiceSendOnRelease: false,
+  voiceRepliesEnabled: false,
   useManagers: true,
   agentPersonas: true,
   agentPersonaTone: 'normal'
@@ -324,6 +326,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setVoiceInputEnabled: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setInputEnabled(enabled)),
   setVoicePushToTalkKey: async (chord) => commitVoiceSetting(set, await voiceApi()?.setPushToTalkKey(chord)),
   setVoiceSendOnRelease: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setSendOnRelease(enabled)),
+  setVoiceRepliesEnabled: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setRepliesEnabled(enabled)),
   setConversationRetention: async (value) => {
     const result = await window.refract.settings.setConversationRetention(value)
     if (result.ok) set({ settings: result.value })

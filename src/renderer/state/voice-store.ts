@@ -1,10 +1,15 @@
 import { create } from 'zustand'
 import type { IpcError, RefractApi, Result } from '../../shared/ipc'
 import type {
+  SpeakErrorCode,
+  TtsStatus,
   VoiceApi,
   VoiceDownloadProgress,
   VoiceErrorPayload,
+  VoiceModelKind,
   VoiceOutcome,
+  VoiceSpeakError,
+  VoiceSpeakState,
   VoiceStatus,
   VoiceTranscript
 } from '../../shared/ipc-voice'
@@ -15,11 +20,24 @@ export type VoiceTerminal =
   | { seq: number; kind: 'outcome'; payload: VoiceOutcome }
   | { seq: number; kind: 'error'; sessionId: string; error: IpcError }
 
+/** The one speech error shown for a reply; a later reply starting clears it. */
+export interface SpeakFailure {
+  sessionId: string
+  replyId: string
+  code: SpeakErrorCode
+  error: IpcError
+}
+
 interface VoiceState {
   /** False on a shell that ships no voice bridge; every action is then a no-op. */
   available: boolean
   status: VoiceStatus | null
   progress: VoiceDownloadProgress | null
+  /** Progress of the text-to-speech model, kept apart so the speech-to-text bar is undisturbed. */
+  ttsProgress: VoiceDownloadProgress | null
+  /** The reply being spoken, from `voice:speakState` and the status row. */
+  speaking: { sessionId: string; replyId: string } | null
+  speakError: SpeakFailure | null
   lastError: IpcError | null
   /** The newest recording result; a consumer keys its effect on `seq`. */
   terminal: VoiceTerminal | null
@@ -30,10 +48,18 @@ interface VoiceState {
   stopRecording(): Promise<void>
   cancelRecording(): Promise<void>
   /** Resolves `true` when the model verified. */
-  download(): Promise<boolean>
-  cancelDownload(): Promise<void>
-  removeModel(): Promise<boolean>
+  download(model?: VoiceModelKind): Promise<boolean>
+  cancelDownload(model?: VoiceModelKind): Promise<void>
+  removeModel(model?: VoiceModelKind): Promise<boolean>
   clearError(): void
+  isSpeaking(sessionId: string): boolean
+  speak(sessionId: string, replyId: string, index: number, text: string): Promise<boolean>
+  stopSpeaking(): Promise<void>
+  /** Resolves `true` when a clip was chosen and validated. */
+  pickReplyClip(): Promise<boolean>
+  removeReplyClip(): Promise<boolean>
+  applySpeakState(payload: VoiceSpeakState): void
+  applySpeakError(payload: VoiceSpeakError): void
   applyStatus(status: VoiceStatus): void
   applyDownloadProgress(progress: VoiceDownloadProgress): void
   applyTranscript(payload: VoiceTranscript): void
@@ -71,10 +97,19 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     if (result && !result.ok) set({ lastError: result.error })
   }
 
+  // A clip change returns the text-to-speech row alone; a status not yet loaded has nothing to patch.
+  const applyTts = (tts: TtsStatus): void => {
+    const { status } = get()
+    if (status) set({ status: { ...status, tts }, speaking: tts.speaking })
+  }
+
   return {
     available: voiceApi() !== null,
     status: null,
     progress: null,
+    ttsProgress: null,
+    speaking: null,
+    speakError: null,
     lastError: null,
     terminal: null,
     activeSessionId: null,
@@ -91,26 +126,74 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     stopRecording: async () => recordFailure(await voiceApi()?.stopRecording()),
     cancelRecording: async () => recordFailure(await voiceApi()?.cancelRecording()),
-    download: async () => {
+    download: async (model = 'stt') => {
       const api = voiceApi()
       if (!api) return false
       set({ lastError: null })
-      return applyStatusResult(await api.download())
+      return applyStatusResult(await api.download(model))
     },
-    cancelDownload: async () => recordFailure(await voiceApi()?.cancelDownload()),
-    removeModel: async () => {
+    cancelDownload: async (model = 'stt') => recordFailure(await voiceApi()?.cancelDownload(model)),
+    removeModel: async (model = 'stt') => {
       const api = voiceApi()
-      return api ? applyStatusResult(await api.removeModel()) : false
+      return api ? applyStatusResult(await api.removeModel(model)) : false
     },
     clearError: () => set({ lastError: null }),
+    isSpeaking: (sessionId) => get().speaking?.sessionId === sessionId,
+    speak: async (sessionId, replyId, index, text) => {
+      const api = voiceApi()
+      if (!api) return false
+      const result = await api.speak(sessionId, replyId, index, text)
+      if (!result.ok) {
+        // The backend rejected the send without a `voice:speakError`, so the refusal is shown here, once per reply.
+        get().applySpeakError({ sessionId, replyId, code: result.error.code as SpeakErrorCode, message: result.error.message })
+      }
+      return result.ok
+    },
+    stopSpeaking: async () => recordFailure(await voiceApi()?.stopSpeaking()),
+    pickReplyClip: async () => {
+      const api = voiceApi()
+      if (!api) return false
+      set({ lastError: null })
+      const result = await api.pickReplyClip()
+      if (!result.ok) {
+        set({ lastError: result.error })
+        return false
+      }
+      if (result.value) applyTts(result.value)
+      return result.value !== null
+    },
+    removeReplyClip: async () => {
+      const api = voiceApi()
+      if (!api) return false
+      const result = await api.removeReplyClip()
+      if (!result.ok) {
+        set({ lastError: result.error })
+        return false
+      }
+      applyTts(result.value)
+      return true
+    },
+    applySpeakState: ({ sessionId, replyId, state }) => {
+      const failure = get().speakError
+      set({
+        speaking: state === 'speaking' ? { sessionId, replyId } : null,
+        speakError: failure && failure.replyId !== replyId ? null : failure
+      })
+    },
+    applySpeakError: ({ sessionId, replyId, code, message }) => {
+      // The backend sends at most one error per reply; a duplicate must not reset what the developer already saw.
+      if (get().speakError?.replyId === replyId) return
+      set({ speakError: { sessionId, replyId, code, error: { code, message } } })
+    },
     applyStatus: (status) => {
-      const patch: Partial<VoiceState> = { status }
+      const patch: Partial<VoiceState> = { status, speaking: status.tts.speaking }
       if (status.model !== 'downloading') patch.progress = null
+      if (status.tts.model !== 'downloading' && status.tts.model !== 'verifying') patch.ttsProgress = null
       // The backend is the source of truth for a recording this window did not start (a reload mid-dictation).
       if (status.recording && get().activeSessionId === null) patch.activeSessionId = status.recording.sessionId
       set(patch)
     },
-    applyDownloadProgress: (progress) => set({ progress }),
+    applyDownloadProgress: (progress) => set(progress.model === 'tts' ? { ttsProgress: progress } : { progress }),
     applyTranscript: (payload) => {
       if (claimTerminal(payload.sessionId)) set({ terminal: { seq: ++terminalSeq, kind: 'transcript', payload } })
     },
@@ -140,7 +223,9 @@ export function initVoiceSubscription(): () => void {
     api.onDownloadProgress((progress) => store.getState().applyDownloadProgress(progress)),
     api.onTranscript((payload) => store.getState().applyTranscript(payload)),
     api.onOutcome((payload) => store.getState().applyOutcome(payload)),
-    api.onError((payload) => store.getState().applyError(payload))
+    api.onError((payload) => store.getState().applyError(payload)),
+    api.onSpeakState((payload) => store.getState().applySpeakState(payload)),
+    api.onSpeakError((payload) => store.getState().applySpeakError(payload))
   ]
   void api.getStatus().then((result) => {
     if (result.ok) store.getState().applyStatus(result.value)
