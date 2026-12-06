@@ -484,3 +484,7 @@ unsafe extern "C" fn on_progress(
 #[cfg(test)]
 #[path = "engine_tts.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "engine_tts_measure.test.rs"]
+mod measure;
