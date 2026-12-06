@@ -88,7 +88,7 @@ impl Shared {
 }
 
 /// `DeviceChanged` and the glitch kinds leave a working stream; only these end the recording.
-fn ends_recording(kind: ErrorKind) -> bool {
+pub(crate) fn ends_recording(kind: ErrorKind) -> bool {
     matches!(
         kind,
         ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated | ErrorKind::HostUnavailable

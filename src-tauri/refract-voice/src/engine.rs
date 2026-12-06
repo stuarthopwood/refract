@@ -85,7 +85,7 @@ impl EngineError {
         }
     }
 
-    fn internal(message: impl Into<String>) -> Self {
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Internal, message)
     }
 }
@@ -111,7 +111,7 @@ pub trait Recognizer {
 
 /// Checks `dir` against `files` by name and size. Hashes were verified at download time, so a
 /// size check is enough to catch a truncated or swapped file without reading 800 MB on every load.
-fn verify_model_dir(dir: &Path, files: &[ModelFile]) -> Result<(), EngineError> {
+pub(crate) fn verify_model_dir(dir: &Path, files: &[ModelFile]) -> Result<(), EngineError> {
     let mut entries = std::fs::read_dir(dir).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => EngineError::new(
             ErrorCode::ModelMissing,
@@ -246,7 +246,7 @@ fn native_separators(path: &Path) -> PathBuf {
 ///
 /// # Safety
 /// Loading a library runs its initialisers; `path` must be a trusted sherpa-onnx build.
-unsafe fn load_library(path: &Path) -> Result<Library, libloading::Error> {
+pub(crate) unsafe fn load_library(path: &Path) -> Result<Library, libloading::Error> {
     #[cfg(windows)]
     {
         use libloading::os::windows::{Library as WindowsLibrary, LOAD_WITH_ALTERED_SEARCH_PATH};
@@ -261,7 +261,10 @@ unsafe fn load_library(path: &Path) -> Result<Library, libloading::Error> {
 
 /// # Safety
 /// `T` must be the exact `extern "C"` signature of the exported symbol `name` (NUL-terminated).
-unsafe fn symbol<T: Copy>(library: &Library, name: &'static [u8]) -> Result<T, EngineError> {
+pub(crate) unsafe fn symbol<T: Copy>(
+    library: &Library,
+    name: &'static [u8],
+) -> Result<T, EngineError> {
     library.get::<T>(name).map(|s| *s).map_err(|e| {
         let shown = String::from_utf8_lossy(&name[..name.len() - 1]).into_owned();
         EngineError::internal(format!("{SHERPA_DLL_NAME} lacks {shown}: {e}"))
@@ -292,7 +295,7 @@ impl Api {
     }
 }
 
-fn c_path(dir: &Path, name: &str) -> Result<CString, EngineError> {
+pub(crate) fn c_path(dir: &Path, name: &str) -> Result<CString, EngineError> {
     let path = dir.join(name);
     let text = path
         .to_str()
@@ -433,7 +436,7 @@ impl Recognizer for SherpaRecognizer {
     }
 }
 
-fn elapsed_ms(since: Instant) -> u64 {
+pub(crate) fn elapsed_ms(since: Instant) -> u64 {
     u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
