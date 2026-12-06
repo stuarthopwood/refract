@@ -7,6 +7,9 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::events::{
+    VOICE_DOWNLOAD_PROGRESS, VOICE_ERROR, VOICE_OUTCOME, VOICE_STATE, VOICE_TRANSCRIPT,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -108,32 +111,37 @@ struct Sink {
     model: Arc<Mutex<ModelStatus>>,
 }
 
+impl Sink {
+    fn send(&self, name: &'static str, payload: Value) {
+        (self.emit)(name, payload);
+    }
+}
+
 impl EventSink for Sink {
     fn emit(&self, event: VoiceEvent) {
-        let (name, payload) = match event {
+        match event {
             VoiceEvent::State(recording) => {
                 let status = lock(&self.model).with(recording);
-                ("voice.state", to_json(&status))
+                self.send(VOICE_STATE, to_json(&status));
             }
             VoiceEvent::Transcript {
                 session_id,
                 text,
                 audio_ms,
                 infer_ms,
-            } => (
-                "voice.transcript",
+            } => self.send(
+                VOICE_TRANSCRIPT,
                 json!({ "sessionId": session_id, "text": text, "audioMs": audio_ms, "inferMs": infer_ms }),
             ),
-            VoiceEvent::Outcome { session_id, kind } => (
-                "voice.outcome",
+            VoiceEvent::Outcome { session_id, kind } => self.send(
+                VOICE_OUTCOME,
                 json!({ "sessionId": session_id, "kind": kind }),
             ),
-            VoiceEvent::Error { session_id, error } => (
-                "voice.error",
+            VoiceEvent::Error { session_id, error } => self.send(
+                VOICE_ERROR,
                 json!({ "sessionId": session_id, "code": error.code(), "message": error.to_string() }),
             ),
-        };
-        (self.emit)(name, payload);
+        }
     }
 }
 
@@ -232,8 +240,12 @@ impl VoiceService {
         model.with(self.manager.recording())
     }
 
+    fn send(&self, name: &'static str, payload: Value) {
+        (self.emit)(name, payload);
+    }
+
     fn emit_status(&self) {
-        (self.emit)("voice.state", to_json(&self.status()));
+        self.send(VOICE_STATE, to_json(&self.status()));
     }
 
     /// Joins the download already running, or starts one that outlives this request.
@@ -300,8 +312,8 @@ impl VoiceService {
             run.progress = progress;
         }
         let (file, offset) = file_at(&self.manifest, progress.downloaded_bytes);
-        (self.emit)(
-            "voice.downloadProgress",
+        self.send(
+            VOICE_DOWNLOAD_PROGRESS,
             json!({
                 "file": file.path,
                 "fileBytes": offset,

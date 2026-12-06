@@ -72,6 +72,12 @@ pub const USAGE_PROGRESS: &str = "usage:progress";
 pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
 /// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
 pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
+/// Voice push-to-talk events (`src/shared/ipc-voice.ts`), sent by `voice::service` through the app emitter.
+pub const VOICE_STATE: &str = "voice.state";
+pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice.downloadProgress";
+pub const VOICE_TRANSCRIPT: &str = "voice.transcript";
+pub const VOICE_OUTCOME: &str = "voice.outcome";
+pub const VOICE_ERROR: &str = "voice.error";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";
