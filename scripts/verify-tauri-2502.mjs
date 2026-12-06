@@ -3,8 +3,7 @@
 // sherpa DLLs beside it, runs against a scratch REFRACT_DATA_DIR and the fake `omp`; never %APPDATA%\refract-tauri.
 // The fake streams a 2- and a 6-sentence reply (`STREAM_REPLY:<key>`, fixtures/omp-frames/stream-replies.json). The TTS model is
 // downloaded through the app; the reference clip (kyutai alba-mackenna casual.wav, CC BY 4.0) is fetched by pinned SHA-256 and seeded.
-// The renderer only sees per-reply speaking/idle, so first audio is send-to-speaking and stop latency is stop-to-idle.
-// Push-to-talk uses sparse placeholder STT files (no dictation); the output-device-disabled path needs hardware and is not covered.
+// First audio is send-to-speaking, stop latency stop-to-idle; push-to-talk uses placeholder STT files; no output-device check (hardware).
 // Usage: CARGO_TARGET_DIR=<shared target dir> node scripts/verify-tauri-2502.mjs   (REFRACT_2502_SKIP_IDLE=1 skips the 190 s idle wait)
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, copyFileSync, existsSync, statSync, statfsSync, readdirSync, truncateSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -385,25 +384,24 @@ async function main() {
       writeFileSync(path.join(EVIDENCE_DIR, 'idle-exit.txt'), `sidecar gone=${gone}, ${timings.idleExitSecondsAfterLastSpeech} s after the last speech\n`);
     });
 
-    await scenario('s8-corrupt', 'a damaged model file is deleted and the speech error shown (SC-007)', async () => {
-      if (sidecarsOf(appPid).length > 0) return notRun('the sidecar is still running, so the model would not be reloaded (s9 skipped or failed)');
-      // Same size, different bytes: only the load or the checksum can find it.
+    await scenario('s8-corrupt', 'a corrupt download fails verification, is deleted and reports tts_model_corrupt (US3 #4, SC-007)', async () => {
+      // The spec verifies at download time only: a damaged archive or extracted file is deleted.
+      // A full-size wrong `.part` is hashed without any fetch, so this needs no network.
+      const tts = JSON.parse(readFileSync(new URL('../src-tauri/src/voice/manifest_tts.json', import.meta.url), 'utf8'));
+      const archiveName = path.basename(new URL(tts.archive.url).pathname);
+      const part = path.join(`${ttsDir}-download`, `${archiveName}.part`);
       const target = path.join(ttsDir, 'vocab.json');
-      const buf = readFileSync(target);
-      buf.fill(0x7b, 0, Math.min(64, buf.length));
-      writeFileSync(target, buf);
-      const since = await send(pa, 'STREAM_REPLY:two please');
-      await turnDone(pa);
-      const err = await soft(`(window.__speakErr ?? []).find((e) => e.at >= ${since}) ?? null`, { timeoutMs: 60_000, intervalMs: 200 });
+      truncateSync(target, statSync(target).size - 1);
+      mkdirSync(path.dirname(part), { recursive: true });
+      writeFileSync(part, Buffer.alloc(tts.archive.bytes, 0x5a));
+      const res = await q(`window.refract.voice.download('tts').then((r) => ({ ok: r.ok, error: r.ok ? null : r.error }))`);
       const st = await voiceStatus();
-      const alert = await soft(`document.querySelector('[data-session-pane="${pa}"] [role="alert"]')?.textContent ?? null`, { timeoutMs: 5000 });
-      writeFileSync(path.join(EVIDENCE_DIR, 'corrupt-observation.txt'), `vocab.json overwritten (same size) -> speakError=${JSON.stringify(err)}; tts.model=${st?.tts?.model}; vocab.json exists=${existsSync(target)}; model dir exists=${existsSync(ttsDir)}; alert=${JSON.stringify(alert)}\n`);
+      writeFileSync(path.join(EVIDENCE_DIR, 'corrupt-observation.txt'), `vocab.json one byte short, full-size wrong archive .part -> download=${JSON.stringify(res)}; tts.model=${st?.tts?.model}; .part exists=${existsSync(part)}\n`);
       await shot('08-corrupt.png');
       await axDump(cdp, '08-corrupt.ax.txt');
-      check(err?.code === 'tts_model_corrupt', `the speech error is tts_model_corrupt (got ${err?.code})`);
-      check(!existsSync(target), 'the damaged model file is deleted');
-      check(st?.tts?.model === 'missing', `the status reads missing so the panel offers the download again (got ${st?.tts?.model})`);
-      check(alert != null && /speech model/i.test(alert), `the error is shown in the Personal Agent pane (${JSON.stringify(alert)})`);
+      check(res?.ok === false && res?.error?.code === 'tts_model_corrupt', `the download fails with tts_model_corrupt (got ${JSON.stringify(res)})`);
+      check(!existsSync(part), 'the corrupt archive is deleted');
+      check(st?.tts?.model !== 'ready', `the model does not read ready (got ${st?.tts?.model})`);
       // Restore the model for s7.
       await q(`(window.refract.voice.download('tts'), true)`);
       await soft(`window.refract.voice.getStatus().then((r) => r.ok && r.value.tts.model === 'ready')`, { timeoutMs: 15 * 60_000, intervalMs: 2000 });
