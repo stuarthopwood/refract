@@ -331,7 +331,13 @@ impl Output for CpalOutput {
         // not wait behind it, so neither happens under the lock.
         drop(stale);
         let fresh = Playing::start(sample_rate)?;
-        *self.playing.lock().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
+        let replaced = self
+            .playing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(fresh);
+        // Whatever a racing `open` left there is closed after the lock is released.
+        drop(replaced);
         Ok(())
     }
 

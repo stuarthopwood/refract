@@ -400,7 +400,7 @@ fn out_of_order_and_repeated_indices_play_in_arrival_order_under_their_own_index
 }
 
 #[test]
-fn a_panic_while_speaking_ends_that_sentence_and_speech_goes_idle() {
+fn a_panic_while_speaking_ends_that_sentence_and_drops_the_synthesizer() {
     let hook: Hook = Arc::new(|text, _| assert_ne!(text, "panic", "the fake synthesizer panics"));
     let rig = Rig::with(Some(hook), None, FakeOutput::default()).loaded();
     rig.say(2, 0, "panic");
@@ -415,8 +415,20 @@ fn a_panic_while_speaking_ends_that_sentence_and_speech_goes_idle() {
     assert!(done(0, SpeakDoneReason::Error)(&rig.next()));
     assert!(!rig.speech.is_active());
     rig.say(3, 1, "fine");
-    assert!(started(1)(&rig.next()));
-    assert!(done(1, SpeakDoneReason::Finished)(&rig.next()));
+    assert!(matches!(
+        rig.next(),
+        Event::Error {
+            id: Some(3),
+            code: ErrorCode::TtsModelMissing,
+            ..
+        }
+    ));
+    rig.speech.load(4, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(rig.next(), Event::TtsReady { id: 4, .. }));
+    assert_eq!(*rig.built.lock().unwrap(), 2);
+    rig.say(5, 2, "fine");
+    assert!(started(2)(&rig.next()));
+    assert!(done(2, SpeakDoneReason::Finished)(&rig.next()));
 }
 
 #[test]

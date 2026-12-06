@@ -332,9 +332,15 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
     fn sentence(&mut self, sentence: &Sentence) {
         let started = Instant::now();
         // A panic still concludes the sentence, or `current` would stay set and every later
-        // `start` would be refused as busy.
+        // `start` would be refused as busy. The synthesizer may be left half-way through a
+        // generation, so it is dropped and later sentences report the model as not loaded.
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| self.generate(sentence, started)))
-            .unwrap_or_else(|_| Err(EngineError::internal("the speech engine panicked")));
+            .unwrap_or_else(|_| {
+                self.synth = None;
+                self.rate = None;
+                self.shared.lock().loaded = false;
+                Err(EngineError::internal("the speech engine panicked"))
+            });
         let completed = matches!(&outcome, Ok(stats) if !stats.stopped);
         // The last sentence is not reported finished until the speaker has played it, so the host
         // does not start recording over its tail.
