@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 
 use super::download::{DownloadError, Progress};
 use super::manifest::Manifest;
+use super::manifest_tts::TtsManifest;
 use super::model_dir;
 use super::service::{DownloadFn, Emit, Parts, VoiceService};
 use super::sidecar::{DynWriter, SidecarClient};
@@ -231,4 +232,65 @@ pub(crate) async fn settle() {
     for _ in 0..50 {
         tokio::task::yield_now().await;
     }
+}
+
+/// One entry of a crafted archive; `name` is written verbatim, so `../evil` and `C:\x` survive.
+pub(crate) struct TarEntry<'a> {
+    pub name: &'a str,
+    pub kind: tar::EntryType,
+    pub data: &'a [u8],
+}
+
+impl<'a> TarEntry<'a> {
+    pub(crate) fn file(name: &'a str, data: &'a [u8]) -> Self {
+        Self {
+            name,
+            kind: tar::EntryType::Regular,
+            data,
+        }
+    }
+}
+
+/// A `.tar.bz2` holding exactly these entries.
+pub(crate) fn tar_bz2(entries: &[TarEntry]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for entry in entries {
+        let mut header = tar::Header::new_gnu();
+        header.as_old_mut().name[..entry.name.len()].copy_from_slice(entry.name.as_bytes());
+        header.set_entry_type(entry.kind);
+        header.set_size(entry.data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append(&header, entry.data).unwrap();
+    }
+    let tar = builder.into_inner().unwrap();
+    let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+    std::io::Write::write_all(&mut encoder, &tar).unwrap();
+    encoder.finish().unwrap()
+}
+
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(data))
+}
+
+/// A manifest whose folder is `m`, whose files are `files`, and whose archive is `archive`.
+pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsManifest {
+    let entries: Vec<String> = files
+        .iter()
+        .map(|(path, data)| {
+            format!(
+                r#"{{"path":"{path}","bytes":{},"sha256":"{}"}}"#,
+                data.len(),
+                sha256_hex(data)
+            )
+        })
+        .collect();
+    TtsManifest::parse(&format!(
+        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":{},"sha256":"{}"}},"folder":"m","files":[{}]}}"#,
+        archive.len(),
+        sha256_hex(archive),
+        entries.join(",")
+    ))
+    .expect("the test manifest is valid")
 }
