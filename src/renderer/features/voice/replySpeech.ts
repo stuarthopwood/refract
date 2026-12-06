@@ -40,7 +40,7 @@ export interface SpeechStep {
 const freshFor = (replyId: string): SpeechState => ({ ...SPEECH_IDLE, replyId })
 
 function sentencesOf(text: string, final: boolean): string[] {
-  return takeSentences(toSpeakable(text), final).sentences
+  return takeSentences(toSpeakable(text, final), final).sentences
 }
 
 function speakNew(state: SpeechState, text: string, final: boolean): SpeechStep {

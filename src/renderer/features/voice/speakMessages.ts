@@ -39,19 +39,17 @@ export interface SpeechObservation {
   speakingReplyId: string | null
   stopRequests: number
   cappedReplyId: string | null
-  errorReplyId: string | null
-  errorMessage: string | null
 }
 
 /**
  * Maps store changes to the line worth announcing, else null: "Speaking" once per reply, "Speech stopped" for a stop the developer
- * asked for while speech was playing, each error once per reply, and the length cap once the reply has been announced. Never per sentence.
+ * asked for while speech was playing, and the length cap once the reply has been announced. Never per sentence. An error is not
+ * announced here: its inline Alert is already a live region, so a line would read it twice.
  */
 export function createSpeechAnnouncer(): (observation: SpeechObservation) => string | null {
   let stops: number | null = null
   let wasSpeaking = false
   let announcedReply: string | null = null
-  let errorSeen: string | null = null
   let cappedSeen: string | null = null
   return (observation) => {
     const speakingBefore = wasSpeaking
@@ -64,10 +62,6 @@ export function createSpeechAnnouncer(): (observation: SpeechObservation) => str
         cappedSeen = observation.cappedReplyId
         return ANNOUNCE_SPEECH_STOPPED
       }
-    }
-    if (observation.errorReplyId !== null && observation.errorReplyId !== errorSeen) {
-      errorSeen = observation.errorReplyId
-      return observation.errorMessage
     }
     if (observation.speakingReplyId !== null && observation.speakingReplyId !== announcedReply) {
       announcedReply = observation.speakingReplyId

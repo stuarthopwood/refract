@@ -10,10 +10,10 @@ const CASES: Array<[string, string, string]> = [
   ['a link speaks its label', 'See [the docs](https://x.test/a) first.', 'See the docs first.'],
   ['an image is dropped', 'Look ![diagram](https://x.test/d.png) here.', 'Look here.'],
   ['a bare url is dropped', 'Open https://x.test/a?b=1 now.', 'Open now.'],
-  ['a heading loses its marks', '# Heading', 'Heading'],
-  ['a bullet loses its mark', '- item', 'item'],
-  ['a star bullet loses its mark', '* item', 'item'],
-  ['an ordered item loses its mark', '1. item', 'item'],
+  ['a heading loses its marks and ends as a sentence', '# Heading\n', 'Heading.'],
+  ['a bullet loses its mark and ends as a sentence', '- item\n', 'item.'],
+  ['a star bullet loses its mark', '* item\n', 'item.'],
+  ['an ordered item loses its mark', '1. item\n', 'item.'],
   ['a quote loses its mark', '> quote', 'quote'],
   ['bold loses its marks', 'This is **bold** text', 'This is bold text'],
   ['emphasis with underscores loses its marks', 'This is _em_ text', 'This is em text'],
@@ -28,7 +28,14 @@ const CASES: Array<[string, string, string]> = [
   ['emoji pass through', 'Done \u{1F389} nicely', 'Done \u{1F389} nicely'],
   ['a link still being typed is held back', 'Read [the do', 'Read'],
   ['a link url still being typed is held back', 'Read [the docs](https://x.te', 'Read'],
-  ['a task checkbox loses its mark', '- [x] shipped', 'shipped']
+  ['a task checkbox loses its mark', '- [x] shipped\n', 'shipped.'],
+  ['a heading and the list under it are separate sentences', '## Steps\n- first\n- second\n', 'Steps. first. second.'],
+  ['a list item that already ends a sentence gets no second stop', '- Done.\n- Really?', 'Done. Really?'],
+  ['a list item ending in a colon is left as written', '- Run:\n- Then\n', 'Run: Then.'],
+  ['a quoted list item loses both marks', '> - item\n', 'item.'],
+  ['nested emphasis loses all its marks', '**bold _em_**', 'bold em'],
+  ['inline code with a star keeps its text', 'Pass `*args` through', 'Pass args through'],
+  ['a closed checkbox-like bracket in prose stays', 'The [x] box', 'The [x] box']
 ]
 
 describe('toSpeakable', () => {
@@ -36,7 +43,19 @@ describe('toSpeakable', () => {
     expect(toSpeakable(input)).toBe(expected)
   })
 
-  it('never throws and never returns a fence, a table bar or a url across mixed samples', () => {
+  it('leaves the list item still being typed unterminated until the text is final', () => {
+    expect(toSpeakable('- item')).toBe('item')
+    expect(toSpeakable('- item', true)).toBe('item.')
+  })
+
+  it('keeps a trailing bracket once the text is final, and holds it back while it may still be a link', () => {
+    expect(toSpeakable('Read array[0', true)).toBe('Read array[0')
+    expect(toSpeakable('Read array[0', false)).toBe('Read array')
+    expect(toSpeakable('Use <T', true)).toBe('Use <T')
+    expect(toSpeakable('Use <T', false)).toBe('Use')
+  })
+
+  it('never throws and never returns a fence or a url across mixed samples', () => {
     const parts = ['```', '\n', '| a |', '[x](', 'https://u.test', '**', '_', '`', '<b>', '# ', '- ', '> ', 'word', '. ', '\u{1F600}', '\r\n', '  ']
     let seed = 7
     const next = (n: number): number => {

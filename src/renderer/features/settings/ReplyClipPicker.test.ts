@@ -26,6 +26,7 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
 
 const setEnabled = vi.fn()
 const removeReplyClip = vi.fn()
+const pickReplyClip = vi.fn()
 const clip = { name: 'me.wav', bytes: 480_000 }
 
 function render(voice: { model?: string; clip?: typeof clip | null; error?: { code: string; message: string } | null; enabled?: boolean; removed?: boolean }): string {
@@ -35,7 +36,7 @@ function render(voice: { model?: string; clip?: typeof clip | null; error?: { co
     status: { tts: { model: voice.model ?? 'ready', clip: voice.clip === undefined ? clip : voice.clip } },
     lastError: voice.error ?? null,
     lastErrorModel: voice.error ? 'tts' : null,
-    pickReplyClip: vi.fn(),
+    pickReplyClip,
     removeReplyClip
   }
   mocks.settings = { settings: { voiceRepliesEnabled: voice.enabled ?? false }, setVoiceRepliesEnabled: setEnabled }
@@ -60,12 +61,17 @@ describe('Settings > Personal Agent > Reference voice (#2502, FR-004)', () => {
     expect(button('Remove clip')).toBeUndefined()
   })
 
-  it('disables_Choose_clip_until_the_reply_model_is_ready', () => {
+  it('marks_Choose_clip_aria_disabled_and_ignores_clicks_until_the_reply_model_is_ready', () => {
     const html = render({ model: 'missing', clip: null })
-    expect(button('Choose clip')?.disabled).toBe(true)
+    expect(button('Choose clip')?.['aria-disabled']).toBe(true)
+    expect(button('Choose clip')?.disabled).toBeUndefined()
     expect(html).toContain('Download the reply voice model first.')
+    ;(button('Choose clip')?.onClick as () => void)()
+    expect(pickReplyClip).not.toHaveBeenCalled()
     render({ clip: null })
-    expect(button('Choose clip')?.disabled).toBe(false)
+    expect(button('Choose clip')?.['aria-disabled']).toBe(false)
+    ;(button('Choose clip')?.onClick as () => void)()
+    expect(pickReplyClip).toHaveBeenCalledTimes(1)
   })
 
   it('shows_why_a_clip_was_refused_and_keeps_the_previous_file_name', () => {

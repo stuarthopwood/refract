@@ -106,6 +106,8 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
   const freeBytes = status?.tts.freeBytes ?? 0
   const lowSpace = kind === 'tts' && (model === 'missing' || model === 'corrupt') && freeBytes < TTS_MIN_FREE_BYTES
   const id = copy.idBase
+  const downloadBlocked = !available || lowSpace
+  const downloadText = model === 'corrupt' ? 'Download again' : 'Download'
 
   const confirmRemoval = async () => {
     setRemoving(true)
@@ -145,7 +147,7 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
       {(model === 'missing' || model === 'corrupt') && (
         <SettingRow
           id={`${id}-download`}
-          label={model === 'corrupt' ? 'Download again' : 'Download'}
+          label={downloadText}
           labelAsText
           description="Nothing is downloaded until you press the button."
           note={
@@ -159,11 +161,15 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
           <Button
             ref={downloadRef}
             type="button"
-            disabled={!available || lowSpace}
+            aria-label={`${downloadText} (${copy.title.toLowerCase()})`}
+            aria-disabled={downloadBlocked}
             aria-describedby={lowSpace ? `${id}-space-note` : undefined}
-            onClick={() => void download(kind)}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (!downloadBlocked) void download(kind)
+            }}
           >
-            {model === 'corrupt' ? 'Download again' : 'Download'}
+            {downloadText}
           </Button>
         </SettingRow>
       )}
@@ -185,8 +191,10 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
           <Button
             type="button"
             variant="text-destructive"
+            aria-label={`Remove model (${copy.title.toLowerCase()})`}
             aria-disabled={recording}
             aria-describedby={recording ? `${id}-remove-note` : undefined}
+            className="aria-disabled:opacity-50"
             onClick={() => {
               if (!recording) setConfirming(true)
             }}

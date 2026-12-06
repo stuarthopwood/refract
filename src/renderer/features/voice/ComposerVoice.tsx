@@ -149,12 +149,10 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     const line = speechAnnouncer.current({
       speakingReplyId: speaking?.sessionId === sessionId ? speaking.replyId : null,
       stopRequests,
-      cappedReplyId: replyCapped?.sessionId === sessionId ? replyCapped.replyId : null,
-      errorReplyId: speakError?.sessionId === sessionId ? speakError.replyId : null,
-      errorMessage: speakError ? speakMessageFor(speakError.code).message : null
+      cappedReplyId: replyCapped?.sessionId === sessionId ? replyCapped.replyId : null
     })
     if (line !== null) announceAgain(line)
-  }, [speechOn, speaking, stopRequests, replyCapped, speakError, sessionId, announceAgain])
+  }, [speechOn, speaking, stopRequests, replyCapped, sessionId, announceAgain])
 
   const showMic = enabled && available
   if (!available || (!enabled && !speechOn)) return null

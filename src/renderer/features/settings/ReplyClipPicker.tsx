@@ -25,6 +25,7 @@ export function ReplyClipPicker() {
   const enabled = useSettingsStore((state) => state.settings.voiceRepliesEnabled === true)
   const setEnabled = useSettingsStore((state) => state.setVoiceRepliesEnabled)
   const failure = lastError && lastErrorModel === 'tts' && lastError.code.startsWith('clip_') ? lastError.message : null
+  const chooseBlocked = !available || !ready
 
   const remove = async () => {
     if (!(await removeReplyClip())) return
@@ -47,7 +48,16 @@ export function ReplyClipPicker() {
           )
         }
       >
-        <Button type="button" variant={clip ? 'outline' : 'default'} disabled={!available || !ready} aria-describedby={ready ? undefined : 'voice-reply-clip-note'} onClick={() => void pickReplyClip()}>
+        <Button
+          type="button"
+          variant={clip ? 'outline' : 'default'}
+          aria-disabled={chooseBlocked}
+          aria-describedby={ready ? undefined : 'voice-reply-clip-note'}
+          className="aria-disabled:opacity-50"
+          onClick={() => {
+            if (!chooseBlocked) void pickReplyClip()
+          }}
+        >
           Choose clip
         </Button>
       </SettingRow>

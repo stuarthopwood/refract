@@ -152,10 +152,12 @@ describe('spoken replies with a fake bridge (#2502)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Given a three-sentence reply, Then three speak calls go out in order and the Speaking status shows', () => {
+  it('Given a three-sentence reply, Then three speak calls go out in order and the Speaking status shows', async () => {
     upsertReply(PERSONAL, 'First point. Second point. Third point')
+    await settle()
     expect(bridge.calls).toEqual(['speak:0', 'speak:1'])
     upsertReply(PERSONAL, 'First point. Second point. Third point.', false)
+    await settle()
     expect(bridge.calls).toEqual(['speak:0', 'speak:1', 'speak:2'])
     const html = renderSpeech(PERSONAL)
     expect(html).toContain('data-voice-status="speaking"')
@@ -171,6 +173,7 @@ describe('spoken replies with a fake bridge (#2502)', () => {
     expect(renderSpeech(PERSONAL)).toBe('')
 
     useTranscriptStore.getState().applyOps(PERSONAL, [{ op: 'upsert', item: { kind: 'assistant-text', id: 'a2', text: 'Next reply. x', streaming: true } }])
+    await settle()
     expect(bridge.calls).toEqual(['speak:0', 'stopSpeaking', 'speak:0'])
   })
 

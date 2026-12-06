@@ -127,12 +127,25 @@ describe('Settings > Personal Agent > Reply voice model (#2502, FR-001, FR-003)'
     expect(html).toContain('Downloading: 49 MB of 98 MB')
   })
 
-  it('disables_Download_and_says_why_when_the_drive_lacks_room_for_the_archive_and_its_unpacked_files', () => {
-    const html = render({ status: ttsStatus({ freeBytes: 120_000_000 }) }, 'tts')
-    expect(button('Download')?.disabled).toBe(true)
+  it('marks_Download_aria_disabled_and_ignores_clicks_when_the_drive_lacks_room_for_the_archive_and_its_unpacked_files', () => {
+    const download = vi.fn()
+    const html = render({ status: ttsStatus({ freeBytes: 120_000_000 }), download }, 'tts')
+    expect(button('Download')?.['aria-disabled']).toBe(true)
+    expect(button('Download')?.disabled).toBeUndefined()
     expect(html).toContain('Not enough free space')
+    ;(button('Download')?.onClick as () => void)()
+    expect(download).not.toHaveBeenCalled()
     render({}, 'tts')
-    expect(button('Download')?.disabled).toBe(false)
+    expect(button('Download')?.['aria-disabled']).toBe(false)
+  })
+
+  it('names_the_model_in_the_Download_and_Remove_model_buttons', () => {
+    render({}, 'tts')
+    expect(button('Download')?.['aria-label']).toBe('Download (reply voice model)')
+    render({ status: ttsStatus({ model: 'ready' }) }, 'tts')
+    expect(button('Remove model')?.['aria-label']).toBe('Remove model (reply voice model)')
+    render({ status: status({ model: 'corrupt' }) })
+    expect(button('Download again')?.['aria-label']).toBe('Download again (speech model)')
   })
 
   it('keeps_a_clip_problem_for_the_clip_picker_and_shows_a_model_problem_here', () => {

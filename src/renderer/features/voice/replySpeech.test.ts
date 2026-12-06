@@ -41,9 +41,27 @@ describe('speechReduce', () => {
     const sentence = `${'a'.repeat(499)}.`
     const text = Array.from({ length: 6 }, () => sentence).join(' ')
     const { effects, state } = run([grew('1:a', `${text} `), grew('1:a', `${text} ${sentence} `), finished('1:a', text)])
-    expect(speaks(effects)).toHaveLength(Math.ceil(MAX_SPOKEN_CHARS / sentence.length))
+    expect(speaks(effects)).toHaveLength(3)
     expect(effects.filter((effect) => effect.type === 'capReached')).toEqual([{ type: 'capReached', replyId: '1:a' }])
     expect(state.capped).toBe(true)
+  })
+
+  it('Given text already past the cap on screen, When it is watermarked, Then nothing is spoken and the cap is not reported', () => {
+    const sentence = `${'a'.repeat(499)}.`
+    const onScreen = `${Array.from({ length: 4 }, () => sentence).join(' ')} `
+    const { effects, state } = run([{ type: 'watermark', replyId: '1:a', text: onScreen }, grew('1:a', `${onScreen}${sentence} `), finished('1:a', `${onScreen}${sentence}`)])
+    expect(effects).toEqual([])
+    expect(state.capped).toBe(true)
+  })
+
+  it('Given a trailing bracket, When the reply finishes, Then it is spoken as written, but not while the reply may still grow', () => {
+    expect(speaks(run([grew('1:a', 'Read array[0')]).effects)).toEqual([])
+    expect(speaks(run([finished('1:a', 'Read array[0')]).effects)).toEqual(['Read array[0'])
+  })
+
+  it('Given a reply re-watermarked after a reset, When the same text grows, Then the sentences already sent are not sent again', () => {
+    const { effects } = run([grew('1:a', 'One. Two. x'), { type: 'watermark', replyId: '2:a', text: 'One. Two. x' }, grew('2:a', 'One. Two. Three. x')])
+    expect(speaks(effects)).toEqual(['One.', 'Two.', 'Three.'])
   })
 
   it('Given sentences were sent, When the developer stops, Then one stopSpeaking goes out and the rest of that reply is silent', () => {

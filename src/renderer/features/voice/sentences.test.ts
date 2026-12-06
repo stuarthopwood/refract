@@ -18,7 +18,11 @@ describe('takeSentences', () => {
     ['an ellipsis does not end a sentence', 'Well... it works. Done.', ['Well... it works.', 'Done.']],
     ['a closing quote after the full stop stays with its sentence', 'He said "go." Then left.', ['He said "go."', 'Then left.']],
     ['a closing bracket after the full stop stays with its sentence', 'It works (mostly.) Then stops.', ['It works (mostly.)', 'Then stops.']],
-    ['an interrobang run ends one sentence', 'Really?! Yes.', ['Really?!', 'Yes.']]
+    ['an interrobang run ends one sentence', 'Really?! Yes.', ['Really?!', 'Yes.']],
+    ['Prof. stays inside', 'Prof. Lee agreed. Done.', ['Prof. Lee agreed.', 'Done.']],
+    ['Mrs. stays inside', 'Mrs. Kay left. Done.', ['Mrs. Kay left.', 'Done.']],
+    ['a closing curly quote after the full stop stays with its sentence', 'He said \u201cgo.\u201d Then left.', ['He said \u201cgo.\u201d', 'Then left.']],
+    ['an emoji before the full stop stays with its sentence', 'Done \u{1F389}. Next.', ['Done \u{1F389}.', 'Next.']]
   ])('%s', (_name, input, expected) => {
     expect(whole(input)).toEqual(expected)
   })
@@ -30,6 +34,11 @@ describe('takeSentences', () => {
   it('keeps an unfinished tail as the rest and flushes it only when final', () => {
     expect(takeSentences('One. Tw', false)).toEqual({ sentences: ['One.'], rest: 'Tw' })
     expect(takeSentences('One. Tw', true)).toEqual({ sentences: ['One.', 'Tw'], rest: '' })
+  })
+
+  it('holds back a sentence whose terminator has no whitespace after it yet, and sends it once the next character arrives', () => {
+    expect(takeSentences('One.', false)).toEqual({ sentences: [], rest: 'One.' })
+    expect(takeSentences('One. ', false)).toEqual({ sentences: ['One.'], rest: '' })
   })
 
   it('yields the same sentences when the text arrives one character at a time', () => {

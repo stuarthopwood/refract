@@ -10,7 +10,7 @@ import {
   type SpeechObservation
 } from './speakMessages'
 
-const quiet: SpeechObservation = { speakingReplyId: null, stopRequests: 0, cappedReplyId: null, errorReplyId: null, errorMessage: null }
+const quiet: SpeechObservation = { speakingReplyId: null, stopRequests: 0, cappedReplyId: null }
 const speaking = (replyId: string, extra: Partial<SpeechObservation> = {}): SpeechObservation => ({ ...quiet, speakingReplyId: replyId, ...extra })
 
 describe('SPEAK_MESSAGES', () => {
@@ -86,13 +86,5 @@ describe('createSpeechAnnouncer', () => {
     next(speaking('1:a'))
     expect(next(speaking('1:a', { cappedReplyId: '1:a' }))).toBe(ANNOUNCE_REPLY_CAPPED)
     expect(next(speaking('1:a', { cappedReplyId: '1:a' }))).toBeNull()
-  })
-
-  test('Given an error for a reply, Then its message is announced once per reply', () => {
-    const next = createSpeechAnnouncer()
-    const failed = { ...quiet, errorReplyId: '1:a', errorMessage: 'No voice clip is chosen.' }
-    expect(next(failed)).toBe('No voice clip is chosen.')
-    expect(next(failed)).toBeNull()
-    expect(next({ ...failed, errorReplyId: '1:b' })).toBe('No voice clip is chosen.')
   })
 })

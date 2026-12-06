@@ -15,20 +15,43 @@ export interface SpeakingStatusProps {
   onErrorAction: () => void
 }
 
+/** The Session pane's composer input, found from any element inside that pane. */
+function composerOf(inside: Element | null): HTMLElement | null {
+  return inside?.closest('[data-session-pane]')?.querySelector<HTMLElement>('[aria-label="Message"]') ?? null
+}
+
+/** Stop disappears when speech ends, so a focused Stop hands focus to the composer instead of dropping it to the page. */
+function StopSpeakingButton({ onStop }: { onStop: () => void }) {
+  const ref = React.useRef<HTMLButtonElement>(null)
+  React.useLayoutEffect(() => {
+    return () => {
+      if (ref.current && document.activeElement === ref.current) composerOf(ref.current)?.focus()
+    }
+  }, [])
+  return (
+    <IconButton ref={ref} label="Stop speaking" onClick={onStop}>
+      <SquareIcon />
+    </IconButton>
+  )
+}
+
 /** The Speaking line with its Stop button and the one inline speech error; text plus icon, never colour alone. The live region is the composer's. */
 export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onErrorAction }: SpeakingStatusProps) {
+  const anchor = React.useRef<HTMLSpanElement>(null)
   const errorHandoff = React.useRef<HTMLElement | null>(null)
+  // The error's Retry button goes away with the alert, so the composer is where focus lands.
+  React.useLayoutEffect(() => {
+    errorHandoff.current = composerOf(anchor.current)
+  })
   if (!speaking && !errorCode) return null
   const failure = errorCode ? speakMessageFor(errorCode) : null
   return (
-    <>
+    <span ref={anchor} className="contents">
       {speaking && (
         <span data-voice-status="speaking" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Volume2Icon aria-hidden className={cn('size-3.5', !motionReduced && 'animate-pulse')} />
           Speaking
-          <IconButton label="Stop speaking" onClick={onStop}>
-            <SquareIcon />
-          </IconButton>
+          <StopSpeakingButton onStop={onStop} />
         </span>
       )}
       {failure && errorCode && (
@@ -41,6 +64,6 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
           handoffTo={errorHandoff}
         />
       )}
-    </>
+    </span>
   )
 }
