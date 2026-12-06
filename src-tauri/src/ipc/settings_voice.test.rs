@@ -19,6 +19,7 @@ async fn make_state() -> AppState {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     AppState {
         data_dir: dir,
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: app_handle_slot,

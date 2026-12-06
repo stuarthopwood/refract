@@ -10,6 +10,8 @@ pub mod manifest;
 pub mod service;
 pub mod sidecar;
 pub mod spawn;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 /// Where the verified model files live, outside the install directory so an update never touches them.
 pub fn model_dir(data_dir: &Path) -> PathBuf {
