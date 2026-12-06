@@ -265,6 +265,17 @@ impl SpawnedSidecar {
     pub async fn kill(&mut self) {
         let _ = self.child.kill().await;
     }
+
+    /// The child is returned so its owner can keep it alive; dropping it kills the process.
+    pub fn into_parts(
+        self,
+    ) -> (
+        SidecarClient<ChildStdin>,
+        mpsc::UnboundedReceiver<SidecarEvent>,
+        Child,
+    ) {
+        (self.client, self.events, self.child)
+    }
 }
 
 pub fn spawn_sidecar(path: &Path, threads: u32) -> Result<SpawnedSidecar, VoiceError> {
