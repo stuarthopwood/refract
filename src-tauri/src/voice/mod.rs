@@ -7,6 +7,7 @@ pub mod error;
 pub mod events;
 pub mod manager;
 pub mod manifest;
+pub mod service;
 pub mod sidecar;
 pub mod spawn;
 
