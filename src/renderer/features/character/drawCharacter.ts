@@ -1,0 +1,370 @@
+import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
+import { EMOTION_TO_FRAME_KEY, sampleEmotionKinematics, SKIPPY_CHAT_CROP } from './presets'
+
+/** Frames are drawn into a buffer of this many pixels before being sliced onto the visible canvas. */
+export const BUFFER_SIZE = 512
+const FULL_STRIPS = 32
+const SMALL_STRIPS = 12
+const SMALL_STRIP_MAX_CSS = 64
+// A long gap (a pause, a throttled tab) must not fling the springs.
+const MAX_DT_S = 0.05
+// About 150 ms for a full cross-fade.
+const CROSSFADE_RATE = 6.8
+export const POP_DONE_S = 10
+
+/** The slice of `CanvasRenderingContext2D` the character draws with, so a recording fake can stand in. */
+export type CharacterCtx = Pick<
+  CanvasRenderingContext2D,
+  | 'setTransform'
+  | 'clearRect'
+  | 'save'
+  | 'restore'
+  | 'beginPath'
+  | 'ellipse'
+  | 'clip'
+  | 'translate'
+  | 'scale'
+  | 'drawImage'
+  | 'createRadialGradient'
+  | 'createLinearGradient'
+  | 'fillRect'
+  | 'fill'
+  | 'moveTo'
+  | 'quadraticCurveTo'
+  | 'stroke'
+  | 'globalAlpha'
+  | 'globalCompositeOperation'
+  | 'fillStyle'
+  | 'strokeStyle'
+  | 'lineWidth'
+>
+
+export type FrameImage = CanvasImageSource & { readonly complete: boolean; readonly naturalWidth: number }
+
+export interface DrawSurfaces {
+  /** The visible canvas; `pxSize` is its backing size in device pixels. */
+  ctx: CharacterCtx
+  pxSize: number
+  /** The off-screen `BUFFER_SIZE` square the frame and its eye and mouth distortions are composed on. */
+  buffer: CharacterCtx
+  bufferImage: CanvasImageSource
+}
+
+export interface DrawInput {
+  emotion: AvatarEmotion
+  /** Seconds on the loop's clock; it drives the oscillators and the automatic blink. */
+  elapsed: number
+  /** Rendered size in CSS pixels; a small character gets fewer, cheaper strips. */
+  cssSize: number
+  tightFaceCrop: boolean
+  landmarks: AvatarLandmarks
+  /**
+   * A static request: no motion, so zero offsets and no cross-fade; only `dimFactor` (the sleepy
+   * versus idle difference) and the frame itself survive.
+   */
+  reduced: boolean
+  images: Readonly<Record<AvatarFrameKey, FrameImage>>
+}
+
+export interface AnimationState {
+  zoom: number
+  zoomCenterY: number
+  bobY: number
+  squashX: number
+  squashY: number
+  topBendX: number
+  breathBulge: number
+  jitterX: number
+  blinkL: number
+  blinkR: number
+  eyeScaleL: number
+  eyeScaleR: number
+  mouthBounce: number
+  mouthSmile: number
+  glowPulse: number
+  dimFactor: number
+  /** Seconds since the last emotion change, driving the squash overshoot; `POP_DONE_S` when settled. */
+  popAge: number
+  /** 0 to 1 progress of the cross-fade from `fromKey` to `toKey`. */
+  blend: number
+  fromKey: AvatarFrameKey
+  toKey: AvatarFrameKey
+  lastEmotion: AvatarEmotion
+}
+
+export function initialAnimationState(emotion: AvatarEmotion, tightFaceCrop: boolean): AnimationState {
+  const key = EMOTION_TO_FRAME_KEY[emotion]
+  return {
+    zoom: tightFaceCrop ? SKIPPY_CHAT_CROP.scale : 1,
+    zoomCenterY: tightFaceCrop ? 1 - SKIPPY_CHAT_CROP.focusY : 0.5,
+    bobY: 0,
+    squashX: 1,
+    squashY: 1,
+    topBendX: 0,
+    breathBulge: 0,
+    jitterX: 0,
+    blinkL: 0,
+    blinkR: 0,
+    eyeScaleL: 0,
+    eyeScaleR: 0,
+    mouthBounce: 0,
+    mouthSmile: 0,
+    glowPulse: 0.25,
+    dimFactor: 1,
+    popAge: POP_DONE_S,
+    blend: 1,
+    fromKey: key,
+    toKey: key,
+    lastEmotion: emotion
+  }
+}
+
+/** Exponential approach to `target`: monotone and never past it, whatever `dt` is. */
+export function damp(current: number, target: number, lambda: number, dt: number): number {
+  return current + (target - current) * (1 - Math.exp(-lambda * dt))
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value))
+}
+
+const isReady = (image: FrameImage): boolean => image.complete && image.naturalWidth > 0
+
+/** The strip count for a rendered size. */
+export function stripCount(cssSize: number): number {
+  return cssSize <= SMALL_STRIP_MAX_CSS ? SMALL_STRIPS : FULL_STRIPS
+}
+
+function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx: number, ry: number, eyeScale: number, blink: number, lid: AvatarLandmarks['lidColorLinear'], glow: number): void {
+  if (Math.abs(eyeScale) > 0.02) {
+    const sy = clamp(1 - eyeScale * 0.28, 0.65, 1.32)
+    const sx = clamp(1 - eyeScale * 0.1, 0.85, 1.16)
+    buf.save()
+    buf.beginPath()
+    buf.ellipse(cx, cy, rx * 1.18, ry * 1.22, 0, 0, Math.PI * 2)
+    buf.clip()
+    buf.translate(cx, cy)
+    buf.scale(sx, sy)
+    buf.translate(-cx, -cy)
+    buf.drawImage(base, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buf.restore()
+  }
+
+  if (glow > 0.25 && blink < 0.65) {
+    buf.save()
+    buf.globalCompositeOperation = 'lighter'
+    const gradient = buf.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx * 0.95)
+    const alpha = clamp((glow - 0.25) * 0.24 * (1 - blink), 0, 0.26)
+    gradient.addColorStop(0, `rgba(120, 215, 255, ${alpha.toFixed(3)})`)
+    gradient.addColorStop(1, 'rgba(120, 215, 255, 0)')
+    buf.fillStyle = gradient
+    buf.beginPath()
+    buf.ellipse(cx, cy, rx * 1.05, ry * 1.05, 0, 0, Math.PI * 2)
+    buf.fill()
+    buf.restore()
+  }
+
+  if (blink > 0.02) {
+    const r = Math.round(clamp(Math.pow(lid[0], 1 / 2.2) * 255, 28, 215))
+    const g = Math.round(clamp(Math.pow(lid[1], 1 / 2.2) * 255, 28, 215))
+    const b = Math.round(clamp(Math.pow(lid[2], 1 / 2.2) * 255, 28, 220))
+
+    buf.save()
+    buf.beginPath()
+    buf.ellipse(cx, cy, rx * 1.06, ry * 1.06, 0, 0, Math.PI * 2)
+    buf.clip()
+
+    const lidBottomY = cy - ry * 1.08 + blink * (ry * 2.18)
+    const lidGradient = buf.createLinearGradient(cx, cy - ry, cx, lidBottomY)
+    lidGradient.addColorStop(0, `rgb(${Math.max(18, r - 28)}, ${Math.max(18, g - 28)}, ${Math.max(20, b - 26)})`)
+    lidGradient.addColorStop(0.7, `rgb(${r}, ${g}, ${b})`)
+    lidGradient.addColorStop(1, `rgb(${Math.min(240, r + 18)}, ${Math.min(240, g + 18)}, ${Math.min(245, b + 20)})`)
+
+    buf.fillStyle = lidGradient
+    buf.fillRect(cx - rx * 1.2, cy - ry * 1.2, rx * 2.4, Math.max(0, lidBottomY - (cy - ry * 1.2)))
+
+    buf.strokeStyle = 'rgba(18, 22, 28, 0.85)'
+    buf.lineWidth = Math.max(2.5, ry * 0.14)
+    buf.beginPath()
+    buf.moveTo(cx - rx * 1.05, lidBottomY - ry * 0.08)
+    buf.quadraticCurveTo(cx, lidBottomY + ry * 0.14, cx + rx * 1.05, lidBottomY - ry * 0.08)
+    buf.stroke()
+    buf.restore()
+  }
+}
+
+function drawMouth(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx: number, ry: number, bounce: number, smile: number): void {
+  if (Math.abs(bounce) < 0.03 && Math.abs(smile) < 0.08) return
+  const sy = clamp(1 + bounce * 0.24, 0.78, 1.34)
+  const sx = clamp(1 + smile * 0.09 - bounce * 0.05, 0.88, 1.14)
+  const dy = -smile * ry * 0.16
+
+  buf.save()
+  buf.beginPath()
+  buf.ellipse(cx, cy, rx * 1.25, ry * 1.35, 0, 0, Math.PI * 2)
+  buf.clip()
+  buf.translate(cx, cy + dy)
+  buf.scale(sx, sy)
+  buf.translate(-cx, -cy)
+  buf.drawImage(base, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+  buf.restore()
+}
+
+function advance(state: AnimationState, input: DrawInput, dt: number): AnimationState {
+  const next = { ...state }
+  const { emotion, reduced } = input
+
+  if (emotion !== next.lastEmotion) {
+    next.lastEmotion = emotion
+    next.popAge = reduced ? POP_DONE_S : 0
+  }
+
+  let desiredKey = EMOTION_TO_FRAME_KEY[emotion]
+  if (!reduced && emotion === 'listening') {
+    // The talking mouth is a frame swap; an eased distortion alone would not open it.
+    const talk = Math.sin(input.elapsed * 8.5) * Math.cos(input.elapsed * 3.1)
+    desiredKey = talk > 0.32 ? 'excited' : 'idle'
+  }
+  if (desiredKey !== next.toKey) {
+    next.fromKey = next.toKey
+    next.toKey = desiredKey
+    next.blend = reduced ? 1 : 0
+  }
+  if (next.blend < 1) next.blend = Math.min(1, next.blend + dt * CROSSFADE_RATE)
+
+  const targets = sampleEmotionKinematics(emotion, input.elapsed, reduced)
+  const targetZoom = input.tightFaceCrop ? SKIPPY_CHAT_CROP.scale : 1
+  const targetZoomCenterY = input.tightFaceCrop ? 1 - SKIPPY_CHAT_CROP.focusY : 0.5
+
+  if (reduced) {
+    Object.assign(next, {
+      zoom: targetZoom,
+      zoomCenterY: targetZoomCenterY,
+      bobY: 0,
+      squashX: 1,
+      squashY: 1,
+      topBendX: 0,
+      breathBulge: 0,
+      jitterX: 0,
+      blinkL: 0,
+      blinkR: 0,
+      eyeScaleL: 0,
+      eyeScaleR: 0,
+      mouthBounce: 0,
+      mouthSmile: 0,
+      glowPulse: 0,
+      dimFactor: targets.dimFactor
+    })
+    return next
+  }
+
+  next.popAge = Math.min(next.popAge + dt, POP_DONE_S)
+  const popOffset = next.popAge < 1.8 ? Math.exp(-7.5 * next.popAge) * Math.sin(20 * next.popAge) * 0.11 : 0
+  const springSquashY = clamp(targets.squashY + popOffset, 0.82, 1.22)
+  const springSquashX = clamp(targets.squashX - popOffset * 0.75, 0.82, 1.22)
+
+  next.zoom = damp(next.zoom, targetZoom, 10, dt)
+  next.zoomCenterY = damp(next.zoomCenterY, targetZoomCenterY, 10, dt)
+  next.bobY = damp(next.bobY, targets.bobY, 10, dt)
+  next.squashX = clamp(damp(next.squashX, springSquashX, 14, dt), 0.8, 1.25)
+  next.squashY = clamp(damp(next.squashY, springSquashY, 14, dt), 0.8, 1.25)
+  next.topBendX = damp(next.topBendX, targets.topBendX, 10, dt)
+  next.breathBulge = Math.sin(input.elapsed * 2.2)
+  next.jitterX = targets.jitterX
+  next.blinkL = damp(next.blinkL, targets.blinkL, 22, dt)
+  next.blinkR = damp(next.blinkR, targets.blinkR, 22, dt)
+  next.eyeScaleL = damp(next.eyeScaleL, targets.eyeScaleL, 10, dt)
+  next.eyeScaleR = damp(next.eyeScaleR, targets.eyeScaleR, 10, dt)
+  next.mouthBounce = damp(next.mouthBounce, targets.mouthBounce, 20, dt)
+  next.mouthSmile = damp(next.mouthSmile, targets.mouthSmile, 10, dt)
+  next.glowPulse = damp(next.glowPulse, targets.glowPulse, 10, dt)
+  next.dimFactor = damp(next.dimFactor, targets.dimFactor, 10, dt)
+  return next
+}
+
+/**
+ * Advances the animation by `dtSeconds` and draws one frame onto `surfaces.ctx`; returns the next
+ * state. A frame whose image has not loaded is skipped in favour of the previous one, and with
+ * neither loaded only the state moves.
+ */
+export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: AnimationState, dtSeconds: number): AnimationState {
+  const dt = clamp(dtSeconds, 0, MAX_DT_S)
+  const next = advance(state, input, dt)
+  const { ctx, buffer, bufferImage, pxSize } = surfaces
+  const { landmarks: lm, cssSize } = input
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, pxSize, pxSize)
+
+  const imgFrom = input.images[next.fromKey]
+  const imgTo = input.images[next.toKey]
+  const toReady = isReady(imgTo)
+  const fromReady = isReady(imgFrom)
+  const active = toReady ? imgTo : fromReady ? imgFrom : null
+  if (!active) return next
+
+  buffer.setTransform(1, 0, 0, 1, 0, 0)
+  buffer.clearRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
+
+  const smoothBlend = next.blend * next.blend * (3 - 2 * next.blend)
+  if (toReady && fromReady && smoothBlend < 0.99 && next.fromKey !== next.toKey) {
+    buffer.globalAlpha = 1
+    buffer.drawImage(imgFrom, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.globalAlpha = smoothBlend
+    buffer.drawImage(imgTo, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.globalAlpha = 1
+  } else {
+    buffer.globalAlpha = 1
+    buffer.drawImage(active, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+  }
+
+  const eyeRx = lm.eyeRadiusUV[0] * BUFFER_SIZE
+  const eyeRy = lm.eyeRadiusUV[1] * BUFFER_SIZE
+  // UV has its origin bottom-left; the canvas has it top-left.
+  drawEye(buffer, active, lm.leftEyeUV[0] * BUFFER_SIZE, (1 - lm.leftEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleL, next.blinkL, lm.lidColorLinear, next.glowPulse)
+  drawEye(buffer, active, lm.rightEyeUV[0] * BUFFER_SIZE, (1 - lm.rightEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleR, next.blinkR, lm.lidColorLinear, next.glowPulse)
+  drawMouth(buffer, active, lm.mouthUV[0] * BUFFER_SIZE, (1 - lm.mouthUV[1]) * BUFFER_SIZE, lm.mouthRadiusUV[0] * BUFFER_SIZE, lm.mouthRadiusUV[1] * BUFFER_SIZE, next.mouthBounce, next.mouthSmile)
+
+  if (next.dimFactor < 0.99) {
+    buffer.save()
+    buffer.globalCompositeOperation = 'source-atop'
+    buffer.fillStyle = `rgba(6, 8, 14, ${clamp(1 - next.dimFactor, 0, 0.35).toFixed(3)})`
+    buffer.fillRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.restore()
+  }
+
+  const margin = pxSize * 0.085
+  const drawArea = pxSize - margin * 2
+  const centerX = pxSize * 0.5
+  const bottomAnchorY = pxSize - margin
+
+  const srcSpan = BUFFER_SIZE / Math.max(next.zoom, 1)
+  const srcX = clamp(BUFFER_SIZE * 0.5 - srcSpan * 0.5, 0, BUFFER_SIZE - srcSpan)
+  const srcY = clamp(BUFFER_SIZE * next.zoomCenterY - srcSpan * 0.5, 0, BUFFER_SIZE - srcSpan)
+
+  const strips = stripCount(cssSize)
+  const srcStep = srcSpan / strips
+  const dstBaseH = drawArea * next.squashY
+  const dstStep = dstBaseH / strips
+  const bobPx = -next.bobY * drawArea
+  const jitterPx = next.jitterX * drawArea
+
+  // Each strip shifts sideways by an amount growing toward the top, which bends the admiral hat.
+  for (let i = 0; i < strips; i++) {
+    const sy = srcY + i * srcStep
+    const hNorm = 1 - (i + 0.5) / strips
+    const midBell = Math.sin(hNorm * Math.PI)
+
+    const bendPx = next.topBendX * drawArea * hNorm * hNorm
+    const dstW = drawArea * next.squashX * (1 + next.breathBulge * midBell * 0.026)
+    const dx = centerX - dstW * 0.5 + bendPx + jitterPx
+    const dy = bottomAnchorY - dstBaseH + i * dstStep + bobPx
+
+    // Adjacent strips overlap by a pixel so scaling leaves no seams.
+    const overlapSrc = i < strips - 1 ? 1.2 : 0
+    const overlapDst = i < strips - 1 ? 0.9 : 0
+    ctx.drawImage(bufferImage, srcX, sy, srcSpan, Math.min(srcStep + overlapSrc, BUFFER_SIZE - sy), dx, dy, dstW, dstStep + overlapDst)
+  }
+
+  return next
+}

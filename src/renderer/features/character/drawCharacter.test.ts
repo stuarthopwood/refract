@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
+import { BUFFER_SIZE, damp, drawCharacter, initialAnimationState, stripCount } from './drawCharacter'
+import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
+import { SKIPPY_HYBRID_LANDMARKS } from './presets'
+import { AVATAR_FRAME_KEYS } from './types'
+
+function recordingCtx() {
+  const gradient = { addColorStop: vi.fn() }
+  const ctx = {
+    setTransform: vi.fn(),
+    clearRect: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    ellipse: vi.fn(),
+    clip: vi.fn(),
+    translate: vi.fn(),
+    scale: vi.fn(),
+    drawImage: vi.fn(),
+    createRadialGradient: vi.fn(() => gradient),
+    createLinearGradient: vi.fn(() => gradient),
+    fillRect: vi.fn(),
+    fill: vi.fn(),
+    moveTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
+    stroke: vi.fn(),
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1
+  }
+  return ctx as typeof ctx & CharacterCtx
+}
+
+const loaded = (): FrameImage => ({ complete: true, naturalWidth: 512 }) as unknown as FrameImage
+const pending = (): FrameImage => ({ complete: false, naturalWidth: 0 }) as unknown as FrameImage
+
+function setup(overrides: Partial<DrawInput> = {}, images?: Partial<Record<AvatarFrameKey, FrameImage>>) {
+  const ctx = recordingCtx()
+  const buffer = recordingCtx()
+  const frames = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, images?.[key] ?? loaded()])) as Record<AvatarFrameKey, FrameImage>
+  const input: DrawInput = {
+    emotion: 'idle',
+    elapsed: 1,
+    cssSize: 96,
+    tightFaceCrop: false,
+    landmarks: SKIPPY_HYBRID_LANDMARKS,
+    reduced: false,
+    images: frames,
+    ...overrides
+  }
+  const surfaces = { ctx, pxSize: 96, buffer, bufferImage: {} as CanvasImageSource }
+  return { ctx, buffer, frames, input, surfaces }
+}
+
+const emotionState = (emotion: AvatarEmotion) => initialAnimationState(emotion, false)
+
+describe('stripCount', () => {
+  it.each([
+    [32, 12],
+    [64, 12],
+    [65, 32],
+    [256, 32]
+  ])('Given a %i px character, When strips are chosen, Then it has %i', (size, strips) => {
+    expect(stripCount(size)).toBe(strips)
+  })
+
+  it('Given a 96 px and a 64 px character, When drawn, Then the visible canvas gets 32 and 12 strip draws', () => {
+    const big = setup({ cssSize: 96 })
+    drawCharacter(big.surfaces, big.input, emotionState('idle'), 0)
+    expect(big.ctx.drawImage).toHaveBeenCalledTimes(32)
+
+    const small = setup({ cssSize: 64 })
+    drawCharacter(small.surfaces, small.input, emotionState('idle'), 0)
+    expect(small.ctx.drawImage).toHaveBeenCalledTimes(12)
+  })
+})
+
+describe('damp', () => {
+  it('Given dt of 0, When damped, Then the value does not move', () => {
+    expect(damp(0.3, 1, 10, 0)).toBe(0.3)
+  })
+
+  it.each([
+    [0, 1],
+    [1, 0]
+  ])('Given a start of %d and target of %d, When dt grows, Then it approaches the target and never passes it', (from, to) => {
+    let previous = from
+    for (const dt of [0.001, 0.01, 0.1, 1, 100, 1e6]) {
+      const value = damp(from, to, 14, dt)
+      expect(Math.abs(to - value)).toBeLessThanOrEqual(Math.abs(to - previous))
+      expect(from < to ? value <= to : value >= to).toBe(true)
+      previous = value
+    }
+    expect(damp(from, to, 14, 1e6)).toBeCloseTo(to, 10)
+  })
+})
+
+describe('drawCharacter', () => {
+  it('Given a closed eye, When drawn, Then the lid gradient is painted; open eyes paint none', () => {
+    const open = setup({ elapsed: 1 })
+    drawCharacter(open.surfaces, open.input, emotionState('idle'), 0)
+    expect(open.buffer.createLinearGradient).not.toHaveBeenCalled()
+
+    const blinking = setup({ elapsed: 3.3 })
+    drawCharacter(blinking.surfaces, blinking.input, { ...emotionState('idle'), blinkL: 1, blinkR: 1 }, 0)
+    expect(blinking.buffer.createLinearGradient).toHaveBeenCalledTimes(2)
+    expect(blinking.buffer.fillRect).toHaveBeenCalled()
+  })
+
+  it('Given a static request, When drawn at different times, Then nothing moves and only the dim factor differs by emotion', () => {
+    const calls = (emotion: AvatarEmotion, elapsed: number) => {
+      const run = setup({ emotion, elapsed, reduced: true })
+      const next = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0.016)
+      return { next, strips: run.ctx.drawImage.mock.calls }
+    }
+    const early = calls('working', 0.2)
+    const late = calls('working', 2.9)
+    expect(late.strips).toEqual(early.strips)
+    expect(early.next).toMatchObject({ bobY: 0, squashX: 1, squashY: 1, topBendX: 0, jitterX: 0, blinkL: 0, mouthBounce: 0, glowPulse: 0 })
+
+    const idle = calls('idle', 0.2).next
+    const sleepy = calls('sleepy', 0.2)
+    expect(idle.dimFactor).toBe(1)
+    expect(sleepy.next.dimFactor).toBeLessThan(idle.dimFactor)
+    expect(sleepy.strips).toEqual(calls('idle', 0.2).strips)
+  })
+
+  it('Given a frame not yet loaded, When the emotion changes, Then the previous frame is drawn', () => {
+    const run = setup({ emotion: 'working' }, { working: pending() })
+    drawCharacter(run.surfaces, run.input, emotionState('idle'), 0.016)
+    expect(run.buffer.drawImage.mock.calls[0]?.[0]).toBe(run.frames.idle)
+  })
+
+  it('Given no frame loaded, When drawn, Then the canvas is cleared and nothing is composed', () => {
+    const none = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, pending()])) as Record<AvatarFrameKey, FrameImage>
+    const run = setup({}, none)
+    drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
+    expect(run.ctx.clearRect).toHaveBeenCalledWith(0, 0, 96, 96)
+    expect(run.ctx.drawImage).not.toHaveBeenCalled()
+    expect(run.buffer.drawImage).not.toHaveBeenCalled()
+  })
+
+  it('Given an emotion change to a new frame, When frames both load, Then it cross-fades with partial alpha, then settles', () => {
+    const run = setup({ emotion: 'excited' })
+    const next = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0.016)
+    expect(next.blend).toBeGreaterThan(0)
+    expect(next.blend).toBeLessThan(1)
+    expect(run.buffer.drawImage.mock.calls[0]?.[0]).toBe(run.frames.idle)
+    expect(run.buffer.drawImage.mock.calls[1]?.[0]).toBe(run.frames.excited)
+
+    const settled = drawCharacter(run.surfaces, run.input, { ...next, blend: 0.99 }, 0.05)
+    expect(settled.blend).toBe(1)
+  })
+
+  it('Given a long gap, When drawn, Then the step is capped so the cross-fade does not finish in one frame', () => {
+    const run = setup({ emotion: 'surprised' })
+    const next = drawCharacter(run.surfaces, run.input, emotionState('idle'), 60)
+    expect(next.blend).toBeLessThan(1)
+    expect(run.ctx.drawImage.mock.calls[0]?.[3]).toBeLessThanOrEqual(BUFFER_SIZE)
+  })
+})
