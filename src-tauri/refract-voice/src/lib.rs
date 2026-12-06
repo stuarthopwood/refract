@@ -14,6 +14,7 @@ pub mod resample;
 pub mod segment;
 #[cfg(feature = "sidecar")]
 pub mod session;
+#[cfg(feature = "sidecar")]
 pub mod silence;
 #[cfg(feature = "sidecar")]
 mod worker;
