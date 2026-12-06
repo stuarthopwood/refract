@@ -2,11 +2,14 @@
 // or the authorship limits; the developer can reopen a completed item and edit anything but the
 // three fields fixed at creation.
 
+use super::alarms::{Clock, SystemClock};
+use super::assign::assign_item;
+use super::auto_run_ops::{reconcile, set_auto_run};
 use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemStatus, LastDeveloperOp, OpKind};
 use super::ops::{
-    add_item, assign_item, bump_rev, edit_item, find, move_item, reject_locked, remove_item,
-    set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
+    add_item, bump_rev, edit_item, find, move_item, reject_locked, remove_item, set_status,
+    set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
 };
 
 /// One op per call (`checklist.mutate`). `base_rev` only guards the agent's changes: two developer
@@ -15,6 +18,17 @@ pub fn apply_developer(
     list: &Checklist,
     base_rev: u64,
     op: &ChecklistOp,
+) -> Result<Applied, ChecklistError> {
+    apply_developer_at(list, base_rev, op, SystemClock.now_ms())
+}
+
+/// `apply_developer` with the clock given, which `setAutoRun` needs to refuse a moment that has
+/// passed.
+pub fn apply_developer_at(
+    list: &Checklist,
+    base_rev: u64,
+    op: &ChecklistOp,
+    now_ms: i64,
 ) -> Result<Applied, ChecklistError> {
     check_agent_change(list, base_rev, op)?;
     let mut next = list.clone();
@@ -90,11 +104,20 @@ pub fn apply_developer(
             assign_item(item, assignee.as_deref(), rev, Actor::Developer)?;
             record(item, OpKind::Edit, rev, vec!["assignee".into()]);
         }
+        ChecklistOp::SetAutoRun { id, auto_run } => {
+            let at = find(&next, id)?;
+            let item = &mut next.items[at];
+            set_auto_run(item, auto_run.as_ref(), now_ms, rev, Actor::Developer)?;
+            item.edited_by_developer = true;
+            record(item, OpKind::Edit, rev, vec!["autoRun".into()]);
+        }
     }
     refresh_waiting(&mut next);
+    let reconciled = reconcile(list, &mut next);
     Ok(Applied {
         checklist: next,
         added_ids,
+        reconciled,
     })
 }
 

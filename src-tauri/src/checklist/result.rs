@@ -269,6 +269,8 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::NotAssignee => "That step is not assigned to your Session. Nothing was applied; change only your own steps.",
         ErrorCode::ReadOnlyRole => "Your Session's role cannot make this call. Ask the Director's Session to do it.",
         ErrorCode::InvalidAssignee => "assignee must be the id of a live Manager Session under this Director, or null to clear it.",
+        ErrorCode::NoTimeBox => "A scheduled run needs the step to have a time box. Set one first.",
+        ErrorCode::MomentPassed => "That moment has already passed. Use Run now to send the step to the agent immediately.",
     }
 }
 

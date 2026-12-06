@@ -123,7 +123,7 @@ pub async fn mutate_with(
                     .as_deref()
                     .is_some_and(|id| recorded_ids(list, id).is_some())
                 {
-                    return Ok((list.clone(), false));
+                    return Ok((list.clone(), false, None));
                 }
                 let applied = apply_developer(list, base_rev, &op)?;
                 let mut next = applied.checklist;
@@ -131,11 +131,12 @@ pub async fn mutate_with(
                     let rev = next.rev;
                     record_request(&mut next, id, rev, applied.added_ids);
                 }
-                *list = next.clone();
+                applied.reconciled.rearm_timers(file, &wanted);
+                file.active = Some(next.clone());
                 clear_resolved(file);
-                Ok((next, true))
+                Ok((next, true, applied.reconciled.cleared))
             },
-            move |(list, wrote)| {
+            move |(list, wrote, _)| {
                 if *wrote {
                     emit_checklist_update(&emit, &audience, list, Actor::Developer, false);
                 }
@@ -143,7 +144,13 @@ pub async fn mutate_with(
         )
         .await;
     match outcome {
-        Ok((list, _)) => Ok(json!(list)),
+        Ok((list, _, cleared)) => {
+            let mut out = json!(list);
+            if let Some(reason) = cleared {
+                out["autoRunCleared"] = json!(reason);
+            }
+            Ok(out)
+        }
         Err(StoreError::Op(e)) => refusal(host, &home, &e).await,
         Err(other) => Err(store_error(other, session_id)),
     }

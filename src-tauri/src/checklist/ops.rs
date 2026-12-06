@@ -5,11 +5,12 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::auto_run_ops::Reconciled;
 use super::dependencies::{clear_dependency, validate_depends_on};
 use super::ids::take_item_id;
 use super::model::{
-    Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus, RemovedEntry, MAX_ITEMS, MAX_OPS,
-    MAX_REMOVED,
+    Actor, AutoRun, Checklist, ChecklistItem, ItemOwner, ItemStatus, RemovedEntry, MAX_ITEMS,
+    MAX_OPS, MAX_REMOVED,
 };
 use super::time_box_ops::validate_time_fields;
 use super::validate::{validate, Field, FieldError, FieldErrorKind};
@@ -39,11 +40,13 @@ pub enum ErrorCode {
     NotAssignee,
     ReadOnlyRole,
     InvalidAssignee,
+    NoTimeBox,
+    MomentPassed,
 }
 
 impl ErrorCode {
     /// Every error code, for exhaustive checks.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::InvalidInput,
         Self::TooLarge,
         Self::UnknownItem,
@@ -65,6 +68,8 @@ impl ErrorCode {
         Self::NotAssignee,
         Self::ReadOnlyRole,
         Self::InvalidAssignee,
+        Self::NoTimeBox,
+        Self::MomentPassed,
     ];
 
     /// The wire name of the code.
@@ -91,6 +96,8 @@ impl ErrorCode {
             Self::NotAssignee => "not_assignee",
             Self::ReadOnlyRole => "read_only_role",
             Self::InvalidAssignee => "invalid_assignee",
+            Self::NoTimeBox => "no_time_box",
+            Self::MomentPassed => "moment_passed",
         }
     }
 }
@@ -210,11 +217,20 @@ pub enum ChecklistOp {
         #[serde(deserialize_with = "nullable")]
         assignee: Option<String>,
     },
+    /// Only the developer sets the scheduled run; `null` turns it off. The key is required, as
+    /// for `assign`.
+    SetAutoRun {
+        id: String,
+        #[serde(deserialize_with = "nullable")]
+        auto_run: Option<AutoRun>,
+    },
 }
 
 /// Makes a present-but-null key distinct from a missing one, which serde's `Option` would merge.
-fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    Option::<String>::deserialize(d)
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<T>::deserialize(d)
 }
 
 impl ChecklistOp {
@@ -227,7 +243,8 @@ impl ChecklistOp {
             | Self::Remove { id }
             | Self::SetStatus { id, .. }
             | Self::SetValue { id, .. }
-            | Self::Assign { id, .. } => Some(id),
+            | Self::Assign { id, .. }
+            | Self::SetAutoRun { id, .. } => Some(id),
         }
     }
 }
@@ -261,6 +278,8 @@ pub fn decode_ops(values: &[Value]) -> Result<Vec<ChecklistOp>, ChecklistError> 
 pub struct Applied {
     pub checklist: Checklist,
     pub added_ids: Vec<String>,
+    /// What changed for the scheduled run, for the caller that holds the timers.
+    pub reconciled: Reconciled,
 }
 
 /// One bump per accepted call: every op of an update shares the revision.
@@ -515,33 +534,6 @@ pub fn move_item(
         None => list.items.len(),
     };
     list.items.insert(at, item);
-    Ok(())
-}
-
-/// Whether the id is shaped like a Session id is all this checks; that it names a live child is
-/// the scoped engine's call, which alone knows the tree.
-pub fn check_assignee_shape(assignee: &str) -> Result<(), ChecklistError> {
-    if assignee.is_empty() {
-        return Err(ChecklistError::field(
-            ErrorCode::InvalidAssignee,
-            "assignee",
-        ));
-    }
-    Ok(())
-}
-
-/// `None` hands the step back to the Director.
-pub fn assign_item(
-    item: &mut ChecklistItem,
-    assignee: Option<&str>,
-    rev: u64,
-    actor: Actor,
-) -> Result<(), ChecklistError> {
-    if let Some(assignee) = assignee {
-        check_assignee_shape(assignee)?;
-    }
-    item.assignee = assignee.map(str::to_string);
-    stamp(item, rev, actor);
     Ok(())
 }
 

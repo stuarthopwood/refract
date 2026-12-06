@@ -215,7 +215,9 @@ fn do_update(
         Some(("addedIds", &applied.added_ids)),
     );
     let out = done(&next, value, true, false);
+    let checklist_id = next.id.clone();
     *list = next;
+    applied.reconciled.rearm_timers(file, &checklist_id);
     clear_resolved(file);
     Ok(out)
 }
