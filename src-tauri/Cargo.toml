@@ -166,6 +166,8 @@ windows = { version = "0.62.2", features = [
   # Issue #1431: ISpellChecker (composer menu spelling suggestions).
   "Win32_Globalization",
   "Win32_System_Com",
+  # Issue #2500: `GetDiskFreeSpaceExW` gates the speech-model download on free space (`voice::download`).
+  "Win32_Storage_FileSystem",
 ] }
 # Issue #1666: the alarm toast needs the alarm scenario and a looping sound (`shell::alarm_toast`),
 # which the notification plugin's string API cannot request. Same version the plugin already uses.
