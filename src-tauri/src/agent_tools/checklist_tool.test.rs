@@ -321,6 +321,7 @@ async fn seed_pending_complete(host: &FakeHost) {
                 item_id: "i1".into(),
                 turn_marker: marker,
                 started: false,
+                session_id: "s1".into(),
             });
             Ok(())
         })

@@ -37,7 +37,8 @@ fn action_of(name: &str) -> Option<SendAction> {
 }
 
 /// One item action. Every action needs a live agent: with none, a value is saved through
-/// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent.
+/// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent. The turn
+/// goes to the item's assignee when it has one, otherwise to the panel's own Session.
 pub async fn item_message_with(
     host: &impl ItemHost,
     session_id: &str,
@@ -49,13 +50,26 @@ pub async fn item_message_with(
 ) -> Result<Value, IpcError> {
     let home = host.home_of(session_id).await;
     let live = live_session(host, &home).await?;
-    if !host.has_agent(session_id) {
+    let target = {
+        let (list, item) = (checklist_id.to_string(), item_id.to_string());
+        let assignee = host
+            .store()
+            .read(&live, move |file| {
+                let active = file.active.as_ref().filter(|l| l.id == list)?;
+                active.items.iter().find(|i| i.id == item)?.assignee.clone()
+            })
+            .await
+            .map_err(|e| store_error(e, session_id))?;
+        assignee.unwrap_or_else(|| session_id.to_string())
+    };
+    if !host.has_agent(&target) {
         return Err(IpcError::new(
             "agent-not-running",
             "This Session has no live agent to receive the message",
         ));
     }
     let (wanted, item) = (checklist_id.to_string(), item_id.to_string());
+    let recipient = target.clone();
     let emit = host.emitter();
     let audience = host.audience(&home).await;
     let prepared = host
@@ -63,7 +77,15 @@ pub async fn item_message_with(
         .apply_detached_then(
             live,
             move |file| {
-                let out = prepare(file, &wanted, &item, base_rev, action, text.as_deref())?;
+                let out = prepare(
+                    file,
+                    &wanted,
+                    &item,
+                    base_rev,
+                    action,
+                    text.as_deref(),
+                    &recipient,
+                )?;
                 clear_resolved(file);
                 Ok(out)
             },
@@ -85,7 +107,7 @@ pub async fn item_message_with(
         Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
     };
-    match host.deliver(session_id, prepared.text.clone()).await {
+    match host.deliver(&target, prepared.text.clone()).await {
         Ok(delivery) => Ok(json!({
             "delivery": outcome_name(delivery),
             "checklist": prepared.checklist,

@@ -19,14 +19,20 @@ fn user_frame(text: &str) -> Value {
     })
 }
 
-/// Seeds an accepted "complete" send and returns the turn text it recorded.
+/// Seeds an accepted "complete" send to this Session and returns the turn text it recorded.
 async fn accept(fx: &Fixture) -> String {
+    accept_for(fx, &fx.agent.session_id).await
+}
+
+/// The same send, addressed to `session_id`; empty is a record written before items had a target.
+async fn accept_for(fx: &Fixture, session_id: &str) -> String {
     let live = LiveSession::check(&fx.agent.session_id, |_| true, |_| false).unwrap();
+    let session_id = session_id.to_string();
     fx.manager
         .checklists()
-        .apply(&live, |file| {
+        .apply(&live, move |file| {
             file.active = Some(checklist(vec![item("i1")]));
-            let (_, text) = accept_complete(file, "i1", |rev| {
+            let (_, text) = accept_complete(file, "i1", &session_id, |rev| {
                 wrap("p1", "i1", rev, SendAction::Complete, "body")
             })
             .unwrap();
@@ -117,6 +123,47 @@ async fn settle_started_restores_when_status_rev_equals_turn_marker() {
     let text = accept(&fx).await;
 
     fx.agent.start_from_frame(&user_frame(&text)).await;
+    fx.agent.settle_checklist_turn().await;
+
+    let after = file(&fx).await;
+    assert_eq!(status(&after), ItemStatus::Upcoming);
+    assert!(after.pending_complete.is_empty());
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn another_sessions_entry_is_neither_started_nor_settled_by_this_turn() {
+    let fx = fixture_with(Stub::default()).await;
+    let text = accept_for(&fx, "someone-else").await;
+
+    fx.agent.start_from_frame(&user_frame(&text)).await;
+    assert!(!file(&fx).await.pending_complete[0].started);
+
+    let live = LiveSession::check(&fx.agent.session_id, |_| true, |_| false).unwrap();
+    fx.manager
+        .checklists()
+        .apply(&live, |file| {
+            file.pending_complete[0].started = true;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    fx.agent.settle_checklist_turn().await;
+    fx.agent.settle_checklist_all().await;
+
+    let after = file(&fx).await;
+    assert_eq!(after.pending_complete.len(), 1);
+    assert_eq!(status(&after), ItemStatus::InProgress);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_legacy_entry_with_no_session_settles_on_the_home() {
+    let fx = fixture_with(Stub::default()).await;
+    let text = accept_for(&fx, "").await;
+
+    fx.agent.start_from_frame(&user_frame(&text)).await;
+    assert!(file(&fx).await.pending_complete[0].started);
     fx.agent.settle_checklist_turn().await;
 
     let after = file(&fx).await;
@@ -281,7 +328,15 @@ async fn evicted_send_record_never_starts_and_settle_restores() {
         .checklists()
         .apply(&live, |file| {
             for n in 0..MAX_SEND_RECORDS {
-                add_send_record(file, "p1", "i1", 1, SendAction::Ask, &format!("ask {n}"));
+                add_send_record(
+                    file,
+                    "p1",
+                    "i1",
+                    1,
+                    SendAction::Ask,
+                    &format!("ask {n}"),
+                    "s1",
+                );
             }
             Ok(())
         })

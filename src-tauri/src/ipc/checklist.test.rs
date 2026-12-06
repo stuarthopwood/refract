@@ -253,6 +253,7 @@ async fn clear_resolved_runs_after_each_op_kind() {
                 item_id: "i1".into(),
                 turn_marker: 1,
                 started: false,
+                session_id: "s1".into(),
             });
             Ok(())
         })

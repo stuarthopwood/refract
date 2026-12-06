@@ -278,6 +278,10 @@ pub struct SendRecord {
     pub rev: u64,
     pub action: SendAction,
     pub text_hash: String,
+    /// The Session the turn went to; empty on a record written before items could go to an assignee,
+    /// which means the home Session.
+    #[serde(default)]
+    pub session_id: String,
 }
 
 /// A queued "complete this step" turn. `turn_marker` is the checklist `rev` after the item went
@@ -289,6 +293,9 @@ pub struct PendingComplete {
     pub item_id: String,
     pub turn_marker: u64,
     pub started: bool,
+    /// The Session whose turn settles the entry; empty means the home Session, as for `SendRecord`.
+    #[serde(default)]
+    pub session_id: String,
 }
 
 /// The per-Session file: the active checklist, the archive and the persisted counters.

@@ -137,6 +137,8 @@ export interface SendRecord {
   rev: number;
   action: SendAction;
   textHash: string;
+  /** The Session the turn went to; empty on a legacy record, meaning the home Session. */
+  sessionId: string;
 }
 
 /** A send that completes an item once the agent's turn finishes. */
@@ -145,6 +147,7 @@ export interface PendingComplete {
   itemId: string;
   turnMarker: number;
   started: boolean;
+  sessionId: string;
 }
 
 /** The per-Session checklist file: active checklist, archive and counters. */
@@ -249,6 +252,7 @@ export const SEND_RECORD_KEYS = key<SendRecord>({
   rev: true,
   action: true,
   textHash: true,
+  sessionId: true,
 });
 /** Property names of a timer entry. */
 export const TIMER_ENTRY_KEYS = key<TimerEntry>({
@@ -264,4 +268,5 @@ export const PENDING_COMPLETE_KEYS = key<PendingComplete>({
   itemId: true,
   turnMarker: true,
   started: true,
+  sessionId: true,
 });

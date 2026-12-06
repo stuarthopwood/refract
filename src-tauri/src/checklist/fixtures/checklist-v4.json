@@ -210,7 +210,8 @@
       "itemId": "i3",
       "rev": 6,
       "action": "complete",
-      "textHash": "9f2c1a3b5d7e9f019f2c1a3b5d7e9f019f2c1a3b5d7e9f019f2c1a3b5d7e9f01"
+      "textHash": "9f2c1a3b5d7e9f019f2c1a3b5d7e9f019f2c1a3b5d7e9f019f2c1a3b5d7e9f01",
+      "sessionId": "s2"
     }
   ],
   "pendingComplete": [
@@ -218,7 +219,8 @@
       "checklistId": "p2",
       "itemId": "i3",
       "turnMarker": 6,
-      "started": false
+      "started": false,
+      "sessionId": "s2"
     }
   ],
   "timers": [

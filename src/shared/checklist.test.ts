@@ -47,8 +47,8 @@ describe('checklist mirror', () => {
     expect(union(items.flatMap((i) => i.lastDeveloperOps))).toEqual(sorted(LAST_DEVELOPER_OP_KEYS));
     expect(union(checklists.flatMap((c) => c.removed))).toEqual(sorted(REMOVED_KEYS));
     expect(union(checklists.flatMap((c) => c.recentRequests))).toEqual(sorted(RECENT_REQUEST_KEYS));
-    expect(union(file.sendRecords)).toEqual(sorted(SEND_RECORD_KEYS));
-    expect(union(file.pendingComplete)).toEqual(sorted(PENDING_COMPLETE_KEYS));
+    expect(union(fileV4.sendRecords)).toEqual(sorted(SEND_RECORD_KEYS));
+    expect(union(fileV4.pendingComplete)).toEqual(sorted(PENDING_COMPLETE_KEYS));
     expect(union(fileV4.timers)).toEqual(sorted(TIMER_ENTRY_KEYS));
     expect(union(Object.values(fileV4.active!.readers))).toEqual(sorted(READER_CURSOR_KEYS));
   });
