@@ -32,6 +32,17 @@ normally.
 - Per-lane Rust file ownership (which lane owns which `src-tauri/src/**` module, so no two lanes
   touch the same file) lives in `docs/PLAN.md`'s Phase R table, not duplicated here.
 
+## Speech sidecar before any cargo command (#2500)
+
+Tauri refuses to compile `src-tauri` unless the voice sidecar and its DLLs are in
+`src-tauri/binaries/` (gitignored), so a fresh worktree fails every `cargo` command until you run
+`pnpm voice:build --debug` once in it (`scripts/fetch-voice-binaries.mjs`). It downloads the pinned
+sherpa-onnx archive, checks its SHA-256, and puts `sherpa-onnx-c-api.dll` and `onnxruntime.dll`
+there; then it builds `refract-voice` in the dev profile (so `ci:local` reuses it) and copies it
+there as `refract-voice-x86_64-pc-windows-msvc.exe`. Running it again is safe: DLLs that already
+match their hash are not downloaded again, and the sidecar build is a no-op when nothing changed.
+Set `CARGO_TARGET_DIR` first, as for any cargo command.
+
 ## Verifying the Rust (Tauri) build (epic #797)
 
 The Rust build has its own shared build cache and its own live-verification mechanics, ported
