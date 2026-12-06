@@ -43,6 +43,8 @@ interface VoiceState {
   /** The reply whose speech ended at the length cap; the rest of it stays on screen. Cleared when another reply starts speaking. */
   replyCapped: { sessionId: string; replyId: string } | null
   lastError: IpcError | null
+  /** The model whose operation set `lastError` (a clip pick counts as the speech model), so each model panel shows only its own failure; null for a recording or an unattributed event. */
+  lastErrorModel: VoiceModelKind | null
   /** The newest recording result; a consumer keys its effect on `seq`. */
   terminal: VoiceTerminal | null
   /** The Session whose recording was requested and has not ended, so a late duplicate event is dropped. */
@@ -91,17 +93,17 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
   }
 
   // `cancelled` is the developer's own action, not a fault to show.
-  const applyStatusResult = (result: Result<VoiceStatus>): boolean => {
+  const applyStatusResult = (result: Result<VoiceStatus>, model: VoiceModelKind | null = null): boolean => {
     if (result.ok) {
       get().applyStatus(result.value)
       return true
     }
-    if (result.error.code !== 'cancelled') set({ lastError: result.error })
+    if (result.error.code !== 'cancelled') set({ lastError: result.error, lastErrorModel: model })
     return false
   }
 
-  const recordFailure = (result: Result<unknown> | undefined): void => {
-    if (result && !result.ok) set({ lastError: result.error })
+  const recordFailure = (result: Result<unknown> | undefined, model: VoiceModelKind | null = null): void => {
+    if (result && !result.ok) set({ lastError: result.error, lastErrorModel: model })
   }
 
   // A clip change returns the text-to-speech row alone; a status not yet loaded has nothing to patch.
@@ -120,17 +122,18 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     stopRequests: 0,
     replyCapped: null,
     lastError: null,
+    lastErrorModel: null,
     terminal: null,
     activeSessionId: null,
     startRecording: async (sessionId) => {
       const api = voiceApi()
       if (!api) return false
-      set({ lastError: null, activeSessionId: sessionId })
+      set({ lastError: null, lastErrorModel: null, activeSessionId: sessionId })
       const result = await api.startRecording(sessionId)
       if (result.ok) return true
       // A refused start produces no terminal event, so the id must not linger and swallow the next recording's.
       if (get().activeSessionId === sessionId) set({ activeSessionId: null })
-      set({ lastError: result.error })
+      set({ lastError: result.error, lastErrorModel: null })
       return false
     },
     stopRecording: async () => recordFailure(await voiceApi()?.stopRecording()),
@@ -138,15 +141,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     download: async (model = 'stt') => {
       const api = voiceApi()
       if (!api) return false
-      set({ lastError: null })
-      return applyStatusResult(await api.download(model))
+      set({ lastError: null, lastErrorModel: null })
+      return applyStatusResult(await api.download(model), model)
     },
-    cancelDownload: async (model = 'stt') => recordFailure(await voiceApi()?.cancelDownload(model)),
+    cancelDownload: async (model = 'stt') => recordFailure(await voiceApi()?.cancelDownload(model), model),
     removeModel: async (model = 'stt') => {
       const api = voiceApi()
-      return api ? applyStatusResult(await api.removeModel(model)) : false
+      return api ? applyStatusResult(await api.removeModel(model), model) : false
     },
-    clearError: () => set({ lastError: null }),
+    clearError: () => set({ lastError: null, lastErrorModel: null }),
     clearSpeakError: () => set({ speakError: null }),
     isSpeaking: (sessionId) => get().speaking?.sessionId === sessionId,
     speak: async (sessionId, replyId, index, text) => {
@@ -166,10 +169,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     pickReplyClip: async () => {
       const api = voiceApi()
       if (!api) return false
-      set({ lastError: null })
+      set({ lastError: null, lastErrorModel: null })
       const result = await api.pickReplyClip()
       if (!result.ok) {
-        set({ lastError: result.error })
+        set({ lastError: result.error, lastErrorModel: 'tts' })
         return false
       }
       if (result.value) applyTts(result.value)
@@ -180,7 +183,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (!api) return false
       const result = await api.removeReplyClip()
       if (!result.ok) {
-        set({ lastError: result.error })
+        set({ lastError: result.error, lastErrorModel: 'tts' })
         return false
       }
       applyTts(result.value)
@@ -218,8 +221,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     applyError: ({ sessionId, code, message }) => {
       const error: IpcError = { code, message }
       // An error with no recording (a failed download, a lost device) is shown, but ends nothing.
-      if (sessionId === null) return set({ lastError: error })
-      if (claimTerminal(sessionId)) set({ lastError: error, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
+      if (sessionId === null) return set({ lastError: error, lastErrorModel: null })
+      if (claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
     }
   }
 })

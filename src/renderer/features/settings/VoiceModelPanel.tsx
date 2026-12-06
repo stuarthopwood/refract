@@ -1,6 +1,6 @@
-// Settings > Voice > Speech model (#2500, FR-001, FR-010): size, destination, licence, download with progress,
-// and Remove model last. The backend owns the model state; this only reflects `useVoiceStore`.
-import { useRef, useState } from 'react'
+// Settings > Voice and Personal Agent > a speech model (#2500 FR-001 FR-010, #2502 FR-001 FR-003): size, destination, licence,
+// download with progress, and Remove model last. The backend owns the model state; this only reflects `useVoiceStore`.
+import { useEffect, useRef, useState } from 'react'
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { ExternalLink } from '@/components/ExternalLink'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -9,19 +9,49 @@ import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useVoiceStore } from '@/state/voice-store'
-import type { ModelState } from '../../../shared/ipc-voice'
+import type { TtsModelState, VoiceModelKind } from '../../../shared/ipc-voice'
+import { createAnnouncementDeduper, createDownloadAnnouncer, percentOf } from '../voice/voiceMessages'
 
 export const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/'
 export const MODEL_DESTINATION = '<app data>/voice/fluid-speech-pro/'
+export const TTS_MODEL_DESTINATION = '<app data>/voice/pockettts/'
+/** The archive is unpacked next to itself, so the drive needs room for both before a download may start. */
+export const TTS_MIN_FREE_BYTES = 300_000_000
 
 // Errors of a recording belong to the composer, not to the model panel.
 const RECORDING_ERROR_CODE: Record<string, true> = { mic_unavailable: true, mic_disconnected: true, mic_silent: true, busy: true, 'voice-disabled': true }
 
-const STATE_TEXT: Record<ModelState, string> = {
+const STATE_TEXT: Record<TtsModelState, string> = {
   missing: 'Not downloaded',
   downloading: 'Downloading',
+  verifying: 'Verifying the download',
   ready: 'Ready',
   corrupt: 'Damaged: download it again'
+}
+
+interface PanelCopy {
+  title: string
+  label: string
+  destination: string
+  idBase: string
+  /** What the licence line adds after the CC BY 4.0 link. */
+  licenceNote: string
+  /** The size the files take once installed, when it differs from the download. */
+  installedSize: (downloadSize: string) => string
+  afterRemoval: string
+}
+
+const PANEL_COPY: Record<VoiceModelKind, PanelCopy> = {
+  stt: { title: 'Speech model', label: 'Fluid Speech Pro', destination: MODEL_DESTINATION, idBase: 'voice-model', licenceNote: '.', installedSize: (size) => size, afterRemoval: 'Voice input stays off until you download the model again.' },
+  tts: {
+    title: 'Reply voice model',
+    label: 'PocketTTS',
+    destination: TTS_MODEL_DESTINATION,
+    idBase: 'voice-tts-model',
+    licenceNote: ', converted to ONNX by sherpa-onnx.',
+    installedSize: () => 'about 200 MB',
+    afterRemoval: 'Spoken replies stay off until you download the model again.'
+  }
 }
 
 /** Decimal megabytes, the unit the model's published size uses (800.9 MB is "801 MB"). */
@@ -29,11 +59,30 @@ export function formatModelSize(bytes: number): string {
   return `${Math.round(bytes / 1e6)} MB`
 }
 
-export function VoiceModelPanel() {
+/** The text a screen reader hears while the model downloads: once per 10 percent, and nothing outside a download. */
+function useDownloadAnnouncement(percent: number | null): string {
+  const [text, setText] = useState('')
+  const announcer = useRef(createDownloadAnnouncer(createAnnouncementDeduper()))
+  useEffect(() => {
+    const fresh = announcer.current(percent)
+    if (fresh !== null) setText(fresh)
+    else if (percent === null) setText('')
+  }, [percent])
+  return text
+}
+
+interface VoiceModelPanelProps {
+  /** Which model the panel manages; the speech-to-text model by default. */
+  kind?: VoiceModelKind
+}
+
+export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
+  const copy = PANEL_COPY[kind]
   const available = useVoiceStore((state) => state.available)
   const status = useVoiceStore((state) => state.status)
-  const progress = useVoiceStore((state) => state.progress)
+  const progress = useVoiceStore((state) => (kind === 'tts' ? state.ttsProgress : state.progress))
   const lastError = useVoiceStore((state) => state.lastError)
+  const lastErrorModel = useVoiceStore((state) => state.lastErrorModel)
   const download = useVoiceStore((state) => state.download)
   const cancelDownload = useVoiceStore((state) => state.cancelDownload)
   const removeModel = useVoiceStore((state) => state.removeModel)
@@ -42,34 +91,42 @@ export function VoiceModelPanel() {
   const downloadRef = useRef<HTMLButtonElement>(null)
   const removedRef = useRef(false)
 
-  const model = status?.model ?? null
-  const recording = status?.recording != null
-  const size = formatModelSize(status?.totalBytes ?? 0)
-  const errorMessage = lastError && !RECORDING_ERROR_CODE[lastError.code] ? lastError.message : null
+  const modelStatus = kind === 'tts' ? status?.tts : status
+  const model: TtsModelState | null = modelStatus?.model ?? null
+  const recording = kind === 'stt' && status?.recording != null
+  const size = formatModelSize(modelStatus?.totalBytes ?? 0)
+  const installed = copy.installedSize(size)
+  // A clip problem belongs to the clip picker, and a recording's to the composer.
+  const ownError = kind === 'tts' ? lastErrorModel === 'tts' && !lastError?.code.startsWith('clip_') : lastErrorModel !== 'tts' && !RECORDING_ERROR_CODE[lastError?.code ?? '']
+  const errorMessage = lastError && ownError ? lastError.message : null
   const stateText = !available ? 'Not available in this build' : model ? STATE_TEXT[model] : 'Checking'
-  const downloaded = progress?.downloadedBytes ?? status?.downloadedBytes ?? 0
-  const total = progress?.totalBytes ?? status?.totalBytes ?? 0
+  const downloaded = progress?.downloadedBytes ?? modelStatus?.downloadedBytes ?? 0
+  const total = progress?.totalBytes ?? modelStatus?.totalBytes ?? 0
+  const announcement = useDownloadAnnouncement(kind === 'tts' && model === 'downloading' ? percentOf(downloaded, total) : null)
+  const freeBytes = status?.tts.freeBytes ?? 0
+  const lowSpace = kind === 'tts' && (model === 'missing' || model === 'corrupt') && freeBytes < TTS_MIN_FREE_BYTES
+  const id = copy.idBase
 
   const confirmRemoval = async () => {
     setRemoving(true)
-    removedRef.current = await removeModel()
+    removedRef.current = await removeModel(kind)
     setRemoving(false)
     if (removedRef.current) setConfirming(false)
   }
 
   return (
-    <SettingsGroup title="Speech model">
+    <SettingsGroup title={copy.title}>
       <SettingRow
-        id="voice-model"
-        label="Fluid Speech Pro"
+        id={id}
+        label={copy.label}
         labelAsText
         description={
           <>
-            {size} download, stored in <code>{MODEL_DESTINATION}</code>. Licensed under{' '}
+            {size} download{kind === 'tts' ? `, ${installed} installed` : ''}, stored in <code>{copy.destination}</code>. Licensed under{' '}
             <ExternalLink href={CC_BY_4_URL} className="underline">
               CC BY 4.0
             </ExternalLink>
-            .
+            {copy.licenceNote}
           </>
         }
       >
@@ -78,16 +135,34 @@ export function VoiceModelPanel() {
         </span>
       </SettingRow>
       {model === 'downloading' && (
-        <SettingRow id="voice-model-progress" label="Downloading" labelAsText layout="stacked">
+        <SettingRow id={`${id}-progress`} label="Downloading" labelAsText layout="stacked">
           <ProgressStrip value={downloaded} max={total} label={`Downloading: ${formatModelSize(downloaded)} of ${formatModelSize(total)}`} />
-          <Button type="button" variant="outline" className="self-start" onClick={() => void cancelDownload()}>
+          <Button type="button" variant="outline" className="self-start" onClick={() => void cancelDownload(kind)}>
             Cancel
           </Button>
         </SettingRow>
       )}
       {(model === 'missing' || model === 'corrupt') && (
-        <SettingRow id="voice-model-download" label={model === 'corrupt' ? 'Download again' : 'Download'} labelAsText description="Nothing is downloaded until you press the button.">
-          <Button ref={downloadRef} type="button" disabled={!available} onClick={() => void download()}>
+        <SettingRow
+          id={`${id}-download`}
+          label={model === 'corrupt' ? 'Download again' : 'Download'}
+          labelAsText
+          description="Nothing is downloaded until you press the button."
+          note={
+            lowSpace ? (
+              <span id={`${id}-space-note`} className="text-xs text-muted-foreground">
+                Not enough free space: the download needs {formatModelSize(TTS_MIN_FREE_BYTES)} free and this drive has {formatModelSize(freeBytes)}.
+              </span>
+            ) : undefined
+          }
+        >
+          <Button
+            ref={downloadRef}
+            type="button"
+            disabled={!available || lowSpace}
+            aria-describedby={lowSpace ? `${id}-space-note` : undefined}
+            onClick={() => void download(kind)}
+          >
             {model === 'corrupt' ? 'Download again' : 'Download'}
           </Button>
         </SettingRow>
@@ -101,17 +176,17 @@ export function VoiceModelPanel() {
       )}
       {(model === 'ready' || model === 'corrupt') && (
         <SettingRow
-          id="voice-model-remove"
+          id={`${id}-remove`}
           label="Remove model"
           labelAsText
-          description={`Deletes the downloaded files (${size}) from this computer. You can download them again.`}
-          note={recording ? <span id="voice-model-remove-note" className="text-xs text-muted-foreground">Stop dictating to remove the model.</span> : undefined}
+          description={`Deletes the downloaded files (${installed}) from this computer. You can download them again.`}
+          note={recording ? <span id={`${id}-remove-note`} className="text-xs text-muted-foreground">Stop dictating to remove the model.</span> : undefined}
         >
           <Button
             type="button"
             variant="text-destructive"
             aria-disabled={recording}
-            aria-describedby={recording ? 'voice-model-remove-note' : undefined}
+            aria-describedby={recording ? `${id}-remove-note` : undefined}
             onClick={() => {
               if (!recording) setConfirming(true)
             }}
@@ -120,12 +195,17 @@ export function VoiceModelPanel() {
           </Button>
         </SettingRow>
       )}
+      {kind === 'tts' && (
+        <div role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </div>
+      )}
       <ConfirmAlertDialog
         open={confirming}
         busy={removing}
         tone="destructive"
         title="Remove the speech model?"
-        description={`This deletes ${size} of files from ${MODEL_DESTINATION}. Voice input stays off until you download the model again.`}
+        description={`This deletes ${installed} of files from ${copy.destination}. ${copy.afterRemoval}`}
         confirmLabel="Remove model"
         busyLabel="Removing"
         error={confirming ? errorMessage : undefined}
