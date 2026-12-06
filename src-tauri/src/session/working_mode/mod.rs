@@ -3,6 +3,7 @@
 
 pub mod away;
 mod away_form;
+mod checklist;
 mod director;
 pub(in crate::session) mod director_mcp;
 mod manager;
@@ -352,6 +353,18 @@ fn decide(
 
 /// `workingMode.set`: applies the mode, or queues a plan switch until the turn ends.
 pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentError> {
+    set_mode_with(agent, raw, |payload| {
+        agent.tool_events().emit_checklist_update(payload)
+    })
+    .await
+}
+
+/// `emit` carries the `checklist:update`s a Director leaving its tree sends.
+async fn set_mode_with(
+    agent: &SessionAgent,
+    raw: &str,
+    emit: impl Fn(Value) + Sync,
+) -> Result<Value, AgentError> {
     let target = WorkingMode::parse(raw).ok_or_else(|| {
         AgentError::new("invalid-argument", format!("unknown working mode: {raw}"))
     })?;
@@ -359,9 +372,11 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
         return Err(manager::refuse_director());
     }
     ensure_loaded(agent).await;
-    let (previous, applied) = agent
+    let (previous, applied, was_director) = agent
         .with_working_mode_and_status(|s, status, has_process| {
-            decide(s, target, status, has_process)
+            let was_director = s.wants_director();
+            let (previous, applied) = decide(s, target, status, has_process);
+            (previous, applied, was_director)
         })
         .await;
     if matches!(applied, Applied::Same) {
@@ -376,6 +391,7 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
         store::save(agent.session_id(), stored_mode(agent, target).await).await;
     }
     agent.emit_status().await;
+    checklist::announce_if_left_director(agent, was_director, emit).await;
     if matches!(applied, Applied::Restart) {
         restart(agent);
     }
@@ -478,12 +494,21 @@ fn settle_pending(s: &mut State) -> Option<(WorkingMode, bool)> {
 
 /// Applies a waiting plan or Director switch once the turn has settled.
 pub(in crate::session) async fn on_turn_settled(agent: &SessionAgent) {
-    let applied = agent.with_working_mode_state(settle_pending).await;
-    let Some((target, needs_restart)) = applied else {
+    let applied = agent
+        .with_working_mode_state(|s| {
+            let was_director = s.wants_director();
+            settle_pending(s).map(|settled| (settled, was_director))
+        })
+        .await;
+    let Some(((target, needs_restart), was_director)) = applied else {
         return;
     };
     store::save(agent.session_id(), stored_mode(agent, target).await).await;
     agent.emit_status().await;
+    checklist::announce_if_left_director(agent, was_director, |payload| {
+        agent.tool_events().emit_checklist_update(payload)
+    })
+    .await;
     if needs_restart {
         restart(agent);
     }
