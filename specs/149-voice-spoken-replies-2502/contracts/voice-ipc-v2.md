@@ -47,7 +47,7 @@ Event names use `:` because Tauri rejects `.` in event names.
 | `voice:speakState` | `{ sessionId: string; replyId: string; state: 'speaking' \| 'idle' }` (`idle` when the queue drains, on `voice.stopSpeaking`, on error, or on a forced stop) |
 | `voice:speakError` | `{ sessionId: string; replyId: string; code: SpeakErrorCode; message: string }` |
 
-`SpeakErrorCode` is `tts_model_missing | tts_model_corrupt | clip_missing | clip_invalid | audio_output_unavailable | busy | internal | not-personal-agent | recording-active`. `message` never contains reply text.
+`SpeakErrorCode` is `tts_model_missing | tts_model_corrupt | clip_missing | clip_invalid | audio_output_unavailable | busy | internal | not-personal-agent | recording-active | replies-disabled`. `message` never contains reply text.
 
 ## Behaviour the renderer may rely on
 

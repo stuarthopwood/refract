@@ -2,20 +2,41 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod clip;
 pub mod download;
+pub mod download_tts;
 pub mod error;
 pub mod events;
+pub mod extract;
 pub mod manager;
 pub mod manifest;
+pub mod manifest_tts;
 pub mod service;
+pub mod service_tts;
 pub mod sidecar;
 pub mod spawn;
+pub mod speak;
 #[cfg(test)]
 pub(crate) mod test_support;
 
 /// Where the verified model files live, outside the install directory so an update never touches them.
 pub fn model_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("voice").join("fluid-speech-pro")
+}
+
+/// Where the verified PocketTTS files live, beside (never inside) the speech-to-text model.
+pub fn tts_model_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("voice").join("pockettts")
+}
+
+/// Where the reply-voice clip lives; removing the model never touches it.
+pub fn reference_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("voice").join("reference")
+}
+
+/// The one stored copy of the reply-voice clip.
+pub fn reference_clip_path(data_dir: &Path) -> PathBuf {
+    reference_dir(data_dir).join("voice.wav")
 }
 
 /// True when every manifest file is on disk at its full size. A cheap readiness check that does

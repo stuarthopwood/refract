@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VoiceApi, VoiceStatus } from '../../shared/ipc-voice'
 import { initVoiceSubscription, useVoiceStore } from './voice-store'
 
-const idle: VoiceStatus = { model: 'ready', downloadedBytes: 10, totalBytes: 10, freeBytes: 99, recording: null }
+const idle: VoiceStatus = { model: 'ready', downloadedBytes: 10, totalBytes: 10, freeBytes: 99, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 98_337_865, freeBytes: 99, clip: null, speaking: null } }
 
-type Handlers = Record<'state' | 'progress' | 'transcript' | 'outcome' | 'error', (payload: never) => void>
+type Handlers = Record<'state' | 'progress' | 'transcript' | 'outcome' | 'error' | 'speakState' | 'speakError', (payload: never) => void>
 
 function stubVoice(overrides: Partial<VoiceApi> = {}) {
   const handlers = {} as Handlers
@@ -25,6 +25,8 @@ function stubVoice(overrides: Partial<VoiceApi> = {}) {
     onTranscript: subscribe('transcript'),
     onOutcome: subscribe('outcome'),
     onError: subscribe('error'),
+    onSpeakState: subscribe('speakState'),
+    onSpeakError: subscribe('speakError'),
     ...overrides
   }
   vi.stubGlobal('window', { refract: { voice: api } })
@@ -34,7 +36,7 @@ function stubVoice(overrides: Partial<VoiceApi> = {}) {
 const transcript = (sessionId: string, text = 'hello') => ({ sessionId, text, audioMs: 1000, inferMs: 200 })
 
 beforeEach(() => {
-  useVoiceStore.setState({ available: true, status: null, progress: null, lastError: null, terminal: null, activeSessionId: null })
+  useVoiceStore.setState({ available: true, status: null, progress: null, ttsProgress: null, speaking: null, speakError: null, lastError: null, terminal: null, activeSessionId: null })
 })
 afterEach(() => vi.unstubAllGlobals())
 

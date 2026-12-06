@@ -78,6 +78,9 @@ pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice:downloadProgress";
 pub const VOICE_TRANSCRIPT: &str = "voice:transcript";
 pub const VOICE_OUTCOME: &str = "voice:outcome";
 pub const VOICE_ERROR: &str = "voice:error";
+/// Spoken replies (`src/shared/ipc-voice.ts`), sent by `voice::speak` through the same emitter.
+pub const VOICE_SPEAK_STATE: &str = "voice:speakState";
+pub const VOICE_SPEAK_ERROR: &str = "voice:speakError";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";

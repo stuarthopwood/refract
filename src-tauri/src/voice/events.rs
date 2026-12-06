@@ -51,3 +51,51 @@ pub enum VoiceEvent {
 pub trait EventSink: Send + Sync + 'static {
     fn emit(&self, event: VoiceEvent);
 }
+
+/// What the speech manager reports for a spoken reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpeakEvent {
+    /// `speaking` is false when the queue drained, was stopped, or failed.
+    State {
+        session_id: String,
+        reply_id: String,
+        speaking: bool,
+    },
+    Error {
+        session_id: String,
+        reply_id: String,
+        error: VoiceError,
+    },
+}
+
+impl SpeakEvent {
+    /// The renderer payload; the message never carries reply text.
+    pub fn payload(&self) -> serde_json::Value {
+        match self {
+            SpeakEvent::State {
+                session_id,
+                reply_id,
+                speaking,
+            } => serde_json::json!({
+                "sessionId": session_id,
+                "replyId": reply_id,
+                "state": if *speaking { "speaking" } else { "idle" },
+            }),
+            SpeakEvent::Error {
+                session_id,
+                reply_id,
+                error,
+            } => serde_json::json!({
+                "sessionId": session_id,
+                "replyId": reply_id,
+                "code": error.code(),
+                "message": error.to_string(),
+            }),
+        }
+    }
+}
+
+/// Called without any manager lock held.
+pub trait SpeakSink: Send + Sync + 'static {
+    fn emit(&self, event: SpeakEvent);
+}

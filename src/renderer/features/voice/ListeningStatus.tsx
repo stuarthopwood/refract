@@ -42,6 +42,38 @@ export function ListeningStatus({ phase, elapsedMs, motionReduced }: ListeningSt
   )
 }
 
+interface VoiceMessageAlertProps {
+  message: string
+  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `null` shows the message alone. */
+  action: 'retry' | 'button' | null
+  actionLabel: string
+  onAction: () => void
+  handoffTo: React.RefObject<HTMLElement | null>
+  /** A failure is destructive; a wait (speech paused while recording) is not. */
+  destructive?: boolean
+}
+
+/** The inline message under the composer controls, shared by dictation and spoken-reply errors. */
+export function VoiceMessageAlert({ message, action, actionLabel, onAction, handoffTo, destructive = true }: VoiceMessageAlertProps) {
+  return (
+    <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full">
+      <OctagonXIcon aria-hidden />
+      <AlertDescription>{message}</AlertDescription>
+      {action && (
+        <AlertActions>
+          {action === 'retry' ? (
+            <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
+          ) : (
+            <Button size="sm" variant="ghost" onClick={onAction}>
+              {actionLabel}
+            </Button>
+          )}
+        </AlertActions>
+      )}
+    </Alert>
+  )
+}
+
 interface VoiceErrorAlertProps {
   code: string
   /** Re-runs the failed step; the label comes from the message table. */
@@ -49,22 +81,8 @@ interface VoiceErrorAlertProps {
   handoffTo: React.RefObject<HTMLElement | null>
 }
 
-/** The inline error under the composer controls, with the one action its code offers. */
+/** The inline dictation error, with the one action its code offers. */
 export function VoiceErrorAlert({ code, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
-  return (
-    <Alert variant="destructive" box="inline" className="basis-full">
-      <OctagonXIcon aria-hidden />
-      <AlertDescription>{message}</AlertDescription>
-      <AlertActions>
-        {action === 'retry' ? (
-          <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
-        ) : (
-          <Button size="sm" variant="ghost" onClick={onAction}>
-            {actionLabel}
-          </Button>
-        )}
-      </AlertActions>
-    </Alert>
-  )
+  return <VoiceMessageAlert message={message} action={action === 'retry' ? 'retry' : 'button'} actionLabel={actionLabel} onAction={onAction} handoffTo={handoffTo} />
 }

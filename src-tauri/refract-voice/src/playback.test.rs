@@ -80,7 +80,7 @@ fn a_push_larger_than_the_buffer_waits_for_the_device_and_delivers_everything() 
 }
 
 #[test]
-fn the_buffer_never_holds_more_than_two_hundred_milliseconds() {
+fn the_buffer_never_holds_more_than_one_second() {
     let ring = Arc::new(Ring::new(RATE, 48_000).unwrap());
     let pusher = {
         let ring = Arc::clone(&ring);
@@ -88,7 +88,7 @@ fn the_buffer_never_holds_more_than_two_hundred_milliseconds() {
     };
     until(|| ring.len() == ring.capacity);
 
-    assert_eq!(ring.capacity, 9_600);
+    assert_eq!(ring.capacity, 48_000);
     ring.clear();
     pusher.join().unwrap().unwrap();
 }

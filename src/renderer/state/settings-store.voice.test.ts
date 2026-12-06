@@ -8,7 +8,7 @@ vi.mock('./notify', () => ({ notify: vi.fn() }))
 
 function stubVoice(result: unknown) {
   const call = vi.fn(async () => result)
-  vi.stubGlobal('window', { refract: { voice: { setInputEnabled: call, setPushToTalkKey: call, setSendOnRelease: call } } })
+  vi.stubGlobal('window', { refract: { voice: { setInputEnabled: call, setPushToTalkKey: call, setSendOnRelease: call, setRepliesEnabled: call } } })
   return call
 }
 
@@ -41,6 +41,16 @@ describe('settings-store voice setters (#2500)', () => {
     await expect(useSettingsStore.getState().setVoiceInputEnabled(true)).resolves.toBe(false)
     expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS)
     expect(notify).toHaveBeenCalledWith(error)
+  })
+
+  it('keeps Rust\'s row after enabling spoken replies', async () => {
+    stubVoice({ ok: true, value: { ...DEFAULT_SETTINGS, voiceRepliesEnabled: true } })
+    await expect(useSettingsStore.getState().setVoiceRepliesEnabled(true)).resolves.toBe(true)
+    expect(useSettingsStore.getState().settings.voiceRepliesEnabled).toBe(true)
+  })
+
+  it('starts with spoken replies off', () => {
+    expect(DEFAULT_SETTINGS.voiceRepliesEnabled).toBe(false)
   })
 
   it('resolves false without throwing when the shell has no voice bridge', async () => {

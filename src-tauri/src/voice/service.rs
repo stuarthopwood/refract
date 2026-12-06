@@ -20,6 +20,7 @@ use super::events::{EventSink, RecordingInfo, VoiceEvent};
 use super::manager::VoiceManager;
 use super::manifest::Manifest;
 use super::model_dir;
+use super::service_tts::{initial_view, Tts, TtsParts, TtsStatus, TtsView};
 use super::spawn::ClosureSpawner;
 
 /// Sends one renderer event; the caller holds no `AppHandle`, so tests capture instead.
@@ -40,7 +41,7 @@ pub struct ServiceError {
 }
 
 impl ServiceError {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub(super) fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             message: message.into(),
@@ -65,6 +66,8 @@ impl From<DownloadError> for ServiceError {
 pub enum ModelState {
     Missing,
     Downloading,
+    /// Text-to-speech only: the archive is whole and its files are being unpacked and checked.
+    Verifying,
     Ready,
     Corrupt,
 }
@@ -77,30 +80,32 @@ pub struct VoiceStatus {
     pub total_bytes: u64,
     pub free_bytes: u64,
     pub recording: Option<RecordingInfo>,
+    pub tts: TtsStatus,
 }
 
 /// The part of the status that is not about the recording.
 #[derive(Debug, Clone, Copy)]
-struct ModelStatus {
-    model: ModelState,
+pub(super) struct ModelStatus {
+    pub(super) model: ModelState,
     downloaded_bytes: u64,
     total_bytes: u64,
     free_bytes: u64,
 }
 
 impl ModelStatus {
-    fn with(self, recording: Option<RecordingInfo>) -> VoiceStatus {
+    fn with(self, recording: Option<RecordingInfo>, tts: TtsStatus) -> VoiceStatus {
         VoiceStatus {
             model: self.model,
             downloaded_bytes: self.downloaded_bytes,
             total_bytes: self.total_bytes,
             free_bytes: self.free_bytes,
             recording,
+            tts,
         }
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -109,6 +114,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Sink {
     emit: Emit,
     model: Arc<Mutex<ModelStatus>>,
+    tts: TtsView,
 }
 
 impl Sink {
@@ -121,7 +127,7 @@ impl EventSink for Sink {
     fn emit(&self, event: VoiceEvent) {
         match event {
             VoiceEvent::State(recording) => {
-                let status = lock(&self.model).with(recording);
+                let status = lock(&self.model).with(recording, lock(&self.tts).clone());
                 self.send(VOICE_STATE, to_json(&status));
             }
             VoiceEvent::Transcript {
@@ -150,14 +156,14 @@ fn to_json(value: &impl Serialize) -> Value {
 }
 
 #[derive(Debug, Clone)]
-struct Failure(ServiceError);
+pub(super) struct Failure(pub(super) ServiceError);
 
 type Finished = Option<Result<(), Failure>>;
 
-struct DownloadRun {
-    cancel: Arc<AtomicBool>,
-    progress: Progress,
-    finished: watch::Receiver<Finished>,
+pub(super) struct DownloadRun {
+    pub(super) cancel: Arc<AtomicBool>,
+    pub(super) progress: Progress,
+    pub(super) finished: watch::Receiver<Option<Result<(), Failure>>>,
 }
 
 pub struct Parts {
@@ -166,15 +172,17 @@ pub struct Parts {
     pub emit: Emit,
     pub spawner: ClosureSpawner,
     pub download: DownloadFn,
+    pub tts: TtsParts,
 }
 
 impl Parts {
-    pub fn production(data_dir: PathBuf, emit: Emit) -> Self {
+    pub fn production(data_dir: PathBuf, emit: Emit, tts: TtsParts) -> Self {
         Self {
             data_dir,
             manifest: Arc::new(Manifest::pinned().clone()),
             emit,
             spawner: ClosureSpawner::process(),
+            tts,
             download: Arc::new(|dir, manifest, cancel, on_progress| {
                 Box::pin(async move {
                     Downloader::new(dir)?
@@ -190,13 +198,14 @@ pub struct VoiceService {
     data_dir: PathBuf,
     model_dir: PathBuf,
     manifest: Arc<Manifest>,
-    emit: Emit,
+    pub(super) manager: VoiceManager<ClosureSpawner>,
     download_with: DownloadFn,
-    manager: VoiceManager<ClosureSpawner>,
     model: Arc<Mutex<ModelStatus>>,
+    emit: Emit,
     download: Mutex<Option<DownloadRun>>,
     /// Set while the model folder is being deleted, so nothing starts that would reopen the files.
     removing: AtomicBool,
+    pub(super) tts: Tts,
 }
 
 impl VoiceService {
@@ -207,12 +216,22 @@ impl VoiceService {
             &model_dir,
             &parts.manifest,
         )));
+        let tts_view = initial_view(&parts.data_dir, &parts.tts);
         let sink = Sink {
             emit: Arc::clone(&parts.emit),
             model: Arc::clone(&model),
+            tts: Arc::clone(&tts_view),
         };
+        let manager = VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone());
+        let tts = Tts::new(
+            &parts.data_dir,
+            parts.tts,
+            &manager,
+            Arc::clone(&parts.emit),
+            tts_view,
+        );
         Arc::new(Self {
-            manager: VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone()),
+            manager,
             data_dir: parts.data_dir,
             model_dir,
             manifest: parts.manifest,
@@ -221,6 +240,7 @@ impl VoiceService {
             model,
             download: Mutex::new(None),
             removing: AtomicBool::new(false),
+            tts,
         })
     }
 
@@ -237,14 +257,14 @@ impl VoiceService {
             None => disk_status(&self.data_dir, &self.model_dir, &self.manifest),
         };
         *lock(&self.model) = model;
-        model.with(self.manager.recording())
+        model.with(self.manager.recording(), self.tts.status())
     }
 
-    fn send(&self, name: &'static str, payload: Value) {
+    pub(super) fn send(&self, name: &'static str, payload: Value) {
         (self.emit)(name, payload);
     }
 
-    fn emit_status(&self) {
+    pub(super) fn emit_status(&self) {
         self.send(VOICE_STATE, to_json(&self.status()));
     }
 
@@ -315,6 +335,7 @@ impl VoiceService {
         self.send(
             VOICE_DOWNLOAD_PROGRESS,
             json!({
+                "model": "stt",
                 "file": file.path,
                 "fileBytes": offset,
                 "fileTotal": file.bytes,
@@ -363,7 +384,7 @@ impl VoiceService {
         Ok(self.status())
     }
 
-    fn refuse_while_recording(&self) -> Result<(), ServiceError> {
+    pub(super) fn refuse_while_recording(&self) -> Result<(), ServiceError> {
         if self.manager.recording().is_some() {
             return Err(ServiceError::new(
                 "recording-active",
@@ -406,6 +427,7 @@ impl VoiceService {
     /// For app exit: stops any download and kills the sidecar without waiting.
     pub fn shutdown(&self) {
         self.cancel_running();
+        self.cancel_tts_running();
         self.manager.shutdown();
     }
 }
@@ -415,7 +437,7 @@ fn removal_busy() -> ServiceError {
 }
 
 /// Empties the download slot when dropped, on every exit including a panic.
-struct SlotGuard<'a>(&'a Mutex<Option<DownloadRun>>);
+pub(super) struct SlotGuard<'a>(pub(super) &'a Mutex<Option<DownloadRun>>);
 
 impl Drop for SlotGuard<'_> {
     fn drop(&mut self) {
@@ -424,7 +446,7 @@ impl Drop for SlotGuard<'_> {
 }
 
 /// Lifts the removal state when `remove_model` ends, however it ends.
-struct RemovingGuard<'a>(&'a AtomicBool);
+pub(super) struct RemovingGuard<'a>(pub(super) &'a AtomicBool);
 
 impl Drop for RemovingGuard<'_> {
     fn drop(&mut self) {
@@ -432,12 +454,12 @@ impl Drop for RemovingGuard<'_> {
     }
 }
 
-fn free_bytes(data_dir: &Path) -> u64 {
+pub(super) fn free_bytes(data_dir: &Path) -> u64 {
     free_space_bytes(data_dir).unwrap_or(0)
 }
 
 /// `corrupt` when a file's size differs from the manifest; `missing` when files are absent and none is wrong.
-fn disk_status(data_dir: &Path, model_dir: &Path, manifest: &Manifest) -> ModelStatus {
+pub(super) fn disk_status(data_dir: &Path, model_dir: &Path, manifest: &Manifest) -> ModelStatus {
     let (mut have, mut absent, mut wrong) = (0u64, false, false);
     for file in &manifest.files {
         match std::fs::metadata(model_dir.join(&file.path)) {

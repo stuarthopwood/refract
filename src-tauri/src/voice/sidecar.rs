@@ -7,7 +7,9 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use refract_voice::protocol::{decode_line, encode_line, Command, Event, ProtocolError};
+use refract_voice::protocol::{
+    decode_line, encode_line, Command, Event, ProtocolError, SpeakDoneReason,
+};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command as Process};
 use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex};
@@ -41,6 +43,17 @@ pub enum SidecarEvent {
     Error {
         id: Option<u64>,
         error: VoiceError,
+    },
+    /// First audio of a sentence reached the speaker.
+    SpeakStarted {
+        reply_id: String,
+        index: u32,
+    },
+    /// A sentence finished, was stopped, or failed; a `stopped` one answers `speakStop`.
+    SpeakDone {
+        reply_id: String,
+        index: u32,
+        reason: SpeakDoneReason,
     },
     /// The sidecar's output ended; every later request fails with `internal`.
     Exited,
@@ -140,6 +153,45 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
         self.notify(|id| Command::Shutdown { id }).await
     }
 
+    /// Resolves once the speech model is loaded and the reference clip encoded.
+    pub async fn load_tts(&self, dir: &Path, clip: &Path, threads: u32) -> Result<u64, VoiceError> {
+        let dir = dir.to_string_lossy().into_owned();
+        let clip = clip.to_string_lossy().into_owned();
+        match self
+            .call(|id| Command::LoadTts {
+                id,
+                dir,
+                clip,
+                threads,
+            })
+            .await?
+        {
+            Event::TtsReady { load_ms, .. } => Ok(load_ms),
+            other => Err(internal(format!("unexpected reply to loadTts: {other:?}"))),
+        }
+    }
+
+    /// Queues one sentence. A refusal arrives as a `SidecarEvent::Error` carrying the id returned here.
+    pub async fn speak(
+        &self,
+        reply_id: String,
+        index: u32,
+        text: String,
+    ) -> Result<u64, VoiceError> {
+        self.notify(|id| Command::Speak {
+            id,
+            reply_id,
+            index,
+            text,
+        })
+        .await
+    }
+
+    /// Always answered by one `SpeakDone` with reason `stopped`.
+    pub async fn speak_stop(&self) -> Result<u64, VoiceError> {
+        self.notify(|id| Command::SpeakStop { id }).await
+    }
+
     fn next_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -210,12 +262,38 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
-        // Spoken replies are routed by the speech manager, not this client.
-        Event::Level { .. }
-        | Event::Devices { .. }
-        | Event::TtsReady { .. }
-        | Event::SpeakStarted { .. }
-        | Event::SpeakDone { .. } => {}
+        // Level meters and device lists are not consumed here.
+        Event::Level { .. } | Event::Devices { .. } => {}
+        // Nothing waits for a load the caller gave up on.
+        ready @ Event::TtsReady { id, .. } => {
+            if let Some(waiter) = waiter(id) {
+                let _ = waiter.send(Ok(ready));
+            }
+        }
+        Event::SpeakStarted {
+            reply_id,
+            index,
+            first_audio_ms,
+        } => {
+            log::debug!("voice speakStarted sentence {index}: first audio {first_audio_ms} ms");
+            let _ = events.send(SidecarEvent::SpeakStarted { reply_id, index });
+        }
+        Event::SpeakDone {
+            reply_id,
+            index,
+            reason,
+            audio_ms,
+            infer_ms,
+        } => {
+            log::debug!(
+                "voice speakDone sentence {index}: {reason:?}, {audio_ms} ms of audio, {infer_ms} ms to generate"
+            );
+            let _ = events.send(SidecarEvent::SpeakDone {
+                reply_id,
+                index,
+                reason,
+            });
+        }
         Event::Ready { id, load_ms } => match waiter(id) {
             Some(waiter) => {
                 let _ = waiter.send(Ok(Event::Ready { id, load_ms }));

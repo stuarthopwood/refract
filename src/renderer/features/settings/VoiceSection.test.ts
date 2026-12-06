@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import type * as VoiceStoreModule from '@/state/voice-store'
 import { VOICE_CREDIT, VoiceSection } from './VoiceSection'
 
 const mocks = vi.hoisted(() => ({
@@ -17,9 +18,10 @@ vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: object) => unknown) =>
     select({ settings: mocks.settings, setVoiceInputEnabled: mocks.setVoiceInputEnabled, setVoiceSendOnRelease: mocks.setVoiceSendOnRelease, setVoicePushToTalkKey: vi.fn() })
 }))
-vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice)
-}))
+vi.mock('@/state/voice-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof VoiceStoreModule>()
+  return { selectDictationError: actual.selectDictationError, useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice) }
+})
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
   return {
@@ -32,7 +34,7 @@ vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
 
 function render(settings: Record<string, unknown>, model: string | null): string {
   mocks.settings = settings
-  mocks.voice = { available: true, status: model && { model, downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 1, recording: null }, progress: null, lastError: null }
+  mocks.voice = { available: true, status: model && { model, downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 1, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 98_337_865, freeBytes: 1, clip: null, speaking: null } }, progress: null, lastError: null }
   mocks.rows.length = 0
   return renderToStaticMarkup(createElement(VoiceSection))
 }
