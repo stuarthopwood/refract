@@ -97,6 +97,7 @@ pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
 pub mod settings_use_managers;
+pub mod settings_voice;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -203,6 +204,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_notification_sounds::register(dispatcher);
     settings_session_cleanup::register(dispatcher);
     settings_idle_stop::register(dispatcher);
+    settings_voice::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);
