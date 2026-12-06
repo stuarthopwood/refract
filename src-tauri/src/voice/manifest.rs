@@ -49,7 +49,7 @@ impl Manifest {
             if !is_lower_hex_sha256(&file.sha256) {
                 return Err(format!("bad SHA-256 for \"{}\"", file.path));
             }
-            if manifest.files[..index]
+            if self.files[..index]
                 .iter()
                 .any(|other| other.path == file.path)
             {

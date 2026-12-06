@@ -95,6 +95,11 @@ pub fn validate_chord(chord: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// A clip name is a bare file name: non-empty, at most 255 characters, no path separator.
+pub fn is_valid_clip_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_CLIP_NAME && !name.contains(['/', '\\'])
+}
+
 /// A missing or wrong-typed value, or a stored chord that no longer validates, reads as its default.
 pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
     let defaults = VoiceSettings::default();
@@ -132,6 +137,10 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
     );
     map.insert(SEND_KEY.to_string(), Value::Bool(settings.send_on_release));
     map.insert(
+        REPLIES_KEY.to_string(),
+        Value::Bool(settings.replies_enabled),
+    );
+    map.insert(
         CLIP_KEY.to_string(),
         settings
             .reply_clip
@@ -159,6 +168,27 @@ impl SettingsStore {
     pub async fn set_voice_send_on_release(&mut self, enabled: bool) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         next.voice.send_on_release = enabled;
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setVoiceRepliesEnabled`: the caller has checked the model and the clip.
+    pub async fn set_voice_replies_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        next.voice.replies_enabled = enabled;
+        self.persist_whole(next).await
+    }
+
+    /// A new clip (`Some`, a bare file name) or none. Dropping the clip turns spoken replies off,
+    /// because there is no voice left to speak in.
+    pub async fn set_voice_reply_clip(
+        &mut self,
+        name: Option<String>,
+    ) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        if name.is_none() {
+            next.voice.replies_enabled = false;
+        }
+        next.voice.reply_clip = name;
         self.persist_whole(next).await
     }
 }

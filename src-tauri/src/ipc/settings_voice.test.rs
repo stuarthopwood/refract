@@ -160,3 +160,120 @@ fn the_model_gate_opens_only_when_every_file_is_on_disk_at_full_size() {
     std::fs::write(dir.path().join("a.bin"), b"abc").unwrap();
     assert!(require_model(dir.path(), &manifest).is_ok());
 }
+
+fn small_tts_manifest() -> TtsManifest {
+    TtsManifest::parse(&format!(
+        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":9,"sha256":"{0}"}},"folder":"m","files":[{{"path":"a.bin","bytes":3,"sha256":"{0}"}}]}}"#,
+        "0".repeat(64)
+    ))
+    .unwrap()
+}
+
+fn put_model(state: &AppState) {
+    let dir = tts_model_dir(&state.data_dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.bin"), b"abc").unwrap();
+}
+
+async fn put_clip(state: &AppState) {
+    let clip = reference_clip_path(&state.data_dir);
+    std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
+    std::fs::write(clip, b"wav").unwrap();
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_reply_clip(Some("me.wav".into()))
+        .await
+        .unwrap();
+}
+
+async fn enable(state: &AppState) -> Result<Value, IpcError> {
+    set_replies(
+        state.clone(),
+        vec![json!({ "enabled": true })],
+        &small_tts_manifest(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn enabling_replies_without_a_verified_model_is_tts_model_missing() {
+    let state = make_state().await;
+    put_clip(&state).await;
+
+    let err = enable(&state).await.expect_err("no model");
+
+    assert_eq!(err.code, "tts_model_missing");
+    assert!(!state.settings.lock().await.get().voice.replies_enabled);
+}
+
+#[tokio::test]
+async fn a_short_model_file_is_still_tts_model_missing() {
+    let state = make_state().await;
+    put_clip(&state).await;
+    put_model(&state);
+    std::fs::write(tts_model_dir(&state.data_dir).join("a.bin"), b"ab").unwrap();
+
+    assert_eq!(enable(&state).await.unwrap_err().code, "tts_model_missing");
+}
+
+#[tokio::test]
+async fn enabling_replies_with_a_model_but_no_clip_is_clip_missing() {
+    let state = make_state().await;
+    put_model(&state);
+
+    let err = enable(&state).await.expect_err("no clip");
+
+    assert_eq!(err.code, "clip_missing");
+    assert!(!state.settings.lock().await.get().voice.replies_enabled);
+}
+
+#[tokio::test]
+async fn a_clip_name_without_the_stored_file_is_clip_missing() {
+    let state = make_state().await;
+    put_model(&state);
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_reply_clip(Some("me.wav".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(enable(&state).await.unwrap_err().code, "clip_missing");
+}
+
+#[tokio::test]
+async fn enabling_replies_with_a_model_and_a_clip_succeeds() {
+    let state = make_state().await;
+    put_model(&state);
+    put_clip(&state).await;
+
+    let result = enable(&state).await.expect("both present");
+
+    assert_eq!(result["voiceRepliesEnabled"], json!(true));
+    assert!(state.settings.lock().await.get().voice.replies_enabled);
+}
+
+#[tokio::test]
+async fn switching_replies_off_needs_neither_model_nor_clip() {
+    let state = make_state().await;
+
+    let result = set_voice_replies_enabled(state, vec![json!({ "enabled": false })])
+        .await
+        .expect("off is always allowed");
+
+    assert_eq!(result["voiceRepliesEnabled"], json!(false));
+}
+
+#[tokio::test]
+async fn a_replies_payload_that_is_not_a_boolean_is_invalid_argument() {
+    for args in [vec![], vec![json!({ "enabled": "yes" })], vec![json!(true)]] {
+        let state = make_state().await;
+        let err = set_voice_replies_enabled(state, args.clone())
+            .await
+            .expect_err("rejected");
+        assert_eq!(err.code, "invalid-argument", "{args:?}");
+    }
+}
