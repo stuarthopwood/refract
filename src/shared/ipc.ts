@@ -130,7 +130,9 @@ export type IpcErrorCode =
   | 'commit-message-failed' | 'cancelled' // gitChanges.generateCommitMessage: no usable message; the run was cancelled
   | 'push-rejected' // gitChanges.push and createPullRequest: the remote has commits the branch lacks, so a force push can be offered
   | 'confirm-required' // sessions.delete: the worktree holds more than the counts the developer confirmed
-  | 'not-leftover' | 'session_not_running' | 'not-a-manager'; // not-leftover: sessions.removeLeftoverWorktree finds the folder or branch gone or a Session owning it; the others are sessions.tellDirector (Director not running, Session not a Manager)
+  | 'not-leftover' | 'session_not_running' | 'not-a-manager' // not-leftover: sessions.removeLeftoverWorktree finds the folder or branch gone or a Session owning it; the others are sessions.tellDirector (Director not running, Session not a Manager)
+  | 'model_missing' | 'model_corrupt' | 'mic_unavailable' | 'mic_disconnected' | 'mic_silent' | 'busy' | 'internal' // spec 148 voice.*
+  | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active';
 
 export interface IpcError {
   code: IpcErrorCode;
