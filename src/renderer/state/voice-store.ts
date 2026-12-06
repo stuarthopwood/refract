@@ -56,6 +56,8 @@ interface VoiceState {
   cancelDownload(model?: VoiceModelKind): Promise<void>
   removeModel(model?: VoiceModelKind): Promise<boolean>
   clearError(): void
+  /** Dismisses the shown speech error; the next reply is spoken as usual. */
+  clearSpeakError(): void
   isSpeaking(sessionId: string): boolean
   speak(sessionId: string, replyId: string, index: number, text: string): Promise<boolean>
   stopSpeaking(): Promise<void>
@@ -145,6 +147,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       return api ? applyStatusResult(await api.removeModel(model)) : false
     },
     clearError: () => set({ lastError: null }),
+    clearSpeakError: () => set({ speakError: null }),
     isSpeaking: (sessionId) => get().speaking?.sessionId === sessionId,
     speak: async (sessionId, replyId, index, text) => {
       const api = voiceApi()
