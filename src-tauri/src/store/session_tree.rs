@@ -43,6 +43,25 @@ pub fn depth_of(sessions: &[Session], id: &str) -> usize {
     depth
 }
 
+/// The root of `id`'s tree: the end of the parent chain. A dangling parent ends the chain, and a
+/// chain that loops makes `id` its own root, as `depth_of` counts it. `None` when `id` is unknown.
+pub fn root_of<'a>(sessions: &'a [Session], id: &str) -> Option<&'a Session> {
+    let start = find(sessions, id)?;
+    let mut seen = HashSet::new();
+    let mut current = start;
+    while seen.insert(current.id.as_str()) {
+        match current
+            .parent_session_id
+            .as_deref()
+            .and_then(|parent| find(sessions, parent))
+        {
+            Some(parent) => current = parent,
+            None => return Some(current),
+        }
+    }
+    Some(start)
+}
+
 /// Children of `parent_id` that are not archived.
 pub fn live_children<'a>(
     sessions: &'a [Session],

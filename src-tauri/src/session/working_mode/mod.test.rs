@@ -358,6 +358,25 @@ fn the_wire_state_carries_the_mode_and_only_a_waiting_switch() {
 }
 
 #[test]
+fn the_wire_marks_a_director_tree_for_director_and_for_away_from_director_only() {
+    let tree = |s: &State| {
+        let mut wire = Map::new();
+        s.insert_wire(&mut wire);
+        wire["directorTree"].clone()
+    };
+    let mut s = state(WorkingMode::Director, false);
+    assert_eq!(tree(&s), json!(true));
+
+    s.mode = Away;
+    s.away_from_director = true;
+    assert_eq!(tree(&s), json!(true));
+
+    s.away_from_director = false;
+    assert_eq!(tree(&s), json!(false));
+    assert_eq!(tree(&state(Plan, false)), json!(false));
+}
+
+#[test]
 fn only_the_five_known_modes_parse() {
     for (raw, mode) in [
         ("interactive", Interactive),

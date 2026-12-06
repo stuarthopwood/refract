@@ -4,7 +4,7 @@ use super::*;
 use crate::checklist::agent_ops::apply_agent;
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::ChecklistItem;
-use crate::checklist::test_support::{checklist, get, item, op};
+use crate::checklist::test_support::{checklist, get, item, op, READER};
 
 fn add(file: &mut ChecklistFile, n: u64) {
     add_send_record(
@@ -14,6 +14,7 @@ fn add(file: &mut ChecklistFile, n: u64) {
         n,
         SendAction::Complete,
         "do it",
+        "s1",
     );
 }
 
@@ -48,7 +49,7 @@ fn add_501st_evicts_oldest() {
 #[test]
 fn lookup_matches_all_five_fields() {
     let mut file = ChecklistFile::empty();
-    add_send_record(&mut file, "p1", "i1", 7, SendAction::Ask, "question");
+    add_send_record(&mut file, "p1", "i1", 7, SendAction::Ask, "question", "s1");
 
     assert!(has_send_record(
         &file,
@@ -63,7 +64,7 @@ fn lookup_matches_all_five_fields() {
 #[test]
 fn one_field_differs_no_match() {
     let mut file = ChecklistFile::empty();
-    add_send_record(&mut file, "p1", "i1", 7, SendAction::Ask, "question");
+    add_send_record(&mut file, "p1", "i1", 7, SendAction::Ask, "question", "s1");
 
     assert!(!has_send_record(
         &file,
@@ -117,6 +118,7 @@ fn record_stores_hash_not_text() {
         1,
         SendAction::Value,
         "secret turn text",
+        "s1",
     );
 
     let stored = serde_json::to_string(&file.send_records).unwrap();
@@ -150,16 +152,16 @@ fn accepted(status: ItemStatus) -> (ChecklistFile, u64) {
     let mut it = item("i1");
     it.status = status;
     let mut file = file_with(vec![it]);
-    let (marker, _) = accept_complete(&mut file, "i1", |_| "do it".to_string()).unwrap();
+    let (marker, _) = accept_complete(&mut file, "i1", "s1", |_| "do it".to_string()).unwrap();
     (file, marker)
 }
 
 fn agent(file: &mut ChecklistFile, value: serde_json::Value) {
     let mut list = file.active.clone().unwrap();
     // The agent has read every rev so far, so its `baseRev` is not clamped below an item's rev.
-    list.issued_seen_rev = list.rev;
+    list.cursor_mut(READER).issued_seen_rev = list.rev;
     file.active = Some(
-        apply_agent(&list, list.rev, &[op(value)])
+        apply_agent(&list, READER, list.rev, &[op(value)])
             .unwrap()
             .checklist,
     );
@@ -194,6 +196,7 @@ fn accept_one_entry() {
             item_id: "i1".into(),
             turn_marker: marker,
             started: false,
+            session_id: "s1".into(),
         }]
     );
     assert!(has_send_record(
@@ -205,7 +208,7 @@ fn accept_one_entry() {
         "do it"
     ));
     assert_eq!(
-        accept_complete(&mut file, "i1", |_| "again".to_string()),
+        accept_complete(&mut file, "i1", "s1", |_| "again".to_string()),
         None
     );
     assert_eq!(file.pending_complete.len(), 1);
@@ -215,7 +218,8 @@ fn accept_one_entry() {
 fn accept_complete_hashes_the_text_it_returns() {
     let mut file = file_with(vec![item("i1")]);
 
-    let (marker, text) = accept_complete(&mut file, "i1", |rev| format!("turn at {rev}")).unwrap();
+    let (marker, text) =
+        accept_complete(&mut file, "i1", "s1", |rev| format!("turn at {rev}")).unwrap();
 
     assert_eq!(text, format!("turn at {marker}"));
     assert!(has_send_record(
@@ -245,7 +249,7 @@ fn accept_complete_envelope_carries_the_new_rev() {
     let mut file = file_with(vec![item("i1")]);
     let before = file.active.as_ref().unwrap().rev;
 
-    let (marker, text) = accept_complete(&mut file, "i1", |rev| {
+    let (marker, text) = accept_complete(&mut file, "i1", "s1", |rev| {
         crate::agent_tools::checklist_envelope::wrap("p1", "i1", rev, SendAction::Complete, "b")
     })
     .unwrap();
@@ -259,9 +263,9 @@ fn accept_complete_envelope_carries_the_new_rev() {
 #[test]
 fn refused_accept_never_builds_the_text() {
     let mut file = file_with(vec![item("i1")]);
-    accept_complete(&mut file, "i1", |_| "first".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", |_| "first".to_string()).unwrap();
 
-    let second = accept_complete(&mut file, "i1", |_| panic!("builder must not run"));
+    let second = accept_complete(&mut file, "i1", "s1", |_| panic!("builder must not run"));
 
     assert_eq!(second, None);
 }
@@ -383,7 +387,7 @@ fn stale_entry_on_load_cleared_by_same_rule() {
     let mut second = item("i2");
     second.status = ItemStatus::Next;
     file.active.as_mut().unwrap().items.push(second);
-    accept_complete(&mut file, "i2", |_| "x".to_string()).unwrap();
+    accept_complete(&mut file, "i2", "s1", |_| "x".to_string()).unwrap();
     agent(&mut file, set_status("i2", "blocked"));
 
     assert!(settle_all(&mut file));
@@ -401,7 +405,7 @@ fn accept_and_refuse_complete_leave_waiting_on_derived() {
     let mut file = file_with(vec![item("i1"), dependent]);
     assert!(item_of(&file, "i2").waiting_on.is_empty());
 
-    accept_complete(&mut file, "i1", |_| "turn".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", |_| "turn".to_string()).unwrap();
     assert_eq!(item_of(&file, "i2").waiting_on, ["i1"]);
 
     file.active.as_mut().unwrap().items[1].waiting_on.clear();
@@ -413,7 +417,7 @@ fn accept_and_refuse_complete_leave_waiting_on_derived() {
 fn accept_complete_stamps_started_at_and_refuse_clears_it() {
     let mut file = file_with(vec![item("i1")]);
 
-    accept_complete(&mut file, "i1", |_| "turn".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", |_| "turn".to_string()).unwrap();
     assert!(item_of(&file, "i1").started_at.is_some());
 
     assert!(refuse_complete(&mut file, "i1"));

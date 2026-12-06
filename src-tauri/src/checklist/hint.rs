@@ -16,10 +16,10 @@ fn op_word(op: OpKind, status: Option<ItemStatus>) -> &'static str {
     }
 }
 
-/// `None` when the agent has seen every developer change, so a seen checklist adds no line.
-pub fn checklist_hint(file: &ChecklistFile) -> Option<String> {
+/// `None` when the reader has seen every developer change, so a seen checklist adds no line.
+pub fn checklist_hint(file: &ChecklistFile, reader: &str) -> Option<String> {
     let list = file.active.as_ref()?;
-    let set = user_changes(list);
+    let set = user_changes(list, reader);
     if set.changes.is_empty() {
         return None;
     }
@@ -31,7 +31,7 @@ pub fn checklist_hint(file: &ChecklistFile) -> Option<String> {
     Some(format!(
         "Checklist {} changed by the developer after rev {}: {}. Call refract_checklist get.",
         list.id,
-        list.agent_seen_rev,
+        list.cursor(reader).seen_rev,
         changes.join(", ")
     ))
 }

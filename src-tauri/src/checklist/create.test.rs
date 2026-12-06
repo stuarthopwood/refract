@@ -14,6 +14,7 @@ fn new_item(text: &str) -> NewItem {
         depends_on: None,
         time_box: None,
         alarm: None,
+        assignee: None,
     }
 }
 
@@ -23,7 +24,44 @@ fn args<'a>(request_id: Option<&'a str>, items: &'a [NewItem], replace: bool) ->
         title: "plan",
         items,
         replace,
+        live_children: &[],
     }
+}
+
+#[test]
+fn create_refuses_an_assignee_that_is_not_a_live_child() {
+    let mut assigned = new_item("a");
+    assigned.assignee = Some("m1".to_string());
+    let items = [assigned];
+    let children = vec!["m1".to_string()];
+    let invalid = ChecklistError::field(ErrorCode::InvalidAssignee, "assignee");
+
+    let with_child = CreateArgs {
+        live_children: &children,
+        ..args(Some("r1"), &items, false)
+    };
+    let (file, _) = created(run(&ChecklistFile::empty(), &with_child, false).unwrap());
+    assert_eq!(
+        file.active.unwrap().items[0].assignee.as_deref(),
+        Some("m1")
+    );
+
+    let stranger = CreateArgs {
+        live_children: &["m2".to_string()],
+        ..args(Some("r1"), &items, false)
+    };
+    assert_eq!(
+        run(&ChecklistFile::empty(), &stranger, false),
+        Err(invalid.clone())
+    );
+    assert_eq!(
+        run(
+            &ChecklistFile::empty(),
+            &args(Some("r1"), &items, false),
+            false
+        ),
+        Err(invalid)
+    );
 }
 
 fn run(

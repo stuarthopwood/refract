@@ -32,7 +32,7 @@ async fn record_send(fx: &Fixture, text: &str) {
     fx.manager
         .checklists()
         .apply(&live, move |file| {
-            add_send_record(file, "c1", "i1", 3, SendAction::Ask, &text);
+            add_send_record(file, "c1", "i1", 3, SendAction::Ask, &text, "s1");
             Ok(())
         })
         .await
@@ -207,6 +207,7 @@ async fn live_and_reload_produce_equal_items() {
         rev: 3,
         action: SendAction::Ask,
         text_hash: text_hash(&turn()),
+        session_id: "s1".into(),
     }];
     let session_dir = dir.to_string_lossy().into_owned();
     let file = path.to_string_lossy().into_owned();

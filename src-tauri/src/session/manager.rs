@@ -305,6 +305,12 @@ impl SessionManager {
         }
         let worktree_lists = fetch_worktree_lists(&repos_needed, &repositories).await;
 
+        // A Session with no agent still has a stored mode; the panel keys its shared checklist on it.
+        let stored_modes = if sessions.iter().any(|s| self.get_agent(&s.id).is_none()) {
+            crate::session::working_mode::persisted_modes().await
+        } else {
+            Default::default()
+        };
         let mut summaries = Vec::with_capacity(sessions.len());
         for session in &sessions {
             let mut summary =
@@ -360,6 +366,15 @@ impl SessionManager {
                     object.insert("unread".to_string(), Value::Bool(false));
                     object.insert("launchedMode".to_string(), launched_mode.clone());
                     object.insert("pendingMode".to_string(), Value::Null);
+                    if let Some(mode) = stored_modes.get(&session.id) {
+                        object.insert("workingMode".to_string(), serde_json::json!(mode));
+                        object.insert(
+                            "directorTree".to_string(),
+                            Value::Bool(
+                                *mode == crate::session::working_mode::WorkingMode::Director,
+                            ),
+                        );
+                    }
                     crate::session::agent::pause::mark_stopped(object, &session.paused_held);
                 }
             }

@@ -23,6 +23,8 @@ struct FakeHost {
     block_role: bool,
     role_entered: Notify,
     role_release: Notify,
+    /// The ids `announce_reads` was asked to tell, in call order.
+    announced: Mutex<Vec<String>>,
 }
 
 impl Host for FakeHost {
@@ -80,6 +82,9 @@ impl Host for FakeHost {
             .unwrap()
             .push((id.into(), role.into()));
         Ok(())
+    }
+    async fn announce_reads(&self, ids: &[String]) {
+        self.announced.lock().unwrap().extend_from_slice(ids);
     }
 }
 
@@ -154,6 +159,7 @@ async fn host(rows: Vec<Session>) -> FakeHost {
         block_role: false,
         role_entered: Notify::new(),
         role_release: Notify::new(),
+        announced: Mutex::new(Vec::new()),
     }
 }
 
@@ -178,6 +184,37 @@ fn tree() -> Vec<Session> {
         row("other", "repo", None),
         row("peer", "repo", None),
     ]
+}
+
+#[tokio::test]
+async fn moving_a_session_tells_it_and_its_subtree_but_not_the_rest_of_either_tree() {
+    let mut rows = tree();
+    rows.push(row("grandkid", "repo", Some("kid")));
+    let h = Arc::new(host(rows).await);
+
+    update_with(&h, &json!({ "id": "kid", "parent_id": "other" }))
+        .await
+        .unwrap();
+
+    let mut told = h.announced.lock().unwrap().clone();
+    told.sort();
+    assert_eq!(told, ["grandkid", "kid"]);
+}
+
+#[tokio::test]
+async fn a_rename_or_a_move_within_the_same_tree_tells_nobody() {
+    let mut rows = tree();
+    rows.push(row("sibling", "repo", Some("me")));
+    let h = Arc::new(host(rows).await);
+
+    update_with(&h, &json!({ "id": "kid", "name": "renamed" }))
+        .await
+        .unwrap();
+    update_with(&h, &json!({ "id": "kid", "parent_id": "sibling" }))
+        .await
+        .unwrap();
+
+    assert!(h.announced.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

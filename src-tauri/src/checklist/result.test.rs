@@ -2,12 +2,12 @@ use serde_json::json;
 
 use super::*;
 use crate::agent_tools::MAX_RESULT_BYTES;
-use crate::checklist::changes::user_changes;
+use crate::checklist::changes::{peer_changes, user_changes};
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::{
     Actor, Alarm, ItemOwner, ItemStatus, LastDeveloperOp, OpKind, TimeBox,
 };
-use crate::checklist::test_support::{checklist, item, op};
+use crate::checklist::test_support::{checklist, item, op, READER};
 use crate::checklist::time_box::iso;
 
 /// Every byte of a worst-case item: maximum keys and flags, a four-digit rev, and 60 bytes of
@@ -41,7 +41,7 @@ fn worst_changes(list: &mut Checklist) -> ChangeSet {
             fields: vec!["text".into(), "group".into()],
         }];
     }
-    user_changes(list)
+    user_changes(list, READER)
 }
 
 fn size(value: &Value) -> usize {
@@ -58,6 +58,7 @@ fn result_for(list: &Checklist, changes: &ChangeSet) -> Value {
         full: false,
         now_ms: 0,
         changes,
+        tree: None,
     })
 }
 
@@ -88,7 +89,7 @@ fn values_never_inlined() {
     assert!(!compact.to_string().contains("hunter2"));
 
     let list = checklist(vec![it]);
-    let set = user_changes(&list);
+    let set = user_changes(&list, READER);
     assert!(!result_for(&list, &set).to_string().contains("hunter2"));
     assert_eq!(compact_item(&item("i2"), 0)["hasValue"], false);
 }
@@ -114,7 +115,7 @@ fn items_budget_3948() {
 #[test]
 fn create_40_items_lists_all_ids_and_first_11_items() {
     let list = worst_list(40);
-    let out = result_for(&list, &user_changes(&list));
+    let out = result_for(&list, &user_changes(&list, READER));
     assert_eq!(out["ids"].as_array().unwrap().len(), 40);
     assert_eq!(out["items"].as_array().unwrap().len(), 11);
     assert_eq!(out["moreItems"], true);
@@ -130,6 +131,86 @@ fn worst_case_result_at_most_7168() {
     let out = result_for(&list, &changes);
     assert!(size(&out) <= RESULT_BUDGET_BYTES, "{}", size(&out));
     assert_eq!(out["userChanges"].as_array().unwrap().len(), 20);
+}
+
+fn tree_result_for(list: &Checklist, changes: &ChangeSet, role: Role) -> Value {
+    let ids: Vec<String> = list.items.iter().map(|i| i.id.clone()).collect();
+    build_result(&ResultInput {
+        list,
+        duplicate: false,
+        assigned: Some(("ids", &ids)),
+        items: list.items.iter().collect(),
+        full: false,
+        now_ms: 0,
+        changes,
+        tree: Some(TreeView {
+            role,
+            peers: peer_changes(list, READER),
+        }),
+    })
+}
+
+/// A step a Manager's agent changed, assigned to that Manager.
+fn peer_item(n: usize) -> ChecklistItem {
+    let mut it = worst_item(n);
+    it.edited_by_developer = false;
+    it.updated_by = Actor::Agent;
+    it.updated_by_session = Some("0123456789abcdef0123456789abcdef0123".into());
+    it.assignee = Some("0123456789abcdef0123456789abcdef0123".into());
+    it
+}
+
+#[test]
+fn a_tree_result_carries_role_assignee_and_peer_changes() {
+    let mut mine = item("i1");
+    mine.assignee = None;
+    let mut theirs = item("i2");
+    theirs.rev = 5;
+    theirs.status = ItemStatus::Complete;
+    theirs.updated_by = Actor::Agent;
+    theirs.updated_by_session = Some("m1".into());
+    theirs.assignee = Some("m1".into());
+    let list = checklist(vec![mine, theirs]);
+
+    let out = tree_result_for(&list, &user_changes(&list, READER), Role::Director);
+
+    assert_eq!(out["role"], "director");
+    assert_eq!(out["items"][1]["assignee"], "m1");
+    assert!(out["items"][0].get("assignee").is_none());
+    assert_eq!(out["morePeerChanges"], false);
+    assert_eq!(
+        out["peerChanges"],
+        json!([{ "rev": 5, "itemId": "i2", "by": "m1", "status": "complete" }])
+    );
+}
+
+#[test]
+fn a_result_outside_a_tree_has_no_tree_fields() {
+    let mut it = item("i1");
+    it.assignee = Some("m1".into());
+    it.updated_by = Actor::Agent;
+    it.updated_by_session = Some("m1".into());
+    let list = checklist(vec![it]);
+
+    let out = result_for(&list, &user_changes(&list, READER));
+
+    for key in ["role", "peerChanges", "morePeerChanges"] {
+        assert!(out.get(key).is_none(), "{key}");
+    }
+    assert!(out["items"][0].get("assignee").is_none());
+}
+
+#[test]
+fn worst_case_tree_result_stays_within_the_budget() {
+    let mut list = checklist((1..=40).map(peer_item).collect());
+    list.title = "\"".repeat(120);
+    list.rev = 9999;
+    let changes = worst_changes(&mut list);
+    let out = tree_result_for(&list, &changes, Role::Director);
+    assert_eq!(out["peerChanges"].as_array().unwrap().len(), 10);
+    assert_eq!(out["morePeerChanges"], true);
+    assert!(size(&out) <= RESULT_BUDGET_BYTES, "{}", size(&out));
+    assert!(out["items"].as_array().unwrap().len() < 11);
 }
 
 #[test]

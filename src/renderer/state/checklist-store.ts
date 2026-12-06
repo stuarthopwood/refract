@@ -54,6 +54,8 @@ interface ChecklistState {
   /** Stores one `checklist:update`; false when its rev is not above the one held for that checklist. */
   applyUpdate: (payload: ChecklistUpdatePayload) => boolean
   hydrate: (sessionId: string) => Promise<void>
+  /** A Session that left its tree (its Director left Director mode, or it was re-parented) drops the shared list and refetches its own, which may be none. */
+  refetchOwn: (sessionId: string) => Promise<void>
   /** Drops the state of Sessions that are gone, so a late result cannot bring one back. */
   pruneSessions: (keepIds: ReadonlySet<string>) => void
   /** Ticks the item, or unticks it when it is complete; never changes the row before the result. */
@@ -190,6 +192,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       const { checklist, toolUnavailable } = result.value
       if (checklist !== null) accept(sessionId, checklist, null)
       patch(sessionId, () => ({ toolUnavailable, loaded: true, error: null, errorCode: null }))
+    },
+    refetchOwn: async (sessionId) => {
+      // The `seq` carries over so a `get` still in flight for the shared list is dropped when it answers.
+      set((state) => ({ bySession: { ...state.bySession, [sessionId]: { ...EMPTY, seq: state.bySession[sessionId]?.seq ?? 0 } } }))
+      useChecklistDraftsStore.getState().pruneChecklists(sessionId, '')
+      await get().hydrate(sessionId)
     },
     mutateItem: async (sessionId, itemId) => {
       const item = selectSessionChecklist(get(), sessionId).checklist?.items.find((candidate) => candidate.id === itemId)

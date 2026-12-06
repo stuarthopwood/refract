@@ -3,6 +3,22 @@ import { useRightPaneStore } from './right-pane-store'
 import { useSessionsStore } from './sessions-store'
 import { frontSessionIdOf, useSplitStore } from './split-store'
 
+type TreeSession = { id: string; parentSessionId?: string; directorTree?: boolean }
+
+/** Names the shared list a Session reads: its tree root while that root is a Director (Away from Director included), else the Session itself. A change of key means the Session left a tree or joined one. */
+export function checklistTreeKey(byId: ReadonlyMap<string, TreeSession>, id: string): string {
+  const seen = new Set<string>()
+  let root = byId.get(id)
+  // A dangling or looping parent makes the Session a root, as the Rust walk does.
+  while (root?.parentSessionId !== undefined && !seen.has(root.id)) {
+    seen.add(root.id)
+    const parent = byId.get(root.parentSessionId)
+    if (parent === undefined) break
+    root = parent
+  }
+  return root !== undefined && root.id !== id && root.directorTree === true ? root.id : id
+}
+
 /** Feeds `checklist:update` into the checklist store, opens the panel for an agent-created checklist, and hydrates whichever Session comes to the front. Returns the disposer. */
 export function initChecklistSubscription(): () => void {
   const stopUpdates = window.refract.checklist.onUpdate((payload) => {
@@ -41,9 +57,21 @@ export function initChecklistSubscription(): () => void {
     const front = frontSessionIdOf(useSplitStore.getState())
     if (front !== null) void useChecklistStore.getState().hydrate(front)
   })
+  // A Session that held the shared list and no longer reads it must not keep showing it: its Director left
+  // Director mode, or it was re-parented.
+  const stopTree = useSessionsStore.subscribe((state, previous) => {
+    if (state.sessions === previous.sessions) return
+    const now = new Map(state.sessions.map((session) => [session.id, session]))
+    const before = new Map(previous.sessions.map((session) => [session.id, session]))
+    for (const id of Object.keys(useChecklistStore.getState().bySession)) {
+      // A Session that is gone is pruned elsewhere; there is nothing to refetch for it.
+      if (now.has(id) && checklistTreeKey(before, id) !== checklistTreeKey(now, id)) void useChecklistStore.getState().refetchOwn(id)
+    }
+  })
   return () => {
     stopUpdates()
     stopSplit()
     stopStatus()
+    stopTree()
   }
 }

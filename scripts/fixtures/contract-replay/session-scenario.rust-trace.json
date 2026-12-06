@@ -78,6 +78,7 @@
         },
         "runtime": {
           "collabHostAvailable": false,
+          "directorTree": false,
           "launchedMode": "ask",
           "pending": [],
           "pendingMode": null,
@@ -100,6 +101,7 @@
     "label": "after_sessions_open",
     "runtimeView": {
       "collabHostAvailable": false,
+      "directorTree": false,
       "launchedMode": "ask",
       "pending": [],
       "pendingMode": null,
@@ -133,6 +135,7 @@
     "label": "after_approval_request",
     "runtimeView": {
       "collabHostAvailable": false,
+      "directorTree": false,
       "launchedMode": "ask",
       "pending": [
         {
@@ -213,6 +216,7 @@
     "label": "after_turn_settled",
     "runtimeView": {
       "collabHostAvailable": false,
+      "directorTree": false,
       "launchedMode": "ask",
       "pending": [],
       "pendingMode": null,

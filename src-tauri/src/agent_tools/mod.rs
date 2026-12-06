@@ -4,6 +4,7 @@
 pub mod approval;
 pub(crate) mod ask_result;
 mod ask_schema;
+mod checklist_args;
 pub mod checklist_envelope;
 mod checklist_schema;
 mod checklist_tool;

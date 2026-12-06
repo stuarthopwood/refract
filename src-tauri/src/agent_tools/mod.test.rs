@@ -164,6 +164,34 @@ fn child_role_gets_no_checklist_tool() {
 }
 
 #[test]
+fn the_checklist_tool_is_a_session_host_tool_and_the_overlay_registers_nothing_else() {
+    // `refract_checklist` reaches omp only as an entry of the Session's `set_host_tools` list. The
+    // overlay may pre-approve it, but must carry no tool, subagent or agent registration of its own.
+    for access in [ToolAccess::for_depth(1), ToolAccess::for_depth(2)] {
+        let defs = host_tool_defs(access);
+        let registered = defs.iter().filter(|d| d["name"] == "refract_checklist");
+        assert_eq!(registered.count(), 1, "{access:?}");
+
+        let overlay: serde_norway::Value =
+            serde_norway::from_str(&overlay::render(access)).unwrap();
+        let top: Vec<&str> = overlay
+            .as_mapping()
+            .unwrap()
+            .keys()
+            .filter_map(|k| k.as_str())
+            .collect();
+        assert_eq!(top, ["ask", "collab", "tools"], "{access:?}");
+        let tools: Vec<&str> = overlay["tools"]
+            .as_mapping()
+            .unwrap()
+            .keys()
+            .filter_map(|k| k.as_str())
+            .collect();
+        assert_eq!(tools, ["intentTracing", "approval"], "{access:?}");
+    }
+}
+
+#[test]
 fn router_plans_the_checklist_tool_as_native() {
     let plan = router::plan("refract_checklist", &json!({ "action": "get" })).unwrap();
     assert!(matches!(plan, router::Plan::Native { .. }));

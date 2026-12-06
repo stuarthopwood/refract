@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::checklist::model::{ItemOwner, ItemStatus, OpKind};
-use crate::checklist::test_support::{checklist, completed, get, item, op};
+use crate::checklist::test_support::{checklist, completed, get, item, op, READER};
 
 fn run(list: &Checklist, base_rev: u64, value: Value) -> Result<Applied, ChecklistError> {
     apply_developer(list, base_rev, &op(value))
@@ -218,14 +218,14 @@ fn remove_clears_dependents_records_their_edit_and_never_reuses_the_id() {
     let mut dependent = item("i2");
     dependent.depends_on = vec!["i1".to_string()];
     let mut list = checklist(vec![item("i1"), dependent]);
-    list.agent_seen_rev = list.rev;
+    list.cursor_mut(READER).seen_rev = list.rev;
 
     let out = run(&list, list.rev, json!({"op": "remove", "id": "i1"})).unwrap();
 
     let kept = get(&out.checklist, "i2");
     assert!(kept.depends_on.is_empty());
     assert_eq!(kept.rev, out.checklist.rev);
-    let changes = user_changes(&out.checklist).changes;
+    let changes = user_changes(&out.checklist, READER).changes;
     let summary: Vec<_> = changes
         .iter()
         .map(|c| (c.item_id.as_str(), c.op, c.fields.clone()))
@@ -262,7 +262,7 @@ fn developer_add_with_a_box_rings_by_default_and_edit_lists_the_fields() {
     );
 
     let mut seen = added.checklist.clone();
-    seen.agent_seen_rev = seen.rev;
+    seen.cursor_mut(READER).seen_rev = seen.rev;
     let edited = run(
         &seen,
         seen.rev,
@@ -275,7 +275,7 @@ fn developer_add_with_a_box_rings_by_default_and_edit_lists_the_fields() {
         it.alarm.as_ref().map(|a| (a.on, a.warn_minutes)),
         Some((false, Some(1)))
     );
-    let named = &crate::checklist::changes::user_changes(&edited).changes;
+    let named = &crate::checklist::changes::user_changes(&edited, READER).changes;
     let fields = named
         .iter()
         .find(|c| c.item_id == "i1")

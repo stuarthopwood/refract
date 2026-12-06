@@ -6,10 +6,12 @@ use serde_json::{json, Value};
 use super::checklist::{live_session, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, Dispatcher, HandlerFuture, IpcError};
 use crate::checklist::alarms::{Clock, SystemClock};
+use crate::checklist::model::Actor;
 use crate::checklist::result::message;
 use crate::checklist::store::StoreError;
 use crate::checklist::time_box::iso;
 use crate::checklist::timers::snooze;
+use crate::events::checklist::emit_checklist_update;
 
 /// The only lengths the toast offers.
 const SNOOZE_MINUTES: [u64; 2] = [5, 15];
@@ -26,7 +28,10 @@ pub async fn snooze_with(
     if !SNOOZE_MINUTES.contains(&minutes) {
         return Err(invalid_argument("minutes must be 5 or 15"));
     }
-    let live = live_session(host, session_id).await?;
+    let home = host.home_of(session_id).await;
+    let live = live_session(host, &home).await?;
+    let emit = host.emitter();
+    let audience = host.audience(&home).await;
     let until = snooze(
         host.store(),
         live,
@@ -34,7 +39,7 @@ pub async fn snooze_with(
         item_id.to_string(),
         minutes as u32,
         now_ms,
-        host.emitter(),
+        move |list| emit_checklist_update(&emit, &audience, list, Actor::Developer, false),
     )
     .await
     .map_err(|e| match e {

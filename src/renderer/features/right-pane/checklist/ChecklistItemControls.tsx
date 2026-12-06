@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref 
 import { Button } from '@/components/ui/button'
 import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
+import { useSessionsStore } from '@/state/sessions-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ItemForm, ItemNoteLine } from './ItemForm'
 import { TimeBoxFields } from './TimeBoxFields'
@@ -21,6 +22,7 @@ import {
   showsDoItem,
   showsDoItemHint,
   submitAndRefocus,
+  itemTargetSession,
   type ItemFormMode
 } from './item-controls'
 
@@ -171,7 +173,10 @@ interface ChecklistItemControlsProps {
 }
 
 /** Wires one item's controls to the drafts store and the send path; only this item's slice re-renders it. */
-export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning }: ChecklistItemControlsProps) {
+export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning }: ChecklistItemControlsProps) {
+  // The turn goes to the step's Manager, so whether "the agent" is running is that Session's state, not the open panel's.
+  const targetId = itemTargetSession(item, sessionId)
+  const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
   const open = useChecklistDraftsStore((s) => s.openKey === key)
   const draft = useChecklistDraftsStore((s) => s.drafts[key])

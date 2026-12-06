@@ -2,7 +2,7 @@ use super::*;
 use crate::checklist::changes::user_changes;
 use crate::checklist::model::{Alarm, ChecklistFile, TimeBox};
 use crate::checklist::store::LiveSession;
-use crate::checklist::test_support::{checklist, item};
+use crate::checklist::test_support::{checklist, item, READER};
 
 fn file_with(items: Vec<crate::checklist::model::ChecklistItem>) -> ChecklistFile {
     let mut file = ChecklistFile::empty();
@@ -142,7 +142,7 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
     let before = store
         .read(&live("s1"), |f| {
             let list = f.active.clone().unwrap();
-            (list.rev, user_changes(&list).changes.len())
+            (list.rev, user_changes(&list, READER).changes.len())
         })
         .await
         .unwrap();
@@ -155,18 +155,21 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
         "i1".into(),
         5,
         60_000,
-        move |v| tx.send(v).unwrap(),
+        move |list| tx.send(list.rev).unwrap(),
     )
     .await
     .unwrap();
 
     assert_eq!(until, 360_000);
-    let payload = rx.try_recv().unwrap();
-    assert_eq!(payload["sessionId"], "s1");
+    assert_eq!(rx.try_recv().unwrap(), before.0);
     let after = store
         .read(&live("s1"), |f| {
             let list = f.active.clone().unwrap();
-            (list.rev, user_changes(&list).changes.len(), f.timers.len())
+            (
+                list.rev,
+                user_changes(&list, READER).changes.len(),
+                f.timers.len(),
+            )
         })
         .await
         .unwrap();

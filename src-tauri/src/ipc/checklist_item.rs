@@ -9,10 +9,10 @@ use serde_json::{json, Value};
 use super::checklist::{live_session, refusal, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, IpcError};
 use crate::checklist::item_message::prepare;
-use crate::checklist::model::{Actor, SendAction};
+use crate::checklist::model::{Actor, ChecklistFile, SendAction};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
-use crate::events::checklist_update_payload;
+use crate::events::checklist::emit_checklist_update;
 use crate::session::agent::{outcome_name, MessageDelivery};
 use crate::session::AgentError;
 
@@ -36,8 +36,31 @@ fn action_of(name: &str) -> Option<SendAction> {
     }
 }
 
+/// The Session the turn goes to: the item's assignee while it is still a member of the home's tree,
+/// otherwise the panel's own Session, so a step whose Manager was ended or moved out is still
+/// answered.
+fn recipient_of(
+    file: &ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    members: &[String],
+    panel: &str,
+) -> String {
+    file.active
+        .as_ref()
+        .filter(|l| l.id == checklist_id)
+        .and_then(|l| l.items.iter().find(|i| i.id == item_id))
+        .and_then(|i| i.assignee.as_deref())
+        .filter(|assignee| members.iter().any(|m| m == assignee))
+        .unwrap_or(panel)
+        .to_string()
+}
+
 /// One item action. Every action needs a live agent: with none, a value is saved through
-/// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent.
+/// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent. The turn
+/// goes to the item's assignee when it has one, otherwise to the panel's own Session. The assignee
+/// is read again in the store closure that records the turn, so the record and the recipient agree
+/// even when the Director reassigns the step between the checks.
 pub async fn item_message_with(
     host: &impl ItemHost,
     session_id: &str,
@@ -47,43 +70,65 @@ pub async fn item_message_with(
     action: SendAction,
     text: Option<String>,
 ) -> Result<Value, IpcError> {
-    let live = live_session(host, session_id).await?;
-    if !host.has_agent(session_id) {
+    let home = host.home_of(session_id).await;
+    let live = live_session(host, &home).await?;
+    let audience = host.audience(&home).await;
+    let probe = {
+        let (list, item) = (checklist_id.to_string(), item_id.to_string());
+        let (members, panel) = (audience.clone(), session_id.to_string());
+        host.store()
+            .read(&live, move |file| {
+                recipient_of(file, &list, &item, &members, &panel)
+            })
+            .await
+            .map_err(|e| store_error(e, session_id))?
+    };
+    if !host.has_agent(&probe) {
         return Err(IpcError::new(
             "agent-not-running",
             "This Session has no live agent to receive the message",
         ));
     }
     let (wanted, item) = (checklist_id.to_string(), item_id.to_string());
+    let (members, panel) = (audience.clone(), session_id.to_string());
     let emit = host.emitter();
-    let session = session_id.to_string();
     let prepared = host
         .store()
         .apply_detached_then(
             live,
             move |file| {
-                let out = prepare(file, &wanted, &item, base_rev, action, text.as_deref())?;
+                let recipient = recipient_of(file, &wanted, &item, &members, &panel);
+                let out = prepare(
+                    file,
+                    &wanted,
+                    &item,
+                    base_rev,
+                    action,
+                    text.as_deref(),
+                    &recipient,
+                )?;
                 clear_resolved(file);
-                Ok(out)
+                Ok((out, recipient))
             },
-            move |out| {
+            move |(out, _)| {
                 if out.changed {
-                    emit(checklist_update_payload(
-                        &session,
+                    emit_checklist_update(
+                        &emit,
+                        &audience,
                         &out.checklist,
                         Actor::Developer,
                         false,
-                    ));
+                    );
                 }
             },
         )
         .await;
-    let prepared = match prepared {
+    let (prepared, target) = match prepared {
         Ok(prepared) => prepared,
-        Err(StoreError::Op(e)) => return refusal(host, session_id, &e).await,
+        Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
     };
-    match host.deliver(session_id, prepared.text.clone()).await {
+    match host.deliver(&target, prepared.text.clone()).await {
         Ok(delivery) => Ok(json!({
             "delivery": outcome_name(delivery),
             "checklist": prepared.checklist,
@@ -91,7 +136,17 @@ pub async fn item_message_with(
         Err(err) => {
             // `prompt-failed` tells the panel the value is saved; `restore-failed` says the undo itself failed, so the item may not be as it was.
             let refused = IpcError::new("prompt-failed", err.message);
-            match undo_send(host, session_id, checklist_id, item_id, action, &prepared).await {
+            match undo_send(
+                host,
+                session_id,
+                &home,
+                checklist_id,
+                item_id,
+                action,
+                &prepared,
+            )
+            .await
+            {
                 Ok(()) => Err(refused),
                 Err(undo) => Err(IpcError::new(
                     "restore-failed",
@@ -110,14 +165,15 @@ pub async fn item_message_with(
 async fn undo_send(
     host: &impl ItemHost,
     session_id: &str,
+    home: &str,
     checklist_id: &str,
     item_id: &str,
     action: SendAction,
     prepared: &crate::checklist::item_message::Prepared,
 ) -> Result<(), IpcError> {
-    let live = live_session(host, session_id).await?;
+    let live = live_session(host, home).await?;
     let emit = host.emitter();
-    let session = session_id.to_string();
+    let audience = host.audience(home).await;
     let (checklist_id, item_id) = (checklist_id.to_string(), item_id.to_string());
     let (rev, text) = (prepared.rev, prepared.text.clone());
     host.store()
@@ -133,12 +189,7 @@ async fn undo_send(
             },
             move |restored| {
                 if let Some(list) = restored {
-                    emit(checklist_update_payload(
-                        &session,
-                        list,
-                        Actor::Developer,
-                        false,
-                    ));
+                    emit_checklist_update(&emit, &audience, list, Actor::Developer, false);
                 }
             },
         )

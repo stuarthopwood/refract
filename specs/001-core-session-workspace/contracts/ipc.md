@@ -274,6 +274,13 @@ Streaming is off the renderer's critical path: main normalises OMP frames into `
 - Native command `/director` (never forwarded to `omp`): handled in `ipc/chat.rs` beside `/goal`; `/director`, `/director off` and `/director <text>` as FR-681. It appears in `commands:update` as a Refract-native entry.
 - Launch contract (not an IPC channel): `OmpProcessOptions` gains `tool_profile: ToolProfile`; `ToolProfile::Director { strict }` makes `process_args` add `--tools <comma list>` from `omp/director_tools.rs`. A launch that cannot build the list returns the launch error and starts no process (FR-684, SC-175).
 
+## One checklist per Session tree (issue #2674, FR-720 to FR-739)
+
+- Every `checklist.*` request keeps its shape. `sessionId` may be any member of a Director tree and the reply is the home Session's list (FR-722); for any other Session it is that Session's own list as today (FR-721). Developer ops are never scoped by role (FR-729).
+- `ChecklistItem` gains `assignee?: string` (a Session id) and `updatedBySession?: string`, both omitted when unset, never `null`. The list's `readers` map is stored but not sent. `ChecklistFile.version` rises (FR-735); `src/shared/checklist.ts` mirrors the new fields over the golden fixture.
+- `checklist:update` is emitted once for every member of the tree with the same whole checklist and `rev`; `sessionId` is the member (FR-730). No new event.
+- `refract_checklist`: `create` items accept `assignee`; `update` gains op `assign { id, assignee: string | null }` (Director only); a result gains `role` (`'director' | 'manager'`), per-item `assignee` and `peerChanges: { id, by, status }[]` beside `userChanges` (FR-725, FR-732, FR-733). New error codes: `not-assignee` (a Manager touched another's or an unassigned step; lists the ids), `read-only-role` (a Manager `create` or `replace`; a Session deeper than a Manager) and `invalid-assignee` (not a live child of the home Session).
+- Authority: Director, everything; Manager, `get` and `update` on its own steps plus `add` (stamped with itself); developer, everything (FR-724 to FR-729). Staff have no tool and so no authority (FR-728).
 ## Managers (issue #2673, FR-700 to FR-719)
 
 - `settings.setUseManagers(enabled)`: one boolean, default `true`; a non-boolean is `invalid-argument`; emits `settings:changed`. Read back with the other settings (FR-700).

@@ -11,17 +11,56 @@ import { makeItem } from './checklist-fixtures'
 
 const ROW_DEFAULTS = { sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract' }
 
-const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemRefusal; isNext?: boolean } = {}): string =>
+const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemRefusal; isNext?: boolean; sessionId?: string; assigneeName?: string } = {}): string =>
   renderToStaticMarkup(
     createElement(
       TooltipProvider,
       null,
-      createElement('ol', null, createElement(ChecklistRow, { ...ROW_DEFAULTS, item, isNext: extra.isNext ?? false, pending: extra.pending ?? false, onTick: () => {}, refusal: extra.refusal }))
+      createElement(
+        'ol',
+        null,
+        createElement(ChecklistRow, {
+          ...ROW_DEFAULTS,
+          ...(extra.sessionId === undefined ? {} : { sessionId: extra.sessionId }),
+          item,
+          isNext: extra.isNext ?? false,
+          pending: extra.pending ?? false,
+          onTick: () => {},
+          refusal: extra.refusal,
+          assigneeName: extra.assigneeName
+        })
+      )
     )
   )
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
+
+describe('ChecklistRow assignee', () => {
+  it('a_step_assigned_to_the_open_session_says_Yours_in_text_the_tick_is_described_by', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 's1' }), { assigneeName: 'Priya Shah' })
+    const yoursId = /id="([^"]+)" data-slot="assigned-to-open-session"/.exec(html)?.[1]
+    expect(yoursId).toBeDefined()
+    expect(textOf(html)).toContain('Yours')
+    expect(tickTag(html)).toContain(yoursId ?? 'missing')
+  })
+
+  it('a_step_assigned_to_another_session_shows_its_name_and_no_Yours_marker', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 'm2' }), { assigneeName: 'Priya Shah' })
+    expect(html).not.toContain('assigned-to-open-session')
+    expect(html).toMatch(/data-slot="assignee-name"[^>]*>Priya Shah</)
+  })
+
+  it('an_unassigned_step_shows_neither', () => {
+    const html = render(makeItem({ id: 'a', owner: 'agent' }))
+    expect(html).not.toContain('assigned-to-open-session')
+    expect(html).not.toContain('assignee-name')
+  })
+
+  it('an_assigned_step_keeps_its_tick_enabled_because_no_control_follows_assignee', () => {
+    expect(tickTag(render(makeItem({ id: 'a', owner: 'human', assignee: 'm2' }), { assigneeName: 'Priya Shah' }))).toContain('aria-disabled="false"')
+  })
+})
 
 describe('ChecklistRow', () => {
   it('tick_labelled_by_the_number_then_the_item_text', () => {
@@ -233,7 +272,8 @@ describe('ChecklistRow memo comparator', () => {
     ['onTick', { onTick: () => {} }],
     ['sessionId', { sessionId: 's2' }],
     ['checklistId', { checklistId: 'p2' }],
-    ['agentRunning', { agentRunning: false }]
+    ['agentRunning', { agentRunning: false }],
+    ['assigneeName', { assigneeName: 'Priya Shah' }]
   ])('a_changed_%s_re_renders', (_name, change) => {
     expect(compare(base, { ...base, ...change })).toBe(false)
   })

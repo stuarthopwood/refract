@@ -78,6 +78,22 @@ export interface ChecklistItem {
   startedAt?: string;
   /** Stamped on `complete`; cleared on a reopen. */
   completedAt?: string;
+  /** The Manager Session that owns this step in a Director tree; omitted when unassigned (the Director's) and never `null`. */
+  assignee?: string;
+  /** The Session whose call last changed the step; omitted until a tree member changes it. */
+  updatedBySession?: string;
+}
+
+/** The role a `refract_checklist` result reports for its caller in a Director tree. */
+export type ChecklistRole = 'director' | 'manager';
+
+/** A step another Manager changed since the caller last read, as a `refract_checklist` result lists it beside `userChanges`. */
+export interface PeerChange {
+  rev: number;
+  itemId: string;
+  /** The Session id of the Manager that made the change. */
+  by: string;
+  status: ItemStatus;
 }
 
 /** A removed item's id, kept so the agent can be told it is gone. */
@@ -94,14 +110,20 @@ export interface RecentRequest {
   addedIds: string[];
 }
 
+/** What one reader Session has been told: its confirmed developer-change watermark and the highest one a result handed it. */
+export interface ReaderCursor {
+  seenRev: number;
+  issuedSeenRev: number;
+}
+
 /** One checklist with its items and the bookkeeping that separates agent and developer edits. */
 export interface Checklist {
   id: string;
   title: string;
   rev: number;
   nextItemSeq: number;
-  agentSeenRev: number;
-  issuedSeenRev: number;
+  /** Keyed by reader Session id; a Session with no entry has seen nothing. */
+  readers: Record<string, ReaderCursor>;
   createdAt: string;
   items: ChecklistItem[];
   removed: RemovedEntry[];
@@ -115,6 +137,8 @@ export interface SendRecord {
   rev: number;
   action: SendAction;
   textHash: string;
+  /** The Session the turn went to; empty on a legacy record, meaning the home Session. */
+  sessionId: string;
 }
 
 /** A send that completes an item once the agent's turn finishes. */
@@ -123,6 +147,7 @@ export interface PendingComplete {
   itemId: string;
   turnMarker: number;
   started: boolean;
+  sessionId: string;
 }
 
 /** The per-Session checklist file: active checklist, archive and counters. */
@@ -138,7 +163,7 @@ export interface ChecklistFile {
 
 /** Rust `MAX_*` constants in `checklist/model.rs`, camelCased (`MAX_TEXT_BYTES` -> `maxTextBytes`). */
 export const CHECKLIST_CAPS = {
-  fileVersion: 3,
+  fileVersion: 4,
   maxTextBytes: 200,
   maxTitleBytes: 120,
   maxGroupBytes: 60,
@@ -178,13 +203,14 @@ export const CHECKLIST_KEYS = key<Checklist>({
   title: true,
   rev: true,
   nextItemSeq: true,
-  agentSeenRev: true,
-  issuedSeenRev: true,
+  readers: true,
   createdAt: true,
   items: true,
   removed: true,
   recentRequests: true,
 });
+/** Property names of a reader's cursor. */
+export const READER_CURSOR_KEYS = key<ReaderCursor>({ seenRev: true, issuedSeenRev: true });
 /** Property names of an item, checked against the fixture. */
 export const ITEM_KEYS = key<ChecklistItem>({
   id: true,
@@ -210,6 +236,8 @@ export const ITEM_KEYS = key<ChecklistItem>({
   alarm: true,
   startedAt: true,
   completedAt: true,
+  assignee: true,
+  updatedBySession: true,
 });
 /** Property names of a last-developer-op entry. */
 export const LAST_DEVELOPER_OP_KEYS = key<LastDeveloperOp>({ kind: true, rev: true, fields: true });
@@ -224,6 +252,7 @@ export const SEND_RECORD_KEYS = key<SendRecord>({
   rev: true,
   action: true,
   textHash: true,
+  sessionId: true,
 });
 /** Property names of a timer entry. */
 export const TIMER_ENTRY_KEYS = key<TimerEntry>({
@@ -239,4 +268,5 @@ export const PENDING_COMPLETE_KEYS = key<PendingComplete>({
   itemId: true,
   turnMarker: true,
   started: true,
+  sessionId: true,
 });

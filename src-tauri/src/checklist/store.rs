@@ -261,6 +261,26 @@ impl ChecklistStore {
             _ => Ok(()),
         }
     }
+
+    /// A deleted Session that was a member of `home_id`'s tree leaves its reader cursor out of the
+    /// shared lists and nothing else: the steps it owned stay, shown as an ended Manager's. The
+    /// home's own deletion goes through `discard`, which drops the file.
+    pub async fn forget_reader(&self, home_id: &str, reader_id: &str) -> Result<(), StoreError> {
+        let live = LiveSession::check(home_id, |_| true, |_| false)?;
+        let forgotten = self
+            .apply(&live, |file| {
+                for list in file.active.iter_mut().chain(file.archived.iter_mut()) {
+                    list.readers.remove(reader_id);
+                }
+                Ok(())
+            })
+            .await;
+        // A home that is already gone has no cursor left to forget.
+        match forgotten {
+            Err(StoreError::Tombstoned) => Ok(()),
+            other => other,
+        }
+    }
 }
 
 async fn ensure_loaded(slot: &mut Slot, path: &std::path::Path) -> Result<(), StoreError> {

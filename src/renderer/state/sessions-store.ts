@@ -121,6 +121,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
               launchedMode: event.launchedMode,
               pendingMode: event.pendingMode,
               workingMode: event.workingMode,
+              directorTree: event.directorTree,
               workingModePending: event.workingModePending ?? null
             }
           : session

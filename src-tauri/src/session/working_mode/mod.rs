@@ -3,6 +3,7 @@
 
 pub mod away;
 mod away_form;
+mod checklist;
 mod director;
 pub(in crate::session) mod director_mcp;
 mod manager;
@@ -12,6 +13,7 @@ pub(in crate::session) use director::profile_for_launch;
 pub use director::{enter as enter_director, is_on as is_director, Entered};
 pub(crate) use manager::decorate_first_turn;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -89,6 +91,7 @@ impl State {
 
     pub(in crate::session) fn insert_wire(&self, obj: &mut Map<String, Value>) {
         obj.insert("workingMode".to_string(), json!(self.mode));
+        obj.insert("directorTree".to_string(), json!(self.wants_director()));
         if let Some(pending) = self.pending {
             obj.insert("workingModePending".to_string(), json!(pending));
         }
@@ -151,6 +154,18 @@ pub(in crate::session) async fn is_away(agent: &SessionAgent) -> bool {
         .await
 }
 
+/// Every Session's stored mode, for the Sessions that have no agent to ask. Away entered from Director
+/// is stored as Director, so it reads as Director here too.
+pub(in crate::session) async fn persisted_modes() -> BTreeMap<String, WorkingMode> {
+    store::load_all().await
+}
+
+/// Whether a Session with no live agent was last left in Director mode. Reading the store, not
+/// loading an agent, keeps a cold Director's tree resolvable without starting anything.
+pub async fn persisted_is_director(session_id: &str) -> bool {
+    store::load(session_id).await == Some(WorkingMode::Director)
+}
+
 /// Whether the Session is in Plan mode now, loading the stored mode first so a cold agent is not misread as Interactive.
 pub(in crate::session) async fn is_plan(agent: &SessionAgent) -> bool {
     ensure_loaded(agent).await;
@@ -211,6 +226,24 @@ pub(crate) async fn set_launched_director_for_test(agent: &SessionAgent, directo
             };
         })
         .await;
+}
+
+/// Puts a fixture agent in Away entered from Director, the state a Director is in while the developer is away.
+#[cfg(test)]
+pub(crate) async fn set_away_from_director_for_test(agent: &SessionAgent) {
+    agent
+        .with_working_mode_state(|s| {
+            s.loaded = true;
+            s.mode = WorkingMode::Away;
+            s.away_from_director = true;
+        })
+        .await;
+}
+
+/// Writes `mode` to the store as `set_mode` would, so a test can start a Session cold with a mode on disk.
+#[cfg(test)]
+pub(crate) async fn persist_mode_for_test(session_id: &str, mode: WorkingMode) {
+    store::save(session_id, mode).await;
 }
 
 /// Keeps this test thread's mode changes out of the real data folder.
@@ -320,6 +353,18 @@ fn decide(
 
 /// `workingMode.set`: applies the mode, or queues a plan switch until the turn ends.
 pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentError> {
+    set_mode_with(agent, raw, |payload| {
+        agent.tool_events().emit_checklist_update(payload)
+    })
+    .await
+}
+
+/// `emit` carries the `checklist:update`s a Director leaving its tree sends.
+async fn set_mode_with(
+    agent: &SessionAgent,
+    raw: &str,
+    emit: impl Fn(Value) + Sync,
+) -> Result<Value, AgentError> {
     let target = WorkingMode::parse(raw).ok_or_else(|| {
         AgentError::new("invalid-argument", format!("unknown working mode: {raw}"))
     })?;
@@ -327,9 +372,11 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
         return Err(manager::refuse_director());
     }
     ensure_loaded(agent).await;
-    let (previous, applied) = agent
+    let (previous, applied, was_director) = agent
         .with_working_mode_and_status(|s, status, has_process| {
-            decide(s, target, status, has_process)
+            let was_director = s.wants_director();
+            let (previous, applied) = decide(s, target, status, has_process);
+            (previous, applied, was_director)
         })
         .await;
     if matches!(applied, Applied::Same) {
@@ -344,6 +391,7 @@ pub async fn set_mode(agent: &SessionAgent, raw: &str) -> Result<Value, AgentErr
         store::save(agent.session_id(), stored_mode(agent, target).await).await;
     }
     agent.emit_status().await;
+    checklist::announce_if_left_director(agent, was_director, emit).await;
     if matches!(applied, Applied::Restart) {
         restart(agent);
     }
@@ -446,12 +494,21 @@ fn settle_pending(s: &mut State) -> Option<(WorkingMode, bool)> {
 
 /// Applies a waiting plan or Director switch once the turn has settled.
 pub(in crate::session) async fn on_turn_settled(agent: &SessionAgent) {
-    let applied = agent.with_working_mode_state(settle_pending).await;
-    let Some((target, needs_restart)) = applied else {
+    let applied = agent
+        .with_working_mode_state(|s| {
+            let was_director = s.wants_director();
+            settle_pending(s).map(|settled| (settled, was_director))
+        })
+        .await;
+    let Some(((target, needs_restart), was_director)) = applied else {
         return;
     };
     store::save(agent.session_id(), stored_mode(agent, target).await).await;
     agent.emit_status().await;
+    checklist::announce_if_left_director(agent, was_director, |payload| {
+        agent.tool_events().emit_checklist_update(payload)
+    })
+    .await;
     if needs_restart {
         restart(agent);
     }

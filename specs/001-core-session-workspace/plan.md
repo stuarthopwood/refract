@@ -435,6 +435,48 @@ export function parallelGroupName(ids: readonly string[]): string
 Files near their cap: `ChecklistPanel.tsx` (195 lines) and `ChecklistRow.tsx` (136) stay under 600; new code goes in `dependency-order.ts`, `checklist-order.ts` and `ParallelBracket.tsx`. Not in the spec 139 or 140 width rules: the bracket label is checked at 240, 320 and 380 px (T1706).
 
 **Constitution check (this amendment)**: I. no new dependency; II. one pure helper with tests, a shared bracket component; III. rail, icon and words, never colour alone; IV. group role and name, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
+## Amendment 2026-12-04: One checklist per Session tree (issue #2674, epic #2671)
+
+**Summary**: a Director tree shares one Checklist kept in the Director's Session file; Managers read it and change only the steps assigned to them, Staff cannot change it, and the developer ticks from any Session. Spec: FR-720 to FR-739, SC-182 to SC-187, scenarios 80 to 83; tasks: Phase 233 (T1780 to T1809). Docs only until the build starts.
+
+**Evidence (read at `origin/feat/2672-director` 454240ab5, 2026-12-04)**:
+- `checklist/store.rs` holds one lock per Session id across load, apply, write and swap; `agent_tools/checklist_tool.rs` takes the Session from `host.caller_id()`. Resolving the home id before the lock is the whole routing change; no new lock is needed.
+- `checklist/agent_ops.rs` `apply_agent` is all-or-none on a clone and `check_conflicts` is per step (`item.rev > min(baseRev, issued_seen_rev)`). Role scoping is a pre-check in front of it, so no rule in `apply_agent` is copied.
+- `Checklist.agent_seen_rev` and `issued_seen_rev` (`model.rs:168-169`) are single cursors, `SendRecord` and `PendingComplete` (`model.rs:200`) have no Session id, and `events::emit_checklist_update` sends one event for one Session id (callers: `agent_tools/checklist_tool.rs:454`, `ipc/checklist.rs:168`, `session/agent/checklist_pending.rs:173`): all three assume one Session per list and are the real cost of this story.
+- `store/session_tree.rs` already walks the parent chain safely (dangling and looping parents are roots, `MAX_DEPTH` 3, `MAX_LIVE_CHILDREN` 4), and `descendants` gives a tree's members. `ToolProfile` and `WorkingMode::Director` come from #2672 (FR-693, FR-694). `FILE_VERSION` is 2 here (`model.rs:10`).
+- `docs/design/checklist-protocol.md:127` says checklist and item ids are per Session; with a tree list they are per list, keyed by the home Session, and a `<checklist-item>` always carries the home's `checklistId`.
+- OMP `task` subagents run in the parent's process (spike items 22 and 36) and a host tool call names no subagent, but a subagent's tool list omits the host tools, so Staff cannot reach `refract_checklist` (FINDINGS item 71, T1780).
+
+**Design**:
+- New `checklist/tree.rs`: pure `resolve(sessions, modes, caller_id) -> Option<TreeCaller { home_id, role }>`, `None` when the root is not in Director mode (the Session uses its own file), and `members(sessions, home_id)` over `descendants`. When #2673 stores an explicit Manager role, `resolve` reads it instead of the depth.
+- New `checklist/manager_ops.rs`: `apply_scoped(list, caller, live_children, base_rev, ops)` checks the role table (FR-724, FR-726, FR-728), stamps `assignee` and `updatedBySession`, then calls `apply_agent`; `ChecklistOp::Assign` and `ErrorCode::{NotAssignee, ReadOnlyRole, InvalidAssignee}` live in `ops.rs`.
+- `readers: map<sessionId, { agentSeenRev, issuedSeenRev }>` replaces the two cursors; `changes.rs` takes the reader id and adds `peer_changes`.
+- `ChecklistStore` and every `checklist.*` handler (`ipc/checklist.rs`, `ipc/checklist_item.rs`) call `tree::resolve` first; one write fans out through `events::emit_checklist_update` to `tree::members`; `checklist/records.rs`, `checklist/item_message.rs` and `session/agent/checklist_pending.rs` route by the target `sessionId`.
+- Renderer: `checklist-store.ts` already keys by Session, so it receives the fan-out unchanged; `OwnerAvatar` (#2642) gains an `assignee` input through a new `checklist-assignee.ts` resolver; `ChecklistRow` adds the "Yours" text marker. No new panel, tab or colour.
+
+**Overlap with #2643, #2642, #2672, #2673, #2644 (same files or seams)**:
+
+| Issue | Shared files or seam | Order and ownership |
+|---|---|---|
+| #2643 (`feat/2643-checklist-time`) | `checklist/model.rs` (`FILE_VERSION` 3, file `timers` list, item `timeBox`, `alarm`, `startedAt`, `completedAt`), `src/shared/checklist.ts`, `src/shared/checklist.test.ts` (golden), `src-tauri/src/checklist/fixtures/` (`checklist-v3.json`, `time-box.json`) | Different fields, so a mechanical merge. The lane that merges second renumbers `FILE_VERSION` (3 then 4), adds its line to the version comment in `model.rs` and keeps the older fixture. The #2643 alarm scheduler reads each home file once, so a timed Manager step alarms once; its notification should open the `assignee` Session when set (raise on that lane when T1782 starts). |
+| #2642 (`feat/2642-checklist-owners`) | `OwnerAvatar.tsx`, `ChecklistRow.tsx`, `ChecklistPanel.tsx`, `agent_tools/checklist_schema.rs` `description()` | Build after #2642 merges; no Rust model change there. Three lanes now add a sentence to `description()`, so the cap test is rechecked at the join and wording is shortened there. |
+| #2672 | `WorkingMode::Director`, `ToolProfile` | T1781 needs the Director mode value; this lane stacks on `feat/2672-director`. |
+| #2673 | Manager Sessions, depth 2, Manager role | `tree::resolve` uses registry depth until #2673 stores a role. |
+| #2644 | Time fields, scheduled steps | Builds on #2643's fields; touches the same `model.rs` versions, so it follows the same renumber rule. |
+
+**Contract change**: see `contracts/ipc.md` "One checklist per Session tree". No new request and no new event; item gains `assignee` and `updatedBySession`, the tool gains one op, one item field, three error codes and three result fields.
+
+**Constitution check**:
+
+| Principle | Status | How this amendment meets it |
+|---|---|---|
+| I. OMP is the engine | Pass | The agent still reaches the list only through `refract_checklist`; T1780 found a Staff call cannot be told from its Manager's, and that Staff have no host tool, so none arrives. |
+| II. RPC wire contract | Pass | No RPC change. |
+| III. Session and process lifecycle | Pass | No process starts or restarts; the list outlives a Manager's delete. |
+| IV. Evidence before design | Pass | T1780 probed Staff access on a real omp (19.4.1) and recorded it in `docs/spike/FINDINGS.md` item 71. |
+| V. Tauri security baseline | Pass | Role comes from the registry, never from an argument; existing requests only. |
+| Platform and Stack | Pass | No new dependency. |
+| Development Workflow | Pass | Rust table tests for `resolve` and `apply_scoped`; verified in the running app (SC-182 to SC-187). |
 ## Amendment 2026-12-04: Agent personas (issue #2675, epic #2671, supersedes #2078)
 
 **Summary**: adds the **Agent personas** setting and **Tone**, the `refract_staff_names` host tool, a per-Project persona registry, display of a persona in the Subagents card, panel and chat rows, a persona on Manager Sessions passed with `--agent-name`, and Refract-assigned personas for fallback-named subagents (spec.md FR-740 to FR-759, SC-188 to SC-193, Clarifications 2026-12-04). Names come from local lists; no model call. It builds on the Director seams (FR-693 to FR-695) and changes none of Director mode.
