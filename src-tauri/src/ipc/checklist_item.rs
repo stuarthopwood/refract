@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::checklist::{live_session, refusal, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, IpcError};
 use crate::checklist::item_message::prepare;
-use crate::checklist::model::{Actor, SendAction};
+use crate::checklist::model::{Actor, ChecklistFile, SendAction};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
 use crate::events::checklist::emit_checklist_update;
@@ -36,9 +36,31 @@ fn action_of(name: &str) -> Option<SendAction> {
     }
 }
 
+/// The Session the turn goes to: the item's assignee while it is still a member of the home's tree,
+/// otherwise the panel's own Session, so a step whose Manager was ended or moved out is still
+/// answered.
+fn recipient_of(
+    file: &ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    members: &[String],
+    panel: &str,
+) -> String {
+    file.active
+        .as_ref()
+        .filter(|l| l.id == checklist_id)
+        .and_then(|l| l.items.iter().find(|i| i.id == item_id))
+        .and_then(|i| i.assignee.as_deref())
+        .filter(|assignee| members.iter().any(|m| m == assignee))
+        .unwrap_or(panel)
+        .to_string()
+}
+
 /// One item action. Every action needs a live agent: with none, a value is saved through
 /// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent. The turn
-/// goes to the item's assignee when it has one, otherwise to the panel's own Session.
+/// goes to the item's assignee when it has one, otherwise to the panel's own Session. The assignee
+/// is read again in the store closure that records the turn, so the record and the recipient agree
+/// even when the Director reassigns the step between the checks.
 pub async fn item_message_with(
     host: &impl ItemHost,
     session_id: &str,
@@ -50,33 +72,32 @@ pub async fn item_message_with(
 ) -> Result<Value, IpcError> {
     let home = host.home_of(session_id).await;
     let live = live_session(host, &home).await?;
-    let target = {
+    let audience = host.audience(&home).await;
+    let probe = {
         let (list, item) = (checklist_id.to_string(), item_id.to_string());
-        let assignee = host
-            .store()
+        let (members, panel) = (audience.clone(), session_id.to_string());
+        host.store()
             .read(&live, move |file| {
-                let active = file.active.as_ref().filter(|l| l.id == list)?;
-                active.items.iter().find(|i| i.id == item)?.assignee.clone()
+                recipient_of(file, &list, &item, &members, &panel)
             })
             .await
-            .map_err(|e| store_error(e, session_id))?;
-        assignee.unwrap_or_else(|| session_id.to_string())
+            .map_err(|e| store_error(e, session_id))?
     };
-    if !host.has_agent(&target) {
+    if !host.has_agent(&probe) {
         return Err(IpcError::new(
             "agent-not-running",
             "This Session has no live agent to receive the message",
         ));
     }
     let (wanted, item) = (checklist_id.to_string(), item_id.to_string());
-    let recipient = target.clone();
+    let (members, panel) = (audience.clone(), session_id.to_string());
     let emit = host.emitter();
-    let audience = host.audience(&home).await;
     let prepared = host
         .store()
         .apply_detached_then(
             live,
             move |file| {
+                let recipient = recipient_of(file, &wanted, &item, &members, &panel);
                 let out = prepare(
                     file,
                     &wanted,
@@ -87,9 +108,9 @@ pub async fn item_message_with(
                     &recipient,
                 )?;
                 clear_resolved(file);
-                Ok(out)
+                Ok((out, recipient))
             },
-            move |out| {
+            move |(out, _)| {
                 if out.changed {
                     emit_checklist_update(
                         &emit,
@@ -102,7 +123,7 @@ pub async fn item_message_with(
             },
         )
         .await;
-    let prepared = match prepared {
+    let (prepared, target) = match prepared {
         Ok(prepared) => prepared,
         Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),

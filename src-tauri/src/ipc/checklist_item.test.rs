@@ -200,6 +200,18 @@ async fn an_unassigned_items_turn_goes_to_the_panels_own_session() {
 }
 
 #[tokio::test]
+async fn an_assignee_that_left_the_tree_is_replaced_by_the_panels_own_session() {
+    let mut host = host(true, Ok(MessageDelivery::Sent));
+    host.tree = Some(("s1".into(), vec!["s1".into()]));
+    seed(&host, assigned_to_m1()).await;
+
+    send(&host, SendAction::Ask, Some("why")).await;
+
+    assert_eq!(*host.delivered_to.lock().unwrap(), ["s1"]);
+    assert_eq!(file(&host).await.send_records[0].session_id, "s1");
+}
+
+#[tokio::test]
 async fn an_assignee_with_no_live_agent_is_refused_and_nothing_is_stored() {
     let mut host = host(true, Ok(MessageDelivery::Sent));
     host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
