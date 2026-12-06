@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// NOTE: written but not yet run (stopped at the request budget); selectors are unverified against the live DOM.
 // Live CDP check for push-to-talk voice input (#2500, T030). A scratch copy of the debug exe, with the sidecar and both
 // sherpa DLLs beside it, runs against a scratch REFRACT_DATA_DIR and the fake `omp`; never %APPDATA%\refract-tauri.
 // Covers what runs without a person: the Settings > Voice section, the real model download, the composer mic button,
 // the Ctrl+Shift+Space chord, Escape, the too-short tap, the microphone error path, sidecar idle exit and a corrupted model file.
 // Speech itself needs a real voice at a real microphone and the product has no audio test hook: that step is reported NOT-RUN.
 // Usage: CARGO_TARGET_DIR=<shared target dir> node scripts/verify-tauri-2500.mjs   (REFRACT_2500_SKIP_IDLE=1 skips the 150 s idle wait)
-import { mkdirSync, mkdtempSync, writeFileSync, copyFileSync, existsSync, statSync, statfsSync, readdirSync, truncateSync, openSync, closeSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, copyFileSync, existsSync, statSync, statfsSync, readdirSync, truncateSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -119,10 +118,12 @@ async function main() {
     const notRun = (reason) => { current.verdict = 'NOT-RUN'; current.notRun = reason; };
     const voiceStatus = () => cdp.evaluate(`window.refract.voice.getStatus().then((r) => r.ok ? r.value : { error: r.error })`);
     const q = (expr) => cdp.evaluate(expr);
+    const soft = (expr, opts) => cdp.waitFor(expr, opts).catch(() => null);
     const key = (type, k, code, vk, modifiers = 0) => cdp.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers, text: type === 'keyDown' && k === ' ' ? ' ' : undefined });
+    let lastRecordingAt = Date.now();
     const chordDown = async () => { await key('rawKeyDown', 'Control', 'ControlLeft', 17, 2); await key('rawKeyDown', 'Shift', 'ShiftLeft', 16, CHORD_MODS); await key('rawKeyDown', ' ', 'Space', 32, CHORD_MODS); };
-    const chordUp = async () => { await key('keyUp', ' ', 'Space', 32, CHORD_MODS); await key('keyUp', 'Shift', 'ShiftLeft', 16, 2); await key('keyUp', 'Control', 'ControlLeft', 17, 0); };
-    const mouse = async (type, x, y) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const chordUp = async () => { await key('keyUp', ' ', 'Space', 32, CHORD_MODS); await key('keyUp', 'Shift', 'ShiftLeft', 16, 2); await key('keyUp', 'Control', 'ControlLeft', 17, 0); lastRecordingAt = Date.now(); };
+    const mouse = async (type, x, y) => { await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }); if (type === 'mouseReleased') lastRecordingAt = Date.now(); };
     const micRect = (id) => cdp.waitFor(`(() => { const el = document.querySelector('[data-session-pane="${id}"] button[aria-label^="Dictate"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`, { timeoutMs: 15_000, label: 'mic button' });
     const phase = (id) => q(`document.querySelector('[data-session-pane="${id}"] [data-voice-status]')?.getAttribute('data-voice-status') ?? null`);
     const alertText = (id) => q(`document.querySelector('[data-session-pane="${id}"] [role="alert"]')?.textContent ?? null`);
@@ -180,9 +181,11 @@ async function main() {
       if (free < MIN_FREE_BYTES) return notRun(`only ${(free / 1e9).toFixed(2)} GB free, under the 3 GB floor`);
       const t0 = Date.now();
       await cdp.click(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Download')`);
-      await cdp.waitFor(`(document.querySelector('[role="progressbar"]') != null) || /Downloading/.test(document.body.innerText)`, { timeoutMs: 60_000, label: 'download progress shows' });
+      const during = await soft(`window.refract.voice.getStatus().then((r) => r.ok && r.value.model === 'downloading')`, { timeoutMs: 10_000, intervalMs: 100 });
+      check(during === true, 'getStatus reports downloading while it runs');
+      const progressShown = await soft(`(document.querySelector('[role="progressbar"]') != null) || /Downloading/.test(document.body.innerText)`, { timeoutMs: 10_000 });
       await shot('02-download-progress.png');
-      check((await voiceStatus()).model === 'downloading', 'getStatus reports downloading while it runs');
+      check(!!progressShown, 'the panel shows download progress while it runs (needs voice.downloadProgress to reach the renderer)');
       await cdp.waitFor(`window.refract.voice.getStatus().then((r) => r.ok && (r.value.model === 'ready' || r.value.model === 'corrupt' || r.value.model === 'missing'))`, { timeoutMs: 1_800_000, intervalMs: 2000, label: 'download finished' });
       timings.downloadMs = Date.now() - t0;
       const status = await voiceStatus();
@@ -219,7 +222,7 @@ async function main() {
       await cdp.send('Input.insertText', { text: DRAFT });
       const t0 = Date.now();
       await chordDown();
-      const outcome = await cdp.waitFor(`(() => { const p = document.querySelector('[data-session-pane="${sid}"] [data-voice-status]')?.getAttribute('data-voice-status'); if (p) return 'phase:' + p; const a = document.querySelector('[data-session-pane="${sid}"] [role="alert"]'); return a ? 'error' : null; })()`, { timeoutMs: 20_000, intervalMs: 20, label: 'listening or error after the chord' });
+      const outcome = (await soft(`(() => { const p = document.querySelector('[data-session-pane="${sid}"] [data-voice-status]')?.getAttribute('data-voice-status'); if (p) return 'phase:' + p; const a = document.querySelector('[data-session-pane="${sid}"] [role="alert"]'); return a ? 'error' : null; })()`, { timeoutMs: 20_000, intervalMs: 20 })) ?? 'none';
       timings.chordToFeedbackMs = Date.now() - t0;
       micWorks = outcome === 'phase:listening';
       writeFileSync(path.join(EVIDENCE_DIR, 'mic-observation.txt'), `chord down -> ${outcome} in ${timings.chordToFeedbackMs} ms\n`);
@@ -233,6 +236,9 @@ async function main() {
         await cdp.waitFor(`!!document.querySelector('[data-session-pane="${sid}"] [data-voice-status="transcribing"]') || !document.querySelector('[data-session-pane="${sid}"] [data-voice-status]')`, { timeoutMs: 10_000, label: 'transcribing or already settled' });
         await shot('04-chord-up.png');
         await settle(sid, 'recording settles after release');
+      } else if (outcome === 'none') {
+        check(false, 'neither Listening nor an inline error appeared within 20 s of the chord (voice.state never reached the renderer)');
+        await chordUp();
       } else {
         const text = await alertText(sid);
         await axDump(cdp, '04-mic-error.ax.txt');
@@ -252,7 +258,6 @@ async function main() {
 
     await scenario('s5-button', 'the mic button holds to dictate and a too-short tap is discarded (FR-006)', async () => {
       if (!ready) return notRun('the model is not ready (s2)');
-      await cdp.send('Runtime.evaluate', { expression: `window.refract.voice.getStatus()` });
       await q(`window.dispatchEvent(new Event('blur'))`);
       const r = await micRect(sid);
       await mouse('mouseMoved', r.x, r.y);
@@ -270,7 +275,7 @@ async function main() {
       check((await draftOf(sid)) === DRAFT, 'the draft is untouched');
       // Hold, then release: the pointer path.
       await mouse('mousePressed', r.x, r.y);
-      const held = await cdp.waitFor(`(() => { const p = document.querySelector('[data-session-pane="${sid}"] [data-voice-status]')?.getAttribute('data-voice-status'); return p ?? (document.querySelector('[data-session-pane="${sid}"] [role="alert"]') ? 'error' : null); })()`, { timeoutMs: 20_000, label: 'hold shows a state' });
+      const held = (await soft(`(() => { const p = document.querySelector('[data-session-pane="${sid}"] [data-voice-status]')?.getAttribute('data-voice-status'); return p ?? (document.querySelector('[data-session-pane="${sid}"] [role="alert"]') ? 'error' : null); })()`, { timeoutMs: 20_000 })) ?? 'none';
       await sleep(1200);
       await mouse('mouseReleased', r.x, r.y);
       await sleep(1000);
@@ -302,8 +307,7 @@ async function main() {
       if (process.env.REFRACT_2500_SKIP_IDLE === '1') return notRun('REFRACT_2500_SKIP_IDLE=1');
       const procs = await sidecarsOf(appPid);
       if (procs.length === 0) return notRun('the sidecar was never spawned');
-      const t0 = Date.now();
-      await cdp.waitFor(`true`, { timeoutMs: 1000 });
+      const t0 = lastRecordingAt;
       const deadline = t0 + 190_000;
       let gone = false;
       while (Date.now() < deadline) {
@@ -311,16 +315,16 @@ async function main() {
         await sleep(2000);
       }
       timings.idleExitSecondsAfterLastRecording = Math.round((Date.now() - t0) / 1000);
-      check(gone, 'the sidecar process is gone within 190 s');
-      writeFileSync(path.join(EVIDENCE_DIR, 'idle-exit.txt'), `sidecar present at t0, gone=${gone}, waited ${timings.idleExitSecondsAfterLastRecording} s (the idle clock started at the last recording, about 10-30 s before t0)\n`);
+      check(gone, 'the sidecar process is gone within 190 s of the last recording');
+      check(!gone || (timings.idleExitSecondsAfterLastRecording >= 100 && timings.idleExitSecondsAfterLastRecording <= 150), `the sidecar exited about 120 s after the last recording (${timings.idleExitSecondsAfterLastRecording} s)`);
+      writeFileSync(path.join(EVIDENCE_DIR, 'idle-exit.txt'), `last recording ended at t0, sidecar gone=${gone}, exit observed ${timings.idleExitSecondsAfterLastRecording} s later (poll step 2 s)\n`);
     });
 
     await scenario('s9-corrupt', 'a model file of the wrong size reads corrupt and voice cannot stay on (SC-007; the hash-mismatch delete-and-refetch path is Rust-test only)', async () => {
       if (!ready) return notRun('the model is not ready (s2)');
-      const files = readdirSync(modelDir, { recursive: true }).map((f) => path.join(modelDir, String(f))).filter((f) => statSync(f).isFile() && !f.endsWith('.part') && statSync(f).size > 4);
-      const target = files.sort((a, b) => statSync(b).size - statSync(a).size)[0];
-      const fd = openSync(target, 'r+');
-      closeSync(fd);
+      // The sidecar may still hold the large weights mapped (Windows refuses to truncate a mapped file), so damage the smallest manifest file.
+      const files = readdirSync(modelDir, { recursive: true }).map((f) => path.join(modelDir, String(f))).filter((f) => statSync(f).isFile() && !f.endsWith('.part') && path.basename(f) !== 'NOTICE' && statSync(f).size > 4);
+      const target = files.sort((a, b) => statSync(a).size - statSync(b).size)[0];
       truncateSync(target, statSync(target).size - 1);
       await openSettingsVoice();
       await cdp.waitFor(`true`, { timeoutMs: 1000 });
