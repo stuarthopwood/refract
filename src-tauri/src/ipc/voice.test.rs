@@ -114,12 +114,17 @@ async fn remove_model_deletes_only_the_voice_model_folder() {
     let neighbour = state.data_dir.join("voice").join("keep.txt");
     let elsewhere = state.data_dir.join("settings-marker.json");
     std::fs::write(&neighbour, "x").unwrap();
+    let licence = model_dir(&state.data_dir).join("LICENSE");
+    let notice = model_dir(&state.data_dir).join("NOTICE");
+    std::fs::write(&licence, "licence").unwrap();
+    std::fs::write(&notice, "notice").unwrap();
     std::fs::write(&elsewhere, "{}").unwrap();
 
     let status = remove_model(state.clone(), vec![]).await.expect("removed");
 
     assert_eq!(status["model"], json!("missing"));
     assert!(!model_dir(&state.data_dir).exists());
+    assert!(!licence.exists() && !notice.exists());
     assert!(neighbour.exists());
     assert!(elsewhere.exists());
 }

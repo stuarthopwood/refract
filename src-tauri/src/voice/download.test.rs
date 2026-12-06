@@ -546,3 +546,58 @@ fn free_space_of_an_existing_folder_is_readable() {
 
     assert!(free_space_bytes(dir.path()).unwrap() > 0);
 }
+
+const LICENSE_TEXT: &[u8] = b"Creative Commons Attribution 4.0 International\n";
+const NOTICE_TEXT: &[u8] =
+    b"Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3.\n";
+
+#[tokio::test]
+async fn the_licence_and_notice_land_beside_the_weights_with_their_exact_text() {
+    let weights = bytes_of(20_000, 6);
+    let files: [(&str, &[u8]); 3] = [
+        ("model.onnx", &weights),
+        ("LICENSE", LICENSE_TEXT),
+        ("NOTICE", NOTICE_TEXT),
+    ];
+    let server = Server::start(serving(&files)).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    downloader(dir.path())
+        .download(&manifest_for(&server.base, &files), &no_cancel(), |_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(read(dir.path(), "model.onnx"), weights);
+    assert_eq!(read(dir.path(), "LICENSE"), LICENSE_TEXT);
+    assert_eq!(read(dir.path(), "NOTICE"), NOTICE_TEXT);
+}
+
+#[tokio::test]
+async fn an_altered_notice_is_deleted_and_the_model_is_not_complete() {
+    let weights = bytes_of(20_000, 7);
+    let served: [(&str, &[u8]); 3] = [
+        ("model.onnx", &weights),
+        ("LICENSE", LICENSE_TEXT),
+        (
+            "NOTICE",
+            b"Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v4.\n",
+        ),
+    ];
+    let pinned: [(&str, &[u8]); 3] = [
+        ("model.onnx", &weights),
+        ("LICENSE", LICENSE_TEXT),
+        ("NOTICE", NOTICE_TEXT),
+    ];
+    let server = Server::start(serving(&served)).await;
+    let manifest = manifest_for(&server.base, &pinned);
+    let dir = tempfile::tempdir().unwrap();
+
+    let err = downloader(dir.path())
+        .download(&manifest, &no_cancel(), |_| {})
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code(), "model_corrupt");
+    assert!(!dir.path().join("NOTICE").exists());
+    assert!(!crate::voice::model_files_present(dir.path(), &manifest));
+}
