@@ -1,7 +1,7 @@
 # Implementation Plan: Personal Agent character from the AI Studio kit (#2512)
 
 **Branch**: `docs/2512-avatar-spec` (docs); implementation lanes branch from `origin/main` | **Date**: 2026-12-06 | **Spec**: [spec.md](./spec.md)
-**Input**: spec 151 (clarified), [contracts/avatar-ipc.md](./contracts/avatar-ipc.md), [ADR 0027](../../docs/adr/0027-personal-agent-character-follows-the-ai-studio-kit.md) (supersedes [ADR 0020](../../docs/adr/0020-personal-agent-character-uses-rive.md)), and Stuart's kit `skippy-avatar-ts-rust-kit.zip` (read member by member: README, manifest, `typescript/*`, `rust/src/*`). Citations are as read in this worktree (`origin/main` at `eada10b54`). **VERIFIED** = read; **INFERENCE** = not read; **GAP** = unknown a named task settles.
+**Input**: spec 152 (clarified), [contracts/avatar-ipc.md](./contracts/avatar-ipc.md), [ADR 0027](../../docs/adr/0027-personal-agent-character-follows-the-ai-studio-kit.md) (supersedes [ADR 0020](../../docs/adr/0020-personal-agent-character-uses-rive.md)), and Stuart's kit `skippy-avatar-ts-rust-kit.zip` (read member by member: README, manifest, `typescript/*`, `rust/src/*`). Citations are as read in this worktree (`origin/main` at `eada10b54`). **VERIFIED** = read; **INFERENCE** = not read; **GAP** = unknown a named task settles.
 
 ## Summary
 

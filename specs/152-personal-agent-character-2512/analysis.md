@@ -1,4 +1,4 @@
-# Analysis: spec 151 (spec, plan, tasks) before implementation
+# Analysis: spec 152 (spec, plan, tasks) before implementation
 
 **Date**: 2026-12-06 | **Scope**: [spec.md](./spec.md), [plan.md](./plan.md), [tasks.md](./tasks.md), [contracts/](./contracts/), [ADR 0027](../../docs/adr/0027-personal-agent-character-follows-the-ai-studio-kit.md), the kit | **Mode**: read-only consistency pass, run by Skippy under delegation (no Stuart session). Findings 1 to 4 were fixed in this PR; 5 to 8 are carried by the tasks that own them.
 

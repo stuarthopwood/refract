@@ -120,7 +120,7 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 Decided (Skippy, delegated by Stuart 2026-12-06), unattended; the grill outcomes of #2512 and the `Decided` comments are inputs, not re-asked.
 
 1. **Kit over plan.** The kit's design is followed; every difference is a row in plan.md "Changes from the kit". Where the 2026-12-01/02 issue text and the 2026-12-06 `Decided` comment disagree, the comment wins (accessible name instead of `aria-hidden`; forced colours show the idle frame, not the orb).
-2. **Spec folder.** `specs/151-personal-agent-character-2512/` (next free number on `origin/main`); ADR 0027 (next free). Task ids start at T301.
+2. **Spec folder.** `specs/152-personal-agent-character-2512/` (next free number on `origin/main`); ADR 0027 (next free). Task ids start at T301.
 3. **Rest poses only in v1.** The full machine, enums and `avatar:state` payload (including reactions and `ttlMs`) are ported because #2513 consumes them unchanged; v1 sends no reaction. If clippy flags an unused item, the task removes that item (no `allow(dead_code)`) and notes it for #2513.
 4. **Where `listening` comes from.** The kit has `UserTypingOrSpeaking`; the issue says "the user is typing". The renderer sends a boolean on transitions (FR-008) so Rust stays the one source of the rest emotion. Voice-driven `listening` arrives with spec 150.
 5. **Hide and restore.** The issue gives a minimise button and a composer orb but no way back. A per-pane, non-persisted Hide character button and a Show character button in the composer status line cover it; "Show character" in Settings is the persistent switch.
