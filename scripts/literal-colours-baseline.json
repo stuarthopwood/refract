@@ -3,6 +3,8 @@
   "src/renderer/components/ComposerBox.tsx": 1,
   "src/renderer/components/ui/button.tsx": 1,
   "src/renderer/components/ui/chart.tsx": 1,
+  "src/renderer/features/character/drawCharacter.ts": 4,
+  "src/renderer/features/character/testManifest.ts": 1,
   "src/renderer/features/chat/readout/ContextUsageReadout.tsx": 1,
   "src/renderer/lib/projectColor.ts": 2,
   "src/renderer/lib/themeContrast.ts": 1,
