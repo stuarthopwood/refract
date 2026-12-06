@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::*;
+use crate::events;
 use crate::voice::manager::MIN_RECORDING;
 use crate::voice::test_support::{put_model, settle, Fakes, TRANSCRIPT};
 
@@ -21,7 +22,7 @@ async fn progress_names_the_file_the_cumulative_bytes_fall_in() {
 
     service.download().await.expect("downloaded");
 
-    let first = &fakes.emitted("voice:downloadProgress")[0];
+    let first = &fakes.emitted(events::VOICE_DOWNLOAD_PROGRESS)[0];
     assert_eq!(first["file"], json!("sub/b.bin"));
     assert_eq!(first["fileBytes"], json!(1));
     assert_eq!(first["fileTotal"], json!(5));
@@ -103,7 +104,7 @@ async fn a_recording_ends_with_one_transcript_event_naming_its_session() {
     service.stop_recording().await;
     settle().await;
 
-    let transcripts = fakes.emitted("voice:transcript");
+    let transcripts = fakes.emitted(events::VOICE_TRANSCRIPT);
     assert_eq!(transcripts.len(), 1);
     assert_eq!(transcripts[0]["sessionId"], json!("s1"));
     assert_eq!(transcripts[0]["text"], json!(TRANSCRIPT));
@@ -125,10 +126,10 @@ async fn cancelling_a_recording_emits_a_cancelled_outcome() {
     service.cancel_recording().await;
     settle().await;
 
-    let outcomes = fakes.emitted("voice:outcome");
+    let outcomes = fakes.emitted(events::VOICE_OUTCOME);
     assert_eq!(outcomes.len(), 1);
     assert_eq!(outcomes[0]["kind"], json!("cancelled"));
-    assert!(fakes.emitted("voice:transcript").is_empty());
+    assert!(fakes.emitted(events::VOICE_TRANSCRIPT).is_empty());
 }
 
 #[tokio::test]

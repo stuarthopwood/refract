@@ -570,23 +570,25 @@ mod tests {
     /// Tauri refuses to emit an event whose name has any other character, and only logs it.
     #[test]
     fn every_event_name_uses_only_characters_tauri_permits() {
-        let names: Vec<&str> = include_str!("events.rs")
-            .lines()
-            .filter(|l| l.starts_with("pub const ") && l.contains(": &str = \""))
-            .filter_map(|l| l.split('"').nth(1))
+        let src = include_str!("events.rs")
+            .replace("=\r\n", "= ")
+            .replace("=\n", "= ");
+        let decls: Vec<&str> = (src.lines().map(str::trim))
+            .filter(|t| t.starts_with("const ") || (t.starts_with("pub") && t.contains(" const ")))
+            .filter(|t| t.contains(": &str"))
             .collect();
-        assert!(
-            names.len() > 40,
-            "event constants not found: {}",
-            names.len()
-        );
+        let names: Vec<&str> = decls.iter().filter_map(|d| d.split('"').nth(1)).collect();
+        assert!(!decls.is_empty(), "no event constants found");
+        assert_eq!(names.len(), decls.len(), "every &str const needs a literal");
         let bad: Vec<&&str> = names
             .iter()
             .filter(|n| {
-                !n.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
+                n.is_empty()
+                    || !n
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
             })
             .collect();
-        assert!(bad.is_empty(), "illegal Tauri event names: {bad:?}");
+        assert!(bad.is_empty(), "bad Tauri event names: {bad:?}");
     }
 }
