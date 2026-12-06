@@ -38,7 +38,7 @@ impl ClipReason {
             Self::NotWav => "That file is not a WAV recording.",
             Self::Truncated => "That WAV file is cut short and cannot be read.",
             Self::UnsupportedFormat => {
-                "That WAV file uses a format that is not supported. Use 16, 24 or 32-bit PCM, or float."
+                "That WAV file uses a format that is not supported. Use 16, 24 or 32-bit PCM, or 32-bit float."
             }
             Self::Empty => "That WAV file holds no audio.",
             Self::TooShort => "That recording is under one second long. Pick a longer one.",
@@ -110,7 +110,7 @@ impl Format {
     fn supported(&self) -> bool {
         let sample_ok = match self.tag {
             FORMAT_PCM => matches!(self.bits, 16 | 24 | 32),
-            FORMAT_FLOAT => matches!(self.bits, 32 | 64),
+            FORMAT_FLOAT => self.bits == 32,
             _ => false,
         };
         sample_ok

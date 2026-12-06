@@ -69,9 +69,10 @@ fn the_length_comes_from_the_data_chunk_even_after_other_chunks() {
 }
 
 #[test]
-fn float_and_24_bit_formats_are_accepted_and_8_bit_is_not() {
+fn float_and_24_bit_formats_are_accepted_and_8_bit_and_64_bit_float_are_not() {
     for (tag, bits, ok) in [
         (FORMAT_FLOAT, 32u16, true),
+        (FORMAT_FLOAT, 64, false),
         (FORMAT_PCM, 24, true),
         (FORMAT_PCM, 8, false),
     ] {

@@ -41,7 +41,7 @@ If 148 has not merged when a 149 lane starts, the lane stacks its PR on the 148 
 ### Sidecar (lane A)
 
 - `engine_tts.rs`: `Synthesizer` trait (`load(dir, clip_path, threads) -> LoadInfo{sample_rate}`, `synthesize(text, on_chunk: FnMut(&[f32]) -> bool)`, the bool stopping generation) and `SherpaPocketTts` (libloading binding to the same `sherpa-onnx-c-api.dll`; the C API's PocketTTS config and generation-config reference-audio fields, which ADR 0023 says exist in the header on master but whose 2.0.3 DLL behaviour is [GAP, T102 proves it]).
-- `playback.rs`: `Output` trait (`open(sample_rate)`, `push(&[f32])`, `clear()`, `drain()`), `CpalOutput` (default output device, linear resampler from model rate to device rate, a ring buffer of 200 ms so stop is within one buffer), `FakeOutput` for tests.
+- `playback.rs`: `Output` trait (`open(sample_rate)`, `push(&[f32])`, `clear()`, `drain()`), `CpalOutput` (default output device, linear resampler from model rate to device rate, a ring buffer of one second so the next sentence is generating well before playback drains; `clear()` discards the ring so stop does not wait for it), `FakeOutput` for tests.
 - `speak.rs`: a queue of `(replyId, index, text)`, one generation thread, `speakStop` clears the queue, flips the abort flag read by the chunk callback, calls `clear()` on the output, and answers `speakDone{reason:"stopped"}`.
 - Memory: `loadTts` is lazy (the host sends it on the first `speak`), the recogniser is not touched; both models drop on `shutdown`.
 - First-audio cost: the sherpa API re-encodes the clip on every call [ADR 0023 INFERENCE]. T105 measures; T106 (conditional) caches an exported voice embedding only if first audio exceeds 1.0 s on a quiet machine.
