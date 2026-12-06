@@ -105,7 +105,8 @@ impl Rig {
             Arc::clone(&output) as Arc<dyn Output>,
             emit,
             note,
-        );
+        )
+        .expect("the speech thread starts");
         Self {
             speech,
             output,
@@ -380,4 +381,74 @@ fn dropping_the_speech_silences_the_output() {
     let output = Arc::clone(&rig.output);
     drop(rig);
     assert_eq!(output.events().last(), Some(&FakeEvent::Clear));
+}
+
+// The contract leaves dropping duplicate and out-of-order sends to the backend; the sidecar plays
+// every sentence it is sent, in arrival order, and reports each under the index it was sent with.
+#[test]
+fn out_of_order_and_repeated_indices_play_in_arrival_order_under_their_own_index() {
+    let rig = Rig::new().loaded();
+    for (index, text) in [(2, "two"), (0, "zero"), (0, "again")] {
+        rig.say(2, index, text);
+    }
+    let events: Vec<Event> = (0..6).map(|_| rig.next()).collect();
+    assert!(started(2)(&events[0]) && done(2, SpeakDoneReason::Finished)(&events[1]));
+    assert!(started(0)(&events[2]) && done(0, SpeakDoneReason::Finished)(&events[3]));
+    assert!(started(0)(&events[4]) && done(0, SpeakDoneReason::Finished)(&events[5]));
+    assert_eq!(*rig.spoken.lock().unwrap(), ["two", "zero", "again"]);
+    rig.assert_quiet();
+}
+
+#[test]
+fn a_panic_while_speaking_ends_that_sentence_and_speech_goes_idle() {
+    let hook: Hook = Arc::new(|text, _| assert_ne!(text, "panic", "the fake synthesizer panics"));
+    let rig = Rig::with(Some(hook), None, FakeOutput::default()).loaded();
+    rig.say(2, 0, "panic");
+    assert!(matches!(
+        rig.next(),
+        Event::Error {
+            id: None,
+            code: ErrorCode::Internal,
+            ..
+        }
+    ));
+    assert!(done(0, SpeakDoneReason::Error)(&rig.next()));
+    assert!(!rig.speech.is_active());
+    rig.say(3, 1, "fine");
+    assert!(started(1)(&rig.next()));
+    assert!(done(1, SpeakDoneReason::Finished)(&rig.next()));
+}
+
+#[test]
+fn a_panicking_factory_fails_the_load_with_its_id_and_later_speech_is_refused() {
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let speech = Speech::new(
+        || -> Result<FakeSynth, EngineError> { panic!("the fake factory panics") },
+        Arc::new(FakeOutput::default()),
+        Arc::new(move |event| {
+            let _ = tx.lock().unwrap().send(event);
+        }),
+        Arc::new(|_: &str| {}),
+    )
+    .expect("the speech thread starts");
+    speech.load(4, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        Event::Error {
+            id: Some(4),
+            code: ErrorCode::Internal,
+            ..
+        }
+    ));
+    speech.speak(5, "r".into(), 0, "hello".into());
+    assert!(matches!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        Event::Error {
+            id: Some(5),
+            code: ErrorCode::TtsModelMissing,
+            ..
+        }
+    ));
+    assert!(!speech.is_active());
 }

@@ -318,14 +318,20 @@ impl Output for CpalOutput {
                 "the speech model reports an unusable sample rate",
             ));
         }
-        let mut playing = self.playing.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(open) = playing.as_ref() {
-            if open.model_rate == sample_rate && !open.ring.has_failed() {
-                return Ok(());
+        let stale = {
+            let mut playing = self.playing.lock().unwrap_or_else(PoisonError::into_inner);
+            match playing.as_ref() {
+                Some(open) if open.model_rate == sample_rate && !open.ring.has_failed() => {
+                    return Ok(())
+                }
+                _ => playing.take(),
             }
-        }
-        *playing = None;
-        *playing = Some(Playing::start(sample_rate)?);
+        };
+        // Closing and opening a device can take a while; `clear` and `push` (a `speakStop`) must
+        // not wait behind it, so neither happens under the lock.
+        drop(stale);
+        let fresh = Playing::start(sample_rate)?;
+        *self.playing.lock().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
         Ok(())
     }
 
