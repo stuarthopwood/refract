@@ -52,7 +52,12 @@ fn run(
     Ok(applied)
 }
 
-fn check_assignees(live_children: &[String], ops: &[ChecklistOp]) -> Result<(), ChecklistError> {
+/// The `add` and `assign` ops of an update: each may name a live child of the home Session or
+/// nobody. A caller outside a Director's tree has no children, so any assignee is refused.
+pub fn check_assignees(
+    live_children: &[String],
+    ops: &[ChecklistOp],
+) -> Result<(), ChecklistError> {
     for op in ops {
         let named = match op {
             ChecklistOp::Add { item, .. } => item.assignee.as_deref(),
@@ -83,15 +88,6 @@ pub fn check_new_assignees(
     items
         .iter()
         .try_for_each(|item| check_named(live_children, item.assignee.as_deref()))
-}
-
-/// The `add` ops of an update by a caller outside any Director's tree, which has no child to assign
-/// to.
-pub fn check_added_assignees(ops: &[ChecklistOp]) -> Result<(), ChecklistError> {
-    ops.iter().try_for_each(|op| match op {
-        ChecklistOp::Add { item, .. } => check_named(&[], item.assignee.as_deref()),
-        _ => Ok(()),
-    })
 }
 
 /// The batch a Manager may run: its own steps, plus adds that Refract stamps with the Manager's id

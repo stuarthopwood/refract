@@ -119,6 +119,30 @@ async fn a_session_outside_a_director_tree_cannot_assign_on_create_or_add() {
 }
 
 #[tokio::test]
+async fn a_session_outside_a_director_tree_cannot_assign_a_step_but_may_clear_one() {
+    let host = host(true);
+    let created = call(&host, create_args("r1", false)).await;
+
+    let assign = json!({
+        "action": "update", "baseRev": created["seenRev"],
+        "ops": [{ "op": "assign", "id": "i1", "assignee": "m1" }],
+    });
+    let refused = call(&host, assign).await;
+    assert_eq!(
+        refused["error"]["code"],
+        json!("invalid_assignee"),
+        "{refused}"
+    );
+
+    let clear = json!({
+        "action": "update", "baseRev": created["seenRev"],
+        "ops": [{ "op": "assign", "id": "i1", "assignee": null }],
+    });
+    let cleared = call(&host, clear).await;
+    assert!(cleared["error"].is_null(), "{cleared}");
+}
+
+#[tokio::test]
 async fn manager_changes_its_own_step_in_the_home_list() {
     let (base, _director) = assigned_tree().await;
     let manager = member(&base, "m1", Some(Role::Manager));

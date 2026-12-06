@@ -18,7 +18,7 @@ use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
     CreateOutcome,
 };
-use crate::checklist::manager_ops::{apply_scoped, check_added_assignees, Caller};
+use crate::checklist::manager_ops::{apply_scoped, check_assignees, Caller};
 use crate::checklist::model::{Actor, Checklist, ChecklistFile};
 use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
@@ -193,7 +193,7 @@ fn do_update(
             apply_scoped(list, &caller, &scope.live_children, base_rev, ops)?
         }
         None => {
-            check_added_assignees(ops)?;
+            check_assignees(&[], ops)?;
             crate::checklist::agent_ops::apply_agent(list, reader, base_rev, ops)?
         }
     };
