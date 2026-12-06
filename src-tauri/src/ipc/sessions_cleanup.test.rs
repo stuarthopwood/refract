@@ -64,6 +64,7 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     let state = AppState {
         data_dir: dir,
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: slot,

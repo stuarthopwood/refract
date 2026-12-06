@@ -417,3 +417,7 @@ fn file_at(manifest: &Manifest, downloaded: u64) -> (&super::manifest::ManifestF
         .expect("a manifest always lists at least one file");
     (last, last.bytes)
 }
+
+#[cfg(test)]
+#[path = "service.test.rs"]
+mod tests;

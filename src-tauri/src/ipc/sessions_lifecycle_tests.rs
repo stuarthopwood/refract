@@ -31,6 +31,7 @@ pub(super) async fn make_state(dir: &std::path::Path) -> AppState {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     AppState {
         data_dir: dir.to_path_buf(),
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: app_handle_slot,

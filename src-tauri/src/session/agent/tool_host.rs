@@ -39,13 +39,17 @@ impl SessionAgent {
     }
 
     /// The state the IPC cores run on, so a tool shares the handlers' gates; `None` at shutdown.
+    /// Tools never record, so this carries its own idle voice service rather than the app's.
     pub fn tool_app_state(&self) -> Option<crate::ipc::AppState> {
         let manager = self.tool_manager()?;
+        let data_dir = crate::data_dir();
+        let app_handle = self.events.app_handle_slot();
         Some(crate::ipc::AppState {
-            data_dir: crate::data_dir(),
+            voice: crate::ipc::voice::app_service(data_dir.clone(), app_handle.clone()),
+            data_dir,
             registry: manager.registry.clone(),
             settings: manager.settings.clone(),
-            app_handle: self.events.app_handle_slot(),
+            app_handle,
             session_manager: manager,
         })
     }
