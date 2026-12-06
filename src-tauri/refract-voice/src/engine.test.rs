@@ -73,6 +73,15 @@ fn a_failed_load_leaves_nothing_loaded() {
     assert_eq!(err.code, ErrorCode::Internal);
 }
 
+#[cfg(windows)]
+#[test]
+fn dll_paths_get_backslashes_so_the_altered_search_path_applies() {
+    assert_eq!(
+        native_separators(Path::new("C:/app/bin\\sherpa-onnx-c-api.dll")),
+        PathBuf::from(r"C:\app\bin\sherpa-onnx-c-api.dll")
+    );
+}
+
 // Needs the real DLL and the downloaded model, so it cannot run where neither exists. Set
 // REFRACT_VOICE_DLL, REFRACT_VOICE_MODEL_DIR and
 // REFRACT_VOICE_WAV (16 kHz mono 16-bit PCM) and the optional REFRACT_VOICE_EXPECT substring.

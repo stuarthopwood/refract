@@ -229,6 +229,32 @@ struct Api {
     _library: Library,
 }
 
+/// Windows only honours `LOAD_WITH_ALTERED_SEARCH_PATH` for a path with backslashes; with a `/`
+/// it silently falls back to the default search order.
+#[cfg(windows)]
+fn native_separators(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().replace('/', "\\"))
+}
+
+/// Loads `path` so that the DLLs it imports are looked up beside it first. The default search
+/// order skips that folder, and Windows ships its own, older `onnxruntime.dll` in System32, which
+/// sherpa-onnx would pick up and then abort on ("requested API version [28] is not available").
+///
+/// # Safety
+/// Loading a library runs its initialisers; `path` must be a trusted sherpa-onnx build.
+unsafe fn load_library(path: &Path) -> Result<Library, libloading::Error> {
+    #[cfg(windows)]
+    {
+        use libloading::os::windows::{Library as WindowsLibrary, LOAD_WITH_ALTERED_SEARCH_PATH};
+        WindowsLibrary::load_with_flags(native_separators(path), LOAD_WITH_ALTERED_SEARCH_PATH)
+            .map(Library::from)
+    }
+    #[cfg(not(windows))]
+    {
+        Library::new(path)
+    }
+}
+
 /// # Safety
 /// `T` must be the exact `extern "C"` signature of the exported symbol `name` (NUL-terminated).
 unsafe fn symbol<T: Copy>(library: &Library, name: &'static [u8]) -> Result<T, EngineError> {
@@ -242,7 +268,7 @@ impl Api {
     fn open(dll_path: &Path) -> Result<Self, EngineError> {
         // SAFETY: loading the DLL runs its initialisers; it is the sherpa-onnx build shipped
         // beside this executable.
-        let library = unsafe { Library::new(dll_path) }.map_err(|e| {
+        let library = unsafe { load_library(dll_path) }.map_err(|e| {
             EngineError::internal(format!("cannot load {}: {e}", dll_path.display()))
         })?;
         // SAFETY: each signature below is the one declared in sherpa-onnx v2.0.3's c-api.h.
