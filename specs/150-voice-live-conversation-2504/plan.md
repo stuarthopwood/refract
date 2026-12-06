@@ -23,7 +23,7 @@ Live conversation extends the spec 148 and 149 voice stack and adds no second si
 ## Constitution Check
 
 - Principle V (Tauri security baseline): no `media-src`, no new capability, no CSP change; the Silero file is fetched by the Rust backend like the other weights; microphone capture stays in the sidecar. The `sonora` crate is a pure-Rust dependency of the sidecar and adds no capability [INFERENCE: not built; T202 proves it and T241 diffs `src-tauri/capabilities` and `tauri.conf.json`]. PASS.
-- Principle I (OMP owns history): `voice.interrupted` records `spokenSentences` in renderer state only and never rewrites the transcript or the next message (clarification 8). PASS.
+- Principle I (OMP owns history): `voice:interrupted` records `spokenSentences` in renderer state only and never rewrites the transcript or the next message (clarification 8). PASS.
 - No other principle is touched.
 
 ## Phases and lanes
@@ -57,18 +57,18 @@ If a 149 lane has not merged when a 150 lane starts, the lane stacks its PR on t
 
 - `voice/manifest_vad.{rs,json}` and a `'vad'` route in 148's `Downloader` (single file, 5 MB free-space gate, `.part`, `Range`, streaming SHA-256, delete on mismatch to `vad_model_corrupt`); status read by size and SHA-256 from disk, never spawning the sidecar.
 - `store/voice.rs`, `ipc/settings_voice.rs`: `voiceLiveEnabled` (false), `voiceLiveSilenceMs` (800), `voiceLiveOutput` (`speakers`), validated in Rust; enabling needs all four prerequisites.
-- `voice/live.rs` (`LiveManager`): one conversation, keyed by `sessionId`; checks in order `live-disabled`, `not-personal-agent`, `recording-active`, `live-active`, models and clip, Silero; sends `loadTts`, `mode`, then `liveStart`; maps sidecar events to `voice.liveState`, `voice.turn`, `voice.interrupted`, `voice.transcript{turnId}`; ignores later `speak` for an interrupted `replyId`; never sends `shutdown` while live.
+- `voice/live.rs` (`LiveManager`): one conversation, keyed by `sessionId`; checks in order `live-disabled`, `not-personal-agent`, `recording-active`, `live-active`, models and clip, Silero; sends `loadTts`, `mode`, then `liveStart`; maps sidecar events to `voice:liveState`, `voice:turn`, `voice:interrupted`, `voice:transcript{turnId}`; ignores later `speak` for an interrupted `replyId`; never sends `shutdown` while live.
 - End causes (`voice/live_end.rs`): End conversation, toggle off, model or clip removal, Session closed or archived or deleted, sidecar exit, capture error, 300 s idle (tokio timer reset by any `turn`, `speakStarted` or reply streaming signal). Each ends exactly once with a `reason` (SC-007 within 1 s).
 - `ipc/voice_live.rs`: `voice.liveStart`, `voice.liveStop`, `voice.liveInterrupt`, `LiveStatus` in `getStatus`, the three events; widened `voice.startRecording`, `voice.speak`, `voice.download`, `voice.cancelDownload`, `voice.removeModel`, `voice.removeReplyClip` per the contract.
 
 ### Renderer (lane C)
 
 - `features/voice/liveTurns.ts` (pure reducer): events `liveState`, `turn`, `transcript`, `interrupted`, `sessionStatus`, `speakState`, `ended`; state `{ phase, bargeIn, fallback, interrupted: { replyId, spokenSentences } | null }`; effects `send(turnId, text)`, `stopRun`, `announce(message)`. A transcript is sent once per `turnId`, in order, never when empty after trimming.
-- `features/voice/useLiveConversation.ts`: mounted with 148's `usePushToTalk`; applies the reducer to bridge events, calls `chat.stop` (on `voice.interrupted`, and at send time if the Session is still working) then `chat.send`; sets the spoken-replies watermark at `liveState: listening` so earlier replies are not read; ends nothing itself.
+- `features/voice/useLiveConversation.ts`: mounted with 148's `usePushToTalk`; applies the reducer to bridge events, calls `chat.stop` (on `voice:interrupted`, and at send time if the Session is still working) then `chat.send`; sets the spoken-replies watermark at `liveState: listening` so earlier replies are not read; ends nothing itself.
 - `features/voice/{LiveStatus.tsx, liveMessages.ts}`: phase text plus icon, permanent "Microphone on" label, End conversation and Stop speaking buttons, inline error with action, polite live region (148 helper by props), reduced-motion pulse off; mounted in `ComposerVoice` for the Personal Agent only. Start conversation is a `ComposerVoice` button shown only when `voiceLiveEnabled`.
 - `features/settings/LiveConversationGroup.tsx` in `PersonalAgentSection.tsx`: toggle (blockers named), silence timer (a labelled range input 0.5 to 2.0 s, step 0.1, with `aria-valuetext`), Speakers or Headphones radio group with a one-line explanation each, Silero panel through 148's `VoiceModelPanel` with props.
 - `usePushToTalk.ts` (148, extend): in a conversation never start a recording; in half-duplex while speaking call `liveInterrupt`.
-- `useSpokenReplies.ts` (149, extend): enabled when a conversation is active for the Personal Agent whatever the toggle says; marks a reply stopped on `voice.interrupted`.
+- `useSpokenReplies.ts` (149, extend): enabled when a conversation is active for the Personal Agent whatever the toggle says; marks a reply stopped on `voice:interrupted`.
 - `palette/builtinActions.ts`: "Start live conversation" and "End live conversation". About: Silero VAD credit (licence MIT [GAP: T220 confirms the file's licence and the exact credit text]).
 
 ### Data

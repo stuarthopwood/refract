@@ -17,7 +17,7 @@ A developer with live conversation turned on presses Start conversation beside t
 
 **Why this priority**: It is the feature.
 
-**Independent Test**: With a fake bridge, a `voice.liveState` `listening` event, then `voice.turn` `start`, `voice.turn` `end` and a `voice.transcript` carrying a `turnId`, the renderer calls `chat.send(sessionId, text)` exactly once and the Session shows the user message.
+**Independent Test**: With a fake bridge, a `voice:liveState` `listening` event, then `voice:turn` `start`, `voice:turn` `end` and a `voice:transcript` carrying a `turnId`, the renderer calls `chat.send(sessionId, text)` exactly once and the Session shows the user message.
 
 **Acceptance Scenarios**:
 
@@ -36,7 +36,7 @@ A developer with live conversation turned on presses Start conversation beside t
 1. **Given** the agent is speaking and the developer speaks for at least 0.3 s, **Then** sound stops within one playback buffer, generation stops, the rest of that reply stays silent, the status shows "Hearing you", and the developer's words become the next turn.
 2. **Given** the agent's run is still streaming when the developer interrupts, **Then** the renderer stops the run (`chat.stop`) before the new message is sent, so the message is not queued behind the old reply.
 3. **Given** an interruption, **Then** the Speaking status says "Interrupted after N of M sentences" and records which sentences were fully played; the transcript is not edited.
-4. **Given** the agent's own voice from the speakers (no headphones), **Then** echo cancellation stops it from counting as an interruption: a reply played to completion with nobody speaking produces no `voice.interrupted` (live check).
+4. **Given** the agent's own voice from the speakers (no headphones), **Then** echo cancellation stops it from counting as an interruption: a reply played to completion with nobody speaking produces no `voice:interrupted` (live check).
 5. **Given** the first 300 ms of a sentence on speakers, **Then** no interruption can start (grace window); on headphones there is no grace window.
 6. **Given** the developer's first words are spoken while the agent is still talking, **Then** the words spoken during the 0.5 s before the interruption was detected are part of the turn (pre-roll).
 
@@ -98,12 +98,12 @@ A developer with live conversation turned on presses Start conversation beside t
 - **FR-004**: The sidecar protocol MUST bump to version 3 as in [contracts/voice-ipc-v3.md](./contracts/voice-ipc-v3.md): commands `mode`, `liveStart`, `liveStop`, `interrupt`; events `modeSet`, `liveReady`, `bargeInChanged`, `turn`, `interrupted`, `liveEnded`; `turnId` on `transcript`; two error codes. The sidecar accepts versions 1, 2 and 3, and every version 1 and 2 message behaves as before.
 - **FR-005**: Turn-taking MUST use Silero VAD through the sherpa-onnx VAD C API in the sidecar (ADR 0024). A turn starts after 0.3 s of speech and ends after `voiceLiveSilenceMs` of no speech (default 800, range 500 to 2000), capped at 120 s per turn; a burst under 0.3 s is ignored; speech resuming before the timer keeps the same turn.
 - **FR-006**: The sidecar MUST transcribe each closed speech segment of a turn while the timer runs and join the segments in order at the turn's end (ADR 0024 consequence), so end-of-turn latency is the timer plus the last segment's transcription, not the whole turn's.
-- **FR-007**: A turn's transcript MUST reach the renderer as `voice.transcript` with a `turnId`; the renderer MUST send it with `chat.send` to the Personal Agent's Session without a review step, never insert it into the composer, never touch the composer's draft, and send nothing when the trimmed text is empty.
+- **FR-007**: A turn's transcript MUST reach the renderer as `voice:transcript` with a `turnId`; the renderer MUST send it with `chat.send` to the Personal Agent's Session without a review step, never insert it into the composer, never touch the composer's draft, and send nothing when the trimmed text is empty.
 - **FR-008**: Echo cancellation MUST be `sonora` (WebRTC AEC3 port) inside the sidecar, fed the audio the sidecar plays as its render reference, running only while the agent speaks and never with output set to Headphones (ADR 0024). The voice activity detector MUST read the cancelled signal.
 - **FR-009**: Barge-in MUST follow ADR 0024: while a sentence plays, a speech segment of at least 0.3 s on the cancelled signal (not in the first 300 ms of a sentence on speakers) stops generation, flushes the playback buffer, sends `interrupted` with `spokenSentences`, and opens a turn that includes a 500 ms pre-roll. No word-count gate.
 - **FR-010**: `spokenSentences` MUST count only sentences of the reply whose last sample drained from the playback buffer; a generated or queued sentence does not count.
 - **FR-011**: Half-duplex MUST be the fallback (ADR 0024): while the agent speaks the microphone frames are dropped before the detector, and the interrupt is `interrupt` from the dictation chord. The sidecar enters it at start when the echo canceller cannot initialise, and mid-conversation after two suspect interruptions in a row (an interruption whose turn transcribes to nothing). The renderer shows which mode is in force.
-- **FR-012**: On `voice.interrupted` the renderer MUST stop the Session's run if it is working, mark the reply stopped for speech (spec 149's rule: later text of that reply stays silent), and record `spokenSentences`; it MUST NOT edit the transcript or add text to the next message. OMP owns history (Constitution Principle I).
+- **FR-012**: On `voice:interrupted` the renderer MUST stop the Session's run if it is working, mark the reply stopped for speech (spec 149's rule: later text of that reply stays silent), and record `spokenSentences`; it MUST NOT edit the transcript or add text to the next message. OMP owns history (Constitution Principle I).
 - **FR-013**: A live status MUST show the phase as text plus an icon (Starting, Listening, Hearing you, Thinking, Speaking, ended with its reason), a permanent "Microphone on" label while open, an End conversation button and, while speaking, Stop speaking; pulses off under reduced motion; a polite live region announces each phase change except "Hearing you", once each, and each error and fallback.
 - **FR-014**: The status MUST be reused or generalised from 149's `SpeakingStatus` and 148's `ComposerVoice`, live-region helper and `VoiceModelPanel` (props, never copies, FR-016 of 149), and mount only for the Personal Agent.
 - **FR-015**: Start and end MUST also be palette actions ("Start live conversation", "End live conversation", no chord), with `when()` true only when they can act.
@@ -125,7 +125,7 @@ A developer with live conversation turned on presses Start conversation beside t
 - **Live status** (backend to renderer, the `live` field of `VoiceStatus`, see the contract): `{ active: null | { sessionId, phase, bargeIn }, vad: { model, downloadedBytes, totalBytes } }`.
 - **Conversation** (backend): one at a time, keyed by `sessionId`; ends with a `LiveEndReason`.
 - **Turn**: `turnId`, start, end, `silenceMs`, `audioMs`, the transcript.
-- **Live phase** (renderer, derived): `preparing | listening | hearing | thinking | speaking | ended`, from `voice.liveState`, `voice.turn`, the Session status and `voice.speakState`.
+- **Live phase** (renderer, derived): `preparing | listening | hearing | thinking | speaking | ended`, from `voice:liveState`, `voice:turn`, the Session status and `voice:speakState`.
 - **Silero manifest**: `src-tauri/src/voice/manifest_vad.json` (URL, bytes, SHA-256) [GAP: URL and hash pinned by T220].
 
 ## Success Criteria *(mandatory)*
