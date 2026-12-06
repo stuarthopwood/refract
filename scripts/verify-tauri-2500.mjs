@@ -281,6 +281,8 @@ async function main() {
       await sleep(1000);
       check(held === 'listening' || held === 'error', `holding the button shows Listening or the error (${held})`);
       await shot('05-after-hold.png');
+      // A chord is refused while the previous recording is still transcribing, so the next scenario must start from idle.
+      await settle(sid, 'the held recording finishes transcribing');
     });
 
     await scenario('s6-escape', 'Escape while listening cancels without clearing the draft (FR-005)', async () => {
