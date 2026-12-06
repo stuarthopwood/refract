@@ -356,6 +356,18 @@ impl Checklist {
         self.readers.entry(reader.to_string()).or_default()
     }
 
+    /// Gives a Session that has no cursor yet one that starts at `rev`, so its first read does not
+    /// replay changes made before it joined. A migrated list's own reader already has an entry.
+    pub fn ensure_reader(&mut self, reader: &str) {
+        let rev = self.rev;
+        self.readers
+            .entry(reader.to_string())
+            .or_insert(ReaderCursor {
+                seen_rev: rev,
+                issued_seen_rev: 0,
+            });
+    }
+
     /// Moves the pre-version-4 cursors into `reader`'s entry: the list was that Session's own.
     pub fn seed_legacy_reader(&mut self, reader: &str) {
         let seen = self.legacy_agent_seen_rev.take();

@@ -145,6 +145,7 @@ fn do_create(
                 .active
                 .as_mut()
                 .expect("a duplicate has an active list");
+            list.ensure_reader(reader);
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
             let value = full_result(list, reader, role, true, Some(("ids", &ids)));
@@ -175,6 +176,7 @@ fn do_update(
     let Some(list) = file.active.as_mut() else {
         return Ok(Outcome::NoActive);
     };
+    list.ensure_reader(reader);
     if let Some(ids) = request_id
         .and_then(|id| recorded_ids(list, id))
         .map(<[String]>::to_vec)
@@ -230,6 +232,7 @@ fn do_get(
     let Some(list) = file.active.as_mut() else {
         return Ok(Outcome::NoActive);
     };
+    list.ensure_reader(reader);
     let unknown = |id: &str| ChecklistError::item(ErrorCode::UnknownItem, id);
     let start = match after {
         Some(id) => {
@@ -352,6 +355,7 @@ pub async fn checklist_with(
         Ok(args) => args,
         Err(_) => return Ok(invalid(offending_field(args))),
     };
+    // The tree is resolved once per call, so a mode change or move landing before the write is applied in this one call's window is accepted.
     let tree = host.tree_caller().await;
     let role = tree.as_ref().map(|t| t.role);
     let target = tree

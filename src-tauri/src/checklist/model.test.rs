@@ -44,6 +44,34 @@ fn counters_persisted_not_derived() {
     assert_eq!(reloaded.active.unwrap().next_item_seq, 8);
 }
 
+#[test]
+fn a_new_reader_starts_at_the_current_rev_and_an_existing_one_is_kept() {
+    let mut list = Checklist::empty("p1".into(), "t".into(), "now".into());
+    list.rev = 7;
+    list.cursor_mut("old").seen_rev = 2;
+
+    list.ensure_reader("new");
+    list.ensure_reader("old");
+
+    assert_eq!(list.cursor("new").seen_rev, 7);
+    assert_eq!(list.cursor("new").issued_seen_rev, 0);
+    assert_eq!(list.cursor("old").seen_rev, 2);
+}
+
+#[test]
+fn a_migrated_reader_keeps_its_old_cursor_when_it_next_reads() {
+    let mut file: ChecklistFile = serde_json::from_str(FIXTURE).unwrap();
+    let list = file.active.as_mut().unwrap();
+    list.rev = 9;
+    list.seed_legacy_reader("owner");
+    let migrated = list.cursor("owner");
+
+    list.ensure_reader("owner");
+
+    assert_eq!(list.cursor("owner"), migrated);
+    assert_eq!(migrated.seen_rev, 7);
+}
+
 fn wire<T: serde::Serialize>(values: &[T]) -> Vec<String> {
     values
         .iter()
