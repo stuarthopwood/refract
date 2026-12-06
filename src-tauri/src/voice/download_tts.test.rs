@@ -241,3 +241,48 @@ async fn a_killed_connection_resumes_from_the_bytes_already_stored() {
         .expect("the second request carries a Range");
     assert!(resumed > 0, "the resume starts after the stored bytes");
 }
+
+#[tokio::test]
+async fn licence_and_readme_install_beside_the_weights_and_go_with_the_model() {
+    let readme: &[u8] = b"Pocket TTS";
+    let archive = tar_bz2(&[
+        TarEntry::file("m/w.onnx", WEIGHTS),
+        TarEntry::file("m/LICENSE", LICENSE),
+        TarEntry::file("m/README.md", readme),
+    ]);
+    let (dir, model_dir, _) = setup(&archive);
+    let manifest = tts_manifest_for(
+        &archive,
+        &[
+            ("w.onnx", WEIGHTS),
+            ("LICENSE", LICENSE),
+            ("README.md", readme),
+        ],
+    );
+    let voice = dir.path().join("voice");
+    let clip_dir = voice.join("reply-voice");
+    let stt_dir = voice.join("parakeet");
+    for (folder, name) in [(&clip_dir, "clip.wav"), (&stt_dir, "model.onnx")] {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(folder.join(name), b"keep").unwrap();
+    }
+
+    install(
+        &engine(&model_dir, u64::MAX),
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(std::fs::read(model_dir.join("LICENSE")).unwrap(), LICENSE);
+    assert_eq!(std::fs::read(model_dir.join("README.md")).unwrap(), readme);
+
+    remove(&model_dir).unwrap();
+
+    assert!(!model_dir.join("LICENSE").exists());
+    assert!(!model_dir.join("README.md").exists());
+    assert!(clip_dir.join("clip.wav").exists());
+    assert!(stt_dir.join("model.onnx").exists());
+}
