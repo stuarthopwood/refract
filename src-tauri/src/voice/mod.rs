@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod clip;
 pub mod download;
 pub mod download_tts;
 pub mod error;
