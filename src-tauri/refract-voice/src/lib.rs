@@ -11,8 +11,12 @@ pub mod protocol;
 #[cfg(feature = "sidecar")]
 pub mod resample;
 #[cfg(feature = "sidecar")]
+pub mod segment;
+#[cfg(feature = "sidecar")]
 pub mod session;
 pub mod silence;
+#[cfg(feature = "sidecar")]
+mod worker;
 
 /// Version carried in every message's `v` field. Bumped when the wire contract changes.
 pub const PROTOCOL_VERSION: u32 = 1;

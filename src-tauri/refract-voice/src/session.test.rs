@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::capture::CaptureError;
+use crate::engine::{LoadInfo, Transcript};
 use crate::protocol::DeviceInfo;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -80,8 +81,14 @@ impl Recognizer for FakeRecognizer {
     fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript, EngineError> {
         assert!(!self.panic_on_transcribe, "boom");
         self.transcribed.lock().unwrap().push(samples.len());
+        // One phrase of text per run of loud samples, so splitting audio at a pause cannot
+        // change the words, which is what the joined transcript must preserve.
+        let runs = samples
+            .split(|s| s.abs() < 0.1)
+            .filter(|run| !run.is_empty())
+            .count();
         Ok(Transcript {
-            text: TEXT.to_owned(),
+            text: vec![TEXT; runs].join(" "),
             infer_ms: 3,
         })
     }
@@ -543,6 +550,183 @@ fn a_malformed_line_is_reported_without_ending_the_loop() {
 
     assert_eq!(error_of(h.next_reply()), (None, ErrorCode::Internal));
     assert_eq!(error_of(h.next_reply()), (Some(2), ErrorCode::Internal));
+}
+
+#[test]
+fn the_joined_transcript_equals_the_unsegmented_one() {
+    let audio = [
+        phrase(700),
+        hush(800),
+        phrase(700),
+        hush(900),
+        phrase(500),
+        hush(300),
+    ]
+    .concat();
+    let mut whole = FakeRecognizer {
+        gate: None,
+        panic_on_transcribe: false,
+        transcribed: Arc::default(),
+    };
+    let expected = whole.transcribe(&audio).unwrap().text;
+    let mut h = Harness::new();
+    h.send(&load(1));
+    assert!(matches!(h.next_reply(), Event::Ready { .. }));
+    h.send(&start(2));
+    h.capture.feed(&audio);
+    wait_for_calls(&h, 2);
+    h.send(&Command::Stop { id: 3 });
+
+    match h.next_reply() {
+        Event::Transcript { text, audio_ms, .. } => {
+            assert_eq!(text, expected);
+            assert_eq!(audio_ms, 3900);
+        }
+        other => panic!("expected a transcript, got {other:?}"),
+    }
+    assert_eq!(h.transcribed.lock().unwrap().len(), 3);
+}
+
+fn phrase(ms: usize) -> Vec<f32> {
+    vec![0.2; 16 * ms]
+}
+
+/// Room noise: below the pause threshold, but not the exact zeros that mean a muted microphone.
+fn hush(ms: usize) -> Vec<f32> {
+    vec![0.001; 16 * ms]
+}
+
+fn wait_for_calls(h: &Harness, count: usize) {
+    let deadline = Instant::now() + TIMEOUT;
+    while h.transcribed.lock().unwrap().len() < count {
+        assert!(
+            Instant::now() < deadline,
+            "recogniser not called {count} times"
+        );
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_phrase_is_transcribed_while_the_key_is_held_and_stop_only_does_the_tail() {
+    let mut h = Harness::new();
+    h.send(&load(1));
+    assert!(matches!(h.next_reply(), Event::Ready { .. }));
+    h.send(&start(2));
+    h.capture
+        .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
+
+    wait_for_calls(&h, 1);
+    assert_eq!(*h.transcribed.lock().unwrap(), vec![25_600]);
+    h.send(&Command::Stop { id: 3 });
+
+    assert_eq!(
+        h.next_reply(),
+        Event::Transcript {
+            id: 3,
+            text: format!("{TEXT} {TEXT}"),
+            audio_ms: 3000,
+            infer_ms: 6
+        }
+    );
+    assert_eq!(
+        *h.transcribed.lock().unwrap(),
+        vec![25_600, 22_400],
+        "stop transcribed the last phrase only"
+    );
+}
+
+#[test]
+fn a_quiet_tail_after_the_last_phrase_costs_stop_no_transcription() {
+    let mut h = Harness::new();
+    h.send(&load(1));
+    assert!(matches!(h.next_reply(), Event::Ready { .. }));
+    h.send(&start(2));
+    h.capture.feed(&[phrase(1000), hush(1000)].concat());
+    wait_for_calls(&h, 1);
+    h.send(&Command::Stop { id: 3 });
+
+    assert_eq!(
+        h.next_reply(),
+        Event::Transcript {
+            id: 3,
+            text: TEXT.to_owned(),
+            audio_ms: 2000,
+            infer_ms: 3
+        }
+    );
+    assert_eq!(h.transcribed.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn cancel_drops_phrases_still_queued_and_the_next_recording_starts_clean() {
+    let (release, gate) = channel();
+    let mut h = Harness::with(Options {
+        gate: Some(gate),
+        ..Options::default()
+    });
+    h.send(&start(1));
+    h.send(&load(2));
+    h.capture
+        .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
+    thread::sleep(Duration::from_millis(60));
+    h.send(&Command::Cancel { id: 3 });
+    h.send(&Command::Devices { id: 4 });
+    assert!(matches!(h.next_reply(), Event::Devices { id: 4, .. }));
+    release.send(()).unwrap();
+    assert_eq!(h.next_reply(), Event::Ready { id: 2, load_ms: 7 });
+
+    h.send(&start(5));
+    h.capture.feed(&phrase(100));
+    h.send(&Command::Stop { id: 6 });
+
+    assert_eq!(
+        h.next_reply(),
+        Event::Transcript {
+            id: 6,
+            text: TEXT.to_owned(),
+            audio_ms: 100,
+            infer_ms: 3
+        }
+    );
+    assert_eq!(*h.transcribed.lock().unwrap(), vec![1600]);
+}
+
+#[test]
+fn a_failed_phrase_becomes_the_one_error_for_stop() {
+    let mut h = Harness::with(Options {
+        engine_error: Some(EngineError::new(ErrorCode::ModelMissing, "no model")),
+        ..Options::default()
+    });
+    h.send(&start(1));
+    h.capture
+        .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
+    thread::sleep(Duration::from_millis(60));
+    h.send(&Command::Stop { id: 2 });
+
+    assert_eq!(error_of(h.next_reply()), (Some(2), ErrorCode::ModelMissing));
+    let (_, rest, _) = h.finish();
+    assert!(
+        rest.iter().all(|e| matches!(e, Event::Level { .. })),
+        "exactly one terminal event, got {rest:?}"
+    );
+}
+
+#[test]
+fn a_recogniser_panic_on_a_phrase_ends_the_loop_with_a_failure_code() {
+    let mut h = Harness::with(Options {
+        panic_on_transcribe: true,
+        ..Options::default()
+    });
+    h.send(&load(1));
+    assert!(matches!(h.next_reply(), Event::Ready { .. }));
+    h.send(&start(2));
+    h.capture
+        .feed(&[phrase(1000), hush(1000), phrase(1000)].concat());
+
+    assert_eq!(error_of(h.next_reply()), (None, ErrorCode::Internal));
+    let outcome = h.handle.join().unwrap().unwrap();
+    assert_eq!(outcome, Outcome::EngineCrashed);
 }
 
 fn args(list: &[&str]) -> Vec<String> {

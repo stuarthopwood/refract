@@ -1,22 +1,24 @@
-//! The sidecar's command loop. The loop thread owns the microphone and stdout. The recogniser lives
-//! on its own thread, so a `start` that arrives while the model is still loading begins recording
-//! at once and the audio waits in the job queue behind the load.
+//! The sidecar's command loop. The loop thread owns the microphone and stdout; the recogniser
+//! lives on its own thread (see `worker`). Audio is cut into phrases at pauses while the key is
+//! held and each phrase is queued for transcription at once, so `stop` waits only for the last one.
 
 use std::fmt::Display;
 use std::io::{self, BufRead, Write};
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
 use crate::capture::Capture;
-use crate::engine::{EngineError, LoadInfo, Recognizer, Transcript};
+use crate::engine::{EngineError, Recognizer};
 use crate::protocol::{decode_line, encode_line, Command, ErrorCode, Event};
 use crate::resample::TARGET_RATE;
+use crate::segment::{rms, Segmenter};
 use crate::silence::SilenceDetector;
+use crate::worker::{worker, Job, Reply};
 
 /// Threads handed to the model when neither the command line nor `load` names a count.
 pub const DEFAULT_THREADS: u32 = 2;
@@ -88,86 +90,10 @@ impl Outcome {
     }
 }
 
-enum Job {
-    Load {
-        id: u64,
-        dir: PathBuf,
-        threads: u32,
-    },
-    Transcribe {
-        id: u64,
-        samples: Vec<f32>,
-        audio_ms: u64,
-    },
-}
-
-impl Job {
-    fn id(&self) -> u64 {
-        match self {
-            Job::Load { id, .. } | Job::Transcribe { id, .. } => *id,
-        }
-    }
-}
-
-enum Reply {
-    Loaded(u64, Result<LoadInfo, EngineError>),
-    Transcribed {
-        id: u64,
-        audio_ms: u64,
-        result: Result<Transcript, EngineError>,
-    },
-    Crashed(u64),
-}
-
 enum Msg {
     Line(Vec<u8>),
     InputClosed,
     Worker(Reply),
-}
-
-fn copy_error(error: &EngineError) -> EngineError {
-    EngineError::new(error.code, error.message.clone())
-}
-
-fn run_job<R: Recognizer>(recognizer: &mut Result<R, EngineError>, job: Job) -> Reply {
-    match (job, recognizer) {
-        (Job::Load { id, dir, threads }, Ok(r)) => Reply::Loaded(id, r.load(&dir, threads)),
-        (Job::Load { id, .. }, Err(e)) => Reply::Loaded(id, Err(copy_error(e))),
-        (
-            Job::Transcribe {
-                id,
-                samples,
-                audio_ms,
-            },
-            Ok(r),
-        ) => Reply::Transcribed {
-            id,
-            audio_ms,
-            result: r.transcribe(&samples),
-        },
-        (Job::Transcribe { id, audio_ms, .. }, Err(e)) => Reply::Transcribed {
-            id,
-            audio_ms,
-            result: Err(copy_error(e)),
-        },
-    }
-}
-
-fn worker<R: Recognizer>(
-    make: impl FnOnce() -> Result<R, EngineError>,
-    jobs: Receiver<Job>,
-    replies: Sender<Msg>,
-) {
-    let mut recognizer = make();
-    for job in jobs {
-        let id = job.id();
-        let reply = catch_unwind(AssertUnwindSafe(|| run_job(&mut recognizer, job)))
-            .unwrap_or(Reply::Crashed(id));
-        let crashed = matches!(reply, Reply::Crashed(_));
-        if replies.send(Msg::Worker(reply)).is_err() || crashed {
-            return;
-        }
-    }
 }
 
 fn read_commands(mut input: impl BufRead, messages: Sender<Msg>) {
@@ -185,19 +111,15 @@ fn read_commands(mut input: impl BufRead, messages: Sender<Msg>) {
     let _ = messages.send(Msg::InputClosed);
 }
 
-fn rms(chunk: &[f32]) -> f32 {
-    if chunk.is_empty() {
-        return 0.0;
-    }
-    (chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32).sqrt()
-}
-
 fn audio_ms(samples: usize) -> u64 {
     samples as u64 * 1000 / u64::from(TARGET_RATE)
 }
 
 struct Recording {
-    samples: Vec<f32>,
+    /// Numbers this recording's jobs; the worker drops a cancelled take's queued segments.
+    take: u64,
+    segmenter: Segmenter,
+    total_samples: usize,
     silence: SilenceDetector,
     heard_sound: bool,
     reported_silent: bool,
@@ -205,9 +127,11 @@ struct Recording {
 }
 
 impl Recording {
-    fn new() -> Self {
+    fn new(take: u64) -> Self {
         Self {
-            samples: Vec::new(),
+            take,
+            segmenter: Segmenter::new(),
+            total_samples: 0,
             silence: SilenceDetector::new(),
             heard_sound: false,
             reported_silent: false,
@@ -215,13 +139,14 @@ impl Recording {
         }
     }
 
-    /// Keeps `chunk` and returns whether it completed a second of digital silence.
-    fn absorb(&mut self, chunk: &[f32]) -> bool {
+    /// Keeps `chunk`. Returns whether it completed a second of digital silence, and the phrases
+    /// it closed.
+    fn absorb(&mut self, chunk: &[f32]) -> (bool, Vec<Vec<f32>>) {
         self.heard_sound |= chunk.iter().any(|s| *s != 0.0);
         let tripped = self.silence.feed(chunk);
         self.reported_silent |= tripped;
-        self.samples.extend_from_slice(chunk);
-        tripped
+        self.total_samples += chunk.len();
+        (tripped, self.segmenter.feed(chunk))
     }
 }
 
@@ -230,6 +155,9 @@ struct Session<C, O, L> {
     out: O,
     log: L,
     jobs: Sender<Job>,
+    /// Highest take the worker must not run segments for.
+    cancelled: Arc<AtomicU64>,
+    next_take: u64,
     settings: Settings,
     recording: Option<Recording>,
     next_level: Instant,
@@ -255,14 +183,24 @@ where
 {
     let (messages, inbox) = mpsc::channel();
     let (jobs, job_queue) = mpsc::channel();
+    let cancelled = Arc::new(AtomicU64::new(0));
     let reader_messages = messages.clone();
     thread::spawn(move || read_commands(input, reader_messages));
-    thread::spawn(move || worker(make_recognizer, job_queue, messages));
+    thread::spawn({
+        let cancelled = Arc::clone(&cancelled);
+        move || {
+            worker(make_recognizer, job_queue, cancelled, move |reply| {
+                messages.send(Msg::Worker(reply)).is_ok()
+            });
+        }
+    });
     let mut session = Session {
         capture,
         out: output,
         log,
         jobs,
+        cancelled,
+        next_take: 1,
         settings,
         recording: None,
         next_level: Instant::now(),
@@ -334,17 +272,21 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 } else {
                     threads
                 };
-                return self.submit(Job::Load {
+                return self.submit(
                     id,
-                    dir: model_dir.into(),
-                    threads,
-                });
+                    Job::Load {
+                        id,
+                        dir: model_dir.into(),
+                        threads,
+                    },
+                );
             }
             Command::Start { device_id, .. } => self.start(id, device_id.as_deref())?,
             Command::Stop { .. } => return self.stop(id),
             Command::Cancel { .. } => {
-                if self.recording.take().is_some() {
+                if let Some(recording) = self.recording.take() {
                     self.capture.stop();
+                    self.abandon(recording.take);
                     self.note("recording cancelled");
                 }
             }
@@ -367,7 +309,8 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         }
         match self.capture.start(device_id) {
             Ok(()) => {
-                self.recording = Some(Recording::new());
+                self.recording = Some(Recording::new(self.next_take));
+                self.next_take += 1;
                 self.next_level = Instant::now() + self.settings.level_interval;
                 self.note("recording started");
                 Ok(())
@@ -382,8 +325,11 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
             return Ok(None);
         };
         let tail = self.capture.stop();
-        recording.absorb(&tail);
+        let (_, closed) = recording.absorb(&tail);
+        let take = recording.take;
+        self.queue(take, closed);
         if recording.disconnected {
+            self.abandon(take);
             self.error(
                 Some(id),
                 ErrorCode::MicDisconnected,
@@ -392,6 +338,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
             return Ok(None);
         }
         if recording.reported_silent && !recording.heard_sound {
+            self.abandon(take);
             self.error(
                 Some(id),
                 ErrorCode::MicSilent,
@@ -399,19 +346,39 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
             )?;
             return Ok(None);
         }
-        let audio_ms = audio_ms(recording.samples.len());
+        let audio_ms = audio_ms(recording.total_samples);
         self.note(format_args!(
             "recording stopped after {audio_ms} ms of audio"
         ));
-        self.submit(Job::Transcribe {
+        self.submit(
             id,
-            samples: recording.samples,
-            audio_ms,
-        })
+            Job::Finish {
+                id,
+                take,
+                tail: recording.segmenter.finish(),
+                audio_ms,
+            },
+        )
     }
 
-    fn submit(&mut self, job: Job) -> io::Result<Option<Outcome>> {
-        let id = job.id();
+    /// Queues closed phrases for transcription while the key is still held.
+    fn queue(&mut self, take: u64, segments: Vec<Vec<f32>>) {
+        for samples in segments {
+            self.note(format_args!(
+                "phrase of {} ms queued",
+                audio_ms(samples.len())
+            ));
+            // A send fails only after the worker has exited, and it reports a crash first.
+            let _ = self.jobs.send(Job::Segment { take, samples });
+        }
+    }
+
+    /// Tells the worker to skip what it has not yet run of `take`.
+    fn abandon(&self, take: u64) {
+        self.cancelled.fetch_max(take, Ordering::Release);
+    }
+
+    fn submit(&mut self, id: u64, job: Job) -> io::Result<Option<Outcome>> {
         if self.jobs.send(job).is_ok() {
             return Ok(None);
         }
@@ -451,7 +418,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 self.error(Some(id), e.code, e.message)?;
             }
             Reply::Crashed(id) => {
-                self.error(Some(id), ErrorCode::Internal, "the speech engine crashed")?;
+                self.error(id, ErrorCode::Internal, "the speech engine crashed")?;
                 return Ok(Some(self.close(Outcome::EngineCrashed)));
             }
         }
@@ -468,7 +435,9 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         }
         match self.capture.drain() {
             Ok(chunk) => {
-                let silent = recording.absorb(&chunk);
+                let (silent, closed) = recording.absorb(&chunk);
+                let take = recording.take;
+                self.queue(take, closed);
                 self.emit(&Event::Level { rms: rms(&chunk) })?;
                 if silent {
                     self.error(
