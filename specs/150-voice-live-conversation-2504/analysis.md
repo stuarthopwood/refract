@@ -18,7 +18,7 @@ All 26 functional requirements and all 10 success criteria are covered by at lea
 ## Constitution and AGENTS.md
 
 - Principle V (Tauri security baseline): no CSP or capability change; T202 and T241 prove it. PASS.
-- Principle I (OMP owns history): `voice.interrupted` records `spokenSentences` in renderer state only. PASS.
+- Principle I (OMP owns history): `voice:interrupted` records `spokenSentences` in renderer state only. PASS.
 - Testing: every code task names tests that catch consumer-visible bugs (lost, duplicated or reordered turns; a false interruption; an open microphone; a refusal that spawns the sidecar); none tests wiring alone. PASS.
 - Comments and size: the 600-line cap is a stated constraint; `session.rs` is split first if T209 grows. PASS.
 - Reusable UI: `LiveStatus`, the settings group and the Silero panel reuse 148 and 149 components by props (T232, T234). PASS.
