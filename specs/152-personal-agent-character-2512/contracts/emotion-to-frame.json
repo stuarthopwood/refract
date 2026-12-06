@@ -1,0 +1,18 @@
+{
+  "emotionToFrame": {
+    "idle": "idle",
+    "happy": "idle",
+    "listening": "idle",
+    "working": "working",
+    "thinking": "thinking",
+    "waiting": "thinking",
+    "smug": "thinking",
+    "excited": "excited",
+    "amused": "excited",
+    "surprised": "surprised",
+    "confused": "surprised",
+    "concerned": "concerned",
+    "sad": "concerned",
+    "sleepy": "idle"
+  }
+}

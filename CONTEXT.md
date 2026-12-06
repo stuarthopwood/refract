@@ -37,11 +37,11 @@ The small animated, decorative mark that shows the **Personal Agent**'s state (i
 _Avoid_: avatar, mascot, status dot (a **Session**'s state icon is a different control)
 
 **Character**:
-The **Personal Agent**'s animated SVG figure in the bottom-right of its chat pane, showing one of 14 emotions: 7 rest poses and 7 reactions. It is an inline SVG rig with named parts, animated by CSS transform and opacity and coloured from theme tokens (#2515).
+The **Personal Agent**'s animated figure in the bottom-right of its chat pane, showing one of 14 emotions: 7 rest poses and 7 reactions. It is one of six transparent PNG frames drawn on a canvas by a strip-warp animator (bob, squash, breathing, blink, eye and mouth distortion); a Rust state machine turns the **Session**'s lifecycle into the emotion and sends it as `avatar:state` (#2515, ADR 0027). The renderer only draws what it is told.
 _Avoid_: mascot, avatar
 
 **Character pack**:
-A sanitised SVG plus a `character.json` that names the SVG's parts and maps each emotion to a pose; Rust validates both before the renderer sees them. Bundled packs live in `src-tauri/resources/characters/`; the developer's own packs live in `<data dir>/characters/`. A pack's name is independent of the **Personal Agent**'s name.
+Six PNG frames plus a manifest JSON that maps each of the 14 emotions to a frame and names the face landmarks; Rust validates the manifest (unknown fields rejected) before the renderer sees it. One default pack ships with the app (#2512); the developer's own packs, in `<data dir>/characters/`, arrive with #2514. A pack's name is independent of the **Personal Agent**'s name.
 
 **Child Session**:
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.

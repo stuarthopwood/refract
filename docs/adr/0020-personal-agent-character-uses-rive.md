@@ -1,6 +1,6 @@
 # The Personal Agent character renders with Rive and a WASM-enabled CSP
 
-Status: Superseded (2026-12-02): Rive dropped for an inline SVG rig; the CSP is unchanged. Date: 2026-12-01. Decider: Stuart (epic #2515 grill).
+Status: Superseded by [ADR 0027](0027-personal-agent-character-follows-the-ai-studio-kit.md) (2026-12-06): the AI Studio kit (PNG frames, Canvas2D animator, Rust state machine) replaces Rive; before that, 2026-12-02 dropped Rive for an inline SVG rig. The CSP is unchanged. Date: 2026-12-01. Decider: Stuart (epic #2515 grill).
 
 Epic #2515 gives the **Personal Agent** an animated **Character** in the bottom-right of its chat pane, showing one of 14 emotions. The renderer decides the shape of the CSP, the pack format and the security review, so this record is written before the spike (#2511) starts.
 
