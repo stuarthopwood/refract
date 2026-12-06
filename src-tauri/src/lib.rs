@@ -225,7 +225,8 @@ pub fn run() {
     let data_dir_for_setup = data_dir.clone();
     let data_dir_for_exit = data_dir.clone();
 
-    let voice = ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone());
+    let voice =
+        ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone(), registry.clone());
     let voice_for_exit = voice.clone();
     let app_state = AppState {
         data_dir,

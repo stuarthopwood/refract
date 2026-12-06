@@ -20,8 +20,8 @@ use super::events::{EventSink, RecordingInfo, VoiceEvent};
 use super::manager::VoiceManager;
 use super::manifest::Manifest;
 use super::model_dir;
-use super::spawn::ClosureSpawner;
 use super::service_tts::{initial_view, Tts, TtsParts, TtsStatus, TtsView};
+use super::spawn::ClosureSpawner;
 
 /// Sends one renderer event; the caller holds no `AppHandle`, so tests capture instead.
 pub type Emit = Arc<dyn Fn(&'static str, Value) + Send + Sync>;
@@ -201,10 +201,11 @@ pub struct VoiceService {
     pub(super) manager: VoiceManager<ClosureSpawner>,
     download_with: DownloadFn,
     model: Arc<Mutex<ModelStatus>>,
+    emit: Emit,
     download: Mutex<Option<DownloadRun>>,
     /// Set while the model folder is being deleted, so nothing starts that would reopen the files.
     removing: AtomicBool,
-    tts: Tts,
+    pub(super) tts: Tts,
 }
 
 impl VoiceService {

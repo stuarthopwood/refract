@@ -16,8 +16,10 @@ use super::manifest::Manifest;
 use super::manifest_tts::TtsManifest;
 use super::model_dir;
 use super::service::{DownloadFn, Emit, Parts, VoiceService};
+use super::service_tts::TtsParts;
 use super::sidecar::{DynWriter, SidecarClient};
 use super::spawn::{ClosureSpawner, Launched};
+use crate::store::session_kind::SessionKind;
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
 
@@ -104,6 +106,7 @@ impl Fakes {
             emit: self.emit(),
             spawner: self.spawner(),
             download: self.download(),
+            tts: tts_parts(),
         })
     }
 
@@ -293,6 +296,18 @@ pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsMa
         entries.join(",")
     ))
     .expect("the test manifest is valid")
+}
+
+/// Text-to-speech parts whose download writes nothing and whose only Personal Agent session is
+/// `personal`.
+fn tts_parts() -> TtsParts {
+    TtsParts {
+        manifest: Arc::new(tts_manifest_for(b"archive", &[("model.bin", b"weights")])),
+        download: Arc::new(|_, _, _, _| Box::pin(async { Ok(()) })),
+        kinds: Arc::new(|id: String| {
+            Box::pin(async move { (id == "personal").then_some(SessionKind::Personal) })
+        }),
+    }
 }
 
 /// A loopback HTTP server that serves one body at any path and honours `Range`; the first

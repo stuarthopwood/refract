@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use serde_json::Value;
 
+use crate::store::registry::RegistryStore;
 use crate::voice::service::{Parts, ServiceError, VoiceService, VoiceStatus};
+use crate::voice::service_tts::TtsParts;
+use crate::voice::speak::KindLookup;
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
@@ -24,6 +27,7 @@ pub fn register(d: &mut Dispatcher) {
 pub fn app_service(
     data_dir: PathBuf,
     app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
+    registry: Arc<tokio::sync::Mutex<RegistryStore>>,
 ) -> Arc<VoiceService> {
     VoiceService::new(Parts::production(
         data_dir,
@@ -36,7 +40,16 @@ pub fn app_service(
                 crate::events::emit(&app, name, payload);
             }
         }),
+        TtsParts::production(registry_kinds(registry)),
     ))
+}
+
+/// Reads a session's kind from the registry, so only the Personal Agent is spoken for.
+fn registry_kinds(registry: Arc<tokio::sync::Mutex<RegistryStore>>) -> KindLookup {
+    Arc::new(move |id: String| {
+        let registry = Arc::clone(&registry);
+        Box::pin(async move { registry.lock().await.get_session(&id).map(|s| s.kind) })
+    })
 }
 
 fn ipc_error(err: ServiceError) -> IpcError {

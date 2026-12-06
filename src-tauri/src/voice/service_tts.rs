@@ -14,7 +14,7 @@ use tokio::sync::watch;
 
 use crate::events::VOICE_DOWNLOAD_PROGRESS;
 
-use super::clip::{reference_clip_path_for, ClipInfo};
+use super::clip::ClipInfo;
 use super::download::Progress;
 use super::download_tts::{self, TtsDownloadError};
 use super::events::{SpeakEvent, SpeakSink};
@@ -27,7 +27,7 @@ use super::service::{
 };
 use super::spawn::ClosureSpawner;
 use super::speak::{KindLookup, SpeakManager};
-use super::tts_model_dir;
+use super::{reference_clip_path, tts_model_dir};
 
 pub type TtsDownloadFuture = Pin<Box<dyn Future<Output = Result<(), TtsDownloadError>> + Send>>;
 /// Fetches and unpacks the text-to-speech model into a folder; swapped out so tests need no network.
@@ -79,6 +79,35 @@ pub struct TtsStatus {
     pub speaking: Option<Speaking>,
 }
 
+impl TtsStatus {
+    /// What the disk says when nothing is downloading.
+    fn at_rest(data_dir: &Path, model_dir: &Path, files: &Manifest, total: u64) -> Self {
+        let model = disk_status(data_dir, model_dir, files).model;
+        let have = if model == ModelState::Ready { total } else { 0 };
+        Self {
+            model,
+            downloaded_bytes: have,
+            total_bytes: total,
+            free_bytes: free_bytes(data_dir),
+            clip: None,
+            speaking: None,
+        }
+    }
+}
+
+/// The last text-to-speech status, which `voice:state` reuses because the recording manager
+/// emits it while holding its lock, so it must not touch the disk.
+pub(super) type TtsView = Arc<Mutex<TtsStatus>>;
+
+pub(super) fn initial_view(data_dir: &Path, parts: &TtsParts) -> TtsView {
+    Arc::new(Mutex::new(TtsStatus::at_rest(
+        data_dir,
+        &tts_model_dir(data_dir),
+        &parts.manifest.files_manifest(),
+        parts.manifest.archive.bytes,
+    )))
+}
+
 /// Forwards the speech events to the renderer and remembers what is being spoken.
 struct SpeakOut {
     emit: Emit,
@@ -116,6 +145,7 @@ pub(super) struct Tts {
     clip: Mutex<Option<ClipInfo>>,
     speaking: Arc<Mutex<Option<Speaking>>>,
     speak: SpeakManager<ClosureSpawner>,
+    view: TtsView,
 }
 
 impl Tts {
@@ -124,6 +154,7 @@ impl Tts {
         parts: TtsParts,
         manager: &VoiceManager<ClosureSpawner>,
         emit: Emit,
+        view: TtsView,
     ) -> Self {
         let model_dir = tts_model_dir(data_dir);
         let files = parts.manifest.files_manifest();
@@ -138,7 +169,7 @@ impl Tts {
             parts.kinds,
             model_dir.clone(),
             files.clone(),
-            reference_clip_path_for(data_dir),
+            reference_clip_path(data_dir),
         );
         Self {
             data_dir: data_dir.to_path_buf(),
@@ -152,37 +183,38 @@ impl Tts {
             clip: Mutex::new(None),
             speaking,
             speak,
+            view,
         }
     }
 
-    /// Reads the disk and the download slot only.
+    /// Reads the disk and the download slot only, and refreshes the view.
     pub(super) fn status(&self) -> TtsStatus {
-        let total = self.manifest.archive.bytes;
-        let (model, downloaded_bytes, total_bytes) =
-            match lock(&self.download).as_ref().map(|run| run.progress) {
+        let running = lock(&self.download).as_ref().map(|run| run.progress);
+        let mut status = match running {
+            Some(progress) => TtsStatus {
                 // The archive is whole but the files are not yet unpacked and checked.
-                Some(progress) if progress.downloaded_bytes >= progress.total_bytes => {
-                    (ModelState::Verifying, progress.downloaded_bytes, progress.total_bytes)
-                }
-                Some(progress) => (
-                    ModelState::Downloading,
-                    progress.downloaded_bytes,
-                    progress.total_bytes,
-                ),
-                None => {
-                    let model = disk_status(&self.data_dir, &self.model_dir, &self.files).model;
-                    let have = if model == ModelState::Ready { total } else { 0 };
-                    (model, have, total)
-                }
-            };
-        TtsStatus {
-            model,
-            downloaded_bytes,
-            total_bytes,
-            free_bytes: free_bytes(&self.data_dir),
-            clip: lock(&self.clip).clone(),
-            speaking: lock(&self.speaking).clone(),
-        }
+                model: if progress.downloaded_bytes >= progress.total_bytes {
+                    ModelState::Verifying
+                } else {
+                    ModelState::Downloading
+                },
+                downloaded_bytes: progress.downloaded_bytes,
+                total_bytes: progress.total_bytes,
+                free_bytes: free_bytes(&self.data_dir),
+                clip: None,
+                speaking: None,
+            },
+            None => TtsStatus::at_rest(
+                &self.data_dir,
+                &self.model_dir,
+                &self.files,
+                self.manifest.archive.bytes,
+            ),
+        };
+        status.clip = lock(&self.clip).clone();
+        status.speaking = lock(&self.speaking).clone();
+        *lock(&self.view) = status.clone();
+        status
     }
 }
 
@@ -208,7 +240,9 @@ impl VoiceService {
         }
     }
 
-    fn join_or_start_tts_download(self: &Arc<Self>) -> watch::Receiver<Option<Result<(), Failure>>> {
+    fn join_or_start_tts_download(
+        self: &Arc<Self>,
+    ) -> watch::Receiver<Option<Result<(), Failure>>> {
         let (cancel, sender, receiver) = {
             let mut slot = lock(&self.tts.download);
             if let Some(run) = slot.as_ref() {
@@ -274,7 +308,9 @@ impl VoiceService {
         self.cancel_tts_running();
     }
 
-    fn cancel_tts_running(&self) -> Option<watch::Receiver<Option<Result<(), Failure>>>> {
+    pub(super) fn cancel_tts_running(
+        &self,
+    ) -> Option<watch::Receiver<Option<Result<(), Failure>>>> {
         let slot = lock(&self.tts.download);
         let run = slot.as_ref()?;
         run.cancel.store(true, Ordering::Relaxed);

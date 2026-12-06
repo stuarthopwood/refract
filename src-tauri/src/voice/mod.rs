@@ -12,6 +12,7 @@ pub mod manager;
 pub mod manifest;
 pub mod manifest_tts;
 pub mod service;
+pub mod service_tts;
 pub mod sidecar;
 pub mod spawn;
 pub mod speak;
