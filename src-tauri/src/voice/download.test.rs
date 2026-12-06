@@ -23,6 +23,8 @@ struct Behaviour {
     kill_first_after: Option<usize>,
     /// `/m/<name>` answers 302 to `<location>/<name>`; `/cdn/<name>` serves the file.
     redirect_to: Option<String>,
+    /// Any request carrying `Range` is answered 416, as a server that disagrees with the part does.
+    refuse_range: bool,
 }
 
 struct Server {
@@ -91,6 +93,12 @@ async fn serve(
         let reply = format!(
             "HTTP/1.1 302 Found\r\nLocation: {location}{name}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         );
+        stream.write_all(reply.as_bytes()).await.unwrap();
+        return;
+    }
+    if behaviour.refuse_range && range.is_some() {
+        let reply =
+            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         stream.write_all(reply.as_bytes()).await.unwrap();
         return;
     }
@@ -496,28 +504,119 @@ async fn a_missing_file_is_a_network_error() {
     assert!(err.to_string().contains("404"), "{err}");
 }
 
-#[tokio::test]
-async fn progress_goes_out_at_most_twice_a_second_and_ends_at_the_total() {
-    let data = bytes_of(3_000_000, 18);
-    let files: [(&str, &[u8]); 1] = [("a.bin", &data)];
-    let server = Server::start(serving(&files)).await;
-    let dir = tempfile::tempdir().unwrap();
+#[tokio::test(start_paused = true)]
+async fn a_burst_inside_the_interval_reports_once_and_the_final_report_still_goes_out() {
     let mut reports = Vec::new();
-    let started = Instant::now();
+    let mut reporter = Reporter {
+        total: 1_000,
+        done: 0,
+        last: None,
+        interval: PROGRESS_INTERVAL,
+        callback: |p: Progress| reports.push(p.downloaded_bytes),
+    };
+
+    for _ in 0..5 {
+        reporter.add(100);
+        tokio::time::advance(Duration::from_millis(50)).await;
+    }
+    reporter.emit();
+
+    assert_eq!(reports, vec![100, 500]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_goes_out_again_once_the_interval_has_passed() {
+    let mut reports = Vec::new();
+    let mut reporter = Reporter {
+        total: 1_000,
+        done: 0,
+        last: None,
+        interval: PROGRESS_INTERVAL,
+        callback: |p: Progress| reports.push(p.downloaded_bytes),
+    };
+
+    reporter.add(100);
+    reporter.add(100);
+    tokio::time::advance(PROGRESS_INTERVAL).await;
+    reporter.add(100);
+
+    assert_eq!(reports, vec![100, 300]);
+}
+
+#[tokio::test]
+async fn a_range_refusal_restarts_the_file_and_progress_still_ends_at_the_total() {
+    let data = bytes_of(120_000, 19);
+    let files: [(&str, &[u8]); 1] = [("a.bin", &data)];
+    let mut behaviour = serving(&files);
+    behaviour.refuse_range = true;
+    let server = Server::start(behaviour).await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.bin.part"), &data[..40_000]).unwrap();
+    let mut last = None;
 
     downloader(dir.path())
         .download(&manifest_for(&server.base, &files), &no_cancel(), |p| {
-            reports.push(p.downloaded_bytes)
+            last = Some(p)
         })
         .await
         .unwrap();
 
-    // Two a second, plus the opening and the closing report that always go out.
-    let allowed = (started.elapsed().as_secs_f64() * 2.0).ceil() as usize + 2;
-    assert!(reports.len() <= allowed, "{} > {allowed}", reports.len());
-    assert!(reports.len() >= 2);
-    assert_eq!(reports.first(), Some(&0));
-    assert_eq!(reports.last(), Some(&3_000_000));
+    let ranges: Vec<Option<String>> = server.requests().into_iter().map(|s| s.range).collect();
+    assert_eq!(ranges, vec![Some("40000-".to_string()), None]);
+    assert_eq!(read(dir.path(), "a.bin"), data);
+    assert!(!dir.path().join("a.bin.part").exists());
+    assert_eq!(
+        last,
+        Some(Progress {
+            downloaded_bytes: 120_000,
+            total_bytes: 120_000
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_body_longer_than_the_manifest_size_is_cut_off_and_its_part_deleted() {
+    let genuine = bytes_of(50_000, 20);
+    let mut oversized = genuine.clone();
+    oversized.extend(bytes_of(400_000, 21));
+    let server = Server::start(serving(&[("a.bin", &oversized)])).await;
+    let dir = tempfile::tempdir().unwrap();
+
+    let err = downloader(dir.path())
+        .download(
+            &manifest_for(&server.base, &[("a.bin", &genuine)]),
+            &no_cancel(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code(), "model_corrupt");
+    assert!(!dir.path().join("a.bin").exists());
+    assert!(!dir.path().join("a.bin.part").exists());
+}
+
+#[tokio::test]
+async fn a_resumed_body_is_capped_at_the_bytes_the_part_still_needs() {
+    let genuine = bytes_of(50_000, 22);
+    let mut oversized = genuine.clone();
+    oversized.extend(bytes_of(400_000, 23));
+    let server = Server::start(serving(&[("a.bin", &oversized)])).await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.bin.part"), &genuine[..20_000]).unwrap();
+
+    let err = downloader(dir.path())
+        .download(
+            &manifest_for(&server.base, &[("a.bin", &genuine)]),
+            &no_cancel(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code(), "model_corrupt");
+    assert_eq!(server.requests()[0].range, Some("20000-".to_string()));
+    assert!(!dir.path().join("a.bin.part").exists());
 }
 
 #[test]

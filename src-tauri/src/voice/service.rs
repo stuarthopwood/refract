@@ -187,6 +187,8 @@ pub struct VoiceService {
     manager: VoiceManager<ClosureSpawner>,
     model: Arc<Mutex<ModelStatus>>,
     download: Mutex<Option<DownloadRun>>,
+    /// Set while the model folder is being deleted, so nothing starts that would reopen the files.
+    removing: AtomicBool,
 }
 
 impl VoiceService {
@@ -210,6 +212,7 @@ impl VoiceService {
             download_with: parts.download,
             model,
             download: Mutex::new(None),
+            removing: AtomicBool::new(false),
         })
     }
 
@@ -235,6 +238,7 @@ impl VoiceService {
 
     /// Joins the download already running, or starts one that outlives this request.
     pub async fn download(self: &Arc<Self>) -> Result<VoiceStatus, ServiceError> {
+        self.refuse_while_removing()?;
         let mut finished = self.join_or_start_download();
         let outcome = finished
             .wait_for(Option::is_some)
@@ -276,6 +280,8 @@ impl VoiceService {
         cancel: Arc<AtomicBool>,
         sender: watch::Sender<Finished>,
     ) {
+        // Frees the slot even if the download panics; otherwise every later request would join it.
+        let slot = SlotGuard(&self.download);
         let reporter = Arc::clone(&self);
         let result = (self.download_with)(
             self.model_dir.clone(),
@@ -284,7 +290,7 @@ impl VoiceService {
             Box::new(move |progress| reporter.report_progress(progress)),
         )
         .await;
-        lock(&self.download).take();
+        drop(slot);
         self.emit_status();
         let _ = sender.send(Some(result.map_err(|err| Failure(err.into()))));
     }
@@ -320,15 +326,16 @@ impl VoiceService {
 
     /// Deletes only the model folder. The sidecar is stopped first because it holds the weights open.
     pub async fn remove_model(&self) -> Result<VoiceStatus, ServiceError> {
-        if self.manager.recording().is_some() {
-            return Err(ServiceError::new(
-                "recording-active",
-                "Finish the recording before removing the speech model",
-            ));
+        if self.removing.swap(true, Ordering::SeqCst) {
+            return Err(removal_busy());
         }
+        let _removing = RemovingGuard(&self.removing);
+        self.refuse_while_recording()?;
         if let Some(mut finished) = self.cancel_running() {
             let _ = finished.wait_for(Option::is_some).await;
         }
+        // A recording may have slipped in while the download wound down.
+        self.refuse_while_recording()?;
         self.manager.shutdown();
         match tokio::fs::remove_dir_all(&self.model_dir).await {
             Ok(()) => {}
@@ -344,11 +351,29 @@ impl VoiceService {
         Ok(self.status())
     }
 
+    fn refuse_while_recording(&self) -> Result<(), ServiceError> {
+        if self.manager.recording().is_some() {
+            return Err(ServiceError::new(
+                "recording-active",
+                "Finish the recording before removing the speech model",
+            ));
+        }
+        Ok(())
+    }
+
+    fn refuse_while_removing(&self) -> Result<(), ServiceError> {
+        if self.removing.load(Ordering::SeqCst) {
+            return Err(removal_busy());
+        }
+        Ok(())
+    }
+
     pub async fn start_recording(
         &self,
         session_id: String,
         enabled: bool,
     ) -> Result<(), ServiceError> {
+        self.refuse_while_removing()?;
         if enabled && !super::model_files_present(&self.model_dir, &self.manifest) {
             return Err(VoiceError::ModelMissing(
                 "Download the speech model before recording".to_owned(),
@@ -370,6 +395,28 @@ impl VoiceService {
     pub fn shutdown(&self) {
         self.cancel_running();
         self.manager.shutdown();
+    }
+}
+
+fn removal_busy() -> ServiceError {
+    ServiceError::new("busy", "The speech model is being removed")
+}
+
+/// Empties the download slot when dropped, on every exit including a panic.
+struct SlotGuard<'a>(&'a Mutex<Option<DownloadRun>>);
+
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        lock(self.0).take();
+    }
+}
+
+/// Lifts the removal state when `remove_model` ends, however it ends.
+struct RemovingGuard<'a>(&'a AtomicBool);
+
+impl Drop for RemovingGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
