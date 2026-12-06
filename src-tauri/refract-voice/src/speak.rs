@@ -21,6 +21,9 @@ use crate::protocol::{ErrorCode, Event, SpeakDoneReason};
 /// Sentences that may wait behind the one being generated; the next one is refused as `busy`.
 pub const MAX_QUEUED: usize = 32;
 
+/// Audio handed to the speaker before a sentence reports it has started.
+const LEAD_MS: u64 = 50;
+
 /// Delivers an event to the host. Called from the worker thread and from `stop`.
 pub type Emit = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -366,22 +369,36 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
         let emit = &self.emit;
         let mut started_sent = false;
         let mut push_error = None;
+        let lead = (u64::from(rate) * LEAD_MS / 1_000) as usize;
         let result = synth.speak(&sentence.text, &mut |chunk| {
             // Checked before the push so no audio is queued once a stop has been asked for.
             if shared.aborted() {
                 return false;
             }
-            if let Err(error) = output.push(chunk) {
-                push_error = Some(error);
-                return false;
-            }
+            let mut rest = chunk;
             if !started_sent {
+                // A first chunk can be longer than the output buffer, and `push` blocks until all
+                // of it is buffered; reporting the start only then would lag the speaker by up to
+                // the chunk's length.
+                let (first, later) = chunk.split_at(lead.min(chunk.len()));
+                if let Err(error) = output.push(first) {
+                    push_error = Some(error);
+                    return false;
+                }
                 started_sent = true;
                 emit(Event::SpeakStarted {
                     reply_id: sentence.reply_id.clone(),
                     index: sentence.index,
                     first_audio_ms: elapsed_ms(started),
                 });
+                rest = later;
+            }
+            if rest.is_empty() {
+                return true;
+            }
+            if let Err(error) = output.push(rest) {
+                push_error = Some(error);
+                return false;
             }
             true
         });

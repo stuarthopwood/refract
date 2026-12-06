@@ -271,16 +271,23 @@ fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender
             }
         }
         Event::SpeakStarted {
-            reply_id, index, ..
+            reply_id,
+            index,
+            first_audio_ms,
         } => {
+            log::debug!("voice speakStarted sentence {index}: first audio {first_audio_ms} ms");
             let _ = events.send(SidecarEvent::SpeakStarted { reply_id, index });
         }
         Event::SpeakDone {
             reply_id,
             index,
             reason,
-            ..
+            audio_ms,
+            infer_ms,
         } => {
+            log::debug!(
+                "voice speakDone sentence {index}: {reason:?}, {audio_ms} ms of audio, {infer_ms} ms to generate"
+            );
             let _ = events.send(SidecarEvent::SpeakDone {
                 reply_id,
                 index,

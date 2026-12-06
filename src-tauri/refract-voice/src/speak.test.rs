@@ -464,3 +464,92 @@ fn a_panicking_factory_fails_the_load_with_its_id_and_later_speech_is_refused() 
     ));
     assert!(!speech.is_active());
 }
+
+/// Produces one chunk of a second of audio, as PocketTTS does for a short sentence.
+struct LongChunkSynth;
+
+impl Synthesizer for LongChunkSynth {
+    fn load(&mut self, _: &Path, _: &Path, _: u32) -> Result<TtsLoadInfo, EngineError> {
+        Ok(TtsLoadInfo {
+            load_ms: 7,
+            sample_rate: RATE,
+        })
+    }
+
+    fn speak(
+        &mut self,
+        _: &str,
+        on_chunk: &mut dyn FnMut(&[f32]) -> bool,
+    ) -> Result<SpeakStats, EngineError> {
+        let stopped = !on_chunk(&vec![0.25; RATE as usize]);
+        Ok(SpeakStats {
+            first_audio_ms: Some(1),
+            audio_ms: 1_000,
+            infer_ms: 40,
+            stopped,
+        })
+    }
+}
+
+/// A speaker that buffers a fifth of a second: a push that would overfill it waits for `release`.
+struct FullSpeaker {
+    pushes: Mutex<Vec<usize>>,
+    release: Mutex<Receiver<()>>,
+}
+
+impl Output for FullSpeaker {
+    fn open(&self, _: u32) -> Result<(), EngineError> {
+        Ok(())
+    }
+
+    fn push(&self, samples: &[f32]) -> Result<(), EngineError> {
+        let buffered = {
+            let mut pushes = self.pushes.lock().unwrap();
+            pushes.push(samples.len());
+            pushes.iter().sum::<usize>()
+        };
+        if buffered > RATE as usize / 5 {
+            let _ = self.release.lock().unwrap().recv_timeout(TIMEOUT);
+        }
+        Ok(())
+    }
+
+    fn clear(&self) {}
+
+    fn drain(&self) {}
+}
+
+#[test]
+fn a_long_first_chunk_reports_started_while_the_speaker_is_still_buffering_it() {
+    let (release_tx, release) = channel();
+    let output = Arc::new(FullSpeaker {
+        pushes: Mutex::new(Vec::new()),
+        release: Mutex::new(release),
+    });
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let speech = Speech::new(
+        || Ok(LongChunkSynth),
+        Arc::clone(&output) as Arc<dyn Output>,
+        Arc::new(move |event| {
+            let _ = tx.lock().unwrap().send(event);
+        }),
+        Arc::new(|_: &str| {}),
+    )
+    .expect("the speech thread starts");
+    speech.load(1, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        Event::TtsReady { id: 1, .. }
+    ));
+    speech.speak(2, "r".into(), 0, "one".into());
+    // Arrives while the rest of the chunk is still waiting for room in the speaker.
+    assert!(started(0)(&events.recv_timeout(QUIET).unwrap()));
+    release_tx.send(()).unwrap();
+    assert!(done(0, SpeakDoneReason::Finished)(
+        &events.recv_timeout(TIMEOUT).unwrap()
+    ));
+    let pushes = output.pushes.lock().unwrap().clone();
+    assert_eq!(pushes.iter().sum::<usize>(), RATE as usize);
+    assert!(pushes[0] < RATE as usize / 10, "{pushes:?}");
+}
