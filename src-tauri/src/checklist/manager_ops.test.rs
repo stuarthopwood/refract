@@ -302,3 +302,36 @@ fn an_empty_or_oversize_batch_is_refused_before_any_role_check() {
         ChecklistError::field(ErrorCode::InvalidInput, "ops")
     );
 }
+
+/// A list the Director has changed since rev 2: `i1` is m1's and carries rev 5, and m1 has not read it.
+fn list_before_a_manager_first_reads() -> Checklist {
+    let mut list = checklist(vec![assigned("i1", "m1")]);
+    list.items[0].rev = 5;
+    list.rev = 5;
+    list
+}
+
+#[test]
+fn a_new_manager_may_update_its_step_quoting_the_current_rev_without_a_prior_get() {
+    let mut list = list_before_a_manager_first_reads();
+    list.ensure_reader("m1");
+    let set = op(json!({"op": "setStatus", "id": "i1", "status": "in_progress"}));
+
+    let applied = apply_scoped(&list, &M1, &children(), 5, &[set]).unwrap();
+
+    assert_eq!(get(&applied.checklist, "i1").status, ItemStatus::InProgress);
+}
+
+#[test]
+fn a_new_manager_quoting_a_rev_older_than_a_change_to_its_step_still_conflicts() {
+    let mut list = list_before_a_manager_first_reads();
+    list.ensure_reader("m1");
+    let set = op(json!({"op": "setStatus", "id": "i1", "status": "in_progress"}));
+
+    let err = apply_scoped(&list, &M1, &children(), 2, &[set]).unwrap_err();
+
+    assert_eq!(
+        err,
+        ChecklistError::items(ErrorCode::Conflict, vec!["i1".into()])
+    );
+}

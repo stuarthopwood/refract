@@ -357,14 +357,15 @@ impl Checklist {
     }
 
     /// Gives a Session that has no cursor yet one that starts at `rev`, so its first read does not
-    /// replay changes made before it joined. A migrated list's own reader already has an entry.
+    /// replay changes made before it joined and its first update may quote the current `baseRev`
+    /// without a prior `get`. A migrated list's own reader already has an entry.
     pub fn ensure_reader(&mut self, reader: &str) {
         let rev = self.rev;
         self.readers
             .entry(reader.to_string())
             .or_insert(ReaderCursor {
                 seen_rev: rev,
-                issued_seen_rev: 0,
+                issued_seen_rev: rev,
             });
     }
 

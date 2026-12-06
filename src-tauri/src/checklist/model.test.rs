@@ -54,7 +54,7 @@ fn a_new_reader_starts_at_the_current_rev_and_an_existing_one_is_kept() {
     list.ensure_reader("old");
 
     assert_eq!(list.cursor("new").seen_rev, 7);
-    assert_eq!(list.cursor("new").issued_seen_rev, 0);
+    assert_eq!(list.cursor("new").issued_seen_rev, 7);
     assert_eq!(list.cursor("old").seen_rev, 2);
 }
 
