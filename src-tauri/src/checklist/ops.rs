@@ -397,6 +397,7 @@ pub fn add_item(
         completed_at: None,
         assignee: new.assignee.clone(),
         updated_by_session: None,
+        auto_run: None,
     };
     time.apply(&mut item, actor);
     list.items.insert(at, item);

@@ -3,6 +3,7 @@
 
 pub mod agent_ops;
 pub mod alarms;
+pub mod auto_run;
 pub mod changes;
 pub mod create;
 pub mod dependencies;

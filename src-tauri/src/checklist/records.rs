@@ -33,6 +33,7 @@ pub fn add_send_record(
         action,
         text_hash: text_hash(text),
         session_id: session_id.to_string(),
+        trigger: None,
     });
     let excess = file.send_records.len().saturating_sub(MAX_SEND_RECORDS);
     file.send_records.drain(..excess);

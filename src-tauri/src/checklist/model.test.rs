@@ -13,7 +13,8 @@ fn version_four_fixture_round_trips_byte_equal() {
     let mut file: ChecklistFile = serde_json::from_str(fixture).unwrap();
     // `waitingOn` is derived, never read from disk, so it is recomputed before the comparison.
     crate::checklist::dependencies::refresh_file_waiting(&mut file);
-    assert_eq!(file.version, FILE_VERSION);
+    // A version 4 file reads as written; only a save stamps the current version.
+    assert_eq!(file.version, 4);
     assert_eq!(file.timers.len(), 1);
     assert_eq!(file.active.as_ref().unwrap().readers.len(), 2);
     assert_eq!(pretty(&file), fixture.replace("\r\n", "\n"));
@@ -94,4 +95,66 @@ fn status_and_owner_sets_exact() {
     assert_eq!(wire(&ItemOwner::ALL), ["agent", "human", "either"]);
     assert!(serde_json::from_str::<ItemStatus>("\"done\"").is_err());
     assert!(serde_json::from_str::<ItemOwner>("\"nobody\"").is_err());
+}
+
+#[test]
+fn version_five_fixture_round_trips_byte_equal() {
+    let fixture = include_str!("fixtures/checklist-v5.json");
+    let mut file: ChecklistFile = serde_json::from_str(fixture).unwrap();
+    crate::checklist::dependencies::refresh_file_waiting(&mut file);
+    assert_eq!(file.version, FILE_VERSION);
+    assert_eq!(pretty(&file), fixture.replace("\r\n", "\n"));
+}
+
+#[test]
+fn auto_run_fields_use_camel_case_names() {
+    let run = AutoRun {
+        when: AutoRunWhen::WindowStart,
+        at: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&run).unwrap(),
+        serde_json::json!({ "when": "windowStart" })
+    );
+    let at = AutoRun {
+        when: AutoRunWhen::At,
+        at: Some("2026-12-06T14:00:00.000Z".into()),
+    };
+    let wire = serde_json::to_value(&at).unwrap();
+    assert_eq!(wire["when"], "at");
+    assert_eq!(serde_json::from_value::<AutoRun>(wire).unwrap(), at);
+
+    let entry = TimerEntry {
+        checklist_id: "p1".into(),
+        item_id: "i1".into(),
+        warned_at: None,
+        due_fired_at: None,
+        snoozed_until: None,
+        run_fired_at: Some("a".into()),
+        run_missed_at: Some("b".into()),
+    };
+    let wire = serde_json::to_value(&entry).unwrap();
+    assert_eq!(wire["runFiredAt"], "a");
+    assert_eq!(wire["runMissedAt"], "b");
+    assert!(wire.get("warnedAt").is_none());
+    assert_eq!(serde_json::from_value::<TimerEntry>(wire).unwrap(), entry);
+}
+
+#[test]
+fn trigger_wire_names_and_default() {
+    assert_eq!(
+        wire(&[Trigger::Scheduled, Trigger::RunNow]),
+        ["scheduled", "runNow"]
+    );
+    assert_eq!(Trigger::RunNow.as_str(), "runNow");
+    assert!(serde_json::from_str::<Trigger>("\"timer\"").is_err());
+    let old = serde_json::json!({
+        "checklistId": "p1", "itemId": "i1", "rev": 1, "action": "complete", "textHash": "h"
+    });
+    let record: SendRecord = serde_json::from_value(old).unwrap();
+    assert_eq!(record.trigger, None);
+    assert!(serde_json::to_value(&record)
+        .unwrap()
+        .get("trigger")
+        .is_none());
 }

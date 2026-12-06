@@ -1,10 +1,11 @@
 use super::*;
-use crate::checklist::model::{Alarm, ReaderCursor, TimeBox};
+use crate::checklist::model::{Alarm, AutoRunWhen, ReaderCursor, TimeBox, Trigger};
 
 const FIXTURE: &str = include_str!("fixtures/checklist-v1.json");
 const FIXTURE_V2: &str = include_str!("fixtures/checklist-v2.json");
 const FIXTURE_V3: &str = include_str!("fixtures/checklist-v3.json");
 const FIXTURE_V4: &str = include_str!("fixtures/checklist-v4.json");
+const FIXTURE_V5: &str = include_str!("fixtures/checklist-v5.json");
 
 /// What a load makes of a pre-tree file: its own Session reads the active list, archives are unread.
 fn as_loaded(mut file: ChecklistFile, owner: &str) -> ChecklistFile {
@@ -89,10 +90,10 @@ async fn leftover_tmp_deleted() {
 }
 
 #[tokio::test]
-async fn version_five_refused_file_untouched() {
+async fn version_six_refused_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
-    let newer = br#"{"version": 5, "somethingNew": true}"#;
+    let newer = br#"{"version": 6, "somethingNew": true}"#;
     std::fs::write(&file, newer).unwrap();
 
     let result = load(&file).await;
@@ -177,7 +178,7 @@ async fn version_one_file_loads_and_is_upgraded_in_memory() {
         assert!(item.waiting_on.is_empty(), "item {}", item.id);
     }
     let reserialized = serde_json::to_value(&loaded).unwrap();
-    assert_eq!(reserialized["version"], 4);
+    assert_eq!(reserialized["version"], 5);
     assert_eq!(loaded, as_loaded(raw, "s1"));
     assert_eq!(names(dir.path()), ["s1.json"]);
 }
@@ -216,14 +217,14 @@ async fn load_keeps_a_cycle_and_both_items_stay_waiting() {
 }
 
 #[tokio::test]
-async fn version_two_file_loads_with_no_time_box_and_is_saved_as_four() {
+async fn version_two_file_loads_with_no_time_box_and_is_saved_as_five() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("s1.json");
     std::fs::write(&file, FIXTURE_V2).unwrap();
 
     let loaded = load(&file).await.unwrap();
 
-    assert_eq!(loaded.version, 4);
+    assert_eq!(loaded.version, 5);
     assert!(loaded.timers.is_empty());
     let items = loaded.active.iter().flat_map(|l| &l.items);
     for item in items {
@@ -239,7 +240,7 @@ async fn version_two_file_loads_with_no_time_box_and_is_saved_as_four() {
         );
     }
     let saved = serde_json::to_value(&loaded).unwrap();
-    assert_eq!(saved["version"], 4);
+    assert_eq!(saved["version"], 5);
     assert!(saved.get("timers").is_none());
 }
 
@@ -307,4 +308,55 @@ async fn version_four_file_keeps_its_readers_and_assignees_unchanged() {
     assert_eq!(active.cursor("s2").seen_rev, 5);
     assert_eq!(active.items[2].assignee.as_deref(), Some("s2"));
     assert_eq!(active.items[3].updated_by_session.as_deref(), Some("s1"));
+}
+
+#[tokio::test]
+async fn version_four_file_schedules_nothing_and_is_saved_as_five() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s7.json");
+    std::fs::write(&file, FIXTURE_V4).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.version, 5);
+    let list = loaded.active.as_ref().unwrap();
+    assert!(list.items.iter().all(|i| i.auto_run.is_none()));
+    assert!(loaded
+        .timers
+        .iter()
+        .all(|t| t.run_fired_at.is_none() && t.run_missed_at.is_none()));
+    // An old send record is a button press.
+    assert_eq!(loaded.send_records.len(), 1);
+    assert_eq!(loaded.send_records[0].trigger, None);
+    let saved = serde_json::to_value(&loaded).unwrap();
+    assert_eq!(saved["version"], 5);
+    assert!(saved["sendRecords"][0].get("trigger").is_none());
+    assert!(saved["active"]["items"][2].get("autoRun").is_none());
+}
+
+#[tokio::test]
+async fn version_five_file_round_trips_and_a_second_save_is_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s7.json");
+    std::fs::write(&file, FIXTURE_V5).unwrap();
+
+    let loaded = load(&file).await.unwrap();
+
+    assert_eq!(loaded.version, 5);
+    let auto_run = loaded.active.as_ref().unwrap().items[2].auto_run.clone();
+    assert_eq!(auto_run.unwrap().when, AutoRunWhen::Due);
+    assert_eq!(loaded.send_records[1].trigger, Some(Trigger::Scheduled));
+    assert_eq!(
+        loaded.timers[1].run_fired_at.as_deref(),
+        Some("2026-11-22T17:00:01Z")
+    );
+    assert_eq!(
+        loaded.timers[1].run_missed_at.as_deref(),
+        Some("2026-11-22T16:00:00Z")
+    );
+    let first = serde_json::to_string_pretty(&loaded).unwrap();
+    std::fs::write(&file, &first).unwrap();
+    let again = load(&file).await.unwrap();
+    assert_eq!(serde_json::to_string_pretty(&again).unwrap(), first);
+    assert_eq!(again, loaded);
 }
