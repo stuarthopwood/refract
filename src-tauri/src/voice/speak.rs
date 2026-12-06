@@ -375,9 +375,10 @@ impl<S: Spawner> SpeakManager<S> {
             if !state.speech.admit(&reply_id, index) {
                 return Ok(());
             }
-            state.process.as_ref().is_none_or(|p| {
-                state.speech.loaded != Some((p.generation, version))
-            })
+            state
+                .process
+                .as_ref()
+                .is_none_or(|p| state.speech.loaded != Some((p.generation, version)))
         };
         if check_files {
             if let Err(error) = self.check_files() {

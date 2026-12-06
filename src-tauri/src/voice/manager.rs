@@ -13,8 +13,8 @@ use tokio::time::Instant;
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
 use super::sidecar::{SidecarClient, SidecarEvent};
-use super::speak::SpeechState;
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
+use super::speak::SpeechState;
 
 /// A shorter hold is a key brushed by accident, not speech.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
