@@ -58,6 +58,18 @@ pub(crate) struct Fakes {
     release: Arc<Notify>,
     network_failure: Arc<Mutex<Option<String>>>,
     reported_bytes: Arc<Mutex<Option<u64>>>,
+    panic_next_download: Arc<AtomicBool>,
+    /// How many fake sidecar guards (the stand-in for the child process) have been dropped.
+    pub guards_dropped: Arc<AtomicUsize>,
+}
+
+/// Stands in for the process guard: dropping it is how the real one kills the sidecar.
+struct DropCount(Arc<AtomicUsize>);
+
+impl Drop for DropCount {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 impl Fakes {
@@ -77,6 +89,11 @@ impl Fakes {
     /// Makes each download report this many bytes before it finishes or waits.
     pub(crate) fn report_bytes(&self, bytes: u64) {
         *self.reported_bytes.lock().unwrap() = Some(bytes);
+    }
+
+    /// The next download panics instead of finishing.
+    pub(crate) fn panic_next_download(&self) {
+        self.panic_next_download.store(true, Ordering::SeqCst);
     }
 
     pub(crate) fn service(&self, data_dir: PathBuf) -> Arc<VoiceService> {
@@ -107,6 +124,7 @@ impl Fakes {
 
     fn spawner(&self) -> ClosureSpawner {
         let spawns = Arc::clone(&self.spawns);
+        let dropped = Arc::clone(&self.guards_dropped);
         ClosureSpawner::new(move || {
             spawns.fetch_add(1, Ordering::SeqCst);
             let (client_writes, fake_reads) = duplex(4096);
@@ -117,7 +135,7 @@ impl Fakes {
             Ok(Launched {
                 client,
                 events,
-                guard: Box::new(()),
+                guard: Box::new(DropCount(Arc::clone(&dropped))),
             })
         })
     }
@@ -128,14 +146,20 @@ impl Fakes {
         let release = Arc::clone(&self.release);
         let failure = Arc::clone(&self.network_failure);
         let reported = Arc::clone(&self.reported_bytes);
+        let panics = Arc::clone(&self.panic_next_download);
         Arc::new(move |dir, manifest, cancel, mut on_progress| {
             let downloads = Arc::clone(&downloads);
             let hold = Arc::clone(&hold);
             let release = Arc::clone(&release);
             let failure = Arc::clone(&failure);
             let reported = Arc::clone(&reported);
+            let panics = Arc::clone(&panics);
             Box::pin(async move {
                 downloads.fetch_add(1, Ordering::SeqCst);
+                assert!(
+                    !panics.swap(false, Ordering::SeqCst),
+                    "the fake download was told to panic"
+                );
                 let total_bytes = manifest.total_bytes();
                 let bytes = *reported.lock().unwrap();
                 if let Some(downloaded_bytes) = bytes {

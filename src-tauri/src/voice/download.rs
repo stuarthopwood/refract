@@ -7,11 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use reqwest::header::{CONTENT_RANGE, LOCATION, RANGE, USER_AGENT};
 use reqwest::{Client, Response, StatusCode, Url};
 use tokio::io::AsyncWriteExt;
+use tokio::time::Instant;
 
 use super::manifest::{Manifest, ManifestFile};
 use crate::updates::checksum::{checksum_matches, hex_digest_file};
@@ -236,7 +237,8 @@ impl Downloader {
                 report.done -= written;
                 written = 0;
             }
-            written = stream_to_part(&part, response, resumed, written, cancel, report).await?;
+            written =
+                stream_to_part(&part, response, resumed, written, file, cancel, report).await?;
             if written < file.bytes {
                 return Err(network("the connection ended before the file was complete"));
             }
@@ -291,11 +293,14 @@ impl Downloader {
     }
 }
 
+/// Streams the body into `part`, never past `file.bytes` in total: a server sending more than the
+/// manifest names is wrong or hostile, and the `.part` must not grow to fill the disk.
 async fn stream_to_part<F: FnMut(Progress)>(
     part: &Path,
     mut response: Response,
     resumed: bool,
     mut written: u64,
+    file: &ManifestFile,
     cancel: &AtomicBool,
     report: &mut Reporter<F>,
 ) -> Result<u64, DownloadError> {
@@ -313,6 +318,11 @@ async fn stream_to_part<F: FnMut(Progress)>(
         }
         match response.chunk().await {
             Ok(Some(chunk)) => {
+                if written + chunk.len() as u64 > file.bytes {
+                    break Err(DownloadError::ModelCorrupt {
+                        path: file.path.clone(),
+                    });
+                }
                 if let Err(err) = out.write_all(&chunk).await {
                     break Err(internal(err));
                 }
@@ -325,6 +335,11 @@ async fn stream_to_part<F: FnMut(Progress)>(
     };
     // Whatever arrived stays in the `.part` so the next run resumes after it.
     out.flush().await.map_err(internal)?;
+    if matches!(outcome, Err(DownloadError::ModelCorrupt { .. })) {
+        // An oversized body can never be a prefix of the real file.
+        drop(out);
+        tokio::fs::remove_file(part).await.map_err(internal)?;
+    }
     outcome
 }
 
