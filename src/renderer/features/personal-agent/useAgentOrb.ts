@@ -4,7 +4,6 @@ import type { SessionSummary } from '../../../shared/ipc'
 import { agentOrbState, type AgentOrbState } from './agentOrbState'
 
 export const ORB_SETTING_KEY = {
-  chat: 'personalAgentOrbChat',
   composer: 'personalAgentOrbComposer',
   row: 'personalAgentOrbRow'
 } as const satisfies Record<AgentOrbPlacement, keyof Settings>

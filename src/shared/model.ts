@@ -94,7 +94,7 @@ export interface Alarm { id: string; label: string; fireAtMs: number; active: bo
 export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
-export type PersonalAgentOrbPlacement = 'chat' | 'composer' | 'row';
+export type PersonalAgentOrbPlacement = 'composer' | 'row';
 /** One MCP server's switches; a missing switch means on (#2155). */
 export interface McpServerPolicy { enabled?: boolean; instructions?: boolean }
 /** Server name to its switches; a server with no entry is on and on. */
@@ -135,7 +135,7 @@ export interface Settings {
   showSampleData: boolean;
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; aiCommitMessage?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
-  personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean;
+  personalAgentCharacter?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean; // #2512: the corner character; absent reads as on.
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
