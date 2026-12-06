@@ -22,6 +22,8 @@ pub mod segment;
 pub mod session;
 pub mod silence;
 #[cfg(feature = "sidecar")]
+pub mod speak;
+#[cfg(feature = "sidecar")]
 pub mod wav;
 #[cfg(feature = "sidecar")]
 mod worker;

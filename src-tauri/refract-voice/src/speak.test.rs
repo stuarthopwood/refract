@@ -1,0 +1,383 @@
+use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use super::*;
+use crate::playback::{FakeEvent, FakeOutput};
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+const QUIET: Duration = Duration::from_millis(200);
+const RATE: u32 = 24_000;
+const SECRET: &str = "the-secret-sentence";
+
+/// Called with the sentence text and the index of the chunk about to be produced.
+type Hook = Arc<dyn Fn(&str, usize) + Send + Sync>;
+
+#[derive(Default)]
+struct FakeSynth {
+    spoken: Arc<Mutex<Vec<String>>>,
+    hook: Option<Hook>,
+    load_error: Option<EngineError>,
+}
+
+impl Synthesizer for FakeSynth {
+    fn load(&mut self, _: &Path, _: &Path, _: u32) -> Result<TtsLoadInfo, EngineError> {
+        match self.load_error.take() {
+            Some(error) => Err(error),
+            None => Ok(TtsLoadInfo {
+                load_ms: 7,
+                sample_rate: RATE,
+            }),
+        }
+    }
+
+    fn speak(
+        &mut self,
+        text: &str,
+        on_chunk: &mut dyn FnMut(&[f32]) -> bool,
+    ) -> Result<SpeakStats, EngineError> {
+        self.spoken.lock().unwrap().push(text.to_owned());
+        if text == "boom" {
+            return Err(EngineError::internal("the model failed"));
+        }
+        let mut stopped = false;
+        for chunk in 0..3 {
+            if let Some(hook) = &self.hook {
+                hook(text, chunk);
+            }
+            if !on_chunk(&[0.25; 4]) {
+                stopped = true;
+                break;
+            }
+        }
+        Ok(SpeakStats {
+            first_audio_ms: Some(1),
+            audio_ms: 100,
+            infer_ms: 40,
+            stopped,
+        })
+    }
+}
+
+struct Rig {
+    speech: Speech,
+    output: Arc<FakeOutput>,
+    events: Receiver<Event>,
+    notes: Arc<Mutex<Vec<String>>>,
+    spoken: Arc<Mutex<Vec<String>>>,
+    built: Arc<Mutex<u32>>,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self::with(None, None, FakeOutput::default())
+    }
+
+    fn with(hook: Option<Hook>, load_error: Option<EngineError>, output: FakeOutput) -> Self {
+        let output = Arc::new(output);
+        let (tx, events) = channel();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |event| {
+            let _ = tx.lock().unwrap().send(event);
+        });
+        let notes = Arc::new(Mutex::new(Vec::new()));
+        let note: Note = {
+            let notes = Arc::clone(&notes);
+            Arc::new(move |line| notes.lock().unwrap().push(line.to_owned()))
+        };
+        let spoken = Arc::new(Mutex::new(Vec::new()));
+        let built = Arc::new(Mutex::new(0));
+        let mut load_error = load_error;
+        let speech = Speech::new(
+            {
+                let spoken = Arc::clone(&spoken);
+                let built = Arc::clone(&built);
+                move || {
+                    *built.lock().unwrap() += 1;
+                    Ok(FakeSynth {
+                        spoken: Arc::clone(&spoken),
+                        hook: hook.clone(),
+                        load_error: load_error.take(),
+                    })
+                }
+            },
+            Arc::clone(&output) as Arc<dyn Output>,
+            emit,
+            note,
+        );
+        Self {
+            speech,
+            output,
+            events,
+            notes,
+            spoken,
+            built,
+        }
+    }
+
+    fn loaded(self) -> Self {
+        self.speech.load(1, "model".into(), "clip.wav".into(), 2);
+        assert_eq!(
+            self.next(),
+            Event::TtsReady {
+                id: 1,
+                load_ms: 7,
+                sample_rate: RATE
+            }
+        );
+        self
+    }
+
+    fn say(&self, id: u64, index: u32, text: &str) {
+        self.speech.speak(id, "r".into(), index, text.into());
+    }
+
+    fn next(&self) -> Event {
+        self.events.recv_timeout(TIMEOUT).expect("an event")
+    }
+
+    fn assert_quiet(&self) {
+        assert_eq!(self.events.recv_timeout(QUIET).ok(), None);
+    }
+}
+
+fn started(index: u32) -> impl Fn(&Event) -> bool {
+    move |event| matches!(event, Event::SpeakStarted { index: i, .. } if *i == index)
+}
+
+fn done(index: u32, reason: SpeakDoneReason) -> impl Fn(&Event) -> bool {
+    move |event| matches!(event, Event::SpeakDone { index: i, reason: r, .. } if *i == index && *r == reason)
+}
+
+#[test]
+fn three_sentences_play_in_order_with_one_started_each() {
+    let rig = Rig::new().loaded();
+    for (index, text) in ["one", "two", "three"].into_iter().enumerate() {
+        rig.say(2, index as u32, text);
+    }
+    let mut events = Vec::new();
+    while events.len() < 6 {
+        events.push(rig.next());
+    }
+    assert!(started(0)(&events[0]) && done(0, SpeakDoneReason::Finished)(&events[1]));
+    assert!(started(1)(&events[2]) && done(1, SpeakDoneReason::Finished)(&events[3]));
+    assert!(started(2)(&events[4]) && done(2, SpeakDoneReason::Finished)(&events[5]));
+    assert_eq!(*rig.spoken.lock().unwrap(), ["one", "two", "three"]);
+    let chunks = rig
+        .output
+        .events()
+        .iter()
+        .filter(|e| matches!(e, FakeEvent::Chunk(_)))
+        .count();
+    assert_eq!(chunks, 9);
+}
+
+#[test]
+fn a_finished_reply_waits_for_the_speaker_to_drain() {
+    let rig = Rig::new().loaded();
+    rig.say(2, 0, "one");
+    assert!(done(0, SpeakDoneReason::Finished)(&{
+        rig.next();
+        rig.next()
+    }));
+    assert_eq!(rig.output.events().last(), Some(&FakeEvent::Drain));
+}
+
+#[test]
+fn stop_during_the_second_sentence_drops_the_third_and_silences_the_output() {
+    let (entered_tx, entered) = channel();
+    let (gate, gate_rx) = channel::<()>();
+    let entered_tx = Mutex::new(entered_tx);
+    let gate_rx = Mutex::new(gate_rx);
+    let hook: Hook = Arc::new(move |text, chunk| {
+        if text == "two" && chunk == 1 {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            gate_rx.lock().unwrap().recv_timeout(TIMEOUT).unwrap();
+        }
+    });
+    let rig = Rig::with(Some(hook), None, FakeOutput::default()).loaded();
+    for (index, text) in ["one", "two", "three"].into_iter().enumerate() {
+        rig.say(2, index as u32, text);
+    }
+    entered.recv_timeout(TIMEOUT).unwrap();
+    rig.speech.stop();
+    gate.send(()).unwrap();
+
+    let mut events = Vec::new();
+    while !events.iter().any(done(1, SpeakDoneReason::Stopped)) {
+        events.push(rig.next());
+    }
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::SpeakDone { .. }))
+            .count(),
+        2,
+        "sentence 1 finished, sentence 2 stopped: {events:?}"
+    );
+    rig.assert_quiet();
+    assert_eq!(*rig.spoken.lock().unwrap(), ["one", "two"]);
+    let output = rig.output.events();
+    let first_clear = output
+        .iter()
+        .position(|e| *e == FakeEvent::Clear)
+        .expect("stop cleared the output");
+    assert!(
+        output[first_clear..]
+            .iter()
+            .all(|e| !matches!(e, FakeEvent::Chunk(_))),
+        "audio reached the output after the stop: {output:?}"
+    );
+}
+
+#[test]
+fn stop_with_nothing_playing_is_still_acknowledged() {
+    let rig = Rig::new().loaded();
+    rig.speech.stop();
+    assert!(matches!(
+        rig.next(),
+        Event::SpeakDone {
+            reason: SpeakDoneReason::Stopped,
+            ..
+        }
+    ));
+    rig.assert_quiet();
+}
+
+#[test]
+fn speak_before_load_is_refused_with_the_commands_id() {
+    let rig = Rig::new();
+    rig.say(9, 0, "hello");
+    assert_eq!(
+        rig.next(),
+        Event::Error {
+            id: Some(9),
+            code: ErrorCode::TtsModelMissing,
+            message: "the speech model is not loaded".into(),
+        }
+    );
+    assert_eq!(*rig.built.lock().unwrap(), 0);
+}
+
+#[test]
+fn a_synthesizer_error_ends_that_sentence_and_the_next_one_still_plays() {
+    let rig = Rig::new().loaded();
+    rig.say(2, 0, "boom");
+    rig.say(3, 1, "fine");
+    assert!(matches!(
+        rig.next(),
+        Event::Error {
+            id: None,
+            code: ErrorCode::Internal,
+            ..
+        }
+    ));
+    assert!(done(0, SpeakDoneReason::Error)(&rig.next()));
+    assert!(started(1)(&rig.next()));
+    assert!(done(1, SpeakDoneReason::Finished)(&rig.next()));
+}
+
+#[test]
+fn the_thirty_third_queued_sentence_is_busy() {
+    let (entered_tx, entered) = channel();
+    let (gate, gate_rx) = channel::<()>();
+    let entered_tx: Mutex<Sender<()>> = Mutex::new(entered_tx);
+    let gate_rx = Mutex::new(gate_rx);
+    let hook: Hook = Arc::new(move |text, chunk| {
+        if text == "head" && chunk == 0 {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            gate_rx.lock().unwrap().recv_timeout(TIMEOUT).unwrap();
+        }
+    });
+    let rig = Rig::with(Some(hook), None, FakeOutput::default()).loaded();
+    rig.say(2, 0, "head");
+    entered.recv_timeout(TIMEOUT).unwrap();
+    for index in 1..=MAX_QUEUED as u32 {
+        rig.say(3, index, "queued");
+    }
+    rig.say(99, 33, "one too many");
+    assert_eq!(
+        rig.next(),
+        Event::Error {
+            id: Some(99),
+            code: ErrorCode::Busy,
+            message: "too many sentences are waiting".into(),
+        }
+    );
+    rig.speech.stop();
+    gate.send(()).unwrap();
+}
+
+#[test]
+fn logs_carry_lengths_and_never_the_sentence() {
+    let rig = Rig::new().loaded();
+    rig.say(2, 0, SECRET);
+    rig.say(3, 1, "boom");
+    let mut events = Vec::new();
+    while events
+        .iter()
+        .filter(|e| matches!(e, Event::SpeakDone { .. }))
+        .count()
+        < 2
+    {
+        events.push(rig.next());
+    }
+    let notes = rig.notes.lock().unwrap().join("\n");
+    assert!(
+        notes.contains(&format!("({} chars)", SECRET.len())),
+        "{notes}"
+    );
+    assert!(!notes.contains(SECRET), "{notes}");
+    assert!(!format!("{events:?}").contains(SECRET));
+}
+
+#[test]
+fn a_failed_load_is_reported_with_its_id_and_later_speech_is_refused() {
+    let error = EngineError::new(ErrorCode::ClipMissing, "no clip");
+    let rig = Rig::with(None, Some(error), FakeOutput::default());
+    rig.speech.load(4, "model".into(), "gone.wav".into(), 2);
+    assert_eq!(
+        rig.next(),
+        Event::Error {
+            id: Some(4),
+            code: ErrorCode::ClipMissing,
+            message: "no clip".into(),
+        }
+    );
+    rig.say(5, 0, "hello");
+    assert!(matches!(
+        rig.next(),
+        Event::Error {
+            id: Some(5),
+            code: ErrorCode::TtsModelMissing,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_missing_speaker_fails_the_load() {
+    let output = FakeOutput::failing(EngineError::new(
+        ErrorCode::AudioOutputUnavailable,
+        "no speaker",
+    ));
+    let rig = Rig::with(None, None, output);
+    rig.speech.load(4, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(
+        rig.next(),
+        Event::Error {
+            id: Some(4),
+            code: ErrorCode::AudioOutputUnavailable,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn dropping_the_speech_silences_the_output() {
+    let rig = Rig::new().loaded();
+    let output = Arc::clone(&rig.output);
+    drop(rig);
+    assert_eq!(output.events().last(), Some(&FakeEvent::Clear));
+}
