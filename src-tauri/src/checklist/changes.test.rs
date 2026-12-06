@@ -326,6 +326,42 @@ fn peer_changes_keep_the_newest_ten_oldest_first() {
     assert!(set.more);
 }
 
+#[test]
+fn eleven_peer_changes_in_one_batch_give_the_newest_ten_and_are_then_delivered() {
+    let mut list = tree_list();
+    list.items = (1..=11)
+        .map(|n| {
+            let mut it = item(&format!("i{n}"));
+            it.assignee = Some(MANAGER.into());
+            it
+        })
+        .collect();
+    let caller = Caller {
+        session_id: MANAGER,
+        role: Role::Manager,
+    };
+    let ops: Vec<_> = (1..=11)
+        .map(|n| op(json!({"op": "setStatus", "id": format!("i{n}"), "status": "next"})))
+        .collect();
+    let mut list = apply_scoped(&list, &caller, &[MANAGER.to_string()], list.rev, &ops)
+        .unwrap()
+        .checklist;
+
+    let set = peer_changes(&list, DIRECTOR);
+    assert_eq!(set.changes.len(), 10);
+    assert!(set.changes.iter().all(|c| c.rev == list.rev));
+    assert!(set.more);
+
+    // The result carries `rev`, so the next read finds nothing instead of the same ten again.
+    let seen = user_changes(&list, DIRECTOR).seen_rev;
+    assert_eq!(seen, list.rev);
+    issue_seen_rev(&mut list, DIRECTOR, seen);
+    acknowledge(&mut list, DIRECTOR, Some(seen));
+    let next = peer_changes(&list, DIRECTOR);
+    assert!(next.changes.is_empty());
+    assert!(!next.more);
+}
+
 fn get_value<'a>(list: &'a Checklist, id: &str) -> Option<&'a str> {
     list.items
         .iter()
