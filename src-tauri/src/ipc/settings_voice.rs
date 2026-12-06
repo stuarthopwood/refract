@@ -40,7 +40,7 @@ fn require_model(model_dir: &Path, manifest: &Manifest) -> Result<(), IpcError> 
     }
 }
 
-async fn finish(
+pub(super) async fn finish(
     state: &AppState,
     saved: std::io::Result<crate::store::settings::Settings>,
 ) -> Result<Value, IpcError> {
