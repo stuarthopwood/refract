@@ -138,6 +138,9 @@ pub struct Settings {
     pub director: director_strict::DirectorSettings,
     #[serde(flatten)]
     pub agent_personas: agent_personas::AgentPersonaSettings,
+    /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
+    #[serde(flatten)]
+    pub voice: voice::VoiceSettings,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -217,6 +220,8 @@ pub use transcript_display::{ToolTargets, TranscriptDisplaySettings};
 pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
+#[path = "voice.rs"]
+pub mod voice;
 use right_pane::RightPaneState;
 
 pub struct SettingsStore {
@@ -328,7 +333,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 45] = [
+        const KNOWN_FIELDS: [&str; 48] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -374,6 +379,9 @@ impl SettingsStore {
             mcp_policy::KEY,
             agent_personas::KEY,
             agent_personas::TONE_KEY,
+            voice::ENABLED_KEY,
+            voice::CHORD_KEY,
+            voice::SEND_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -427,6 +435,7 @@ impl SettingsStore {
             mcp_policy,
             director: director_strict::parse(&object),
             agent_personas: agent_personas::parse(&object),
+            voice: voice::parse(&object),
             extra,
         };
 
@@ -536,6 +545,7 @@ impl SettingsStore {
         mcp_policy::write(&mut map, &self.data);
         director_strict::write(&mut map, &self.data.director);
         agent_personas::write(&mut map, &self.data.agent_personas);
+        voice::write(&mut map, &self.data.voice);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,
