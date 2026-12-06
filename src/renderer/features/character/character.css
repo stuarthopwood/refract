@@ -1,0 +1,16 @@
+/* The canvas is drawn at a fixed 96 CSS px; its backing size follows the display's pixel ratio. */
+.character-canvas {
+  display: block;
+  width: 96px;
+  height: 96px;
+}
+
+/* Canvas pixels are not recoloured by forced colours, so a system-colour outline keeps the character's bounds visible. */
+@media (forced-colors: active) {
+  .character-canvas {
+    forced-color-adjust: none;
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+}

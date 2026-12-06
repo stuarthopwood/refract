@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as DrawModule from './drawCharacter'
+import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
+import { drawCharacter } from './drawCharacter'
+import { backingSize, createCharacterRenderer, watchDevicePixelRatio } from './characterRenderer'
+import type { CharacterView, RenderTarget } from './characterRenderer'
+import { AVATAR_FRAME_KEYS } from './types'
+import { SKIPPY_HYBRID_LANDMARKS } from './presets'
+
+vi.mock('./drawCharacter', async (importOriginal) => ({
+  ...(await importOriginal<typeof DrawModule>()),
+  drawCharacter: vi.fn((_surfaces: unknown, _input: unknown, state: unknown) => state)
+}))
+
+const draw = vi.mocked(drawCharacter)
+const lastInput = (): DrawInput => draw.mock.calls.at(-1)?.[1] as DrawInput
+
+class FakeRaf {
+  private next = 1
+  readonly queue = new Map<number, (nowMs: number) => void>()
+  request = (cb: (nowMs: number) => void): number => {
+    this.queue.set(this.next, cb)
+    return this.next++
+  }
+  cancel = (id: number): void => {
+    this.queue.delete(id)
+  }
+  get pending(): number {
+    return this.queue.size
+  }
+  flush(nowMs: number): void {
+    const callbacks = [...this.queue.values()]
+    this.queue.clear()
+    for (const cb of callbacks) cb(nowMs)
+  }
+}
+
+class FakeQuery {
+  readonly listeners = new Set<() => void>()
+  constructor(readonly media: string) {}
+  addEventListener(_type: string, listener: () => void): void {
+    this.listeners.add(listener)
+  }
+  removeEventListener(_type: string, listener: () => void): void {
+    this.listeners.delete(listener)
+  }
+}
+
+const ctx = {} as CharacterCtx
+const images = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, { complete: true, naturalWidth: 512 } as FrameImage])) as Record<(typeof AVATAR_FRAME_KEYS)[number], FrameImage>
+
+function view(over: Partial<CharacterView> = {}): CharacterView {
+  return { emotion: 'working', landmarks: SKIPPY_HYBRID_LANDMARKS, tightFaceCrop: false, mode: 'animated', animate: true, ...over }
+}
+
+describe('backingSize', () => {
+  it.each([
+    [1, 96],
+    [1.5, 144],
+    [2, 192],
+    [3, 192],
+    [0, 96]
+  ])('Given a device pixel ratio of %s, When sized, Then the buffer is %s px', (dpr, px) => {
+    expect(backingSize(dpr)).toBe(px)
+  })
+})
+
+describe('createCharacterRenderer', () => {
+  let raf: FakeRaf
+  let dpr: number
+  let resizes: number[]
+  let queries: FakeQuery[]
+
+  const make = () => {
+    const target: RenderTarget = { ctx, buffer: ctx, bufferImage: {} as CanvasImageSource, resize: (px) => resizes.push(px) }
+    return createCharacterRenderer({ target, images, devicePixelRatio: () => dpr })
+  }
+
+  beforeEach(() => {
+    raf = new FakeRaf()
+    dpr = 1
+    resizes = []
+    queries = []
+    draw.mockClear()
+    vi.stubGlobal('requestAnimationFrame', raf.request)
+    vi.stubGlobal('cancelAnimationFrame', raf.cancel)
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const query = new FakeQuery(media)
+      queries.push(query)
+      return query
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('Given DPR 3, When created, Then the buffer is 192 px', () => {
+    dpr = 3
+    make()
+    expect(resizes).toEqual([192])
+  })
+
+  it('Given an animated view, When frames tick, Then it draws moving frames on the loop, one request pending at a time', () => {
+    const renderer = make()
+    renderer.update(view())
+    expect(raf.pending).toBe(1)
+    raf.flush(1000)
+    raf.flush(1040)
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(lastInput()).toMatchObject({ emotion: 'working', reduced: false, cssSize: 96 })
+    expect(lastInput().elapsed).toBeCloseTo(0.04)
+    expect(raf.pending).toBe(1)
+  })
+
+  it('Given a running loop, When the gate stops it, Then no request stays pending', () => {
+    const renderer = make()
+    renderer.update(view())
+    renderer.update(view({ animate: false }))
+    expect(raf.pending).toBe(0)
+  })
+
+  it('Given a reduced-motion view, When updated, Then one static frame draws and no request is pending (SC-003)', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false, emotion: 'thinking' }))
+    expect(draw).toHaveBeenCalledTimes(1)
+    expect(lastInput()).toMatchObject({ emotion: 'thinking', reduced: true, elapsed: 0 })
+    expect(raf.pending).toBe(0)
+  })
+
+  it('Given forced colours, When a working emotion arrives, Then the idle frame draws, once, with no request pending (SC-003)', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'forced-colors', animate: false, emotion: 'working' }))
+    expect(draw).toHaveBeenCalledTimes(1)
+    expect(lastInput().emotion).toBe('idle')
+    expect(raf.pending).toBe(0)
+  })
+
+  it('Given a static view, When the emotion changes, Then a new static frame draws', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false, emotion: 'idle' }))
+    renderer.update(view({ mode: 'static', animate: false, emotion: 'excited' }))
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(lastInput().emotion).toBe('excited')
+  })
+
+  it('Given a static view, When a frame image finishes loading, Then redraw repaints it', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false }))
+    renderer.redraw()
+    expect(draw).toHaveBeenCalledTimes(2)
+  })
+
+  it('Given an animated view, When redraw is called, Then it does not draw out of the loop', () => {
+    const renderer = make()
+    renderer.update(view())
+    renderer.redraw()
+    expect(draw).not.toHaveBeenCalled()
+  })
+
+  it('Given a static view, When the display ratio changes, Then the canvas resizes and repaints', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false }))
+    draw.mockClear()
+    dpr = 2
+    for (const listener of [...queries[0]!.listeners]) listener()
+    expect(resizes).toEqual([96, 192])
+    expect(draw).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given a disposed renderer, When it is disposed, Then nothing stays pending or subscribed', () => {
+    const renderer = make()
+    renderer.update(view())
+    renderer.dispose()
+    expect(raf.pending).toBe(0)
+    expect(queries.every((q) => q.listeners.size === 0)).toBe(true)
+  })
+})
+
+describe('watchDevicePixelRatio', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('Given a ratio change, When the query fires, Then it re-arms for the new ratio and reports once', () => {
+    const queries: FakeQuery[] = []
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const query = new FakeQuery(media)
+      queries.push(query)
+      return query
+    })
+    let dpr = 1
+    const onChange = vi.fn()
+    const stop = watchDevicePixelRatio(() => dpr, onChange)
+    expect(queries[0]?.media).toBe('(resolution: 1dppx)')
+    dpr = 2
+    for (const listener of [...queries[0]!.listeners]) listener()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(queries[0]!.listeners.size).toBe(0)
+    expect(queries[1]?.media).toBe('(resolution: 2dppx)')
+    stop()
+    expect(queries[1]!.listeners.size).toBe(0)
+  })
+})
