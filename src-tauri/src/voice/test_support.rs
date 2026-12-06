@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use refract_voice::protocol::{decode_line, encode_line, Command, Event};
+use refract_voice::protocol::{decode_line, encode_line, Command, Event, SpeakDoneReason};
 use serde_json::Value;
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::Notify;
@@ -14,11 +14,11 @@ use tokio::sync::Notify;
 use super::download::{DownloadError, Progress};
 use super::manifest::Manifest;
 use super::manifest_tts::TtsManifest;
-use super::model_dir;
 use super::service::{DownloadFn, Emit, Parts, VoiceService};
 use super::service_tts::TtsParts;
 use super::sidecar::{DynWriter, SidecarClient};
 use super::spawn::{ClosureSpawner, Launched};
+use super::{model_dir, tts_model_dir};
 use crate::store::session_kind::SessionKind;
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
@@ -56,6 +56,7 @@ fn write_files(dir: &Path, manifest: &Manifest) {
 pub(crate) struct Fakes {
     pub spawns: Arc<AtomicUsize>,
     pub downloads: Arc<AtomicUsize>,
+    pub tts_downloads: Arc<AtomicUsize>,
     pub events: Arc<Mutex<Vec<(&'static str, Value)>>>,
     hold_downloads: Arc<AtomicBool>,
     release: Arc<Notify>,
@@ -106,7 +107,7 @@ impl Fakes {
             emit: self.emit(),
             spawner: self.spawner(),
             download: self.download(),
-            tts: tts_parts(),
+            tts: tts_parts(Arc::clone(&self.tts_downloads)),
         })
     }
 
@@ -201,7 +202,8 @@ impl Fakes {
     }
 }
 
-/// Answers `load` and `stop` like the real sidecar; every other command needs no reply.
+/// Answers `load`, `stop`, `loadTts`, `speak` and `speakStop` like the real sidecar; a sentence
+/// keeps playing until `speakStop`, so tests can stop speech mid-reply.
 async fn run_fake_sidecar(reads: DuplexStream, mut out: DuplexStream) {
     let mut commands = BufReader::new(reads).lines();
     while let Ok(Some(line)) = commands.next_line().await {
@@ -213,6 +215,25 @@ async fn run_fake_sidecar(reads: DuplexStream, mut out: DuplexStream) {
                 text: TRANSCRIPT.to_owned(),
                 audio_ms: 900,
                 infer_ms: 100,
+            }),
+            Command::LoadTts { id, .. } => Some(Event::TtsReady {
+                id,
+                load_ms: 5,
+                sample_rate: 24_000,
+            }),
+            Command::Speak {
+                reply_id, index, ..
+            } => Some(Event::SpeakStarted {
+                reply_id,
+                index,
+                first_audio_ms: 5,
+            }),
+            Command::SpeakStop { .. } => Some(Event::SpeakDone {
+                reply_id: String::new(),
+                index: 0,
+                reason: SpeakDoneReason::Stopped,
+                audio_ms: 0,
+                infer_ms: 0,
             }),
             Command::Shutdown { .. } => return,
             _ => None,
@@ -298,12 +319,27 @@ pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsMa
     .expect("the test manifest is valid")
 }
 
-/// Text-to-speech parts whose download writes nothing and whose only Personal Agent session is
-/// `personal`.
-fn tts_parts() -> TtsParts {
+fn tts_manifest() -> TtsManifest {
+    tts_manifest_for(b"archive", &[("model.bin", b"weights")])
+}
+
+/// Writes the fake text-to-speech model at its full size, as a finished download leaves it.
+pub(crate) fn put_tts_model(data_dir: &Path) {
+    write_files(&tts_model_dir(data_dir), &tts_manifest().files_manifest());
+}
+
+/// Text-to-speech parts whose download writes the model and counts itself, and whose only
+/// Personal Agent session is `personal`.
+fn tts_parts(downloads: Arc<AtomicUsize>) -> TtsParts {
     TtsParts {
-        manifest: Arc::new(tts_manifest_for(b"archive", &[("model.bin", b"weights")])),
-        download: Arc::new(|_, _, _, _| Box::pin(async { Ok(()) })),
+        manifest: Arc::new(tts_manifest()),
+        download: Arc::new(move |dir, manifest, _, _| {
+            downloads.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                write_files(&dir, &manifest.files_manifest());
+                Ok(())
+            })
+        }),
         kinds: Arc::new(|id: String| {
             Box::pin(async move { (id == "personal").then_some(SessionKind::Personal) })
         }),
