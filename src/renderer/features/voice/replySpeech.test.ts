@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAX_SPOKEN_CHARS, SPEECH_IDLE, speechReduce, type SpeechEffect, type SpeechEvent } from './replySpeech'
+import type * as ToSpeakableModule from './toSpeakable'
+import { toSpeakable } from './toSpeakable'
+
+vi.mock('./toSpeakable', async (importOriginal) => {
+  const actual = await importOriginal<typeof ToSpeakableModule>()
+  return { ...actual, toSpeakable: vi.fn(actual.toSpeakable) }
+})
 
 function run(events: SpeechEvent[]) {
   let state = SPEECH_IDLE
@@ -92,5 +99,24 @@ describe('speechReduce', () => {
   it('Given reduction reshapes earlier text as it grows, Then already sent sentences are not sent again', () => {
     const { effects } = run([grew('1:a', 'See [the docs](https://x.test) now. Then'), grew('1:a', 'See [the docs](https://x.test) now. Then go. More')])
     expect(speaks(effects)).toEqual(['See the docs now.', 'Then go.'])
+  })
+
+  it('Given chunks of plain words with no sentence boundary, Then the reply is not re-reduced, and a boundary or the finish still is', () => {
+    const spy = vi.mocked(toSpeakable)
+    spy.mockClear()
+    const { effects } = run([grew('1:a', 'One. Two'), grew('1:a', 'One. Two and'), grew('1:a', 'One. Two and three'), grew('1:a', 'One. Two and three. Fo')])
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(speaks(effects)).toEqual(['One.', 'Two and three.'])
+    expect(speaks(run([grew('1:a', 'One. Two'), grew('1:a', 'One. Two and'), finished('1:a', 'One. Two and')]).effects)).toEqual(['One.', 'Two and'])
+  })
+
+  it('Given a chunk that completes a sentence and starts the next, Then the sentence is spoken at once', () => {
+    expect(speaks(run([grew('1:a', 'Hello there'), grew('1:a', 'Hello there.'), grew('1:a', 'Hello there. N')]).effects)).toEqual(['Hello there.'])
+  })
+
+  it('Given an unterminated run that crosses the sentence cap, Then it goes out in chunks as before', () => {
+    const words = Array.from({ length: 200 }, () => 'word').join(' ')
+    const chunks = Array.from({ length: 200 }, (_, i) => grew('1:a', words.slice(0, (i + 1) * 5)))
+    expect(speaks(run(chunks).effects).length).toBeGreaterThan(0)
   })
 })

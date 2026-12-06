@@ -1,4 +1,4 @@
-import { takeSentences } from './sentences'
+import { MAX_SENTENCE_CHARS, takeSentences, type TakenSentences } from './sentences'
 import { toSpeakable } from './toSpeakable'
 
 /** Speech ends after the sentence that crosses this many speakable characters; the rest stays on screen. */
@@ -13,9 +13,13 @@ export interface SpeechState {
   /** Set by a stop or an error; the rest of this reply is never sent. */
   silenced: boolean
   capped: boolean
+  /** The text the sentences were last taken from, so a chunk that cannot finish a sentence skips the parse. */
+  parsed: string
+  /** Speakable characters of the unfinished tail left by that parse. */
+  restChars: number
 }
 
-export const SPEECH_IDLE: SpeechState = { replyId: null, sent: 0, chars: 0, silenced: false, capped: false }
+export const SPEECH_IDLE: SpeechState = { replyId: null, sent: 0, chars: 0, silenced: false, capped: false, parsed: '', restChars: 0 }
 
 export type SpeechEvent =
   | { type: 'textGrew'; replyId: string; text: string }
@@ -39,17 +43,33 @@ export interface SpeechStep {
 
 const freshFor = (replyId: string): SpeechState => ({ ...SPEECH_IDLE, replyId })
 
-function sentencesOf(text: string, final: boolean): string[] {
-  return takeSentences(toSpeakable(text, final), final).sentences
+function takenOf(text: string, final: boolean): TakenSentences {
+  return takeSentences(toSpeakable(text, final), final)
+}
+
+// Growth that cannot finish a sentence: words and spaces only, onto text that does not end on a boundary still waiting for its whitespace.
+const PLAIN_GROWTH = /^[\p{L}\p{N} ,'\u2019]*$/u
+const OPEN_BOUNDARY_END = /[.!?"')\]\u2019\u201d\s]$/
+
+// A streamed reply grows a few characters at a time, and re-reducing all of it per chunk is quadratic; a chunk that adds no
+// boundary and leaves the unfinished tail under the length cap yields no new sentence, so the parse is skipped.
+function growsWithoutNewSentence(state: SpeechState, text: string): boolean {
+  const { parsed } = state
+  if (parsed === '' || !text.startsWith(parsed) || OPEN_BOUNDARY_END.test(parsed)) return false
+  return PLAIN_GROWTH.test(text.slice(parsed.length)) && state.restChars + (text.length - parsed.length) < MAX_SENTENCE_CHARS
 }
 
 function speakNew(state: SpeechState, text: string, final: boolean): SpeechStep {
   if (state.silenced || state.capped || state.replyId === null) return { state, effects: [] }
+  if (!final && growsWithoutNewSentence(state, text)) {
+    return { state: { ...state, parsed: text, restChars: state.restChars + (text.length - state.parsed.length) }, effects: [] }
+  }
   const effects: SpeechEffect[] = []
+  const taken = takenOf(text, final)
   // Index-based, not offset-based: reduction can reshape earlier text as it grows, and a sentence is never sent twice.
   let { sent, chars } = state
   let capped: boolean = state.capped
-  for (const sentence of sentencesOf(text, final).slice(sent)) {
+  for (const sentence of taken.sentences.slice(sent)) {
     effects.push({ type: 'speak', replyId: state.replyId, index: sent, text: sentence })
     sent += 1
     chars += sentence.length
@@ -59,7 +79,7 @@ function speakNew(state: SpeechState, text: string, final: boolean): SpeechStep 
       break
     }
   }
-  return { state: { ...state, sent, chars, capped }, effects }
+  return { state: { ...state, sent, chars, capped, parsed: text, restChars: taken.rest.length }, effects }
 }
 
 /** Decides which sentences of the Personal Agent's reply go to the speech backend. Pure: the hook owns timing and the bridge. */
@@ -71,9 +91,9 @@ export function speechReduce(state: SpeechState, event: SpeechEvent): SpeechStep
       return speakNew(current, event.text, event.type === 'finished')
     }
     case 'watermark': {
-      const skipped = sentencesOf(event.text, false)
+      const { sentences: skipped, rest } = takenOf(event.text, false)
       const chars = skipped.reduce((sum, sentence) => sum + sentence.length, 0)
-      return { state: { ...freshFor(event.replyId), sent: skipped.length, chars, capped: chars >= MAX_SPOKEN_CHARS }, effects: [] }
+      return { state: { ...freshFor(event.replyId), sent: skipped.length, chars, capped: chars >= MAX_SPOKEN_CHARS, parsed: event.text, restChars: rest.length }, effects: [] }
     }
     case 'stop': {
       if (state.replyId === null || state.silenced) return { state, effects: [] }

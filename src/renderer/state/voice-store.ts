@@ -28,6 +28,24 @@ export interface SpeakFailure {
   error: IpcError
 }
 
+// A refused `speak` carries whatever code the command layer raised; only these reach the speech message table.
+const SPEAK_ERROR_CODES: Record<SpeakErrorCode, true> = {
+  tts_model_missing: true,
+  tts_model_corrupt: true,
+  clip_missing: true,
+  clip_invalid: true,
+  audio_output_unavailable: true,
+  busy: true,
+  internal: true,
+  'not-personal-agent': true,
+  'recording-active': true,
+  'replies-disabled': true
+}
+
+function speakErrorCodeOf(code: string): SpeakErrorCode {
+  return Object.hasOwn(SPEAK_ERROR_CODES, code) ? (code as SpeakErrorCode) : 'internal'
+}
+
 interface VoiceState {
   /** False on a shell that ships no voice bridge; every action is then a no-op. */
   available: boolean
@@ -165,7 +183,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const result = await api.speak(sessionId, replyId, index, text)
       if (!result.ok) {
         // The backend rejected the send without a `voice:speakError`, so the refusal is shown here, once per reply.
-        get().applySpeakError({ sessionId, replyId, code: result.error.code as SpeakErrorCode, message: result.error.message })
+        get().applySpeakError({ sessionId, replyId, code: speakErrorCodeOf(result.error.code), message: result.error.message })
       }
       return result.ok
     },

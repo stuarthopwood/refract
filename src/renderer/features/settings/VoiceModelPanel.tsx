@@ -16,7 +16,7 @@ export const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/'
 export const MODEL_DESTINATION = '<app data>/voice/fluid-speech-pro/'
 export const TTS_MODEL_DESTINATION = '<app data>/voice/pockettts/'
 /** The archive is unpacked next to itself, so the drive needs room for both before a download may start. */
-export const TTS_MIN_FREE_BYTES = 300_000_000
+export const TTS_MIN_FREE_BYTES = 314_572_800
 
 // Errors of a recording belong to the composer, not to the model panel.
 const RECORDING_ERROR_CODE: Record<string, true> = { mic_unavailable: true, mic_disconnected: true, mic_silent: true, busy: true, 'voice-disabled': true }

@@ -7,12 +7,10 @@ import { CLIP_CONSENT, ReplyClipPicker } from './ReplyClipPicker'
 
 const mocks = vi.hoisted(() => ({
   voice: {} as Record<string, unknown>,
-  settings: {} as Record<string, unknown>,
   buttons: [] as Record<string, unknown>[]
 }))
 
 vi.mock('@/state/voice-store', () => ({ useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice) }))
-vi.mock('@/state', () => ({ useSettingsStore: (select: (state: object) => unknown) => select(mocks.settings) }))
 vi.mock('@/components/ui/button', async (importOriginal) => {
   const actual = await importOriginal<typeof ButtonModule>()
   return {
@@ -24,13 +22,12 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
   }
 })
 
-const setEnabled = vi.fn()
 const removeReplyClip = vi.fn()
 const pickReplyClip = vi.fn()
 const clip = { name: 'me.wav', bytes: 480_000 }
 
-function render(voice: { model?: string; clip?: typeof clip | null; error?: { code: string; message: string } | null; enabled?: boolean; removed?: boolean }): string {
-  removeReplyClip.mockResolvedValue(voice.removed ?? true)
+function render(voice: { model?: string; clip?: typeof clip | null; error?: { code: string; message: string } | null }): string {
+  removeReplyClip.mockResolvedValue(true)
   mocks.voice = {
     available: true,
     status: { tts: { model: voice.model ?? 'ready', clip: voice.clip === undefined ? clip : voice.clip } },
@@ -39,7 +36,6 @@ function render(voice: { model?: string; clip?: typeof clip | null; error?: { co
     pickReplyClip,
     removeReplyClip
   }
-  mocks.settings = { settings: { voiceRepliesEnabled: voice.enabled ?? false }, setVoiceRepliesEnabled: setEnabled }
   mocks.buttons.length = 0
   return renderToStaticMarkup(createElement(ReplyClipPicker))
 }
@@ -80,20 +76,9 @@ describe('Settings > Personal Agent > Reference voice (#2502, FR-004)', () => {
     expect(html).toContain('me.wav')
   })
 
-  it('turns_spoken_replies_off_when_the_clip_is_removed', async () => {
-    render({ enabled: true })
-    await (button('Remove clip')?.onClick as () => Promise<void>)()
-    await Promise.resolve()
+  it('removes_the_clip_through_the_store_and_leaves_the_replies_setting_to_the_backend', () => {
+    render({})
+    ;(button('Remove clip')?.onClick as () => void)()
     expect(removeReplyClip).toHaveBeenCalledOnce()
-    expect(setEnabled).toHaveBeenCalledWith(false)
-  })
-
-  it('leaves_the_setting_alone_when_the_removal_failed_or_it_was_already_off', async () => {
-    render({ enabled: true, removed: false })
-    await (button('Remove clip')?.onClick as () => Promise<void>)()
-    render({ enabled: false })
-    await (button('Remove clip')?.onClick as () => Promise<void>)()
-    await Promise.resolve()
-    expect(setEnabled).not.toHaveBeenCalled()
   })
 })

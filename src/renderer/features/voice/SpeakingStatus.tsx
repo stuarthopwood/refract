@@ -15,9 +15,9 @@ export interface SpeakingStatusProps {
   onErrorAction: () => void
 }
 
-/** The Session pane's composer input, found from any element inside that pane. */
-function composerOf(inside: Element | null): HTMLElement | null {
-  return inside?.closest('[data-session-pane]')?.querySelector<HTMLElement>('[aria-label="Message"]') ?? null
+/** The Session pane's composer input, found from any element inside that pane by the hook the composer sets on it (its label also names the side-question box). */
+export function composerOf(inside: Element | null): HTMLElement | null {
+  return inside?.closest('[data-session-pane]')?.querySelector<HTMLElement>('[data-composer-input]') ?? null
 }
 
 /** Stop disappears when speech ends, so a focused Stop hands focus to the composer instead of dropping it to the page. */

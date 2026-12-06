@@ -10,6 +10,7 @@ import { useSplitStore } from '@/state/split-store'
 import { useTranscriptStore } from '@/state/transcript-store'
 import { useViewStore } from '@/state/view-store'
 import { initVoiceSubscription, useVoiceStore } from '@/state/voice-store'
+import type { IpcErrorCode } from '../../../shared/ipc'
 import type { VoiceApi, VoiceSpeakError, VoiceSpeakState, VoiceStatus } from '../../../shared/ipc-voice'
 import { ComposerVoiceView } from './ComposerVoice'
 import { speakMessageFor } from './speakMessages'
@@ -50,6 +51,8 @@ interface FakeBridge {
   /** Every request in the order the backend saw it, e.g. `speak:0`, `stopSpeaking`, `start`. */
   calls: string[]
   emitSpeakError(payload: VoiceSpeakError): void
+  /** Every later `speak` is refused with this code, as the backend does for a command-layer rejection. */
+  refuseSpeak(code: IpcErrorCode): void
 }
 
 function fakeBridge(): FakeBridge {
@@ -57,6 +60,7 @@ function fakeBridge(): FakeBridge {
   const on = { speakState: (_: VoiceSpeakState) => {}, speakError: (_: VoiceSpeakError) => {}, state: (_: VoiceStatus) => {} }
   const idle: VoiceStatus = { model: 'ready', downloadedBytes: 0, totalBytes: 0, freeBytes: 0, recording: null, tts: { model: 'ready', downloadedBytes: 0, totalBytes: 0, freeBytes: 0, clip: null, speaking: null } }
   let speaking: { sessionId: string; replyId: string } | null = null
+  let refusal: IpcErrorCode | null = null
   const api = {
     getStatus: async () => ({ ok: true as const, value: idle }),
     startRecording: async () => {
@@ -67,6 +71,7 @@ function fakeBridge(): FakeBridge {
     cancelRecording: async () => ok,
     speak: async (sessionId: string, replyId: string, index: number) => {
       calls.push(`speak:${index}`)
+      if (refusal) return { ok: false as const, error: { code: refusal, message: 'refused' } }
       if (!speaking || speaking.replyId !== replyId) {
         speaking = { sessionId, replyId }
         on.speakState({ sessionId, replyId, state: 'speaking' })
@@ -87,7 +92,7 @@ function fakeBridge(): FakeBridge {
     onSpeakState: (handler: typeof on.speakState) => ((on.speakState = handler), () => {}),
     onSpeakError: (handler: typeof on.speakError) => ((on.speakError = handler), () => {})
   }
-  return { api, calls, emitSpeakError: (payload) => on.speakError(payload) }
+  return { api, calls, emitSpeakError: (payload) => on.speakError(payload), refuseSpeak: (code) => (refusal = code) }
 }
 
 const upsertReply = (sessionId: string, text: string, streaming = true): void =>
@@ -169,12 +174,25 @@ describe('spoken replies with a fake bridge (#2502)', () => {
     expect(bridge.calls).toEqual(['speak:0'])
     await useVoiceStore.getState().stopSpeaking()
     upsertReply(PERSONAL, REPLY)
+    expect(bridge.calls.filter((call) => call === 'stopSpeaking')).toHaveLength(1)
     expect(bridge.calls).toEqual(['speak:0', 'stopSpeaking'])
     expect(renderSpeech(PERSONAL)).toBe('')
 
     useTranscriptStore.getState().applyOps(PERSONAL, [{ op: 'upsert', item: { kind: 'assistant-text', id: 'a2', text: 'Next reply. x', streaming: true } }])
     await settle()
     expect(bridge.calls).toEqual(['speak:0', 'stopSpeaking', 'speak:0'])
+  })
+
+  it('Given the backend refuses a send because a recording is active, Then one message shows and nothing more is sent for that reply', async () => {
+    bridge.refuseSpeak('recording-active')
+    upsertReply(PERSONAL, 'First point. Second point')
+    await settle()
+    upsertReply(PERSONAL, 'First point. Second point. Third point. Fourth')
+    upsertReply(PERSONAL, 'First point. Second point. Third point. Fourth point.', false)
+    await settle()
+    expect(bridge.calls).toEqual(['speak:0'])
+    const message = speakMessageFor('recording-active').message
+    expect(renderSpeech(PERSONAL).split(message)).toHaveLength(2)
   })
 
   it('Given the same reply in a Project Session, Then nothing is sent and no Speaking status shows', () => {

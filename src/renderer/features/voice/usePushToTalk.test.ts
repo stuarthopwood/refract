@@ -309,7 +309,7 @@ describe('startPushToTalk (#2500)', () => {
 
   it('Given a recording, When a speech-to-text error is recorded, Then push-to-talk enters its error phase and Escape is left alone', async () => {
     useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
-    useVoiceStore.setState({ lastError: { code: 'mic_lost', message: 'gone' }, lastErrorModel: null })
+    useVoiceStore.setState({ lastError: { code: 'mic_disconnected', message: 'gone' }, lastErrorModel: null })
     keydown({ key: 'Escape', code: 'Escape' })
     await settle()
     expect(voice.cancelRecording).not.toHaveBeenCalled()

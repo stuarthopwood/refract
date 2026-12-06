@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
-import { SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
+import { composerOf, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
 
 // A closed Radix tooltip renders no content, so the label is asserted through aria-label.
 vi.mock('@/components/ui/tooltip', () => {
@@ -57,6 +57,37 @@ describe('SpeakingStatus', () => {
     const html = render({ speaking: false, errorCode: 'recording-active' })
     expect(html).toContain('Speech paused while recording')
     expect(html).not.toContain('<button')
+  })
+})
+
+describe('composerOf', () => {
+  interface FakeNode {
+    attributes: string[]
+  }
+  const node = (attributes: string[]): FakeNode => ({ attributes })
+  // Just enough of a selector engine for `[name]`: a node matches when it carries that attribute.
+  const pane = (nodes: FakeNode[]) => ({
+    querySelector: (selector: string) => nodes.find((candidate) => candidate.attributes.includes(selector.slice(1, -1))) ?? null
+  })
+
+  test('Given a pane with a labelled lookalike, Then the element carrying the composer hook is the one found', () => {
+    const lookalike = node(['aria-label'])
+    const composer = node(['aria-label', 'data-composer-input'])
+    const inside = { closest: () => pane([lookalike, composer]) }
+    expect(composerOf(inside as unknown as Element)).toBe(composer)
+  })
+
+  test('Given no composer in the pane or no pane, Then nothing is found', () => {
+    expect(composerOf({ closest: () => pane([node(['aria-label'])]) } as unknown as Element)).toBeNull()
+    expect(composerOf({ closest: () => null } as unknown as Element)).toBeNull()
+    expect(composerOf(null)).toBeNull()
+  })
+})
+
+describe('MicButton shortcut', () => {
+  test('Given the configured chord, Then the mic button announces it as its keyboard shortcut', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ComposerVoiceView, { ...dictationOff, enabled: true, chord: ['Ctrl', 'Shift', 'D'] })))
+    expect(html).toContain('aria-keyshortcuts="Control+Shift+D"')
   })
 })
 

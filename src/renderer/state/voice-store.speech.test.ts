@@ -1,5 +1,6 @@
 // Spoken replies in the voice store: speak state and errors, the text-to-speech download kept apart from speech-to-text.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { IpcError } from '../../shared/ipc'
 import type { TtsStatus, VoiceApi, VoiceStatus } from '../../shared/ipc-voice'
 import { initVoiceSubscription, selectDictationError, useVoiceStore } from './voice-store'
 
@@ -106,10 +107,22 @@ describe('speak state and errors', () => {
     await expect(useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')).resolves.toBe(false)
     expect(useVoiceStore.getState().speakError).toMatchObject({ replyId: 'r1', code: 'tts_model_missing' })
   })
+
+  it.each(['invalid-argument', 'settings-write-failed', 'something-new'])('shows a refused send with the unlisted code %s as internal', async (code) => {
+    stubVoice({ speak: vi.fn(async () => ({ ok: false, error: { code, message: 'nope' } })) as never })
+    await useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')
+    expect(useVoiceStore.getState().speakError).toMatchObject({ replyId: 'r1', code: 'internal', error: { code: 'internal', message: 'nope' } })
+  })
+
+  it.each(['recording-active', 'replies-disabled', 'not-personal-agent', 'busy'])('keeps the listed code %s', async (code) => {
+    stubVoice({ speak: vi.fn(async () => ({ ok: false, error: { code, message: 'nope' } })) as never })
+    await useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')
+    expect(useVoiceStore.getState().speakError?.code).toBe(code)
+  })
 })
 
 describe('selectDictationError', () => {
-  const error = { code: 'mic_silent', message: 'quiet' }
+  const error: IpcError = { code: 'mic_silent', message: 'quiet' }
 
   it('passes a speech-to-text or recording error through', () => {
     expect(selectDictationError({ lastError: error, lastErrorModel: null })).toBe(error)

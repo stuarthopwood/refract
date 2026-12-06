@@ -22,16 +22,10 @@ export function ReplyClipPicker() {
   const lastErrorModel = useVoiceStore((state) => state.lastErrorModel)
   const pickReplyClip = useVoiceStore((state) => state.pickReplyClip)
   const removeReplyClip = useVoiceStore((state) => state.removeReplyClip)
-  const enabled = useSettingsStore((state) => state.settings.voiceRepliesEnabled === true)
-  const setEnabled = useSettingsStore((state) => state.setVoiceRepliesEnabled)
   const failure = lastError && lastErrorModel === 'tts' && lastError.code.startsWith('clip_') ? lastError.message : null
   const chooseBlocked = !available || !ready
 
-  const remove = async () => {
-    if (!(await removeReplyClip())) return
-    // Without a clip the toggle is unusable; writing it off too keeps it from coming back on by itself when a new clip is chosen.
-    if (enabled) void setEnabled(false)
-  }
+  const remove = () => void removeReplyClip()
 
   return (
     <SettingsGroup title="Reference voice">
