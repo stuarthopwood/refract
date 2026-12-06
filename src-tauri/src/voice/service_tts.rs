@@ -108,10 +108,12 @@ pub(super) fn initial_view(data_dir: &Path, parts: &TtsParts) -> TtsView {
     )))
 }
 
-/// Forwards the speech events to the renderer and remembers what is being spoken.
+/// Forwards the speech events to the renderer and remembers what is being spoken, in the cached
+/// view too: `voice:state` rows carry `speaking`, and a stale one would keep a Stop button up.
 struct SpeakOut {
     emit: Emit,
     speaking: Arc<Mutex<Option<Speaking>>>,
+    view: TtsView,
 }
 
 impl SpeakSink for SpeakOut {
@@ -122,10 +124,12 @@ impl SpeakSink for SpeakOut {
             speaking,
         } = &event
         {
-            *lock(&self.speaking) = speaking.then(|| Speaking {
+            let now = speaking.then(|| Speaking {
                 session_id: session_id.clone(),
                 reply_id: reply_id.clone(),
             });
+            *lock(&self.speaking) = now.clone();
+            lock(&self.view).speaking = now;
         }
         let (name, payload) = event.to_wire();
         (self.emit)(name, payload);
@@ -162,6 +166,7 @@ impl Tts {
         let sink = SpeakOut {
             emit,
             speaking: Arc::clone(&speaking),
+            view: Arc::clone(&view),
         };
         let speak = SpeakManager::new(
             manager,

@@ -327,6 +327,52 @@ async fn stop_speaking_silences_the_reply() {
 }
 
 #[tokio::test]
+async fn the_next_state_row_after_speech_ends_reports_not_speaking() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    enable_voice(&state).await;
+    put_model(&state.data_dir);
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+    let during = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(during["tts"]["speaking"]["replyId"], json!("r1"));
+    stop_speaking(state.clone(), vec![]).await.unwrap();
+    settle().await;
+    // A recording's state row is built from the cached view, not a fresh status read.
+    start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap();
+    settle().await;
+    let rows = events_named(&fakes, "voice:state");
+    let last = rows.last().expect("a voice:state row");
+    assert_eq!(last["recording"]["phase"], json!("listening"));
+    assert_eq!(last["tts"]["speaking"], Value::Null);
+}
+
+#[tokio::test]
+async fn removing_the_tts_model_while_speaking_stops_the_speech_and_turns_replies_off() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+    let tts = || vec![json!({ "model": "tts" })];
+    let status = remove_model(state.clone(), tts()).await.expect("removed");
+    settle().await;
+    assert_eq!(status["tts"]["model"], json!("missing"));
+    assert_eq!(status["tts"]["speaking"], Value::Null);
+    let states = events_named(&fakes, "voice:speakState");
+    assert_eq!(states.last().unwrap()["state"], json!("idle"));
+    assert!(!replies_enabled(&state).await);
+    assert!(!tts_model_dir(&state.data_dir).exists());
+}
+
+#[tokio::test]
 async fn removing_the_reply_clip_turns_replies_off() {
     let fakes = Fakes::default();
     let state = make_state(&fakes).await;

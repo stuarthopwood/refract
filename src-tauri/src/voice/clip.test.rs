@@ -51,6 +51,16 @@ fn a_two_second_wav_is_accepted_and_copied() {
 }
 
 #[test]
+fn a_copy_is_cut_off_and_refused_past_the_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let staging = dir.path().join("clip.tmp");
+    assert!(copy_capped(Cursor::new(vec![1u8; 8]), &staging, 8).unwrap());
+    assert_eq!(fs::read(&staging).unwrap().len(), 8);
+    assert!(!copy_capped(Cursor::new(vec![1u8; 100]), &staging, 8).unwrap());
+    assert_eq!(fs::read(&staging).unwrap().len(), 9);
+}
+
+#[test]
 fn the_length_comes_from_the_data_chunk_even_after_other_chunks() {
     let mut list = b"LIST".to_vec();
     list.extend_from_slice(&3u32.to_le_bytes());

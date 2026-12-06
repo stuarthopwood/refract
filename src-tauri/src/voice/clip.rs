@@ -205,16 +205,32 @@ pub fn install(source: &Path, data_dir: &Path) -> Result<String, VoiceError> {
     let dir = reference_dir(data_dir);
     let target = reference_clip_path(data_dir);
     let staging = staging_path(&target);
+    // The file was checked by name, so it can grow (or be swapped) before it is read again; the
+    // copy itself enforces the cap.
     let copied = fs::create_dir_all(&dir)
-        .and_then(|()| fs::copy(source, &staging))
-        .and_then(|_| fs::rename(&staging, &target));
-    if let Err(err) = copied {
-        let _ = fs::remove_file(&staging);
-        return Err(VoiceError::Internal(format!(
-            "could not store the reply voice: {err}"
-        )));
-    }
-    Ok(name)
+        .and_then(|()| File::open(source))
+        .and_then(|file| copy_capped(file, &staging, MAX_CLIP_BYTES));
+    let refused = match copied {
+        Ok(true) => match fs::rename(&staging, &target) {
+            Ok(()) => return Ok(name),
+            Err(err) => internal(err),
+        },
+        Ok(false) => ClipReason::TooLarge.into(),
+        Err(err) => internal(err),
+    };
+    let _ = fs::remove_file(&staging);
+    Err(refused)
+}
+
+fn internal(err: io::Error) -> VoiceError {
+    VoiceError::Internal(format!("could not store the reply voice: {err}"))
+}
+
+/// Copies at most `limit` bytes of `source` to `staging`; `false` when `source` holds more.
+fn copy_capped(source: impl Read, staging: &Path, limit: u64) -> io::Result<bool> {
+    let mut out = File::create(staging)?;
+    let copied = io::copy(&mut source.take(limit + 1), &mut out)?;
+    Ok(copied <= limit)
 }
 
 fn staging_path(target: &Path) -> PathBuf {
