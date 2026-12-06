@@ -3,7 +3,7 @@ import { isMotionReduced } from '@/lib/reducedMotion'
 import { useSessionsStore } from '@/state/sessions-store'
 import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
-import { useVoiceStore } from '@/state/voice-store'
+import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { chordDisplay } from './voiceChord'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
 import { MicButton } from './MicButton'
@@ -91,7 +91,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const available = useVoiceStore((s) => s.available)
   const recording = useVoiceStore((s) => s.status?.recording ?? null)
   const progress = useVoiceStore((s) => s.progress)
-  const lastError = useVoiceStore((s) => s.lastError)
+  const lastError = useVoiceStore(selectDictationError)
   const terminal = useVoiceStore((s) => s.terminal)
   const speaking = useVoiceStore((s) => s.speaking)
   const speakError = useVoiceStore((s) => s.speakError)

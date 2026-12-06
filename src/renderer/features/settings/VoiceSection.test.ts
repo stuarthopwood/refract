@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import type * as VoiceStoreModule from '@/state/voice-store'
 import { VOICE_CREDIT, VoiceSection } from './VoiceSection'
 
 const mocks = vi.hoisted(() => ({
@@ -17,9 +18,10 @@ vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: object) => unknown) =>
     select({ settings: mocks.settings, setVoiceInputEnabled: mocks.setVoiceInputEnabled, setVoiceSendOnRelease: mocks.setVoiceSendOnRelease, setVoicePushToTalkKey: vi.fn() })
 }))
-vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice)
-}))
+vi.mock('@/state/voice-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof VoiceStoreModule>()
+  return { selectDictationError: actual.selectDictationError, useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice) }
+})
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
   return {

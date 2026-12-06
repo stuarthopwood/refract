@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ButtonModule from '@/components/ui/button'
+import type * as VoiceStoreModule from '@/state/voice-store'
 import type { VoiceStatus } from '../../../shared/ipc-voice'
 import { VoiceModelPanel } from './VoiceModelPanel'
 
@@ -12,9 +13,10 @@ const mocks = vi.hoisted(() => ({
   buttons: [] as Record<string, unknown>[]
 }))
 
-vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice)
-}))
+vi.mock('@/state/voice-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof VoiceStoreModule>()
+  return { selectDictationError: actual.selectDictationError, useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice) }
+})
 vi.mock('@/components/ConfirmAlertDialog', () => ({
   ConfirmAlertDialog: (props: Record<string, unknown>) => {
     mocks.dialogs.push(props)

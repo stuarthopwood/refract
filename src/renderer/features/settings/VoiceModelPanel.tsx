@@ -8,7 +8,7 @@ import { ProgressStrip } from '@/components/ProgressStrip'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { Button } from '@/components/ui/button'
-import { useVoiceStore } from '@/state/voice-store'
+import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import type { TtsModelState, VoiceModelKind } from '../../../shared/ipc-voice'
 import { createAnnouncementDeduper, createDownloadAnnouncer, percentOf } from '../voice/voiceMessages'
 
@@ -82,6 +82,7 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
   const status = useVoiceStore((state) => state.status)
   const progress = useVoiceStore((state) => (kind === 'tts' ? state.ttsProgress : state.progress))
   const lastError = useVoiceStore((state) => state.lastError)
+  const dictationError = useVoiceStore(selectDictationError)
   const lastErrorModel = useVoiceStore((state) => state.lastErrorModel)
   const download = useVoiceStore((state) => state.download)
   const cancelDownload = useVoiceStore((state) => state.cancelDownload)
@@ -97,7 +98,7 @@ export function VoiceModelPanel({ kind = 'stt' }: VoiceModelPanelProps) {
   const size = formatModelSize(modelStatus?.totalBytes ?? 0)
   const installed = copy.installedSize(size)
   // A clip problem belongs to the clip picker, and a recording's to the composer.
-  const ownError = kind === 'tts' ? lastErrorModel === 'tts' && !lastError?.code.startsWith('clip_') : lastErrorModel !== 'tts' && !RECORDING_ERROR_CODE[lastError?.code ?? '']
+  const ownError = kind === 'tts' ? lastErrorModel === 'tts' && !lastError?.code.startsWith('clip_') : dictationError !== null && !RECORDING_ERROR_CODE[dictationError.code]
   const errorMessage = lastError && ownError ? lastError.message : null
   const stateText = !available ? 'Not available in this build' : model ? STATE_TEXT[model] : 'Checking'
   const downloaded = progress?.downloadedBytes ?? modelStatus?.downloadedBytes ?? 0

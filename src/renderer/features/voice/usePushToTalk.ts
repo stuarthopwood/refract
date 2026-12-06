@@ -2,15 +2,15 @@ import { useEffect } from 'react'
 import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
-import { useVoiceStore } from '@/state/voice-store'
+import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import type { IpcError } from '../../../shared/ipc'
-import type { VoiceStatus } from '../../../shared/ipc-voice'
+import type { VoiceModelKind, VoiceStatus } from '../../../shared/ipc-voice'
 import { chordFromSetting, codeChordMatches, keyupEndsChord } from './voiceChord'
 import { PTT_IDLE, pttReduce, type BackendPhase, type PttCommand, type PttEvent, type PttState } from './pushToTalkMachine'
 
-// A failed start or a lost device sets `lastError`, which outranks the (already cleared) recording phase.
-function backendPhase(state: { lastError: IpcError | null; status: VoiceStatus | null }): BackendPhase {
-  if (state.lastError) return 'error'
+// A failed start or a lost device sets `lastError`, which outranks the (already cleared) recording phase; a reply-voice failure is not one.
+function backendPhase(state: { lastError: IpcError | null; lastErrorModel: VoiceModelKind | null; status: VoiceStatus | null }): BackendPhase {
+  if (selectDictationError(state)) return 'error'
   return state.status?.recording?.phase ?? 'idle'
 }
 

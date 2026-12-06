@@ -78,6 +78,11 @@ interface VoiceState {
   applyError(payload: VoiceErrorPayload): void
 }
 
+/** The failure the composer's dictation alert and push-to-talk react to: a reply-voice failure (its model, or a reference clip) has its own surfaces and is never one. */
+export function selectDictationError({ lastError, lastErrorModel }: Pick<VoiceState, 'lastError' | 'lastErrorModel'>): IpcError | null {
+  return lastError && lastErrorModel !== 'tts' && !lastError.code.startsWith('clip_') ? lastError : null
+}
+
 /** The bridge, or null on a shell without voice (the tauri bridge always provides it). */
 export function voiceApi(): VoiceApi | null {
   if (typeof window === 'undefined') return null
@@ -166,9 +171,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     stopSpeaking: async () => {
       set({ stopRequests: get().stopRequests + 1 })
-      recordFailure(await voiceApi()?.stopSpeaking())
+      recordFailure(await voiceApi()?.stopSpeaking(), 'tts')
     },
-    stopOwnSpeech: async () => recordFailure(await voiceApi()?.stopSpeaking()),
+    stopOwnSpeech: async () => recordFailure(await voiceApi()?.stopSpeaking(), 'tts'),
     pickReplyClip: async () => {
       const api = voiceApi()
       if (!api) return false

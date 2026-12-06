@@ -104,7 +104,7 @@ describe('startPushToTalk (#2500)', () => {
     vi.stubGlobal('window', { ...target, refract: { voice } })
     // The settings store mirrors two flags onto the root element on every change.
     vi.stubGlobal('document', { ...target, visibilityState: 'visible', documentElement: { dataset: {} } })
-    useVoiceStore.setState({ status: null, lastError: null, activeSessionId: null, terminal: null })
+    useVoiceStore.setState({ status: null, lastError: null, lastErrorModel: null, activeSessionId: null, terminal: null })
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
     useSplitStore.setState({ paneSessionIds: ['s1'], focusedIndex: 0 })
     useViewStore.setState({ view: 'chat' })
@@ -297,6 +297,22 @@ describe('startPushToTalk (#2500)', () => {
     keyup({ key: ' ', code: 'Space' })
     await settle()
     expect(voice.stopRecording).not.toHaveBeenCalled()
+  })
+
+  it('Given a recording, When a reply-voice error is recorded, Then push-to-talk keeps its phase and Escape still cancels', async () => {
+    useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+    useVoiceStore.setState({ lastError: { code: 'tts_model_corrupt', message: 'bad' }, lastErrorModel: 'tts' })
+    keydown({ key: 'Escape', code: 'Escape' })
+    await settle()
+    expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given a recording, When a speech-to-text error is recorded, Then push-to-talk enters its error phase and Escape is left alone', async () => {
+    useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+    useVoiceStore.setState({ lastError: { code: 'mic_lost', message: 'gone' }, lastErrorModel: null })
+    keydown({ key: 'Escape', code: 'Escape' })
+    await settle()
+    expect(voice.cancelRecording).not.toHaveBeenCalled()
   })
 
   describe('speech (#2502)', () => {

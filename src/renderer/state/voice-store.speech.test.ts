@@ -1,7 +1,7 @@
 // Spoken replies in the voice store: speak state and errors, the text-to-speech download kept apart from speech-to-text.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TtsStatus, VoiceApi, VoiceStatus } from '../../shared/ipc-voice'
-import { initVoiceSubscription, useVoiceStore } from './voice-store'
+import { initVoiceSubscription, selectDictationError, useVoiceStore } from './voice-store'
 
 const tts: TtsStatus = { model: 'ready', downloadedBytes: 98, totalBytes: 98, freeBytes: 9, clip: { name: 'me.wav', bytes: 5 }, speaking: null }
 const idle: VoiceStatus = { model: 'ready', downloadedBytes: 10, totalBytes: 10, freeBytes: 99, recording: null, tts }
@@ -105,6 +105,24 @@ describe('speak state and errors', () => {
     stubVoice({ speak: vi.fn(async () => ({ ok: false, error })) as never })
     await expect(useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')).resolves.toBe(false)
     expect(useVoiceStore.getState().speakError).toMatchObject({ replyId: 'r1', code: 'tts_model_missing' })
+  })
+})
+
+describe('selectDictationError', () => {
+  const error = { code: 'mic_silent', message: 'quiet' }
+
+  it('passes a speech-to-text or recording error through', () => {
+    expect(selectDictationError({ lastError: error, lastErrorModel: null })).toBe(error)
+    expect(selectDictationError({ lastError: error, lastErrorModel: 'stt' })).toBe(error)
+  })
+
+  it('hides a reply-voice error: one attributed to the text-to-speech model, or a reference clip refusal', () => {
+    expect(selectDictationError({ lastError: { code: 'tts_model_missing', message: 'x' }, lastErrorModel: 'tts' })).toBeNull()
+    expect(selectDictationError({ lastError: { code: 'clip_invalid', message: 'x' }, lastErrorModel: null })).toBeNull()
+  })
+
+  it('is null without an error', () => {
+    expect(selectDictationError({ lastError: null, lastErrorModel: null })).toBeNull()
   })
 })
 
