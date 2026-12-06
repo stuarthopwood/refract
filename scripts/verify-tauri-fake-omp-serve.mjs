@@ -1,10 +1,9 @@
-// Serve mode for the fake `omp` (#1861): a tape ending in `{"__serve__":"conversations"}` hands later commands to this responder.
+// Serve mode for the fake `omp`: a tape ending in `{"__serve__":"conversations"}` hands later commands to this responder.
 // Files go in `<REFRACT_FAKE_OMP_SERVE_ROOT>/<cwd basename>/`; `serve-procs.jsonl` maps pid to dir. A `prompt` containing `HOLD`
-// stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued` (#2013).
+// stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued`.
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
-// `REFRACT_FAKE_OMP_TREE_SEED` (see fake-omp-tree.mjs) seeds a tree for get_tree/navigate_tree/fork/set_label (#696).
-// `REFRACT_FAKE_OMP_TREE_REFUSALS`: scratch file of N refusals for navigate_tree/fork on an idle tree (#2536).
-// `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs` (#2502).
+// `REFRACT_FAKE_OMP_TREE_SEED` (fake-omp-tree.mjs) seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals.
+// `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs`.
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
