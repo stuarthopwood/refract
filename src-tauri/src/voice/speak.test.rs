@@ -273,21 +273,18 @@ impl Harness {
         self.spawner.spawns.load(AtomicOrdering::SeqCst)
     }
 
-    async fn inject(&self, event: Event) {
+    fn send_to_latest(&self, inject: Inject) {
         let injectors = self.spawner.injectors.lock().unwrap();
-        injectors
-            .last()
-            .unwrap()
-            .send(Inject::Event(event))
-            .unwrap();
-        drop(injectors);
+        injectors.last().unwrap().send(inject).unwrap();
+    }
+
+    async fn inject(&self, event: Event) {
+        self.send_to_latest(Inject::Event(event));
         settle().await;
     }
 
     async fn crash(&self) {
-        let injectors = self.spawner.injectors.lock().unwrap();
-        injectors.last().unwrap().send(Inject::Crash).unwrap();
-        drop(injectors);
+        self.send_to_latest(Inject::Crash);
         settle().await;
     }
 
