@@ -78,7 +78,7 @@ pub(super) fn assert_allowed_url(
     Ok(parsed)
 }
 
-pub(super) fn allowlisted_client() -> Result<Client, String> {
+pub(crate) fn allowlisted_client() -> Result<Client, String> {
     // Redirects are off; each hop is checked in `fetch_from_allowed_host`.
     Client::builder()
         .redirect(Policy::none())

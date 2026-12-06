@@ -65,7 +65,7 @@ export function spokenChord(chord: Chord): string {
   return chord.map((key) => (key === ',' ? 'comma' : key)).join(' plus ')
 }
 
-const PUNCTUATION_CODES: Record<string, string> = { '\\': 'Backslash', ',': 'Comma', '0': 'Digit0' }
+const PUNCTUATION_CODES: Record<string, string> = { '\\': 'Backslash', ',': 'Comma', '0': 'Digit0', Space: 'Space' }
 
 // Letters match on `event.key` with an `event.code` fallback for non-Latin layouts. Backslash also accepts '|' and
 // IntlBackslash (ISO keyboards); comma tries the key first, then the physical code (Shift turns the key into '<').

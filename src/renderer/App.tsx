@@ -47,6 +47,8 @@ import { ItemSessionDialogHost } from '@/features/sessions/ItemSessionDialogHost
 import { DeleteDetailsHost } from '@/features/sessions/DeleteDetailsHost'
 import { usePaletteShortcut } from '@/features/palette/usePaletteShortcut'
 import { useChordDispatcher } from '@/features/palette/useChordDispatcher'
+import { usePushToTalk } from '@/features/voice/usePushToTalk'
+import { useTranscriptDelivery } from '@/features/voice/deliverTranscript'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { useSessionStatusAnnouncer } from '@/features/sessions/sessionStatusAnnouncement'
 import { AgentOpenedAnnouncer } from '@/features/right-pane/AgentOpenedAnnouncer'
@@ -153,6 +155,8 @@ export function App() {
   useChordDispatcher(!showReadiness)
   usePaletteShortcut(!showReadiness)
   useZoomShortcut()
+  usePushToTalk()
+  useTranscriptDelivery()
   return (
     // #1200: `relative` makes this the containing block for every absolutely positioned descendant
     // (e.g. an `sr-only` node at the end of a long scroller); with `h-screen overflow-hidden` none can

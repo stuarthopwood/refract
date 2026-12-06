@@ -1,0 +1,234 @@
+//! In-memory stand-ins for the sidecar, the downloader and the renderer, shared by the voice tests
+//! so none of them spawns a process or touches the network.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use refract_voice::protocol::{decode_line, encode_line, Command, Event};
+use serde_json::Value;
+use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::sync::Notify;
+
+use super::download::{DownloadError, Progress};
+use super::manifest::Manifest;
+use super::model_dir;
+use super::service::{DownloadFn, Emit, Parts, VoiceService};
+use super::sidecar::{DynWriter, SidecarClient};
+use super::spawn::{ClosureSpawner, Launched};
+
+pub(crate) const TRANSCRIPT: &str = "hello world";
+
+/// Two files, one in a sub-folder, so progress can name a file and a size mismatch can be staged.
+pub(crate) fn small_manifest() -> Manifest {
+    let digest = "0".repeat(64);
+    Manifest::parse(&format!(
+        r#"{{"version":1,"baseUrl":"https://example.test","files":[
+            {{"path":"a.bin","bytes":3,"sha256":"{digest}"}},
+            {{"path":"sub/b.bin","bytes":5,"sha256":"{digest}"}}]}}"#
+    ))
+    .expect("the test manifest is valid")
+}
+
+/// Writes every manifest file at its full size, as a finished download leaves them.
+pub(crate) fn put_model(data_dir: &Path) {
+    write_files(&model_dir(data_dir), &small_manifest());
+}
+
+fn write_files(dir: &Path, manifest: &Manifest) {
+    for file in &manifest.files {
+        let path = dir.join(&file.path);
+        std::fs::create_dir_all(path.parent().expect("a file path has a folder")).unwrap();
+        std::fs::write(
+            path,
+            vec![0u8; usize::try_from(file.bytes).expect("small test file")],
+        )
+        .unwrap();
+    }
+}
+
+/// The counters and switches behind one fake service.
+#[derive(Default)]
+pub(crate) struct Fakes {
+    pub spawns: Arc<AtomicUsize>,
+    pub downloads: Arc<AtomicUsize>,
+    pub events: Arc<Mutex<Vec<(&'static str, Value)>>>,
+    hold_downloads: Arc<AtomicBool>,
+    release: Arc<Notify>,
+    network_failure: Arc<Mutex<Option<String>>>,
+    reported_bytes: Arc<Mutex<Option<u64>>>,
+    panic_next_download: Arc<AtomicBool>,
+    /// How many fake sidecar guards (the stand-in for the child process) have been dropped.
+    pub guards_dropped: Arc<AtomicUsize>,
+}
+
+/// Stands in for the process guard: dropping it is how the real one kills the sidecar.
+struct DropCount(Arc<AtomicUsize>);
+
+impl Drop for DropCount {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl Fakes {
+    /// Downloads wait until `release_downloads` or a cancel.
+    pub(crate) fn hold_downloads(&self) {
+        self.hold_downloads.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn release_downloads(&self) {
+        self.release.notify_one();
+    }
+
+    pub(crate) fn fail_downloads_with(&self, message: &str) {
+        *self.network_failure.lock().unwrap() = Some(message.to_owned());
+    }
+
+    /// Makes each download report this many bytes before it finishes or waits.
+    pub(crate) fn report_bytes(&self, bytes: u64) {
+        *self.reported_bytes.lock().unwrap() = Some(bytes);
+    }
+
+    /// The next download panics instead of finishing.
+    pub(crate) fn panic_next_download(&self) {
+        self.panic_next_download.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn service(&self, data_dir: PathBuf) -> Arc<VoiceService> {
+        VoiceService::new(Parts {
+            data_dir,
+            manifest: Arc::new(small_manifest()),
+            emit: self.emit(),
+            spawner: self.spawner(),
+            download: self.download(),
+        })
+    }
+
+    /// The payloads emitted under one event name, oldest first.
+    pub(crate) fn emitted(&self, name: &str) -> Vec<Value> {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(emitted, _)| *emitted == name)
+            .map(|(_, payload)| payload.clone())
+            .collect()
+    }
+
+    fn emit(&self) -> Emit {
+        let events = Arc::clone(&self.events);
+        Arc::new(move |name, payload| events.lock().unwrap().push((name, payload)))
+    }
+
+    fn spawner(&self) -> ClosureSpawner {
+        let spawns = Arc::clone(&self.spawns);
+        let dropped = Arc::clone(&self.guards_dropped);
+        ClosureSpawner::new(move || {
+            spawns.fetch_add(1, Ordering::SeqCst);
+            let (client_writes, fake_reads) = duplex(4096);
+            let (fake_writes, client_reads) = duplex(4096);
+            let (client, events) =
+                SidecarClient::new(client_reads, Box::new(client_writes) as DynWriter);
+            tokio::spawn(run_fake_sidecar(fake_reads, fake_writes));
+            Ok(Launched {
+                client,
+                events,
+                guard: Box::new(DropCount(Arc::clone(&dropped))),
+            })
+        })
+    }
+
+    fn download(&self) -> DownloadFn {
+        let downloads = Arc::clone(&self.downloads);
+        let hold = Arc::clone(&self.hold_downloads);
+        let release = Arc::clone(&self.release);
+        let failure = Arc::clone(&self.network_failure);
+        let reported = Arc::clone(&self.reported_bytes);
+        let panics = Arc::clone(&self.panic_next_download);
+        Arc::new(move |dir, manifest, cancel, mut on_progress| {
+            let downloads = Arc::clone(&downloads);
+            let hold = Arc::clone(&hold);
+            let release = Arc::clone(&release);
+            let failure = Arc::clone(&failure);
+            let reported = Arc::clone(&reported);
+            let panics = Arc::clone(&panics);
+            Box::pin(async move {
+                downloads.fetch_add(1, Ordering::SeqCst);
+                assert!(
+                    !panics.swap(false, Ordering::SeqCst),
+                    "the fake download was told to panic"
+                );
+                let total_bytes = manifest.total_bytes();
+                let bytes = *reported.lock().unwrap();
+                if let Some(downloaded_bytes) = bytes {
+                    on_progress(Progress {
+                        downloaded_bytes,
+                        total_bytes,
+                    });
+                }
+                if hold.load(Ordering::SeqCst) {
+                    loop {
+                        if cancel.load(Ordering::Relaxed) {
+                            return Err(DownloadError::Cancelled);
+                        }
+                        let timeout = Duration::from_millis(1);
+                        if tokio::time::timeout(timeout, release.notified())
+                            .await
+                            .is_ok()
+                        {
+                            break;
+                        }
+                    }
+                }
+                let message = failure.lock().unwrap().clone();
+                if let Some(message) = message {
+                    return Err(DownloadError::Network(message));
+                }
+                write_files(&dir, &manifest);
+                on_progress(Progress {
+                    downloaded_bytes: total_bytes,
+                    total_bytes,
+                });
+                Ok(())
+            })
+        })
+    }
+}
+
+/// Answers `load` and `stop` like the real sidecar; every other command needs no reply.
+async fn run_fake_sidecar(reads: DuplexStream, mut out: DuplexStream) {
+    let mut commands = BufReader::new(reads).lines();
+    while let Ok(Some(line)) = commands.next_line().await {
+        let command: Command = decode_line(&line).unwrap();
+        let reply = match command {
+            Command::Load { id, .. } => Some(Event::Ready { id, load_ms: 5 }),
+            Command::Stop { id } => Some(Event::Transcript {
+                id,
+                text: TRANSCRIPT.to_owned(),
+                audio_ms: 900,
+                infer_ms: 100,
+            }),
+            Command::Shutdown { .. } => return,
+            _ => None,
+        };
+        if let Some(reply) = reply {
+            out.write_all(encode_line(&reply).unwrap().as_bytes())
+                .await
+                .unwrap();
+        }
+    }
+}
+
+/// A service for tests that never touch voice: fakes only, no model on disk.
+pub(crate) fn inert() -> Arc<VoiceService> {
+    Fakes::default().service(crate::test_scratch::path("voice-inert"))
+}
+
+/// Lets the spawned fake sidecar and manager tasks run to quiescence without moving the clock.
+pub(crate) async fn settle() {
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}

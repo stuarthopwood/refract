@@ -21,6 +21,7 @@ import { SessionsSection } from './SessionsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { ProjectsSection } from './ProjectsSection'
 import { PersonalAgentSection } from './PersonalAgentSection'
+import { VoiceSection } from './VoiceSection'
 import { SettingsNav } from './SettingsNav'
 import { StatusLineSection } from './StatusLineSection'
 import { IconButton } from '@/components/IconButton'
@@ -72,6 +73,8 @@ export function SettingsScreen() {
             <ProjectsSection />
           ) : settingsSection === 'personal-agent' ? (
             <PersonalAgentSection />
+          ) : settingsSection === 'voice' ? (
+            <VoiceSection />
           ) : settingsSection === 'panels' ? (
             <RightPaneSection />
           ) : settingsSection === 'preinstalled' ? (

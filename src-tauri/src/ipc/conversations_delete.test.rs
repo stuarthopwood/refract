@@ -107,6 +107,7 @@ async fn rig(status: Option<SessionStatus>, session_dir_is_root: bool) -> Rig {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     let state = AppState {
         data_dir: scratch.clone(),
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: slot,

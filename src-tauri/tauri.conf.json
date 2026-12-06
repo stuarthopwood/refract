@@ -17,7 +17,12 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": ["resources/THIRD_PARTY_NOTICES.md"],
+    "externalBin": ["binaries/refract-voice"],
+    "resources": {
+      "resources/THIRD_PARTY_NOTICES.md": "resources/THIRD_PARTY_NOTICES.md",
+      "binaries/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "binaries/onnxruntime.dll": "onnxruntime.dll"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

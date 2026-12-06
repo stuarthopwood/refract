@@ -11,6 +11,7 @@ import {
   FolderIcon,
   LayersIcon,
   MessageSquareIcon,
+  MicIcon,
   PackageIcon,
   PaletteIcon,
   PanelBottomIcon,
@@ -38,6 +39,7 @@ export const SETTINGS_SECTIONS: SettingsSectionDescriptor[] = [
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontalIcon },
   { id: 'sessions', label: 'Sessions', icon: LayersIcon },
   { id: 'notifications', label: 'Notifications', icon: BellIcon },
+  { id: 'voice', label: 'Voice', icon: MicIcon },
   { id: 'projects', label: 'Projects', icon: FolderIcon },
   { id: 'panels', label: 'Panels', icon: PanelRightIcon },
   { id: 'preinstalled', label: 'Commands, skills and hooks', icon: PackageIcon }

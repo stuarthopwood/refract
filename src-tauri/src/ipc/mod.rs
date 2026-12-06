@@ -97,6 +97,7 @@ pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
 pub mod settings_use_managers;
+pub mod settings_voice;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -106,6 +107,7 @@ pub mod token_guard;
 pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
+pub mod voice;
 pub mod working_mode;
 pub mod worktrees_leftover;
 
@@ -118,6 +120,7 @@ pub struct AppState {
     pub settings: Arc<AsyncMutex<SettingsStore>>,
     pub app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
     pub session_manager: Arc<crate::session::SessionManager>,
+    pub voice: Arc<crate::voice::service::VoiceService>,
 }
 
 /// The `error` field of the `Result<T>` envelope, matching the renderer's `IpcError`.
@@ -203,6 +206,8 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_notification_sounds::register(dispatcher);
     settings_session_cleanup::register(dispatcher);
     settings_idle_stop::register(dispatcher);
+    settings_voice::register(dispatcher);
+    voice::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);

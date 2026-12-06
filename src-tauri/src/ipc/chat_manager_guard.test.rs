@@ -83,6 +83,7 @@ async fn state_with_manager_and_ordinary() -> (AppState, String, String) {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     let state = AppState {
         data_dir: dir,
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: slot,

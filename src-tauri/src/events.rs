@@ -72,6 +72,12 @@ pub const USAGE_PROGRESS: &str = "usage:progress";
 pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
 /// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
 pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
+/// Voice push-to-talk events (`src/shared/ipc-voice.ts`), sent by `voice::service` through the app emitter.
+pub const VOICE_STATE: &str = "voice:state";
+pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice:downloadProgress";
+pub const VOICE_TRANSCRIPT: &str = "voice:transcript";
+pub const VOICE_OUTCOME: &str = "voice:outcome";
+pub const VOICE_ERROR: &str = "voice:error";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";
@@ -559,5 +565,30 @@ mod tests {
             conversation_changed_payload("s-1").to_string(),
             r#"{"sessionId":"s-1"}"#
         );
+    }
+
+    /// Tauri refuses to emit an event whose name has any other character, and only logs it.
+    #[test]
+    fn every_event_name_uses_only_characters_tauri_permits() {
+        let src = include_str!("events.rs")
+            .replace("=\r\n", "= ")
+            .replace("=\n", "= ");
+        let decls: Vec<&str> = (src.lines().map(str::trim))
+            .filter(|t| t.starts_with("const ") || (t.starts_with("pub") && t.contains(" const ")))
+            .filter(|t| t.contains(": &str"))
+            .collect();
+        let names: Vec<&str> = decls.iter().filter_map(|d| d.split('"').nth(1)).collect();
+        assert!(!decls.is_empty(), "no event constants found");
+        assert_eq!(names.len(), decls.len(), "every &str const needs a literal");
+        let bad: Vec<&&str> = names
+            .iter()
+            .filter(|n| {
+                n.is_empty()
+                    || !n
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
+            })
+            .collect();
+        assert!(bad.is_empty(), "bad Tauri event names: {bad:?}");
     }
 }

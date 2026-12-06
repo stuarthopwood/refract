@@ -10,7 +10,7 @@ const CHUNK_SIZE: usize = 64 * 1024;
 
 /// Streams `path` through SHA-256 in `CHUNK_SIZE` chunks on a blocking thread, returning the
 /// lower-case hex digest. Never loads the whole file into memory at once.
-pub(super) async fn hex_digest_file(path: &Path) -> Result<String, String> {
+pub(crate) async fn hex_digest_file(path: &Path) -> Result<String, String> {
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || -> Result<String, String> {
         let mut file = File::open(&path).map_err(|err| err.to_string())?;
@@ -34,7 +34,7 @@ pub(super) async fn hex_digest_file(path: &Path) -> Result<String, String> {
 }
 
 /// Case-insensitive match; an empty `expected` never matches.
-pub(super) fn checksum_matches(actual_hex: &str, expected: &str) -> bool {
+pub(crate) fn checksum_matches(actual_hex: &str, expected: &str) -> bool {
     !expected.is_empty() && actual_hex.eq_ignore_ascii_case(expected)
 }
 

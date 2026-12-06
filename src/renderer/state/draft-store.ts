@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { EMPTY_ATTACHMENTS } from '../features/chat/attachments'
+import { insertAtCaret, type CaretSelection } from '../features/voice/insertAtCaret'
 import type { AttachmentsState, PendingTextChip } from '../features/chat/attachments'
 
 // The in-progress message draft and pending attachments, held here so unmounting (a Session switch or
@@ -22,6 +23,8 @@ export const EMPTY_DRAFT: Draft = { text: '', attachments: EMPTY_ATTACHMENTS, at
 interface DraftState {
   bySession: Record<string, Draft>
   setText(sessionId: string, text: string): void
+  /** Dictation: puts `insert` over `selection` (spaced from its neighbours) and returns the caret index after it, for the composer to restore. */
+  insertText(sessionId: string, selection: CaretSelection, insert: string): number
   setAttachments(sessionId: string, updater: AttachmentsState | ((prev: AttachmentsState) => AttachmentsState)): void
   /** Esc: empties the text and text chips but keeps them for `restoreEscapeCleared`. Returns false (and changes nothing) when there is nothing to clear. */
   clearForEscape(sessionId: string): boolean
@@ -45,6 +48,11 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     // New typing supersedes the stash: Ctrl+Z in an emptied-by-hand composer must not resurrect an older draft.
     const escCleared = text === '' ? current.escCleared : null
     set({ bySession: { ...get().bySession, [sessionId]: { ...current, text, escCleared } } })
+  },
+  insertText: (sessionId, selection, insert) => {
+    const { text, caret } = insertAtCaret((get().bySession[sessionId] ?? EMPTY_DRAFT).text, selection, insert)
+    get().setText(sessionId, text)
+    return caret
   },
   clearForEscape: (sessionId) => {
     const current = get().bySession[sessionId] ?? EMPTY_DRAFT

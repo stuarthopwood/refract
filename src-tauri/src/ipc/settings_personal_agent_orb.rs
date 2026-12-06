@@ -68,6 +68,7 @@ mod tests {
             SessionManager::new(registry.clone(), settings.clone(), events.clone());
         let state = AppState {
             data_dir: dir,
+            voice: crate::voice::test_support::inert(),
             registry,
             settings,
             app_handle: app_handle_slot,

@@ -4,6 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getActions, spokenChord, type Chord } from '@/features/palette/actionRegistry'
+import { chordDisplay } from '@/features/voice/voiceChord'
+import { useSettingsStore } from '@/state'
 
 export interface KeyboardShortcutsDialogProps {
   open: boolean
@@ -39,8 +41,10 @@ const CONTEXTUAL_ROWS: Record<string, ShortcutRow[]> = {
 const GROUP_ORDER = ['Message box', 'Sessions', 'Pause', 'Chat pane', 'Right pane', 'Split view', 'General']
 
 // Bound-chord rows are display metadata from the action registry; useChordDispatcher matches them.
-function buildShortcutGroups(): ShortcutGroup[] {
+// Dictate has no registry chord: its key is the user's push-to-talk setting, shown only while voice input is on.
+export function buildShortcutGroups(voiceKey: string | null): ShortcutGroup[] {
   const rows = new Map<string, ShortcutRow[]>(Object.entries(CONTEXTUAL_ROWS).map(([heading, list]) => [heading, [...list]]))
+  if (voiceKey) rows.get('Message box')?.push({ action: 'Dictate (hold to talk)', chords: [chordDisplay(voiceKey)] })
   for (const action of getActions()) {
     if (!action.chord) continue
     const list = rows.get(action.group) ?? []
@@ -54,7 +58,8 @@ function buildShortcutGroups(): ShortcutGroup[] {
 /** Read-only list of the supported keyboard shortcuts. */
 export function KeyboardShortcutsDialog({ open, onOpenChange, onCloseFocus }: KeyboardShortcutsDialogProps) {
   const doneRef = useRef<HTMLButtonElement>(null)
-  const groups = open ? buildShortcutGroups() : []
+  const voiceKey = useSettingsStore((state) => (state.settings.voiceInputEnabled ? state.settings.voicePushToTalkKey : null))
+  const groups = open ? buildShortcutGroups(voiceKey ?? null) : []
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

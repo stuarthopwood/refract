@@ -129,12 +129,15 @@ async fn make_state(dir: &Path) -> AppState {
     let app_handle_slot: Arc<StdMutex<Option<tauri::AppHandle>>> = Arc::new(StdMutex::new(None));
     let events = EventSink::new(app_handle_slot.clone(), registry.clone());
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
+    let voice =
+        refract_tauri_lib::ipc::voice::app_service(dir.to_path_buf(), app_handle_slot.clone());
     AppState {
         data_dir: dir.to_path_buf(),
         registry,
         settings,
         app_handle: app_handle_slot,
         session_manager,
+        voice,
     }
 }
 

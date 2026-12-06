@@ -61,6 +61,7 @@ const ipcConversationSource = readFile(path.join(repoRoot, 'src/shared/ipc-conve
 const ipcGoalSource = readFile(path.join(repoRoot, 'src/shared/ipc-goal.ts'));
 const ipcWorktreeHygieneSource = readFile(path.join(repoRoot, 'src/shared/ipc-worktree-hygiene.ts'));
 const ipcManagersSource = readFile(path.join(repoRoot, 'src/shared/ipc-managers.ts'));
+const ipcVoiceSource = readFile(path.join(repoRoot, 'src/shared/ipc-voice.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
@@ -69,6 +70,7 @@ const requests = [
   ...extractConstObject(ipcGoalSource, 'IPC_GOAL_REQUESTS'),
   ...extractConstObject(ipcWorktreeHygieneSource, 'IPC_WORKTREE_HYGIENE_REQUESTS'),
   ...extractConstObject(ipcManagersSource, 'IPC_MANAGER_REQUESTS'),
+  ...extractConstObject(ipcVoiceSource, 'IPC_VOICE_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),
@@ -76,6 +78,7 @@ const events = [
   ...extractConstObject(ipcChecklistSource, 'IPC_CHECKLIST_EVENTS'),
   ...extractConstObject(ipcConversationSource, 'IPC_CONVERSATION_EVENTS'),
   ...extractConstObject(ipcGoalSource, 'IPC_GOAL_EVENTS'),
+  ...extractConstObject(ipcVoiceSource, 'IPC_VOICE_EVENTS'),
 ];
 const bootstrapMatch = ipcSource.match(/export const THEME_BOOTSTRAP_CHANNEL = '([^']+)';/);
 if (!bootstrapMatch) throw new Error(`check-parity: could not find THEME_BOOTSTRAP_CHANNEL in ${relPath(ipcTsPath)}`);
