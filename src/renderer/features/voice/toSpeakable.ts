@@ -12,12 +12,19 @@ const PARTIAL_TAIL = /(?:\[[^\]\n]*|\[[^\]\n]*\]\([^)\s]*|<\/?[A-Za-z][^>\n]*)$/
 const ENDS_SENTENCE = /[.!?:;,]["'\u201d\u2019)\]]*$/
 const EMPHASIS_PAIR = /(^|\s)(_{1,2})(\S(?:.*?\S)?)\2(?=\s|[.,;:!?)]|$)/g
 
+// A single pass can leave a new tag behind when removal joins its halves ("<<b>script>"), so strip until nothing changes.
+function stripTags(text: string): string {
+  let previous = text
+  for (;;) {
+    const next = previous.replace(HTML_TAG, '')
+    if (next === previous) return next
+    previous = next
+  }
+}
+
 function inlineToText(line: string, final: boolean): string {
   const complete = final ? line : line.replace(PARTIAL_TAIL, '')
-  return complete
-    .replace(IMAGE, '')
-    .replace(LINK, '$1')
-    .replace(HTML_TAG, '')
+  return stripTags(complete.replace(IMAGE, '').replace(LINK, '$1'))
     .replace(URL, '')
     .replace(/[*`]+/g, '')
     .replace(EMPHASIS_PAIR, '$1$3')
