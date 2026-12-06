@@ -4,7 +4,8 @@ use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
 use crate::voice::model_dir;
-use crate::voice::test_support::{put_model, settle, Fakes};
+use crate::voice::test_support::{put_model, put_tts_model, settle, Fakes};
+use crate::voice::{reference_clip_path, tts_model_dir};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex as StdMutex;
@@ -185,4 +186,293 @@ async fn cancel_download_ends_every_waiter_with_cancelled() {
     assert_eq!(first.code, "cancelled");
     assert_eq!(second.code, "cancelled");
     assert_eq!(after["model"], json!("missing"));
+}
+
+/// The text-to-speech model, a reply-voice clip and the toggle are all in place, so only the
+/// request under test decides whether a sentence is spoken.
+async fn ready_to_speak(state: &AppState) -> std::path::PathBuf {
+    put_tts_model(&state.data_dir);
+    let clip = reference_clip_path(&state.data_dir);
+    std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
+    std::fs::write(&clip, b"RIFF").unwrap();
+    let mut settings = state.settings.lock().await;
+    settings
+        .set_voice_reply_clip(Some("mine.wav".to_owned()))
+        .await
+        .expect("save clip");
+    settings
+        .set_voice_replies_enabled(true)
+        .await
+        .expect("save toggle");
+    clip
+}
+
+fn sentence(session: &str, reply: &str, index: u32, text: &str) -> Vec<Value> {
+    vec![json!({ "sessionId": session, "replyId": reply, "index": index, "text": text })]
+}
+
+fn events_named(fakes: &Fakes, name: &str) -> Vec<Value> {
+    fakes
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(event, _)| *event == name)
+        .map(|(_, payload)| payload.clone())
+        .collect()
+}
+
+async fn replies_enabled(state: &AppState) -> bool {
+    state.settings.lock().await.get().voice.replies_enabled
+}
+
+#[tokio::test]
+async fn speak_plays_a_personal_agent_sentence() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+
+    let queued = speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .expect("queued");
+    settle().await;
+
+    assert_eq!(queued, Value::Null);
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1);
+    let speaking = events_named(&fakes, "voice:speakState");
+    assert!(speaking.contains(&json!({
+        "sessionId": "personal",
+        "replyId": "r1",
+        "state": "speaking",
+    })));
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+    let status = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(status["tts"]["speaking"]["replyId"], json!("r1"));
+}
+
+#[tokio::test]
+async fn a_refused_sentence_is_only_an_error_reply() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+
+    let project = speak(state.clone(), sentence("project", "r1", 0, "Hi."))
+        .await
+        .unwrap_err();
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_replies_enabled(false)
+        .await
+        .unwrap();
+    let off = speak(state.clone(), sentence("personal", "r1", 0, "Hi."))
+        .await
+        .unwrap_err();
+    settle().await;
+
+    assert_eq!(project.code, "not-personal-agent");
+    assert_eq!(off.code, "replies-disabled");
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+    assert!(events_named(&fakes, "voice:speakState").is_empty());
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn speak_rejects_a_malformed_sentence() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    let too_long = "a".repeat(601);
+    let bad = [
+        vec![],
+        sentence("", "r1", 0, "Hi."),
+        sentence("personal", "", 0, "Hi."),
+        sentence("personal", "r1", 0, ""),
+        sentence("personal", "r1", 0, &too_long),
+        vec![json!({ "sessionId": "personal", "replyId": "r1", "index": -1, "text": "Hi." })],
+        vec![
+            json!({ "sessionId": "personal", "replyId": "r1", "index": 4_294_967_296u64, "text": "Hi." }),
+        ],
+    ];
+    for args in bad {
+        let err = speak(state.clone(), args).await.unwrap_err();
+        assert_eq!(err.code, "invalid-argument");
+    }
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+}
+
+#[tokio::test]
+async fn stop_speaking_silences_the_reply() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+
+    let stopped = stop_speaking(state.clone(), vec![]).await.expect("stopped");
+    let again = stop_speaking(state.clone(), vec![])
+        .await
+        .expect("idempotent");
+    settle().await;
+
+    assert_eq!(stopped, Value::Null);
+    assert_eq!(again, Value::Null);
+    let status = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(status["tts"]["speaking"], Value::Null);
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+}
+
+#[tokio::test]
+async fn the_next_state_row_after_speech_ends_reports_not_speaking() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    enable_voice(&state).await;
+    put_model(&state.data_dir);
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+    let during = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(during["tts"]["speaking"]["replyId"], json!("r1"));
+    stop_speaking(state.clone(), vec![]).await.unwrap();
+    settle().await;
+    // A recording's state row is built from the cached view, not a fresh status read.
+    start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap();
+    settle().await;
+    let rows = events_named(&fakes, "voice:state");
+    let last = rows.last().expect("a voice:state row");
+    assert_eq!(last["recording"]["phase"], json!("listening"));
+    assert_eq!(last["tts"]["speaking"], Value::Null);
+}
+
+#[tokio::test]
+async fn removing_the_tts_model_while_speaking_stops_the_speech_and_turns_replies_off() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+    let tts = || vec![json!({ "model": "tts" })];
+    let status = remove_model(state.clone(), tts()).await.expect("removed");
+    settle().await;
+    assert_eq!(status["tts"]["model"], json!("missing"));
+    assert_eq!(status["tts"]["speaking"], Value::Null);
+    let states = events_named(&fakes, "voice:speakState");
+    assert_eq!(states.last().unwrap()["state"], json!("idle"));
+    assert!(!replies_enabled(&state).await);
+    assert!(!tts_model_dir(&state.data_dir).exists());
+}
+
+#[tokio::test]
+async fn removing_the_reply_clip_turns_replies_off() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let clip = ready_to_speak(&state).await;
+    let before = get_status(state.clone(), vec![]).await.unwrap();
+
+    let tts = remove_reply_clip(state.clone(), vec![])
+        .await
+        .expect("removed");
+    let again = remove_reply_clip(state.clone(), vec![])
+        .await
+        .expect("idempotent");
+
+    assert_eq!(before["tts"]["clip"]["name"], json!("mine.wav"));
+    assert_eq!(tts["clip"], Value::Null);
+    assert_eq!(tts["model"], json!("ready"));
+    assert_eq!(again["clip"], Value::Null);
+    assert!(!clip.exists());
+    assert!(tts_model_dir(&state.data_dir).exists());
+    let settings = state.settings.lock().await.get();
+    assert!(!settings.voice.replies_enabled);
+    assert_eq!(settings.voice.reply_clip, None);
+}
+
+#[tokio::test]
+async fn picking_a_clip_without_a_window_changes_nothing() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let clip = ready_to_speak(&state).await;
+
+    let err = pick_reply_clip(state.clone(), vec![]).await.unwrap_err();
+
+    assert_eq!(err.code, "internal");
+    assert!(clip.exists());
+    let settings = state.settings.lock().await.get();
+    assert_eq!(settings.voice.reply_clip.as_deref(), Some("mine.wav"));
+    assert!(settings.voice.replies_enabled);
+}
+
+#[tokio::test]
+async fn removing_the_tts_model_turns_replies_off_and_keeps_the_clip() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let clip = ready_to_speak(&state).await;
+    put_model(&state.data_dir);
+    let tts = || vec![json!({ "model": "tts" })];
+
+    let status = remove_model(state.clone(), tts()).await.expect("removed");
+    let again = remove_model(state.clone(), tts())
+        .await
+        .expect("idempotent");
+
+    assert_eq!(status["tts"]["model"], json!("missing"));
+    assert_eq!(status["model"], json!("ready"));
+    assert_eq!(again["tts"]["model"], json!("missing"));
+    assert!(!tts_model_dir(&state.data_dir).exists());
+    assert!(model_dir(&state.data_dir).exists());
+    assert!(clip.exists());
+    assert!(!replies_enabled(&state).await);
+    let settings = state.settings.lock().await.get();
+    assert_eq!(settings.voice.reply_clip.as_deref(), Some("mine.wav"));
+}
+
+#[tokio::test]
+async fn the_model_argument_routes_download_and_cancel() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+
+    let tts = download(state.clone(), vec![json!({ "model": "tts" })])
+        .await
+        .expect("tts downloaded");
+    let stt = download(state.clone(), vec![json!({ "model": null })])
+        .await
+        .expect("stt downloaded");
+    let cancelled = cancel_download(state.clone(), vec![json!({ "model": "tts" })])
+        .await
+        .expect("nothing to cancel");
+
+    assert_eq!(tts["tts"]["model"], json!("ready"));
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 1);
+    assert_eq!(fakes.tts_downloads.load(Ordering::SeqCst), 1);
+    assert_eq!(stt["model"], json!("ready"));
+    assert_eq!(cancelled, Value::Null);
+}
+
+#[tokio::test]
+async fn an_unknown_model_is_an_invalid_argument() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let args = || vec![json!({ "model": "both" })];
+
+    let errors = [
+        download(state.clone(), args()).await.unwrap_err(),
+        cancel_download(state.clone(), args()).await.unwrap_err(),
+        remove_model(state.clone(), args()).await.unwrap_err(),
+    ];
+
+    for err in errors {
+        assert_eq!(err.code, "invalid-argument");
+    }
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0);
+    assert_eq!(fakes.tts_downloads.load(Ordering::SeqCst), 0);
 }

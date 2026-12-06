@@ -31,4 +31,16 @@ fn app_only_failures_use_the_contract_names() {
         "insufficient-space"
     );
     assert_eq!(VoiceError::Network(String::new()).code(), "network");
+    assert_eq!(
+        VoiceError::NotPersonalAgent(String::new()).code(),
+        "not-personal-agent"
+    );
+    assert_eq!(
+        VoiceError::RepliesDisabled(String::new()).code(),
+        "replies-disabled"
+    );
+    assert_eq!(
+        VoiceError::RecordingActive(String::new()).code(),
+        "recording-active"
+    );
 }

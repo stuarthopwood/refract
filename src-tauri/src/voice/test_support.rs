@@ -6,17 +6,20 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use refract_voice::protocol::{decode_line, encode_line, Command, Event};
+use refract_voice::protocol::{decode_line, encode_line, Command, Event, SpeakDoneReason};
 use serde_json::Value;
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::Notify;
 
 use super::download::{DownloadError, Progress};
 use super::manifest::Manifest;
-use super::model_dir;
+use super::manifest_tts::TtsManifest;
 use super::service::{DownloadFn, Emit, Parts, VoiceService};
+use super::service_tts::TtsParts;
 use super::sidecar::{DynWriter, SidecarClient};
 use super::spawn::{ClosureSpawner, Launched};
+use super::{model_dir, tts_model_dir};
+use crate::store::session_kind::SessionKind;
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
 
@@ -53,6 +56,7 @@ fn write_files(dir: &Path, manifest: &Manifest) {
 pub(crate) struct Fakes {
     pub spawns: Arc<AtomicUsize>,
     pub downloads: Arc<AtomicUsize>,
+    pub tts_downloads: Arc<AtomicUsize>,
     pub events: Arc<Mutex<Vec<(&'static str, Value)>>>,
     hold_downloads: Arc<AtomicBool>,
     release: Arc<Notify>,
@@ -103,6 +107,7 @@ impl Fakes {
             emit: self.emit(),
             spawner: self.spawner(),
             download: self.download(),
+            tts: tts_parts(Arc::clone(&self.tts_downloads)),
         })
     }
 
@@ -197,7 +202,8 @@ impl Fakes {
     }
 }
 
-/// Answers `load` and `stop` like the real sidecar; every other command needs no reply.
+/// Answers `load`, `stop`, `loadTts`, `speak` and `speakStop` like the real sidecar; a sentence
+/// keeps playing until `speakStop`, so tests can stop speech mid-reply.
 async fn run_fake_sidecar(reads: DuplexStream, mut out: DuplexStream) {
     let mut commands = BufReader::new(reads).lines();
     while let Ok(Some(line)) = commands.next_line().await {
@@ -209,6 +215,25 @@ async fn run_fake_sidecar(reads: DuplexStream, mut out: DuplexStream) {
                 text: TRANSCRIPT.to_owned(),
                 audio_ms: 900,
                 infer_ms: 100,
+            }),
+            Command::LoadTts { id, .. } => Some(Event::TtsReady {
+                id,
+                load_ms: 5,
+                sample_rate: 24_000,
+            }),
+            Command::Speak {
+                reply_id, index, ..
+            } => Some(Event::SpeakStarted {
+                reply_id,
+                index,
+                first_audio_ms: 5,
+            }),
+            Command::SpeakStop { .. } => Some(Event::SpeakDone {
+                reply_id: String::new(),
+                index: 0,
+                reason: SpeakDoneReason::Stopped,
+                audio_ms: 0,
+                infer_ms: 0,
             }),
             Command::Shutdown { .. } => return,
             _ => None,
@@ -231,4 +256,169 @@ pub(crate) async fn settle() {
     for _ in 0..50 {
         tokio::task::yield_now().await;
     }
+}
+
+/// One entry of a crafted archive; `name` is written verbatim, so `../evil` and `C:\x` survive.
+pub(crate) struct TarEntry<'a> {
+    pub name: &'a str,
+    pub kind: tar::EntryType,
+    pub data: &'a [u8],
+}
+
+impl<'a> TarEntry<'a> {
+    pub(crate) fn file(name: &'a str, data: &'a [u8]) -> Self {
+        Self {
+            name,
+            kind: tar::EntryType::Regular,
+            data,
+        }
+    }
+}
+
+/// A `.tar.bz2` holding exactly these entries.
+pub(crate) fn tar_bz2(entries: &[TarEntry]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for entry in entries {
+        let mut header = tar::Header::new_gnu();
+        header.as_old_mut().name[..entry.name.len()].copy_from_slice(entry.name.as_bytes());
+        header.set_entry_type(entry.kind);
+        header.set_size(entry.data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append(&header, entry.data).unwrap();
+    }
+    let tar = builder.into_inner().unwrap();
+    let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+    std::io::Write::write_all(&mut encoder, &tar).unwrap();
+    encoder.finish().unwrap()
+}
+
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(data))
+}
+
+/// A manifest whose folder is `m`, whose files are `files`, and whose archive is `archive`.
+pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsManifest {
+    let entries: Vec<String> = files
+        .iter()
+        .map(|(path, data)| {
+            format!(
+                r#"{{"path":"{path}","bytes":{},"sha256":"{}"}}"#,
+                data.len(),
+                sha256_hex(data)
+            )
+        })
+        .collect();
+    TtsManifest::parse(&format!(
+        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":{},"sha256":"{}"}},"folder":"m","files":[{}]}}"#,
+        archive.len(),
+        sha256_hex(archive),
+        entries.join(",")
+    ))
+    .expect("the test manifest is valid")
+}
+
+fn tts_manifest() -> TtsManifest {
+    tts_manifest_for(b"archive", &[("model.bin", b"weights")])
+}
+
+/// Writes the fake text-to-speech model at its full size, as a finished download leaves it.
+pub(crate) fn put_tts_model(data_dir: &Path) {
+    write_files(&tts_model_dir(data_dir), &tts_manifest().files_manifest());
+}
+
+/// Text-to-speech parts whose download writes the model and counts itself, and whose only
+/// Personal Agent session is `personal`.
+fn tts_parts(downloads: Arc<AtomicUsize>) -> TtsParts {
+    TtsParts {
+        manifest: Arc::new(tts_manifest()),
+        download: Arc::new(move |dir, manifest, _, _| {
+            downloads.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                write_files(&dir, &manifest.files_manifest());
+                Ok(())
+            })
+        }),
+        kinds: Arc::new(|id: String| {
+            Box::pin(async move { (id == "personal").then_some(SessionKind::Personal) })
+        }),
+    }
+}
+
+/// A loopback HTTP server that serves one body at any path and honours `Range`; the first
+/// response is cut after `kill_first_after` bytes to stage a dropped connection.
+pub(crate) struct Loopback {
+    pub base: String,
+    ranges: Arc<Mutex<Vec<Option<String>>>>,
+}
+
+impl Loopback {
+    pub(crate) async fn serve(body: Vec<u8>, kill_first_after: Option<usize>) -> Loopback {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let ranges = Arc::new(Mutex::new(Vec::new()));
+        let (log, killed) = (Arc::clone(&ranges), Arc::new(AtomicBool::new(false)));
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let cut = kill_first_after.filter(|_| !killed.swap(true, Ordering::SeqCst));
+                tokio::spawn(answer(stream, body.clone(), cut, Arc::clone(&log)));
+            }
+        });
+        Loopback { base, ranges }
+    }
+
+    /// The `Range` header value (after `bytes=`) of every request so far, in order.
+    pub(crate) fn ranges(&self) -> Vec<Option<String>> {
+        self.ranges.lock().unwrap().clone()
+    }
+}
+
+async fn answer(
+    mut stream: tokio::net::TcpStream,
+    body: Vec<u8>,
+    cut: Option<usize>,
+    log: Arc<Mutex<Vec<Option<String>>>>,
+) {
+    use tokio::io::AsyncReadExt;
+    let mut head = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => head.extend_from_slice(&buf[..read]),
+        }
+    }
+    let range = String::from_utf8_lossy(&head).lines().find_map(|line| {
+        let line = line.to_ascii_lowercase();
+        line.strip_prefix("range: bytes=")
+            .map(|value| value.trim().to_owned())
+    });
+    log.lock().unwrap().push(range.clone());
+    let from = range
+        .as_deref()
+        .and_then(|value| value.trim_end_matches('-').parse::<usize>().ok());
+    let part = &body[from.unwrap_or(0)..];
+    let mut reply = format!(
+        "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        if from.is_some() {
+            "206 Partial Content"
+        } else {
+            "200 OK"
+        },
+        part.len()
+    );
+    if let Some(from) = from {
+        reply.push_str(&format!(
+            "Content-Range: bytes {from}-{}/{}\r\n",
+            body.len() - 1,
+            body.len()
+        ));
+    }
+    reply.push_str("\r\n");
+    let mut wire = reply.into_bytes();
+    wire.extend_from_slice(&part[..cut.unwrap_or(part.len()).min(part.len())]);
+    let _ = stream.write_all(&wire).await;
+    let _ = stream.flush().await;
 }

@@ -3,7 +3,7 @@
 //! after two idle minutes so a rarely used feature holds no memory.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -11,9 +11,10 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::error::VoiceError;
-use super::events::{EventSink, Outcome, Phase, RecordingInfo, VoiceEvent};
+use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
 use super::sidecar::{SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
+use super::speak::SpeechState;
 
 /// A shorter hold is a key brushed by accident, not speech.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
@@ -31,7 +32,7 @@ enum Stage {
     Transcribing,
 }
 
-struct Active {
+pub(super) struct Active {
     seq: u64,
     session_id: String,
     stage: Stage,
@@ -57,19 +58,20 @@ impl Active {
     }
 }
 
-struct Running<W> {
-    generation: u64,
-    client: Arc<SidecarClient<W>>,
+pub(super) struct Running<W> {
+    pub(super) generation: u64,
+    pub(super) client: Arc<SidecarClient<W>>,
     loaded: bool,
     guard: Box<dyn Send>,
     pump: JoinHandle<()>,
 }
 
-struct State<W> {
+pub(super) struct State<W> {
     counter: u64,
-    process: Option<Running<W>>,
-    active: Option<Active>,
-    idle: Option<JoinHandle<()>>,
+    pub(super) process: Option<Running<W>>,
+    pub(super) active: Option<Active>,
+    pub(super) idle: Option<JoinHandle<()>>,
+    pub(super) speech: SpeechState,
 }
 
 impl<W> State<W> {
@@ -84,9 +86,10 @@ enum Next<W> {
     Transcribe(Arc<SidecarClient<W>>, u64, String),
 }
 
-struct Inner<S: Spawner> {
+pub(super) struct Inner<S: Spawner> {
     spawner: S,
     sink: Arc<dyn EventSink>,
+    pub(super) speak_sink: OnceLock<Arc<dyn SpeakSink>>,
     model_dir: PathBuf,
     state: Mutex<State<S::Writer>>,
 }
@@ -110,15 +113,21 @@ impl<S: Spawner> VoiceManager<S> {
             process: None,
             active: None,
             idle: None,
+            speech: SpeechState::default(),
         };
         Self {
             inner: Arc::new(Inner {
                 spawner,
                 sink,
+                speak_sink: OnceLock::new(),
                 model_dir,
                 state: Mutex::new(state),
             }),
         }
+    }
+
+    pub(super) fn inner(&self) -> Arc<Inner<S>> {
+        Arc::clone(&self.inner)
     }
 
     /// Resolves once the sidecar accepted the start. Whatever ends the recording later arrives as
@@ -158,7 +167,7 @@ impl<S: Spawner> VoiceManager<S> {
 }
 
 impl<S: Spawner> Inner<S> {
-    fn lock(&self) -> MutexGuard<'_, State<S::Writer>> {
+    pub(super) fn lock(&self) -> MutexGuard<'_, State<S::Writer>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -166,7 +175,7 @@ impl<S: Spawner> Inner<S> {
         self.sink.emit(event);
     }
 
-    fn launch(self: &Arc<Self>, state: &mut State<S::Writer>) -> Result<(), VoiceError> {
+    pub(super) fn launch(self: &Arc<Self>, state: &mut State<S::Writer>) -> Result<(), VoiceError> {
         let Launched {
             client,
             events,
@@ -224,6 +233,9 @@ impl<S: Spawner> Inner<S> {
             });
             process
         };
+
+        // Speech and a recording never overlap; `active` is set, so no new sentence is accepted.
+        self.stop_speaking().await;
 
         if needs_load {
             match client.load(&self.model_dir, SIDECAR_THREADS).await {
@@ -468,8 +480,9 @@ impl<S: Spawner> Inner<S> {
 
     async fn pump(self: Arc<Self>, generation: u64, mut events: UnboundedReceiver<SidecarEvent>) {
         while let Some(event) = events.recv().await {
+            let consumed = self.on_speech_event(generation, &event);
             match event {
-                SidecarEvent::Error { error, .. } => {
+                SidecarEvent::Error { error, .. } if !consumed => {
                     let mut guard = self.lock();
                     let state = &mut *guard;
                     if state
@@ -482,7 +495,11 @@ impl<S: Spawner> Inner<S> {
                     }
                 }
                 SidecarEvent::Exited => break,
-                SidecarEvent::Ready { .. } | SidecarEvent::Transcript { .. } => {}
+                SidecarEvent::Ready { .. }
+                | SidecarEvent::Transcript { .. }
+                | SidecarEvent::SpeakStarted { .. }
+                | SidecarEvent::SpeakDone { .. }
+                | SidecarEvent::Error { .. } => {}
             }
         }
         let mut guard = self.lock();
@@ -502,7 +519,7 @@ impl<S: Spawner> Inner<S> {
     }
 
     /// Arms the idle timer when a sidecar is up; a later start cancels it.
-    fn arm_idle(self: &Arc<Self>, state: &mut State<S::Writer>) {
+    pub(super) fn arm_idle(self: &Arc<Self>, state: &mut State<S::Writer>) {
         if let Some(idle) = state.idle.take() {
             idle.abort();
         }
@@ -515,7 +532,7 @@ impl<S: Spawner> Inner<S> {
         tokio::time::sleep(IDLE_SHUTDOWN).await;
         let running = {
             let mut state = self.lock();
-            if state.active.is_some() {
+            if state.active.is_some() || state.speech.busy() {
                 return;
             }
             state.idle = None;

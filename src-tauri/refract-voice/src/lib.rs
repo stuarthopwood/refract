@@ -7,19 +7,34 @@
 pub mod capture;
 #[cfg(feature = "sidecar")]
 pub mod engine;
+#[cfg(feature = "sidecar")]
+pub mod engine_tts;
+#[cfg(feature = "sidecar")]
+mod input;
+#[cfg(feature = "sidecar")]
+pub mod playback;
 pub mod protocol;
 #[cfg(feature = "sidecar")]
 pub mod resample;
+#[cfg(feature = "sidecar")]
+pub mod resample_out;
 #[cfg(feature = "sidecar")]
 pub mod segment;
 #[cfg(feature = "sidecar")]
 pub mod session;
 pub mod silence;
 #[cfg(feature = "sidecar")]
+pub mod speak;
+#[cfg(feature = "sidecar")]
+pub mod wav;
+#[cfg(feature = "sidecar")]
 mod worker;
 
-/// Version carried in every message's `v` field. Bumped when the wire contract changes.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// Newest version carried in a message's `v` field; bumped when the wire contract changes.
+pub const PROTOCOL_VERSION: u32 = 2;
+
+/// Oldest version still accepted: a version 1 peer keeps working, and is answered in version 1.
+pub const MIN_PROTOCOL_VERSION: u32 = 1;
 
 #[cfg(test)]
 #[path = "lib.test.rs"]

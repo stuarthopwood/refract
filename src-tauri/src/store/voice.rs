@@ -1,5 +1,5 @@
-// Voice input settings: the on/off switch, the push-to-talk chord and send-on-release.
-// Child module of `settings.rs` for the size cap.
+// Voice settings: input (on/off, push-to-talk chord, send-on-release) and spoken replies
+// (on/off, the reply-voice clip's display name). Child module of `settings.rs` for the size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -8,10 +8,15 @@ use super::{Settings, SettingsStore};
 pub(super) const ENABLED_KEY: &str = "voiceInputEnabled";
 pub(super) const CHORD_KEY: &str = "voicePushToTalkKey";
 pub(super) const SEND_KEY: &str = "voiceSendOnRelease";
+pub(super) const REPLIES_KEY: &str = "voiceRepliesEnabled";
+pub(super) const CLIP_KEY: &str = "voiceReplyClip";
+
+/// The longest clip display name a file system allows.
+const MAX_CLIP_NAME: usize = 255;
 
 pub const DEFAULT_CHORD: &str = "Ctrl+Shift+Space";
 
-/// All three travel flat in `Settings`, under their own keys.
+/// All five travel flat in `Settings`, under their own keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceSettings {
@@ -21,6 +26,11 @@ pub struct VoiceSettings {
     pub push_to_talk_key: String,
     #[serde(rename = "voiceSendOnRelease")]
     pub send_on_release: bool,
+    #[serde(rename = "voiceRepliesEnabled")]
+    pub replies_enabled: bool,
+    /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
+    #[serde(rename = "voiceReplyClip")]
+    pub reply_clip: Option<String>,
 }
 
 impl Default for VoiceSettings {
@@ -29,6 +39,8 @@ impl Default for VoiceSettings {
             input_enabled: false,
             push_to_talk_key: DEFAULT_CHORD.to_string(),
             send_on_release: false,
+            replies_enabled: false,
+            reply_clip: None,
         }
     }
 }
@@ -83,6 +95,11 @@ pub fn validate_chord(chord: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// A clip name is a bare file name: non-empty, at most 255 characters, no path separator.
+pub fn is_valid_clip_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_CLIP_NAME && !name.contains(['/', '\\'])
+}
+
 /// A missing or wrong-typed value, or a stored chord that no longer validates, reads as its default.
 pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
     let defaults = VoiceSettings::default();
@@ -100,6 +117,15 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
             .get(SEND_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(defaults.send_on_release),
+        replies_enabled: object
+            .get(REPLIES_KEY)
+            .and_then(Value::as_bool)
+            .unwrap_or(defaults.replies_enabled),
+        reply_clip: object
+            .get(CLIP_KEY)
+            .and_then(Value::as_str)
+            .filter(|name| is_valid_clip_name(name))
+            .map(str::to_string),
     }
 }
 
@@ -110,6 +136,17 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
         Value::from(settings.push_to_talk_key.as_str()),
     );
     map.insert(SEND_KEY.to_string(), Value::Bool(settings.send_on_release));
+    map.insert(
+        REPLIES_KEY.to_string(),
+        Value::Bool(settings.replies_enabled),
+    );
+    map.insert(
+        CLIP_KEY.to_string(),
+        settings
+            .reply_clip
+            .as_deref()
+            .map_or(Value::Null, Value::from),
+    );
 }
 
 impl SettingsStore {
@@ -131,6 +168,27 @@ impl SettingsStore {
     pub async fn set_voice_send_on_release(&mut self, enabled: bool) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         next.voice.send_on_release = enabled;
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setVoiceRepliesEnabled`: the caller has checked the model and the clip.
+    pub async fn set_voice_replies_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        next.voice.replies_enabled = enabled;
+        self.persist_whole(next).await
+    }
+
+    /// A new clip (`Some`, a bare file name) or none. Dropping the clip turns spoken replies off,
+    /// because there is no voice left to speak in.
+    pub async fn set_voice_reply_clip(
+        &mut self,
+        name: Option<String>,
+    ) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        if name.is_none() {
+            next.voice.replies_enabled = false;
+        }
+        next.voice.reply_clip = name;
         self.persist_whole(next).await
     }
 }
