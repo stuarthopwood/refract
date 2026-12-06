@@ -14,6 +14,13 @@ function backendPhase(state: { lastError: IpcError | null; status: VoiceStatus |
   return state.status?.recording?.phase ?? 'idle'
 }
 
+// Speech and recording never overlap (FR-022): the reply is stopped, and that stop awaited, before the mic opens.
+async function startAfterSpeech(sessionId: string): Promise<boolean> {
+  const voice = useVoiceStore.getState()
+  if (voice.speaking) await voice.stopSpeaking()
+  return useVoiceStore.getState().startRecording(sessionId)
+}
+
 /** The chord listeners; returns the disposer. Settings are read per event so a rebinding needs no remount. */
 export function startPushToTalk(): () => void {
   let state: PttState = PTT_IDLE
@@ -52,7 +59,7 @@ export function startPushToTalk(): () => void {
       if (accepted) void run()
       else void pending.then((started) => { if (started) void run() })
     }
-    if (step.command === 'start' && sessionId) pending = voice.startRecording(sessionId)
+    if (step.command === 'start' && sessionId) pending = startAfterSpeech(sessionId)
     else if (step.command === 'stop') whenAccepted(() => useVoiceStore.getState().stopRecording())
     else if (step.command === 'cancel') whenAccepted(() => useVoiceStore.getState().cancelRecording())
     return step.command
