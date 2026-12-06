@@ -22,6 +22,7 @@ pub mod resample_out;
 pub mod segment;
 #[cfg(feature = "sidecar")]
 pub mod session;
+#[cfg(feature = "sidecar")]
 pub mod silence;
 #[cfg(feature = "sidecar")]
 pub mod speak;
