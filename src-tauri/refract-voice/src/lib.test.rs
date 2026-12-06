@@ -1,4 +1,5 @@
 #[test]
-fn protocol_version_is_one() {
-    assert_eq!(crate::PROTOCOL_VERSION, 1);
+fn protocol_versions_span_one_to_two() {
+    assert_eq!(crate::MIN_PROTOCOL_VERSION, 1);
+    assert_eq!(crate::PROTOCOL_VERSION, 2);
 }
