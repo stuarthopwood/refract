@@ -5,6 +5,12 @@ description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the arc
 edition = "2021"
 rust-version = "1.90"
 
+# Two members, one `Cargo.lock` in this folder: the app and its `refract-voice` sidecar (ADR 0022).
+# `default-members` keeps a bare `cargo test` / `cargo clippy` (what `ci-local` runs) covering both.
+[workspace]
+members = [".", "refract-voice"]
+default-members = [".", "refract-voice"]
+
 # See `tauri.conf.json`'s own `build` section for how `build.rs` and this manifest fit together.
 [build-dependencies]
 tauri-build = { version = "2.7.2", features = [] }
@@ -95,6 +101,10 @@ portable-pty = "=0.9.0"
 # Reads a Project's own settings files to find the tools it grants approval for, when the Project
 # is not trusted (`omp/project_approvals.rs`).
 serde_norway = "0.9"
+
+# Voice input (#2500): the sidecar's wire protocol and codec, shared with the backend. Without
+# default features the sidecar-only dependencies (`cpal`, `libloading`) stay out of this crate.
+refract-voice = { path = "refract-voice", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.27.0"
