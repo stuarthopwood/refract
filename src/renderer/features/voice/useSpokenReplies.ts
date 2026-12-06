@@ -26,19 +26,17 @@ const replyIdOf = (generation: number, itemId: string): string => `${generation}
 export function startSpokenReplies(): () => void {
   let speech: SpeechState = SPEECH_IDLE
   let tracked: Tracked | null = null
+  // Only the developer's stops (button, palette, push-to-talk) bump `stopRequests`; this hook's own stops go through `stopOwnSpeech`, which does not.
   let lastStopRequests = useVoiceStore.getState().stopRequests
   let lastSpeakError = useVoiceStore.getState().speakError
   let running = false
   let again = false
-  // The store counts every `stopSpeaking`, this hook's own included, and the chain delays them past later events: they are not the developer's stops.
-  let ownStops = 0
-
   // Every bridge call goes through one chain: sentences reach the backend in order, and a stop lands after the sends before it.
-  // An idle chain runs the call at once, so the first sentence is not delayed by a tick.
+  // An idle chain runs the call at once, so the first sentence is not delayed by a tick; a synchronous throw still becomes a rejection the chain absorbs.
   let tail: Promise<unknown> = Promise.resolve()
   let inFlight = 0
   function enqueue(call: () => Promise<unknown>): void {
-    const started = inFlight === 0 ? call() : tail.then(call)
+    const started = inFlight === 0 ? new Promise<unknown>((resolve) => resolve(call())) : tail.then(call)
     inFlight += 1
     tail = started
       .catch(() => undefined)
@@ -54,8 +52,7 @@ export function startSpokenReplies(): () => void {
     const voice = useVoiceStore.getState()
     for (const effect of step.effects) {
       if (effect.type === 'stopSpeaking') {
-        ownStops += 1
-        enqueue(() => voice.stopSpeaking())
+        enqueue(() => voice.stopOwnSpeech())
       } else if (sessionId === null) continue
       else if (effect.type === 'speak') enqueue(() => voice.speak(sessionId, effect.replyId, effect.index, effect.text))
       else voice.markReplyCapped(sessionId, effect.replyId)
@@ -96,11 +93,8 @@ export function startSpokenReplies(): () => void {
   function step(): void {
     const voice = useVoiceStore.getState()
     if (voice.stopRequests !== lastStopRequests) {
-      const requested = voice.stopRequests - lastStopRequests
       lastStopRequests = voice.stopRequests
-      const own = Math.min(requested, ownStops)
-      ownStops -= own
-      if (requested > own) dispatch({ type: 'stop', external: true }, tracked?.sessionId ?? null)
+      dispatch({ type: 'stop', external: true }, tracked?.sessionId ?? null)
     }
     if (voice.speakError !== lastSpeakError) {
       lastSpeakError = voice.speakError

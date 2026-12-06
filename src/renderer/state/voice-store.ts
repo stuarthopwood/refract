@@ -38,7 +38,7 @@ interface VoiceState {
   /** The reply being spoken, from `voice:speakState` and the status row. */
   speaking: { sessionId: string; replyId: string } | null
   speakError: SpeakFailure | null
-  /** Bumped by every `stopSpeaking`, so the reply follower can tell a stop the developer asked for from the end of a reply. */
+  /** Bumped by every stop the developer asks for (`stopSpeaking`), so the reply follower can tell it from the end of a reply; the follower's own stops do not count. */
   stopRequests: number
   /** The reply whose speech ended at the length cap; the rest of it stays on screen. Cleared when another reply starts speaking. */
   replyCapped: { sessionId: string; replyId: string } | null
@@ -63,6 +63,8 @@ interface VoiceState {
   isSpeaking(sessionId: string): boolean
   speak(sessionId: string, replyId: string, index: number, text: string): Promise<boolean>
   stopSpeaking(): Promise<void>
+  /** Stops speech without counting as a developer stop, for the reply follower's own stops. */
+  stopOwnSpeech(): Promise<void>
   /** Resolves `true` when a clip was chosen and validated. */
   pickReplyClip(): Promise<boolean>
   removeReplyClip(): Promise<boolean>
@@ -166,6 +168,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       set({ stopRequests: get().stopRequests + 1 })
       recordFailure(await voiceApi()?.stopSpeaking())
     },
+    stopOwnSpeech: async () => recordFailure(await voiceApi()?.stopSpeaking()),
     pickReplyClip: async () => {
       const api = voiceApi()
       if (!api) return false
