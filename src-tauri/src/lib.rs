@@ -20,6 +20,7 @@ pub mod terminal;
 mod test_scratch;
 pub mod updates;
 pub mod usage;
+pub mod voice;
 
 use std::future::Future;
 use std::path::PathBuf;
