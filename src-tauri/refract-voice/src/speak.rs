@@ -396,6 +396,10 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
             if rest.is_empty() {
                 return true;
             }
+            // A stop can land between the lead and the remainder, which would otherwise buffer it.
+            if shared.aborted() {
+                return false;
+            }
             if let Err(error) = output.push(rest) {
                 push_error = Some(error);
                 return false;

@@ -185,6 +185,30 @@ fn skipped_entries_beyond_the_byte_budget_are_rejected() {
 }
 
 #[test]
+fn skipped_entries_that_come_to_exactly_the_byte_budget_are_accepted() {
+    let exact = vec![0u8; 2 * (WEIGHTS.len() + LICENSE.len())];
+    let mut entries = good_entries();
+    entries.push(TarEntry::file("m/test_wavs/exact.wav", &exact));
+    let (_dir, target, outcome) = extract(&entries);
+
+    assert_eq!(outcome, Ok(()));
+    assert!(target.join("w.onnx").exists());
+    assert!(!target.join("test_wavs").exists());
+}
+
+#[test]
+fn an_unsafe_skipped_name_inside_the_model_folder_is_rejected() {
+    for name in ["m/test_wavs/..\\x", "m/test_wavs/C:x", "m/test_wavs/../x"] {
+        let mut entries = entries_with_extras();
+        entries.push(TarEntry::file(name, b"x"));
+        let (dir, _target, outcome) = extract(&entries);
+
+        assert!(matches!(outcome, Err(ExtractError::Corrupt(_))), "{name}");
+        nothing_left_behind(dir.path());
+    }
+}
+
+#[test]
 fn a_tampered_file_deletes_the_folder() {
     let (dir, target, outcome) = extract(&[
         TarEntry::file("m/w.onnx", b"tampered"),

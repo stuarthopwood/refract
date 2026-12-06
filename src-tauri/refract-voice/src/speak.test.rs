@@ -544,7 +544,7 @@ fn a_long_first_chunk_reports_started_while_the_speaker_is_still_buffering_it() 
     ));
     speech.speak(2, "r".into(), 0, "one".into());
     // Arrives while the rest of the chunk is still waiting for room in the speaker.
-    assert!(started(0)(&events.recv_timeout(QUIET).unwrap()));
+    assert!(started(0)(&events.recv_timeout(TIMEOUT).unwrap()));
     release_tx.send(()).unwrap();
     assert!(done(0, SpeakDoneReason::Finished)(
         &events.recv_timeout(TIMEOUT).unwrap()
@@ -552,4 +552,110 @@ fn a_long_first_chunk_reports_started_while_the_speaker_is_still_buffering_it() 
     let pushes = output.pushes.lock().unwrap().clone();
     assert_eq!(pushes.iter().sum::<usize>(), RATE as usize);
     assert!(pushes[0] < RATE as usize / 10, "{pushes:?}");
+}
+
+/// Produces one chunk of `samples` samples.
+struct OneChunkSynth(usize);
+
+impl Synthesizer for OneChunkSynth {
+    fn load(&mut self, _: &Path, _: &Path, _: u32) -> Result<TtsLoadInfo, EngineError> {
+        Ok(TtsLoadInfo {
+            load_ms: 7,
+            sample_rate: RATE,
+        })
+    }
+
+    fn speak(
+        &mut self,
+        _: &str,
+        on_chunk: &mut dyn FnMut(&[f32]) -> bool,
+    ) -> Result<SpeakStats, EngineError> {
+        let stopped = !on_chunk(&vec![0.25; self.0]);
+        Ok(SpeakStats {
+            first_audio_ms: Some(1),
+            audio_ms: 50,
+            infer_ms: 40,
+            stopped,
+        })
+    }
+}
+
+fn pushed_lengths(output: &FakeOutput) -> Vec<usize> {
+    output
+        .events()
+        .iter()
+        .filter_map(|event| match event {
+            FakeEvent::Chunk(samples) => Some(samples.len()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_first_chunk_no_longer_than_the_lead_starts_and_finishes_without_a_remainder() {
+    let output = Arc::new(FakeOutput::default());
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let lead = RATE as usize / 20;
+    let speech = Speech::new(
+        move || Ok(OneChunkSynth(lead)),
+        Arc::clone(&output) as Arc<dyn Output>,
+        Arc::new(move |event| {
+            let _ = tx.lock().unwrap().send(event);
+        }),
+        Arc::new(|_: &str| {}),
+    )
+    .expect("the speech thread starts");
+    speech.load(1, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        Event::TtsReady { id: 1, .. }
+    ));
+    speech.speak(2, "r".into(), 0, "one".into());
+    assert!(started(0)(&events.recv_timeout(TIMEOUT).unwrap()));
+    assert!(done(0, SpeakDoneReason::Finished)(
+        &events.recv_timeout(TIMEOUT).unwrap()
+    ));
+    assert_eq!(pushed_lengths(&output), [lead]);
+}
+
+#[test]
+fn a_stop_between_the_lead_and_the_remainder_never_buffers_the_remainder() {
+    let output = Arc::new(FakeOutput::default());
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let (at_start, start_seen) = channel();
+    let at_start = Mutex::new(at_start);
+    let (gate, gate_rx) = channel::<()>();
+    let gate_rx = Mutex::new(gate_rx);
+    let speech = Speech::new(
+        || Ok(LongChunkSynth),
+        Arc::clone(&output) as Arc<dyn Output>,
+        Arc::new(move |event| {
+            let is_start = started(0)(&event);
+            let _ = tx.lock().unwrap().send(event);
+            if is_start {
+                // Holds the worker after the lead is pushed and `speakStarted` is out.
+                at_start.lock().unwrap().send(()).unwrap();
+                gate_rx.lock().unwrap().recv_timeout(TIMEOUT).unwrap();
+            }
+        }),
+        Arc::new(|_: &str| {}),
+    )
+    .expect("the speech thread starts");
+    speech.load(1, "model".into(), "clip.wav".into(), 2);
+    assert!(matches!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        Event::TtsReady { id: 1, .. }
+    ));
+    speech.speak(2, "r".into(), 0, "one".into());
+    start_seen.recv_timeout(TIMEOUT).unwrap();
+    speech.stop();
+    gate.send(()).unwrap();
+
+    assert!(started(0)(&events.recv_timeout(TIMEOUT).unwrap()));
+    assert!(done(0, SpeakDoneReason::Stopped)(
+        &events.recv_timeout(TIMEOUT).unwrap()
+    ));
+    assert_eq!(pushed_lengths(&output), [RATE as usize / 20]);
 }
