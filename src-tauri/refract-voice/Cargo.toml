@@ -14,6 +14,10 @@ name = "refract-voice"
 path = "src/main.rs"
 required-features = ["sidecar"]
 
+[[test]]
+name = "cli"
+required-features = ["sidecar"]
+
 [features]
 # On by default for the sidecar binary. The app depends on this crate with default features off,
 # so it links only the protocol types and codec, never audio or native-library code.

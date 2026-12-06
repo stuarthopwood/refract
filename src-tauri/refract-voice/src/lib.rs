@@ -11,6 +11,7 @@ pub mod protocol;
 #[cfg(feature = "sidecar")]
 pub mod resample;
 #[cfg(feature = "sidecar")]
+pub mod session;
 pub mod silence;
 
 /// Version carried in every message's `v` field. Bumped when the wire contract changes.
