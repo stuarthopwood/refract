@@ -1,12 +1,13 @@
 //! How the manager gets a sidecar: a trait so tests hand it an in-memory one.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tokio::io::AsyncWrite;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::error::VoiceError;
-use super::sidecar::{spawn_sidecar, SidecarClient, SidecarEvent};
+use super::sidecar::{spawn_sidecar, DynWriter, SidecarClient, SidecarEvent};
 
 /// Two threads were measured as fast enough without starving the agents (ADR 0022).
 pub const SIDECAR_THREADS: u32 = 2;
@@ -43,14 +44,46 @@ impl ProcessSpawner {
 }
 
 impl Spawner for ProcessSpawner {
-    type Writer = tokio::process::ChildStdin;
+    type Writer = DynWriter;
 
-    fn spawn(&self) -> Result<Launched<Self::Writer>, VoiceError> {
+    fn spawn(&self) -> Result<Launched<DynWriter>, VoiceError> {
         let (client, events, child) = spawn_sidecar(&self.path, SIDECAR_THREADS)?.into_parts();
         Ok(Launched {
             client,
             events,
             guard: Box::new(child),
         })
+    }
+}
+
+type SpawnFn = dyn Fn() -> Result<Launched<DynWriter>, VoiceError> + Send + Sync;
+
+/// Lets the IPC layer pick the real process or a test fake while the manager keeps a single type.
+pub struct ClosureSpawner(Arc<SpawnFn>);
+
+impl ClosureSpawner {
+    pub fn new(
+        spawn: impl Fn() -> Result<Launched<DynWriter>, VoiceError> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(spawn))
+    }
+
+    /// Looks the executable up on each spawn, so a missing one fails the recording, not startup.
+    pub fn process() -> Self {
+        Self::new(|| {
+            ProcessSpawner::beside_current_exe()
+                .map_err(|err| {
+                    VoiceError::Internal(format!("could not locate the speech sidecar: {err}"))
+                })?
+                .spawn()
+        })
+    }
+}
+
+impl Spawner for ClosureSpawner {
+    type Writer = DynWriter;
+
+    fn spawn(&self) -> Result<Launched<DynWriter>, VoiceError> {
+        (self.0)()
     }
 }

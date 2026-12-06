@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use refract_voice::protocol::{decode_line, encode_line, Command, Event, ProtocolError};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command as Process};
+use tokio::process::{Child, Command as Process};
 use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex};
 
 use super::error::VoiceError;
@@ -21,6 +21,9 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const SIDECAR_CREATION_FLAGS: u32 = BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW;
 
 type Waiter = oneshot::Sender<Result<Event, VoiceError>>;
+
+/// A command pipe whose type is erased, so the app holds one manager type for the real process and for test fakes.
+pub type DynWriter = Box<dyn AsyncWrite + Unpin + Send>;
 
 /// What the consumer sees: events no waiting request claimed, plus the end of the process.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,7 +259,7 @@ fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender
 
 /// A running sidecar. Dropping it kills the process.
 pub struct SpawnedSidecar {
-    pub client: SidecarClient<ChildStdin>,
+    pub client: SidecarClient<DynWriter>,
     pub events: mpsc::UnboundedReceiver<SidecarEvent>,
     child: Child,
 }
@@ -270,7 +273,7 @@ impl SpawnedSidecar {
     pub fn into_parts(
         self,
     ) -> (
-        SidecarClient<ChildStdin>,
+        SidecarClient<DynWriter>,
         mpsc::UnboundedReceiver<SidecarEvent>,
         Child,
     ) {
@@ -293,7 +296,7 @@ pub fn spawn_sidecar(path: &Path, threads: u32) -> Result<SpawnedSidecar, VoiceE
         return Err(internal("the speech sidecar's pipes were not created"));
     };
     tokio::spawn(drain_stderr(stderr));
-    let (client, events) = SidecarClient::new(stdout, stdin);
+    let (client, events) = SidecarClient::new(stdout, Box::new(stdin) as DynWriter);
     Ok(SpawnedSidecar {
         client,
         events,
