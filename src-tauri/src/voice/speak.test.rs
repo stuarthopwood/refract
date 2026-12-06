@@ -215,9 +215,10 @@ fn harness_with(dir: PathBuf, manifest: Manifest, clip: PathBuf) -> Harness {
         &voice,
         Arc::new(Arc::clone(&spoken)),
         kinds(),
-        dir,
+        dir.clone(),
         manifest,
         clip,
+        dir.join("default.wav"),
     );
     Harness {
         voice,
@@ -375,21 +376,27 @@ async fn a_disabled_setting_refuses_without_spawning() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_missing_model_or_clip_is_reported_without_spawning() {
+async fn a_missing_model_is_reported_without_spawning() {
     let empty = crate::test_scratch::path("empty-model");
     std::fs::create_dir_all(&empty).unwrap();
     let clip = crate::test_scratch::path("voice.wav");
     std::fs::write(&clip, b"RIFF").unwrap();
     let no_model = harness_with(empty, small_manifest(), clip);
+
     let missing_model = no_model.say("r", 0).await;
 
-    let ready = harness();
-    std::fs::remove_file(&ready.speak.clip).unwrap();
-    let missing_clip = ready.say("r", 0).await;
-
     assert!(matches!(missing_model, Err(VoiceError::TtsModelMissing(_))));
-    assert!(matches!(missing_clip, Err(VoiceError::ClipMissing(_))));
-    assert_eq!(no_model.spawns() + ready.spawns(), 0);
+    assert_eq!(no_model.spawns(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_user_clip_the_reply_still_speaks_in_the_default_voice() {
+    let h = harness();
+    std::fs::remove_file(&h.speak.clip).unwrap();
+
+    h.say("r", 0).await.unwrap();
+
+    assert_eq!(h.names(), ["loadTts", "speak:r:0"]);
 }
 
 #[tokio::test(start_paused = true)]

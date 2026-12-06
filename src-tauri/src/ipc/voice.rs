@@ -91,8 +91,8 @@ fn model_arg(channel: &str, args: &[Value]) -> Result<Model, IpcError> {
     }
 }
 
-/// Spoken replies cannot stay on once their model or their voice is gone. Only writes (and
-/// announces) the settings when the toggle was on.
+/// Spoken replies cannot stay on once their model is gone. Only writes (and announces) the
+/// settings when the toggle was on.
 async fn turn_replies_off(state: &AppState) -> Result<(), IpcError> {
     let saved = {
         let mut settings = state.settings.lock().await;
@@ -284,7 +284,7 @@ pub fn pick_reply_clip(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     })
 }
 
-/// Stops speech, deletes the clip and turns spoken replies off, since no voice is left.
+/// Stops speech and deletes the clip; replies stay on and the next sentence uses the default voice.
 pub fn remove_reply_clip(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         state.voice.stop_speaking().await;

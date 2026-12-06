@@ -1,11 +1,13 @@
 //! Downloads and installs the PocketTTS model (ADR 0023): the speech-to-text `Downloader` fetches
-//! the one archive (resume, SHA-256, cancel), then `extract` unpacks and verifies its files.
+//! the default voice and the one archive (resume, SHA-256, cancel), then `extract` unpacks and
+//! verifies the archive's files and the voice moves in beside them.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use super::download::{DownloadError, Downloader, Progress};
 use super::extract::{extract_model, ExtractError};
+use super::manifest::Manifest;
 use super::manifest_tts::TtsManifest;
 use super::model_files_present;
 
@@ -51,7 +53,7 @@ pub fn downloader(model_dir: &Path) -> Result<Downloader, TtsDownloadError> {
 }
 
 /// Brings `model_dir` to the verified state. Safe to call again after any error: a finished
-/// archive is not fetched twice and a partial one resumes.
+/// archive or voice is not fetched twice and a partial one resumes.
 pub async fn install(
     downloader: &Downloader,
     manifest: &TtsManifest,
@@ -62,17 +64,46 @@ pub async fn install(
     if model_files_present(model_dir, &manifest.files_manifest()) {
         return Ok(());
     }
-    let archive_manifest = manifest.archive_manifest();
+    // The voice is under 1 MB, so its progress is not worth a separate bar.
+    fetch(downloader, &manifest.voice_manifest(), cancel, |_| {}).await?;
+    if !model_files_present(model_dir, &manifest.weights_manifest()) {
+        install_weights(downloader, manifest, model_dir, cancel, on_progress).await?;
+    }
+
+    let staging = staging_dir(model_dir);
+    let voice = &manifest.voice_manifest().files[0].path;
+    std::fs::rename(staging.join(voice), manifest.default_voice_path(model_dir))
+        .map_err(|err| TtsDownloadError::Internal(err.to_string()))?;
+    let _ = std::fs::remove_dir(&staging);
+    Ok(())
+}
+
+async fn fetch(
+    downloader: &Downloader,
+    manifest: &Manifest,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(Progress),
+) -> Result<(), TtsDownloadError> {
     downloader
-        .download(&archive_manifest, cancel, on_progress)
+        .download(manifest, cancel, on_progress)
         .await
         .map_err(|err| match err {
             DownloadError::ModelCorrupt { path } => TtsDownloadError::Corrupt(path),
             other => TtsDownloadError::Download(other),
-        })?;
+        })
+}
 
-    let staging = staging_dir(model_dir);
-    let archive = staging.join(&archive_manifest.files[0].path);
+async fn install_weights(
+    downloader: &Downloader,
+    manifest: &TtsManifest,
+    model_dir: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(Progress),
+) -> Result<(), TtsDownloadError> {
+    let archive_manifest = manifest.archive_manifest();
+    fetch(downloader, &archive_manifest, cancel, on_progress).await?;
+
+    let archive = staging_dir(model_dir).join(&archive_manifest.files[0].path);
     let (unpack_from, unpack_manifest, unpack_to) =
         (archive.clone(), manifest.clone(), model_dir.to_path_buf());
     let outcome = tokio::task::spawn_blocking(move || {
@@ -84,7 +115,6 @@ pub async fn install(
         Ok(()) => {
             // The archive is only a carrier; keeping 98 MB beside the weights helps no one.
             let _ = std::fs::remove_file(&archive);
-            let _ = std::fs::remove_dir(&staging);
             Ok(())
         }
         Err(ExtractError::Corrupt(message)) => {

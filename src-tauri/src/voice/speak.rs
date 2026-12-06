@@ -308,6 +308,7 @@ pub struct SpeakManager<S: Spawner> {
     model_dir: PathBuf,
     model_files: Manifest,
     clip: PathBuf,
+    default_voice: PathBuf,
     /// Bumped when the reply-voice clip changes, so the next sentence reloads the model.
     clip_version: AtomicU64,
     /// Sentences go out one at a time, so a model load never lets a later one overtake an earlier.
@@ -322,6 +323,7 @@ impl<S: Spawner> SpeakManager<S> {
         model_dir: PathBuf,
         model_files: Manifest,
         clip: PathBuf,
+        default_voice: PathBuf,
     ) -> Self {
         let inner = voice.inner();
         assert!(
@@ -334,6 +336,7 @@ impl<S: Spawner> SpeakManager<S> {
             model_dir,
             model_files,
             clip,
+            default_voice,
             clip_version: AtomicU64::new(0),
             gate: tokio::sync::Mutex::new(()),
         }
@@ -410,7 +413,11 @@ impl<S: Spawner> SpeakManager<S> {
 
         if needs_load {
             let loaded = client
-                .load_tts(&self.model_dir, &self.clip, SIDECAR_THREADS)
+                .load_tts(
+                    &self.model_dir,
+                    super::reply_voice(&self.clip, &self.default_voice),
+                    SIDECAR_THREADS,
+                )
                 .await;
             let mut guard = self.inner.lock();
             let state = &mut *guard;
@@ -464,15 +471,11 @@ impl<S: Spawner> SpeakManager<S> {
         self.inner.stop_speaking().await;
     }
 
+    /// The model files include the default voice, so a missing user clip is never a failure here.
     fn check_files(&self) -> Result<(), VoiceError> {
         if !super::model_files_present(&self.model_dir, &self.model_files) {
             return Err(VoiceError::TtsModelMissing(
                 "The speech model is not downloaded".to_owned(),
-            ));
-        }
-        if !self.clip.is_file() {
-            return Err(VoiceError::ClipMissing(
-                "The reply voice clip is missing".to_owned(),
             ));
         }
         Ok(())

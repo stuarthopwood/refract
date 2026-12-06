@@ -298,7 +298,11 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 
-/// A manifest whose folder is `m`, whose files are `files`, and whose archive is `archive`.
+/// The default reply voice every test manifest pins.
+pub(crate) const TTS_VOICE: &[u8] = b"RIFF default voice";
+
+/// A manifest whose folder is `m`, whose files are `files`, whose archive is `archive`, and whose
+/// default voice is `TTS_VOICE` named `v.wav`.
 pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsManifest {
     let entries: Vec<String> = files
         .iter()
@@ -311,10 +315,12 @@ pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsMa
         })
         .collect();
     TtsManifest::parse(&format!(
-        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":{},"sha256":"{}"}},"folder":"m","files":[{}]}}"#,
+        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":{},"sha256":"{}"}},"folder":"m","files":[{}],"voice":{{"url":"https://example.test/v.wav","bytes":{},"sha256":"{}"}}}}"#,
         archive.len(),
         sha256_hex(archive),
-        entries.join(",")
+        entries.join(","),
+        TTS_VOICE.len(),
+        sha256_hex(TTS_VOICE)
     ))
     .expect("the test manifest is valid")
 }

@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::store::settings::voice::validate_chord;
 use crate::voice::manifest::{self, Manifest};
 use crate::voice::manifest_tts::TtsManifest;
-use crate::voice::{model_dir, model_files_present, reference_clip_path, tts_model_dir};
+use crate::voice::{model_dir, model_files_present, tts_model_dir};
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
@@ -100,8 +100,8 @@ pub fn set_voice_send_on_release(state: AppState, args: Vec<Value>) -> HandlerFu
     })
 }
 
-/// Spoken replies need the verified text-to-speech files and a reply-voice clip, in that order of
-/// complaint, so the settings screen can point at whichever is missing.
+/// Spoken replies need only the verified text-to-speech files: they include the default voice, so
+/// a user clip is optional.
 async fn enable_replies(state: &AppState, tts: &TtsManifest) -> Result<(), IpcError> {
     if !model_files_present(&tts_model_dir(&state.data_dir), &tts.files_manifest()) {
         return Err(IpcError::new(
@@ -109,15 +109,7 @@ async fn enable_replies(state: &AppState, tts: &TtsManifest) -> Result<(), IpcEr
             "Download the spoken-replies voice model before turning spoken replies on",
         ));
     }
-    let named = state.settings.lock().await.get().voice.reply_clip.is_some();
-    if named && reference_clip_path(&state.data_dir).is_file() {
-        Ok(())
-    } else {
-        Err(IpcError::new(
-            "clip_missing",
-            "Choose a voice clip before turning spoken replies on",
-        ))
-    }
+    Ok(())
 }
 
 async fn set_replies(

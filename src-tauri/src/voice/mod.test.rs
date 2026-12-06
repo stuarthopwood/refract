@@ -40,3 +40,14 @@ fn model_files_present_needs_every_file_at_its_full_size() {
     std::fs::write(dir.path().join("b.bin"), b"xy").unwrap();
     assert!(model_files_present(dir.path(), &manifest));
 }
+
+#[test]
+fn the_user_clip_wins_and_without_it_the_default_voice_speaks() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("voice.wav");
+    let default = dir.path().join("casual.wav");
+    assert_eq!(reply_voice(&clip, &default), default.as_path());
+
+    std::fs::write(&clip, b"RIFF").unwrap();
+    assert_eq!(reply_voice(&clip, &default), clip.as_path());
+}

@@ -425,7 +425,7 @@ async function main() {
       await soft(`window.refract.voice.getStatus().then((r) => r.ok && r.value.tts.model === 'ready')`, { timeoutMs: 15 * 60_000, intervalMs: 2000 });
     });
 
-    await scenario('s7-remove-clip', 'removing the clip while speaking stops speech and turns replies off (FR-016)', async () => {
+    await scenario('s7-remove-clip', 'removing the clip while speaking stops speech and the next reply uses the default voice (FR-016)', async () => {
       if ((await voiceStatus())?.tts?.model !== 'ready') return notRun('the TTS model is not ready (s8 restore)');
       await reloadAndProbe();
       await showPane();
@@ -439,13 +439,13 @@ async function main() {
       check(removed?.value?.clip == null, 'the TTS status has no clip');
       check(!existsSync(clipPath), 'the clip copy is deleted from the data dir');
       const saved = JSON.parse(readFileSync(path.join(dirs.data, 'settings.json'), 'utf8'));
-      check(saved.voiceRepliesEnabled === false && saved.voiceReplyClip == null, `settings.json has replies off and no clip (${saved.voiceRepliesEnabled}, ${saved.voiceReplyClip})`);
+      check(saved.voiceRepliesEnabled === true && saved.voiceReplyClip == null, `settings.json keeps replies on with no clip (${saved.voiceRepliesEnabled}, ${saved.voiceReplyClip})`);
       await turnDone(pa);
       await shot('07-clip-removed.png');
       const since = await send(pa, 'STREAM_REPLY:two please');
       await turnDone(pa);
       await sleep(2000);
-      check((await speakEvents(since)).filter((e) => e.state === 'speaking').length === 0, 'the next reply stays silent');
+      check((await speakEvents(since)).filter((e) => e.state === 'speaking').length > 0, 'the next reply speaks in the default voice');
     });
   } catch (err) {
     failures.push(`unhandled: ${err?.stack ?? err}`);

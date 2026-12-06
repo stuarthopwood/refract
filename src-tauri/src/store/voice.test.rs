@@ -165,7 +165,7 @@ fn a_stored_clip_name_that_is_empty_long_or_a_path_reads_as_none() {
 }
 
 #[tokio::test]
-async fn dropping_the_clip_turns_replies_off_and_dropping_it_twice_changes_nothing_more() {
+async fn dropping_the_clip_keeps_replies_on_for_the_default_voice() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store
@@ -176,7 +176,7 @@ async fn dropping_the_clip_turns_replies_off_and_dropping_it_twice_changes_nothi
 
     for _ in 0..2 {
         let saved = store.set_voice_reply_clip(None).await.unwrap();
-        assert!(!saved.voice.replies_enabled);
+        assert!(saved.voice.replies_enabled);
         assert_eq!(saved.voice.reply_clip, None);
     }
 }

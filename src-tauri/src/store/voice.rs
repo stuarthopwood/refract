@@ -171,23 +171,20 @@ impl SettingsStore {
         self.persist_whole(next).await
     }
 
-    /// `settings.setVoiceRepliesEnabled`: the caller has checked the model and the clip.
+    /// `settings.setVoiceRepliesEnabled`: the caller has checked the model.
     pub async fn set_voice_replies_enabled(&mut self, enabled: bool) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         next.voice.replies_enabled = enabled;
         self.persist_whole(next).await
     }
 
-    /// A new clip (`Some`, a bare file name) or none. Dropping the clip turns spoken replies off,
-    /// because there is no voice left to speak in.
+    /// A new clip (`Some`, a bare file name) or none. Dropping the clip leaves spoken replies on,
+    /// since the default voice then speaks.
     pub async fn set_voice_reply_clip(
         &mut self,
         name: Option<String>,
     ) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
-        if name.is_none() {
-            next.voice.replies_enabled = false;
-        }
         next.voice.reply_clip = name;
         self.persist_whole(next).await
     }

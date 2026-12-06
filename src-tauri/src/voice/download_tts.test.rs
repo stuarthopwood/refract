@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use super::*;
-use crate::voice::test_support::{tar_bz2, tts_manifest_for, Loopback, TarEntry};
+use crate::voice::test_support::{tar_bz2, tts_manifest_for, Loopback, TarEntry, TTS_VOICE};
 
 const WEIGHTS: &[u8] = b"weights";
 const LICENSE: &[u8] = b"CC BY 4.0";
@@ -23,7 +23,15 @@ fn setup(archive: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, TtsManifest)
     let staging = staging_dir(&model_dir);
     std::fs::create_dir_all(&staging).unwrap();
     std::fs::write(staging.join("m.tar.bz2"), archive).unwrap();
+    stage_voice(&model_dir, TTS_VOICE);
     (dir, model_dir, manifest)
+}
+
+/// Puts `voice` where the downloader looks for the default voice it fetched.
+fn stage_voice(model_dir: &Path, voice: &[u8]) {
+    let staging = staging_dir(model_dir);
+    std::fs::create_dir_all(&staging).unwrap();
+    std::fs::write(staging.join("v.wav"), voice).unwrap();
 }
 
 fn engine(model_dir: &Path, free: u64) -> Downloader {
@@ -48,7 +56,56 @@ async fn a_finished_archive_is_unpacked_verified_and_deleted() {
 
     assert_eq!(std::fs::read(model_dir.join("w.onnx")).unwrap(), WEIGHTS);
     assert_eq!(std::fs::read(model_dir.join("LICENSE")).unwrap(), LICENSE);
+    assert_eq!(
+        std::fs::read(manifest.default_voice_path(&model_dir)).unwrap(),
+        TTS_VOICE
+    );
     assert!(!staging_dir(&model_dir).exists());
+}
+
+#[tokio::test]
+async fn installed_weights_missing_the_default_voice_fetch_only_the_voice() {
+    let (_dir, model_dir, manifest) = setup(b"");
+    std::fs::remove_file(staging_dir(&model_dir).join("m.tar.bz2")).unwrap();
+    std::fs::create_dir_all(&model_dir).unwrap();
+    std::fs::write(model_dir.join("w.onnx"), WEIGHTS).unwrap();
+    std::fs::write(model_dir.join("LICENSE"), LICENSE).unwrap();
+
+    // No archive and no free space: only the already-verified voice can complete the install.
+    install(
+        &engine(&model_dir, 0),
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read(model_dir.join("v.wav")).unwrap(), TTS_VOICE);
+    assert_eq!(std::fs::read(model_dir.join("w.onnx")).unwrap(), WEIGHTS);
+}
+
+#[tokio::test]
+async fn a_default_voice_that_misses_its_pin_is_never_installed() {
+    let (_dir, model_dir, manifest) = setup(&tar_bz2(&entries(WEIGHTS)));
+    let mut wrong = TTS_VOICE.to_vec();
+    wrong[0] ^= 0xff;
+    stage_voice(&model_dir, &wrong);
+
+    // The mismatching voice is deleted and re-fetched; with no server that fails.
+    let err = install(
+        &engine(&model_dir, u64::MAX),
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await;
+
+    assert!(err.is_err());
+    assert!(!manifest.default_voice_path(&model_dir).exists());
+    assert!(!staging_dir(&model_dir).join("v.wav").exists());
 }
 
 #[tokio::test]
@@ -58,6 +115,7 @@ async fn an_installed_model_needs_no_archive() {
     std::fs::create_dir_all(&model_dir).unwrap();
     std::fs::write(model_dir.join("w.onnx"), WEIGHTS).unwrap();
     std::fs::write(model_dir.join("LICENSE"), LICENSE).unwrap();
+    std::fs::write(model_dir.join("v.wav"), TTS_VOICE).unwrap();
 
     // No free space and no network: the only way to succeed is to skip the download.
     install(
@@ -183,11 +241,18 @@ async fn served(kill_first_after: Option<usize>) -> (Loopback, TtsManifest, Vec<
     (server, manifest, weights)
 }
 
+/// A model folder whose default voice is already staged, so the loopback serves only the archive.
+fn fresh_model_dir() -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let model_dir = dir.path().join("voice").join("pockettts");
+    stage_voice(&model_dir, TTS_VOICE);
+    (dir, model_dir)
+}
+
 #[tokio::test]
 async fn a_fresh_download_over_loopback_extracts_and_verifies() {
     let (server, manifest, weights) = served(None).await;
-    let dir = tempfile::tempdir().unwrap();
-    let model_dir = dir.path().join("voice").join("pockettts");
+    let (_dir, model_dir) = fresh_model_dir();
 
     install(
         &engine(&model_dir, u64::MAX),
@@ -208,8 +273,7 @@ async fn a_fresh_download_over_loopback_extracts_and_verifies() {
 #[tokio::test]
 async fn a_killed_connection_resumes_from_the_bytes_already_stored() {
     let (server, manifest, weights) = served(Some(30_000)).await;
-    let dir = tempfile::tempdir().unwrap();
-    let model_dir = dir.path().join("voice").join("pockettts");
+    let (_dir, model_dir) = fresh_model_dir();
     let engine = engine(&model_dir, u64::MAX);
 
     let first = install(

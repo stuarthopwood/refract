@@ -2,9 +2,15 @@ use super::*;
 
 const GOOD_SHA: &str = "d2f8bfbb1fa399f207cde85aa3fabee0d67f6730cb31cbf31832c10de69f9c3c";
 
+const VOICE_URL: &str = "https://example.test/v/voice.wav";
+
 fn with(folder: &str, url: &str, files: &str) -> String {
+    with_voice(folder, url, files, VOICE_URL)
+}
+
+fn with_voice(folder: &str, url: &str, files: &str, voice: &str) -> String {
     format!(
-        r#"{{"version":1,"archive":{{"url":"{url}","bytes":9,"sha256":"{GOOD_SHA}"}},"folder":"{folder}","files":[{files}]}}"#
+        r#"{{"version":1,"archive":{{"url":"{url}","bytes":9,"sha256":"{GOOD_SHA}"}},"folder":"{folder}","files":[{files}],"voice":{{"url":"{voice}","bytes":5,"sha256":"{GOOD_SHA}"}}}}"#
     )
 }
 
@@ -40,6 +46,64 @@ fn the_pinned_manifest_names_the_archive_and_the_model_files() {
     ] {
         assert!(paths.contains(&required), "{required}");
     }
+}
+
+#[test]
+fn the_default_voice_is_alba_mackenna_casual_pinned_to_a_commit_and_its_checksum() {
+    let manifest = TtsManifest::pinned();
+
+    assert_eq!(
+        manifest.voice.url,
+        "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/alba-mackenna/casual.wav"
+    );
+    assert_eq!(manifest.voice.bytes, 958_542);
+    assert_eq!(
+        manifest.voice.sha256,
+        "46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e"
+    );
+    let voice = manifest.voice_manifest();
+    assert_eq!(voice.url_for(&voice.files[0]), manifest.voice.url);
+}
+
+#[test]
+fn the_installed_folder_holds_the_weights_and_the_default_voice() {
+    let manifest = TtsManifest::pinned();
+    let model_dir = std::path::Path::new("pockettts");
+
+    let installed = manifest.files_manifest();
+
+    assert_eq!(installed.files.len(), manifest.files.len() + 1);
+    assert!(installed.files.iter().any(|f| f.path == "casual.wav"));
+    assert_eq!(
+        manifest.weights_manifest().files.len(),
+        manifest.files.len()
+    );
+    assert_eq!(
+        manifest.default_voice_path(model_dir),
+        model_dir.join("casual.wav")
+    );
+}
+
+#[test]
+fn an_unpinned_or_non_wav_voice_url_or_one_shadowing_a_weight_is_rejected() {
+    for voice in [
+        "http://example.test/voice.wav",
+        "https://example.test/voice.mp3",
+        "voice.wav",
+    ] {
+        assert!(
+            TtsManifest::parse(&with_voice("m", URL, &file("a"), voice)).is_err(),
+            "{voice}"
+        );
+    }
+    let err = TtsManifest::parse(&with_voice(
+        "m",
+        URL,
+        &file("a.wav"),
+        "https://x.test/a.wav",
+    ))
+    .unwrap_err();
+    assert!(err.contains("duplicate"), "{err}");
 }
 
 #[test]

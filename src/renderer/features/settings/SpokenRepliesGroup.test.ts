@@ -48,28 +48,19 @@ describe('Settings > Personal Agent > Spoken replies (#2502, FR-002)', () => {
     expect(html).toContain('Download the reply voice model below to turn this on.')
   })
 
-  it('stays_disabled_with_the_clip_missing_and_names_the_clip', () => {
-    const html = render('ready', false)
-    expect(mocks.rows[0]).toMatchObject({ disabled: true })
-    expect(html).toContain('Choose a reference clip below to turn this on.')
-  })
-
-  it('names_both_blockers_when_both_are_missing', () => {
-    const html = render('missing', false)
-    expect(mocks.rows[0]).toMatchObject({ disabled: true })
-    expect(html).toContain('Download the reply voice model and choose a reference clip below')
-  })
-
-  it('shows_a_saved_on_setting_as_off_while_a_blocker_remains', () => {
+  it('turns_on_without_a_clip_because_the_default_voice_downloads_with_the_model', () => {
     render('ready', false, true)
+    expect(mocks.rows[0]).toMatchObject({ checked: true, disabled: false, note: undefined })
+  })
+
+  it('shows_a_saved_on_setting_as_off_while_the_model_is_missing', () => {
+    render('missing', false, true)
     expect(mocks.rows[0]).toMatchObject({ checked: false, disabled: true })
-    render('ready', true, true)
-    expect(mocks.rows[0]).toMatchObject({ checked: true, disabled: false })
   })
 
   it('waits_for_a_download_in_progress_and_for_a_status_that_has_not_arrived', () => {
-    expect(spokenRepliesBlocker({ available: true, model: 'downloading', hasClip: true })).toContain('still downloading')
-    expect(spokenRepliesBlocker({ available: true, model: null, hasClip: true })).not.toBeNull()
-    expect(spokenRepliesBlocker({ available: false, model: 'ready', hasClip: true })).toContain('not available')
+    expect(spokenRepliesBlocker({ available: true, model: 'downloading' })).toContain('still downloading')
+    expect(spokenRepliesBlocker({ available: true, model: null })).not.toBeNull()
+    expect(spokenRepliesBlocker({ available: false, model: 'ready' })).toContain('not available')
   })
 })

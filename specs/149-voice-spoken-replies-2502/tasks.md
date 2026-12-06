@@ -62,7 +62,8 @@ Stack order for PRs: A, then B (stacked on A), C independent of A and B (stacked
 - [x] T130 [P] [US1-US6] SC-001, SC-002, SC-007, SC-008. Scratch debug build with isolated data (skill `refract-tauri-live-check-isolation`): enable Spoken replies, download the model, choose the stand-in clip, ask the Personal Agent a 2-sentence and a 6-sentence question, hear it start before the reply completes, press Stop speaking and the palette action and measure stop latency, check a Project Session stays silent, push-to-talk while speaking, remove the clip while speaking, corrupt the download (a full-size wrong archive `.part`) and confirm it is deleted and `tts_model_corrupt` is returned (US3 scenario 4, FR-003 and SC-007 verify at download time; a file damaged after install is not re-verified at load), output device disabled, process exit 120 s after the last speech (Task Manager evidence), working set of TTS alone. Record first-audio and stop numbers on #2502. Screenshots under the PR. No test: it is the evidence run, its checks are the ones named.
   Evidence (2026-12-06, not ticked: SC-001 fails): `scripts/verify-tauri-2502.mjs` against the debug exe (sha256 2d1b8c0fe5ef…) in scratch data, on a busy machine (CPU 41 to 96 percent during the timed sends). s3-s10 PASS: stop latency 33 ms (button), 28 ms (palette), 51 ms (push-to-talk), 460 ms (removing the clip); Project Session silent; sidecar working set 581 MB at most; sidecar exits 122 s after the last speech; a corrupt download reports `tts_model_corrupt` and is deleted. s1 and s2 FAIL SC-001: from the first sentence's `speak` call to audio, warm 1847 ms (2-sentence) and 5564 ms (6-sentence); the first, cold reply took 4122 ms (recorded, not scored). Across four runs the warm 2-sentence time was never under 1.8 s. Per-sentence gap NOT-RUN (`app.log` has no per-sentence speak lines). Release sidecar at 73649303f: 2-sentence warm first audio 869 ms (pass), 6-sentence 1311 ms at 64% CPU (miss attributed to machine load; model alone 690-830 ms); Decided on #2502, follow-up #2740.
 - [x] T131 SC-006. `cargo test`, `cargo check`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `check:file-size`, `check:comment-density` (a known environment failure on `main` is reported, not fixed), `git diff origin/main -- src-tauri/capabilities src-tauri/tauri.conf.json` is empty (148 already made the `externalBin` change), the test of 148 T017 still asserts no `media-src`, no `blob:`, no microphone or shell permission, no model weights or clip in the diff or the installer manifest (FR-019), no barge-in code (FR-021), CHANGELOG untouched (release-please), then the five-reviewer gate. Evidence: `ci:local` 29/29 at 628ed1239; step checks at 76962247c: clippy, 167 `voice::` tests, 137 refract-voice tests, typecheck, parity 298/55, 1266 vitest, file-size, comment-density; five-reviewer gate PASS after fixes 886439abb and 76962247c (re-gates PASS); capabilities diff empty; T017 test unchanged; no weights, clip or barge-in code; CHANGELOG untouched.
-- [ ] T132 [US1] FR-020, SC-009. **Owner: human (Stuart). Agents never close this task.** Before ship, Stuart auditions PocketTTS with his own reference clip in the debug build (or the installer build): reads 3 replies of different length aloud through the Personal Agent, judges voice likeness, naturalness, pronunciation of code identifiers and numbers, and the first-audio delay, and posts a `Decided:` verdict on #2502 (ship, ship with named caveats, or reject). The ADR 0023 bake-off used a CC BY 4.0 stand-in voice, so voice quality is unjudged until this task. Reject reopens ADR 0023 and stops this slice; no release note announces spoken replies until the verdict is ship. Test: none (human judgement); the evidence is the verdict comment.
+- [x] T132 [US1] FR-020, SC-009. **Waived by Stuart on 2026-12-06**: spoken replies ship without his own-clip audition, using the default British voice (T133). The original task: before ship, Stuart auditions PocketTTS with his own reference clip and posts a `Decided:` verdict on #2502. Test: none (human judgement, waived).
+- [x] T133 [US1,US3,US4] FR-014, FR-017, FR-019, FR-024. Default reply voice with no user clip: `manifest_tts.json` pins Alba MacKenna `casual.wav` (`kyutai/tts-voices` commit `323332d33f997de8394f24a193e1a76df720e01a`, 958,542 bytes, SHA-256 `46264e83…ede3e`, CC BY 4.0); `download_tts::install` fetches it beside the weights on first enable and verifies its SHA-256 (a download into app data, not an installer bundle); `voice::reply_voice` picks the user clip when present, else the default; enabling needs only the verified model; the Settings switch no longer waits for a clip; About credits the voice and its licence. Tests: `manifest_tts.test.rs` (the exact pin, unsafe or non-wav voice URLs rejected), `download_tts.test.rs` (the voice lands beside the weights, a wrong voice is deleted as corrupt), `mod.test.rs` (user clip wins, else default), `speak.test.rs` (no clip still speaks), `settings_voice.test.rs` (enable without clip, model without voice is `tts_model_missing`), `SpokenRepliesGroup.test.ts`, `ReplyVoiceCredit.test.ts`.
 
 ## Coverage
 
@@ -81,16 +82,17 @@ Stack order for PRs: A, then B (stacked on A), C independent of A and B (stacked
 | FR-011 | T104, T107, T114 |
 | FR-012 | T124 |
 | FR-013 | T101, T114, T115, T124 |
-| FR-014 | T111, T115, T123 |
+| FR-014 | T111, T115, T123, T133 |
 | FR-015 | T114, T122 |
 | FR-016 | T124, T125 |
-| FR-017 | T112, T116, T126 |
+| FR-017 | T112, T116, T126, T133 |
 | FR-018 | every task names its tests (T130 and T132 are evidence tasks and say so) |
-| FR-019 | T131 |
-| FR-020 | T132 |
+| FR-019 | T131, T133 |
+| FR-020 | T132 (waived 2026-12-06) |
 | FR-021 | T107, T131 |
 | FR-022 | T104, T107, T114, T127 |
 | FR-023 | T104, T114 |
+| FR-024 | T133 |
 | SC-001 | T105, T106, T130 |
 | SC-002 | T103, T104, T122, T128, T130 |
 | SC-003 | T114, T122, T128 |
@@ -99,4 +101,4 @@ Stack order for PRs: A, then B (stacked on A), C independent of A and B (stacked
 | SC-006 | T131 |
 | SC-007 | T112, T130 |
 | SC-008 | T105, T130 |
-| SC-009 | T132 |
+| SC-009 | T132 (waived 2026-12-06) |

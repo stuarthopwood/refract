@@ -373,7 +373,7 @@ async fn removing_the_tts_model_while_speaking_stops_the_speech_and_turns_replie
 }
 
 #[tokio::test]
-async fn removing_the_reply_clip_turns_replies_off() {
+async fn removing_the_reply_clip_keeps_replies_on_for_the_default_voice() {
     let fakes = Fakes::default();
     let state = make_state(&fakes).await;
     let clip = ready_to_speak(&state).await;
@@ -393,7 +393,7 @@ async fn removing_the_reply_clip_turns_replies_off() {
     assert!(!clip.exists());
     assert!(tts_model_dir(&state.data_dir).exists());
     let settings = state.settings.lock().await.get();
-    assert!(!settings.voice.replies_enabled);
+    assert!(settings.voice.replies_enabled);
     assert_eq!(settings.voice.reply_clip, None);
 }
 

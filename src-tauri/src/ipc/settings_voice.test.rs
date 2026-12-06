@@ -163,7 +163,7 @@ fn the_model_gate_opens_only_when_every_file_is_on_disk_at_full_size() {
 
 fn small_tts_manifest() -> TtsManifest {
     TtsManifest::parse(&format!(
-        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":9,"sha256":"{0}"}},"folder":"m","files":[{{"path":"a.bin","bytes":3,"sha256":"{0}"}}]}}"#,
+        r#"{{"version":1,"archive":{{"url":"https://example.test/m.tar.bz2","bytes":9,"sha256":"{0}"}},"folder":"m","files":[{{"path":"a.bin","bytes":3,"sha256":"{0}"}}],"voice":{{"url":"https://example.test/v.wav","bytes":2,"sha256":"{0}"}}}}"#,
         "0".repeat(64)
     ))
     .unwrap()
@@ -173,10 +173,11 @@ fn put_model(state: &AppState) {
     let dir = tts_model_dir(&state.data_dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.bin"), b"abc").unwrap();
+    std::fs::write(dir.join("v.wav"), b"vv").unwrap();
 }
 
 async fn put_clip(state: &AppState) {
-    let clip = reference_clip_path(&state.data_dir);
+    let clip = crate::voice::reference_clip_path(&state.data_dir);
     std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
     std::fs::write(clip, b"wav").unwrap();
     state
@@ -219,29 +220,24 @@ async fn a_short_model_file_is_still_tts_model_missing() {
 }
 
 #[tokio::test]
-async fn enabling_replies_with_a_model_but_no_clip_is_clip_missing() {
+async fn enabling_replies_with_a_model_but_no_clip_uses_the_default_voice() {
     let state = make_state().await;
     put_model(&state);
 
-    let err = enable(&state).await.expect_err("no clip");
+    let result = enable(&state).await.expect("the default voice is enough");
 
-    assert_eq!(err.code, "clip_missing");
-    assert!(!state.settings.lock().await.get().voice.replies_enabled);
+    assert_eq!(result["voiceRepliesEnabled"], json!(true));
+    assert!(state.settings.lock().await.get().voice.replies_enabled);
 }
 
 #[tokio::test]
-async fn a_clip_name_without_the_stored_file_is_clip_missing() {
+async fn a_model_missing_its_default_voice_is_tts_model_missing() {
     let state = make_state().await;
+    put_clip(&state).await;
     put_model(&state);
-    state
-        .settings
-        .lock()
-        .await
-        .set_voice_reply_clip(Some("me.wav".into()))
-        .await
-        .unwrap();
+    std::fs::remove_file(tts_model_dir(&state.data_dir).join("v.wav")).unwrap();
 
-    assert_eq!(enable(&state).await.unwrap_err().code, "clip_missing");
+    assert_eq!(enable(&state).await.unwrap_err().code, "tts_model_missing");
 }
 
 #[tokio::test]

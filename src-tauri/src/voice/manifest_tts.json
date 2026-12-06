@@ -16,5 +16,10 @@
     { "path": "vocab.json", "bytes": 69478, "sha256": "6fb646346cf931016f70c4921aab0900ce7a304b893cb02135c74e294abfea01" },
     { "path": "LICENSE", "bytes": 18655, "sha256": "fe7b4ce83b8381cc5b216bbb4af73c570688d1b819c73bbaed8ca401f4677cd6" },
     { "path": "README.md", "bytes": 499, "sha256": "57398d41e9091ba710054999362805361a5826090711f43c2fe0861abe534678" }
-  ]
+  ],
+  "voice": {
+    "url": "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/alba-mackenna/casual.wav",
+    "bytes": 958542,
+    "sha256": "46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e"
+  }
 }

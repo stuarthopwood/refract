@@ -39,6 +39,15 @@ pub fn reference_clip_path(data_dir: &Path) -> PathBuf {
     reference_dir(data_dir).join("voice.wav")
 }
 
+/// The clip PocketTTS imitates: the user's own clip wins; otherwise the downloaded default voice.
+pub fn reply_voice<'a>(user_clip: &'a Path, default_voice: &'a Path) -> &'a Path {
+    if user_clip.is_file() {
+        user_clip
+    } else {
+        default_voice
+    }
+}
+
 /// True when every manifest file is on disk at its full size. A cheap readiness check that does
 /// not hash; the downloader hashes when it verifies.
 pub fn model_files_present(dir: &Path, manifest: &manifest::Manifest) -> bool {

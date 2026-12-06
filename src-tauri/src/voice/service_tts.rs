@@ -184,6 +184,7 @@ impl Tts {
             model_dir.clone(),
             files.clone(),
             reference_clip_path(data_dir),
+            parts.manifest.default_voice_path(&model_dir),
         );
         Self {
             data_dir: data_dir.to_path_buf(),
