@@ -21,7 +21,7 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 
 **Acceptance Scenarios**:
 
-1. **Given** spoken replies are on, the model is ready and a clip is chosen, **When** the Personal Agent's reply streams in, **Then** a "Speaking" state with a Stop speaking button shows beside the Personal Agent's composer and a polite live region announces "Speaking" once.
+1. **Given** spoken replies are on and the speech model (with its default voice) is ready, **When** the Personal Agent's reply streams in, **Then** a "Speaking" state with a Stop speaking button shows beside the Personal Agent's composer and a polite live region announces "Speaking" once.
 2. **Given** a reply of several sentences, **When** the first sentence ends, **Then** the renderer sends it for speech without waiting for the rest; later sentences queue behind it in order.
 3. **Given** the reply contains a code fence, a table, a URL or markdown marks, **Then** code fences and tables are skipped, URLs are dropped, links speak their label, and headings, lists and emphasis speak as plain words (see [`toSpeakable`](#clarifications)).
 4. **Given** the reply is longer than 1,500 speakable characters, **Then** speech stops after the sentence that crosses the limit and the status says the rest is on screen.
@@ -91,7 +91,7 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 ### Functional Requirements
 
 - **FR-001**: Spoken replies MUST be off by default, never required, and every action reachable by keyboard and button (WCAG 2.1 AA). Only the Personal Agent Session speaks.
-- **FR-002**: A "Spoken replies" toggle MUST live in Settings > Personal Agent (`PersonalAgentSection.tsx` [VERIFIED]), independent of the "Voice input" toggle of spec 148. It MUST turn on only when the speech model is verified and a clip is set.
+- **FR-002**: A "Spoken replies" toggle MUST live in Settings > Personal Agent (`PersonalAgentSection.tsx` [VERIFIED]), independent of the "Voice input" toggle of spec 148. It MUST turn on only when the speech model, including the default voice, is verified; a reference clip is optional, overrides the default voice when set, and removing it keeps replies on.
 - **FR-003**: Enabling MUST download the PocketTTS archive of ADR 0023 into `<app data>/voice/pockettts/` using `.part` with `Range` resume, a streaming SHA-256 check of the archive, extraction with a path-traversal guard, a per-file SHA-256 check against the manifest and an atomic install of the folder. Nothing is bundled in the installer. Free space under 300 MB blocks the download with a message.
 - **FR-004**: The reference clip MUST be chosen through a backend-owned file dialog (the `DialogExt` precedent in `ipc/file_attachments.rs` [VERIFIED]), validated (WAV, 1 s or longer, 20 MB or smaller), copied to `<app data>/voice/reference/voice.wav` and removable. The setting stores only the display name. The clip MUST NOT be uploaded, logged, bundled or committed.
 - **FR-005**: The renderer MUST speak only `assistant-text` items of a Session whose `kind` is `'personal'` [VERIFIED: `useAgentOrb.ts:22`], created after the toggle turned on. Thinking, tool, notice, advisory and turn-error items are never spoken.
@@ -133,7 +133,7 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 - **SC-006**: `cargo test`, `pnpm test`, typecheck, lint, `check:file-size` pass; the CSP and capability files differ from spec 148's result by nothing.
 - **SC-007**: A corrupted archive and a corrupted extracted file each fail verification and are deleted (Rust tests with fixtures, plus a live check).
 - **SC-008**: Sidecar memory returns to zero (process gone) 120 s after the last speech; loaded text-to-speech adds about 340 MB working set (ADR 0023); both recorded in the live check.
-- **SC-009**: Stuart's audition verdict on his own clip exists on #2502 before release.
+- **SC-009**: Waived (Stuart, 2026-12-06): no own-clip audition verdict is required before release; the slice ships with the default voice (FR-020, T132 waived).
 
 ## Assumptions
 
