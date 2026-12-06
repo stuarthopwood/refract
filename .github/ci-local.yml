@@ -95,6 +95,12 @@ jobs:
       - name: Rust formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
+      # tauri-build refuses to compile src-tauri while the bundle's sidecar and DLLs are missing
+      # (bundle.externalBin and bundle.resources in tauri.conf.json), and they are gitignored, so
+      # the Rust steps below need them first. Debug profile to match those steps.
+      - name: Build speech sidecar and fetch its libraries
+        run: pnpm voice:build --debug
+
       # Includes the issue #795 (R12b) Rust integration tests under src-tauri/tests/
       # (transcript_golden.rs, contract_replay.rs, transcript_terminated_unexpectedly_tests.rs)
       # -- Cargo auto-discovers everything under tests/, so no separate step is needed for them.

@@ -177,6 +177,13 @@ jobs:
       # job: the `publish` job signs the installer, so a dependency's install script cannot read
       # the key. Consequence: the `refract-tauri.exe` packed inside the installer is not
       # Authenticode-signed under CI; the updater checks only the installer's signature.
+      # The installer bundles the speech sidecar and its DLLs (tauri.conf.json), which are
+      # gitignored; tauri-build fails without them.
+      - name: Build speech sidecar and fetch its libraries
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
+        run: pnpm voice:build
+
       - name: Build Tauri release bundle
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
