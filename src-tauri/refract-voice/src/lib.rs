@@ -7,6 +7,8 @@
 pub mod capture;
 #[cfg(feature = "sidecar")]
 pub mod engine;
+#[cfg(feature = "sidecar")]
+pub mod engine_tts;
 pub mod protocol;
 #[cfg(feature = "sidecar")]
 pub mod resample;
@@ -15,6 +17,8 @@ pub mod segment;
 #[cfg(feature = "sidecar")]
 pub mod session;
 pub mod silence;
+#[cfg(feature = "sidecar")]
+pub mod wav;
 #[cfg(feature = "sidecar")]
 mod worker;
 
