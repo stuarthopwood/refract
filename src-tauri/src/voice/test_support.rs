@@ -294,3 +294,80 @@ pub(crate) fn tts_manifest_for(archive: &[u8], files: &[(&str, &[u8])]) -> TtsMa
     ))
     .expect("the test manifest is valid")
 }
+
+/// A loopback HTTP server that serves one body at any path and honours `Range`; the first
+/// response is cut after `kill_first_after` bytes to stage a dropped connection.
+pub(crate) struct Loopback {
+    pub base: String,
+    ranges: Arc<Mutex<Vec<Option<String>>>>,
+}
+
+impl Loopback {
+    pub(crate) async fn serve(body: Vec<u8>, kill_first_after: Option<usize>) -> Loopback {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let ranges = Arc::new(Mutex::new(Vec::new()));
+        let (log, killed) = (Arc::clone(&ranges), Arc::new(AtomicBool::new(false)));
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let cut = kill_first_after.filter(|_| !killed.swap(true, Ordering::SeqCst));
+                tokio::spawn(answer(stream, body.clone(), cut, Arc::clone(&log)));
+            }
+        });
+        Loopback { base, ranges }
+    }
+
+    /// The `Range` header value (after `bytes=`) of every request so far, in order.
+    pub(crate) fn ranges(&self) -> Vec<Option<String>> {
+        self.ranges.lock().unwrap().clone()
+    }
+}
+
+async fn answer(
+    mut stream: tokio::net::TcpStream,
+    body: Vec<u8>,
+    cut: Option<usize>,
+    log: Arc<Mutex<Vec<Option<String>>>>,
+) {
+    use tokio::io::AsyncReadExt;
+    let mut head = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        match stream.read(&mut buf).await {
+            Ok(0) | Err(_) => return,
+            Ok(read) => head.extend_from_slice(&buf[..read]),
+        }
+    }
+    let range = String::from_utf8_lossy(&head).lines().find_map(|line| {
+        let line = line.to_ascii_lowercase();
+        line.strip_prefix("range: bytes=")
+            .map(|value| value.trim().to_owned())
+    });
+    log.lock().unwrap().push(range.clone());
+    let from = range
+        .as_deref()
+        .and_then(|value| value.trim_end_matches('-').parse::<usize>().ok());
+    let part = &body[from.unwrap_or(0)..];
+    let mut reply = format!(
+        "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        if from.is_some() {
+            "206 Partial Content"
+        } else {
+            "200 OK"
+        },
+        part.len()
+    );
+    if let Some(from) = from {
+        reply.push_str(&format!(
+            "Content-Range: bytes {from}-{}/{}\r\n",
+            body.len() - 1,
+            body.len()
+        ));
+    }
+    reply.push_str("\r\n");
+    let mut wire = reply.into_bytes();
+    wire.extend_from_slice(&part[..cut.unwrap_or(part.len()).min(part.len())]);
+    let _ = stream.write_all(&wire).await;
+    let _ = stream.flush().await;
+}

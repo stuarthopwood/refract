@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use super::*;
-use crate::voice::test_support::{tar_bz2, tts_manifest_for, TarEntry};
+use crate::voice::test_support::{tar_bz2, tts_manifest_for, Loopback, TarEntry};
 
 const WEIGHTS: &[u8] = b"weights";
 const LICENSE: &[u8] = b"CC BY 4.0";
@@ -160,4 +160,84 @@ fn removing_a_model_that_is_not_there_succeeds() {
     let dir = tempfile::tempdir().unwrap();
 
     remove(&dir.path().join("pockettts")).unwrap();
+}
+
+/// Hard to compress, so the archive is big enough to cut mid-stream.
+fn noise(len: usize) -> Vec<u8> {
+    let mut state = 0x9e37_79b9u32;
+    (0..len)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect()
+}
+
+/// An archive served on loopback, and a manifest that points at it.
+async fn served(kill_first_after: Option<usize>) -> (Loopback, TtsManifest, Vec<u8>) {
+    let weights = noise(120_000);
+    let archive = tar_bz2(&entries(&weights));
+    let mut manifest = tts_manifest_for(&archive, &[("w.onnx", &weights), ("LICENSE", LICENSE)]);
+    let server = Loopback::serve(archive, kill_first_after).await;
+    manifest.archive.url = format!("{}/m.tar.bz2", server.base);
+    (server, manifest, weights)
+}
+
+#[tokio::test]
+async fn a_fresh_download_over_loopback_extracts_and_verifies() {
+    let (server, manifest, weights) = served(None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let model_dir = dir.path().join("voice").join("pockettts");
+
+    install(
+        &engine(&model_dir, u64::MAX),
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read(model_dir.join("w.onnx")).unwrap(), weights);
+    assert_eq!(std::fs::read(model_dir.join("LICENSE")).unwrap(), LICENSE);
+    assert!(!staging_dir(&model_dir).exists());
+    assert_eq!(server.ranges(), vec![None]);
+}
+
+#[tokio::test]
+async fn a_killed_connection_resumes_from_the_bytes_already_stored() {
+    let (server, manifest, weights) = served(Some(30_000)).await;
+    let dir = tempfile::tempdir().unwrap();
+    let model_dir = dir.path().join("voice").join("pockettts");
+    let engine = engine(&model_dir, u64::MAX);
+
+    let first = install(
+        &engine,
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await;
+    assert!(first.is_err(), "the cut response must not look finished");
+    assert!(!model_dir.exists());
+    install(
+        &engine,
+        &manifest,
+        &model_dir,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read(model_dir.join("w.onnx")).unwrap(), weights);
+    let ranges = server.ranges();
+    assert_eq!(ranges.len(), 2);
+    let resumed: usize = ranges[1]
+        .as_deref()
+        .and_then(|value| value.trim_end_matches('-').parse().ok())
+        .expect("the second request carries a Range");
+    assert!(resumed > 0, "the resume starts after the stored bytes");
 }
