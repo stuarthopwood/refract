@@ -12,7 +12,7 @@ Where [ADR 0023](../../../docs/adr/0023-spoken-replies-use-pockettts.md) listed 
 | `voice.cancelDownload` | none | `{ model?: 'stt' \| 'tts' }`, default `'stt'` |
 | `voice.removeModel` | none | `{ model?: 'stt' \| 'tts' }`, default `'stt'`; `'tts'` also stops speech and turns `voiceRepliesEnabled` off |
 | `VoiceStatus` | `{ model, downloadedBytes, totalBytes, ... }` | adds `tts: TtsStatus` (the version 1 fields keep meaning the speech-to-text model) |
-| `voice.downloadProgress` event | `{ downloadedBytes, totalBytes }` | adds `model: 'stt' \| 'tts'` (version 1 listeners that ignore it still work) |
+| `voice:downloadProgress` event | `{ downloadedBytes, totalBytes }` | adds `model: 'stt' \| 'tts'` (version 1 listeners that ignore it still work) |
 | `voice.startRecording` | | additionally stops speech first (FR-022); errors unchanged |
 
 ```ts
@@ -40,17 +40,19 @@ type TtsStatus = {
 
 ## New events (backend to renderer)
 
+Event names use `:` because Tauri rejects `.` in event names.
+
 | Name | Payload |
 | --- | --- |
-| `voice.speakState` | `{ sessionId: string; replyId: string; state: 'speaking' \| 'idle' }` (`idle` when the queue drains, on `voice.stopSpeaking`, on error, or on a forced stop) |
-| `voice.speakError` | `{ sessionId: string; replyId: string; code: SpeakErrorCode; message: string }` |
+| `voice:speakState` | `{ sessionId: string; replyId: string; state: 'speaking' \| 'idle' }` (`idle` when the queue drains, on `voice.stopSpeaking`, on error, or on a forced stop) |
+| `voice:speakError` | `{ sessionId: string; replyId: string; code: SpeakErrorCode; message: string }` |
 
 `SpeakErrorCode` is `tts_model_missing | tts_model_corrupt | clip_missing | clip_invalid | audio_output_unavailable | busy | internal | not-personal-agent | recording-active`. `message` never contains reply text.
 
 ## Behaviour the renderer may rely on
 
-- `speak` does not wait for audio: it resolves when the sentence is queued. First audio follows `voice.speakState` `speaking`.
-- At most one `voice.speakError` per `replyId`; after it the backend drops every later sentence of that `replyId` silently.
+- `speak` does not wait for audio: it resolves when the sentence is queued. First audio follows `voice:speakState` `speaking`.
+- At most one `voice:speakError` per `replyId`; after it the backend drops every later sentence of that `replyId` silently.
 - `stopSpeaking` drops the queue, silences output within one playback buffer, and makes the backend ignore later `speak` calls for the same `replyId`. A new `replyId` speaks normally.
 - `speak` for a `sessionId` whose row is not `SessionKind::Personal` is refused with `not-personal-agent` and sends nothing to the sidecar.
 - `getStatus` is still cheap and never spawns the sidecar.
