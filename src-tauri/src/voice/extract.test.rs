@@ -118,13 +118,70 @@ fn absolute_and_drive_letter_entries_are_rejected() {
     }
 }
 
-#[test]
-fn a_file_the_manifest_does_not_name_is_rejected() {
+/// Mirrors the published archive: a nested sample folder and files the manifest does not list.
+fn entries_with_extras() -> Vec<TarEntry<'static>> {
     let mut entries = good_entries();
-    entries.push(TarEntry::file("m/extra.bin", b"x"));
-    let (_dir, _target, outcome) = extract(&entries);
+    entries.push(TarEntry {
+        name: "m/test_wavs/",
+        kind: EntryType::Directory,
+        data: b"",
+    });
+    entries.push(TarEntry::file("m/test_wavs/a.wav", b"wav"));
+    entries.push(TarEntry::file("m/README.md", b"readme"));
+    entries
+}
+
+#[test]
+fn extra_folders_and_files_inside_the_model_folder_are_skipped() {
+    let (_dir, target, outcome) = extract(&entries_with_extras());
+
+    assert_eq!(outcome, Ok(()));
+    let mut names: Vec<String> = std::fs::read_dir(&target)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["LICENSE", "w.onnx"]);
+}
+
+#[test]
+fn a_symlink_beside_skipped_extras_is_still_rejected() {
+    let mut entries = entries_with_extras();
+    entries.push(TarEntry {
+        name: "m/test_wavs/link",
+        kind: EntryType::Symlink,
+        data: b"",
+    });
+    let (dir, _target, outcome) = extract(&entries);
 
     assert!(matches!(outcome, Err(ExtractError::Corrupt(_))));
+    nothing_left_behind(dir.path());
+}
+
+#[test]
+fn an_extra_file_outside_the_model_folder_is_rejected() {
+    let mut entries = entries_with_extras();
+    entries.push(TarEntry::file("other/README.md", b"x"));
+    let (dir, _target, outcome) = extract(&entries);
+
+    assert!(matches!(outcome, Err(ExtractError::Corrupt(_))));
+    nothing_left_behind(dir.path());
+}
+
+#[test]
+fn skipped_entries_beyond_the_byte_budget_are_rejected() {
+    // The budget is twice the manifest's total, so this one extra file is over it.
+    let big = vec![0u8; 2 * (WEIGHTS.len() + LICENSE.len()) + 1];
+    let mut entries = good_entries();
+    entries.push(TarEntry::file("m/test_wavs/big.wav", &big));
+    let (dir, target, outcome) = extract(&entries);
+
+    let Err(ExtractError::Corrupt(message)) = outcome else {
+        panic!("expected corrupt, got {outcome:?}");
+    };
+    assert!(message.contains("extra data"), "{message}");
+    assert!(!target.exists());
+    nothing_left_behind(dir.path());
 }
 
 #[test]

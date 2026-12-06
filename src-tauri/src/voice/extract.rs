@@ -1,5 +1,7 @@
 //! Unpacks the PocketTTS archive (ADR 0023) without trusting it: only the names the manifest lists
 //! are written, each is hashed as it streams out, and the folder appears only when all verify.
+//! The published archive also carries sample clips, so other plain files and folders inside the
+//! model folder are read past, within a byte budget, and never written.
 
 use std::fs::File;
 use std::io::{self, Read};
@@ -61,6 +63,13 @@ fn unpack(archive: &Path, manifest: &TtsManifest, tmp: &Path) -> Result<(), Extr
     let file = File::open(archive).map_err(internal)?;
     let mut tar = Archive::new(BzDecoder::new(file));
     let mut seen = vec![false; manifest.files.len()];
+    let skip_budget = manifest
+        .files
+        .iter()
+        .map(|file| file.bytes)
+        .sum::<u64>()
+        .saturating_mul(2);
+    let mut skipped = 0u64;
     for entry in tar.entries().map_err(corrupt_io)? {
         let mut entry = entry.map_err(corrupt_io)?;
         let path = entry
@@ -69,24 +78,30 @@ fn unpack(archive: &Path, manifest: &TtsManifest, tmp: &Path) -> Result<(), Extr
             .to_string_lossy()
             .into_owned();
         let trimmed = path.trim_end_matches('/');
-        match entry.header().entry_type() {
+        let kind = entry.header().entry_type();
+        match kind {
             EntryType::Directory if trimmed == manifest.folder => continue,
-            EntryType::Regular => {}
+            EntryType::Regular | EntryType::Directory => {}
             other => {
                 return Err(corrupt(format!(
                     "the archive holds a {other:?} entry (\"{trimmed}\"), which is not allowed"
                 )))
             }
         }
-        let name = trimmed
-            .strip_prefix(manifest.folder.as_str())
-            .and_then(|rest| rest.strip_prefix('/'))
-            .ok_or_else(|| corrupt(format!("\"{trimmed}\" is outside the model folder")))?;
-        let index = manifest
-            .files
-            .iter()
-            .position(|file| file.path == name)
-            .ok_or_else(|| corrupt(format!("\"{name}\" is not a model file")))?;
+        let name = inside_folder(trimmed, &manifest.folder)?;
+        let index = match kind {
+            EntryType::Regular => manifest.files.iter().position(|file| file.path == name),
+            _ => None,
+        };
+        let Some(index) = index else {
+            skipped += discard(&mut entry, skip_budget - skipped)?;
+            if skipped > skip_budget {
+                return Err(corrupt(
+                    "the archive holds more extra data than the model allows",
+                ));
+            }
+            continue;
+        };
         if std::mem::replace(&mut seen[index], true) {
             return Err(corrupt(format!("\"{name}\" appears twice")));
         }
@@ -103,6 +118,27 @@ fn unpack(archive: &Path, manifest: &TtsManifest, tmp: &Path) -> Result<(), Extr
         )));
     }
     Ok(())
+}
+
+/// Returns `path` relative to the model folder, refusing anything that could name a place
+/// outside it once joined to a Windows path.
+fn inside_folder<'a>(path: &'a str, folder: &str) -> Result<&'a str, ExtractError> {
+    let outside = || corrupt(format!("\"{path}\" is outside the model folder"));
+    let name = path
+        .strip_prefix(folder)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .ok_or_else(outside)?;
+    let unsafe_part =
+        |part: &str| part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':']);
+    if name.split('/').any(unsafe_part) {
+        return Err(outside());
+    }
+    Ok(name)
+}
+
+/// Reads an unwanted entry to its end without keeping it; reads at most `limit + 1` bytes.
+fn discard(from: &mut impl Read, limit: u64) -> Result<u64, ExtractError> {
+    io::copy(&mut from.take(limit + 1), &mut io::sink()).map_err(corrupt_io)
 }
 
 fn corrupt_io(err: io::Error) -> ExtractError {
