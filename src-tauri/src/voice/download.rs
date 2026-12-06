@@ -115,6 +115,7 @@ pub struct Downloader {
     client: Client,
     dir: PathBuf,
     free_space: FreeSpaceFn,
+    min_free_bytes: u64,
     progress_interval: Duration,
 }
 
@@ -124,8 +125,21 @@ impl Downloader {
             client: allowlisted_client().map_err(DownloadError::Internal)?,
             dir,
             free_space: Arc::new(free_space_bytes),
+            min_free_bytes: MIN_FREE_BYTES,
             progress_interval: PROGRESS_INTERVAL,
         })
+    }
+
+    /// Overrides the free-space gate (the speech model needs 1 GiB, the voice model far less).
+    pub fn with_min_free_bytes(mut self, bytes: u64) -> Self {
+        self.min_free_bytes = bytes;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_free_space(mut self, free_space: FreeSpaceFn) -> Self {
+        self.free_space = free_space;
+        self
     }
 
     /// Fetches every manifest file that is not already on disk and verified. Safe to call again
@@ -162,7 +176,7 @@ impl Downloader {
         }
 
         let free_bytes = (self.free_space)(&self.dir).map_err(internal)?;
-        if free_bytes < MIN_FREE_BYTES {
+        if free_bytes < self.min_free_bytes {
             return Err(DownloadError::InsufficientSpace { free_bytes });
         }
         for file in &pending {

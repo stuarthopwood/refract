@@ -7,7 +7,7 @@
 
 ## Summary
 
-When the developer turns on "Spoken replies" in Settings > Personal Agent, the Personal Agent's replies are read aloud, sentence by sentence, as they stream in, in a voice cloned locally from a reference clip the developer picks. Text-to-speech and playback run in the existing `refract-voice` sidecar (ADR 0022, ADR 0023); no text or audio leaves the machine and the WebView plays nothing. Only the Personal Agent speaks; every other **Session** stays silent. The text reply is unchanged and is always the source of truth: speech is an addition that can be stopped, never a requirement.
+When the developer turns on "Spoken replies" in Settings > Personal Agent, the Personal Agent's replies are read aloud, sentence by sentence, as they stream in, in a default British voice downloaded with the model, or in a voice cloned locally from a reference clip the developer picks. Text-to-speech and playback run in the existing `refract-voice` sidecar (ADR 0022, ADR 0023); no text or audio leaves the machine and the WebView plays nothing. Only the Personal Agent speaks; every other **Session** stays silent. The text reply is unchanged and is always the source of truth: speech is an addition that can be stopped, never a requirement.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -41,12 +41,12 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 
 **Acceptance Scenarios**:
 
-1. **Given** the toggle is off (default), **When** the developer opens Settings > Personal Agent, **Then** a "Spoken replies" group shows the toggle, the speech model panel and the reference clip picker; the toggle shows off until the model is verified and a clip is chosen.
+1. **Given** the toggle is off (default), **When** the developer opens Settings > Personal Agent, **Then** a "Spoken replies" group shows the toggle, the speech model panel and the reference clip picker; the toggle shows off until the model (with its default voice) is verified. A clip is optional.
 2. **Given** the model is missing, **Then** the panel states the download size (98 MB archive, about 200 MB installed), the destination (app data folder), the licence (CC BY 4.0, converted to ONNX by sherpa-onnx) and offers Download and Cancel; progress shows with a labelled progress bar, announced politely at most every 10 percent.
 3. **Given** a download is running, **When** Cancel is pressed, **Then** it stops and keeps the `.part` file for resume.
 4. **Given** the archive or any extracted file does not match the pinned SHA-256, **Then** it is deleted, the panel shows "Model download is corrupt, retry", and the toggle stays off (`tts_model_corrupt`).
 5. **Given** less than 300 MB is free on the app data drive, **Then** the panel says so before downloading.
-6. **Given** the model is ready and no clip is chosen, **Then** the picker is the next step, with its consent text, and the toggle stays off.
+6. **Given** the model is ready and no clip is chosen, **Then** the toggle can be turned on and replies speak in the default British voice (Alba MacKenna `casual.wav`); the picker still offers a clip, with its consent text, and a chosen clip wins.
 
 ### User Story 4 - Choose and remove the reference clip (Priority: P1)
 
@@ -55,8 +55,8 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 1. **Given** the picker, **Then** the text says Refract uses the clip only on this machine, never uploads or ships it, and that the developer must have the speaker's consent to clone a voice.
 2. **Given** the developer picks a WAV file of at least 1 second and at most 20 MB, **Then** Refract copies it into the app data folder, shows its file name and size, and the sidecar later encodes its first 10 seconds.
 3. **Given** the file is not a readable WAV, is shorter than 1 second or larger than 20 MB, **Then** the picker shows `clip_invalid` with the reason and keeps the previous clip.
-4. **Given** a clip is set, **When** the developer chooses Remove clip, **Then** the copy is deleted, the toggle turns off, and speech stops if playing.
-5. **Given** the stored clip file is deleted by hand, **When** a reply would be spoken, **Then** speech reports `clip_missing` once for that reply, the text is unaffected, and the toggle shows the problem in Settings.
+4. **Given** a clip is set, **When** the developer chooses Remove clip, **Then** the copy is deleted, speech stops if playing, and the toggle stays on so the next reply uses the default voice.
+5. **Given** the stored clip file is deleted by hand, **When** a reply would be spoken, **Then** speech falls back to the default voice; the text is unaffected.
 
 ### User Story 5 - Errors never hurt the text (Priority: P1)
 
@@ -103,13 +103,14 @@ A developer with spoken replies on sends a message to the Personal Agent. As the
 - **FR-011**: The text-to-speech model MUST load lazily on the first `speak`, the speech-to-text model MUST NOT load when only spoken replies are on, and the backend MUST send `shutdown` 120 s after the last recording or speech ends (never while speaking). Both models unload on shutdown.
 - **FR-012**: A "Speaking" state MUST show as text plus an icon with a Stop speaking button beside the Personal Agent's composer, never by colour or sound alone, with the pulse off under reduced motion. A polite live region MUST announce "Speaking" once per reply, "Speech stopped" on a user stop and each error; it MUST NOT announce each sentence.
 - **FR-013**: Speech errors MUST map to `tts_model_missing`, `tts_model_corrupt`, `clip_missing`, `clip_invalid`, `audio_output_unavailable`, plus the existing `busy`, `internal`, `network`, `insufficient-space`; a failure MUST leave the text reply untouched and report once per reply.
-- **FR-014**: Settings `voiceRepliesEnabled` (false) and `voiceReplyClip` (null or a file name of at most 255 characters) MUST persist in the settings store, follow the `idle_stop` pattern, and be validated in Rust. Enabling without a verified model or a clip returns `tts_model_missing` or `clip_missing`.
+- **FR-014**: Settings `voiceRepliesEnabled` (false) and `voiceReplyClip` (null or a file name of at most 255 characters) MUST persist in the settings store, follow the `idle_stop` pattern, and be validated in Rust. Enabling without a verified model (which includes the default voice) returns `tts_model_missing`; a clip is not needed.
 - **FR-015**: The backend MUST refuse `voice.speak` for any Session that is not the Personal Agent (`not-personal-agent`), using the session row's kind [VERIFIED: `store/session_kind.rs:29`], so a renderer bug cannot make a Project Session speak.
 - **FR-016**: The model panel, the progress bar and the live-region helper of spec 148 MUST be reused (generalised by props), not copied.
-- **FR-017**: About MUST show "PocketTTS by Kyutai, CC BY 4.0" with the licence link and the conversion note; the model folder MUST hold the archive's `LICENSE` (in the manifest) and, if the tarball contains it, `README.md` (ADR 0023 says to keep both; the manifest lists only `LICENSE`, so T112 settles `README.md` by listing the tarball [GAP]).
+- **FR-017**: About MUST show "PocketTTS by Kyutai, CC BY 4.0" with the licence link and the conversion note, then "Default voice: Alba MacKenna (casual) from Kyutai TTS voices, CC BY 4.0" with the licence link; the model folder MUST hold the archive's `LICENSE` (in the manifest) and, if the tarball contains it, `README.md` (ADR 0023 says to keep both; the manifest lists only `LICENSE`, so T112 settles `README.md` by listing the tarball [GAP]).
 - **FR-018**: Tests are required for every task (AGENTS.md Testing, main since 2026-11-11); renderer tests colocated, Rust tests in `#[cfg(test)]` modules.
-- **FR-019**: Nothing in this slice bundles model weights or any voice clip; the sidecar binary and DLLs are those of spec 148.
-- **FR-020**: Before this slice ships, Stuart MUST audition PocketTTS with his own reference clip and record the verdict on #2502 (task T132, owner human). The slice does not ship, and release notes do not announce it, until a `Decided:` verdict exists.
+- **FR-019**: Nothing in this slice bundles model weights or any voice clip in the installer; the sidecar binary and DLLs are those of spec 148. The default voice is a download, not a bundle: it is fetched with the model on first enable into the app data folder and checked against its pinned SHA-256.
+- **FR-020**: Stuart waived the own-clip audition (T132) on 2026-12-06: the slice ships with the default British voice, and a user clip, if set, still wins.
+- **FR-024**: The default reply voice MUST be Alba MacKenna `casual.wav` from `kyutai/tts-voices` (CC BY 4.0), pinned to commit `323332d33f997de8394f24a193e1a76df720e01a` (`https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/alba-mackenna/casual.wav`, 958,542 bytes, SHA-256 `46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e`). It is stored beside the weights and a mismatch is `tts_model_corrupt`.
 - **FR-021**: This slice MUST NOT implement barge-in, turn detection or live conversation (#2504). `speakStop` is the only interruption, and the sidecar owns playback so #2504 can feed its echo reference (ADR 0024).
 - **FR-022**: One audio activity at a time: a recording stops speech first; speech never starts while a recording runs (the reply stays silent and the status says why).
 - **FR-023**: No reply text, sentence or clip content MUST be logged anywhere; the sidecar logs lengths and timings to stderr only.
@@ -154,7 +155,7 @@ Decided (Skippy, delegated by Stuart 2026-12-05, from the grilled decisions on #
 5. **Length cap.** Decided: 1,500 speakable characters per reply (about 100 seconds of speech at ADR 0023's pace); the rest is on screen and the status says so.
 6. **Stop triggers.** Decided: the button, a palette action "Stop speaking" (no chord, so no clash), a new user message, stopping the run, a turn error, the Session stopping or archiving, the toggle off, model or clip removal, and push-to-talk key-down. No Escape binding (Escape in the composer clears the draft).
 7. **Push-to-talk interplay.** Decided: key-down stops speech first; speech never starts during a recording (FR-022).
-8. **Voice for users with no clip.** Decided: the toggle needs a clip. No preset voice is bundled (ADR 0023: catalogue voices have their own licences; the epic says no reference clip ships).
+8. **Voice for users with no clip.** Decided 2026-12-06 (Stuart, replacing "the toggle needs a clip"): a default British voice, Alba MacKenna `casual.wav` (CC BY 4.0, the ADR 0023 bake-off stand-in), downloads with the model into app data, pinned by commit and SHA-256 (FR-024). It is not bundled in the installer. A user clip wins. Kyutai's VCTK voices are also CC BY 4.0, so no cleaner licence was available; Alba was kept because the bake-off measured it.
 9. **Clip storage.** Decided: copy a validated WAV into app data (so moving the original does not break speech), keep only the display name in settings, remove with one action.
 10. **Clip limits.** Decided: WAV, at least 1 s, at most 20 MB; the sidecar encodes the first 10 s (ADR 0023). 20 MB covers 10 s of 48 kHz 32-bit stereo several times over.
 11. **Model download.** Decided: Rust downloads the release tarball by pinned SHA-256, extracts it with `bzip2` and `tar` crates (ADR 0023 offered extractor or mirror; no mirror exists), verifies each extracted file, installs the folder atomically, deletes the archive. Entries not in the manifest are ignored; absolute, parent and link entries abort with `tts_model_corrupt`.
@@ -168,7 +169,7 @@ Decided (Skippy, delegated by Stuart 2026-12-05, from the grilled decisions on #
 19. **Orb.** Decided: the state orb gains no "speaking" state; a separate Speaking status with a Stop button is added, so `agentOrbState` and its three placements stay unchanged.
 20. **Announcements.** Decided: "Speaking" once per reply, "Speech stopped" on a user stop, errors once per reply, no per-sentence or completion announcement (speech itself is the signal and screen reader users would hear both).
 21. **Barge-in and live mode.** Decided: out of scope (#2504); `speakStop` and sidecar-owned playback are the only hooks they need.
-22. **Voice quality gate.** Decided: Stuart auditions PocketTTS with his own clip before shipping (task T132, owner human, issue #2502 Decided comment); if he rejects it, ADR 0023 is reopened and this slice stops.
-23. **Credit.** Decided: About shows "PocketTTS by Kyutai, CC BY 4.0" and the conversion note; the archive's `LICENSE` stays beside the weights, with `README.md` if the tarball holds one (T112 checks).
+22. **Voice quality gate.** Waived by Stuart on 2026-12-06: the slice ships with the default voice without his own-clip audition (T132).
+23. **Credit.** Decided: About shows "PocketTTS by Kyutai, CC BY 4.0", the conversion note and the default voice's credit and licence; the archive's `LICENSE` stays beside the weights, with `README.md` if the tarball holds one (T112 checks).
 24. **Speech while the Personal Agent is not focused.** Decided: it continues; the Stop button, the palette and a new message all stop it.
 25. **Spec numbering.** Decided: this is spec 149 (148 is the highest on `origin/main`; no open PR claims 149 or 150).

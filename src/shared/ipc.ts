@@ -132,7 +132,9 @@ export type IpcErrorCode =
   | 'confirm-required' // sessions.delete: the worktree holds more than the counts the developer confirmed
   | 'not-leftover' | 'session_not_running' | 'not-a-manager' // not-leftover: sessions.removeLeftoverWorktree finds the folder or branch gone or a Session owning it; the others are sessions.tellDirector (Director not running, Session not a Manager)
   | 'model_missing' | 'model_corrupt' | 'mic_unavailable' | 'mic_disconnected' | 'mic_silent' | 'busy' | 'internal' // spec 148 voice.*
-  | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active';
+  | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active'
+  | 'tts_model_missing' | 'tts_model_corrupt' | 'clip_missing' | 'clip_invalid' | 'audio_output_unavailable' // spec 149 voice.speak
+  | 'not-personal-agent' | 'replies-disabled';
 
 export interface IpcError {
   code: IpcErrorCode;

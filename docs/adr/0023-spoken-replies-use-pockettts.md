@@ -74,13 +74,14 @@ Epic #2505 adds spoken replies for the Personal Agent. The grill fixed the candi
 
 **Consequences:**
 
-- The Personal Agent companion Settings needs a reference-clip picker. Refract never bundles a voice. Cloning a person's voice needs that person's consent; the picker explains this.
-- The default voice for users with no clip is undecided. Kyutai's catalogue voices have their own licences (the stand-in clip is CC BY 4.0), so check each before bundling a preset reference.
+- The Personal Agent companion Settings needs a reference-clip picker. Refract never bundles a voice in the installer. Cloning a person's voice needs that person's consent; the picker explains this.
+- Default voice (decided 2026-12-06, Stuart): users with no clip hear Alba MacKenna's `casual.wav` from `kyutai/tts-voices` (CC BY 4.0, the stand-in clip below). It is a download, not a bundle: it is fetched with the model on first enable into the app data folder, pinned to commit `323332d33f997de8394f24a193e1a76df720e01a` and checked against its SHA-256. A user clip wins. About credits it beside PocketTTS.
 - First audio under one second on two threads is within a natural pause for a chat reply, but RTF 0.5 to 0.7 on a busy machine leaves little headroom while speech-to-text is also running.
 
 **Gaps:**
 
 - **Voice quality is not judged.** Stuart's own reference clip was not available, and the stand-in clip was Alba MacKenna's `casual.wav` (Kinder World, CC BY 4.0, from `huggingface.co/kyutai/tts-voices`, SHA-256 `46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e`). Phonon could not be compared on a cloned voice at all. Stuart must listen to PocketTTS output cloned from his own clip before slice #2502 relies on this choice. The spike stored the WAVs in scratch only.
 - Measured with the sherpa-onnx 2.0.3 Python wheel, not the C API from the sidecar. The C API header on master has the PocketTTS config and the generation-config reference-audio fields [VERIFIED]; the 2.0.3 DLL's behaviour through the C API is not tested.
+- Update 2026-12-06: Stuart waived the own-clip audition; the slice ships with the stand-in clip as the default voice (see Consequences).
 - Not measured: cold-disk load, a quiet machine, an exported voice embedding, voice quality at 2 versus 5 steps, long replies over 6 sentences, running speech-to-text and text-to-speech at the same time, and playback routing (`cpal` output in the sidecar versus the WebView).
 - The 4-thread and 5-step rows were measured under heavier background load than the 2-thread row, so their gap is partly noise. The ranking of Phonon over PocketTTS on speed and memory holds in every run.

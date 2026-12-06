@@ -828,6 +828,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
               hashActiveDescendant: hashPicker.activeDescendant
             })}
             aria-label={sideQuestion ? SIDE_QUESTION_LABEL : 'Message'}
+            data-composer-input=""
             aria-describedby={describedByIds}
             spellCheck={!commandToken} // FR-092, #1050: off while the draft starts with a recognised command
             value={text}

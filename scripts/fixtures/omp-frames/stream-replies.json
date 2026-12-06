@@ -1,0 +1,17 @@
+{
+  "two": {
+    "delayMs": 300,
+    "chunks": ["The build fin", "ished cleanly", " on the first try. ", "All forty tests ", "passed without ", "a single retry."]
+  },
+  "six": {
+    "delayMs": 500,
+    "chunks": [
+      "I read the three fail", "ing logs this morning. ",
+      "Each one stops at the same ", "database migration. ",
+      "The migration adds a column ", "that already exists. ",
+      "Dropping the duplicate line ", "fixes all three runs. ",
+      "I have pushed that change ", "to a new branch. ",
+      "The pipeline is running ", "again now and looks green so far."
+    ]
+  }
+}

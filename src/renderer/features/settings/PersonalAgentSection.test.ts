@@ -32,14 +32,15 @@ function render(settings: Record<string, unknown>): string {
 }
 
 const row = (id: string) => mocks.rows.find((r) => r.id === id)!
+const orbRows = () => mocks.rows.filter((r) => r.id.startsWith('orb-toggle-'))
 
 describe('Settings > Personal Agent (#2061, FR-237)', () => {
   beforeEach(() => mocks.setPersonalAgentOrb.mockClear())
 
   it('lists_one_labelled_native_switch_per_placement', () => {
     const html = render({})
-    expect(mocks.rows.map((r) => r.label)).toEqual(['Orb in chat', 'Orb above the composer', 'Orb in the Session list'])
-    for (const r of mocks.rows) expect(html.match(new RegExp(`<button[^>]*id="${r.id}"[^>]*>`))?.[0]).toContain('role="switch"')
+    expect(orbRows().map((r) => r.label)).toEqual(['Orb in chat', 'Orb above the composer', 'Orb in the Session list'])
+    for (const r of orbRows()) expect(html.match(new RegExp(`<button[^>]*id="${r.id}"[^>]*>`))?.[0]).toContain('role="switch"')
   })
 
   it('reads_a_missing_field_as_on_and_an_explicit_false_as_off', () => {

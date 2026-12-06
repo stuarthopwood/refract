@@ -6,6 +6,8 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { ORB_SETTING_KEY, orbPlacementEnabled } from '@/features/personal-agent/useAgentOrb'
 import { useSettingsStore } from '@/state'
 import type { PersonalAgentOrbPlacement } from '../../../shared/model'
+import { ReplyVoiceCredit } from './ReplyVoiceCredit'
+import { SpokenRepliesGroup } from './SpokenRepliesGroup'
 
 interface OrbToggleDescriptor {
   placement: PersonalAgentOrbPlacement
@@ -36,6 +38,8 @@ export function PersonalAgentSection() {
           />
         ))}
       </SettingsGroup>
+      <SpokenRepliesGroup />
+      <ReplyVoiceCredit />
     </SettingsPage>
   )
 }

@@ -1,4 +1,4 @@
-import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, MicIcon, PanelLeftIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, XIcon } from 'lucide-react'
+import { ArrowLeftRightIcon, CommandIcon, GaugeIcon, MessagesSquareIcon, MicIcon, PanelLeftIcon, PanelRightIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, SettingsIcon, SquareIcon, Volume2Icon, XIcon } from 'lucide-react'
 import { canTogglePause, setAllPaused, setSessionPaused } from '@/features/chat/pauseActions'
 import { closeChatPane } from '@/features/chat/closeChatPane'
 import { stopAndRestore } from '@/features/chat/restoreQueue'
@@ -226,6 +226,16 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
       const id = focusedPaneSessionId()
       if (id) void voice.startRecording(id)
     }
+  },
+  {
+    id: 'stop-speaking',
+    icon: Volume2Icon,
+    label: 'Stop speaking',
+    group: 'Message box',
+    keywords: ['voice', 'speech', 'spoken reply', 'silence', 'mute'],
+    // No chord: the composer's Stop button and a new message already stop speech, and a spare chord would be one more to learn.
+    when: () => useSettingsStore.getState().settings.voiceRepliesEnabled === true && useVoiceStore.getState().speaking !== null,
+    run: () => void useVoiceStore.getState().stopSpeaking()
   }
 ]
 

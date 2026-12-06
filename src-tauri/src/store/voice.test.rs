@@ -110,3 +110,89 @@ fn the_chord_validator_wants_ordered_modifiers_then_one_ordinary_key() {
         assert!(validate_chord(bad).is_err(), "{bad:?}");
     }
 }
+
+#[tokio::test]
+async fn an_empty_file_reads_replies_off_with_no_clip() {
+    let dir = scratch_dir().await;
+    let store = SettingsStore::open(&dir).await.unwrap();
+    assert!(!store.get().voice.replies_enabled);
+    assert_eq!(store.get().voice.reply_clip, None);
+}
+
+#[tokio::test]
+async fn the_reply_values_round_trip_and_leave_the_input_values_alone() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store.set_voice_input_enabled(true).await.unwrap();
+    store
+        .set_voice_reply_clip(Some("my voice.wav".into()))
+        .await
+        .unwrap();
+    store.set_voice_replies_enabled(true).await.unwrap();
+
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    let voice = &reopened.get().voice;
+    assert!(voice.replies_enabled && voice.input_enabled);
+    assert_eq!(voice.reply_clip.as_deref(), Some("my voice.wav"));
+    let disk: Value =
+        serde_json::from_slice(&tokio::fs::read(dir.join("settings.json")).await.unwrap()).unwrap();
+    assert_eq!(disk[REPLIES_KEY], json!(true));
+    assert_eq!(disk[CLIP_KEY], json!("my voice.wav"));
+    assert!(!reopened.get().extra.contains_key(REPLIES_KEY));
+    assert!(!reopened.get().extra.contains_key(CLIP_KEY));
+}
+
+#[test]
+fn wrong_typed_reply_values_fall_back_to_the_defaults() {
+    let read = parse(&object(json!({ REPLIES_KEY: "yes", CLIP_KEY: 4 })));
+    assert_eq!(read, VoiceSettings::default());
+}
+
+#[test]
+fn a_stored_clip_name_that_is_empty_long_or_a_path_reads_as_none() {
+    for bad in [
+        String::new(),
+        "x".repeat(256),
+        "dir/voice.wav".to_string(),
+        "dir\\voice.wav".to_string(),
+    ] {
+        let read = parse(&object(json!({ CLIP_KEY: bad })));
+        assert_eq!(read.reply_clip, None, "{bad:?}");
+    }
+    let longest = "x".repeat(255);
+    let read = parse(&object(json!({ CLIP_KEY: longest })));
+    assert_eq!(read.reply_clip.as_deref(), Some(longest.as_str()));
+}
+
+#[tokio::test]
+async fn dropping_the_clip_keeps_replies_on_for_the_default_voice() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store
+        .set_voice_reply_clip(Some("a.wav".into()))
+        .await
+        .unwrap();
+    store.set_voice_replies_enabled(true).await.unwrap();
+
+    for _ in 0..2 {
+        let saved = store.set_voice_reply_clip(None).await.unwrap();
+        assert!(saved.voice.replies_enabled);
+        assert_eq!(saved.voice.reply_clip, None);
+    }
+}
+
+#[tokio::test]
+async fn switching_replies_off_keeps_the_clip() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store
+        .set_voice_reply_clip(Some("a.wav".into()))
+        .await
+        .unwrap();
+    store.set_voice_replies_enabled(true).await.unwrap();
+
+    let saved = store.set_voice_replies_enabled(false).await.unwrap();
+
+    assert!(!saved.voice.replies_enabled);
+    assert_eq!(saved.voice.reply_clip.as_deref(), Some("a.wav"));
+}

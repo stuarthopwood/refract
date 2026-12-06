@@ -47,8 +47,13 @@ impl SessionAgent {
         let manager = self.tool_manager()?;
         let data_dir = crate::data_dir();
         let app_handle = self.events.app_handle_slot();
-        let voice = TOOL_VOICE
-            .get_or_init(|| crate::ipc::voice::app_service(data_dir.clone(), app_handle.clone()));
+        let voice = TOOL_VOICE.get_or_init(|| {
+            crate::ipc::voice::app_service(
+                data_dir.clone(),
+                app_handle.clone(),
+                manager.registry.clone(),
+            )
+        });
         Some(crate::ipc::AppState {
             voice: Arc::clone(voice),
             data_dir,

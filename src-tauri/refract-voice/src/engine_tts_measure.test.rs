@@ -70,15 +70,24 @@ fn report_memory(label: &str) {
 fn speak_reply(tts: &mut SherpaPocketTts, label: &str, sentences: &[&str]) {
     let (mut audio, mut infer) = (0, 0);
     let mut firsts = Vec::new();
+    let mut first_chunks = Vec::new();
     for sentence in sentences {
-        let stats = tts.speak(sentence, &mut |_| true).unwrap();
+        let mut first_chunk = None;
+        let stats = tts
+            .speak(sentence, &mut |chunk| {
+                first_chunk.get_or_insert(chunk.len());
+                true
+            })
+            .unwrap();
         firsts.push(stats.first_audio_ms.unwrap_or(0));
+        let rate = u64::from(tts.loaded.as_ref().unwrap().sample_rate);
+        first_chunks.push(first_chunk.unwrap_or(0) as u64 * 1000 / rate);
         audio += stats.audio_ms;
         infer += stats.infer_ms;
     }
     let chars: usize = sentences.iter().map(|s| s.len()).sum();
     println!(
-        "measure: {label}: {} chars, first audio {} ms, per-sentence first audio {firsts:?}, audio {audio} ms, infer {infer} ms, RTF {:.2}",
+        "measure: {label}: {} chars, first audio {} ms, per-sentence first audio {firsts:?}, first chunk ms {first_chunks:?}, audio {audio} ms, infer {infer} ms, RTF {:.2}",
         chars,
         firsts[0],
         infer as f64 / audio as f64

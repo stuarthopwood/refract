@@ -84,6 +84,9 @@ notify = { version = "8.1.0", default-features = false }
 # Lane R11b (issue #794): SHA-256 verification of a downloaded Refract update installer against
 # its published `.sha256` asset (research.md decision 4, spec 006).
 sha2 = "0.10.8"
+# Issue #2502: the PocketTTS model ships as one `.tar.bz2`; `voice::extract` unpacks it.
+bzip2 = "0.6"
+tar = "0.4"
 
 # Away Mode (#2031): folds a fullwidth or compatibility-form option label ("Ｎｏ") to plain text
 # before the safe-answer match.

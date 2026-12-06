@@ -1,5 +1,6 @@
-// IPC handlers for `settings.setVoiceInputEnabled`, `settings.setVoicePushToTalkKey` and
-// `settings.setVoiceSendOnRelease` (#2500). Own file for the 600-line cap of `settings.rs`.
+// IPC handlers for `settings.setVoiceInputEnabled`, `settings.setVoicePushToTalkKey`,
+// `settings.setVoiceSendOnRelease` (#2500) and `settings.setVoiceRepliesEnabled` (#2502). Own file
+// for the 600-line cap of `settings.rs`.
 // Each takes one object argument, as the renderer bridge sends it.
 use std::path::Path;
 
@@ -7,7 +8,8 @@ use serde_json::Value;
 
 use crate::store::settings::voice::validate_chord;
 use crate::voice::manifest::{self, Manifest};
-use crate::voice::{model_dir, model_files_present};
+use crate::voice::manifest_tts::TtsManifest;
+use crate::voice::{model_dir, model_files_present, tts_model_dir};
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
@@ -15,6 +17,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("settings.setVoiceInputEnabled", set_voice_input_enabled);
     d.register("settings.setVoicePushToTalkKey", set_voice_push_to_talk_key);
     d.register("settings.setVoiceSendOnRelease", set_voice_send_on_release);
+    d.register("settings.setVoiceRepliesEnabled", set_voice_replies_enabled);
 }
 
 fn bool_field(channel: &str, args: &[Value], field: &str) -> Result<bool, IpcError> {
@@ -37,7 +40,7 @@ fn require_model(model_dir: &Path, manifest: &Manifest) -> Result<(), IpcError> 
     }
 }
 
-async fn finish(
+pub(super) async fn finish(
     state: &AppState,
     saved: std::io::Result<crate::store::settings::Settings>,
 ) -> Result<Value, IpcError> {
@@ -95,6 +98,40 @@ pub fn set_voice_send_on_release(state: AppState, args: Vec<Value>) -> HandlerFu
             .await;
         finish(&state, saved).await
     })
+}
+
+/// Spoken replies need only the verified text-to-speech files: they include the default voice, so
+/// a user clip is optional.
+async fn enable_replies(state: &AppState, tts: &TtsManifest) -> Result<(), IpcError> {
+    if !model_files_present(&tts_model_dir(&state.data_dir), &tts.files_manifest()) {
+        return Err(IpcError::new(
+            "tts_model_missing",
+            "Download the spoken-replies voice model before turning spoken replies on",
+        ));
+    }
+    Ok(())
+}
+
+async fn set_replies(
+    state: AppState,
+    args: Vec<Value>,
+    tts: &TtsManifest,
+) -> Result<Value, IpcError> {
+    let enabled = bool_field("settings.setVoiceRepliesEnabled", &args, "enabled")?;
+    if enabled {
+        enable_replies(&state, tts).await?;
+    }
+    let saved = state
+        .settings
+        .lock()
+        .await
+        .set_voice_replies_enabled(enabled)
+        .await;
+    finish(&state, saved).await
+}
+
+pub fn set_voice_replies_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move { set_replies(state, args, TtsManifest::pinned()).await })
 }
 
 #[cfg(test)]

@@ -2,8 +2,8 @@
 
 use refract_voice::protocol::ErrorCode;
 
-/// The sidecar's `ErrorCode`s plus the three failures only the app can raise. The message is for
-/// the polite live region and never carries transcript text.
+/// The sidecar's `ErrorCode`s plus the failures only the app can raise. The message is for
+/// the polite live region and never carries transcript or reply text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum VoiceError {
     #[error("{0}")]
@@ -36,6 +36,12 @@ pub enum VoiceError {
     ClipInvalid(String),
     #[error("{0}")]
     AudioOutputUnavailable(String),
+    #[error("{0}")]
+    NotPersonalAgent(String),
+    #[error("{0}")]
+    RepliesDisabled(String),
+    #[error("{0}")]
+    RecordingActive(String),
 }
 
 impl VoiceError {
@@ -57,6 +63,9 @@ impl VoiceError {
             VoiceError::ClipMissing(_) => "clip_missing",
             VoiceError::ClipInvalid(_) => "clip_invalid",
             VoiceError::AudioOutputUnavailable(_) => "audio_output_unavailable",
+            VoiceError::NotPersonalAgent(_) => "not-personal-agent",
+            VoiceError::RepliesDisabled(_) => "replies-disabled",
+            VoiceError::RecordingActive(_) => "recording-active",
         }
     }
 

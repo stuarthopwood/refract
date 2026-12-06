@@ -32,7 +32,7 @@ vi.mock('@/features/sessions/ItemSessionDialogHost', () => ({ useItemSessionDial
 vi.mock('@/lib/focus', () => ({ focusSessionPane: vi.fn(), isFocusStranded: () => false }))
 vi.mock('./paletteStore', () => ({ usePaletteStore: { getState: () => ({ setOpen: vi.fn() }) } }))
 import { canToggleSessionList, toggleSessionList } from '@/features/sessions/toggle-session-list'
-import { findAction } from './actionRegistry'
+import { chordMatches, findAction, getActions, type Chord } from './actionRegistry'
 import { registerBuiltinActions } from './builtinActions'
 
 describe('built-in palette actions', () => {
@@ -88,6 +88,53 @@ describe('built-in palette actions', () => {
       action.run()
       expect(mocks.voice.stopRecording).toHaveBeenCalledTimes(1)
       expect(mocks.voice.startRecording).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('stop speaking (#2502)', () => {
+    const stopSpeaking = () => {
+      unregister = registerBuiltinActions()
+      return findAction('stop-speaking')!
+    }
+    const setup = (repliesEnabled: boolean, speaking: { sessionId: string; replyId: string } | null) => {
+      mocks.settings = { voiceRepliesEnabled: repliesEnabled }
+      mocks.voice = { speaking, stopSpeaking: vi.fn() }
+    }
+
+    it.each([
+      ['replies are on and nothing is speaking', true, null, false],
+      ['replies are off and nothing is speaking', false, null, false],
+      ['replies are off and a reply is still speaking out', false, { sessionId: 'p', replyId: 'r' }, false],
+      ['replies are on and a reply is speaking', true, { sessionId: 'p', replyId: 'r' }, true]
+    ])('when %s, availability is %s', (_, enabled, speaking, expected) => {
+      setup(enabled, speaking)
+      expect(stopSpeaking().when()).toBe(expected)
+    })
+
+    it('runs_stopSpeaking_once_per_run', () => {
+      setup(true, { sessionId: 'p', replyId: 'r' })
+      stopSpeaking().run()
+      expect(mocks.voice.stopSpeaking).toHaveBeenCalledTimes(1)
+    })
+
+    // No chord to clash: every other chord still reaches exactly its own action.
+    it('has_no_chord_and_every_registered_chord_matches_exactly_one_action', () => {
+      setup(true, null)
+      expect(stopSpeaking().chord).toBeUndefined()
+      expect(stopSpeaking().aliasChord).toBeUndefined()
+      const modifierFlags = { Ctrl: 'ctrlKey', Shift: 'shiftKey', Alt: 'altKey', Meta: 'metaKey' } as const
+      const eventFor = (chord: Chord) => {
+        const key = chord[chord.length - 1]!
+        const flags = { ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }
+        for (const token of chord.slice(0, -1)) flags[modifierFlags[token as keyof typeof modifierFlags]] = true
+        return { key, code: /^\d$/.test(key) ? `Digit${key}` : '', ...flags } as KeyboardEvent
+      }
+      const chords = getActions().flatMap((action) => [action.chord, action.aliasChord].filter((chord): chord is Chord => chord !== undefined).map((chord) => ({ id: action.id, chord })))
+      expect(chords.length).toBeGreaterThan(0)
+      for (const { id, chord } of chords) {
+        const owners = getActions().filter((action) => [action.chord, action.aliasChord].some((other) => other && chordMatches(eventFor(chord), other)))
+        expect(owners.map((action) => action.id), `chord ${chord.join('+')}`).toEqual([id])
+      }
     })
   })
 })

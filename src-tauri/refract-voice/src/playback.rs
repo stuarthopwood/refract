@@ -1,6 +1,6 @@
 //! Speaker output behind the `Output` trait, so the speech queue is tested against a fake.
 //! `CpalOutput` plays through the default output device (WASAPI shared mode on Windows) from a
-//! ring buffer of at most 200 ms, which is also the longest a stop can take to fall silent.
+//! ring buffer of at most one second. `clear` discards the ring, so a stop does not wait for it.
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Sender};
@@ -16,8 +16,9 @@ use crate::engine::EngineError;
 use crate::protocol::ErrorCode;
 use crate::resample_out::LinearResampler;
 
-/// How much audio the ring holds, as a fraction of a second.
-const BUFFER_DIVISOR: u32 = 5;
+/// How much audio the ring holds, in milliseconds. Long enough that the next sentence is being
+/// generated well before the speaker drains.
+const BUFFER_MS: u64 = 1_000;
 
 /// Extra time `drain` allows beyond the buffered audio before it gives up on a stalled device.
 const DRAIN_GRACE: Duration = Duration::from_secs(2);
@@ -67,13 +68,13 @@ impl Ring {
     /// `None` when either rate is zero.
     fn new(model_rate: u32, device_rate: u32) -> Option<Self> {
         let resampler = LinearResampler::new(model_rate, device_rate)?;
-        let capacity = (device_rate / BUFFER_DIVISOR).max(1) as usize;
+        let capacity = (u64::from(device_rate) * BUFFER_MS / 1_000).max(1) as usize;
         Some(Self {
             state: Mutex::new(RingState::default()),
             resampler: Mutex::new(resampler),
             changed: Condvar::new(),
             capacity,
-            buffer_time: Duration::from_secs(1) / BUFFER_DIVISOR,
+            buffer_time: Duration::from_millis(BUFFER_MS),
         })
     }
 

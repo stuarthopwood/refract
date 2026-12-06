@@ -37,21 +37,26 @@ impl Manifest {
     pub fn parse(json: &str) -> Result<Manifest, String> {
         let manifest: Manifest =
             serde_json::from_str(json).map_err(|err| format!("invalid voice manifest: {err}"))?;
-        for (index, file) in manifest.files.iter().enumerate() {
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    pub(super) fn validate(&self) -> Result<(), String> {
+        for (index, file) in self.files.iter().enumerate() {
             if !is_safe_relative_path(&file.path) {
                 return Err(format!("unsafe manifest path \"{}\"", file.path));
             }
             if !is_lower_hex_sha256(&file.sha256) {
                 return Err(format!("bad SHA-256 for \"{}\"", file.path));
             }
-            if manifest.files[..index]
+            if self.files[..index]
                 .iter()
                 .any(|other| other.path == file.path)
             {
                 return Err(format!("duplicate manifest path \"{}\"", file.path));
             }
         }
-        Ok(manifest)
+        Ok(())
     }
 
     pub fn total_bytes(&self) -> u64 {
@@ -63,14 +68,14 @@ impl Manifest {
     }
 }
 
-fn is_lower_hex_sha256(value: &str) -> bool {
+pub(super) fn is_lower_hex_sha256(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn is_safe_relative_path(path: &str) -> bool {
+pub(super) fn is_safe_relative_path(path: &str) -> bool {
     if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return false;
     }
