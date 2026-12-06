@@ -9,8 +9,8 @@ ADR 0024 names `turn` (`start`, `end`, `silenceMs`), `interrupted` (`spokenSente
 | Name | Earlier | Version 3 |
 | --- | --- | --- |
 | `VoiceStatus` | `{ model, ..., tts }` | adds `live: LiveStatus` |
-| `voice.transcript` event | `{ sessionId, text, audioMs, inferMs }` | adds optional `turnId: string`. Present: the text of a live turn (the renderer sends it as a message). Absent: a push-to-talk transcript (the renderer inserts it into the composer, spec 148). |
-| `VoiceErrorCode` (`voice.error`, request errors) | codes of versions 1 and 2 | adds `vad_model_missing`, `vad_model_corrupt`, `live-disabled`, `live-active`; `not-personal-agent` and `recording-active` (already used by speech requests) are now valid on live requests too |
+| `voice:transcript` event | `{ sessionId, text, audioMs, inferMs }` | adds optional `turnId: string`. Present: the text of a live turn (the renderer sends it as a message). Absent: a push-to-talk transcript (the renderer inserts it into the composer, spec 148). |
+| `VoiceErrorCode` (`voice:error`, request errors) | codes of versions 1 and 2 | adds `vad_model_missing`, `vad_model_corrupt`, `live-disabled`, `live-active`; `not-personal-agent` and `recording-active` (already used by speech requests) are now valid on live requests too |
 | `voice.startRecording` | stops speech first (spec 149) | additionally returns `live-active` while a conversation runs and sends nothing to the sidecar |
 | `voice.speak` | refuses `replies-disabled` unless `voiceRepliesEnabled` | allowed when `voiceRepliesEnabled` is true **or** a conversation is active for that `sessionId` (live mode speaks replies whatever the Spoken replies toggle says) |
 | `voice.download`, `voice.cancelDownload`, `voice.removeModel` | `model?: 'stt' \| 'tts'` (v2) | `model?: 'stt' \| 'tts' \| 'vad'`; `'vad'` is the 644 KB Silero file, fetched by the same downloader with a pinned SHA-256 (it is a model weight, so the epic rule "never bundled in the installer" applies); `removeModel` (any model) and `voice.removeReplyClip` additionally end a running conversation (`reason: 'model-removed'`) and turn `voiceLiveEnabled` off |
@@ -24,14 +24,14 @@ type LiveStatus = {
 }
 ```
 
-`phase: 'listening'` covers every moment after the microphone opened (hearing, thinking and speaking are derived by the renderer from `voice.turn`, the Session status and `voice.speakState`).
+`phase: 'listening'` covers every moment after the microphone opened (hearing, thinking and speaking are derived by the renderer from `voice:turn`, the Session status and `voice:speakState`).
 
 ## New requests (`src/shared/ipc.ts`)
 
 | Name | Args | Result | Errors |
 | --- | --- | --- | --- |
-| `voice.liveStart` | `{ sessionId: string }` | `void` once the backend accepted the start (the sidecar may still be preparing; `voice.liveState` `preparing` then `listening` follow) | `live-disabled`, `not-personal-agent`, `model_missing`, `model_corrupt`, `tts_model_missing`, `tts_model_corrupt`, `clip_missing`, `clip_invalid`, `vad_model_missing`, `vad_model_corrupt`, `recording-active`, `live-active`, `mic_unavailable`, `audio_output_unavailable`, `invalid-argument`, `internal` |
-| `voice.liveStop` | none | `void` (idempotent; always resolves; the end is reported by `voice.liveState` `ended`) | none |
+| `voice.liveStart` | `{ sessionId: string }` | `void` once the backend accepted the start (the sidecar may still be preparing; `voice:liveState` `preparing` then `listening` follow) | `live-disabled`, `not-personal-agent`, `model_missing`, `model_corrupt`, `tts_model_missing`, `tts_model_corrupt`, `clip_missing`, `clip_invalid`, `vad_model_missing`, `vad_model_corrupt`, `recording-active`, `live-active`, `mic_unavailable`, `audio_output_unavailable`, `invalid-argument`, `internal` |
+| `voice.liveStop` | none | `void` (idempotent; always resolves; the end is reported by `voice:liveState` `ended`) | none |
 | `voice.liveInterrupt` | none | `void` (idempotent; always resolves; sends `interrupt` to the sidecar only while a half-duplex conversation is speaking, otherwise does nothing; the push-to-talk chord calls it instead of `startRecording` in that state) | none |
 | `settings.setVoiceLiveEnabled` | `{ enabled: boolean }` | settings | `model_missing`, `tts_model_missing`, `clip_missing`, `vad_model_missing` when enabling without a verified speech-to-text model, speech model, clip and Silero file; turning it off ends a running conversation |
 | `settings.setVoiceLiveSilenceMs` | `{ ms: number }` | settings | `invalid-argument` unless an integer from 500 to 2000 |
@@ -43,20 +43,22 @@ Settings keys: `voiceLiveEnabled` (false), `voiceLiveSilenceMs` (800), `voiceLiv
 
 ## New events (backend to renderer)
 
+Event names use `:` because Tauri rejects `.` in event names.
+
 | Name | Payload |
 | --- | --- |
-| `voice.liveState` | `{ sessionId: string; state: 'preparing' \| 'listening' \| 'ended'; bargeIn?: 'voice' \| 'key'; reason?: LiveEndReason; fallback?: 'echo-loop' \| 'no-echo-canceller' }`. `bargeIn` is sent with every `listening`; `fallback` is sent with a `listening` whose `bargeIn` is `'key'` because the sidecar chose half-duplex (at start, or later after an echo loop). `reason` is sent with `ended`. |
-| `voice.turn` | `{ sessionId: string; turnId: string; state: 'start' \| 'end' }`. The transcript follows `end` as `voice.transcript` with the same `turnId`. |
-| `voice.interrupted` | `{ sessionId: string; replyId: string; spokenSentences: number }` |
+| `voice:liveState` | `{ sessionId: string; state: 'preparing' \| 'listening' \| 'ended'; bargeIn?: 'voice' \| 'key'; reason?: LiveEndReason; fallback?: 'echo-loop' \| 'no-echo-canceller' }`. `bargeIn` is sent with every `listening`; `fallback` is sent with a `listening` whose `bargeIn` is `'key'` because the sidecar chose half-duplex (at start, or later after an echo loop). `reason` is sent with `ended`. |
+| `voice:turn` | `{ sessionId: string; turnId: string; state: 'start' \| 'end' }`. The transcript follows `end` as `voice:transcript` with the same `turnId`. |
+| `voice:interrupted` | `{ sessionId: string; replyId: string; spokenSentences: number }` |
 
-`LiveEndReason` is `user | toggle-off | session-stopped | idle-timeout | model-removed | error`. When `reason` is `error`, a `voice.error` with the same `sessionId` carries the code. `message` never contains transcript or reply text.
+`LiveEndReason` is `user | toggle-off | session-stopped | idle-timeout | model-removed | error`. When `reason` is `error`, a `voice:error` with the same `sessionId` carries the code. `message` never contains transcript or reply text.
 
 ## Behaviour the renderer may rely on
 
 - `liveStart` is the only thing that opens the microphone for live mode. `getStatus` stays cheap and never spawns the sidecar (specs 148, 149).
-- Exactly one `voice.liveState` `ended` per conversation, whatever the cause, and no `voice.turn` or `voice.transcript` after it.
-- Every `voice.turn` `start` is followed by exactly one `end`, unless the conversation ends first (`ended` then closes it). Each `end` is followed by at most one `voice.transcript` with that `turnId`; none when the turn's text is empty after trimming.
-- `voice.interrupted` arrives after the backend has silenced output and before the `voice.turn` `start` of the interrupting speech. `spokenSentences` counts sentences of `replyId`, from index 0, whose last sample has drained from the playback buffer; a sentence that was only generated or queued does not count. After it the backend ignores every later `speak` for that `replyId` (as after `stopSpeaking`); a new `replyId` speaks normally.
+- Exactly one `voice:liveState` `ended` per conversation, whatever the cause, and no `voice:turn` or `voice:transcript` after it.
+- Every `voice:turn` `start` is followed by exactly one `end`, unless the conversation ends first (`ended` then closes it). Each `end` is followed by at most one `voice:transcript` with that `turnId`; none when the turn's text is empty after trimming.
+- `voice:interrupted` arrives after the backend has silenced output and before the `voice:turn` `start` of the interrupting speech. `spokenSentences` counts sentences of `replyId`, from index 0, whose last sample has drained from the playback buffer; a sentence that was only generated or queued does not count. After it the backend ignores every later `speak` for that `replyId` (as after `stopSpeaking`); a new `replyId` speaks normally.
 - The interrupting speech is the next turn; the sidecar keeps a 500 ms pre-roll so its first words are not lost.
 - The renderer never sees audio.
 - A conversation and a push-to-talk recording never overlap: `voice.startRecording` during a conversation returns `live-active`; `voice.liveStart` during a recording returns `recording-active`.
