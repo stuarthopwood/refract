@@ -38,6 +38,10 @@ interface VoiceState {
   /** The reply being spoken, from `voice:speakState` and the status row. */
   speaking: { sessionId: string; replyId: string } | null
   speakError: SpeakFailure | null
+  /** Bumped by every `stopSpeaking`, so the reply follower can tell a stop the developer asked for from the end of a reply. */
+  stopRequests: number
+  /** The reply whose speech ended at the length cap; the rest of it stays on screen. Cleared when another reply starts speaking. */
+  replyCapped: { sessionId: string; replyId: string } | null
   lastError: IpcError | null
   /** The newest recording result; a consumer keys its effect on `seq`. */
   terminal: VoiceTerminal | null
@@ -58,6 +62,7 @@ interface VoiceState {
   /** Resolves `true` when a clip was chosen and validated. */
   pickReplyClip(): Promise<boolean>
   removeReplyClip(): Promise<boolean>
+  markReplyCapped(sessionId: string, replyId: string): void
   applySpeakState(payload: VoiceSpeakState): void
   applySpeakError(payload: VoiceSpeakError): void
   applyStatus(status: VoiceStatus): void
@@ -110,6 +115,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     ttsProgress: null,
     speaking: null,
     speakError: null,
+    stopRequests: 0,
+    replyCapped: null,
     lastError: null,
     terminal: null,
     activeSessionId: null,
@@ -149,7 +156,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       }
       return result.ok
     },
-    stopSpeaking: async () => recordFailure(await voiceApi()?.stopSpeaking()),
+    stopSpeaking: async () => {
+      set({ stopRequests: get().stopRequests + 1 })
+      recordFailure(await voiceApi()?.stopSpeaking())
+    },
     pickReplyClip: async () => {
       const api = voiceApi()
       if (!api) return false
@@ -173,11 +183,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       applyTts(result.value)
       return true
     },
+    markReplyCapped: (sessionId, replyId) => set({ replyCapped: { sessionId, replyId } }),
     applySpeakState: ({ sessionId, replyId, state }) => {
-      const failure = get().speakError
+      const { speakError, replyCapped } = get()
       set({
         speaking: state === 'speaking' ? { sessionId, replyId } : null,
-        speakError: failure && failure.replyId !== replyId ? null : failure
+        speakError: speakError && speakError.replyId !== replyId ? null : speakError,
+        replyCapped: replyCapped && replyCapped.replyId !== replyId && state === 'speaking' ? null : replyCapped
       })
     },
     applySpeakError: ({ sessionId, replyId, code, message }) => {
