@@ -3,7 +3,9 @@
 use std::path::{Path, PathBuf};
 
 pub mod download;
+pub mod error;
 pub mod manifest;
+pub mod sidecar;
 
 /// Where the verified model files live, outside the install directory so an update never touches them.
 pub fn model_dir(data_dir: &Path) -> PathBuf {
