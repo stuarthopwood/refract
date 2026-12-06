@@ -6,6 +6,8 @@
 //! `loadTts` arrives, so a session that never speaks never touches the speech model.
 
 use std::collections::VecDeque;
+use std::io;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -86,43 +88,41 @@ pub struct Speech {
 }
 
 impl Speech {
+    /// Fails only when the worker thread cannot be spawned, so no command would ever be answered.
     pub fn new<S: Synthesizer + 'static>(
         make: impl FnMut() -> Result<S, EngineError> + Send + 'static,
         output: Arc<dyn Output>,
         emit: Emit,
         note: Note,
-    ) -> Self {
+    ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
         });
-        let thread = thread::Builder::new()
-            .name("speech".into())
-            .spawn({
-                let shared = Arc::clone(&shared);
-                let output = Arc::clone(&output);
-                let emit = Arc::clone(&emit);
-                // Built here, not by the caller, because the synthesizer need not be `Send`.
-                move || {
-                    Worker {
-                        make,
-                        synth: None,
-                        rate: None,
-                        shared,
-                        output,
-                        emit,
-                        note,
-                    }
-                    .run();
+        let thread = thread::Builder::new().name("speech".into()).spawn({
+            let shared = Arc::clone(&shared);
+            let output = Arc::clone(&output);
+            let emit = Arc::clone(&emit);
+            // Built here, not by the caller, because the synthesizer need not be `Send`.
+            move || {
+                Worker {
+                    make,
+                    synth: None,
+                    rate: None,
+                    shared,
+                    output,
+                    emit,
+                    note,
                 }
-            })
-            .ok();
-        Self {
+                .run();
+            }
+        })?;
+        Ok(Self {
             shared,
             output,
             emit,
-            thread,
-        }
+            thread: Some(thread),
+        })
     }
 
     /// Queues the model load; answered by `ttsReady` or an `error` carrying `id`.
@@ -275,7 +275,15 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
     }
 
     fn load(&mut self, id: u64, dir: &std::path::Path, clip: &std::path::Path, threads: u32) {
-        match self.try_load(dir, clip, threads) {
+        let attempt = panic::catch_unwind(AssertUnwindSafe(|| self.try_load(dir, clip, threads)));
+        let result = attempt.unwrap_or_else(|_| {
+            // A synthesizer that panicked mid-build or mid-load is not trusted again.
+            self.synth = None;
+            Err(EngineError::internal(
+                "the speech engine panicked while loading",
+            ))
+        });
+        match result {
             Ok(info) => {
                 self.rate = Some(info.sample_rate);
                 self.shared.lock().loaded = true;
@@ -323,7 +331,10 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
 
     fn sentence(&mut self, sentence: &Sentence) {
         let started = Instant::now();
-        let outcome = self.generate(sentence, started);
+        // A panic still concludes the sentence, or `current` would stay set and every later
+        // `start` would be refused as busy.
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| self.generate(sentence, started)))
+            .unwrap_or_else(|_| Err(EngineError::internal("the speech engine panicked")));
         let completed = matches!(&outcome, Ok(stats) if !stats.stopped);
         // The last sentence is not reported finished until the speaker has played it, so the host
         // does not start recording over its tail.

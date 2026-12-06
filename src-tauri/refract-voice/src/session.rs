@@ -169,7 +169,7 @@ where
     run_with_speech(
         settings,
         make_recognizer,
-        None::<fn(Emit, Note) -> Speech>,
+        None::<fn(Emit, Note) -> io::Result<Speech>>,
         capture,
         input,
         output,
@@ -180,11 +180,12 @@ where
 /// Runs the command loop until `shutdown`, end of `input`, or a recogniser crash. The recogniser is
 /// built on its own thread by `make_recognizer`, so it need not be `Send`. `make_speech` receives
 /// the callbacks that route the speech worker's events and log lines through this loop, the only
-/// writer of `output` and `log`. Log lines carry counts and timings only, never audio or text.
+/// writer of `output` and `log`; if it fails, speech commands are answered with an error. Log lines
+/// carry counts and timings only, never audio or text.
 pub fn run_with_speech<R, C, I, O, L>(
     settings: Settings,
     make_recognizer: impl FnOnce() -> Result<R, EngineError> + Send + 'static,
-    make_speech: Option<impl FnOnce(Emit, Note) -> Speech>,
+    make_speech: Option<impl FnOnce(Emit, Note) -> io::Result<Speech>>,
     capture: C,
     input: I,
     output: O,
@@ -229,13 +230,18 @@ where
         log,
         jobs,
         cancelled,
-        speech,
+        speech: None,
         next_take: 1,
         settings,
         recording: None,
         next_level: Instant::now(),
         version: PROTOCOL_VERSION,
     };
+    match speech {
+        Some(Ok(speech)) => session.speech = Some(speech),
+        Some(Err(e)) => session.note(format_args!("speech worker failed to start: {e}")),
+        None => {}
+    }
     session.event_loop(&inbox)
 }
 
@@ -287,8 +293,10 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 Ok(None)
             }
             Msg::Worker(reply) => self.reply(reply),
+            // Speech exists only in version 2, so its events are never downgraded to the version
+            // of a later version 1 command.
             Msg::Speech(event) => {
-                self.emit(&event)?;
+                self.emit_at(&event, PROTOCOL_VERSION)?;
                 Ok(None)
             }
             Msg::Note(text) => {
@@ -383,7 +391,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
             None => self.error(
                 Some(id),
                 ErrorCode::Internal,
-                "spoken replies are not available in this build",
+                "spoken replies are not available",
             ),
         }
     }
@@ -561,8 +569,11 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
     }
 
     fn emit(&mut self, event: &Event) -> io::Result<()> {
-        let line =
-            encode_line_at(event, self.version).map_err(|e| io::Error::other(e.to_string()))?;
+        self.emit_at(event, self.version)
+    }
+
+    fn emit_at(&mut self, event: &Event, version: u32) -> io::Result<()> {
+        let line = encode_line_at(event, version).map_err(|e| io::Error::other(e.to_string()))?;
         self.out.write_all(line.as_bytes())?;
         self.out.flush()
     }

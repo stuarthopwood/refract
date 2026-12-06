@@ -192,22 +192,35 @@ impl Rig {
         self.commands.as_ref().unwrap().send(line).unwrap();
     }
 
-    fn next_event(&mut self) -> Event {
+    /// The next non-`level` line, raw, so a test can read its version.
+    fn next_line(&mut self) -> String {
         let deadline = Instant::now() + TIMEOUT;
         loop {
             let bytes = self.stdout.0.lock().unwrap().clone();
             let rest = &bytes[self.consumed..];
             if let Some(end) = rest.iter().position(|b| *b == b'\n') {
                 self.consumed += end + 1;
-                let event = decode_line(std::str::from_utf8(&rest[..end]).unwrap()).unwrap();
-                if !matches!(event, Event::Level { .. }) {
-                    return event;
+                let line = std::str::from_utf8(&rest[..end]).unwrap().to_owned();
+                if !matches!(decode_line(&line).unwrap(), Event::Level { .. }) {
+                    return line;
                 }
                 continue;
             }
             assert!(Instant::now() < deadline, "no event within {TIMEOUT:?}");
             thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    fn next_event(&mut self) -> Event {
+        decode_line(&self.next_line()).unwrap()
+    }
+
+    fn send_raw(&self, line: &str) {
+        self.commands
+            .as_ref()
+            .unwrap()
+            .send(format!("{line}\n").into_bytes())
+            .unwrap();
     }
 
     fn load_tts(&mut self) {
@@ -345,4 +358,73 @@ fn input_closing_mid_speech_exits_clean_with_the_speaker_cleared() {
     let (outcome, played) = rig.close();
     assert_eq!(outcome, Outcome::Clean);
     assert_eq!(played.last(), Some(&FakeEvent::Clear));
+}
+
+fn version_of(line: &str) -> u64 {
+    let value: serde_json::Value = serde_json::from_str(line).unwrap();
+    value["v"].as_u64().unwrap()
+}
+
+#[test]
+fn speech_events_stay_version_2_after_a_version_1_command() {
+    let mut rig = Rig::new();
+    rig.load_tts();
+    rig.speak(2, ENDLESS);
+    assert!(matches!(rig.next_event(), Event::SpeakStarted { .. }));
+    rig.send_raw(r#"{"v":1,"type":"start","id":9}"#);
+    let busy = rig.next_line();
+    assert!(matches!(
+        decode_line(&busy).unwrap(),
+        Event::Error { id: Some(9), .. }
+    ));
+    assert_eq!(version_of(&busy), 1);
+    rig.send_raw(r#"{"v":1,"type":"speakStop","id":10}"#);
+    let done = rig.next_line();
+    assert!(matches!(
+        decode_line(&done).unwrap(),
+        Event::SpeakDone {
+            reason: SpeakDoneReason::Stopped,
+            ..
+        }
+    ));
+    assert_eq!(version_of(&done), 2);
+}
+
+#[test]
+fn a_speech_worker_that_cannot_start_answers_speech_commands_with_an_error() {
+    let input = encode_line(&Command::Speak {
+        id: 3,
+        reply_id: "r".into(),
+        index: 0,
+        text: "hello".into(),
+    })
+    .unwrap();
+    let stdout = SharedBuf::default();
+    let log = SharedBuf::default();
+    let outcome = run_with_speech(
+        Settings::default(),
+        || {
+            Ok(FakeRecognizer {
+                loads: Arc::default(),
+            })
+        },
+        Some(|_: Emit, _: Note| -> io::Result<Speech> { Err(io::Error::other("no threads")) }),
+        FakeCapture,
+        io::Cursor::new(input.into_bytes()),
+        stdout.clone(),
+        log.clone(),
+    )
+    .unwrap();
+    assert_eq!(outcome, Outcome::Clean);
+    let written = String::from_utf8(stdout.0.lock().unwrap().clone()).unwrap();
+    assert!(matches!(
+        decode_line(written.lines().next().unwrap()).unwrap(),
+        Event::Error {
+            id: Some(3),
+            code: ErrorCode::Internal,
+            ..
+        }
+    ));
+    let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(logged.contains("speech worker failed to start"), "{logged}");
 }
