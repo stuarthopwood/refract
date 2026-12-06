@@ -4,6 +4,7 @@
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
 // `REFRACT_FAKE_OMP_TREE_SEED` (see fake-omp-tree.mjs) seeds a tree for get_tree/navigate_tree/fork/set_label (#696).
 // `REFRACT_FAKE_OMP_TREE_REFUSALS`: scratch file of N refusals for navigate_tree/fork on an idle tree (#2536).
+// `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs` (#2502).
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -59,9 +60,20 @@ export function createServe({ emit, root, cwd, pid, env }) {
   const takeRefusal = () => takeFrom(env.REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS);
   let refuseNextPrompt = false;
 
+  const loadStreamReplies = () => JSON.parse(readFileSync(new URL('./fixtures/omp-frames/stream-replies.json', import.meta.url), 'utf8'));
+  let streaming = null;
+
   const settle = (status) => {
     held = false;
-    if (status === 'completed') {
+    const streamed = streaming;
+    streaming = null;
+    if (streamed) {
+      // An abort mid-stream still closes the message with what was sent so far, as omp does.
+      clearTimeout(streamed.timer);
+      const message = { role: 'assistant', content: [{ type: 'text', text: streamed.text }], timestamp: 0 };
+      emit({ type: 'message_end', messageId: streamed.id, message });
+      if (tree) tree.addMessage(message);
+    } else if (status === 'completed') {
       emit({ type: 'message_start', messageId: `msg-a${messageCount}`, message: { role: 'assistant', content: [{ type: 'text', text: '' }], timestamp: 0 } });
       emit({ type: 'message_end', messageId: `msg-a${messageCount}`, message: { role: 'assistant', content: [{ type: 'text', text: 'Noted.' }], timestamp: 0 } });
       if (tree) tree.addMessage({ role: 'assistant', content: [{ type: 'text', text: 'Noted.' }], timestamp: 0 });
@@ -71,6 +83,26 @@ export function createServe({ emit, root, cwd, pid, env }) {
     emit({ type: 'agent_end', messages: [], isTerminal: true, yielded: false });
     emit({ id: turnId, type: 'prompt_result', agentInvoked: true, status, sessionSettled: true });
     emit({ type: 'session_settled' });
+  };
+
+  /** The turn stays held while it streams, so a prompt sent meanwhile answers `queued` and an abort ends it. */
+  const streamReply = (key) => {
+    const spec = loadStreamReplies()[key];
+    if (!spec) return false;
+    held = true;
+    const id = `msg-a${messageCount}`;
+    const chunks = [...spec.chunks];
+    streaming = { id, text: '', timer: null };
+    emit({ type: 'message_start', messageId: id, message: { role: 'assistant', content: [{ type: 'text', text: '' }], timestamp: 0 } });
+    const next = () => {
+      if (!streaming || streaming.id !== id) return;
+      if (chunks.length === 0) return settle('completed');
+      streaming.text += chunks.shift();
+      emit({ type: 'message_update', messageId: id, assistantMessageEvent: { type: 'text_delta', contentIndex: 0, partial: { role: 'assistant', content: [{ type: 'text', text: streaming.text }], timestamp: 0 } } });
+      streaming.timer = setTimeout(next, spec.delayMs);
+    };
+    next();
+    return true;
   };
 
   const handle = (cmd) => {
@@ -166,6 +198,8 @@ export function createServe({ emit, root, cwd, pid, env }) {
           if (PREWALK_NOTICES[key]) emit({ type: 'notice', level: 'info', source: 'prewalk', message: PREWALK_NOTICES[key] });
           if (key === 'armed') prewalkArmed = true;
         }
+        const stream = /STREAM_REPLY:([a-z0-9-]+)/.exec(text);
+        if (stream && streamReply(stream[1])) return;
         if (text.includes('HOLD')) held = true;
         else settle('completed');
         return;
