@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.78.0 (2026-12-06)
+
+### Features
+
+- feat(checklist): dependency order, step numbers and parallel brackets (#2559) (https://github.com/stuarthopwood/refract/pull/2689)
+- feat(chat): Rewind, Fork, Copy and Edit and resend on chat log messages (#2536) (https://github.com/stuarthopwood/refract/pull/2685)
+- feat(checklist): owner avatars, computed Next step and Mine view (#2642) (https://github.com/stuarthopwood/refract/pull/2712)
+- feat(checklist): time boxes, alarms and time groups (#2643) (https://github.com/stuarthopwood/refract/pull/2714)
+- feat(director): Director mode limits the tool list at launch (#2672) (https://github.com/stuarthopwood/refract/pull/2715)
+- feat(chat): Auto-prewalk setting, notice rows and plan-first ask (#2563) (https://github.com/stuarthopwood/refract/pull/2686)
+- feat(personas): agent personas for subagents and Managers (#2675) (https://github.com/stuarthopwood/refract/pull/2724)
+- feat(managers): Managers as child Sessions of a Director (#2673) (https://github.com/stuarthopwood/refract/pull/2726)
+- feat(checklist): one checklist per Director tree (#2674) (https://github.com/stuarthopwood/refract/pull/2729)
+
+### Other
+
+- docs(voice): runtime ADR for local speech (#2499) (https://github.com/stuarthopwood/refract/pull/2706)
+- docs(voice): text-to-speech model ADR (#2501) (https://github.com/stuarthopwood/refract/pull/2707)
+- docs(spec): #2500 push-to-talk speech input (https://github.com/stuarthopwood/refract/pull/2708)
+- docs(voice): live turn-taking ADR (#2503) (https://github.com/stuarthopwood/refract/pull/2709)
+- docs(spec): #2502 spoken replies (https://github.com/stuarthopwood/refract/pull/2711)
+- docs(spec): #2504 live conversation (https://github.com/stuarthopwood/refract/pull/2713)
+- docs(plan): regenerate plan.html 2026-12-05 (https://github.com/stuarthopwood/refract/pull/2716)
+- docs(plan): add #2717 pull from origin (https://github.com/stuarthopwood/refract/pull/2718)
+- docs(plan): mark #2536, #2559, #2642, #2643 done; queue #2719, #2720 (https://github.com/stuarthopwood/refract/pull/2721)
+- docs(plan): mark #2672 done (https://github.com/stuarthopwood/refract/pull/2722)
+- docs/plan 2563 (https://github.com/stuarthopwood/refract/pull/2723)
+- docs/plan 2675 (https://github.com/stuarthopwood/refract/pull/2725)
+- docs/plan 2673 (https://github.com/stuarthopwood/refract/pull/2727)
+- docs/renumber scenarios (https://github.com/stuarthopwood/refract/pull/2728)
+- docs/plan 2674 (https://github.com/stuarthopwood/refract/pull/2730)
+
 ## v0.77.0 (2026-12-05)
 
 ### Features
