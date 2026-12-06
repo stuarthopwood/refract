@@ -14,6 +14,7 @@ pub mod manifest_tts;
 pub mod service;
 pub mod sidecar;
 pub mod spawn;
+pub mod speak;
 #[cfg(test)]
 pub(crate) mod test_support;
 
