@@ -1,13 +1,13 @@
-//! Wire types and codec for the sidecar protocol, version 1: one JSON object per line on stdin
-//! (commands) and stdout (events). Every message carries `v`; commands carry a numeric `id` that
-//! replies echo.
+//! Wire types and codec for the sidecar protocol: one JSON object per line on stdin (commands)
+//! and stdout (events). Every message carries `v` (1, or 2 with spoken replies); commands carry a
+//! numeric `id` that replies echo.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::PROTOCOL_VERSION;
+use crate::{MIN_PROTOCOL_VERSION, PROTOCOL_VERSION};
 
 /// Failure classes the sidecar reports to the app in an `error` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +20,11 @@ pub enum ErrorCode {
     MicSilent,
     Busy,
     Internal,
+    TtsModelMissing,
+    TtsModelCorrupt,
+    ClipMissing,
+    ClipInvalid,
+    AudioOutputUnavailable,
 }
 
 /// One input device, as listed by a `devices` reply.
@@ -61,6 +66,26 @@ pub enum Command {
     Shutdown {
         id: u64,
     },
+    /// Loads the text-to-speech model and encodes the reference clip (version 2).
+    #[serde(rename = "loadTts")]
+    LoadTts {
+        id: u64,
+        dir: String,
+        clip: String,
+        threads: u32,
+    },
+    /// Queues one sentence for speech (version 2).
+    Speak {
+        id: u64,
+        reply_id: String,
+        index: u32,
+        text: String,
+    },
+    /// Drops the queue and silences playback; always answered by `speakDone` (version 2).
+    #[serde(rename = "speakStop")]
+    SpeakStop {
+        id: u64,
+    },
 }
 
 impl Command {
@@ -72,7 +97,10 @@ impl Command {
             | Command::Stop { id }
             | Command::Cancel { id }
             | Command::Devices { id }
-            | Command::Shutdown { id } => *id,
+            | Command::Shutdown { id }
+            | Command::LoadTts { id, .. }
+            | Command::Speak { id, .. }
+            | Command::SpeakStop { id } => *id,
         }
     }
 }
@@ -108,6 +136,35 @@ pub enum Event {
         code: ErrorCode,
         message: String,
     },
+    #[serde(rename = "ttsReady")]
+    TtsReady {
+        id: u64,
+        load_ms: u64,
+        sample_rate: u32,
+    },
+    #[serde(rename = "speakStarted")]
+    SpeakStarted {
+        reply_id: String,
+        index: u32,
+        first_audio_ms: u64,
+    },
+    #[serde(rename = "speakDone")]
+    SpeakDone {
+        reply_id: String,
+        index: u32,
+        reason: SpeakDoneReason,
+        audio_ms: u64,
+        infer_ms: u64,
+    },
+}
+
+/// How a sentence ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeakDoneReason {
+    Finished,
+    Stopped,
+    Error,
 }
 
 /// A line that could not be turned into a message.
@@ -133,11 +190,16 @@ struct Envelope<'a, T> {
     message: &'a T,
 }
 
-/// Encodes `message` as one line ending in `\n`. Newlines inside strings are JSON-escaped, so the
-/// result never spans two lines.
+/// Encodes `message` as one line ending in `\n`, at the current protocol version.
 pub fn encode_line<T: Serialize>(message: &T) -> Result<String, ProtocolError> {
+    encode_line_at(message, PROTOCOL_VERSION)
+}
+
+/// Encodes `message` at `version`, so a reply can carry the version of the command it answers.
+/// Newlines inside strings are JSON-escaped, so the result never spans two lines.
+pub fn encode_line_at<T: Serialize>(message: &T, version: u32) -> Result<String, ProtocolError> {
     let mut line = serde_json::to_string(&Envelope {
-        v: PROTOCOL_VERSION,
+        v: version,
         message,
     })
     .map_err(|e| ProtocolError::Malformed(e.to_string()))?;
@@ -148,25 +210,33 @@ pub fn encode_line<T: Serialize>(message: &T) -> Result<String, ProtocolError> {
 /// Decodes one line. The version is checked before the message shape so a newer peer's message is
 /// reported as a version mismatch, and unknown fields are ignored so a newer peer may add some.
 pub fn decode_line<T: DeserializeOwned>(line: &str) -> Result<T, ProtocolError> {
+    decode_versioned(line).map(|(_, message)| message)
+}
+
+/// Like `decode_line`, also returning the version the peer sent.
+pub fn decode_versioned<T: DeserializeOwned>(line: &str) -> Result<(u32, T), ProtocolError> {
     let value: Value = serde_json::from_str(line.trim_end_matches(['\r', '\n']))
         .map_err(|e| ProtocolError::Malformed(e.to_string()))?;
     if !value.is_object() {
         return Err(ProtocolError::Malformed("not a JSON object".to_owned()));
     }
-    match value.get("v") {
-        Some(Value::Number(n)) if n.as_u64() == Some(u64::from(PROTOCOL_VERSION)) => {}
-        Some(other) => {
-            return Err(ProtocolError::UnsupportedVersion {
-                found: other.to_string(),
-            })
-        }
-        None => {
-            return Err(ProtocolError::UnsupportedVersion {
-                found: "missing".to_owned(),
-            })
-        }
-    }
-    serde_json::from_value(value).map_err(|e| ProtocolError::Malformed(e.to_string()))
+    let version = match value.get("v") {
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|v| (MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION).contains(v)),
+        _ => None,
+    };
+    let Some(version) = version else {
+        return Err(ProtocolError::UnsupportedVersion {
+            found: value
+                .get("v")
+                .map_or_else(|| "missing".to_owned(), Value::to_string),
+        });
+    };
+    serde_json::from_value(value)
+        .map(|message| (version, message))
+        .map_err(|e| ProtocolError::Malformed(e.to_string()))
 }
 
 #[cfg(test)]

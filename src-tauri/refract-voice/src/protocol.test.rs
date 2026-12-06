@@ -67,6 +67,143 @@ fn every_event_round_trips() {
 }
 
 #[test]
+fn every_spoken_reply_message_round_trips() {
+    round_trip_command(Command::LoadTts {
+        id: 10,
+        dir: "C:\\Users\\a b\\voice\\tts".to_owned(),
+        clip: "C:\\Users\\a b\\voice.wav".to_owned(),
+        threads: 2,
+    });
+    round_trip_command(Command::Speak {
+        id: 11,
+        reply_id: "r-1".to_owned(),
+        index: 3,
+        text: "Hello there.".to_owned(),
+    });
+    round_trip_command(Command::SpeakStop { id: 12 });
+    round_trip_event(Event::TtsReady {
+        id: 10,
+        load_ms: 900,
+        sample_rate: 24_000,
+    });
+    round_trip_event(Event::SpeakStarted {
+        reply_id: "r-1".to_owned(),
+        index: 3,
+        first_audio_ms: 640,
+    });
+    for reason in [
+        SpeakDoneReason::Finished,
+        SpeakDoneReason::Stopped,
+        SpeakDoneReason::Error,
+    ] {
+        round_trip_event(Event::SpeakDone {
+            reply_id: "r-1".to_owned(),
+            index: 3,
+            reason,
+            audio_ms: 2100,
+            infer_ms: 700,
+        });
+    }
+}
+
+#[test]
+fn spoken_reply_wire_shape_matches_the_contract() {
+    let line = encode_line(&Command::Speak {
+        id: 4,
+        reply_id: "r".to_owned(),
+        index: 0,
+        text: "t".to_owned(),
+    })
+    .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&line).unwrap(),
+        json!({"v": 2, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
+    );
+    let line = encode_line(&Command::LoadTts {
+        id: 5,
+        dir: "d".to_owned(),
+        clip: "c".to_owned(),
+        threads: 2,
+    })
+    .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&line).unwrap(),
+        json!({"v": 2, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
+    );
+    let line = encode_line(&Event::SpeakDone {
+        reply_id: "r".to_owned(),
+        index: 1,
+        reason: SpeakDoneReason::Stopped,
+        audio_ms: 5,
+        infer_ms: 6,
+    })
+    .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&line).unwrap(),
+        json!({"v": 2, "type": "speakDone", "replyId": "r", "index": 1, "reason": "stopped",
+               "audioMs": 5, "inferMs": 6})
+    );
+}
+
+#[test]
+fn version_one_messages_still_decode_and_are_answered_in_version_one() {
+    let (version, command) =
+        decode_versioned::<Command>(r#"{"v":1,"type":"load","id":3,"modelDir":"m","threads":2}"#)
+            .unwrap();
+    assert_eq!(version, 1);
+    assert_eq!(
+        command,
+        Command::Load {
+            id: 3,
+            model_dir: "m".to_owned(),
+            threads: 2
+        }
+    );
+    let reply = encode_line_at(&Event::Ready { id: 3, load_ms: 1 }, version).unwrap();
+    assert!(reply.starts_with(r#"{"v":1,"#), "{reply}");
+    let (v2, _) = decode_versioned::<Command>(r#"{"v":2,"type":"stop","id":3}"#).unwrap();
+    assert_eq!(v2, 2);
+}
+
+#[test]
+fn speak_without_a_reply_id_is_rejected() {
+    let err = decode_line::<Command>(r#"{"v":2,"type":"speak","id":1,"index":0,"text":"hi"}"#)
+        .unwrap_err();
+    assert!(matches!(err, ProtocolError::Malformed(_)), "{err:?}");
+    assert_eq!(err.code(), ErrorCode::Internal);
+}
+
+#[test]
+fn speak_text_with_newlines_quotes_and_non_ascii_stays_one_line() {
+    let text = "line one\nsays \"héllo\" – 你好 🙂\r\nend";
+    let command = Command::Speak {
+        id: 2,
+        reply_id: "r".to_owned(),
+        index: 0,
+        text: text.to_owned(),
+    };
+    let line = encode_line(&command).unwrap();
+    assert_eq!(line.matches('\n').count(), 1, "{line:?}");
+    assert_eq!(decode_line::<Command>(&line).unwrap(), command);
+}
+
+#[test]
+fn spoken_reply_messages_ignore_unknown_fields() {
+    let command: Command =
+        decode_line(r#"{"v":2,"type":"speakStop","id":8,"voice":"x","nested":{"a":1}}"#).unwrap();
+    assert_eq!(command, Command::SpeakStop { id: 8 });
+}
+
+#[test]
+fn speak_done_rejects_an_unknown_reason() {
+    let err = decode_line::<Event>(
+        r#"{"v":2,"type":"speakDone","replyId":"r","index":0,"reason":"paused","audioMs":1,"inferMs":1}"#,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ProtocolError::Malformed(_)), "{err:?}");
+}
+
+#[test]
 fn wire_shape_matches_the_documented_field_names() {
     let line = encode_line(&Command::Load {
         id: 9,
@@ -77,7 +214,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 1, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
+        json!({"v": 2, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
     );
 
     let line = encode_line(&Event::Transcript {
@@ -90,7 +227,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 1, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
+        json!({"v": 2, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
     );
 }
 
@@ -104,6 +241,14 @@ fn every_error_code_uses_its_snake_case_name() {
         (ErrorCode::MicSilent, "mic_silent"),
         (ErrorCode::Busy, "busy"),
         (ErrorCode::Internal, "internal"),
+        (ErrorCode::TtsModelMissing, "tts_model_missing"),
+        (ErrorCode::TtsModelCorrupt, "tts_model_corrupt"),
+        (ErrorCode::ClipMissing, "clip_missing"),
+        (ErrorCode::ClipInvalid, "clip_invalid"),
+        (
+            ErrorCode::AudioOutputUnavailable,
+            "audio_output_unavailable",
+        ),
     ];
     for (code, name) in names {
         assert_eq!(serde_json::to_value(code).unwrap(), json!(name));
@@ -117,7 +262,8 @@ fn every_error_code_uses_its_snake_case_name() {
 #[test]
 fn unknown_version_is_rejected_as_internal() {
     for line in [
-        r#"{"v":2,"type":"stop","id":1}"#,
+        r#"{"v":3,"type":"stop","id":1}"#,
+        r#"{"v":0,"type":"stop","id":1}"#,
         r#"{"v":"1","type":"stop","id":1}"#,
         r#"{"type":"stop","id":1}"#,
     ] {

@@ -26,6 +26,16 @@ pub enum VoiceError {
     InsufficientSpace(String),
     #[error("{0}")]
     Network(String),
+    #[error("{0}")]
+    TtsModelMissing(String),
+    #[error("{0}")]
+    TtsModelCorrupt(String),
+    #[error("{0}")]
+    ClipMissing(String),
+    #[error("{0}")]
+    ClipInvalid(String),
+    #[error("{0}")]
+    AudioOutputUnavailable(String),
 }
 
 impl VoiceError {
@@ -42,6 +52,11 @@ impl VoiceError {
             VoiceError::VoiceDisabled(_) => "voice-disabled",
             VoiceError::InsufficientSpace(_) => "insufficient-space",
             VoiceError::Network(_) => "network",
+            VoiceError::TtsModelMissing(_) => "tts_model_missing",
+            VoiceError::TtsModelCorrupt(_) => "tts_model_corrupt",
+            VoiceError::ClipMissing(_) => "clip_missing",
+            VoiceError::ClipInvalid(_) => "clip_invalid",
+            VoiceError::AudioOutputUnavailable(_) => "audio_output_unavailable",
         }
     }
 
@@ -54,6 +69,11 @@ impl VoiceError {
             ErrorCode::MicSilent => VoiceError::MicSilent(message),
             ErrorCode::Busy => VoiceError::Busy(message),
             ErrorCode::Internal => VoiceError::Internal(message),
+            ErrorCode::TtsModelMissing => VoiceError::TtsModelMissing(message),
+            ErrorCode::TtsModelCorrupt => VoiceError::TtsModelCorrupt(message),
+            ErrorCode::ClipMissing => VoiceError::ClipMissing(message),
+            ErrorCode::ClipInvalid => VoiceError::ClipInvalid(message),
+            ErrorCode::AudioOutputUnavailable => VoiceError::AudioOutputUnavailable(message),
         }
     }
 }

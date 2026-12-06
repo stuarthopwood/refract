@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::capture::CaptureError;
 use crate::engine::{LoadInfo, Transcript};
-use crate::protocol::DeviceInfo;
+use crate::protocol::{decode_line, encode_line, DeviceInfo};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const TEXT: &str = "dictated words";
@@ -796,5 +796,21 @@ fn a_bad_thread_count_or_argument_is_refused() {
     assert_eq!(
         parse_args(args(&["--verbose"])),
         Err(ArgError::Unknown("--verbose".to_owned()))
+    );
+}
+
+#[test]
+fn replies_are_written_in_the_version_of_the_command_they_answer() {
+    let mut h = Harness::new();
+    h.send_raw("{\"v\":1,\"type\":\"devices\",\"id\":3}\n");
+    h.next_reply();
+    let wire = String::from_utf8(h.output.0.lock().unwrap().clone()).unwrap();
+    assert!(wire.starts_with("{\"v\":1,"), "{wire}");
+    h.send(&Command::Devices { id: 4 });
+    h.next_reply();
+    let wire = String::from_utf8(h.output.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        wire.lines().last().unwrap().starts_with("{\"v\":2,"),
+        "{wire}"
     );
 }

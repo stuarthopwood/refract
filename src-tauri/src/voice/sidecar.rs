@@ -210,8 +210,12 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
-        // Level meters are for a later slice; the renderer gets no audio-derived data from here.
-        Event::Level { .. } | Event::Devices { .. } => {}
+        // Spoken replies are routed by the speech manager, not this client.
+        Event::Level { .. }
+        | Event::Devices { .. }
+        | Event::TtsReady { .. }
+        | Event::SpeakStarted { .. }
+        | Event::SpeakDone { .. } => {}
         Event::Ready { id, load_ms } => match waiter(id) {
             Some(waiter) => {
                 let _ = waiter.send(Ok(Event::Ready { id, load_ms }));

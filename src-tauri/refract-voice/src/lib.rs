@@ -18,8 +18,11 @@ pub mod silence;
 #[cfg(feature = "sidecar")]
 mod worker;
 
-/// Version carried in every message's `v` field. Bumped when the wire contract changes.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// Newest version carried in a message's `v` field; bumped when the wire contract changes.
+pub const PROTOCOL_VERSION: u32 = 2;
+
+/// Oldest version still accepted: a version 1 peer keeps working, and is answered in version 1.
+pub const MIN_PROTOCOL_VERSION: u32 = 1;
 
 #[cfg(test)]
 #[path = "lib.test.rs"]

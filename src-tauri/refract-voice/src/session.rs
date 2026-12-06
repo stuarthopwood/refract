@@ -14,11 +14,12 @@ use thiserror::Error;
 
 use crate::capture::Capture;
 use crate::engine::{EngineError, Recognizer};
-use crate::protocol::{decode_line, encode_line, Command, ErrorCode, Event, ProtocolError};
+use crate::protocol::{decode_versioned, encode_line_at, Command, ErrorCode, Event, ProtocolError};
 use crate::resample::TARGET_RATE;
 use crate::segment::{rms, Segmenter};
 use crate::silence::SilenceDetector;
 use crate::worker::{worker, Job, Reply};
+use crate::PROTOCOL_VERSION;
 
 /// The longest command line, newline included, that is parsed. Real commands are a few hundred
 /// bytes; the cap keeps a runaway writer from growing the line buffer without bound.
@@ -186,6 +187,9 @@ struct Session<C, O, L> {
     settings: Settings,
     recording: Option<Recording>,
     next_level: Instant,
+    /// Version of the newest command, which every reply is written in so a version 1 host never
+    /// sees a version 2 line.
+    version: u32,
 }
 
 /// Runs the command loop until `shutdown`, end of `input`, or a recogniser crash. The recogniser is
@@ -229,6 +233,7 @@ where
         settings,
         recording: None,
         next_level: Instant::now(),
+        version: PROTOCOL_VERSION,
     };
     session.event_loop(&inbox)
 }
@@ -287,8 +292,11 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         if text.trim().is_empty() {
             return Ok(None);
         }
-        let command = match decode_line::<Command>(&text) {
-            Ok(command) => command,
+        let command = match decode_versioned::<Command>(&text) {
+            Ok((version, command)) => {
+                self.version = version;
+                command
+            }
             Err(e) => {
                 self.error(None, e.code(), e.to_string())?;
                 return Ok(None);
@@ -328,6 +336,12 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 Err(e) => self.error(Some(id), e.code, e.message)?,
             },
             Command::Shutdown { .. } => return Ok(Some(self.close(Outcome::Clean))),
+            Command::LoadTts { .. } | Command::Speak { .. } | Command::SpeakStop { .. } => self
+                .error(
+                    Some(id),
+                    ErrorCode::Internal,
+                    "spoken replies are not available in this build",
+                )?,
         }
         Ok(None)
     }
@@ -502,7 +516,8 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
     }
 
     fn emit(&mut self, event: &Event) -> io::Result<()> {
-        let line = encode_line(event).map_err(|e| io::Error::other(e.to_string()))?;
+        let line =
+            encode_line_at(event, self.version).map_err(|e| io::Error::other(e.to_string()))?;
         self.out.write_all(line.as_bytes())?;
         self.out.flush()
     }
