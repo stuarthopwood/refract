@@ -31,6 +31,8 @@ const CLIP_URL = 'https://huggingface.co/kyutai/tts-voices/resolve/main/alba-mac
 const CLIP_SHA256 = '46264e83cb99115c3d210260e029117566d9c64f20266d10daa78107759ede3e';
 const CLIP_NAME = 'casual.wav';
 const MAX_TTS_WORKING_SET = Number(process.env.REFRACT_2502_MAX_WS_MB || 1024) * 1048576;
+const SC001_FIRST_AUDIO_MS = 1000; // SC-001: warm first audio.
+const SC002_STOP_MS = 250; // SC-002: stop to silence.
 const CHORD_MODS = 2 | 8; // CDP bitmask: Ctrl 2, Shift 8.
 const COMPOSER = `document.querySelector('[data-session-pane="%ID%"] [aria-label="Message"]')`;
 
@@ -201,7 +203,10 @@ async function main() {
     let lastSpeechAt = Date.now();
 
     // --- The TTS model (real download through the app) and spoken replies on. ---
-    const dl = await q(`window.refract.voice.download('tts').then((r) => ({ ok: r.ok, error: r.ok ? null : r.error }))`);
+    // `voice.download` resolves when the download ends, which outlasts one CDP evaluate: start it and poll the result.
+    await q(`(window.__dl = null, window.refract.voice.download('tts').then((r) => { window.__dl = { ok: r.ok, error: r.ok ? null : r.error }; }), true)`);
+    await cdp.waitFor(`window.__dl !== null`, { timeoutMs: 15 * 60_000, intervalMs: 2000, label: 'TTS download finished' });
+    const dl = await q(`window.__dl`);
     if (!dl?.ok) throw new Error(`${LOG}: voice.download('tts') failed: ${JSON.stringify(dl)}`);
     const t0dl = Date.now();
     await cdp.waitFor(`window.refract.voice.getStatus().then((r) => r.ok && r.value.tts.model === 'ready')`, { timeoutMs: 15 * 60_000, intervalMs: 2000, label: 'TTS model ready' });
@@ -223,19 +228,22 @@ async function main() {
     await send(pa, 'First message of the Personal Agent');
     await turnDone(pa);
     if (!(await q(`!!document.querySelector('[data-session-pane="${pa}"]')`))) {
-      await cdp.click(`Array.from(document.querySelectorAll('button, a, [role="treeitem"], [role="option"]')).find((el) => el.textContent.trim().startsWith('Personal Agent'))`);
+      await cdp.click(`Array.from(document.querySelectorAll('button, a, [role="treeitem"], [role="option"]')).find((el) => /^(Personal Agent|My Agent)/.test(el.textContent.trim()))`);
     }
     await cdp.waitFor(`!!document.querySelector('[data-session-pane="${pa}"]')`, { timeoutMs: 15_000, label: 'Personal Agent pane shown' });
 
-    /** A first-audio scenario: reply-stream start to the first `speaking`. */
-    const firstAudio = async (keyName, sentences, shotName) => {
+    const cpuLoad = () => Number(ps(`(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average`)) || null;
+    /** A first-audio run: reply-stream start to the first `speaking`. A cold run (first after a model load) is recorded, not scored. */
+    const firstAudio = async (keyName, sentences, shotName, cold = false) => {
+      const label = `${keyName}${cold ? '_cold' : '_warm'}`;
       const since = await send(pa, `STREAM_REPLY:${keyName} please`);
       const first = await waitSpeak(pa, 'speaking', since, 60_000);
-      check(first != null, `a speaking state arrives for the ${sentences}-sentence reply`);
+      check(first != null, `a speaking state arrives for the ${sentences}-sentence reply (${cold ? 'cold' : 'warm'})`);
       if (!first) return;
       const ms = first.at - since;
-      timings[`firstAudioMs_${keyName}`] = ms;
-      check(ms <= 3000, `first audio within 3 s of the reply starting (got ${ms} ms)`);
+      timings[`firstAudioMs_${label}`] = ms;
+      timings[`cpuLoadPct_${label}`] = cpuLoad();
+      if (!cold) check(ms <= SC001_FIRST_AUDIO_MS, `warm first audio within ${SC001_FIRST_AUDIO_MS} ms (SC-001; got ${ms} ms, CPU ${timings[`cpuLoadPct_${label}`]}%)`);
       check(await q(`!!${stopButton(pa)}`), 'a Stop speaking button shows in the Personal Agent pane');
       check(/Speaking/.test(await announced(pa) ?? ''), 'the polite status announces Speaking');
       await shot(shotName);
@@ -249,7 +257,10 @@ async function main() {
       lastSpeechAt = Date.now();
     };
 
-    await scenario('s1-first-audio-2', 'a 2-sentence Personal Agent reply starts speaking before it is complete (SC-001)', () => firstAudio('two', 2, '01-speaking-two.png'));
+    await scenario('s1-first-audio-2', 'a 2-sentence Personal Agent reply starts speaking before it is complete (SC-001; cold run recorded, warm run scored)', async () => {
+      await firstAudio('two', 2, '01-speaking-two-cold.png', true);
+      await firstAudio('two', 2, '01-speaking-two.png');
+    });
 
     await scenario('s2-first-audio-6', 'a 6-sentence Personal Agent reply starts speaking at its first sentence (SC-001, SC-002)', async () => {
       await firstAudio('six', 6, '02-speaking-six.png');
@@ -274,7 +285,7 @@ async function main() {
       check(idle != null && idle.replyId === replyId, `${label}: the reply goes idle`);
       if (idle) {
         timings[`stopLatencyMs_${label}`] = idle.at - clickedAt;
-        check(idle.at - clickedAt <= 500, `${label}: idle within 500 ms of the stop (got ${idle.at - clickedAt} ms)`);
+        check(idle.at - clickedAt <= SC002_STOP_MS, `${label}: idle within ${SC002_STOP_MS} ms of the stop (SC-002; got ${idle.at - clickedAt} ms)`);
       }
       await turnDone(pa);
       await sleep(1500);
@@ -394,7 +405,7 @@ async function main() {
       check(st?.tts?.model === 'missing', `the status reads missing so the panel offers the download again (got ${st?.tts?.model})`);
       check(alert != null && /speech model/i.test(alert), `the error is shown in the Personal Agent pane (${JSON.stringify(alert)})`);
       // Restore the model for s7.
-      await q(`window.refract.voice.download('tts')`);
+      await q(`(window.refract.voice.download('tts'), true)`);
       await soft(`window.refract.voice.getStatus().then((r) => r.ok && r.value.tts.model === 'ready')`, { timeoutMs: 15 * 60_000, intervalMs: 2000 });
     });
 
