@@ -42,15 +42,15 @@ interface VoiceStatus {
 
 | Event | Payload |
 | --- | --- |
-| `voice.state` | `VoiceStatus` |
-| `voice.downloadProgress` | `{ file: string; fileBytes: number; fileTotal: number; downloadedBytes: number; totalBytes: number }` |
-| `voice.transcript` | `{ sessionId: string; text: string; audioMs: number; inferMs: number }` |
-| `voice.outcome` | `{ sessionId: string; kind: 'cancelled' \| 'too-short' \| 'empty' }` |
-| `voice.error` | `{ sessionId: string \| null; code: VoiceErrorCode; message: string }` |
+| `voice:state` | `VoiceStatus` |
+| `voice:downloadProgress` | `{ file: string; fileBytes: number; fileTotal: number; downloadedBytes: number; totalBytes: number }` |
+| `voice:transcript` | `{ sessionId: string; text: string; audioMs: number; inferMs: number }` |
+| `voice:outcome` | `{ sessionId: string; kind: 'cancelled' \| 'too-short' \| 'empty' }` |
+| `voice:error` | `{ sessionId: string \| null; code: VoiceErrorCode; message: string }` |
 
 ## Behaviour the renderer may rely on
 
-- `startRecording` resolves once the backend accepted the start (the sidecar may still be loading); `voice.state` then reports `listening`.
-- The backend enforces the 300 ms minimum (`voice.outcome` `too-short`) and the 120 s cap (it stops and transcribes as if released).
-- Exactly one terminal event per recording: `voice.transcript`, `voice.outcome` or `voice.error`.
+- `startRecording` resolves once the backend accepted the start (the sidecar may still be loading); `voice:state` then reports `listening`.
+- The backend enforces the 300 ms minimum (`voice:outcome` `too-short`) and the 120 s cap (it stops and transcribes as if released).
+- Exactly one terminal event per recording: `voice:transcript`, `voice:outcome` or `voice:error`.
 - `voice.getStatus` is cheap and never spawns the sidecar.

@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('voice events', () => {
-  it('applies voice.state and clears progress once the model is no longer downloading', () => {
+  it('applies voice:state and clears progress once the model is no longer downloading', () => {
     const { handlers } = stubVoice()
     initVoiceSubscription()
     handlers.progress({ file: 'm.bin', fileBytes: 1, fileTotal: 2, downloadedBytes: 1, totalBytes: 2 } as never)
@@ -56,7 +56,7 @@ describe('voice events', () => {
     await vi.waitFor(() => expect(useVoiceStore.getState().status).toEqual(idle))
   })
 
-  it('keeps voice.error with no recording as the last error without ending anything', async () => {
+  it('keeps voice:error with no recording as the last error without ending anything', async () => {
     const { handlers } = stubVoice()
     initVoiceSubscription()
     await useVoiceStore.getState().startRecording('s1')

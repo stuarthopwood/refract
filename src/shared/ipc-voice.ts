@@ -17,11 +17,11 @@ export const IPC_VOICE_REQUESTS = {
 } as const
 
 export const IPC_VOICE_EVENTS = {
-  STATE: 'voice.state',
-  DOWNLOAD_PROGRESS: 'voice.downloadProgress',
-  TRANSCRIPT: 'voice.transcript',
-  OUTCOME: 'voice.outcome',
-  ERROR: 'voice.error'
+  STATE: 'voice:state',
+  DOWNLOAD_PROGRESS: 'voice:downloadProgress',
+  TRANSCRIPT: 'voice:transcript',
+  OUTCOME: 'voice:outcome',
+  ERROR: 'voice:error'
 } as const
 
 export type ModelState = 'missing' | 'downloading' | 'ready' | 'corrupt'

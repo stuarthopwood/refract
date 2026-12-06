@@ -185,7 +185,7 @@ async function main() {
       check(during === true, 'getStatus reports downloading while it runs');
       const progressShown = await soft(`(document.querySelector('[role="progressbar"]') != null) || /Downloading/.test(document.body.innerText)`, { timeoutMs: 10_000 });
       await shot('02-download-progress.png');
-      check(!!progressShown, 'the panel shows download progress while it runs (needs voice.downloadProgress to reach the renderer)');
+      check(!!progressShown, 'the panel shows download progress while it runs (needs voice:downloadProgress to reach the renderer)');
       await cdp.waitFor(`window.refract.voice.getStatus().then((r) => r.ok && (r.value.model === 'ready' || r.value.model === 'corrupt' || r.value.model === 'missing'))`, { timeoutMs: 1_800_000, intervalMs: 2000, label: 'download finished' });
       timings.downloadMs = Date.now() - t0;
       const status = await voiceStatus();
@@ -237,7 +237,7 @@ async function main() {
         await shot('04-chord-up.png');
         await settle(sid, 'recording settles after release');
       } else if (outcome === 'none') {
-        check(false, 'neither Listening nor an inline error appeared within 20 s of the chord (voice.state never reached the renderer)');
+        check(false, 'neither Listening nor an inline error appeared within 20 s of the chord (voice:state never reached the renderer)');
         await chordUp();
       } else {
         const text = await alertText(sid);

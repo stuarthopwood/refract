@@ -73,11 +73,11 @@ pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
 /// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
 pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
 /// Voice push-to-talk events (`src/shared/ipc-voice.ts`), sent by `voice::service` through the app emitter.
-pub const VOICE_STATE: &str = "voice.state";
-pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice.downloadProgress";
-pub const VOICE_TRANSCRIPT: &str = "voice.transcript";
-pub const VOICE_OUTCOME: &str = "voice.outcome";
-pub const VOICE_ERROR: &str = "voice.error";
+pub const VOICE_STATE: &str = "voice:state";
+pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice:downloadProgress";
+pub const VOICE_TRANSCRIPT: &str = "voice:transcript";
+pub const VOICE_OUTCOME: &str = "voice:outcome";
+pub const VOICE_ERROR: &str = "voice:error";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";
@@ -565,5 +565,28 @@ mod tests {
             conversation_changed_payload("s-1").to_string(),
             r#"{"sessionId":"s-1"}"#
         );
+    }
+
+    /// Tauri refuses to emit an event whose name has any other character, and only logs it.
+    #[test]
+    fn every_event_name_uses_only_characters_tauri_permits() {
+        let names: Vec<&str> = include_str!("events.rs")
+            .lines()
+            .filter(|l| l.starts_with("pub const ") && l.contains(": &str = \""))
+            .filter_map(|l| l.split('"').nth(1))
+            .collect();
+        assert!(
+            names.len() > 40,
+            "event constants not found: {}",
+            names.len()
+        );
+        let bad: Vec<&&str> = names
+            .iter()
+            .filter(|n| {
+                !n.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
+            })
+            .collect();
+        assert!(bad.is_empty(), "illegal Tauri event names: {bad:?}");
     }
 }

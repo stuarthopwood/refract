@@ -104,7 +104,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Turns the manager's events into renderer events. `voice.state` reuses the last model status
+/// Turns the manager's events into renderer events. `voice:state` reuses the last model status
 /// instead of touching the disk, because the manager calls the sink while holding its lock.
 struct Sink {
     emit: Emit,
