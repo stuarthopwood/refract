@@ -10,6 +10,8 @@ pub mod engine;
 #[cfg(feature = "sidecar")]
 pub mod engine_tts;
 #[cfg(feature = "sidecar")]
+mod input;
+#[cfg(feature = "sidecar")]
 pub mod playback;
 pub mod protocol;
 #[cfg(feature = "sidecar")]

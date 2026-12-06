@@ -3,7 +3,7 @@
 //! held and each phrase is queued for transcription at once, so `stop` waits only for the last one.
 
 use std::fmt::Display;
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -14,16 +14,14 @@ use thiserror::Error;
 
 use crate::capture::Capture;
 use crate::engine::{EngineError, Recognizer};
+use crate::input::{read_commands, Msg, MAX_LINE_BYTES};
 use crate::protocol::{decode_versioned, encode_line_at, Command, ErrorCode, Event, ProtocolError};
 use crate::resample::TARGET_RATE;
 use crate::segment::{rms, Segmenter};
 use crate::silence::SilenceDetector;
+use crate::speak::{Emit, Note, Speech};
 use crate::worker::{worker, Job, Reply};
 use crate::PROTOCOL_VERSION;
-
-/// The longest command line, newline included, that is parsed. Real commands are a few hundred
-/// bytes; the cap keeps a runaway writer from growing the line buffer without bound.
-const MAX_LINE_BYTES: usize = 64 * 1024;
 
 /// Threads handed to the model when neither the command line nor `load` names a count.
 pub const DEFAULT_THREADS: u32 = 2;
@@ -95,48 +93,6 @@ impl Outcome {
     }
 }
 
-enum Msg {
-    Line(Vec<u8>),
-    /// A line past `MAX_LINE_BYTES`; the bytes were dropped unread.
-    OverlongLine,
-    InputClosed,
-    Worker(Reply),
-}
-
-fn read_commands(mut input: impl BufRead, messages: Sender<Msg>) {
-    let mut line = Vec::new();
-    // True while the rest of an over-long line, already reported, is still being thrown away.
-    let mut skipping = false;
-    loop {
-        // One byte past the cap tells a line that fits exactly from one that overflows.
-        match (&mut input)
-            .take(MAX_LINE_BYTES as u64 + 1)
-            .read_until(b'\n', &mut line)
-        {
-            Ok(0) | Err(_) => break,
-            Ok(_) => {
-                let ended = line.last() == Some(&b'\n');
-                let msg = if skipping {
-                    skipping = !ended;
-                    None
-                } else if line.len() > MAX_LINE_BYTES {
-                    skipping = !ended;
-                    Some(Msg::OverlongLine)
-                } else {
-                    Some(Msg::Line(std::mem::take(&mut line)))
-                };
-                line.clear();
-                if let Some(msg) = msg {
-                    if messages.send(msg).is_err() {
-                        return;
-                    }
-                }
-            }
-        }
-    }
-    let _ = messages.send(Msg::InputClosed);
-}
-
 fn audio_ms(samples: usize) -> u64 {
     samples as u64 * 1000 / u64::from(TARGET_RATE)
 }
@@ -183,6 +139,7 @@ struct Session<C, O, L> {
     jobs: Sender<Job>,
     /// Highest take the worker must not run segments for.
     cancelled: Arc<AtomicU64>,
+    speech: Option<Speech>,
     next_take: u64,
     settings: Settings,
     recording: Option<Recording>,
@@ -192,12 +149,42 @@ struct Session<C, O, L> {
     version: u32,
 }
 
-/// Runs the command loop until `shutdown`, end of `input`, or a recogniser crash. The recogniser is
-/// built on its own thread by `make_recognizer`, so it need not be `Send`. Log lines carry counts
-/// and timings only, never audio or text.
+/// `run_with_speech` without spoken replies: `loadTts`, `speak` and `speakStop` are answered with
+/// an error, which is what a version 1 session expects of a build that cannot speak.
 pub fn run<R, C, I, O, L>(
     settings: Settings,
     make_recognizer: impl FnOnce() -> Result<R, EngineError> + Send + 'static,
+    capture: C,
+    input: I,
+    output: O,
+    log: L,
+) -> io::Result<Outcome>
+where
+    R: Recognizer + 'static,
+    C: Capture,
+    I: BufRead + Send + 'static,
+    O: Write,
+    L: Write,
+{
+    run_with_speech(
+        settings,
+        make_recognizer,
+        None::<fn(Emit, Note) -> Speech>,
+        capture,
+        input,
+        output,
+        log,
+    )
+}
+
+/// Runs the command loop until `shutdown`, end of `input`, or a recogniser crash. The recogniser is
+/// built on its own thread by `make_recognizer`, so it need not be `Send`. `make_speech` receives
+/// the callbacks that route the speech worker's events and log lines through this loop, the only
+/// writer of `output` and `log`. Log lines carry counts and timings only, never audio or text.
+pub fn run_with_speech<R, C, I, O, L>(
+    settings: Settings,
+    make_recognizer: impl FnOnce() -> Result<R, EngineError> + Send + 'static,
+    make_speech: Option<impl FnOnce(Emit, Note) -> Speech>,
     capture: C,
     input: I,
     output: O,
@@ -217,11 +204,24 @@ where
     thread::spawn(move || read_commands(input, reader_messages));
     thread::spawn({
         let cancelled = Arc::clone(&cancelled);
+        let messages = messages.clone();
         move || {
             worker(make_recognizer, job_queue, cancelled, move |reply| {
                 messages.send(Msg::Worker(reply)).is_ok()
             });
         }
+    });
+    let speech = make_speech.map(|make| {
+        let events = messages.clone();
+        let notes = messages;
+        make(
+            Arc::new(move |event| {
+                let _ = events.send(Msg::Speech(event));
+            }),
+            Arc::new(move |text| {
+                let _ = notes.send(Msg::Note(text.to_owned()));
+            }),
+        )
     });
     let mut session = Session {
         capture,
@@ -229,6 +229,7 @@ where
         log,
         jobs,
         cancelled,
+        speech,
         next_take: 1,
         settings,
         recording: None,
@@ -268,6 +269,8 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
 
     fn close(&mut self, outcome: Outcome) -> Outcome {
         self.recording = None;
+        // Dropping the speech silences the speaker, drops the queue and the model, and joins.
+        self.speech = None;
         self.capture.stop();
         outcome
     }
@@ -284,6 +287,14 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 Ok(None)
             }
             Msg::Worker(reply) => self.reply(reply),
+            Msg::Speech(event) => {
+                self.emit(&event)?;
+                Ok(None)
+            }
+            Msg::Note(text) => {
+                self.note(text);
+                Ok(None)
+            }
         }
     }
 
@@ -336,14 +347,45 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 Err(e) => self.error(Some(id), e.code, e.message)?,
             },
             Command::Shutdown { .. } => return Ok(Some(self.close(Outcome::Clean))),
-            Command::LoadTts { .. } | Command::Speak { .. } | Command::SpeakStop { .. } => self
-                .error(
-                    Some(id),
-                    ErrorCode::Internal,
-                    "spoken replies are not available in this build",
-                )?,
+            Command::LoadTts {
+                dir, clip, threads, ..
+            } => {
+                let threads = if threads == 0 {
+                    self.settings.default_threads
+                } else {
+                    threads
+                };
+                self.speech_command(id, |speech| {
+                    speech.load(id, dir.into(), clip.into(), threads)
+                })?;
+            }
+            // A recording and speech never overlap, so the speaker cannot leak into the take.
+            Command::Speak { .. } if self.recording.is_some() => {
+                self.error(Some(id), ErrorCode::Busy, "a recording is in progress")?
+            }
+            Command::Speak {
+                reply_id,
+                index,
+                text,
+                ..
+            } => self.speech_command(id, |speech| speech.speak(id, reply_id, index, text))?,
+            Command::SpeakStop { .. } => self.speech_command(id, Speech::stop)?,
         }
         Ok(None)
+    }
+
+    fn speech_command(&mut self, id: u64, run: impl FnOnce(&Speech)) -> io::Result<()> {
+        match &self.speech {
+            Some(speech) => {
+                run(speech);
+                Ok(())
+            }
+            None => self.error(
+                Some(id),
+                ErrorCode::Internal,
+                "spoken replies are not available in this build",
+            ),
+        }
     }
 
     fn start(&mut self, id: u64, device_id: Option<&str>) -> io::Result<()> {
@@ -353,6 +395,9 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 ErrorCode::Busy,
                 "a recording is already in progress",
             );
+        }
+        if self.speech.as_ref().is_some_and(Speech::is_active) {
+            return self.error(Some(id), ErrorCode::Busy, "speech is playing");
         }
         match self.capture.start(device_id) {
             Ok(()) => {
@@ -531,3 +576,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
 #[cfg(test)]
 #[path = "session.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_speech.test.rs"]
+mod speech_tests;
