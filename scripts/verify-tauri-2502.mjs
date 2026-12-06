@@ -174,7 +174,8 @@ async function main() {
     await waitForSessionStatus(cdp, sid, 'idle');
 
     // --- Speech probes: every voice:speakState and voice:speakError, stamped with page time. ---
-    const installProbe = () => q(`(() => { if (window.__speak) return true; window.__speak = []; window.__speakErr = []; window.refract.voice.onSpeakState((p) => window.__speak.push({ ...p, at: Date.now() })); window.refract.voice.onSpeakError((p) => window.__speakErr.push({ ...p, at: Date.now() })); return true; })()`);
+    // SC-001 starts its clock when the first sentence is sent, so each bridge `speak` call is stamped too.
+    const installProbe = () => q(`(() => { if (window.__speak) return true; window.__speak = []; window.__speakErr = []; window.__speakSent = []; const v = window.refract.voice; const orig = v.speak; v.speak = (...a) => { window.__speakSent.push({ sessionId: a[0], replyId: a[1], index: a[2], at: Date.now() }); return orig.apply(v, a); }; v.onSpeakState((p) => window.__speak.push({ ...p, at: Date.now() })); v.onSpeakError((p) => window.__speakErr.push({ ...p, at: Date.now() })); return true; })()`);
     const reloadAndProbe = async () => { await cdp.send('Page.reload', {}); await sleep(2500); await installProbe(); };
     const speakEvents = (since) => q(`(window.__speak ?? []).filter((e) => e.at >= ${since})`);
     const speakErrors = (since) => q(`(window.__speakErr ?? []).filter((e) => e.at >= ${since})`);
@@ -226,10 +227,14 @@ async function main() {
     await cdp.waitFor(`window.refract.sessions.list().then((r) => r.ok && ['idle', 'working', 'needs-you'].includes(r.value.find((s) => s.id === ${JSON.stringify(pa)})?.status))`, { timeoutMs: 60_000, label: 'Personal Agent running' });
     await send(pa, 'First message of the Personal Agent');
     await turnDone(pa);
-    if (!(await q(`!!document.querySelector('[data-session-pane="${pa}"]')`))) {
-      await cdp.click(`Array.from(document.querySelectorAll('button, a, [role="treeitem"], [role="option"]')).find((el) => /^(Personal Agent|My Agent)/.test(el.textContent.trim()))`);
-    }
-    await cdp.waitFor(`!!document.querySelector('[data-session-pane="${pa}"]')`, { timeoutMs: 15_000, label: 'Personal Agent pane shown' });
+    // A reload lands on Home; the scenarios that reload put the Personal Agent pane back, as the first open does.
+    const showPane = async () => {
+      if (!(await q(`!!document.querySelector('[data-session-pane="${pa}"]')`))) {
+        await cdp.click(`Array.from(document.querySelectorAll('button, a, [role="treeitem"], [role="option"]')).find((el) => /^(Personal Agent|My Agent)/.test(el.textContent.trim()))`);
+      }
+      await cdp.waitFor(`!!document.querySelector('[data-session-pane="${pa}"]')`, { timeoutMs: 15_000, label: 'Personal Agent pane shown' });
+    };
+    await showPane();
 
     const cpuLoad = () => Number(ps(`(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average`)) || null;
     /** A first-audio run: reply-stream start to the first `speaking`. A cold run (first after a model load) is recorded, not scored. */
@@ -239,12 +244,17 @@ async function main() {
       const first = await waitSpeak(pa, 'speaking', since, 60_000);
       check(first != null, `a speaking state arrives for the ${sentences}-sentence reply (${cold ? 'cold' : 'warm'})`);
       if (!first) return;
-      const ms = first.at - since;
+      const sent = await q(`(window.__speakSent ?? []).find((e) => e.replyId === ${JSON.stringify(first.replyId)} && e.index === 0) ?? null`);
+      timings[`replyStartToAudioMs_${label}`] = first.at - since;
+      check(sent != null && sent.at <= first.at, `the first sentence's speak call was stamped (${JSON.stringify(sent)})`);
+      if (!sent) return;
+      const ms = first.at - sent.at;
       timings[`firstAudioMs_${label}`] = ms;
+      // The button and announcement are read before the slow CPU sample, which can outlast a short reply.
+      check(await soft(`!!${stopButton(pa)}`, { timeoutMs: 2000, intervalMs: 50 }), 'a Stop speaking button shows in the Personal Agent pane');
+      check(/Speaking/.test(await announced(pa) ?? ''), 'the polite status announces Speaking');
       timings[`cpuLoadPct_${label}`] = cpuLoad();
       if (!cold) check(ms <= SC001_FIRST_AUDIO_MS, `warm first audio within ${SC001_FIRST_AUDIO_MS} ms (SC-001; got ${ms} ms, CPU ${timings[`cpuLoadPct_${label}`]}%)`);
-      check(await q(`!!${stopButton(pa)}`), 'a Stop speaking button shows in the Personal Agent pane');
-      check(/Speaking/.test(await announced(pa) ?? ''), 'the polite status announces Speaking');
       await shot(shotName);
       await turnDone(pa);
       const idle = await sampleWhile(async () => (await speakEvents(since)).some((e) => e.state === 'idle' && e.replyId === first.replyId), 120_000);
@@ -343,6 +353,7 @@ async function main() {
       check(inOn?.ok === true, `voice input turns on with the placeholder STT files (${JSON.stringify(inOn)})`);
       if (!inOn?.ok) return;
       await reloadAndProbe();
+      await showPane();
       const run = await speakingSix();
       await q(`${COMPOSER.replace('%ID%', pa)}?.focus()`);
       const at = await q(`Date.now()`);
@@ -360,6 +371,7 @@ async function main() {
       writeFileSync(path.join(EVIDENCE_DIR, 'ptt-errors.json'), JSON.stringify({ speak: await speakErrors(run.since), alert: await alertText(pa) }, null, 2));
       await q(`window.refract.voice.setInputEnabled(false)`);
       await reloadAndProbe();
+      await showPane();
       lastSpeechAt = Date.now();
     });
 
@@ -372,6 +384,12 @@ async function main() {
 
     await scenario('s9-idle-exit', 'the sidecar exits about 120 s after the last speech (FR-013)', async () => {
       if (process.env.REFRACT_2502_SKIP_IDLE === '1') return notRun('REFRACT_2502_SKIP_IDLE=1');
+      // The s6 chord makes the sidecar load the placeholder recogniser, which ends it, so speak again to start the idle clock.
+      const since = await send(pa, 'STREAM_REPLY:two please');
+      check((await waitSpeak(pa, 'speaking', since, 60_000)) != null, 'a reply speaks before the idle wait');
+      await turnDone(pa);
+      await soft(`(window.__speak ?? []).some((e) => e.state === 'idle' && e.at >= ${since})`, { timeoutMs: 60_000, intervalMs: 200 });
+      lastSpeechAt = Date.now();
       check(sidecarsOf(appPid).length > 0, 'the sidecar is running after speech');
       let gone = false;
       while (Date.now() - lastSpeechAt < 190_000) {
@@ -410,6 +428,7 @@ async function main() {
     await scenario('s7-remove-clip', 'removing the clip while speaking stops speech and turns replies off (FR-016)', async () => {
       if ((await voiceStatus())?.tts?.model !== 'ready') return notRun('the TTS model is not ready (s8 restore)');
       await reloadAndProbe();
+      await showPane();
       const run = await speakingSix();
       const at = await q(`Date.now()`);
       const removed = await q(`window.refract.voice.removeReplyClip().then((r) => ({ ok: r.ok, value: r.ok ? r.value : null, error: r.ok ? null : r.error }))`);
