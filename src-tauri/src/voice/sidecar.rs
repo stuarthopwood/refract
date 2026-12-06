@@ -154,12 +154,7 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
     }
 
     /// Resolves once the speech model is loaded and the reference clip encoded.
-    pub async fn load_tts(
-        &self,
-        dir: &Path,
-        clip: &Path,
-        threads: u32,
-    ) -> Result<u64, VoiceError> {
+    pub async fn load_tts(&self, dir: &Path, clip: &Path, threads: u32) -> Result<u64, VoiceError> {
         let dir = dir.to_string_lossy().into_owned();
         let clip = clip.to_string_lossy().into_owned();
         match self
