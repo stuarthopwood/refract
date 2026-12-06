@@ -307,7 +307,7 @@ No violations; the Complexity Tracking table stays empty.
 **Evidence (read-only, 2026-12-04)**:
 - Child creation: `agent_tools/sessions_create.rs` (`create_with`, `check_tree`, `commit_create`, `Host::start(id, role, turn)`, `MAX_LIVE_SESSIONS = 6`), `agent_tools/tree_gate.rs` (one gate per Project), `store/session_tree.rs` (`MAX_DEPTH = 3`, `MAX_LIVE_CHILDREN = 4`, `validate_parent`), `store/registry.rs` (`Session.parent_session_id`, no role or tier marker).
 - Tools: `agent_tools/mod.rs` (`ToolAccess { role, depth }` is `Root` at every depth; `tools_for` lists the same host tools for all), `sessions_send.rs` (`plan_send`, `send`, `envelope::wrap`, refuses a stopped target).
-- Composer: `MessageInput.tsx:274-399` (`sendOnce`, `/btw` route into `useSideChatStore.ask`), `state/side-chat-store.ts`, `session/side_chat.rs`, `ipc/side_chat.rs`. Confirmed by T1751 (FINDINGS item 69, omp 19.4.1): omp accepts `set_host_tools` without `refract_ask` and then drops the tool, and a Manager `--tools` launch lists the same built-ins as the Director's; the rest is the T1720 result.
+- Composer: `MessageInput.tsx:274-399` (`sendOnce`, `/btw` route into `useSideChatStore.ask`), `state/side-chat-store.ts`, `session/side_chat.rs`, `ipc/side_chat.rs`. Confirmed by T1751 (FINDINGS item 72, omp 19.4.1): omp accepts `set_host_tools` without `refract_ask` and then drops the tool, and a Manager `--tools` launch lists the same built-ins as the Director's; the rest is the T1720 result.
 
 **Files to change**:
 - `src-tauri/src/omp/director_tools.rs`: `ToolProfile::Manager` and its `allow_list` entry (FR-706).
@@ -328,7 +328,7 @@ No violations; the Complexity Tracking table stays empty.
 | I. OMP is the engine | Pass | The tool limit is omp's `--tools` (FR-706); child Sessions and messages use the existing tools; no tool dispatch is re-implemented. |
 | II. RPC wire contract | Pass | No RPC change; a Manager launch reuses the Director's launch path. |
 | III. Session and process lifecycle | Pass | Depth and limits are enforced in Rust under the existing per-Project gate; `tellDirector` never starts a stopped Session. |
-| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 70). |
+| IV. Evidence before design | Pass | T1751 confirmed the Manager launch and the missing question tool on a real omp (FINDINGS item 72). |
 | V. Tauri security baseline | Pass | Two typed, allowlisted commands; the Director id comes from the registry row, never from the renderer. |
 | Platform and Stack | Pass | No new dependency. |
 | Development Workflow | Pass | Rust unit tests for the depth rule, the gates and the envelope; renderer tests for the mode switch; verified in the running app (SC-194 to SC-199). |

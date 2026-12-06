@@ -37,7 +37,7 @@ Director mode makes the **Session**'s agent a **Director** that delegates and ca
 
 ## Addendum: Managers are child Sessions (#2673, FR-700 to FR-719)
 
-Date: 2026-12-04. Decider: Stuart (#2673 grill, epic #2671). Probe: T1751, `omp` 19.4.1, [FINDINGS](../spike/FINDINGS.md) item 70.
+Date: 2026-12-04. Decider: Stuart (#2673 grill, epic #2671). Probe: T1751, `omp` 19.4.1, [FINDINGS](../spike/FINDINGS.md) item 72.
 
 - **Child Session.** A **Manager** is an ordinary child **Session** made by `refract_create_session` with `manager: true`. It has its own Worktree and branch and its own **Staff**. The registry row records `manager: true` (serde default `false`), and the launch profile follows the row, so a restart keeps it. Only a Director may create one, and only while **Use Managers** is on.
 - **Depth and limits.** The existing limits apply unchanged: 4 live children per parent and 6 live Sessions per Project, so a Director holds at most four live Managers. A Manager cannot create Sessions: `refract_create_session` from a Manager row is refused with `manager_cannot_create`, in Rust, never by prompt. The tree is Director, Managers, Staff, with Staff as `task` subagents rather than Sessions.
