@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.79.0 (2026-12-06)
+
+### Features
+
+- feat(voice): speech sidecar crate (#2500) (https://github.com/stuarthopwood/refract/pull/2733)
+- feat(voice): push-to-talk in the composer (#2500) (https://github.com/stuarthopwood/refract/pull/2735)
+- feat(voice): text-to-speech sidecar engine (#2502) (https://github.com/stuarthopwood/refract/pull/2741)
+- feat(voice): spoken replies for the Personal Agent (#2502) (https://github.com/stuarthopwood/refract/pull/2742)
+
+### Fixes
+
+- fix(voice): gate the silence detector behind the sidecar feature (https://github.com/stuarthopwood/refract/pull/2739)
+
+### Other
+
+- docs(voice): Tauri-legal event names in specs 149 and 150 (https://github.com/stuarthopwood/refract/pull/2732)
+- docs(plan): #2500 done, #2502 in progress (https://github.com/stuarthopwood/refract/pull/2737)
+
 ## v0.78.0 (2026-12-06)
 
 ### Features
