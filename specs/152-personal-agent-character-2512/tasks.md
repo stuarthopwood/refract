@@ -44,7 +44,7 @@ Lane A and lane B share no files except the two JSON fixtures (read-only) and th
 ## Lane C: join (after lanes A and B merge)
 
 - [x] **T330** Live check and cost. On a debug build in an isolated profile (`skill://refract-tauri-live-check-isolation`; never Stuart's data or `refract-tauri.exe`): see all seven rest poses in the corner (idle, thinking, working, waiting, concerned, sleepy, listening) driven by a real Personal Agent Session; Hide character and Show character; Settings switch off and on; reduced motion (OS and app switch) and forced colours; hidden window draws nothing (DevTools rAF count or a performance recording); record the idle main-thread cost in a focused pane (target at most 2% of one core; if missed, apply plan risk 5). Screenshots of each pose into `%TEMP%\scratch\<task>\evidence\`, viewed, cited in the PR body (SC-007). Depends on: T311, T329.
-- [ ] **T331** Diff proof and gate. `git diff origin/main...HEAD -- src-tauri/tauri.conf.json src-tauri/capabilities package.json pnpm-lock.yaml Cargo.toml Cargo.lock` is empty (SC-006); full `pnpm ci:local` with no skipped step (SC-008); update `docs/PLAN.md` to done with the PR numbers; remove scratch by literal path; note the open art-licence and About-credit question for Stuart (spec clarification 6). Depends on: T330.
+- [x] **T331** Diff proof and gate. `git diff origin/main...HEAD -- src-tauri/tauri.conf.json src-tauri/capabilities package.json pnpm-lock.yaml Cargo.toml Cargo.lock` is empty (SC-006); full `pnpm ci:local` with no skipped step (SC-008); update `docs/PLAN.md` to done with the PR numbers; remove scratch by literal path; note the open art-licence and About-credit question for Stuart (spec clarification 6). Depends on: T330.
 
 ## Dependencies and order
 
