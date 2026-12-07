@@ -1,26 +1,18 @@
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { DependencyGraph, dependencyLines, layoutGraph, nextLine, type GraphItem } from './DependencyGraph'
+import { DependencyGraph, layoutGraph, type GraphItem } from './DependencyGraph'
+import type { NodeState } from './NodeStatusIcon'
 
 const item = (id: string, dependsOn: string[] = [], status = 'upcoming'): GraphItem => ({ id, text: `Task ${id}`, status, dependsOn })
 
 // A chain (i1 -> i2 -> i4) and a diamond (i1 -> i2, i3 -> i4).
 const diamond = [item('i1', [], 'complete'), item('i2', ['i1']), item('i3', ['i1']), item('i4', ['i2', 'i3'])]
+const stateOf = (id: string): NodeState => (id === 'i1' ? 'complete' : 'open')
 
-describe('dependencyLines', () => {
-  it('says_what_each_waiting_item_waits_on_by_id_and_words', () => {
-    expect(dependencyLines(diamond).slice(0, 3)).toEqual([
-      '#i2 "Task i2" waits on #i1 "Task i1" (complete)',
-      '#i3 "Task i3" waits on #i1 "Task i1" (complete)',
-      '#i4 "Task i4" waits on #i2 "Task i2", #i3 "Task i3"'
-    ])
-  })
-
-  it('adds_one_line_per_parallel_group', () => {
-    expect(dependencyLines(diamond).at(-1)).toBe('Can run in parallel: #i2, #i3')
-  })
-})
+const graph = (items: GraphItem[], extra: Partial<Parameters<typeof DependencyGraph>[0]> = {}): ReactElement =>
+  createElement(DependencyGraph, { items, stateOf, onOpenItem: vi.fn(), ...extra })
+const render = (items: GraphItem[], extra: Partial<Parameters<typeof DependencyGraph>[0]> = {}) => renderToStaticMarkup(graph(items, extra))
 
 describe('layoutGraph', () => {
   // a -> b -> c with a shortcut a -> c: the shortcut must not run through b.
@@ -56,73 +48,69 @@ describe('layoutGraph', () => {
   })
 })
 
-describe('DependencyGraph groups', () => {
-  const render = (items: GraphItem[]) => renderToStaticMarkup(createElement(DependencyGraph, { items, onOpenItem: vi.fn() }))
-  const pair = [item('i1'), item('i2'), item('i3', ['i1', 'i2']), item('i4', ['i1', 'i2'])]
-
-  it('hides_the_group_box_from_assistive_tech_and_says_the_words_once_in_the_text_list', () => {
-    const html = render(pair)
-    expect(html).toMatch(/<div aria-hidden="true" data-slot="parallel-bracket"/)
-    expect(html).not.toContain('role="group"')
-    expect(html.match(/Can run in parallel: #i3, #i4/g)).toHaveLength(1)
-    expect(html).not.toContain('>Can run in parallel<')
-  })
-})
-
 describe('DependencyGraph', () => {
-  const render = (items: GraphItem[]) => renderToStaticMarkup(createElement(DependencyGraph, { items, onOpenItem: vi.fn() }))
+  const pair = [item('i1'), item('i2'), item('i3', ['i1', 'i2']), item('i4', ['i1', 'i2'])]
 
   it('says_so_when_there_are_no_dependencies', () => {
     expect(render([item('i1'), item('i2')])).toContain('No dependencies yet.')
   })
 
-  it('hides_the_drawing_from_assistive_tech_and_keeps_node_buttons_and_the_text_list', () => {
-    const html = render(diamond)
+  it('hides_the_drawing_and_the_group_box_from_assistive_tech_and_keeps_one_button_per_node', () => {
+    const html = render(pair)
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/)
+    expect(html).toMatch(/<div aria-hidden="true" data-slot="parallel-bracket"/)
     expect(html.match(/<button/g)).toHaveLength(4)
-    expect(html).toContain('#i4 &quot;Task i4&quot; waits on #i2 &quot;Task i2&quot;, #i3 &quot;Task i3&quot;')
   })
 
   it('names_each_node_with_its_id_words_and_state_so_colour_is_never_the_only_cue', () => {
     const html = render(diamond)
-    expect(html).toContain('aria-label="Open #i1: Task i1, complete"')
-    expect(html).toContain('aria-label="Open #i2: Task i2"')
+    expect(html).toContain('aria-label="Open #i1: Task i1, Complete"')
+    expect(html).toContain('aria-label="Open #i2: Task i2, Open"')
   })
 
-  it('mutes_a_complete_node_and_adds_a_check_glyph_only_to_it', () => {
+  it('mutes_a_complete_node_and_gives_each_node_its_own_state_icon', () => {
     const html = render(diamond)
-    expect(html).toMatch(/<button[^>]*text-muted-foreground[^>]*>#i1<svg/)
-    expect(html.match(/<svg[^>]*size-3/g)).toHaveLength(1)
+    expect(html).toMatch(/<button[^>]*text-muted-foreground[^>]*>#i1</)
+    expect(html.match(/data-slot="node-status-icon"/g)).toHaveLength(4)
+    expect(html).toContain('data-state="complete"')
   })
 
   it('pads_the_scroll_box_so_a_focus_ring_is_not_clipped', () => {
     expect(render(diamond)).toMatch(/class="overflow-x-auto p-2"/)
   })
 
-  it('gives_the_arrow_marker_an_id_unique_to_each_graph', () => {
+  it('gives_every_arrow_marker_an_id_unique_to_each_graph_and_looks_it_up_by_edge_look', () => {
     const html = render(diamond)
-    const id = /<marker id="([^"]+)"/.exec(html)?.[1]
+    const id = /<marker id="([^"]+)-rest"/.exec(html)?.[1]
     expect(id).toBeDefined()
     expect(id).not.toBe('dependency-arrow')
-    expect(html).toContain(`url(#${id})`)
+    expect(html).toContain(`url(#${id}-rest)`)
+  })
+
+  it('draws_no_highlight_or_dimming_until_a_node_is_hovered_or_focused', () => {
+    const html = render(diamond)
+    expect(html).not.toContain('data-lit')
+    expect(html).not.toContain('outline-accent-text')
+    expect(html).not.toMatch(/class="text-accent-text" marker-end/)
+    expect(html.match(/class="text-foreground" marker-end/g)).toHaveLength(4)
+  })
+
+  it('renders_the_cards_under_the_drawing', () => {
+    expect(render(diamond, { cards: createElement('section', null, 'CARDS') })).toMatch(/CARDS<\/section><\/div>/)
   })
 })
 
 describe('DependencyGraph Next marker', () => {
-  const render = (nextId: string | null) => renderToStaticMarkup(createElement(DependencyGraph, { items: diamond, nextId, onOpenItem: vi.fn() }))
-
-  it('marks_only_the_next_node_with_a_word_and_in_its_name_and_says_the_same_in_the_text_list', () => {
-    const html = render('i2')
-    expect(html).toContain('aria-label="Open #i2: Task i2, next"')
+  it('marks_only_the_next_node_with_a_word_and_in_its_name', () => {
+    const html = render(diamond, { nextId: 'i2' })
+    expect(html).toContain('aria-label="Open #i2: Task i2, Open, next"')
     expect(html.match(/, next"/g)).toHaveLength(1)
     expect(html.match(/>Next</g)).toHaveLength(1)
-    expect(html).toContain('Next: #i2 &quot;Task i2&quot;')
   })
 
   it('marks_nothing_when_no_step_is_next', () => {
-    const html = render(null)
+    const html = render(diamond, { nextId: null })
     expect(html).not.toContain(', next"')
-    expect(html).not.toContain('Next:')
-    expect(nextLine(diamond, 'gone')).toEqual([])
+    expect(html).not.toContain('>Next<')
   })
 })

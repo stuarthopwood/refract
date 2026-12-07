@@ -1,4 +1,8 @@
-import { dependencyOrder, parallelGroups, type OrderNode, type ParallelGroup } from '@/lib/dependency-order'
+import type { NodeState } from '@/components/NodeStatusIcon'
+import type { StepCardRow } from '@/components/StepCard'
+import { dependencyOrder, parallelGroupName, parallelGroups, type OrderNode, type ParallelGroup } from '@/lib/dependency-order'
+import type { ChecklistItem } from '../../../../shared/checklist'
+import { graphNodeState } from './checklist-graph-status'
 
 export const OTHER_STEPS_HEADING = 'Other steps'
 
@@ -59,4 +63,38 @@ export function shortWait(item: CardNode, byId: ReadonlyMap<string, { id: string
     const dependency = byId.get(id)
     return dependency === undefined ? [] : [{ id, title: shorten(dependency.text), complete: dependency.status === 'complete' }]
   })
+}
+
+/** Names of the parallel groups no card can bracket because their steps sit in different cards, so the words stay on the page. */
+export function splitGroupNames<T extends CardNode>(items: readonly T[], cards: readonly GraphCard<T>[]): string[] {
+  const bracketed = new Set(cards.flatMap((card) => card.groups.map((group) => group.ids.join())))
+  return parallelGroups(items, dependencyOrder(items))
+    .filter((group) => !bracketed.has(group.ids.join()))
+    .map((group) => parallelGroupName(group.ids))
+}
+
+export interface GraphView {
+  /** Each step's state, for the node icons. */
+  states: ReadonlyMap<string, NodeState>
+  cards: { heading: string | null; rows: StepCardRow[]; groups: ParallelGroup[] }[]
+  splitGroups: string[]
+}
+
+/** Everything the Graph branch draws, computed once per snapshot: node states, the cards' rows and the group names the cards cannot bracket. */
+export function graphView(items: readonly ChecklistItem[], agentRunning: boolean, nextId: string | null): GraphView {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const states = new Map(items.map((item) => [item.id, graphNodeState(item, agentRunning)]))
+  const cards = graphCards(items)
+  const rowOf = (item: ChecklistItem): StepCardRow => ({
+    id: item.id,
+    text: item.text,
+    state: states.get(item.id) ?? 'open',
+    waitsOn: shortWait(item, byId),
+    isNext: item.id === nextId
+  })
+  return {
+    states,
+    cards: cards.map((card) => ({ heading: card.heading, rows: card.items.map(rowOf), groups: card.groups })),
+    splitGroups: splitGroupNames(items, cards)
+  }
 }
