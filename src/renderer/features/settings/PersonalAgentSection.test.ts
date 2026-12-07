@@ -14,14 +14,14 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/state', () => ({
-<<<<<<< HEAD
   useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [], rename: vi.fn() }),
   useSettingsStore: (select: (state: object) => unknown) =>
-    select({ settings: mocks.settings, setPersonalAgentOrb: mocks.setPersonalAgentOrb, setPersonalAgentMessageable: vi.fn() })
-=======
-  useSettingsStore: (select: (state: object) => unknown) =>
-    select({ settings: mocks.settings, setPersonalAgentOrb: mocks.setPersonalAgentOrb, setPersonalAgentCharacter: mocks.setPersonalAgentCharacter })
->>>>>>> 3d9556ff0 (feat(character): avatar bridge, character setting and retire the chat orb (#2512))
+    select({
+      settings: mocks.settings,
+      setPersonalAgentOrb: mocks.setPersonalAgentOrb,
+      setPersonalAgentCharacter: mocks.setPersonalAgentCharacter,
+      setPersonalAgentMessageable: vi.fn()
+    })
 }))
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()

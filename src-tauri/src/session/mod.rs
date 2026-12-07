@@ -3,12 +3,9 @@
 pub mod advisor;
 pub mod agent;
 mod ai_credits;
-<<<<<<< HEAD
 pub mod auto_handoff;
 pub mod auto_handoff_run;
-=======
 mod avatar_tap;
->>>>>>> c78920a (feat(avatar): Session tap follows a Personal Agent's status and text-free frames (#2512, T325))
 pub(crate) mod checklist_source;
 pub mod cleanup;
 pub(crate) mod conversation_tree;
