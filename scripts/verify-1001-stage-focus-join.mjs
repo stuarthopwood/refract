@@ -54,9 +54,18 @@ const THEMES = [
   { id: 'dark-high-contrast', name: 'Dark (high contrast)' }
 ];
 
-// The Stage keeps one stable header label across the 1-to-2 transition: only `solo-task` carries
-// a context, so `computeStageLabel`'s tier-1 rule never changes when `join-task` joins.
-const STAGE_TITLE = 'Stage 1 \u00b7 Verify focus survives a mid-flight join (issue #1001).';
+// The fallback title is the agent names, so it changes when `join-task` adds JoinsLater to the same Stage: the solo title is looked up
+// until the join, and either title afterwards.
+const STAGE_TITLE = 'Stage 1 \u00b7 SoloFocus';
+const STAGE_JOINED_TITLE = 'Stage 1 \u00b7 SoloFocus, JoinsLater';
+
+function stageContentExpr() {
+  return `((${stageContentSelector(STAGE_TITLE)}) ?? (${stageContentSelector(STAGE_JOINED_TITLE)}))`;
+}
+
+function stageTriggerExpr() {
+  return `((${stageTriggerSelector(STAGE_TITLE)}) ?? (${stageTriggerSelector(STAGE_JOINED_TITLE)}))`;
+}
 const FOCUS_MARKER_ATTR = 'data-refract-1001-focus';
 
 function promptCodeBlockExpr() {
@@ -68,7 +77,7 @@ function promptCodeBlockExpr() {
 function joinedMemberExpr() {
   // Scoped to this Stage's content: an unscoped `[title="JoinsLater"]` could match another row
   // reusing the agent name.
-  return `(${stageContentSelector(STAGE_TITLE)})?.querySelector('[title="JoinsLater"]')`;
+  return `(${stageContentExpr()})?.querySelector('[title="JoinsLater"]')`;
 }
 
 async function main() {
@@ -230,7 +239,7 @@ async function main() {
     // Sample document.activeElement on every animation frame across the whole join, in-page so
     // CDP jitter cannot skew the window. 6.5s covers the fixture's 3000ms pre-join and 1500ms
     // post-join delays with margin for a slow host.
-    const triggerExprText = stageTriggerSelector(STAGE_TITLE);
+    const triggerExprText = stageTriggerExpr();
     const sampleBudgetMs = 6500;
     await cdp.evaluate(`(() => {
       window.__r1001 = { samples: [], start: performance.now(), done: false };
