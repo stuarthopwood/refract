@@ -167,3 +167,57 @@ async fn run_now_on_a_step_without_a_run_records_no_timers() {
     run_now(&host).await;
     assert!(file(&host).await.timers.is_empty());
 }
+
+#[tokio::test]
+async fn run_now_for_a_session_with_no_agent_is_refused_and_restores_nothing() {
+    let missed_entry = entry(None, Some(NOW - 2 * 60 * MINUTE));
+    let host = host(false, Ok(MessageDelivery::Sent));
+    seed(&host, checklist(vec![timed(NOW - 3 * 60 * MINUTE)])).await;
+    seed_timers(&host, vec![missed_entry.clone()]).await;
+    let before = file(&host).await;
+
+    let err = run_now_with(&host, "s1", "p1", "i1", 1, NOW)
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "agent-not-running");
+    assert!(host.delivered_to.lock().unwrap().is_empty());
+    let after = file(&host).await;
+    assert_eq!(after.timers, std::slice::from_ref(&missed_entry));
+    assert!(after.send_records.is_empty() && after.pending_complete.is_empty());
+    assert_eq!(
+        after.active.as_ref().unwrap().rev,
+        before.active.as_ref().unwrap().rev
+    );
+    assert_eq!(run_state(&after), AutoRunState::Missed);
+}
+
+#[tokio::test]
+async fn a_scheduled_send_for_a_session_with_no_agent_sends_nothing_and_changes_nothing() {
+    let host = host(false, Ok(MessageDelivery::Sent));
+    seed(&host, checklist(vec![timed(NOW - MINUTE)])).await;
+    let before = file(&host).await;
+
+    let err = item_message_with(
+        &host,
+        "s1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Complete,
+        None,
+        Some(Trigger::Scheduled),
+        true,
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(err.code, "agent-not-running");
+    assert!(host.delivered_to.lock().unwrap().is_empty());
+    let after = file(&host).await;
+    assert_eq!(
+        after.active.as_ref().unwrap().rev,
+        before.active.as_ref().unwrap().rev
+    );
+    assert!(after.send_records.is_empty() && after.timers.is_empty());
+}

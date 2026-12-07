@@ -31,7 +31,7 @@ Tags: **[VERIFIED]** read in this worktree at `origin/main` `eada10b54`; **[INFE
 ## R5. Which stopped agents may be woken
 
 - `ipc::sessions_agent::can_auto_start(stop_reason, terminated_unexpectedly)` is the existing allow-list for a passive start. **[VERIFIED]** The scheduler must not wake an agent that rule refuses. For an idle-stopped agent (`idle-timeout`) the send path wakes it already (R3). For anything else the send fails and the step is Missed (FR-019).
-- **[GAP]** Whether a Session whose process is gone but `idle_stop.stopping` is false after a Refract restart (agent not started at all) has an agent object. `SessionManager::get_agent` presence is what `ItemHost::has_agent` tests; with none, the send is refused as `agent-not-running` (today's behaviour for the button). Owner: T015 decides: a never-started Session is Missed with **Run now** unavailable (button disabled with the reason), matching `has_agent`.
+- **[DECIDED, T015]** A Session whose agent was never started since launch has no agent object, so `ItemHost::has_agent` is false. `send_item` refuses before it stores anything (`agent-not-running`), for the scheduled trigger and for Run now alike: nothing is sent, no send record or pending complete is written, timers and `rev` are unchanged. The scheduler (T017/T018) reports that refusal as `RunOutcome::Failed`, which stamps Missed once and is never retried. **Run now** stays unavailable for such a Session: the renderer disables it with the reason "start the agent first" through the existing has-agent flag (T034), and a press that gets through returns `agent-not-running` and restores nothing. Tests: `ipc/checklist_item_run_now.test.rs`.
 
 ## R6. Persistence
 
