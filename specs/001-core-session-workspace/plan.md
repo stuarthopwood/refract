@@ -550,3 +550,26 @@ None.
 | Development Workflow | Pass | Tests first per group; one golden fixture ties Rust and TypeScript. |
 
 No violations; the Complexity Tracking table stays empty.
+
+## Amendment 2026-12-07: Checklist graph polish (issue #2558, epic #2226)
+
+**Summary**: closes issue #2558 (p0, milestone v1). It builds the Graph's chain highlight, status icons, tooltip and cards on the helper #2559 landed (`108a0257b`, `src/renderer/lib/dependency-order.ts`). Spec: FR-815 to FR-832, SC-200 to SC-205, scenarios 94 to 97, Clarifications "Session 2026-12-07"; tasks: Phase 241 (T1897 to T1914). Stuart's six grilled decisions are fixed; what the issue leaves open is marked INFERENCE in the spec and is for him to veto. Renderer only: no Rust, IPC, file or data-model change.
+
+**Evidence (read at `origin/main` f193a0f42, 2026-12-07)**:
+- `components/DependencyGraph.tsx` (180 lines): `layoutGraph` already uses `layoutLayers` (columns are layers, nodes keep the checklist order inside a layer), parallel groups are boxed (`:145-149`), a node is a `Button` with `#id`, ", next" and a plain check (`:150-169`), and a text `<ul>` of `dependencyLines` and `nextLine` ends the component (`:173-177`).
+- `checklist-dependencies.ts:47-60` has `highlightFor` (one link, used by the list rows via `state/checklist-highlight.ts`); the Graph has no highlight.
+- `checklist-status.ts` holds `CHECKLIST_STATUS_GLYPH` (feature-local; `components/` must not import `features/`); `item-controls.ts:12-15` holds `derivePresentation`, which gives `awaiting_input`.
+- `src/shared/checklist.ts:61` gives each item an optional `group?: string`, the only "group" the data has.
+- `ChecklistPanel.tsx` renders `DependencyGraph` for the Graph view and passes `nextId` and `onOpenItem` (reveal through `requestReveal`).
+
+**Design**:
+- `dependencyChain(items, id)` joins the #2559 helper (the same module, the same edge key as `layoutGraph`): `{ dependsOn, dependents, edges }`, transitive both ways, loop-safe, total. The list rows keep `highlightFor`; two readings of "chain" (one link in the list, the whole path in the graph) is the one INFERENCE to veto.
+- `graphNodeState(item, agentRunning)` in `checklist-graph-status.ts` is the one place that maps an item to six states; `ChecklistPanel` computes a `stateOf` map once per snapshot and passes it to the graph, so `components/` imports nothing from `features/`.
+- `graphCards(items)` in `graph-cards.ts` groups by the item's `group` label (first-appearance order, "Other steps" last, no heading when no label exists), orders each card with `dependencyOrder`, and takes brackets from `parallelGroups(items, cardItems)`. Rejected: a card per Parallel group (already a box and a bracket) and per layer (already a column).
+- Shared components (ADR 0003): new `NodeStatusIcon` (six states, distinct shapes, the word beside it or in the accessible name) and `StepCard`; extended `DependencyLinks` (an optional title and a complete flag per id); reused `Card`, `TruncatedText`, `Tooltip` and `ParallelBracket`.
+- Graph rendering: hover and focus set one `activeId` (focus wins); the chain is memoised on the id and the snapshot; highlighted edges are 2 px accent, the rest 1 px dim; highlighted nodes get a ring; forced-colours uses `Highlight` and `CanvasText`; dimmed content stays at 3:1. The tooltip and the accessible name both carry the status word.
+
+**Overlap with other lanes**: `DependencyGraph.tsx` and `ChecklistPanel.tsx` are shared with #2642 (Next, **Mine**) and #2643 (time headings). #2559's hunks (group boxes, `dependencyLines`) are already in; the text `<ul>` this lane removes is the only hunk #2642's Next line (`nextLine`) also touches, so whichever lands second rebases it (T1897). New code goes in new files; `DependencyGraph.tsx` (180 lines) and `ChecklistPanel.tsx` stay under 600.
+
+**Constitution check (this amendment)**: I. no new dependency; II. pure helpers with co-located tests, shared components; III. icon shape, word and thickness, never colour alone; IV. node names carry number, text and status, DOM order equal to visual order, no new tab stop; V. no IPC, file or Rust change. No violations.
+
