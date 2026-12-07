@@ -23,7 +23,6 @@ import type { SubagentSummary } from '../../../shared/model'
 import type { TranscriptSubagentItem } from '../subagents/viewModel/runs'
 import { subagentItem, subagentSummary } from '../subagents/viewModel/testFixtures'
 import { panelStageToggleId } from '../subagents/subagentPanelRows'
-import { OPEN_IN_SUBAGENTS_LABEL } from './SubagentRow'
 import { ChainStageLine, shouldMoveFocusToChevron, stageOpensByDefault } from './ChainStageLine'
 import { stageToggleRowId } from './toolToggleRowId'
 import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
@@ -136,43 +135,39 @@ describe('ChainStageLine structure when the Stage title arrives late', () => {
     })
   })
 
-  it('draws the persona body row, as its own button, whether or not the title has arrived', () => {
+  it('draws no body row for a persona with no role, whether or not the title has arrived, and opens it via AgentShowButton', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
     const summaries = [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]
     for (const stageTitle of [undefined, 'Fix the flaky test']) {
       const html = solo(stageTitle, summaries)
-      expect(html).toContain('border-l-2')
-      expect(html).toContain('aria-label="Priya Shah, Test lead, Finished, open in Subagents panel"')
+      expect(html).not.toContain('border-l-2')
+      expect(html).toContain('aria-label="Show Priya Shah in Subagents panel"')
     }
   })
 
-  it('draws the neutral Open in Subagents row for a bare agent, as its own button, whether or not the title has arrived', () => {
-    readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
-    for (const stageTitle of [undefined, 'Fix the flaky test']) {
-      const html = solo(stageTitle, [])
-      expect(html).toContain('border-l-2')
-      expect(html).toContain('aria-label="Solo, Finished, open in Subagents panel"')
-      expect(visibleText(html)).toContain(OPEN_IN_SUBAGENTS_LABEL)
+  // Mutation: draw a flat body row, or drop the Show button, for an agent with no role, files or persona.
+  it('keeps a bare agent openable via AgentShowButton, with no body row, whether or not it has a live panel entry or the title has arrived', () => {
+    for (const live of [[{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }], []]) {
+      readout.subagents = live
+      for (const stageTitle of [undefined, 'Fix the flaky test']) {
+        const html = solo(stageTitle, [])
+        expect(html).toContain('aria-label="Show Solo in Subagents panel"')
+        expect(html).not.toContain('border-l-2')
+      }
     }
   })
 
-  it('draws no body row for any agent without a live panel entry, so nothing opens', () => {
-    readout.subagents = []
-    for (const stageTitle of [undefined, 'Fix the flaky test']) expect(solo(stageTitle, [])).not.toContain('border-l-2')
-  })
-
-  it('shows the persona name once, with the neutral label under it, for a persona with no role', () => {
+  it('shows the persona name once for a persona with no role', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
     const text = visibleText(solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]))
     expect(text.split(persona.displayName)).toHaveLength(2)
-    expect(text).toContain(OPEN_IN_SUBAGENTS_LABEL)
   })
 
-  it('shows the agent role, not the neutral label, when the agent has one', () => {
+  it('shows the agent role in the body row when the agent has one', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
-    const text = visibleText(solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', role: 'Flake fixer' })]))
-    expect(text).toContain('Flake fixer')
-    expect(text).not.toContain(OPEN_IN_SUBAGENTS_LABEL)
+    const html = solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', role: 'Flake fixer' })])
+    expect(visibleText(html)).toContain('Flake fixer')
+    expect(html).toContain('border-l-2')
   })
 })
 

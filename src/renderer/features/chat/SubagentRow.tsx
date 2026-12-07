@@ -15,9 +15,6 @@ import { Heartbeat, heartbeatText } from '../subagents/card/Heartbeat'
 import { SubStepList } from '../subagents/card/SubStepList'
 import type { SubagentItem } from './subagentChainStatus'
 
-/** The flat body's first line for an agent with no role: neutral, so the row never repeats a name the heading or the Stage chip already shows. */
-export const OPEN_IN_SUBAGENTS_LABEL = 'Open in Subagents'
-
 /** The padding of an agent row; the Stage's list draws the divider between rows, so a row has no box of its own (#2668). */
 export const SUBAGENT_ROW_CLASS = 'p-2'
 
@@ -27,8 +24,6 @@ interface SubagentCardBodyProps {
   flat?: boolean
   /** False draws the files overflow as text, for a host that is itself one control, so no button nests in it. */
   interactive?: boolean
-  /** The flat body's first line when the agent has no role, so a clickable body never collapses to nothing. */
-  fallbackLabel?: string
   /** Id for the outcome text, so the card button can point `aria-describedby` at it. */
   outcomeId?: string
   /** The Session the agent belongs to: `#123` in the role and outcome resolves against its Project (#1864). */
@@ -36,8 +31,9 @@ interface SubagentCardBodyProps {
 }
 
 /**
- * True when a single-agent Stage's flat body has anything to draw: a first line (the role, or the fallback label), a provenance row or
- * live sub-steps. With none, the body and its guide line are omitted so no empty stub hangs under the Stage header.
+ * True when a single-agent Stage's flat body has anything to draw: a first line (the role, or a caller-supplied fallback label), a provenance
+ * row or live sub-steps. With none, the body and its guide line are omitted so no empty stub hangs under the Stage header; the agent stays
+ * openable through the expanded row's Show button.
  */
 export function flatBodyHasContent(agent: Pick<SubAgentItem, 'status' | 'role' | 'triggeredBy' | 'filesTouched' | 'subSteps'>, fallbackLabel?: string): boolean {
   const hasLead = (agent.role != null && agent.role !== '') || (fallbackLabel != null && fallbackLabel !== '')
@@ -48,15 +44,14 @@ export function flatBodyHasContent(agent: Pick<SubAgentItem, 'status' | 'role' |
 // The card body: name, role, what it did, provenance and files, then a live heartbeat and
 // sub-steps while it runs. Every optional part renders nothing when absent, so no empty row or gap is
 // left behind. The chat sub-card button and the panel's tree row both draw it, so it needs no transcript item.
-export function SubagentCardBody({ agent, flat = false, interactive = true, fallbackLabel, outcomeId, sessionId = null }: SubagentCardBodyProps) {
+export function SubagentCardBody({ agent, flat = false, interactive = true, outcomeId, sessionId = null }: SubagentCardBodyProps) {
   const { status, duration, displayName, title, ompId, role, whatItDid, triggeredBy, filesTouched, liveDetail, subSteps } = agent
   const running = status === 'running'
   const hasProvenanceRow = causalBadgeText(triggeredBy) != null || (filesTouched?.length ?? 0) > 0
   // A flat body sits under its Stage header, which already shows the running agent's live focus, so the heartbeat is not drawn twice.
   const hasLive = running && ((!flat && heartbeatText(liveDetail) != null) || (subSteps?.length ?? 0) > 0)
   const hasRole = role != null && role !== ''
-  const flatLead = hasRole ? role : fallbackLabel
-  if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
+  if (flat && !flatBodyHasContent(agent)) return null
   // The sub-card button (`interactive` false) holds this body, and a button may hold only phrasing content: spans (`block`/`flex`), never `p`/`ul`/`li`,
   // so its outcome is plain text there; the panel's tree row is a `div` and keeps the shared Markdown. Inside that button a reference is `nested`
   // (no second tab stop, FR-258); the agent's name is an identifier, so it stays plain.
@@ -65,9 +60,9 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
   return (
     <span data-find-text="" className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
       {flat ? (
-        flatLead && (
+        hasRole && (
           <span className="block min-w-0 truncate text-xs text-muted-foreground">
-            {hasRole ? <SessionRefText text={flatLead} sessionId={sessionId} nested={nested} /> : flatLead}
+            <SessionRefText text={role} sessionId={sessionId} nested={nested} />
           </span>
         )
       ) : (
@@ -140,11 +135,9 @@ export function SubagentCardButton({ item, agent, sessionId, flat = false }: Sub
   const subagents = useReadoutStore((s) => (sessionId ? (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents : EMPTY_READOUT_ENTRY.subagents))
   const match = subagents.find((s) => s.toolCallId === item.toolCallId && s.specIndex === item.specIndex)
   const hasOutcome = !flat && agent.whatItDid != null && agent.whatItDid !== ''
-  // Keyed on the live match alone, never the Stage title or personas: a late-arriving title must change only text, and the agent stays openable from chat.
-  const fallbackLabel = match && sessionId ? OPEN_IN_SUBAGENTS_LABEL : undefined
   // Nothing to draw under the Stage header: no button either, so no empty guide line or invisible tab stop remains.
-  if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
-  const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} sessionId={sessionId} />
+  if (flat && !flatBodyHasContent(agent)) return null
+  const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} outcomeId={outcomeId} sessionId={sessionId} />
   if (!match || !sessionId) return <div className={cn('min-w-0', !flat && SUBAGENT_ROW_CLASS)}>{body}</div>
   return (
     <ListCardButton

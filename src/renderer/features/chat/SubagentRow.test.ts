@@ -46,7 +46,7 @@ import type { ReactElement } from 'react'
 import type { ListCardButtonProps } from '@/components/ListCardButton'
 import type { TranscriptItem } from '../../../shared/model'
 import type { SubAgentItem } from '../subagents/viewModel'
-import { OPEN_IN_SUBAGENTS_LABEL, SubagentCardBody, SubagentCardButton, flatBodyHasContent, subagentCardButtonName } from './SubagentRow'
+import { SubagentCardBody, SubagentCardButton, flatBodyHasContent, subagentCardButtonName } from './SubagentRow'
 
 type SubagentItem = Extract<TranscriptItem, { kind: 'subagent' }>
 
@@ -182,10 +182,10 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
 
   describe('with nothing to draw under the Stage header (#2318)', () => {
     // Mutation: draw the guide line whenever the body is flat, even with no role, provenance or sub-steps.
-    it('draws no guide line, and no button, when the agent has no role, provenance, live sub-steps or live panel entry', () => {
+    it('draws no guide line, and no button, when the agent has no role, provenance or live sub-steps', () => {
       const bare = agent({ whatItDid: 'Swept clean' })
       expect(render(bare, true)).toBe('')
-      readout.subagents = []
+      readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
       expect(renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: bare, sessionId: 's1', flat: true }))).toBe('')
     })
 
@@ -260,36 +260,10 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
     expect(html).toContain('border-l-2 border-divider')
   })
 
-  // The row exists whenever the agent has a live match, whatever the personas setting or Stage title; its first line is the role, else the neutral label.
-  describe('flat body row for a solo Stage', () => {
-    const flatButton = (a: SubAgentItem) => renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: a, sessionId: 's1', flat: true }))
-    const visible = (html: string) => html.replace(/<[^>]*>/g, '')
-
-    // Mutation: key the fallback label on the title or the persona again, so a bare agent loses its button.
-    it('keeps the button and shows the neutral label for an agent with no role and no persona', () => {
-      readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      const html = flatButton(agent())
-      expect(html.match(/<button/g)).toHaveLength(1)
-      expect(visible(html)).toBe(OPEN_IN_SUBAGENTS_LABEL)
-    })
-
-    it('shows the neutral label, not the persona name again, for a persona with no role', () => {
-      readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      const html = flatButton(agent({ displayName: 'Priya Shah', title: 'Test lead' }))
-      expect(visible(html)).toBe(OPEN_IN_SUBAGENTS_LABEL)
-      expect(visible(html)).not.toContain('Priya Shah')
-    })
-
-    it('shows the role, not the neutral label, when the agent has one', () => {
-      readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      const html = flatButton(agent({ role: 'Accessibility Gate' }))
-      expect(visible(html)).toBe('Accessibility Gate')
-      expect(html).not.toContain(OPEN_IN_SUBAGENTS_LABEL)
-    })
-
-    it('draws the neutral label as plain text, not a session reference', () => {
-      readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      expect(flatButton(agent())).toContain(`<span class="block min-w-0 truncate text-xs text-muted-foreground">${OPEN_IN_SUBAGENTS_LABEL}</span>`)
-    })
+  // Mutation: lead with the persona name again, so the Stage chip and the row repeat it.
+  it('leads the flat body row with the role, and no persona name, when the agent has one', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
+    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ displayName: 'Priya Shah', title: 'Test lead', role: 'Accessibility Gate' }), sessionId: 's1', flat: true }))
+    expect(html.replace(/<[^>]*>/g, '')).toBe('Accessibility Gate')
   })
 })
