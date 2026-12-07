@@ -24,7 +24,7 @@ export function ShowCharacterButton({ sessionId }: { sessionId: string }) {
       type="button"
       variant="ghost"
       size="xs"
-      aria-label="Show Personal Agent character"
+      aria-label="Show character, Personal Agent"
       onClick={() => {
         setCharacterHidden(sessionId, false)
         requestControlFocus(sessionId, 'hide', HIDE_BUTTON_WAIT_MS)

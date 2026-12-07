@@ -146,7 +146,7 @@ describe('PersonalAgentCharacter', () => {
     setCharacterHidden('s1', true)
     expect(corner()).toBe('')
     const html = showButton()
-    expect(html).toContain('aria-label="Show Personal Agent character"')
+    expect(html).toContain('aria-label="Show character, Personal Agent"')
     setCharacterHidden('s1', false)
     expect(corner()).toContain(CHARACTER_CORNER_CLASS)
     expect(showButton()).toBe('')
