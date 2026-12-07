@@ -7,6 +7,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::checklist::alarms::{self, AlarmKind, AlarmSink, Clock, RaisedAlarm, SystemClock};
 use crate::checklist::auto_run::AutoRunState;
+use crate::checklist::launch_scan;
 use crate::checklist::model::{Actor, Checklist};
 use crate::checklist::run_sink::{RunOutcome, RunSink};
 use crate::checklist::store::LiveSession;
@@ -158,16 +159,37 @@ impl AlarmSink for ShellSink {
 }
 
 impl RunSink for ShellSink {
-    async fn run(&self, session_id: &str, checklist_id: &str, item_id: &str, rev: u64) -> RunOutcome {
+    async fn run(
+        &self,
+        session_id: &str,
+        checklist_id: &str,
+        item_id: &str,
+        rev: u64,
+    ) -> RunOutcome {
         let host = AppHost { state: &self.state };
         scheduled_run_with(&host, session_id, checklist_id, item_id, rev).await
     }
 }
 
 /// Starts the one scheduler task for the app. It runs while the window is minimised or hidden.
+/// The launch scan comes first, so a run that fell due while the app was closed is found.
 pub fn spawn(app: AppHandle, state: AppState) {
     let store = state.session_manager.checklists().clone();
-    tauri::async_runtime::spawn(alarms::run(store, SystemClock, ShellSink { app, state }));
+    tauri::async_runtime::spawn(async move {
+        let ids: Vec<String> = state
+            .registry
+            .lock()
+            .await
+            .snapshot()
+            .sessions
+            .iter()
+            .filter(|s| s.archived_at.is_none())
+            .map(|s| s.id.clone())
+            .collect();
+        let sink = ShellSink { app, state };
+        launch_scan::scan(&store, &sink, ids).await;
+        alarms::run(store, SystemClock, sink).await;
+    });
 }
 
 #[cfg(test)]
