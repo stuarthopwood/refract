@@ -15,6 +15,9 @@ import { Heartbeat, heartbeatText } from '../subagents/card/Heartbeat'
 import { SubStepList } from '../subagents/card/SubStepList'
 import type { SubagentItem } from './subagentChainStatus'
 
+/** The flat body's first line for an agent with no role: neutral, so the row never repeats a name the heading or the Stage chip already shows. */
+export const OPEN_IN_SUBAGENTS_LABEL = 'Open in Subagents'
+
 /** The padding of an agent row; the Stage's list draws the divider between rows, so a row has no box of its own (#2668). */
 export const SUBAGENT_ROW_CLASS = 'p-2'
 
@@ -63,10 +66,12 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
     <span data-find-text="" className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
       {flat ? (
         flatLead &&
-        (!hasRole && title ? (
+        (!hasRole && title && fallbackLabel === displayName ? (
           <PersonaName displayName={flatLead} title={title} ompId={ompId} className="text-xs font-normal text-muted-foreground" />
         ) : (
-          <span className="block min-w-0 truncate text-xs text-muted-foreground"><SessionRefText text={flatLead} sessionId={sessionId} nested={nested} /></span>
+          <span className="block min-w-0 truncate text-xs text-muted-foreground">
+            {hasRole ? <SessionRefText text={flatLead} sessionId={sessionId} nested={nested} /> : flatLead}
+          </span>
         ))
       ) : (
         <span className="flex min-w-0 items-center gap-2 text-xs">
@@ -138,8 +143,8 @@ export function SubagentCardButton({ item, agent, sessionId, flat = false }: Sub
   const subagents = useReadoutStore((s) => (sessionId ? (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents : EMPTY_READOUT_ENTRY.subagents))
   const match = subagents.find((s) => s.toolCallId === item.toolCallId && s.specIndex === item.specIndex)
   const hasOutcome = !flat && agent.whatItDid != null && agent.whatItDid !== ''
-  // Keyed on the agent alone, never the Stage title: a late-arriving title must change only the heading, not add a body row or a tab stop.
-  const fallbackLabel = agent.title != null ? agent.displayName : undefined
+  // Keyed on the live match alone, never the Stage title or personas: a late-arriving title must change only text, and the agent stays openable from chat.
+  const fallbackLabel = match && sessionId ? OPEN_IN_SUBAGENTS_LABEL : undefined
   // Nothing to draw under the Stage header: no button either, so no empty guide line or invisible tab stop remains.
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
   const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} sessionId={sessionId} />

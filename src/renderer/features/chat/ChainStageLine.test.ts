@@ -23,6 +23,7 @@ import type { SubagentSummary } from '../../../shared/model'
 import type { TranscriptSubagentItem } from '../subagents/viewModel/runs'
 import { subagentItem, subagentSummary } from '../subagents/viewModel/testFixtures'
 import { panelStageToggleId } from '../subagents/subagentPanelRows'
+import { OPEN_IN_SUBAGENTS_LABEL } from './SubagentRow'
 import { ChainStageLine, shouldMoveFocusToChevron, stageOpensByDefault } from './ChainStageLine'
 import { stageToggleRowId } from './toolToggleRowId'
 import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
@@ -104,6 +105,7 @@ describe('ChainStageLine', () => {
 // A late-arriving Stage title must change only the heading text: never add or remove a button, a tab stop or the body row (the chip is a non-focusable span, so FR-176 may hide it).
 describe('ChainStageLine structure when the Stage title arrives late', () => {
   const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+  const visibleText = (html: string) => html.replace(/<[^>]*>/g, ' ')
   const FOCUSABLE = /<[a-z0-9]+\b[^>]*(?:tabindex="0"|\bhref=)[^>]*>|<button\b[^>]*>/g
   // Ordered focusables by tag and aria-label, with the Stage heading text masked since it changes by design.
   const tabOrder = (html: string) =>
@@ -144,9 +146,33 @@ describe('ChainStageLine structure when the Stage title arrives late', () => {
     }
   })
 
-  it('draws no body row for a bare agent, whether or not the title has arrived', () => {
+  it('draws the neutral Open in Subagents row for a bare agent, as its own button, whether or not the title has arrived', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+    for (const stageTitle of [undefined, 'Fix the flaky test']) {
+      const html = solo(stageTitle, [])
+      expect(html).toContain('border-l-2')
+      expect(html).toContain('aria-label="Solo, Finished, open in Subagents panel"')
+      expect(visibleText(html)).toContain(OPEN_IN_SUBAGENTS_LABEL)
+    }
+  })
+
+  it('draws no body row for any agent without a live panel entry, so nothing opens', () => {
+    readout.subagents = []
     for (const stageTitle of [undefined, 'Fix the flaky test']) expect(solo(stageTitle, [])).not.toContain('border-l-2')
+  })
+
+  it('shows the persona name once, with the neutral label under it, for a persona with no role', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+    const text = visibleText(solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]))
+    expect(text.split(persona.displayName)).toHaveLength(2)
+    expect(text).toContain(OPEN_IN_SUBAGENTS_LABEL)
+  })
+
+  it('shows the agent role, not the neutral label, when the agent has one', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+    const text = visibleText(solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', role: 'Flake fixer' })]))
+    expect(text).toContain('Flake fixer')
+    expect(text).not.toContain(OPEN_IN_SUBAGENTS_LABEL)
   })
 })
 
