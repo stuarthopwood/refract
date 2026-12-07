@@ -57,3 +57,7 @@ pub fn refuse_if_personal(session: &Session) -> Result<(), IpcError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "project_session.test.rs"]
+mod tests;

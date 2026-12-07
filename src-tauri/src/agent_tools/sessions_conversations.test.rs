@@ -455,7 +455,7 @@ async fn a_foreign_prompt_is_wrapped_by_the_envelope() {
     .unwrap();
 
     assert_eq!(outcome, Dispatch::Done);
-    let wrapped = super::super::envelope::wrap("Planner", "me", "build it");
+    let wrapped = super::super::envelope::wrap("Planner", "me", false, "build it");
     assert_eq!(fx.calls()[1], format!("start:side:false:{wrapped}"));
 }
 

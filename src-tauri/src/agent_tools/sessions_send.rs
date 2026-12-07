@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use super::envelope;
 use super::router::{ToolError, INVALID_INPUT};
 use super::sessions::{
-    check_args, is_reachable, personal_reachable, status_of, NOT_FOUND, SEND_SESSION_MESSAGE,
+    check_args, is_personal_agent, is_reachable, personal_reachable, status_of, NOT_FOUND,
+    SEND_SESSION_MESSAGE,
 };
 use super::sessions_limit::{SendLimiter, LIMITER};
 use crate::session::agent::{outcome_name, AgentError, MessageDelivery, SessionAgent};
@@ -82,6 +83,8 @@ pub struct SendPlan<'a> {
     pub id: &'a str,
     pub text: &'a str,
     pub sender: &'a str,
+    /// Whether the sender's registry row is the Personal Agent; the envelope marks it so.
+    pub personal: bool,
     slot: Instant,
     limiter: &'a SendLimiter,
     holds_slot: Cell<bool>,
@@ -119,9 +122,8 @@ pub fn plan_send<'a>(
             format!("too many messages to this Session; try again in {wait} seconds"),
         )
     })?;
-    let sender = summaries
-        .iter()
-        .find(|s| s["id"].as_str() == Some(self_id))
+    let sender_row = summaries.iter().find(|s| s["id"].as_str() == Some(self_id));
+    let sender = sender_row
         .and_then(|s| s["name"].as_str())
         .unwrap_or(self_id);
     Ok(SendPlan {
@@ -129,6 +131,7 @@ pub fn plan_send<'a>(
         id,
         text,
         sender,
+        personal: sender_row.is_some_and(is_personal_agent),
         slot: now,
         limiter,
         holds_slot: Cell::new(true),
@@ -179,7 +182,12 @@ pub async fn send(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError
     let delivery = match manager.get_agent(plan.id) {
         Some(target) => {
             target
-                .send_session_message(envelope::wrap(plan.sender, plan.from, plan.text))
+                .send_session_message(envelope::wrap(
+                    plan.sender,
+                    plan.from,
+                    plan.personal,
+                    plan.text,
+                ))
                 .await
         }
         None => Err(AgentError::new(

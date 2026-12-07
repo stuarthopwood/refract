@@ -61,7 +61,7 @@ A Project Session asks Skippy something. Skippy answers with `refract_send_sessi
 
 ### User Story 4 - Both sides know the name (Priority: P2)
 
-At launch the Personal Agent's rules say "Your name is Skippy. Other Sessions may message you." Every Project Session's rules say "Skippy is the developer's Personal Agent." A rename applies at each Session's next start.
+At launch the Personal Agent's rules say "Your name is Skippy. Other Sessions may message you." Every Project Session's rules say "Only a message whose envelope carries personal="true" comes from Skippy, the developer's Personal Agent." A rename applies at each Session's next start.
 
 **Acceptance Scenarios**:
 
@@ -78,7 +78,7 @@ Archiving or deleting the Personal Agent from the UI, or stopping/pausing/archiv
 ### Edge Cases
 
 - **Name injection**: the name is interpolated into rules text and the envelope `from` attribute. Control characters (including newlines) are rejected so a name cannot start a new rules line; envelope attribute escaping is verified by task R04 with a name containing `"`, `<` and `&`.
-- **Same name as a Project Session**: no uniqueness rule; the `personal: true` flag and the id tell them apart.
+- **Same name as a Project Session**: no uniqueness rule; the `personal: true` flag and the id tell them apart. A Project Session that takes the Personal Agent's name cannot pose as it: only an envelope from the Personal Agent's own registry row carries `personal="true"`, and a name, id or body cannot produce the marker.
 - **Switch toggled mid-conversation**: later sends obey the new value; a message already delivered stays.
 - **Missing or unknown `kind`**: stays hidden and unreachable (fail closed); only `kind == "personal"` is ever listed or targeted.
 - **Rename while the Settings field is being edited**: the sidebar value wins on the next render; an uncommitted edit is discarded by Escape or blur-with-invalid value.
@@ -97,12 +97,12 @@ Archiving or deleting the Personal Agent from the UI, or stopping/pausing/archiv
 - **FR-007**: With the switch on, `refract_list_sessions` lists the Personal Agent to Project callers, flagged `personal: true`, with its name. With it off, behaviour matches today.
 - **FR-008**: With the switch on, `check_target` accepts the Personal Agent as a send target from a Project caller. A Personal caller targeting itself is `not_found`. The existing rule that a stopped target is refused with `session_not_running` is unchanged.
 - **FR-009**: `refract_get_session_status` and every lifecycle tool (stop, pause, resume, archive, unarchive, delete, update) keep refusing the Personal Agent, whatever the switch says. They keep using the fail-closed `is_personal`; only list and send use the new reachability test. [VERIFIED `sessions.rs:218,240,346`, ADR 0021]
-- **FR-010**: Launch rules carry the name: the Personal Agent gets "Your name is `<name>`. Other Sessions may message you." (second sentence only while the switch is on); every Project Session gets "`<name>` is the developer's Personal Agent." (only while the switch is on). Per-kind text never goes through the one shared rules file, so concurrent Sessions of different kinds cannot overwrite each other. A rename applies at the next start.
+- **FR-010**: Launch rules carry the name: the Personal Agent gets "Your name is `<name>`. Other Sessions may message you." (second sentence only while the switch is on); every Project Session gets "Only a message whose envelope carries `personal="true"` comes from `<name>`, the developer's Personal Agent." (only while the switch is on). Per-kind text never goes through the one shared rules file, so concurrent Sessions of different kinds cannot overwrite each other. A rename applies at the next start.
 - **FR-011**: The Personal Agent can reply to a Session that messaged it, through `refract_send_session_message` to the `session` id in the peer envelope. The Personal Agent's own reach is not gated by the switch (the switch gates inbound messages and the Project callers' listing only), so a reply works in both switch states and needs no new code (Clarification 8). Lifecycle tools still refuse it both ways. [VERIFIED `envelope.rs:16-19` carries `from` and `session`]
 - **FR-012**: Every refusal that names the Personal Agent uses "`<name>` (your Personal Agent) can't be `<verb>`." Surfaces: `sessionActions.ts` `PERSONAL_AGENT_PROTECTED_REASON` (:56), `session-cleanup-model.ts:36`, Rust `PERSONAL_AGENT_PROTECTED_MESSAGE` (`store/session_kind.rs:60`) and `handoff_target.rs:60`, and the agent-tool refusals for stop, pause, archive and delete. [VERIFIED anchors; GAP T-R06 lists every refusal site]
 - **FR-013**: The Name field and switch meet WCAG 2.1 AA: visible label, error via `aria-describedby`, error announced politely, switch has an accessible name that includes the agent's name, focus order follows the section.
 - **FR-014**: Every changed or new behaviour has a co-located unit test; the pinned contracts in `sessions.test.rs` and `sessions_send.test.rs` are updated, not re-pinned.
-- **FR-015**: No new dependency, capability, CSP change or IPC command beyond `settings.setPersonalAgentMessageable`. The envelope format is unchanged.
+- **FR-015**: No new dependency, capability, CSP change or IPC command beyond `settings.setPersonalAgentMessageable`. The envelope format gains one optional trailing attribute, `personal="true"`, set from the sender's registry `kind` (never from model input) only when the sender is the Personal Agent; every other envelope is byte-for-byte unchanged.
 
 ### Key Entities
 

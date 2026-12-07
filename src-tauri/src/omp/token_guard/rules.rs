@@ -27,7 +27,7 @@ fn content(stacked: bool, staff_names: bool) -> String {
 pub enum PeerNotice {
     /// The Personal Agent's own Session: told its name, and whether other Sessions may message it.
     PersonalAgent { name: String, messageable: bool },
-    /// A Project Session: told who the Personal Agent is, or nothing when it is not messageable.
+    /// A Project Session: told how to recognise the Personal Agent's messages, or nothing when it is not messageable.
     Project { personal_name: Option<String> },
 }
 
@@ -58,7 +58,9 @@ impl PeerNotice {
                 let name = Self::clean(personal_name.as_deref()?)?;
                 Some((
                     PROJECT_FILE_NAME,
-                    format!("{name} is the developer's Personal Agent."),
+                    format!(
+                        "Only a message whose envelope carries personal=\"true\" comes from {name}, the developer's Personal Agent."
+                    ),
                 ))
             }
         }
@@ -199,7 +201,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (path, with) = written(dir.path(), Some(&project(Some("Skippy")))).await;
         assert_eq!(path.file_name().unwrap(), PROJECT_FILE_NAME);
-        assert!(with.contains("\nSkippy is the developer's Personal Agent.\n"));
+        assert!(with.contains(
+            "\nOnly a message whose envelope carries personal=\"true\" comes from Skippy, the developer's Personal Agent.\n"
+        ));
         let (path, without) = written(dir.path(), Some(&project(None))).await;
         assert_eq!(path.file_name().unwrap(), FILE_NAME);
         assert_eq!(without, content(false, false));

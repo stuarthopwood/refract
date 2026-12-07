@@ -120,3 +120,7 @@ pub fn check_target<'a>(
     };
     Ok((row, relationship))
 }
+
+#[cfg(test)]
+#[path = "handoff_target.test.rs"]
+mod tests;
