@@ -1,0 +1,102 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const calls = vi.hoisted(() => ({ log: [] as string[], setManualOpen: vi.fn(), ranges: [] as unknown[] }))
+vi.mock('@/state/stage-toggle-store', () => ({
+  useStageToggleStore: {
+    getState: () => ({
+      setManualOpen: (sessionId: string, rowId: string, open: boolean) => {
+        calls.log.push('open')
+        calls.setManualOpen(sessionId, rowId, open)
+      }
+    })
+  }
+}))
+vi.mock('../jumpTopInset', () => ({ jumpTopInset: () => 40 }))
+vi.mock('./findDom', () => ({
+  getPane: () => {
+    calls.log.push('pane')
+    return pane
+  },
+  mountedRows: () => new Map([['row-1', row]]),
+  renderedRanges: () => {
+    calls.log.push('ranges')
+    return calls.ranges
+  }
+}))
+import { revealMatchWhenLanded, type RevealTarget } from './revealMatch'
+
+const viewport = { scrollTop: 0, getBoundingClientRect: () => ({ top: 0, bottom: 500 }) }
+const pane = { querySelector: () => viewport } as unknown as HTMLElement
+const row = { hasAttribute: () => true } as unknown as HTMLElement
+const offscreenRange = { getBoundingClientRect: () => ({ top: 700, bottom: 720 }) }
+
+const target = (over: Partial<RevealTarget> = {}): RevealTarget => ({
+  sessionId: 's1',
+  messageId: 'row-1',
+  ordinal: 0,
+  query: 'needle',
+  matchCase: false,
+  immediate: true,
+  ...over
+})
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) })
+  calls.log = []
+  calls.setManualOpen.mockClear()
+  calls.ranges = []
+  viewport.scrollTop = 0
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('revealMatchWhenLanded', () => {
+  it('scrolls_a_mounted_match_below_the_find_bar_without_opening_anything', () => {
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target())
+    expect(calls.setManualOpen).not.toHaveBeenCalled()
+    expect(viewport.scrollTop).toBe(660)
+  })
+
+  it('opens_the_collapsed_row_before_it_looks_for_the_match_text', () => {
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target({ revealToggleId: 'tool:abc' }))
+    expect(calls.setManualOpen).toHaveBeenCalledExactlyOnceWith('s1', 'tool:abc', true)
+    expect(calls.log.indexOf('open')).toBeLessThan(calls.log.indexOf('ranges'))
+  })
+
+  it('keeps_polling_until_the_opened_body_mounts_then_scrolls_to_the_match', () => {
+    revealMatchWhenLanded(target({ revealToggleId: 'tool:abc' }))
+    expect(viewport.scrollTop).toBe(0)
+    calls.ranges = [offscreenRange]
+    vi.advanceTimersByTime(80)
+    expect(viewport.scrollTop).toBe(660)
+    expect(calls.setManualOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives_up_when_the_opened_body_never_mounts', () => {
+    revealMatchWhenLanded(target({ revealToggleId: 'tool:abc' }))
+    vi.advanceTimersByTime(3200)
+    const settled = calls.log.length
+    vi.advanceTimersByTime(1000)
+    expect(calls.log.length).toBe(settled)
+    expect(viewport.scrollTop).toBe(0)
+  })
+
+  it('stops_at_the_first_attempt_for_a_row_with_no_collapsed_part', () => {
+    revealMatchWhenLanded(target())
+    vi.advanceTimersByTime(1000)
+    expect(calls.log.filter((entry) => entry === 'ranges')).toHaveLength(1)
+  })
+
+  it('cancel_stops_the_poll', () => {
+    const cancel = revealMatchWhenLanded(target({ revealToggleId: 'tool:abc' }))
+    cancel()
+    calls.ranges = [offscreenRange]
+    vi.advanceTimersByTime(500)
+    expect(viewport.scrollTop).toBe(0)
+  })
+})

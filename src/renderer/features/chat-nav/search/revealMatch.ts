@@ -1,3 +1,4 @@
+import { useStageToggleStore } from '@/state/stage-toggle-store'
 import { NAV_HIGHLIGHT_ATTRIBUTE } from '../highlightRow'
 import { jumpTopInset } from '../jumpTopInset'
 import { getPane, mountedRows, renderedRanges } from './findDom'
@@ -14,6 +15,8 @@ export interface RevealTarget {
   matchCase: boolean
   /** True when the row is already on screen, so there is no jump to wait for. */
   immediate: boolean
+  /** The disclosure that must be open for the match text to be in the DOM; opened the way a click does. */
+  revealToggleId?: string
 }
 
 /** After a jump lands (the row carries the landing flash), nudges the scroller so the current
@@ -21,13 +24,18 @@ export interface RevealTarget {
 export function revealMatchWhenLanded(target: RevealTarget): () => void {
   const startedAt = Date.now()
   let timer: number | undefined
+  if (target.revealToggleId) useStageToggleStore.getState().setManualOpen(target.sessionId, target.revealToggleId, true)
   function attempt() {
     const pane = getPane(target.sessionId)
     const row = pane ? mountedRows(pane).get(target.messageId) : undefined
     const landed = row?.hasAttribute(NAV_HIGHLIGHT_ATTRIBUTE) ?? false
     if (pane && row && (landed || target.immediate)) {
-      scrollMatchIntoView(pane, renderedRanges(row, target.query, target.matchCase)[target.ordinal])
-      return
+      const range = renderedRanges(row, target.query, target.matchCase)[target.ordinal]
+      // A just-opened body mounts a frame later, so keep polling until its text is there.
+      if (range || !target.revealToggleId) {
+        scrollMatchIntoView(pane, range)
+        return
+      }
     }
     if (Date.now() - startedAt < GIVE_UP_MS) timer = window.setTimeout(attempt, POLL_MS)
   }
