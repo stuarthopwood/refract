@@ -68,7 +68,6 @@ function rowText(item: TranscriptItem, opts: { showThinking: boolean }): ItemSea
       return isAskTool(item.tool) ? { kind: 'ask', text: askText(item) } : { kind: 'tool', text: toolText(item) }
     case 'notice':
     case 'turn-error':
-    case 'request':
       return { kind: 'notice', text: item.text }
     case 'advisory':
       return { kind: 'notice', text: join([item.text, item.guidance]) }

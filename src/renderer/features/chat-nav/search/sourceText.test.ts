@@ -71,16 +71,16 @@ describe('itemSearchText', () => {
     expect(found?.text).toContain('Postgres')
   })
 
-  it('maps_notice_turn_error_advisory_request_to_notice', () => {
+  it('maps_notice_turn_error_and_advisory_to_notice_and_leaves_request_cards_out', () => {
     const cases: TranscriptItem[] = [
       { kind: 'notice', id: 'n1', level: 'info', text: 'Context compacted' },
       { kind: 'turn-error', id: 'e1', text: 'Rate limited' },
-      { kind: 'request', id: 'r1', requestId: 'q', text: 'Approve the edit?', source: 'extension' } as TranscriptItem,
       { kind: 'advisory', id: 'v1', severity: 'concern', text: 'Risky change', guidance: 'Add a test' } as TranscriptItem
     ]
-    expect(cases.map((item) => itemSearchText(item, hide)?.kind)).toEqual(['notice', 'notice', 'notice', 'notice'])
-    expect(itemSearchText(cases[3]!, hide)?.text).toContain('Add a test')
+    expect(cases.map((item) => itemSearchText(item, hide)?.kind)).toEqual(['notice', 'notice', 'notice'])
+    expect(itemSearchText(cases[2]!, hide)?.text).toContain('Add a test')
     expect(itemSearchText(cases[0]!, hide)?.text).toBe('Context compacted')
+    expect(itemSearchText({ kind: 'request', id: 'r1', requestId: 'q' } as TranscriptItem, hide)).toBeNull()
   })
 
   it('finds_a_skill_prompt_body_and_an_agent_message_between_agents', () => {
