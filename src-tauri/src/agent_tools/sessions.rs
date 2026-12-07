@@ -343,7 +343,12 @@ pub async fn list(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError
 
 /// The messaging switch, read per call so turning it off needs no restart.
 pub(super) async fn personal_reachable(manager: &crate::session::SessionManager) -> bool {
-    manager.settings.lock().await.get().personal_agent_messageable
+    manager
+        .settings
+        .lock()
+        .await
+        .get()
+        .personal_agent_messageable
 }
 
 pub async fn get_status(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError> {
