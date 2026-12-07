@@ -103,6 +103,7 @@ async fn us2_3_a_turn_waiting_on_a_subagent_gets_the_turn_at_once_not_after_the_
 #[tokio::test]
 async fn us2_4_the_send_is_noted_for_the_normal_reaper_and_the_agent_is_not_stopped_by_it() {
     let fx = fixture_with(Stub::default()).await;
+    fx.agent.state.lock().await.status = SessionStatus::Idle;
     assert_eq!(fx.agent.last_activity_ms().await, None);
 
     fx.agent
