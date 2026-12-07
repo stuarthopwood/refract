@@ -350,7 +350,7 @@ impl SessionAgent {
                 }
             }
         }
-        super::launch_support::apply_rule_flags(self, &mut opts).await;
+        super::launch_support::apply_rule_flags(self, session, &mut opts).await;
 
         // Process-wide start slot and low-memory defer.
         let slot_guard = crate::session::start_queue::acquire_slot(self).await?;

@@ -4,7 +4,9 @@ use serde_json::{json, Value};
 
 use crate::omp::director_tools::ToolProfile;
 use crate::omp::process::{ApprovalMode as ProcApprovalMode, OmpProcess, OmpProcessOptions};
+use crate::omp::token_guard::rules::PeerNotice;
 use crate::store::registry::Session;
+use crate::store::session_kind::SessionKind;
 use crate::store::settings::ApprovalMode;
 
 use super::{SessionAgent, DEFAULT_REQUEST_TIMEOUT_MS, MAX_MESSAGE_PAGES, MESSAGES_PAGE_SIZE};
@@ -41,9 +43,13 @@ pub(super) fn to_process_mode(mode: ApprovalMode) -> ProcApprovalMode {
     }
 }
 
-/// Which optional blocks the Session rules file carries: the `gh stack` block (#1867) and the
-/// persona staffing block (#2675); also the Manager's persona name for `--agent-name`.
-pub(super) async fn apply_rule_flags(agent: &SessionAgent, opts: &mut OmpProcessOptions) {
+/// Which optional blocks the Session rules file carries: the `gh stack` block (#1867), the
+/// persona staffing block (#2675) and the Personal Agent line; also the Manager's persona name for `--agent-name`.
+pub(super) async fn apply_rule_flags(
+    agent: &SessionAgent,
+    session: &Session,
+    opts: &mut OmpProcessOptions,
+) {
     let (stack_setting, personas) = {
         let settings = agent.settings.lock().await;
         let settings = settings.get();
@@ -58,6 +64,33 @@ pub(super) async fn apply_rule_flags(agent: &SessionAgent, opts: &mut OmpProcess
     );
     opts.staff_names = personas;
     opts.agent_name = manager_agent_name(agent).await;
+    opts.peer_notice = peer_notice_for_launch(agent, session).await;
+}
+
+/// Pure so the kind table is testable without a launch. A Project Session gets no name while the
+/// switch is off or no Personal Agent is registered.
+fn peer_notice_for(
+    session: &Session,
+    personal_name: Option<&str>,
+    messageable: bool,
+) -> PeerNotice {
+    match session.kind {
+        SessionKind::Personal => PeerNotice::PersonalAgent {
+            name: session.name.clone(),
+            messageable,
+        },
+        SessionKind::Project => PeerNotice::Project {
+            personal_name: personal_name.filter(|_| messageable).map(str::to_string),
+        },
+    }
+}
+
+/// Reads the live registry and switch, so a rename or a toggle applies from the next launch.
+async fn peer_notice_for_launch(agent: &SessionAgent, session: &Session) -> Option<PeerNotice> {
+    let messageable = agent.settings.lock().await.get().personal_agent_messageable;
+    let registry = agent.registry.lock().await;
+    let personal_name = registry.personal_session().map(|s| s.name.as_str());
+    Some(peer_notice_for(session, personal_name, messageable))
 }
 
 /// The `taskName` of the persona a Manager works under, held again on this launch; `None` for a
