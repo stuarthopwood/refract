@@ -106,6 +106,7 @@ pub async fn item_message_with(
                     action,
                     text.as_deref(),
                     &recipient,
+                    None,
                 )?;
                 clear_resolved(file);
                 Ok((out, recipient))
