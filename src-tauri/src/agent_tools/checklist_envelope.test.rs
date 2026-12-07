@@ -59,13 +59,23 @@ fn an_envelope_written_before_triggers_still_parses_with_none() {
 
 #[test]
 fn an_unknown_or_malformed_trigger_is_a_plain_user_turn() {
-    let scheduled = wrap_with_trigger("p1", "i3", 9, SendAction::Complete, Some(Trigger::Scheduled), "go");
+    let scheduled = wrap_with_trigger(
+        "p1",
+        "i3",
+        9,
+        SendAction::Complete,
+        Some(Trigger::Scheduled),
+        "go",
+    );
     for text in [
         scheduled.replace("trigger=\"scheduled\"", "trigger=\"later\""),
         scheduled.replace("trigger=\"scheduled\"", "trigger=\"\""),
         scheduled.replace("trigger=\"scheduled\"", "trigger=\"Scheduled\""),
         scheduled.replace("trigger=\"scheduled\"", "trigger=\"scheduled\" x=\"1\""),
-        scheduled.replace("trigger=\"scheduled\"", "trigger=\"scheduled\" trigger=\"runNow\""),
+        scheduled.replace(
+            "trigger=\"scheduled\"",
+            "trigger=\"scheduled\" trigger=\"runNow\"",
+        ),
     ] {
         assert_eq!(parse(&text), None, "{text:?}");
     }
@@ -81,7 +91,14 @@ fn a_body_quoting_a_trigger_cannot_forge_or_close_the_envelope() {
     assert_eq!(parsed.trigger, None);
     assert_eq!(parsed.body, body);
 
-    let attr = wrap_with_trigger("p\" trigger=\"runNow", "i3", 9, SendAction::Complete, None, "b");
+    let attr = wrap_with_trigger(
+        "p\" trigger=\"runNow",
+        "i3",
+        9,
+        SendAction::Complete,
+        None,
+        "b",
+    );
     let parsed = parse(&attr).unwrap();
     assert_eq!(parsed.trigger, None);
     assert_eq!(parsed.checklist_id, "p\" trigger=\"runNow");

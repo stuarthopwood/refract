@@ -237,6 +237,112 @@ async fn checklist_item_to_a_busy_target_stays_a_follow_up() {
 }
 
 #[tokio::test]
+async fn a_steered_checklist_item_interrupts_a_busy_target_and_is_not_reported_queued() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub {
+        queue_prompts: true,
+        ..Stub::default()
+    })
+    .await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    assert_eq!(prompt_behaviours(&fx).await, [Some("steer".to_string())]);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_to_an_idle_target_is_a_plain_undecorated_prompt() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent.state.lock().await.pending_agent_notice = vec!["Handoff failed: boom".to_string()];
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    assert_eq!(prompt_behaviours(&fx).await, [None]);
+    assert_eq!(
+        fx.agent.state.lock().await.pending_agent_notice,
+        ["Handoff failed: boom"]
+    );
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_is_held_while_paused() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent.state.lock().await.pause.hold_for_test(Vec::new());
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Held);
+    assert!(prompts(&fx).await.is_empty());
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_notes_the_send_for_the_idle_reaper() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    for status in [SessionStatus::Idle, SessionStatus::Working] {
+        let fx = fixture_with(Stub {
+            queue_prompts: true,
+            ..Stub::default()
+        })
+        .await;
+        fx.agent.state.lock().await.status = status;
+        assert_eq!(fx.agent.last_activity_ms().await, None, "{status:?}");
+
+        fx.agent
+            .send_checklist_item_steered("<turn/>".to_string())
+            .await
+            .unwrap();
+
+        assert!(fx.agent.last_activity_ms().await.is_some(), "{status:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_wakes_an_idle_stopped_target_first() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    {
+        let mut state = fx.agent.state.lock().await;
+        state.status = SessionStatus::Stopped;
+        state.stop_reason = Some(crate::session::agent::status::idle_stop::REASON);
+    }
+
+    // The scratch Session's worktree is missing, so the start attempt fails with that code, where
+    // a send that never tried to start would fail with `agent-not-running`.
+    let err = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "worktree-missing");
+    fx.finish().await;
+}
+
+#[tokio::test]
 async fn a_held_session_message_drains_as_a_follow_up_on_resume() {
     use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
     let fx = fixture_with(Stub {

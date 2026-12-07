@@ -67,6 +67,19 @@ impl SessionAgent {
         self.deliver_verbatim(text, false).await
     }
 
+    /// Delivers a checklist item turn a scheduled run or Run now sends: it interrupts a busy
+    /// target instead of waiting behind its turn. OMP may still report a steer as queued, but it
+    /// reaches the running turn rather than after it, so it counts as sent.
+    pub async fn send_checklist_item_steered(
+        &self,
+        text: String,
+    ) -> Result<MessageDelivery, AgentError> {
+        Ok(match self.deliver_verbatim(text, true).await? {
+            MessageDelivery::Queued => MessageDelivery::Sent,
+            other => other,
+        })
+    }
+
     /// `steer` interrupts a busy target; without it a busy target queues the text as a follow-up.
     async fn deliver_verbatim(
         &self,
