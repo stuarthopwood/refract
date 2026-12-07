@@ -58,9 +58,10 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
   // The sub-card button (`interactive` false) holds this body, and a button may hold only phrasing content: spans (`block`/`flex`), never `p`/`ul`/`li`,
   // so its outcome is plain text there; the panel's tree row is a `div` and keeps the shared Markdown. Inside that button a reference is `nested`
   // (no second tab stop, FR-258); the agent's name is an identifier, so it stays plain.
+  // Find reads the name, role and outcome even inside the button (`data-find-text`); the status, duration, provenance and live rows are `data-search-skip`.
   const nested = !interactive
   return (
-    <span className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
+    <span data-find-text="" className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
       {flat ? (
         flatLead &&
         (!hasRole && title ? (
@@ -70,13 +71,13 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
         ))
       ) : (
         <span className="flex min-w-0 items-center gap-2 text-xs">
-          <span className="flex shrink-0 items-center gap-1">
+          <span data-search-skip="" className="flex shrink-0 items-center gap-1">
             <SubagentStatusGlyph status={status} />
             {status !== 'finished' && <span aria-hidden="true" className="text-muted-foreground">{SUBAGENT_STATUS_LABEL[status]}</span>}
           </span>
           <PersonaName displayName={displayName} title={title} ompId={ompId} className={cn('text-sm font-semibold text-card-foreground', !title && 'font-mono')} />
           {hasRole && <span className="min-w-0 truncate text-muted-foreground"><SessionRefText text={role} sessionId={sessionId} nested={nested} /></span>}
-          {!running && duration != null && <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{duration}</span>}
+          {!running && duration != null && <span data-search-skip="" className="ml-auto shrink-0 tabular-nums text-muted-foreground">{duration}</span>}
         </span>
       )}
       {!flat && whatItDid != null && whatItDid !== '' &&
@@ -90,13 +91,13 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
           </span>
         ))}
       {hasProvenanceRow && (
-        <span className="flex min-w-0 flex-wrap items-center gap-1">
+        <span data-search-skip="" className="flex min-w-0 flex-wrap items-center gap-1">
           <CausalBadge triggeredBy={triggeredBy} />
           <FileChipList files={filesTouched} label={FILES_TOUCHED_LABEL} interactive={interactive} />
         </span>
       )}
       {hasLive && (
-        <span className={cn('block space-y-2', !flat && 'border-t border-divider pt-2')}>
+        <span data-search-skip="" className={cn('block space-y-2', !flat && 'border-t border-divider pt-2')}>
           {!flat && <Heartbeat liveDetail={liveDetail} />}
           <SubStepList steps={subSteps} interactive={interactive} />
         </span>

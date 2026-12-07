@@ -5,8 +5,10 @@ import { isMidTurnProse } from '../../chat/groupMidTurnProse'
 import { isStageGroup, type StageGroup } from '../../chat/groupSubagentStages'
 import { groupTurnStages } from '../../chat/groupTurnStages'
 import { reuseUnchangedTurns, splitIntoTurns, type Turn } from '../../chat/splitIntoTurns'
-import { stageHeading } from '../../chat/stageMeta'
+import { extractTaskGoalPreview, plainSummary, stageHeading } from '../../chat/stageMeta'
 import { rowVisibility } from '../../chat/transcriptRowVisibility'
+import { repeatsStageTitle, stageRowModel } from '../../subagents/card/stageRowModel'
+import type { SubAgentItem } from '../../subagents/viewModel'
 import { deriveHeader } from '../../subagents/viewModel/derive'
 import type { StageNumbers } from '../../subagents/viewModel/numbering'
 import type { FindKind } from './findKind'
@@ -84,13 +86,35 @@ function toolReveal(row: AdvisoryGroupedTranscriptItem): Pick<FindRow, 'revealTo
   return { revealToggleId: toolGroupToggleRowId(row.id), ...nested }
 }
 
+/** A persona's name reads with its title, as `PersonaName` draws it. */
+function personaText(displayName: string, title: string | undefined): string {
+  return title ? `${displayName}, ${title}` : displayName
+}
+
+/**
+ * One agent's words as `SubagentCardBody` draws them: a single-agent Stage's flat line is the role, else the name when it adds to
+ * the Stage title; a full card is name, role, then the outcome as plain text.
+ */
+function agentCardRuns(agent: SubAgentItem, flat: boolean, stageTitle: string | null): Array<string | undefined> {
+  const { displayName, title, role, whatItDid } = agent
+  if (!flat) return [personaText(displayName, title), role, whatItDid ? plainSummary(whatItDid) : undefined]
+  if (role) return [role]
+  return repeatsStageTitle(displayName, stageTitle) ? [] : [personaText(displayName, title)]
+}
+
 function subagentsCardText(stages: readonly StageGroup[]): string {
   const views = stages.map((stage) => stage.view)
   const header = deriveHeader(views)
   const lines: Array<string | undefined> = ['Subagents', header.headerStats, header.overallGoal]
-  for (const view of views) {
-    lines.push(stageHeading(view.number, view.cleanTitle), view.outcomeSummary)
-    for (const agent of view.agents) lines.push(agent.displayName, agent.whatItDid)
+  for (const stage of stages) {
+    const { view } = stage
+    // The heading's `·` is aria-hidden, so the number and the title are two runs; a one-agent Stage also names its agent in the header chip.
+    const { chipAgent, outcome } = stageRowModel(view)
+    lines.push(stageHeading(view.number, null), view.cleanTitle ?? undefined, chipAgent?.displayName, outcome)
+    const flat = stage.items.length === 1
+    // Under the header: the Stage's brief, else a lone agent's goal preview (`ChainStageLine`).
+    lines.push(stage.context ?? (flat ? (extractTaskGoalPreview(stage.items[0]!.task) ?? undefined) : undefined))
+    for (const agent of view.agents) lines.push(...agentCardRuns(agent, flat, view.cleanTitle))
   }
   return lines.filter((line): line is string => !!line).join('\n')
 }
