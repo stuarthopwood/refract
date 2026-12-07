@@ -32,5 +32,5 @@ Until now no agent Session tool could see or reach the **Personal Agent**. Issue
 **Addendum 2026-12-07 (reply path and refusal copy; delta grill with Stuart, issue #2510 decisions 7 and 8):**
 
 - **The Personal Agent can reply.** With the switch on, it can answer a Session that messaged it with `refract_send_session_message` to the `session` id in the peer envelope. It still cannot status or run lifecycle tools on any Session, and lifecycle tools still refuse it both ways.
-- **Reach is an open question.** On `main` the Personal Agent already lists and messages every Project Session as a caller. Whether this addendum narrows that to reply-only is recorded as OQ-1 in spec 153; until Stuart decides, nothing here narrows it.
+- **Reach is settled.** On `main` the Personal Agent already lists and messages every Project Session as a caller. Stuart decided on 2026-12-07 to keep that reach (spec 153, Clarification 8). Nothing here narrows it.
 - **Refusals name the agent and keep the role**, for example "Skippy (your Personal Agent) can't be archived or deleted.", in the renderer and in the agent-tool refusals for stop, pause, archive and delete.

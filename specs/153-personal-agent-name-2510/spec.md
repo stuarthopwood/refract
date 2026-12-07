@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/2510-personal-agent-name`
 **Created**: 2026-12-07
-**Status**: Draft (clarified; one open question, see [Clarifications](#clarifications))
+**Status**: Draft (clarified; no open questions, see [Clarifications](#clarifications))
 **Input**: Issue #2510 (grilled 2026-12-01, decisions 1-6) and the `Decided 2026-12-07` comment (decisions 7-9). Decisions 7-9 override the issue body where they differ: the Personal Agent may reply to the Session that messaged it, refusal copy names the agent plus its role, and tests are required (the issue's no-new-tests note is void since #1920). [ADR 0021](../../docs/adr/0021-personal-agent-accepts-peer-messages.md) records the channel and gets an addendum for the reply path. Tags: **[VERIFIED]** read in this worktree (`origin/main` at `979f473b0`); **[INFERENCE]** not read; **[GAP]** unknown, settled by the named task. Skippy-Brain recall ("Refract Personal Agent name peer messages spec") returned the 2026-12-01 decision note for #2510/#2515 (name everywhere, rules line, messageable behind a switch; the Rive character epic stays separate); it matches the issue and nothing else was relied on.
 
 ## Summary
@@ -50,7 +50,7 @@ With the switch on (the default), a Project Session lists Sessions, sees "Skippy
 
 A Project Session asks Skippy something. Skippy answers with `refract_send_session_message` to the sender id it read in the envelope.
 
-**Independent Test**: `check_target` accepts a Project target from a Personal caller (see the open question for scope).
+**Independent Test**: `check_target` accepts a Project target from a Personal caller.
 
 **Acceptance Scenarios**:
 
@@ -98,7 +98,7 @@ Archiving or deleting the Personal Agent from the UI, or stopping/pausing/archiv
 - **FR-008**: With the switch on, `check_target` accepts the Personal Agent as a send target from a Project caller. A Personal caller targeting itself is `not_found`. The existing rule that a stopped target is refused with `session_not_running` is unchanged.
 - **FR-009**: `refract_get_session_status` and every lifecycle tool (stop, pause, resume, archive, unarchive, delete, update) keep refusing the Personal Agent, whatever the switch says. They keep using the fail-closed `is_personal`; only list and send use the new reachability test. [VERIFIED `sessions.rs:218,240,346`, ADR 0021]
 - **FR-010**: Launch rules carry the name: the Personal Agent gets "Your name is `<name>`. Other Sessions may message you." (second sentence only while the switch is on); every Project Session gets "`<name>` is the developer's Personal Agent." (only while the switch is on). Per-kind text never goes through the one shared rules file, so concurrent Sessions of different kinds cannot overwrite each other. A rename applies at the next start.
-- **FR-011**: The Personal Agent can reply to a Session that messaged it, through `refract_send_session_message` to the `session` id in the peer envelope. Under variant A of OQ-1 the Personal Agent's own reach is not gated by the switch (the switch gates inbound messages and its listing only), so a reply works in both switch states; under variant B a reply works only to Sessions that messaged it while the switch was on. Lifecycle tools still refuse it both ways. [VERIFIED `envelope.rs:16-19` carries `from` and `session`]
+- **FR-011**: The Personal Agent can reply to a Session that messaged it, through `refract_send_session_message` to the `session` id in the peer envelope. The Personal Agent's own reach is not gated by the switch (the switch gates inbound messages and the Project callers' listing only), so a reply works in both switch states and needs no new code (Clarification 8). Lifecycle tools still refuse it both ways. [VERIFIED `envelope.rs:16-19` carries `from` and `session`]
 - **FR-012**: Every refusal that names the Personal Agent uses "`<name>` (your Personal Agent) can't be `<verb>`." Surfaces: `sessionActions.ts` `PERSONAL_AGENT_PROTECTED_REASON` (:56), `session-cleanup-model.ts:36`, Rust `PERSONAL_AGENT_PROTECTED_MESSAGE` (`store/session_kind.rs:60`) and `handoff_target.rs:60`, and the agent-tool refusals for stop, pause, archive and delete. [VERIFIED anchors; GAP T-R06 lists every refusal site]
 - **FR-013**: The Name field and switch meet WCAG 2.1 AA: visible label, error via `aria-describedby`, error announced politely, switch has an accessible name that includes the agent's name, focus order follows the section.
 - **FR-014**: Every changed or new behaviour has a co-located unit test; the pinned contracts in `sessions.test.rs` and `sessions_send.test.rs` are updated, not re-pinned.
@@ -121,10 +121,7 @@ Resolved from decisions 1-9 and the verified code; each "Spec default" is a deri
 5. **Per-kind rules vs one shared file.** `rules.rs` writes one `refract-rules.md` for all Sessions [VERIFIED `rules.rs:23-100`]; per-kind text needs its own file(s) (FR-010).
 6. **Character names.** Spec 152 character/pack names stay independent of this name (`CONTEXT.md`).
 7. **Switch off, reply path.** Off means "matches today": nobody can message it, and the list omits it.
-
-### Open question (not guessed)
-
-**OQ-1. How wide is the Personal Agent's own reach?** Decision 7 says it "cannot list or message other Project Sessions". On `main` the Personal Agent as a *caller* can list every Project and message any running Project Session, and tests pin that (`sessions.test.rs` `a_personal_caller_lists_every_project...`, `sessions_send.test.rs` `the_personal_agent_reaches_a_running_session_in_any_project`) [VERIFIED]; ADR 0021 says it "holds tools across every Project". Either decision 7 only says the new switch adds no reach beyond replying (current reach unchanged) or it narrows the Personal Agent to reply-only. **Spec default (variant A)**: current reach is unchanged and nothing in this slice narrows it; the reply path is then covered by it. **Variant B** (narrow to senders only) needs a per-Personal-Agent record of Session ids that messaged it and changes two pinned tests; the plan prices it in [plan.md](./plan.md#variant-b-if-stuart-narrows-the-personal-agent). Stuart decides before task R03 starts; R03 is written for A.
+8. **OQ-1, how wide is the Personal Agent's reach?** Resolved 2026-12-07, Stuart: keep the current reach. As a caller the Personal Agent lists every Project and messages any running Project Session, as on `main` (`sessions.test.rs` `a_personal_caller_lists_every_project...`, `sessions_send.test.rs` `the_personal_agent_reaches_a_running_session_in_any_project`). The switch gates only inbound messages and the Project callers' listing. Lifecycle tools still refuse it both ways.
 
 ## Success Criteria *(mandatory)*
 

@@ -24,8 +24,8 @@ All 15 FRs and 7 SCs map to at least one task. 11 Rust tasks (R01-R11), 9 render
 
 | # | Severity | Finding | Resolution |
 |---|---|---|---|
-| 1 | HIGH | FR-011 and US3 said a reply needs the switch on (decision 7), but under variant A (current reach unchanged) the Personal Agent's own sends are not gated by the switch, so the text contradicted the design. | FR-011 now states both variants explicitly; OQ-1 carries the question to Stuart. Fixed. |
-| 2 | MEDIUM | Decision 7 ("cannot list or message other Project Sessions") conflicts with shipped, tested behaviour and ADR 0021 context. Cannot be settled from the decisions. | Recorded as **OQ-1**, spec default variant A, variant B priced in plan.md (R03b). **Open**, reported to Main. |
+| 1 | HIGH | FR-011 and US3 said a reply needs the switch on (decision 7), but the Personal Agent's own sends are not gated by the switch, so the text contradicted the design. | FR-011 states the settled behaviour: a reply works in both switch states. Fixed. |
+| 2 | MEDIUM | Decision 7 ("cannot list or message other Project Sessions") conflicts with shipped, tested behaviour and ADR 0021 context. | Stuart decided on 2026-12-07: keep the current reach (spec Clarification 8). Fixed. |
 | 3 | MEDIUM | The spec asserted OS notifications already show the Session name; `events.rs` was not read in this docs run. | Tagged INFERENCE; R10 reads it and adds a pinning test. Fixed. |
 | 4 | MEDIUM | Decision 3's rules line says "may message you", false when the switch is off. | Clarification 4: the sentence is dropped when off at launch; Project lines omitted. Contract table added. Fixed. |
 | 5 | MEDIUM | A shared `refract-rules.md` cannot hold per-Session-kind text; two concurrent Sessions would overwrite it. | Plan and FR-010 require per-kind files; R07 tests it. Fixed. |

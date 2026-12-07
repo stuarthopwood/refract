@@ -1,7 +1,7 @@
 # Implementation Plan: Name the Personal Agent and let Sessions message it (#2510)
 
 **Branch**: `docs/2510-spec` (docs); implementation lanes branch from `origin/main` | **Date**: 2026-12-07 | **Spec**: [spec.md](./spec.md)
-**Input**: spec 153 (clarified, one open question), [ADR 0021](../../docs/adr/0021-personal-agent-accepts-peer-messages.md) plus its reply-path addendum, [contracts/name-and-messaging.md](./contracts/name-and-messaging.md). Citations are as read in this worktree (`origin/main` at `979f473b0`). **VERIFIED** = read; **INFERENCE** = not read; **GAP** = unknown a named task settles.
+**Input**: spec 153 (clarified, no open questions), [ADR 0021](../../docs/adr/0021-personal-agent-accepts-peer-messages.md) plus its reply-path addendum, [contracts/name-and-messaging.md](./contracts/name-and-messaging.md). Citations are as read in this worktree (`origin/main` at `979f473b0`). **VERIFIED** = read; **INFERENCE** = not read; **GAP** = unknown a named task settles.
 
 ## Summary
 
@@ -58,11 +58,7 @@ One Rust function `validate_personal_agent_name(&str) -> Result<String, NameErro
 - `list_value(..., personal_reachable: bool)`: a Project caller sees the `personal` row only when `personal_reachable`; the row gains `"personal": true`. A Personal caller never sees its own row (unchanged).
 - `check_target(..., personal_reachable: bool)`: allows a `personal` target from a Project caller when `personal_reachable`; self-target stays `not_found`; running check unchanged.
 - Description text of `refract_list_sessions` and `refract_send_session_message` mentions the Personal Agent row and the reply; the two tests that assert description text are updated.
-- Variant A (spec default for OQ-1): a Personal caller keeps today's reach, so replying needs no new code.
-
-### Variant B (if Stuart narrows the Personal Agent)
-
-Add a per-Session `HashSet<String>` of sender ids on the Personal Agent's `SessionAgent`, filled when a peer envelope is delivered to it; the Personal caller's `check_target` and list accept only those ids. This changes `sessions.test.rs` `a_personal_caller_lists_every_project...`/`..._keeps_the_project_filter...` and `sessions_send.test.rs` `the_personal_agent_reaches_a_running_session_in_any_project`, and costs one extra task (R03b). Not built unless decided.
+- A Personal caller keeps today's reach, as Stuart decided on 2026-12-07, so replying needs no new code.
 
 ### Rules lines (FR-010)
 
@@ -103,4 +99,3 @@ scripts/verify-tauri-2510.mjs
 2. **Stale rules after rename or toggle**: accepted by decision 3; refusals read the live name and the switch.
 3. **Shared rules file clobbering**: avoided by per-kind files (FR-010).
 4. **Parity gate**: the new IPC constant and its Rust handler land in one lane (R), see tasks.
-5. **Open question OQ-1** changes two pinned tests; R03 is written for variant A and is blocked on Stuart's answer only if he picks B.
