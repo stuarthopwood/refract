@@ -109,22 +109,25 @@ impl SessionAgent {
     }
 
     /// A send that meets an idle stop waits for it to end, then starts the agent again, rather than
-    /// writing to the closing process.
+    /// writing to the closing process. An agent an idle stop already ended (no process, stopped for
+    /// `idle-timeout`) starts again too: a send to it must not fail only because the reaper ran first.
     pub(in crate::session::agent) async fn wake_after_idle_stop(&self) -> Result<(), AgentError> {
         let finished = {
             let state = self.state.lock().await;
-            if !state.idle_stop.stopping {
-                return Ok(());
-            }
-            state.idle_stop.finished.clone()
+            state
+                .idle_stop
+                .stopping
+                .then(|| state.idle_stop.finished.clone())
         };
-        loop {
-            // Created before the check, so an end between the check and the wait is not missed.
-            let ended = finished.notified();
-            if !self.state.lock().await.idle_stop.stopping {
-                break;
+        if let Some(finished) = finished {
+            loop {
+                // Created before the check, so an end between the check and the wait is not missed.
+                let ended = finished.notified();
+                if !self.state.lock().await.idle_stop.stopping {
+                    break;
+                }
+                ended.await;
             }
-            ended.await;
         }
         let stopped_while_idle = {
             let state = self.state.lock().await;

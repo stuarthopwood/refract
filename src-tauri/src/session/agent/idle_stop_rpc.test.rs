@@ -181,3 +181,71 @@ async fn a_message_sent_during_an_idle_stop_that_lost_the_race_is_delivered() {
     assert_eq!(prompts, ["<env/>"]);
     fx.finish().await;
 }
+
+/// A Session whose agent has no process, stopped for `reason`, the state a finished stop leaves.
+async fn stopped_fixture(reason: Option<&'static str>) -> Fixture {
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    {
+        let mut state = fx.agent.state.lock().await;
+        state.status = SessionStatus::Stopped;
+        state.stop_reason = reason;
+    }
+    fx
+}
+
+async fn steered_send(fx: &Fixture) -> Result<serde_json::Value, crate::session::AgentError> {
+    within(
+        fx.agent
+            .send_unheld_with("<env/>".to_string(), None, false, false, true),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn an_agent_an_idle_stop_ended_is_still_found_with_no_process() {
+    let fx = stopped_fixture(Some(REASON)).await;
+
+    let found = fx
+        .manager
+        .get_agent(&fx.agent.session_id)
+        .expect("the agent object outlives an idle stop");
+    assert!(Arc::ptr_eq(&found, &fx.agent));
+    let state = found.state.lock().await;
+    assert!(state.process.is_none());
+    assert!(!state.idle_stop.stopping);
+    assert_eq!(state.stop_reason, Some(REASON));
+    drop(state);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_send_to_an_agent_an_idle_stop_already_ended_starts_it_first() {
+    let fx = stopped_fixture(Some(REASON)).await;
+
+    // The scratch Session's worktree is missing, so a start attempt fails with that code, where a
+    // send that never tried to start would fail with `agent-not-running`.
+    let err = steered_send(&fx).await.unwrap_err();
+    assert_eq!(err.code, "worktree-missing");
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_send_to_an_agent_stopped_for_another_reason_does_not_start_it() {
+    for reason in [
+        None,
+        Some("agent-exited"),
+        Some("start-failed"),
+        Some("not-started"),
+    ] {
+        let fx = stopped_fixture(reason).await;
+
+        let err = steered_send(&fx).await.unwrap_err();
+
+        assert_eq!(err.code, "agent-not-running", "{reason:?}");
+        fx.finish().await;
+    }
+}
