@@ -43,9 +43,9 @@ If lanes become stack layers, R is the lower layer and U sits on R. R01 (contrac
 
 - [x] **J01** Merge R and U (stack or rebase), run the IPC parity gate and `pnpm typecheck` on the joined tree.
 - [x] **J02** `ci:local` once on the joined tree. (Every step passed; cargo steps ran with `CARGO_BUILD_JOBS=1` after a paging-file OOM at 2.)
-- [x] **J03** Live check. Write `scripts/verify-tauri-2510.mjs` modelled on the existing `verify-tauri-*.mjs` scripts (read two first), run on its own copy of the exe with a scratch data dir and WebView2 profile: rename in Settings and assert row, accessible name, empty state, composer placeholder, refusal text; toggle the switch and assert the list tool's result with it on and off; send a real Project-to-Personal message and a reply. Screenshots to the scratch folder. SC-001, SC-003, SC-007.
-- [ ] **J04** Docs reconcile. Check `CONTEXT.md` and ADR 0021's addendum still match what shipped (FR wording, refusal strings, reach decision); set the `docs/PLAN.md` row to done with the PR numbers.
-- [ ] **J05** Five-reviewer gate, converge, merge. Report open items.
+- [x] **J03** Live check. Write `scripts/verify-tauri-2510.mjs` modelled on the existing `verify-tauri-*.mjs` scripts (read two first), run on its own copy of the exe with a scratch data dir and WebView2 profile: rename in Settings and assert row, accessible name, empty state, composer placeholder, refusal text; toggle the switch and assert the list tool's result with it on and off; send a real Project-to-Personal message and a reply. Screenshots to the scratch folder. SC-001, SC-003, SC-007. Result: 28 checks pass; the one failure, the real registry's modification time changing with its size unchanged, came from the developer's own Refract app running during the check (follow-up #2763).
+- [x] **J04** Docs reconcile. Check `CONTEXT.md` and ADR 0021's addendum still match what shipped (FR wording, refusal strings, reach decision); set the `docs/PLAN.md` row to done with the PR numbers.
+- [x] **J05** Five-reviewer gate, converge, merge. Report open items.
 
 ## Dependencies
 
