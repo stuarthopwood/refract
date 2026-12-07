@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import type * as RowModule from './ChecklistRow'
 import type * as RevealModule from './reveal'
+import type * as StepCardModule from '@/components/StepCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -22,6 +23,18 @@ vi.mock('./ChecklistRow', async (importOriginal) => {
     ChecklistRow: (props: ComponentProps<typeof RowModule.ChecklistRow>) => {
       rowProps.push(props)
       return createElement(actual.ChecklistRow, props)
+    }
+  }
+})
+
+const cardProps = vi.hoisted(() => [] as ComponentProps<typeof StepCardModule.StepCard>[])
+vi.mock('@/components/StepCard', async (importOriginal) => {
+  const actual = await importOriginal<typeof StepCardModule>()
+  return {
+    ...actual,
+    StepCard: (props: ComponentProps<typeof StepCardModule.StepCard>) => {
+      cardProps.push(props)
+      return createElement(actual.StepCard, props)
     }
   }
 })
@@ -340,5 +353,65 @@ describe('ChecklistPanel Mine tab', () => {
       return rowProps.filter((props) => props.isNext).map((props) => props.item.id)
     })
     expect(nextHolders).toEqual([[], ['b']])
+  })
+})
+
+describe('ChecklistPanel Graph view', () => {
+  const demo = [
+    makeItem({ id: 'i1', group: 'Plan', status: 'complete' }),
+    makeItem({ id: 'i2', group: 'Plan', dependsOn: ['i1'] }),
+    makeItem({ id: 'i3', group: 'Ship', dependsOn: ['i2'] }),
+    makeItem({ id: 'i4', group: 'Ship', dependsOn: ['i2'] }),
+    makeItem({ id: 'i5', dependsOn: ['i3'] })
+  ]
+  const pair = 'aria-label="Can run in parallel: #i3, #i4"'
+  const renderGraph = (items: ChecklistItem[], view: ChecklistView = 'graph'): string => {
+    cardProps.length = 0
+    seed({ checklist: makeChecklist({ items }), loaded: true })
+    setView(view)
+    return render()
+  }
+  const rowIds = (card: (typeof cardProps)[number]): string[] => card.rows.map((row) => row.id)
+
+  it('Given the demo checklist, Then the cards are the group labels in order and Other steps last', () => {
+    renderGraph(demo)
+    expect(cardProps.map((card) => [card.heading, rowIds(card)])).toEqual([['Plan', ['i1', 'i2']], ['Ship', ['i3', 'i4']], ['Other steps', ['i5']]])
+  })
+
+  it('Given no step has a group label, Then there is one card with no heading', () => {
+    renderGraph(demo.map((item) => makeItem({ ...item, group: undefined })))
+    expect(cardProps).toHaveLength(1)
+    expect(cardProps[0]?.heading).toBeNull()
+    expect(rowIds(cardProps[0] as (typeof cardProps)[number])).toEqual(['i1', 'i2', 'i3', 'i4', 'i5'])
+  })
+
+  it('Given a waits-on link, When it is opened, Then a reveal is requested for that step in this checklist', () => {
+    const requestReveal = vi.fn()
+    const original = useChecklistStore.getState().requestReveal
+    useChecklistStore.setState({ requestReveal })
+    try {
+      renderGraph(demo)
+      cardProps[0]?.onOpen('i1')
+      expect(requestReveal).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', checklistId: 'p1', itemId: 'i1' })
+    } finally {
+      useChecklistStore.setState({ requestReveal: original })
+    }
+  })
+
+  it('Given a parallel pair, Then the list, the graph box and the card all bracket the same pair, the graph box hidden from assistive tech', () => {
+    const brackets = (html: string): string[] => html.match(/<div[^>]*data-slot="parallel-bracket"[^>]*>/g) ?? []
+    const named = brackets(renderGraph(demo, 'all')).filter((tag) => tag.includes(pair))
+    expect(named).toHaveLength(1)
+    const inGraph = brackets(renderGraph(demo))
+    expect(inGraph).toHaveLength(2)
+    expect(inGraph.filter((tag) => tag.includes(pair))).toHaveLength(1)
+    expect(inGraph.filter((tag) => tag.includes('aria-hidden="true"'))).toHaveLength(1)
+  })
+
+  it('Given the Graph, Then the list rows are not rendered; Given All, Then no card is', () => {
+    expect(renderGraph(demo)).not.toContain('data-checklist-item')
+    const html = renderGraph(demo, 'all')
+    expect(cardProps).toHaveLength(0)
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['i1', 'i2', 'i3', 'i4', 'i5'])
   })
 })

@@ -8,12 +8,15 @@ import { assigneeLabel } from './checklist-assignee'
 import { useSessionsStore } from '@/state/sessions-store'
 import { FilterTabs } from '@/components/FilterTabs'
 import { DependencyGraph } from '@/components/DependencyGraph'
+import { StepCard } from '@/components/StepCard'
 import { ParallelBracket } from '@/components/ParallelBracket'
 import type { Checklist, ChecklistItem } from '../../../../shared/checklist'
 import type { ChecklistView } from '../../../../shared/checklistView'
 import { useRepositoryAvatarUrl } from '../../chat/useRepositoryAvatarUrl'
 import { useRepositoryUserName } from '../../chat/useRepositoryUserName'
 import { computeNextId } from './checklist-next'
+import { graphView } from './graph-cards'
+import { itemTargetSession } from './item-controls'
 import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
@@ -56,11 +59,35 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
   const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
   const nextId = useMemo(() => computeNextId(checklist.items), [checklist.items])
+  // Cards, node states and split group names are built once per snapshot, and only for the Graph.
+  const graph = useMemo(() => {
+    if (view !== 'graph') return null
+    // A step's turn goes to its assignee, so "agent working" follows that Session, not the open panel's.
+    const isRunning = (item: ChecklistItem) => {
+      const targetId = itemTargetSession(item, sessionId)
+      return targetId === sessionId ? agentRunning : (sessions.find((s) => s.id === targetId)?.status ?? 'stopped') !== 'stopped'
+    }
+    return graphView(checklist.items, isRunning, nextId)
+  }, [view, checklist.items, agentRunning, sessions, sessionId, nextId])
   const listRef = useRef<HTMLDivElement>(null)
   const focusKeeper = useKeepRowFocus(listRef, checklist.id, sections)
-  // The graph shows every item whatever the filter; a node opens its row, which a reveal request brings up under **All**.
-  if (view === 'graph') {
-    return <DependencyGraph items={checklist.items} nextId={nextId} onOpenItem={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })} />
+  // The graph shows every item whatever the filter; a node or a card's id opens its row, which a reveal request brings up under **All**.
+  if (graph !== null) {
+    const open = (itemId: string) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })
+    const cards = (
+      <div className="flex flex-col gap-2">
+        {graph.cards.map((card, index) => (
+          // Keyed by position: a real group may be labelled "Other steps" or "plain", which would collide with a heading-based key.
+          <StepCard key={index} heading={card.heading} rows={card.rows} groups={card.groups} onOpen={open} />
+        ))}
+        {graph.splitGroups.map((name) => (
+          <p key={name} className="px-1 text-xs text-muted-foreground">
+            {name}
+          </p>
+        ))}
+      </div>
+    )
+    return <DependencyGraph items={checklist.items} nextId={nextId} stateOf={(id) => graph.states.get(id) ?? 'open'} onOpenItem={open} cards={cards} />
   }
   if (sections.length === 0) return <InlineStatus>{view === 'mine' ? 'None of the steps are yours.' : 'All items are complete.'}</InlineStatus>
   const renderRow = (item: Checklist['items'][number]) => (
