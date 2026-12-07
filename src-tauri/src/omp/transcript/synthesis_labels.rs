@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex, TryLockError};
 
 use super::{TranscriptItem, TranscriptState};
 
-/// The synthesised labels of one card; both are `None` until the call has a synthesis.
+/// The synthesised labels of one card; all are `None` until the call has a synthesis.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SubagentLabels {
     pub role: Option<String>,
     pub overall_goal: Option<String>,
+    pub stage_title: Option<String>,
 }
 
 /// Where the labels come from. Read-only by contract, so the transcript can never trigger a synthesis.
@@ -42,6 +43,7 @@ fn label_unlabelled(items: &mut [Arc<TranscriptItem>], lookup: &dyn SynthesisLoo
             spec_index,
             role: None,
             overall_goal: None,
+            stage_title: None,
             ..
         } = item.as_ref()
         else {
@@ -52,11 +54,15 @@ fn label_unlabelled(items: &mut [Arc<TranscriptItem>], lookup: &dyn SynthesisLoo
             continue;
         }
         if let TranscriptItem::Subagent {
-            role, overall_goal, ..
+            role,
+            overall_goal,
+            stage_title,
+            ..
         } = Arc::make_mut(item)
         {
             *role = labels.role;
             *overall_goal = labels.overall_goal;
+            *stage_title = labels.stage_title;
             changed = true;
         }
     }

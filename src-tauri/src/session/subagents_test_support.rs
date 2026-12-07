@@ -121,6 +121,7 @@ pub(in crate::session) async fn seed_running_subagent(agent: &SessionAgent) {
                 background: false,
                 role: None,
                 overall_goal: None,
+                stage_title: None,
                 card_summary: None,
                 files_touched: Vec::new(),
                 recent_steps: Vec::new(),
