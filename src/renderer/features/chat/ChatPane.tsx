@@ -612,7 +612,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       onDragOver={handlePaneDragOver}
       onDragLeave={handlePaneDragLeave}
       onDrop={(event) => void handlePaneDrop(event)}
-      className="relative isolate flex h-full flex-col overflow-hidden"
+      className="relative isolate flex h-full flex-col overflow-hidden [container-type:inline-size]"
     >
       {isDraggingFiles && (
         <div

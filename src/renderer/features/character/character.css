@@ -20,14 +20,15 @@
  * container: above 32rem the content reserves a gutter for the corner (unlayered, so it outranks the utility padding);
  * below it the corner is hidden instead, which also takes its Hide button out of the tab order.
  */
-@container (min-width: 32rem) {
+@container (width >= 32rem) {
   :has(> .character-corner) [data-slot='message-scroller-content'] {
     padding-inline-end: 7.5rem;
   }
 }
 
-@container (max-width: 31.99rem) {
-  .character-corner {
+@container (width < 32rem) {
+  .character-corner,
+  .show-character-button {
     display: none;
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { claimControlFocus, requestControlFocus } from './characterFocus'
+import { claimControlFocus, focusComposer, requestControlFocus } from './characterFocus'
 import { setCharacterHidden, useCharacterHidden } from './characterHidden'
 import { useCharacterAvailable } from './useCharacterAvailable'
 
@@ -21,13 +21,14 @@ export function ShowCharacterButton({ sessionId }: { sessionId: string }) {
   return (
     <Button
       ref={buttonRef}
+      className="show-character-button"
       type="button"
       variant="ghost"
       size="xs"
       aria-label="Show character, Personal Agent"
       onClick={() => {
         setCharacterHidden(sessionId, false)
-        requestControlFocus(sessionId, 'hide', HIDE_BUTTON_WAIT_MS)
+        requestControlFocus(sessionId, 'hide', HIDE_BUTTON_WAIT_MS, () => focusComposer(sessionId))
       }}
     >
       Show character

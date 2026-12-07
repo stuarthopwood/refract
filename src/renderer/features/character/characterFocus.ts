@@ -9,6 +9,11 @@ interface Request {
 
 const requests = new Map<string, Request>()
 
+/** Puts focus in a Session's composer, for when the control a request named never mounted. */
+export function focusComposer(sessionId: string): void {
+  document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"] [aria-label="Message"]`)?.focus()
+}
+
 /**
  * Asks the next mounted `control` for this Session to take focus. An unclaimed request lapses after
  * `waitMs` and then runs `fallback`, so a stale request can never steal focus later.

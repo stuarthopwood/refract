@@ -184,7 +184,16 @@ describe('watchComposerActivity', () => {
     stop()
     vi.advanceTimersByTime(10_000)
     useDraftStore.getState().setText(PERSONAL, '')
-    expect(send.mock.calls).toEqual([[PERSONAL, true]])
+    expect(send.mock.calls).toEqual([[PERSONAL, true], [PERSONAL, false]])
     expect(doc.listenerCount).toBe(0)
+  })
+
+  it('Given a draft already typed, When the watcher starts, Then it reports active at once, and false when it stops', () => {
+    useDraftStore.getState().setText(PERSONAL, 'already here')
+    const send = vi.fn()
+    const stop = watchComposerActivity(PERSONAL, send, new FakeDocument() as never)
+    expect(send.mock.calls).toEqual([[PERSONAL, true]])
+    stop()
+    expect(send.mock.calls).toEqual([[PERSONAL, true], [PERSONAL, false]])
   })
 })

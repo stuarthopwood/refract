@@ -70,6 +70,8 @@ export function watchComposerActivity(sessionId: string, send: (sessionId: strin
   doc.addEventListener('focusin', onFocusIn)
   doc.addEventListener('focusout', onFocusOut)
 
+  // Seed from the draft already there, so a draft that predates the subscription still counts.
+  activity.setDraftNonEmpty((useDraftStore.getState().bySession[sessionId]?.text.length ?? 0) > 0)
   // The draft store notifies on every keystroke; `setDraftNonEmpty` swallows all but the transitions.
   const unsubscribe = useDraftStore.subscribe((state) => activity.setDraftNonEmpty((state.bySession[sessionId]?.text.length ?? 0) > 0))
 
@@ -78,6 +80,7 @@ export function watchComposerActivity(sessionId: string, send: (sessionId: strin
     doc.removeEventListener('focusin', onFocusIn)
     doc.removeEventListener('focusout', onFocusOut)
     activity.dispose()
+    activity.setDraftNonEmpty(false)
   }
 }
 

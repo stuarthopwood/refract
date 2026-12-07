@@ -16,7 +16,6 @@ interface Signals {
   windowFocused: boolean
   onScreen: boolean
   paneFocused: boolean
-  hidden: boolean
   osReduced: boolean
   appReduced: boolean
   forcedColors: boolean
@@ -29,7 +28,7 @@ export const MIN_FRAME_INTERVAL_MS = 33
 /** Pure: the loop runs only when nothing hides, blurs, reduces or recolours the character. */
 export function deriveLoopGate(s: Signals): LoopGateState {
   const mode: LoopMode = s.forcedColors ? 'forced-colors' : s.osReduced || s.appReduced ? 'static' : 'animated'
-  const watched = s.documentVisible && s.windowFocused && s.onScreen && s.paneFocused && !s.hidden
+  const watched = s.documentVisible && s.windowFocused && s.onScreen && s.paneFocused
   return { animate: mode === 'animated' && watched, mode }
 }
 
@@ -43,7 +42,6 @@ export interface LoopGate {
   /** The element the off-screen observer watches; `null` stops watching and counts it as on screen. */
   setTarget(target: Element | null): void
   setPaneFocused(focused: boolean): void
-  setHidden(hidden: boolean): void
   dispose(): void
 }
 
@@ -63,7 +61,7 @@ function readEnvironment(): Environment {
 
 /** The subscription half of `useCharacterLoopGate`, free of React so fakes can drive it. */
 export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGate {
-  const signals: Signals = { ...readEnvironment(), onScreen: true, paneFocused: true, hidden: false }
+  const signals: Signals = { ...readEnvironment(), onScreen: true, paneFocused: true }
   let current = deriveLoopGate(signals)
   const teardown: Array<() => void> = []
   let stopIntersection: (() => void) | undefined
@@ -141,10 +139,6 @@ export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGa
       signals.paneFocused = focused
       publish()
     },
-    setHidden(hidden) {
-      signals.hidden = hidden
-      publish()
-    },
     dispose() {
       stopIntersection?.()
       stopIntersection = undefined
@@ -155,7 +149,7 @@ export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGa
 
 /** Whether the character's loop may run, following every signal live and tearing all of them down on unmount. */
 export function useCharacterLoopGate(target: RefObject<Element | null>, flags: { paneFocused: boolean }): LoopGateState {
-  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, hidden: false, ...flags }))
+  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, ...flags }))
   const gateRef = useRef<LoopGate | null>(null)
 
   useEffect(() => {

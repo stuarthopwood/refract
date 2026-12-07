@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { IconButton } from '@/components/IconButton'
 import { useSplitStore } from '@/state'
 import { CharacterCanvas } from './CharacterCanvas'
-import { claimControlFocus, requestControlFocus } from './characterFocus'
+import { claimControlFocus, focusComposer, requestControlFocus } from './characterFocus'
 import { setCharacterHidden, useCharacterHidden } from './characterHidden'
 import { useCharacterAvailable } from './useCharacterAvailable'
 import { useCharacterState } from './useCharacterState'
@@ -14,10 +14,6 @@ export const CHARACTER_CORNER_CLASS = 'character-corner'
 
 /** How long Hide waits for the Show button to mount before focus falls back to the composer. */
 const SHOW_BUTTON_WAIT_MS = 300
-
-function focusComposer(sessionId: string): void {
-  document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"] [aria-label="Message"]`)?.focus()
-}
 
 /**
  * The Personal Agent's character in the bottom-right of its transcript. It renders nothing for a

@@ -102,7 +102,7 @@ function openGate(): { gate: LoopGate; states: LoopGateState[] } {
 }
 
 describe('deriveLoopGate', () => {
-  const calm = { documentVisible: true, windowFocused: true, onScreen: true, paneFocused: true, hidden: false, osReduced: false, appReduced: false, forcedColors: false }
+  const calm = { documentVisible: true, windowFocused: true, onScreen: true, paneFocused: true, osReduced: false, appReduced: false, forcedColors: false }
 
   it('Given nothing hides or reduces the character, When derived, Then it animates', () => {
     expect(deriveLoopGate(calm)).toEqual(RUNNING)
@@ -112,8 +112,8 @@ describe('deriveLoopGate', () => {
     expect(deriveLoopGate({ ...calm, forcedColors: true, osReduced: true })).toEqual({ animate: false, mode: 'forced-colors' })
   })
 
-  it('Given a reduced-motion user with the character hidden, When derived, Then the mode stays static, not animated', () => {
-    expect(deriveLoopGate({ ...calm, appReduced: true, hidden: true })).toEqual({ animate: false, mode: 'static' })
+  it('Given a reduced-motion user with an unfocused pane, When derived, Then the mode stays static, not animated', () => {
+    expect(deriveLoopGate({ ...calm, appReduced: true, paneFocused: false })).toEqual({ animate: false, mode: 'static' })
   })
 })
 
@@ -146,7 +146,6 @@ describe('createLoopGate (SC-003, SC-004)', () => {
       }
     ],
     ['an off-screen character', () => FakeIntersectionObserver.instances[0]!.report(false), () => FakeIntersectionObserver.instances[0]!.report(true)],
-    ['a hidden character', (gate) => gate.setHidden(true), (gate) => gate.setHidden(false)],
     ['an unfocused pane', (gate) => gate.setPaneFocused(false), (gate) => gate.setPaneFocused(true)]
   ]
   it.each(causes)('Given %s, When it starts and later ends, Then the loop stops and resumes with no remount', (_name, start, end) => {
@@ -282,7 +281,7 @@ describe('createFrameLoop with the gate', () => {
     ['the document hides', () => ((doc.visibilityState = 'hidden'), doc.fire('visibilitychange'))],
     ['the window blurs', () => ((doc.focused = false), win.fire('blur'))],
     ['the character goes off screen', () => FakeIntersectionObserver.instances[0]!.report(false)],
-    ['the character is hidden', (gate: LoopGate) => gate.setHidden(true)]
+    ['the pane loses focus', (gate: LoopGate) => gate.setPaneFocused(false)]
   ])('Given a running loop, When %s, Then no frame stays pending and it resumes on return', (_name, hide) => {
     const draw = vi.fn()
     const { gate } = gatedLoop(draw)
@@ -297,7 +296,7 @@ describe('createFrameLoop with the gate', () => {
     doc.focused = true
     win.fire('focus')
     doc.fire('visibilitychange')
-    gate.setHidden(false)
+    gate.setPaneFocused(true)
     FakeIntersectionObserver.instances[0]!.report(true)
     expect(queue.size).toBe(1)
     flush(2000)
@@ -325,8 +324,8 @@ describe('createFrameLoop with the gate', () => {
     const draws: Array<[number, number]> = []
     const { gate } = gatedLoop((now, dt) => draws.push([now, dt]))
     flush(0)
-    gate.setHidden(true)
-    gate.setHidden(false)
+    gate.setPaneFocused(false)
+    gate.setPaneFocused(true)
     flush(5000)
     expect(draws).toEqual([
       [0, 0],
