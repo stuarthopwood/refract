@@ -164,8 +164,8 @@ pub async fn mutate_with(
     }
 }
 
-pub(super) struct AppHost<'a> {
-    pub(super) state: &'a AppState,
+pub(crate) struct AppHost<'a> {
+    pub(crate) state: &'a AppState,
 }
 
 impl<'a> Host for AppHost<'a> {

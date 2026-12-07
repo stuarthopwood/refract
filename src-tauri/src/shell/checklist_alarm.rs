@@ -14,6 +14,8 @@ use crate::checklist::time_box::iso;
 use crate::checklist::tree_live::audience_live;
 use crate::events::checklist::emit_checklist_update;
 use crate::events::{emit, EventSink, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
+use crate::ipc::checklist::AppHost;
+use crate::ipc::checklist_item::scheduled_run_with;
 use crate::ipc::AppState;
 
 const MINUTE_MS: i64 = 60_000;
@@ -109,13 +111,14 @@ impl ShellSink {
 
 impl AlarmSink for ShellSink {
     async fn live(&self, session_id: &str) -> Option<LiveSession> {
+        // An archived Session is out of play: its steps neither alarm nor run.
         let known = self
             .state
             .registry
             .lock()
             .await
             .get_session(session_id)
-            .is_some();
+            .is_some_and(|s| s.archived_at.is_none());
         LiveSession::check(
             session_id,
             |_| known,
@@ -155,15 +158,9 @@ impl AlarmSink for ShellSink {
 }
 
 impl RunSink for ShellSink {
-    // Until the real delivery lands (T018) a due run is Missed rather than silently dropped.
-    async fn run(
-        &self,
-        _session_id: &str,
-        _checklist_id: &str,
-        _item_id: &str,
-        _rev: u64,
-    ) -> RunOutcome {
-        RunOutcome::Failed
+    async fn run(&self, session_id: &str, checklist_id: &str, item_id: &str, rev: u64) -> RunOutcome {
+        let host = AppHost { state: &self.state };
+        scheduled_run_with(&host, session_id, checklist_id, item_id, rev).await
     }
 }
 

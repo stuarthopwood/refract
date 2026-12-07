@@ -11,6 +11,7 @@ use super::{arg_str, invalid_argument, IpcError};
 use crate::checklist::alarms::{Clock, SystemClock};
 use crate::checklist::auto_run::{self, checklist_json, run_states};
 use crate::checklist::item_message::prepare;
+use crate::checklist::run_sink::RunOutcome;
 use crate::checklist::model::{Actor, ChecklistFile, SendAction, TimerEntry, Trigger};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
@@ -92,6 +93,40 @@ pub async fn item_message_with(
         None,
     )
     .await
+}
+
+/// A scheduled run's turn: "complete this step", steered into a busy agent. The scheduler only
+/// learns how it went. A refusal (the step is no longer one to run, or an agent change is unseen)
+/// is `Failed` like a send that did not go out, so the step reads Missed and is never retried.
+pub async fn scheduled_run_with(
+    host: &impl ItemHost,
+    session_id: &str,
+    checklist_id: &str,
+    item_id: &str,
+    rev: u64,
+) -> RunOutcome {
+    let sent = item_message_with(
+        host,
+        session_id,
+        checklist_id,
+        item_id,
+        rev,
+        SendAction::Complete,
+        None,
+        Some(Trigger::Scheduled),
+        true,
+    )
+    .await;
+    match sent {
+        Ok(out) if out.get("error").is_none() => {
+            if out["delivery"] == outcome_name(MessageDelivery::Held) {
+                RunOutcome::Held
+            } else {
+                RunOutcome::Sent
+            }
+        }
+        _ => RunOutcome::Failed,
+    }
 }
 
 /// `checklist.runNow`: the same "complete this step" turn the scheduler sends, started by the

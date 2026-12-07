@@ -12,6 +12,7 @@ pub mod dependencies;
 pub mod developer_ops;
 pub mod hint;
 pub mod ids;
+pub mod launch_scan;
 pub mod item_message;
 pub mod manager_ops;
 pub mod model;

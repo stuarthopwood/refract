@@ -246,6 +246,29 @@ impl ChecklistStore {
         Ok(read(current))
     }
 
+    /// Loads a Session's file to ask whether `keep` wants it in memory. A file that was not loaded
+    /// before and is not wanted is released again, so a launch scan over many Sessions holds only
+    /// the files that carry a scheduled run. A file already in memory is never released.
+    pub async fn probe(
+        &self,
+        live: &LiveSession,
+        keep: impl FnOnce(&ChecklistFile) -> bool,
+    ) -> Result<bool, StoreError> {
+        let path = self.session_file(&live.id)?;
+        let handle = self.slot(&live.id);
+        let mut slot = handle.lock().await;
+        let was_loaded = matches!(&*slot, Slot::Loaded(_));
+        ensure_loaded(&mut slot, &path).await?;
+        let Slot::Loaded(current) = &*slot else {
+            unreachable!("ensure_loaded leaves the slot loaded");
+        };
+        let wanted = keep(current);
+        if !wanted && !was_loaded {
+            *slot = Slot::Unloaded;
+        }
+        Ok(wanted)
+    }
+
     /// Removes a deleted Session's file and tombstones its entry under the Session lock, so an
     /// in-flight call that already holds a witness cannot write the file back afterwards.
     pub async fn discard(&self, id: &str) -> io::Result<()> {

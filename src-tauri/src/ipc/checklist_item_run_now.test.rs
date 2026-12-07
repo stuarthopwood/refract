@@ -221,3 +221,58 @@ async fn a_scheduled_send_for_a_session_with_no_agent_sends_nothing_and_changes_
     );
     assert!(after.send_records.is_empty() && after.timers.is_empty());
 }
+
+#[tokio::test]
+async fn a_scheduled_run_steers_the_complete_turn_and_reports_sent_or_held() {
+    for (delivery, expected) in [
+        (MessageDelivery::Sent, RunOutcome::Sent),
+        (MessageDelivery::Queued, RunOutcome::Sent),
+        (MessageDelivery::Held, RunOutcome::Held),
+    ] {
+        let host = host(true, Ok(delivery));
+        seed(&host, checklist(vec![timed(NOW - MINUTE)])).await;
+
+        let outcome = scheduled_run_with(&host, "s1", "p1", "i1", 1).await;
+
+        assert_eq!(outcome, expected, "{delivery:?}");
+        assert_eq!(*host.steered.lock().unwrap(), [true]);
+        let after = file(&host).await;
+        assert_eq!(after.send_records[0].trigger, Some(Trigger::Scheduled));
+        assert_eq!(
+            after.active.as_ref().unwrap().items[0].status,
+            ItemStatus::InProgress
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_scheduled_run_that_cannot_be_delivered_or_is_refused_fails_and_restores_the_step() {
+    let delivery_fails = host(true, Err("prompt-failed"));
+    let no_agent = host(false, Ok(MessageDelivery::Sent));
+    for host in [delivery_fails, no_agent] {
+        seed(&host, checklist(vec![timed(NOW - MINUTE)])).await;
+
+        let outcome = scheduled_run_with(&host, "s1", "p1", "i1", 1).await;
+
+        assert_eq!(outcome, RunOutcome::Failed);
+        let after = file(&host).await;
+        assert_eq!(
+            after.active.as_ref().unwrap().items[0].status,
+            ItemStatus::Upcoming
+        );
+        assert!(after.send_records.is_empty() && after.pending_complete.is_empty());
+    }
+
+    // A step that is already complete is refused, which is Failed too and sends nothing.
+    let host = host(true, Ok(MessageDelivery::Sent));
+    let done = ChecklistItem {
+        auto_run: timed(NOW - MINUTE).auto_run,
+        ..completed("i1", Actor::Agent)
+    };
+    seed(&host, checklist(vec![done])).await;
+    assert_eq!(
+        scheduled_run_with(&host, "s1", "p1", "i1", 1).await,
+        RunOutcome::Failed
+    );
+    assert!(host.delivered_to.lock().unwrap().is_empty());
+}
