@@ -1,9 +1,15 @@
 // The repo has no jsdom: the header is rendered to a static string and the markup is asserted on.
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 // CollapsedLine imports the renderer state barrel, which needs a browser `window`.
 vi.mock('@/state', () => ({ useSettingsStore: (select: (s: unknown) => unknown) => select({ settings: {} }) }))
+import type * as TooltipModule from '@/components/ui/tooltip'
+// Radix renders tooltip content in a portal that is empty on the server, so the content is inlined to read its text.
+vi.mock('@/components/ui/tooltip', async (importActual) => ({
+  ...(await importActual<typeof TooltipModule>()),
+  TooltipContent: ({ children }: { children: ReactNode }) => createElement('span', { 'data-slot': 'tooltip-content' }, children)
+}))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { selectScenarioFromSummaries } from '../viewModel'
 import { fromTranscript } from '../viewModel/fromTranscript'
@@ -103,6 +109,7 @@ describe('one Stage title on every surface (FR-841)', () => {
     const stage = stageOf('Audit both gates')
     const { html, speech } = headerOf(stage)
     expect(html).toContain('Audit both gates')
+    expect(html).toMatch(/data-slot="tooltip-content"><span>Stage 1 \u00b7 Audit both gates<\/span>/)
     expect(speech).toBe('Stage 1, Audit both gates')
     expect(stageAccessibleName(stage)).toMatch(/^Stage 1, Audit both gates, /)
     expect(stageSegmentLabels([stage])[0]).toMatch(/^Stage 1 \u00b7 Audit both gates \u00b7 /)
@@ -120,7 +127,7 @@ describe('one Stage title on every surface (FR-841)', () => {
   it('changes only the heading text when a title arrives, adding no live region and no tab stop', () => {
     const before = headerOf(stageOf()).html
     const after = headerOf(stageOf('Audit both gates')).html
-    expect(after.replace('Audit both gates', 'GateA, GateB')).toBe(before)
+    expect(after.replaceAll('Audit both gates', 'GateA, GateB')).toBe(before)
     expect(after).not.toContain('aria-live')
     expect(after).not.toContain('tabindex')
   })
