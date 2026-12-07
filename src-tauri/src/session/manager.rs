@@ -255,6 +255,7 @@ impl SessionManager {
             self.visible_ids.clone(),
         );
         agent.attach_manager(self.self_ref.clone());
+        crate::session::avatar_tap::start(&agent);
         agents.insert(session_id.to_string(), agent.clone());
         agent
     }

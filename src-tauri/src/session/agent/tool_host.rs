@@ -21,6 +21,13 @@ impl SessionAgent {
         self.manager.get().and_then(Weak::upgrade)
     }
 
+    /// A receiver on the Session's status, for the avatar tap; it closes when the agent is dropped.
+    pub(in crate::session) fn subscribe_status(
+        &self,
+    ) -> tokio::sync::watch::Receiver<SessionStatus> {
+        self.status_tx.subscribe()
+    }
+
     pub fn tool_router(&self) -> &ToolRouter {
         &self.agent_tools
     }
