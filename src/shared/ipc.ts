@@ -443,6 +443,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_TYPOGRAPHY: 'settings.setTypography',
   SETTINGS_SET_SHOW_FINISHED_TURN_TIMES: 'settings.setShowFinishedTurnTimes',
   SETTINGS_SET_STACKED_PULL_REQUESTS: 'settings.setStackedPullRequests',
+  SETTINGS_SET_PERSONAL_AGENT_MESSAGEABLE: 'settings.setPersonalAgentMessageable',
   SETTINGS_SET_PERSONAL_AGENT_ORB: 'settings.setPersonalAgentOrb',
   SETTINGS_GET_MCP_POLICY: 'settings.getMcpPolicy',
   SETTINGS_SET_MCP_POLICY: 'settings.setMcpPolicy',
