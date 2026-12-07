@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { notify, useSessionsStore, useSplitStore } from '@/state'
 import { Button } from '@/components/ui/button'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
+import { startingPersonalAgentAnnouncement } from '@/features/personal-agent/personal-agent-wording'
+import { usePersonalAgentName } from '@/features/personal-agent/usePersonalAgentName'
 import { focusSessionPane, focusSessionsNav } from '@/lib/focus'
 import { SessionRow } from './SessionRow'
 
@@ -10,8 +12,8 @@ const PLACEHOLDER_BUTTON_CLASS =
   'h-auto min-h-11 w-full justify-start rounded-none py-1 pl-6 pr-2 text-sm font-normal text-session-row-fg hover:bg-session-row-hover-bg dark:hover:bg-session-row-hover-bg'
 
 /** Creates the Personal Agent on first use, then selects and starts it like an explicit new Session. */
-async function launchPersonalAgent(): Promise<void> {
-  useChatAreaAnnouncer.getState().announce('Starting My Agent')
+async function launchPersonalAgent(name: string): Promise<void> {
+  useChatAreaAnnouncer.getState().announce(startingPersonalAgentAnnouncement(name))
   const result = await window.refract.sessions.openPersonalAgent()
   if (!result.ok) {
     notify(result.error)
@@ -25,10 +27,11 @@ async function launchPersonalAgent(): Promise<void> {
   requestAnimationFrame(() => focusSessionPane(id) || focusSessionsNav())
 }
 
-/** The list's pinned first row: the Personal Agent Session once it exists, else a "My Agent" placeholder. */
+/** The list's pinned first row: the Personal Agent Session once it exists, else a placeholder button named for the agent. */
 export function PersonalAgentRow() {
   const session = useSessionsStore((state) => state.sessions.find((candidate) => candidate.kind === 'personal'))
   const [launching, setLaunching] = useState(false)
+  const name = usePersonalAgentName()
   if (session) {
     return (
       <ul aria-label="Personal Agent" className="flex flex-col gap-0">
@@ -46,11 +49,11 @@ export function PersonalAgentRow() {
           onClick={() => {
             if (launching) return
             setLaunching(true)
-            void launchPersonalAgent().finally(() => setLaunching(false))
+            void launchPersonalAgent(name).finally(() => setLaunching(false))
           }}
           className={PLACEHOLDER_BUTTON_CLASS}
         >
-          My Agent
+          {name}
         </Button>
       </li>
     </ul>

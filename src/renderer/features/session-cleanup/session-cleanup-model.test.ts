@@ -3,7 +3,7 @@ import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../sh
 import {
   ARCHIVE_PERIOD_DAYS,
   DELETE_PERIOD_DAYS,
-  SKIP_REASON_LABELS,
+  skipReasonLabel,
   cleanupErrorText,
   deleteCappedNote,
   dialogTitle,
@@ -57,8 +57,12 @@ describe('period choices', () => {
 describe('skip reasons', () => {
   it('should give every one of the eleven reasons a non-empty plain-text label', () => {
     const reasons: CleanupSkipReason[] = ['personal', 'deleting', 'running', 'needs-you', 'open-in-pane', 'has-children', 'pr-unavailable', 'uncommitted', 'unpushed', 'holder', 'failed']
-    expect(Object.keys(SKIP_REASON_LABELS).sort()).toEqual([...reasons].sort())
-    for (const reason of reasons) expect(SKIP_REASON_LABELS[reason].length).toBeGreaterThan(0)
+    for (const reason of reasons) expect(skipReasonLabel(reason, 'My Agent').length).toBeGreaterThan(0)
+  })
+
+  it('should say the Personal Agent is protected, by its current name, with the contract wording', () => {
+    expect(skipReasonLabel('personal', 'My Agent')).toBe("My Agent (your Personal Agent) can't be archived or deleted.")
+    expect(skipReasonLabel('personal', 'Skippy')).toBe("Skippy (your Personal Agent) can't be archived or deleted.")
   })
 })
 
@@ -159,17 +163,22 @@ describe('lastCleanupLine', () => {
 
 describe('lastCleanupDetails', () => {
   it('should give one keyed text line per skipped and failed session', () => {
-    const lines = lastCleanupDetails(summary({ skipped: [{ sessionId: 's', title: 'Sess', action: 'delete', reason: 'unpushed' }], failed: [{ sessionId: 'f', title: 'Fail', message: 'locked' }] }))
+    const lines = lastCleanupDetails(summary({ skipped: [{ sessionId: 's', title: 'Sess', action: 'delete', reason: 'unpushed' }], failed: [{ sessionId: 'f', title: 'Fail', message: 'locked' }] }), 'My Agent')
     expect(lines).toEqual([
-      { key: 'skipped:delete:s', text: `Sess: ${SKIP_REASON_LABELS.unpushed}` },
+      { key: 'skipped:delete:s', text: `Sess: ${skipReasonLabel('unpushed', 'My Agent')}` },
       { key: 'failed:f', text: 'Fail: locked' }
     ])
-    expect(lastCleanupDetails(null)).toEqual([])
+    expect(lastCleanupDetails(null, 'My Agent')).toEqual([])
+  })
+
+  it('should name the renamed Personal Agent in its skipped line', () => {
+    const lines = lastCleanupDetails(summary({ skipped: [{ sessionId: 'p', title: 'Skippy', action: 'archive', reason: 'personal' }] }), 'Skippy')
+    expect(lines[0]?.text).toBe("Skippy: Skippy (your Personal Agent) can't be archived or deleted.")
   })
 
   it('should key two Sessions with the same title and reason apart', () => {
     const row = (sessionId: string) => ({ sessionId, title: 'Same', action: 'archive' as const, reason: 'running' as const })
-    const keys = lastCleanupDetails(summary({ skipped: [row('a'), row('b')] })).map((line) => line.key)
+    const keys = lastCleanupDetails(summary({ skipped: [row('a'), row('b')] }), 'My Agent').map((line) => line.key)
     expect(new Set(keys).size).toBe(2)
   })
 })

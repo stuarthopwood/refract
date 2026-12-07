@@ -6,6 +6,7 @@ import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CleanupDetailList } from '@/features/session-cleanup/CleanupDetailList'
+import { usePersonalAgentName } from '@/features/personal-agent/usePersonalAgentName'
 import { SessionCleanupDialog } from '@/features/session-cleanup/SessionCleanupDialog'
 import {
   ARCHIVE_PERIOD_DAYS,
@@ -52,7 +53,7 @@ export function SessionCleanupGroup() {
   useEffect(() => {
     void useSessionCleanupStore.getState().load()
   }, [])
-  const details = lastCleanupDetails(last)
+  const details = lastCleanupDetails(last, usePersonalAgentName())
   const deleteAfterDays = useSettingsStore((state) => (state.settings.sessionCleanup ?? DEFAULT_SESSION_CLEANUP).deleteAfterDays)
   const baseDelete = 'Deletes a Session Refract archived itself, this long after. Sessions you archived are never deleted.'
   const deleteDescription = deleteAfterDays === null ? baseDelete : `${baseDelete} ${DELETE_CONSENT_NOTE}`

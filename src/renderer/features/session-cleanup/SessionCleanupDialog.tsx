@@ -11,12 +11,13 @@ import { SortableTable, type SortableColumn } from '@/components/SortableTable'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
+import { usePersonalAgentName } from '@/features/personal-agent/usePersonalAgentName'
 import { CleanupDetailList } from './CleanupDetailList'
 import { CLOSED, cleanupDialogReducer, type CleanupDialogState } from './session-cleanup-dialog-state'
 import {
   DELETE_CONSENT_NOTE,
-  SKIP_REASON_LABELS,
   cleanupErrorText,
+  skipReasonLabel,
   deleteCappedNote,
   describePlan,
   dialogTitle,
@@ -34,11 +35,13 @@ const noSortChange = (): void => undefined
 const TICK_CLASS = cn(CHECKBOX_BOX_ONLY_CLASS, 'relative after:absolute after:-inset-1 after:content-[""]')
 const HEADING_CLASS = 'flex items-center gap-1 text-sm font-medium'
 
-const SKIPPED_COLUMNS: SortableColumn<CleanupSkippedRow>[] = [
-  { key: 'title', header: 'Session', render: (row) => row.title },
-  { key: 'action', header: 'Action', render: (row) => (row.action === 'archive' ? 'Archive' : 'Delete') },
-  { key: 'reason', header: 'Why it was skipped', render: (row) => SKIP_REASON_LABELS[row.reason] }
-]
+function skippedColumns(personalAgentName: string): SortableColumn<CleanupSkippedRow>[] {
+  return [
+    { key: 'title', header: 'Session', render: (row) => row.title },
+    { key: 'action', header: 'Action', render: (row) => (row.action === 'archive' ? 'Archive' : 'Delete') },
+    { key: 'reason', header: 'Why it was skipped', render: (row) => skipReasonLabel(row.reason, personalAgentName) }
+  ]
+}
 
 // Branch sits under the title and the date carries the action's own timestamp, so three columns fit `md`.
 function planColumns(unticked: readonly string[], locked: boolean, onToggle: (id: string) => void): SortableColumn<PlanRow>[] {
@@ -105,7 +108,7 @@ function PlanSection({ headingId, heading, caption, rows, unticked, locked, dest
   )
 }
 
-function PlanBody({ plan, unticked, locked, onToggle }: { plan: CleanupPlan; unticked: readonly string[]; locked: boolean; onToggle: (id: string) => void }) {
+function PlanBody({ plan, unticked, locked, personalAgentName, onToggle }: { plan: CleanupPlan; unticked: readonly string[]; locked: boolean; personalAgentName: string; onToggle: (id: string) => void }) {
   const rows = planRows(plan)
   if (rows.length === 0 && plan.skipped.length === 0) return <InlineStatus density="compact">Nothing to clean up</InlineStatus>
   const archiveRows = rows.filter((row) => row.action === 'archive')
@@ -131,7 +134,7 @@ function PlanBody({ plan, unticked, locked, onToggle }: { plan: CleanupPlan; unt
           <h3 id="session-cleanup-skipped-heading" className={cn(HEADING_CLASS, 'text-muted-foreground')}>
             Skipped ({plan.skipped.length})
           </h3>
-          <SortableTable caption="Skipped Sessions" columns={SKIPPED_COLUMNS} rows={plan.skipped} rowKey={(row) => `${row.action}:${row.sessionId}`} sort={NO_SORT} onSortChange={noSortChange} />
+          <SortableTable caption="Skipped Sessions" columns={skippedColumns(personalAgentName)} rows={plan.skipped} rowKey={(row) => `${row.action}:${row.sessionId}`} sort={NO_SORT} onSortChange={noSortChange} />
         </section>
       )}
     </div>
@@ -140,6 +143,7 @@ function PlanBody({ plan, unticked, locked, onToggle }: { plan: CleanupPlan; unt
 
 export interface SessionCleanupDialogViewProps {
   state: CleanupDialogState
+  personalAgentName: string
   cancelRef: RefObject<HTMLButtonElement | null>
   onToggle(id: string): void
   onRetry(): void
@@ -148,14 +152,14 @@ export interface SessionCleanupDialogViewProps {
   onCloseAutoFocus(): void
 }
 
-export function SessionCleanupDialogView({ state, cancelRef, onToggle, onRetry, onConfirm, onCancel, onCloseAutoFocus }: SessionCleanupDialogViewProps) {
+export function SessionCleanupDialogView({ state, personalAgentName, cancelRef, onToggle, onRetry, onConfirm, onCancel, onCloseAutoFocus }: SessionCleanupDialogViewProps) {
   const plan = state.phase === 'ready' || state.phase === 'running' ? state.plan : null
   const unticked = state.phase === 'ready' || state.phase === 'running' ? state.unticked : []
   const described = plan ? describePlan(plan, unticked) : null
   const busy = state.phase === 'running'
   const doneText = state.phase === 'done' ? (summaryNotice(state.summary) ?? 'Nothing was changed.') : ''
   const announcement = described && state.phase === 'ready' ? described.announcement : doneText
-  const details = state.phase === 'done' ? lastCleanupDetails(state.summary) : []
+  const details = state.phase === 'done' ? lastCleanupDetails(state.summary, personalAgentName) : []
   const error = state.phase === 'error' ? state.message : state.phase === 'ready' ? state.error : null
   return (
     <ConfirmAlertDialog
@@ -182,7 +186,7 @@ export function SessionCleanupDialogView({ state, cancelRef, onToggle, onRetry, 
       {state.phase === 'loading' && <InlineStatus tone="loading" density="compact">Loading Sessions…</InlineStatus>}
       {state.phase === 'error' && <RetryButton busy={false} onRetry={onRetry} handoffTo={cancelRef} />}
       {plan && plan.delete.length > 0 && <p className="text-xs text-muted-foreground">{DELETE_CONSENT_NOTE}</p>}
-      {plan && <PlanBody plan={plan} unticked={unticked} locked={busy} onToggle={onToggle} />}
+      {plan && <PlanBody plan={plan} unticked={unticked} locked={busy} personalAgentName={personalAgentName} onToggle={onToggle} />}
       {state.phase === 'done' && (
         <>
           <InlineStatus density="compact">{doneText}</InlineStatus>
@@ -195,6 +199,7 @@ export function SessionCleanupDialogView({ state, cancelRef, onToggle, onRetry, 
 
 export function SessionCleanupDialog({ open, onClose, returnFocusRef }: { open: boolean; onClose(): void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const [state, dispatch] = useReducer(cleanupDialogReducer, CLOSED)
+  const personalAgentName = usePersonalAgentName()
   const cancelRef = useRef<HTMLButtonElement>(null)
   // A listing that returns after the dialog was closed and reopened must not land on the newer one.
   const request = useRef(0)
@@ -231,6 +236,7 @@ export function SessionCleanupDialog({ open, onClose, returnFocusRef }: { open: 
   return (
     <SessionCleanupDialogView
       state={state}
+      personalAgentName={personalAgentName}
       cancelRef={cancelRef}
       onToggle={(id) => dispatch({ type: 'toggle', id })}
       onRetry={() => void load()}
