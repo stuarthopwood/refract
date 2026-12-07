@@ -66,6 +66,7 @@ pub(crate) async fn project_id(state: &AppState, personal: &str) -> String {
     value["repositoryId"] = json!("repo-1");
     value["branch"] = json!("feature");
     value["baseBranch"] = json!("main");
+    value["worktreePath"] = json!(state.data_dir.join("wt").to_string_lossy());
     let session: Session = serde_json::from_value(value).expect("a Project Session");
     registry
         .add_session(session)

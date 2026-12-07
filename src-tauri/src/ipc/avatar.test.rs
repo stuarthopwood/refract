@@ -33,14 +33,32 @@ async fn get_state_is_null_before_a_signal_and_the_last_snapshot_after() {
 }
 
 #[tokio::test]
-async fn get_state_rejects_an_empty_id_and_is_null_for_an_unknown_one() {
+async fn get_state_rejects_an_empty_id_and_is_null_for_a_project_or_unknown_id() {
     let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let project = project_id(&state, &personal).await;
     for args in [vec![], vec![json!("")], vec![json!(3)]] {
         let err = avatar_get_state(state.clone(), args).await.unwrap_err();
         assert_eq!(err.code, "invalid-argument");
     }
-    let unknown = avatar_get_state(state, vec![json!("nope")]).await.unwrap();
-    assert!(unknown.is_null());
+    for id in [json!(project), json!("nope")] {
+        let found = avatar_get_state(state.clone(), vec![id]).await.unwrap();
+        assert!(found.is_null());
+    }
+}
+
+#[tokio::test]
+async fn user_active_false_returns_the_character_to_the_session_rest() {
+    let state = make_state().await;
+    let id = personal_id(&state).await;
+    for active in [true, false] {
+        avatar_user_active(state.clone(), vec![json!(id), json!(active)])
+            .await
+            .unwrap();
+    }
+    let after = avatar_get_state(state, vec![json!(id)]).await.unwrap();
+    assert_eq!(after["restEmotion"], "idle");
+    assert_eq!(after["seq"], 2);
 }
 
 #[tokio::test]
@@ -64,9 +82,5 @@ async fn user_active_validates_arguments_and_refuses_a_project_session() {
             .unwrap_err();
         assert_eq!(err.code, "not-personal-agent");
     }
-    assert!(state
-        .session_manager
-        .avatar()
-        .state("project-session")
-        .is_none());
+    assert!(state.session_manager.avatar().state(&project).is_none());
 }
