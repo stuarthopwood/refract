@@ -2,6 +2,7 @@
 // draws what `avatar:state` says; everything that decides the pose lives here.
 pub mod emotion;
 pub mod event;
+pub mod state_machine;
 
 /// The cross-lane emotion-to-frame table the renderer's tests read too, so the two sides cannot drift.
 #[cfg(test)]
