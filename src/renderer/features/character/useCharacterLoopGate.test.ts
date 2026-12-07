@@ -122,6 +122,9 @@ describe('deriveLoopGate', () => {
 })
 
 describe('createLoopGate (SC-003, SC-004)', () => {
+  // The tests below install fake timers inline; a failed assertion must not leak them into later tests.
+  afterEach(() => vi.useRealTimers())
+
   it('Given a visible focused window, When the gate opens, Then it animates', () => {
     expect(openGate().gate.state()).toEqual(RUNNING)
   })
@@ -141,15 +144,14 @@ describe('createLoopGate (SC-003, SC-004)', () => {
     vi.advanceTimersByTime(1000)
     expect(states.map((state) => state.animate)).toEqual([false, true])
     gate.dispose()
-    vi.useRealTimers()
   })
 
-  it('Given a minimise polled before disposal, When disposed, Then no timer is left to publish', () => {
+  it('Given an open gate, When it is disposed, Then the minimise poll timer is cleared', () => {
     vi.useFakeTimers()
     const { gate } = openGate()
+    expect(vi.getTimerCount()).toBe(1)
     gate.dispose()
     expect(vi.getTimerCount()).toBe(0)
-    vi.useRealTimers()
   })
 
   const causes: Array<[string, (gate: LoopGate) => void, (gate: LoopGate) => void]> = [

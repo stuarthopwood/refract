@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DrawModule from './drawCharacter'
 import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { drawCharacter } from './drawCharacter'
-import { backingSize, createCharacterRenderer, watchDevicePixelRatio } from './characterRenderer'
+import { CALM_FRAME_INTERVAL_MS, MIN_FRAME_INTERVAL_MS } from './useCharacterLoopGate'
+import { backingSize, createCharacterRenderer, frameIntervalMs, watchDevicePixelRatio } from './characterRenderer'
 import type { CharacterView, RenderTarget } from './characterRenderer'
-import { AVATAR_FRAME_KEYS } from './types'
+import { ALL_AVATAR_EMOTIONS, AVATAR_FRAME_KEYS } from './types'
 import { SKIPPY_HYBRID_LANDMARKS } from './presets'
 
 vi.mock('./drawCharacter', async (importOriginal) => ({
@@ -62,6 +63,17 @@ describe('backingSize', () => {
     [0, 96]
   ])('Given a device pixel ratio of %s, When sized, Then the buffer is %s px', (dpr, px) => {
     expect(backingSize(dpr)).toBe(px)
+  })
+})
+
+describe('frameIntervalMs', () => {
+  it('Given every emotion, When its cadence is read, Then only idle and sleepy are calm and the rest keep 30 fps', () => {
+    expect(CALM_FRAME_INTERVAL_MS).toBe(100)
+    expect(MIN_FRAME_INTERVAL_MS).toBe(33)
+    for (const emotion of ALL_AVATAR_EMOTIONS) {
+      const calm = emotion === 'idle' || emotion === 'sleepy'
+      expect([emotion, frameIntervalMs(emotion)]).toEqual([emotion, calm ? CALM_FRAME_INTERVAL_MS : MIN_FRAME_INTERVAL_MS])
+    }
   })
 })
 
@@ -180,6 +192,65 @@ describe('createCharacterRenderer', () => {
     renderer.dispose()
     expect(raf.pending).toBe(0)
     expect(queries.every((q) => q.listeners.size === 0)).toBe(true)
+  })
+
+  it('Given an idle loop whose pose has not moved, When the display ratio changes, Then the next frame repaints instead of skipping it', () => {
+    // The mocked draw models drawCharacter's skip: a state that already shows the pose paints nothing.
+    let paints = 0
+    draw.mockImplementation((_surfaces, _input, state) => {
+      if (state.shown !== 'pose') paints++
+      return { ...state, shown: 'pose' }
+    })
+    const renderer = make()
+    renderer.update(view({ emotion: 'idle', frameKey: 'idle' }))
+    raf.flush(performance.now())
+    expect(paints).toBe(1)
+    dpr = 2
+    for (const listener of [...queries[0]!.listeners]) listener()
+    vi.advanceTimersByTime(CALM_FRAME_INTERVAL_MS)
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(paints).toBe(2)
+  })
+
+  it('Given an idle loop, When the emotion becomes working, Then draws go from 100 ms apart to 33 ms apart', () => {
+    const times: number[] = []
+    draw.mockImplementation((_surfaces, _input, state) => {
+      times.push(performance.now())
+      return state
+    })
+    // The deltas between consecutive draws: index n is the gap before draw n + 1.
+    const gaps = (): number[] => times.slice(1).map((t, i) => t - times[i]!)
+    // Steps 1 ms at a time, delivering animation frames the way a display would.
+    const run = (ms: number): void => {
+      for (let i = 0; i < ms; i++) {
+        vi.advanceTimersByTime(1)
+        raf.flush(performance.now())
+      }
+    }
+    const renderer = make()
+    renderer.update(view({ emotion: 'idle', frameKey: 'idle' }))
+    raf.flush(performance.now())
+    run(310)
+    expect(gaps()).toEqual([100, 100, 100])
+    const idleDraws = times.length
+    renderer.update(view({ emotion: 'working' }))
+    run(300)
+    expect(times.length).toBeGreaterThan(idleDraws + 5)
+    // gaps()[idleDraws - 1] is the first working draw, which waits out the idle sleep already running; every one after it is on the 30 fps cadence.
+    const working = gaps().slice(idleDraws)
+    for (const gap of working) {
+      expect(gap).toBeGreaterThanOrEqual(MIN_FRAME_INTERVAL_MS)
+      expect(gap).toBeLessThan(MIN_FRAME_INTERVAL_MS + 8)
+    }
+  })
+
+  it('Given an idle loop asleep between draws, When disposed, Then no timer is left', () => {
+    const renderer = make()
+    renderer.update(view({ emotion: 'idle', frameKey: 'idle' }))
+    raf.flush(performance.now())
+    expect(vi.getTimerCount()).toBe(1)
+    renderer.dispose()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
