@@ -3,7 +3,7 @@ import { agentDisplayName } from '../../chat/agentMessageDirection'
 import { ASKED_USER_TITLE } from '../../chat/askedUserLine'
 import { askedUserModel } from '../../chat/askedUserLineAdapters'
 import { fullIntentLine, rowTarget, writeLineCount, wroteLinesText } from '../../chat/formatToolCommand'
-import { expandedOutput } from '../../chat/toolRowOutput'
+import { findOutputText } from '../../chat/toolRowOutput'
 import { toolRowLabel } from '../../chat/toolDisplay'
 import { userTurnText } from '../../chat/userTurnText'
 import type { FindKind } from './findKind'
@@ -32,9 +32,9 @@ function askText(item: ToolItem): string {
 /** The words a Tool row renders, in DOM order: label, target (or skill name), full intent, the write sentence, output. The failure line under the header is not searchable. */
 function toolText(item: ToolItem): string {
   const label = toolRowLabel(item.tool, item.target, item.intent, item.status)
-  const output = expandedOutput(item)
+  const output = findOutputText(item)
   const wrote = item.status === 'done' && item.write ? wroteLinesText(writeLineCount(item.write.content), item.write.path) : undefined
-  return join([label, item.skill?.name ?? rowTarget(item), fullIntentLine(item.intent, label), wrote, output?.mode === 'detail' ? undefined : output?.text])
+  return join([label, item.skill?.name ?? rowTarget(item), fullIntentLine(item.intent, label), wrote, output])
 }
 
 /** What the row for one item visibly says, with the Find kind it belongs to; null when it shows nothing searchable. */

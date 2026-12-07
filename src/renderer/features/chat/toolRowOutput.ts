@@ -31,15 +31,39 @@ export interface ExpandedOutput {
   text: string
 }
 
-/** The output text a Tool row shows once expanded (capped as the row caps it), so Find searches exactly what the developer can read. */
-export function expandedOutput(item: ToolItem): ExpandedOutput | undefined {
+interface OutputShape {
+  mode: ExpandedOutput['mode']
+  /** The sanitised lines a block shows before its own "Show all"; the one result line for `line`. */
+  head: string[]
+}
+
+/** Classifies the output from its first `OUTPUT_LINE_CAP` lines only, so a huge output is never scanned whole just to decide whether a row has a body. */
+function outputShape(item: ToolItem): OutputShape | undefined {
   if (!item.output || item.write) return undefined
   const quietLine = item.status === 'done' && item.tool !== 'bash' && !item.output.includes('\n') && item.output.length <= QUIET_SUMMARY_MAX_CHARS
-  if (quietLine) return { mode: 'line', text: item.output }
+  if (quietLine) return { mode: 'line', head: [item.output] }
   // An edit's diff already shows the change, so only its one-line result is added.
   if (item.edit) return undefined
-  const lines = sanitizeOutputLines(headLines(item.output))
-  const text = lines.join('\n')
-  if (text.trim() === '') return undefined
-  return { mode: item.status === 'error' && lines.length === 1 ? 'detail' : 'block', text }
+  const head = sanitizeOutputLines(headLines(item.output))
+  if (head.join('\n').trim() === '') return undefined
+  return { mode: item.status === 'error' && head.length === 1 ? 'detail' : 'block', head }
+}
+
+/** Cheap: whether the row shows its output, and how. */
+export function outputMode(item: ToolItem): ExpandedOutput['mode'] | undefined {
+  return outputShape(item)?.mode
+}
+
+/** The full output a Tool row shows once expanded; the code block caps it with its own "Show all" and copies all of it. Sanitises the whole text, so memoise per item. */
+export function expandedOutput(item: ToolItem): ExpandedOutput | undefined {
+  const shape = outputShape(item)
+  if (!shape) return undefined
+  if (shape.mode !== 'block') return { mode: shape.mode, text: shape.head.join('\n') }
+  return { mode: 'block', text: sanitizeOutputLines(item.output!).join('\n') }
+}
+
+/** The output text visible by default (first `OUTPUT_LINE_CAP` lines, each cut), so Find indexes only what the developer can read without "Show all". */
+export function findOutputText(item: ToolItem): string | undefined {
+  const shape = outputShape(item)
+  return shape && shape.mode !== 'detail' ? shape.head.join('\n') : undefined
 }

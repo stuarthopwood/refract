@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '../../../shared/model'
-import { expandedOutput, OUTPUT_LINE_CAP, OUTPUT_LINE_MAX_CHARS } from './toolRowOutput'
+import { expandedOutput, findOutputText, OUTPUT_LINE_CAP, OUTPUT_LINE_MAX_CHARS, outputMode } from './toolRowOutput'
 
 const tool = (over: Record<string, unknown>) =>
   ({ kind: 'tool', id: 't1', toolCallId: 'c1', tool: 'read', target: 'a.ts', status: 'done', startedAt: 1, ...over }) as Extract<TranscriptItem, { kind: 'tool' }>
@@ -32,22 +32,51 @@ describe('expandedOutput', () => {
     expect(expandedOutput(tool({ output: 'x\ny', edit }))).toBeUndefined()
   })
 
-  it('caps_a_block_at_the_line_cap', () => {
-    const output = Array.from({ length: OUTPUT_LINE_CAP + 5 }, (_, index) => `l${index}`).join('\n')
-    const lines = expandedOutput(tool({ tool: 'bash', output }))?.text.split('\n')
+  it('hands_the_code_block_the_whole_output_so_its_show_all_threshold_is_reachable', () => {
+    const output = Array.from({ length: OUTPUT_LINE_CAP + 100 }, (_, index) => `l${index}`).join('\n')
+    const text = expandedOutput(tool({ tool: 'bash', output }))?.text
+    expect(text?.split('\n')).toHaveLength(OUTPUT_LINE_CAP + 100)
+    expect(text?.endsWith(`l${OUTPUT_LINE_CAP + 99}`)).toBe(true)
+  })
+
+  it('strips_ansi_from_the_whole_output_including_past_the_line_cap', () => {
+    const output = `${'x\n'.repeat(OUTPUT_LINE_CAP + 2)}\x1b[31mlate\x1b[0m`
+    expect(expandedOutput(tool({ tool: 'bash', output }))?.text.endsWith('\nlate')).toBe(true)
+  })
+})
+
+describe('findOutputText', () => {
+  it('indexes_only_the_first_line_cap_lines_a_block_shows_before_show_all', () => {
+    const output = Array.from({ length: OUTPUT_LINE_CAP + 100 }, (_, index) => `l${index}`).join('\n')
+    const lines = findOutputText(tool({ tool: 'bash', output }))?.split('\n')
     expect(lines).toHaveLength(OUTPUT_LINE_CAP)
     expect(lines?.[OUTPUT_LINE_CAP - 1]).toBe(`l${OUTPUT_LINE_CAP - 1}`)
   })
 
   it('counts_crlf_and_lone_cr_breaks_toward_the_line_cap', () => {
     const output = Array.from({ length: OUTPUT_LINE_CAP + 5 }, (_, index) => `l${index}`).join('\r\n')
-    expect(expandedOutput(tool({ tool: 'bash', output }))?.text.split('\n')).toHaveLength(OUTPUT_LINE_CAP)
-    expect(expandedOutput(tool({ tool: 'bash', output: 'a\rb' }))?.text).toBe('a\nb')
+    expect(findOutputText(tool({ tool: 'bash', output }))?.split('\n')).toHaveLength(OUTPUT_LINE_CAP)
+    expect(findOutputText(tool({ tool: 'bash', output: 'a\rb' }))).toBe('a\nb')
   })
 
   it('cuts_a_huge_single_line_and_never_returns_text_past_the_cap', () => {
-    const text = expandedOutput(tool({ tool: 'bash', output: `${'x'.repeat(OUTPUT_LINE_MAX_CHARS * 50)}\nnext` }))?.text
+    const text = findOutputText(tool({ tool: 'bash', output: `${'x'.repeat(OUTPUT_LINE_MAX_CHARS * 50)}\nnext` }))
     expect(text?.split('\n')[0]).toHaveLength(OUTPUT_LINE_MAX_CHARS)
     expect(text?.endsWith('next')).toBe(true)
+  })
+
+  it('indexes_a_short_result_line_but_not_a_failure_line_the_collapsed_row_shows', () => {
+    expect(findOutputText(tool({ output: 'three matches' }))).toBe('three matches')
+    expect(findOutputText(tool({ status: 'error', output: 'bad' }))).toBeUndefined()
+    expect(findOutputText(tool({ output: 'x\ny', write: { path: 'a', content: 'x' } }))).toBeUndefined()
+  })
+})
+
+describe('outputMode', () => {
+  it('reports_how_the_row_shows_its_output', () => {
+    expect(outputMode(tool({ output: 'ok' }))).toBe('line')
+    expect(outputMode(tool({ output: 'a\nb' }))).toBe('block')
+    expect(outputMode(tool({ status: 'error', output: 'bad' }))).toBe('detail')
+    expect(outputMode(tool({ tool: 'bash', output: ' ' }))).toBeUndefined()
   })
 })

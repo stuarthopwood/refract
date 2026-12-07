@@ -12,7 +12,7 @@ import { joinAriaParts, toolAriaHead, toolLabelNode, toolRowMeta, toolRowSummary
 import { fullIntentLine, rowTarget, sanitizeLines, writeLineCount } from './formatToolCommand'
 import { callDuration, callLead, editStatForItem, diffStatAriaText, joinMetaParts } from './toolRowLabels'
 import { toolResultCountText } from './toolResultCount'
-import { expandedOutput } from './toolRowOutput'
+import { expandedOutput, outputMode } from './toolRowOutput'
 import { CappedCodeBlock } from './ToolSectionBlock'
 import { exploredLabel, exploredSummary } from './exploredGroup'
 import type { ToolGroup } from './groupToolItems'
@@ -86,14 +86,14 @@ export function toolBodyHasContent(item: ToolItem, label: string): boolean {
   if (fullIntentLine(item.intent, label)) return true
   if (item.edit) return true
   if (item.status === 'done' && item.write) return true
-  const output = expandedOutput(item)
-  return output !== undefined && output.mode !== 'detail'
+  const mode = outputMode(item)
+  return mode !== undefined && mode !== 'detail'
 }
 
 export function ToolCallBody({ item, label }: ToolCallBodyProps) {
   const isDone = item.status === 'done'
   const sessionId = React.useContext(LinkContext)
-  const output = expandedOutput(item)
+  const output = React.useMemo(() => expandedOutput(item), [item])
   const fullIntent = fullIntentLine(item.intent, label)
   const lineCount = item.write ? writeLineCount(item.write.content) : 0
 
