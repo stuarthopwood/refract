@@ -154,7 +154,10 @@ async fn a_stopped_personal_agent_refuses_a_message_and_is_not_started() {
         .await
         .unwrap_err();
 
-    assert_eq!(err.code, crate::agent_tools::sessions_send::SESSION_NOT_RUNNING);
+    assert_eq!(
+        err.code,
+        crate::agent_tools::sessions_send::SESSION_NOT_RUNNING
+    );
     assert!(manager.get_agent("pa").is_none());
 }
 

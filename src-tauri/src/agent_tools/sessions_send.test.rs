@@ -157,7 +157,10 @@ fn the_planner_checks_in_the_contract_order() {
         (ok.clone(), RATE_LIMITED),
     ];
     for (args, expected) in cases {
-        assert_eq!(code(plan_send(&args, &rows, "me", &limiter, now, false)), expected);
+        assert_eq!(
+            code(plan_send(&args, &rows, "me", &limiter, now, false)),
+            expected
+        );
     }
 }
 
@@ -275,7 +278,10 @@ fn across_projects() -> Vec<Value> {
 fn the_personal_agent_reaches_a_running_session_in_any_project() {
     let rows = across_projects();
     for target in ["p1", "p2"] {
-        assert_eq!(check_target(&rows, "pa", target, false).unwrap()["id"], target);
+        assert_eq!(
+            check_target(&rows, "pa", target, false).unwrap()["id"],
+            target
+        );
     }
     let limiter = SendLimiter::default();
     let args = json!({"id": "p2", "text": "status?"});

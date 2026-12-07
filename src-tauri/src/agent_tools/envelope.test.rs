@@ -94,7 +94,10 @@ fn a_personal_agent_name_that_quotes_envelope_tags_stays_inside_the_attribute() 
         assert_eq!(wrapped.matches("</session-message").count(), 1, "{name:?}");
         assert!(!wrapped.contains("<user-message"), "{name:?}");
         let parsed = parse(&wrapped).unwrap();
-        assert_eq!((parsed.name.as_str(), parsed.session_id.as_str()), (name, "pa"));
+        assert_eq!(
+            (parsed.name.as_str(), parsed.session_id.as_str()),
+            (name, "pa")
+        );
         assert_eq!(parsed.body, "hi");
     }
 }
