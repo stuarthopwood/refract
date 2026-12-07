@@ -56,9 +56,12 @@ impl Session {
     }
 }
 
-/// Single source of truth for the `personal-agent-protected` refusal text.
-pub const PERSONAL_AGENT_PROTECTED_MESSAGE: &str =
-    "The Personal Agent cannot be archived or deleted.";
+/// The `personal-agent-protected` refusal text, the single source for every Rust site. The
+/// renderer words the same sentence, so `name` is the live name and `verb` a phrase from the
+/// contract.
+pub fn personal_agent_protected_message(name: &str, verb: &str) -> String {
+    format!("{name} (your Personal Agent) can't be {verb}.")
+}
 
 /// The Personal Agent's working folder: the developer's home folder, resolved on every call and
 /// never stored. A folder that cannot be resolved or no longer exists fails with a message the
@@ -77,10 +80,10 @@ pub async fn personal_home_folder() -> Result<std::path::PathBuf, String> {
     }
 }
 
-pub(super) fn personal_agent_protected() -> RegistryError {
+pub(super) fn personal_agent_protected(name: &str) -> RegistryError {
     RegistryError::new(
         RegistryErrorCode::PersonalAgentProtected,
-        PERSONAL_AGENT_PROTECTED_MESSAGE,
+        personal_agent_protected_message(name, "archived or deleted"),
     )
 }
 
@@ -106,7 +109,10 @@ pub(super) fn check_session_patch(
     {
         return Err(RegistryError::new(
             RegistryErrorCode::PersonalAgentProtected,
-            "The Personal Agent cannot be archived, hidden or nested under another Session.",
+            personal_agent_protected_message(
+                &data.sessions[index].name,
+                "archived, hidden or nested under another Session",
+            ),
         ));
     }
     if let Some(Some(parent)) = &patch.parent_session_id {
@@ -200,3 +206,7 @@ pub(super) fn warn_duplicate_personal(data: &Registry) {
         personal[0].id
     );
 }
+
+#[cfg(test)]
+#[path = "session_kind.test.rs"]
+mod tests;

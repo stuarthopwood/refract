@@ -4,6 +4,10 @@ use super::{
     SettingsStore, SplitLayout, ToolTargets,
 };
 
+// Nested here so `settings.rs` stays under the size cap.
+#[path = "personal_agent_messageable.rs"]
+pub(in crate::store::settings) mod personal_agent_messageable;
+
 impl SettingsStore {
     pub async fn set_custom_theme(&mut self, id: Option<String>) -> std::io::Result<Settings> {
         let next = Settings {

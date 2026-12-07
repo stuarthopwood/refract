@@ -1,11 +1,12 @@
-// Settings > Personal Agent (#2061, FR-237): one switch per place the state orb shows. Each
-// writes only its own field and applies at once.
+// Settings > Personal Agent: the agent's name and messaging switch (#2510), then one switch per place the state
+// orb shows (#2061, FR-237). Each writes only its own field and applies at once.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { ORB_SETTING_KEY, orbPlacementEnabled } from '@/features/personal-agent/useAgentOrb'
 import { useSettingsStore } from '@/state'
 import type { PersonalAgentOrbPlacement } from '../../../shared/model'
+import { PersonalAgentNameGroup } from './PersonalAgentNameGroup'
 import { ReplyVoiceCredit } from './ReplyVoiceCredit'
 import { SpokenRepliesGroup } from './SpokenRepliesGroup'
 
@@ -25,7 +26,8 @@ export function PersonalAgentSection() {
   const settings = useSettingsStore((state) => state.settings)
   const setPersonalAgentOrb = useSettingsStore((state) => state.setPersonalAgentOrb)
   return (
-    <SettingsPage title="Personal Agent" intro="Choose where the Personal Agent's state orb shows. It never appears on a Project Session.">
+    <SettingsPage title="Personal Agent" intro="Name your Personal Agent, choose whether other Sessions can message it, and where its state orb shows. The orb never appears on a Project Session.">
+      <PersonalAgentNameGroup />
       <SettingsGroup title="State orb">
         {ORB_TOGGLES.map((toggle) => (
           <SettingSwitchRow

@@ -89,6 +89,7 @@ pub mod settings_finished_turn_times;
 pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
 pub mod settings_notification_sounds;
+pub mod settings_personal_agent_messageable;
 pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
 pub mod settings_scrollbar_map;
@@ -214,6 +215,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_alarms::register(dispatcher);
     settings_finished_turn_times::register(dispatcher);
     settings_status_style::register(dispatcher);
+    settings_personal_agent_messageable::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);

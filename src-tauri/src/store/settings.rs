@@ -109,6 +109,7 @@ pub struct Settings {
     pub personal_agent_orb_chat: bool,
     pub personal_agent_orb_composer: bool,
     pub personal_agent_orb_row: bool,
+    pub personal_agent_messageable: bool,
     /// Text size scales (`typography.rs`).
     pub typography: Typography,
     /// Collapsed/expanded state of session list groups; the renderer is the sole writer (#735).
@@ -220,6 +221,7 @@ pub use transcript_display::{ToolTargets, TranscriptDisplaySettings};
 pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
+use settings_setters::personal_agent_messageable;
 #[path = "voice.rs"]
 pub mod voice;
 use right_pane::RightPaneState;
@@ -333,7 +335,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 50] = [
+        const KNOWN_FIELDS: [&str; 51] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -364,6 +366,7 @@ impl SettingsStore {
             personal_agent_orb::CHAT_KEY,
             personal_agent_orb::COMPOSER_KEY,
             personal_agent_orb::ROW_KEY,
+            personal_agent_messageable::KEY,
             typography::KEY,
             "wordPredictionEnabled",
             "sessionListCollapse",
@@ -422,6 +425,7 @@ impl SettingsStore {
             personal_agent_orb_chat,
             personal_agent_orb_composer,
             personal_agent_orb_row,
+            personal_agent_messageable: personal_agent_messageable::parse(&object),
             typography,
             word_prediction_enabled,
             session_list_collapse,
@@ -525,6 +529,7 @@ impl SettingsStore {
             json!(self.data.stacked_pull_requests),
         );
         personal_agent_orb::write(&mut map, &self.data);
+        personal_agent_messageable::write(&mut map, self.data.personal_agent_messageable);
         typography::write(&mut map, self.data.typography);
         map.insert(
             "wordPredictionEnabled".to_string(),

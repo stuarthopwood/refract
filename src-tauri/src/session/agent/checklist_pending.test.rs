@@ -107,7 +107,7 @@ async fn handoff_note_turn_is_skipped() {
 async fn session_message_body_is_not_parsed() {
     let fx = fixture_with(Stub::default()).await;
     let text = accept(&fx).await;
-    let from_a_sibling = envelope::wrap("sibling", "s2", &text);
+    let from_a_sibling = envelope::wrap("sibling", "s2", false, &text);
 
     fx.agent
         .start_from_frame(&user_frame(&from_a_sibling))

@@ -50,6 +50,7 @@ import { isRowContextMenuDisabled } from './rowContextMenu'
 import { fromLabelText, type FromLabel } from './sessionTree'
 import { AgentOrb } from '@/features/personal-agent/AgentOrb'
 import { useAgentOrb } from '@/features/personal-agent/useAgentOrb'
+import { PERSONAL_AGENT_ROLE } from '@/features/personal-agent/personal-agent-wording'
 import type { SessionRowSurface } from './sessionRowSurface'
 import {
   TreeFromLine,
@@ -144,6 +145,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // "focused pane" is announced only while a Split is open; in a single pane it repeats `aria-current`.
   const accessibleName = [
     session.name,
+    session.kind === 'personal' ? PERSONAL_AGENT_ROLE : null,
     session.persona ? `${session.persona.displayName}, ${session.persona.title}` : null,
     session.startProgress ? describeStartProgressLabel(session.startProgress.kind) : displayLabel(session),
     session.archivedAt ? 'Archived' : null,

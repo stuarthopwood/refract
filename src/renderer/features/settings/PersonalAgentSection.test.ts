@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/state', () => ({
-  useSettingsStore: (select: (state: object) => unknown) => select({ settings: mocks.settings, setPersonalAgentOrb: mocks.setPersonalAgentOrb })
+  useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [], rename: vi.fn() }),
+  useSettingsStore: (select: (state: object) => unknown) =>
+    select({ settings: mocks.settings, setPersonalAgentOrb: mocks.setPersonalAgentOrb, setPersonalAgentMessageable: vi.fn() })
 }))
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()

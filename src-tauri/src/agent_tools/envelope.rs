@@ -16,6 +16,8 @@ const TAGS: [&str; 4] = [
 const FROM_ATTR: &str = "<session-message from=\"";
 const SESSION_ATTR: &str = "\" session=\"";
 const HEADER_END: &str = "\">\n";
+/// Marks the Personal Agent as sender. After `session` so a name or id, whose quotes are escaped, can never produce it.
+const PERSONAL_ATTR: &str = "\" personal=\"true";
 const FOOTER: &str = "\n</session-message>";
 const USER_OPEN: &str = "<user-message developer=\"";
 const USER_MANAGER_ATTR: &str = "\" manager=\"";
@@ -26,13 +28,18 @@ const USER_FOOTER: &str = "\n</user-message>";
 pub struct Envelope {
     pub session_id: String,
     pub name: String,
+    /// The sender is the developer's Personal Agent, as the registry says.
+    pub personal: bool,
     pub body: String,
 }
 
-/// Wraps `body` for delivery; `name` and `session_id` come from the stream owner, never the model.
-pub fn wrap(name: &str, session_id: &str, body: &str) -> String {
+/// Wraps `body` for delivery; `name`, `session_id` and `personal` come from the stream owner and the
+/// registry, never the model. Only the Personal Agent's messages carry the `personal` marker, so a
+/// Project Session that takes its name still cannot pose as it.
+pub fn wrap(name: &str, session_id: &str, personal: bool, body: &str) -> String {
+    let marker = if personal { PERSONAL_ATTR } else { "" };
     format!(
-        "{FROM_ATTR}{}{SESSION_ATTR}{}{HEADER_END}{}{FOOTER}",
+        "{FROM_ATTR}{}{SESSION_ATTR}{}{marker}{HEADER_END}{}{FOOTER}",
         escape_attr(name),
         escape_attr(session_id),
         escape_body(body)
@@ -40,11 +47,12 @@ pub fn wrap(name: &str, session_id: &str, body: &str) -> String {
 }
 
 /// The first message of a Conversation a handoff starts. Another Session's prompt travels in its
-/// envelope; a self-handoff is the agent's own note, sent raw and recorded as a handoff note.
+/// envelope, never marked personal: a handoff only reaches the caller's own Project, and the
+/// Personal Agent has none. A self-handoff is the agent's own note, sent raw and recorded as a note.
 pub fn first_message(sender: Option<&(String, String)>, prompt: String) -> FirstMessage {
     match sender {
         Some((name, id)) => FirstMessage {
-            text: wrap(name, id, &prompt),
+            text: wrap(name, id, false, &prompt),
             handoff_note: false,
         },
         None => FirstMessage {
@@ -107,16 +115,21 @@ pub fn parse_user(text: &str) -> Option<UserEnvelope> {
 pub fn parse(text: &str) -> Option<Envelope> {
     let rest = text.strip_prefix(FROM_ATTR)?;
     let (name, rest) = rest.split_once(SESSION_ATTR)?;
-    let (session_id, rest) = rest.split_once(HEADER_END)?;
+    let (id, rest) = rest.split_once(HEADER_END)?;
     let body = rest.strip_suffix(FOOTER)?;
     // A raw tag of either name left in the body is a second or forged envelope, which
     // `escape_body` never emits.
     if has_raw_tag(body) {
         return None;
     }
+    let (id, personal) = match id.strip_suffix(PERSONAL_ATTR) {
+        Some(id) => (id, true),
+        None => (id, false),
+    };
     Some(Envelope {
-        session_id: unescape_attr(session_id)?,
+        session_id: unescape_attr(id)?,
         name: unescape_attr(name)?,
+        personal,
         body: unescape_body(body),
     })
 }

@@ -3,6 +3,7 @@
 import { formatByteSize } from '@/lib/formatBytes'
 import type { IpcError } from '../../../shared/ipc'
 import type { SessionCleanupSettings } from '../../../shared/model'
+import { personalAgentProtectedReason } from '../personal-agent/personal-agent-wording'
 import type { CleanupPlan, CleanupSkipReason, CleanupSummary } from '../../../shared/session-cleanup'
 
 /** Mirrors the Rust allow-lists (FR-269); main rejects any other value as `invalid-argument`. */
@@ -32,8 +33,7 @@ export function periodChange(current: Pick<SessionCleanupSettings, CleanupPeriod
   return { archiveAfterDays: current.archiveAfterDays, deleteAfterDays: current.deleteAfterDays, [field]: days }
 }
 
-export const SKIP_REASON_LABELS: Record<CleanupSkipReason, string> = {
-  personal: 'This is the Personal Agent',
+const SKIP_REASON_LABELS: Record<Exclude<CleanupSkipReason, 'personal'>, string> = {
   deleting: 'Already being deleted',
   running: 'Running now',
   'needs-you': 'Needs your attention',
@@ -44,6 +44,11 @@ export const SKIP_REASON_LABELS: Record<CleanupSkipReason, string> = {
   unpushed: 'Has unpushed commits',
   holder: 'Its folder is in use by another program',
   failed: 'Cleanup failed'
+}
+
+/** Why a Session was skipped; the Personal Agent's reason names it and says what it is protected from. */
+export function skipReasonLabel(reason: CleanupSkipReason, personalAgentName: string): string {
+  return reason === 'personal' ? personalAgentProtectedReason(personalAgentName) : SKIP_REASON_LABELS[reason]
 }
 
 /** Said wherever a delete period is offered or armed: opening Clean up now once switches on the scheduled deletes. */
@@ -180,10 +185,10 @@ export interface CleanupDetail {
 }
 
 /** The skipped and failed Sessions of a run with their reasons, one text line each. */
-export function lastCleanupDetails(summary: CleanupSummary | null): CleanupDetail[] {
+export function lastCleanupDetails(summary: CleanupSummary | null, personalAgentName: string): CleanupDetail[] {
   if (summary === null) return []
   return [
-    ...summary.skipped.map((row): CleanupDetail => ({ key: `skipped:${row.action}:${row.sessionId}`, text: `${row.title}: ${SKIP_REASON_LABELS[row.reason]}` })),
+    ...summary.skipped.map((row): CleanupDetail => ({ key: `skipped:${row.action}:${row.sessionId}`, text: `${row.title}: ${skipReasonLabel(row.reason, personalAgentName)}` })),
     ...summary.failed.map((row): CleanupDetail => ({ key: `failed:${row.sessionId}`, text: `${row.title}: ${row.message}` }))
   ]
 }

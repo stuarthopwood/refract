@@ -69,9 +69,9 @@ fn list_leaves_archived_out_unless_asked() {
     let mut archived = s("a", "r1", "idle", "2026-01-01");
     archived["archivedAt"] = "2026-01-02".into();
     let all = [archived, s("b", "r1", "idle", "2026-01-03")];
-    let plain = list_value(&all, &repos(), "x", None, false).unwrap();
+    let plain = list_value(&all, &repos(), "x", None, false, false).unwrap();
     assert_eq!(plain["total"], 1);
-    let with = list_value(&all, &repos(), "x", None, true).unwrap();
+    let with = list_value(&all, &repos(), "x", None, true, false).unwrap();
     assert_eq!(with["total"], 2);
     assert_eq!(with["sessions"][1]["archived"], true);
 }
@@ -80,11 +80,11 @@ fn list_leaves_archived_out_unless_asked() {
 fn list_filters_by_project_id_or_name_and_rejects_unknown() {
     let all = [s("a", "r1", "idle", "1"), s("b", "r2", "idle", "2")];
     for key in ["r2", "other"] {
-        let out = list_value(&all, &repos(), "x", Some(key), false).unwrap();
+        let out = list_value(&all, &repos(), "x", Some(key), false, false).unwrap();
         assert_eq!(out["total"], 1);
         assert_eq!(out["sessions"][0]["id"], "b");
     }
-    let err = list_value(&all, &repos(), "x", Some("nope"), false).unwrap_err();
+    let err = list_value(&all, &repos(), "x", Some("nope"), false, false).unwrap_err();
     assert_eq!(err.code, UNKNOWN_PROJECT);
 }
 
@@ -93,7 +93,7 @@ fn list_marks_self_and_hidden_and_sorts_newest_first() {
     let mut hidden = s("h", "r1", "idle", "2026-01-01");
     hidden["hiddenAt"] = "t".into();
     let all = [hidden, s("me", "r1", "working", "2026-02-01")];
-    let out = list_value(&all, &repos(), "me", None, false).unwrap();
+    let out = list_value(&all, &repos(), "me", None, false, false).unwrap();
     assert_eq!(out["sessions"][0]["id"], "me");
     assert_eq!(out["sessions"][0]["self"], true);
     assert_eq!(out["sessions"][1]["hidden"], true);
@@ -114,7 +114,7 @@ fn list_trim_keeps_the_callers_row_and_reports_truncation() {
         })
         .collect();
     all.push(s("me", "r1", "idle", "2000-01-01"));
-    let out = list_value(&all, &repos(), "me", None, false).unwrap();
+    let out = list_value(&all, &repos(), "me", None, false, false).unwrap();
     assert!(out.to_string().len() <= MAX_RESULT_BYTES);
     assert_eq!(out["truncated"], true);
     assert_eq!(out["total"], 201);
@@ -147,7 +147,7 @@ fn parent_id_is_on_list_rows_and_status_only_when_set() {
     let mut child = s("kid", "r1", "idle", "t");
     child["parentSessionId"] = "mum".into();
     let all = [child.clone(), s("mum", "r1", "idle", "t")];
-    let listed = list_value(&all, &repos(), "mum", None, false).unwrap();
+    let listed = list_value(&all, &repos(), "mum", None, false, false).unwrap();
     let rows = listed["sessions"].as_array().unwrap();
     let find = |id: &str| rows.iter().find(|r| r["id"] == id).unwrap();
     assert_eq!(find("kid")["parentId"], "mum");
@@ -220,6 +220,17 @@ fn the_send_description_says_a_busy_target_is_steered_not_queued() {
     assert!(text.contains("steered into the turn in progress when the target is working"));
 }
 
+#[test]
+fn the_descriptions_tell_the_model_how_to_spot_and_reach_the_personal_agent() {
+    let list = description(LIST_SESSIONS);
+    assert!(list.contains("personal: true"));
+    assert!(list.contains("Personal Agent"));
+    let send = description(SEND_SESSION_MESSAGE);
+    assert!(send.contains("Personal Agent"));
+    assert!(send.contains("personal: true"));
+    assert!(send.contains("A stopped Session is not started"));
+}
+
 fn personal_row() -> Value {
     let mut row = s("pa", "", "idle", "2026-05-01");
     row["kind"] = "personal".into();
@@ -241,7 +252,7 @@ fn across_projects() -> Vec<Value> {
 #[test]
 fn a_personal_caller_lists_every_project_and_never_its_own_row() {
     let all = across_projects();
-    let out = list_value(&all, &repos(), "pa", None, false).unwrap();
+    let out = list_value(&all, &repos(), "pa", None, false, false).unwrap();
     let ids: Vec<&str> = out["sessions"]
         .as_array()
         .unwrap()
@@ -259,23 +270,77 @@ fn a_personal_caller_lists_every_project_and_never_its_own_row() {
 #[test]
 fn a_personal_caller_keeps_the_project_filter_and_include_archived() {
     let all = across_projects();
-    let one = list_value(&all, &repos(), "pa", Some("other"), false).unwrap();
+    let one = list_value(&all, &repos(), "pa", Some("other"), false, false).unwrap();
     assert_eq!(one["total"], 1);
     assert_eq!(one["sessions"][0]["id"], "b");
-    let with = list_value(&all, &repos(), "pa", Some("r2"), true).unwrap();
+    let with = list_value(&all, &repos(), "pa", Some("r2"), true, false).unwrap();
     assert_eq!(with["total"], 2);
-    let err = list_value(&all, &repos(), "pa", Some("nope"), false).unwrap_err();
+    let err = list_value(&all, &repos(), "pa", Some("nope"), false, false).unwrap_err();
     assert_eq!(err.code, UNKNOWN_PROJECT);
 }
 
 #[test]
-fn a_project_caller_lists_as_before_and_never_sees_the_personal_row() {
+fn a_project_caller_lists_as_before_when_the_switch_is_off() {
     let all = across_projects();
-    let out = list_value(&all, &repos(), "a", None, false).unwrap();
+    let out = list_value(&all, &repos(), "a", None, false, false).unwrap();
     assert_eq!(out["total"], 2);
     assert_eq!(out["sessions"][1]["self"], true);
     assert!(out.to_string().contains("\"b\""));
     assert!(!out.to_string().contains("\"pa\""));
+}
+
+#[test]
+fn a_project_caller_sees_the_personal_row_when_the_switch_is_on() {
+    let all = across_projects();
+    let out = list_value(&all, &repos(), "a", None, false, true).unwrap();
+    assert_eq!(out["total"], 3);
+    let rows = out["sessions"].as_array().unwrap();
+    let personal = rows.iter().find(|r| r["id"] == "pa").unwrap();
+    assert_eq!(personal["personal"], true);
+    assert_eq!(personal["name"], "name-pa");
+    assert!(personal["project"].is_null());
+    assert_eq!(personal["status"], "idle");
+    assert_eq!(personal["archived"], false);
+    assert_eq!(rows[0]["id"], "pa", "rows stay newest-activity first");
+    assert!(rows
+        .iter()
+        .filter(|r| r["id"] != "pa")
+        .all(|r| r.get("personal").is_none()));
+}
+
+#[test]
+fn a_personal_caller_never_lists_itself_even_when_the_switch_is_on() {
+    let all = across_projects();
+    let out = list_value(&all, &repos(), "pa", None, false, true).unwrap();
+    let ids: Vec<&str> = out["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["b", "a"]);
+}
+
+#[test]
+fn a_project_filter_leaves_the_projectless_personal_row_out() {
+    let all = across_projects();
+    let out = list_value(&all, &repos(), "a", Some("r1"), false, true).unwrap();
+    assert_eq!(out["total"], 1);
+    assert!(!out.to_string().contains("\"pa\""));
+}
+
+#[test]
+fn a_row_of_missing_or_unknown_kind_stays_hidden_with_the_switch_on() {
+    let mut missing = personal_row();
+    missing.as_object_mut().unwrap().remove("kind");
+    let mut unknown = personal_row();
+    unknown["kind"] = "mystery".into();
+    for row in [missing, unknown] {
+        let all = [row, s("a", "r1", "idle", "2026-02-01")];
+        let out = list_value(&all, &repos(), "a", None, false, true).unwrap();
+        assert_eq!(out["total"], 1);
+        assert!(!out.to_string().contains("\"pa\""));
+    }
 }
 
 #[test]
@@ -301,6 +366,6 @@ fn a_row_with_a_missing_or_unknown_kind_counts_as_personal() {
     assert!(!is_personal(&s("p", "r1", "idle", "2026-04-01")));
     let all = [missing, s("p", "r1", "idle", "2026-04-01")];
     assert_eq!(find_listed(&all, "m").unwrap_err().code, NOT_FOUND);
-    let out = list_value(&all, &repos(), "p", None, false).unwrap();
+    let out = list_value(&all, &repos(), "p", None, false, false).unwrap();
     assert_eq!(out["total"], 1);
 }

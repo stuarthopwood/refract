@@ -167,6 +167,24 @@ async fn should_skip_the_personal_agent() {
 }
 
 #[tokio::test]
+async fn should_skip_a_renamed_personal_agent_and_not_a_project_session_with_its_name() {
+    let mut personal = session("me");
+    personal.kind = SessionKind::Personal;
+    personal.name = "Skippy".into();
+    let mut lookalike = session("old-pr");
+    lookalike.name = "Skippy".into();
+    let result = plan(
+        &FakeProbe::default(),
+        &[personal, lookalike],
+        settings(Some(7), None),
+    )
+    .await;
+    let skipped = reasons(&result, SkipAction::Archive);
+    assert!(skipped.contains(&("me".into(), SkipReason::Personal)));
+    assert!(!skipped.iter().any(|(id, _)| id == "old-pr"));
+}
+
+#[tokio::test]
 async fn should_skip_each_busy_state_without_a_lookup() {
     let probe = FakeProbe {
         deleting: HashSet::from(["del".to_string()]),
