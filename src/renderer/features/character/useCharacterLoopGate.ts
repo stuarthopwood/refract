@@ -19,6 +19,7 @@ interface Signals {
   osReduced: boolean
   appReduced: boolean
   forcedColors: boolean
+  windowMinimised: boolean
 }
 
 export const FORCED_COLORS_QUERY = '(forced-colors: active)'
@@ -32,7 +33,7 @@ const FRAME_LEAD_MS = 8
 /** Pure: the loop runs only when nothing hides, blurs, reduces or recolours the character. */
 export function deriveLoopGate(s: Signals): LoopGateState {
   const mode: LoopMode = s.forcedColors ? 'forced-colors' : s.osReduced || s.appReduced ? 'static' : 'animated'
-  const watched = s.documentVisible && s.windowFocused && s.onScreen && s.paneFocused
+  const watched = s.documentVisible && s.windowFocused && s.onScreen && s.paneFocused && !s.windowMinimised
   return { animate: mode === 'animated' && watched, mode }
 }
 
@@ -51,6 +52,13 @@ export interface LoopGate {
 
 type Environment = Pick<Signals, 'documentVisible' | 'windowFocused' | 'osReduced' | 'appReduced' | 'forcedColors'>
 
+// Windows parks a minimised window at -32000; WebView2 keeps reporting the page visible and focused, and fires no event.
+const MINIMISED_COORDINATE = -30000
+const MINIMISED_POLL_MS = 1000
+function readMinimised(): boolean {
+  return typeof window !== 'undefined' && window.screenX <= MINIMISED_COORDINATE && window.screenY <= MINIMISED_COORDINATE
+}
+
 // Outside a browser (server render) nothing can hide the character, so the signals read "on".
 function readEnvironment(): Environment {
   const hasDocument = typeof document !== 'undefined'
@@ -65,7 +73,7 @@ function readEnvironment(): Environment {
 
 /** The subscription half of `useCharacterLoopGate`, free of React so fakes can drive it. */
 export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGate {
-  const signals: Signals = { ...readEnvironment(), onScreen: true, paneFocused: true }
+  const signals: Signals = { ...readEnvironment(), onScreen: true, paneFocused: true, windowMinimised: readMinimised() }
   let current = deriveLoopGate(signals)
   const teardown: Array<() => void> = []
   let stopIntersection: (() => void) | undefined
@@ -96,6 +104,14 @@ export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGa
       window.removeEventListener('blur', refreshDocument)
     })
   }
+  // No event announces a minimise, so a slow poll re-reads it; one cheap read a second is nothing next to a drawing loop.
+  const minimisePoll = setInterval(() => {
+    const minimised = readMinimised()
+    if (minimised === signals.windowMinimised) return
+    signals.windowMinimised = minimised
+    publish()
+  }, MINIMISED_POLL_MS)
+  teardown.push(() => clearInterval(minimisePoll))
   teardown.push(
     subscribeOsReducedMotion((reduced) => {
       signals.osReduced = reduced
@@ -153,7 +169,7 @@ export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGa
 
 /** Whether the character's loop may run, following every signal live and tearing all of them down on unmount. */
 export function useCharacterLoopGate(target: RefObject<Element | null>, flags: { paneFocused: boolean }): LoopGateState {
-  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, ...flags }))
+  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, windowMinimised: readMinimised(), ...flags }))
   const gateRef = useRef<LoopGate | null>(null)
 
   useEffect(() => {

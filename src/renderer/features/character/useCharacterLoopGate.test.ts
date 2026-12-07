@@ -102,7 +102,7 @@ function openGate(): { gate: LoopGate; states: LoopGateState[] } {
 }
 
 describe('deriveLoopGate', () => {
-  const calm = { documentVisible: true, windowFocused: true, onScreen: true, paneFocused: true, osReduced: false, appReduced: false, forcedColors: false }
+  const calm = { documentVisible: true, windowFocused: true, onScreen: true, paneFocused: true, osReduced: false, appReduced: false, forcedColors: false, windowMinimised: false }
 
   it('Given nothing hides or reduces the character, When derived, Then it animates', () => {
     expect(deriveLoopGate(calm)).toEqual(RUNNING)
@@ -115,11 +115,41 @@ describe('deriveLoopGate', () => {
   it('Given a reduced-motion user with an unfocused pane, When derived, Then the mode stays static, not animated', () => {
     expect(deriveLoopGate({ ...calm, appReduced: true, paneFocused: false })).toEqual({ animate: false, mode: 'static' })
   })
+
+  it('Given a minimised window that still reads visible and focused, When derived, Then the loop stops', () => {
+    expect(deriveLoopGate({ ...calm, windowMinimised: true })).toEqual({ animate: false, mode: 'animated' })
+  })
 })
 
 describe('createLoopGate (SC-003, SC-004)', () => {
   it('Given a visible focused window, When the gate opens, Then it animates', () => {
     expect(openGate().gate.state()).toEqual(RUNNING)
+  })
+
+  it('Given a window minimised then restored, When the poll runs, Then the loop stops and resumes', () => {
+    vi.useFakeTimers()
+    const position = win as unknown as { screenX: number; screenY: number }
+    position.screenX = 40
+    position.screenY = 40
+    const { gate, states } = openGate()
+    position.screenX = -32000
+    position.screenY = -32000
+    vi.advanceTimersByTime(1000)
+    expect(gate.state()).toEqual({ animate: false, mode: 'animated' })
+    position.screenX = 40
+    position.screenY = 40
+    vi.advanceTimersByTime(1000)
+    expect(states.map((state) => state.animate)).toEqual([false, true])
+    gate.dispose()
+    vi.useRealTimers()
+  })
+
+  it('Given a minimise polled before disposal, When disposed, Then no timer is left to publish', () => {
+    vi.useFakeTimers()
+    const { gate } = openGate()
+    gate.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
   })
 
   const causes: Array<[string, (gate: LoopGate) => void, (gate: LoopGate) => void]> = [

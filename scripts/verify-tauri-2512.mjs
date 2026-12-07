@@ -79,7 +79,9 @@ async function main() {
 
     const q = (expr) => cdp.evaluate(expr);
     const shot = async (name) => { await cdp.screenshot(path.join(EVIDENCE_DIR, name)); shots.push(name); };
+    const ONLY = process.env.REFRACT_2512_ONLY ? process.env.REFRACT_2512_ONLY.split(',') : null;
     const scenario = async (name, title, fn) => {
+      if (ONLY && !ONLY.includes(name)) return;
       current = { name, title, pass: [], fail: [], verdict: 'PASS' };
       try { await fn(); } catch (err) { failures.push(`${name}: threw ${err?.message ?? err}`); current.fail.push(`threw ${err?.message ?? err}`); await cdp.screenshot(path.join(EVIDENCE_DIR, `zz-${name}-error.png`)).catch(() => {}); }
       if (current.fail.length) current.verdict = 'FAIL';
@@ -224,10 +226,16 @@ async function main() {
       await shot('shown-again.png');
     });
 
+    // Settings always opens on Appearance, so every visit picks its section again.
+    const openSettingsSection = async (sectionLabel) => {
+      await cdp.click(`document.querySelector('button[aria-label="Settings"]')`);
+      await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]') && !!document.querySelector('nav[aria-label="Settings sections"]')`, { timeoutMs: 15_000, label: 'Settings open' });
+      const item = `Array.from(document.querySelectorAll('nav[aria-label="Settings sections"] button')).find((el) => el.textContent.trim() === ${JSON.stringify(sectionLabel)})`;
+      await cdp.click(item);
+      await cdp.waitFor(`${item}?.getAttribute('aria-current') === 'page'`, { timeoutMs: 10_000, label: `${sectionLabel} selected` });
+    };
     await scenario('settings-switch', 'Settings > Personal Agent > Show character, off then on', async () => {
-      await cdp.click(`document.querySelector('[aria-label="Settings"]')`);
-      await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'Settings open' });
-      await cdp.click(`Array.from(document.querySelectorAll('nav[aria-label="Settings sections"] button')).find((el) => el.textContent.trim() === 'Personal Agent')`);
+      await openSettingsSection('Personal Agent');
       await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings' });
       const on = () => q(`document.getElementById('character-toggle').getAttribute('aria-checked')`);
       check((await on()) === 'true', `the switch starts on: ${await on()}`);
@@ -238,10 +246,12 @@ async function main() {
       await showPane();
       await sleep(500);
       check(await q(`!document.querySelector('${CHARACTER}') && !document.querySelector('${PANE} button[aria-label^="Show character"]')`), 'switched off: no character and no Show button');
-      await cdp.click(`document.querySelector('[aria-label="Settings"]')`);
+      await shot('chat-switched-off.png');
+      await openSettingsSection('Personal Agent');
       await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings reopened' });
       await cdp.click(`document.getElementById('character-toggle')`);
       await cdp.waitFor(`document.getElementById('character-toggle').getAttribute('aria-checked') === 'true'`, { timeoutMs: 5000, label: 'switch on' });
+      await shot('settings-on.png');
       await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
       await showPane();
       await cdp.waitFor(`!!document.querySelector('${CHARACTER}')`, { timeoutMs: 10_000, label: 'character back after switch on' });
@@ -266,14 +276,20 @@ async function main() {
     await stillCheck('forced-colours', 'forced-colors: active leaves no rAF and draws the outlined idle frame', () => media([{ name: 'forced-colors', value: 'active' }]), () => media([{ name: 'forced-colors', value: 'none' }]), 'still-forced-colours.png');
 
     await scenario('hidden-window', 'a minimised window draws nothing', async () => {
-      const hwnd = `Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }'; $p = Get-Process -Id ${Number(appPid)}; [W]::ShowWindow($p.MainWindowHandle, %CMD%) | Out-Null`;
-      ps(hwnd.replace('%CMD%', '6'));
+      const hwnd = `Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); }'; $p = Get-Process -Id ${Number(appPid)}; $h = $p.MainWindowHandle; [W]::ShowWindow($h, %CMD%) | Out-Null; Start-Sleep -Milliseconds 500; "handle=$h iconic=$([W]::IsIconic($h))"`;
+      const minimised = ps(hwnd.replace('%CMD%', '6'));
+      console.log(`${LOG}: minimise -> ${minimised}`);
       try {
-        await cdp.waitFor(`document.visibilityState === 'hidden'`, { timeoutMs: 10_000, label: 'document hidden' });
+        // The scenario setup forces focus emulation on; a real minimise is only visible to the page once it is off.
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+        const state = `({ vis: document.visibilityState, focus: document.hasFocus(), sx: window.screenX, sy: window.screenY, ow: window.outerWidth, oh: window.outerHeight, iw: window.innerWidth, ih: window.innerHeight, ax: screen.availWidth })`;
+        await sleep(1500);
+        console.log(`${LOG}: minimised page state ${JSON.stringify(await q(state))}`);
         const c = await count(3000);
-        check(c.raf === 0 && c.draws === 0, `no rAF request and no draw while hidden: ${JSON.stringify(c)}`);
+        check(c.raf === 0 && c.draws === 0, `no rAF request and no draw while minimised (page state ${JSON.stringify(await q(state))}): ${JSON.stringify(c)}`);
       } finally {
-        ps(hwnd.replace('%CMD%', '9'));
+        console.log(`${LOG}: restore -> ${ps(hwnd.replace('%CMD%', '9'))}`);
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       }
       await cdp.waitFor(`document.visibilityState === 'visible'`, { timeoutMs: 10_000, label: 'document visible again' });
       await sleep(600);
@@ -289,7 +305,7 @@ async function main() {
       await shot('full-sleepy.png');
     });
 
-    for (const p of REST_POSES) if (!poses[p]) failures.push(`rest pose ${p} was never seen`);
+    if (!ONLY) for (const p of REST_POSES) if (!poses[p]) failures.push(`rest pose ${p} was never seen`);
   } catch (err) {
     failures.push(`unhandled: ${err?.stack ?? err}`);
     console.error(`${LOG}: unhandled error:`, err?.stack ?? err);
