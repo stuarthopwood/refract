@@ -47,6 +47,7 @@ Tags: **[VERIFIED]** read in this worktree at `origin/main` `eada10b54`; **[INFE
 ## R8. Renderer facts
 
 - The chat card for a checklist turn is rendered from `MessageSource { kind: 'checklist-item', checklistId, itemId, action }` (`ChecklistItemSourceLine.tsx`, tests in `chat/` and `chat-nav/`); the transcript matches the envelope by `checklist::item_message` records on the Rust side. **[VERIFIED]** from the grep of existing tests. Adding an optional `trigger` field is backward compatible. **[INFERENCE]** that the Rust side sets `source` from the send record; task T022 confirms where.
+- **[VERIFIED, T022]** Rust sets `source` in one place: `match_checklist_item` in `src-tauri/src/session/checklist_source.rs` (lines 14-32), reached from `apply_checklist_sources` for both the live frames (`session/agent/checklist_cards.rs`) and a transcript replay. It now takes `trigger` from the matching send record (`checklist::records::find_recorded`), never from the envelope text, so a button press and an old record give none. `MessageSource::ChecklistItem` in `omp/transcript/message_source.rs` carries the optional field, omitted from the wire when absent.
 - Renderer files: `src/shared/checklist.ts` (mirror, pinned by `checklist.test.ts` which reads the `model.rs` CAPS block as text), `src/renderer/features/right-pane/checklist/{ChecklistRow,TimeChip,TimeBoxFields,ItemForm,ChecklistItemControls}.tsx`, `checklist-status.ts`, `checklist-announcements.ts`, `src/renderer/state/checklist-item-send.ts`. **[VERIFIED]** present.
 
 ## R9. Skippy-Brain recall

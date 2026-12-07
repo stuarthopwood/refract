@@ -83,8 +83,20 @@ pub fn is_recorded(
     action: SendAction,
     text: &str,
 ) -> bool {
+    find_recorded(records, checklist_id, item_id, rev, action, text).is_some()
+}
+
+/// The send record that vouches for `text`, so a reader can take the trigger from it.
+pub fn find_recorded<'a>(
+    records: &'a [SendRecord],
+    checklist_id: &str,
+    item_id: &str,
+    rev: u64,
+    action: SendAction,
+    text: &str,
+) -> Option<&'a SendRecord> {
     let hash = text_hash(text);
-    records.iter().any(|r| {
+    records.iter().find(|r| {
         r.checklist_id == checklist_id
             && r.item_id == item_id
             && r.rev == rev

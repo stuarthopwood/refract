@@ -57,6 +57,7 @@ fn card_source() -> Option<MessageSource> {
         checklist_id: "c1".into(),
         item_id: "i1".into(),
         action: SendAction::Ask,
+        trigger: None,
     })
 }
 

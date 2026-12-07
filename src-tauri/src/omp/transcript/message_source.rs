@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::agent_tools::{envelope, parent_envelope};
-use crate::checklist::model::SendAction;
+use crate::checklist::model::{SendAction, Trigger};
 
 /// Wire-identical to `model.ts`'s `MessageSource`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -22,6 +22,9 @@ pub enum MessageSource {
         checklist_id: String,
         item_id: String,
         action: SendAction,
+        /// What started a scheduled or Run now turn, from its send record; absent for the button.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trigger: Option<Trigger>,
     },
     /// A child Session's first turn, from the parent that created it. The name is not on the wire:
     /// the renderer reads it from the Session list.
@@ -165,11 +168,12 @@ mod tests {
             checklist_id: "c1".into(),
             item_id: "i2".into(),
             action: SendAction::Complete,
+            trigger: Some(Trigger::RunNow),
         };
         let wire = serde_json::to_value(&source).unwrap();
         assert_eq!(
             wire,
-            json!({ "kind": "checklist-item", "checklistId": "c1", "itemId": "i2", "action": "complete" })
+            json!({ "kind": "checklist-item", "checklistId": "c1", "itemId": "i2", "action": "complete", "trigger": "runNow" })
         );
         let back: MessageSource = serde_json::from_value(wire).unwrap();
         assert_eq!(back, source);
@@ -178,9 +182,11 @@ mod tests {
                 checklist_id: "c".into(),
                 item_id: "i".into(),
                 action,
+                trigger: None,
             })
             .unwrap();
             assert_eq!(wire["action"], name);
+            assert!(wire.get("trigger").is_none(), "{wire}");
         }
     }
 
