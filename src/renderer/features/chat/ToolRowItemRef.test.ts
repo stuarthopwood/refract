@@ -8,6 +8,7 @@ import type { Repository, TranscriptItem } from '../../../shared/model'
 const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'app' } } as Repository
 
 vi.mock('@/state', () => ({
+  useStageToggleStore: (select: (state: object) => unknown) => select({ bySession: {}, setManualOpen: () => {} }),
   usePinnedPanelsStore: { getState: () => ({}) },
   useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: { transcriptDisplay: { toolTargets: 'show' } } }),
   useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),

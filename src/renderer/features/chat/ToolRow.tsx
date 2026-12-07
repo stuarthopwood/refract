@@ -17,6 +17,8 @@ import type { ToolGroup } from './groupToolItems'
 import { SpineList, SpineItem, SPINE_HOST_CONTENT_CLASS } from './SpineList'
 import { BashOutputBadges } from './BashOutputBadges'
 import { bashOutputAriaText, bashOutputFacts } from './bashOutputMeta'
+import { useStickyDisclosure } from './useStickyDisclosure'
+import { toolCallToggleRowId, toolGroupToggleRowId } from './toolToggleRowId'
 import { ToolRowKebab, ToolRowMenu } from './ToolRowMenu'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -142,7 +144,7 @@ export function ToolCallRow({ item, summaryWrap, onViewFullCall }: ToolCallRowPr
   const showToolNames = useShowToolNames()
   const sessionId = React.useContext(LinkContext)
   const toolTargets = useToolTargets()
-  const [open, setOpen] = React.useState(false)
+  const { open, onOpenChange: setOpen } = useStickyDisclosure(sessionId ?? null, toolCallToggleRowId(item.id), false, { latch: false })
   const rowRef = React.useRef<HTMLElement>(null)
   const display = resolveToolDisplay(item.tool, item.target)
   const rawId = showToolNames ? display.rawId : undefined
@@ -194,8 +196,8 @@ interface ToolGroupRowProps {
 }
 
 export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps) {
-  const [open, setOpen] = React.useState(false)
   const sessionId = React.useContext(LinkContext)
+  const { open, onOpenChange: setOpen } = useStickyDisclosure(sessionId ?? null, toolGroupToggleRowId(group.id), false, { latch: false })
   const [dialog, setDialog] = React.useState<{ id: string; open: boolean } | null>(null)
   const dialogReturnRef = React.useRef<HTMLElement | null>(null)
   const dialogItem = dialog ? group.items.find((item) => item.id === dialog.id) : undefined

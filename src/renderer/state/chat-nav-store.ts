@@ -12,6 +12,8 @@ export interface ScrollView {
 export interface ScrollBridgeJumpOptions {
   /** Flash the target row's outline once it has landed. Defaults to true. */
   highlight?: boolean
+  /** The target's turn when it is a row the message index does not list (a tool, notice or card row). */
+  turnIndex?: number
 }
 
 /** What a mounted `Transcript` offers to anything outside its `MessageScrollerProvider`. */

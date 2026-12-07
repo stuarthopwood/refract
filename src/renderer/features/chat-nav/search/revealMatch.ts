@@ -17,6 +17,8 @@ export interface RevealTarget {
   immediate: boolean
   /** The disclosure that must be open for the match text to be in the DOM; opened the way a click does. */
   revealToggleId?: string
+  /** Disclosures inside `revealToggleId` that also hide the match text. */
+  revealNestedToggleIds?: readonly string[]
 }
 
 /** After a jump lands (the row carries the landing flash), nudges the scroller so the current
@@ -24,7 +26,11 @@ export interface RevealTarget {
 export function revealMatchWhenLanded(target: RevealTarget): () => void {
   const startedAt = Date.now()
   let timer: number | undefined
-  if (target.revealToggleId) useStageToggleStore.getState().setManualOpen(target.sessionId, target.revealToggleId, true)
+  if (target.revealToggleId) {
+    const { setManualOpen } = useStageToggleStore.getState()
+    setManualOpen(target.sessionId, target.revealToggleId, true)
+    for (const id of target.revealNestedToggleIds ?? []) setManualOpen(target.sessionId, id, true)
+  }
   function attempt() {
     const pane = getPane(target.sessionId)
     const row = pane ? mountedRows(pane).get(target.messageId) : undefined

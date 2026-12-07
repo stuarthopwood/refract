@@ -55,8 +55,8 @@ export function ChatNavBridge(props: ChatNavBridgeProps) {
         const { props: p, scroller: s } = latest.current
         const viewport = p.viewportRef.current
         const root = p.scrollerRootRef.current ?? viewport
-        const message = useChatNavStore.getState().bySession[p.sessionId]?.index.find((m) => m.id === id)
-        if (!viewport || !root || !message) return false
+        const turnIndex = options?.turnIndex ?? useChatNavStore.getState().bySession[p.sessionId]?.index.find((m) => m.id === id)?.turnIndex
+        if (!viewport || !root || turnIndex === undefined) return false
         const highlight = options?.highlight !== false
         const land = (row: HTMLElement) => {
           s.scrollToMessage(id, { align: 'start', behavior: 'instant', scrollMargin: jumpTopInset(viewport) })
@@ -74,7 +74,7 @@ export function ChatNavBridge(props: ChatNavBridgeProps) {
           land(mounted)
           return true
         }
-        if (!isTurnWindowedOut(message.turnIndex, p.hiddenTurnCount)) return false
+        if (!isTurnWindowedOut(turnIndex, p.hiddenTurnCount)) return false
         // The row's turn is hidden: reveal it, then wait for the row to mount before landing.
         p.control.jumpCancelRef.current?.()
         const myToken = ++p.control.jumpTokenRef.current
