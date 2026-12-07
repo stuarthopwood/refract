@@ -46,10 +46,27 @@ fn the_contract_fixtures_hold() {
     let cases: Vec<(&str, Result<&str, PersonalAgentNameError>)> = vec![
         ("Skippy", Ok("Skippy")),
         (" Skippy ", Ok("Skippy")),
+        ("", Err(PersonalAgentNameError::Empty)),
         (" ", Err(PersonalAgentNameError::Empty)),
         (long.as_str(), Ok(long.as_str())),
         (too_long.as_str(), Err(PersonalAgentNameError::TooLong)),
         ("Sk\nippy", Err(PersonalAgentNameError::ControlCharacter)),
+        (
+            "Sk\u{200B}ippy",
+            Err(PersonalAgentNameError::ControlCharacter),
+        ),
+        (
+            "Sk\u{202E}ippy",
+            Err(PersonalAgentNameError::ControlCharacter),
+        ),
+        (
+            "Sk\u{FEFF}ippy",
+            Err(PersonalAgentNameError::ControlCharacter),
+        ),
+        (
+            "Sk\u{E0041}ippy",
+            Err(PersonalAgentNameError::ControlCharacter),
+        ),
         ("Sk\"<&>ippy", Ok("Sk\"<&>ippy")),
     ];
     for (input, expected) in cases {
@@ -140,4 +157,31 @@ async fn a_project_rename_is_not_validated() {
         .await
         .unwrap();
     assert_eq!(stored_name(&state, "project-1").await, long);
+}
+
+#[tokio::test]
+async fn every_invalid_personal_rename_is_refused_and_the_stored_name_is_unchanged() {
+    let state = make_state().await;
+    let id = personal_id(&state).await;
+    let cases = [
+        ("", "empty"),
+        ("   ", "empty"),
+        ("\t\n", "empty"),
+        ("a".repeat(41).leak() as &str, "too_long"),
+        ("Sk\nippy", "control_character"),
+        ("Sk\u{0007}ippy", "control_character"),
+        ("Sk\u{200B}ippy", "control_character"),
+        ("Sk\u{202E}ippy", "control_character"),
+    ];
+    for (input, code) in cases {
+        let err = sessions_rename(state.clone(), vec![json!(id), json!(input)])
+            .await
+            .expect_err("invalid name must be refused");
+        assert_eq!(err.code, code, "input {input:?}");
+        assert_eq!(
+            stored_name(&state, &id).await,
+            PERSONAL_AGENT_NAME,
+            "input {input:?}"
+        );
+    }
 }

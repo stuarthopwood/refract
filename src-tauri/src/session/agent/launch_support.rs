@@ -314,3 +314,7 @@ pub(super) async fn append_ask_dialog_unavailable_notice(agent: &SessionAgent, e
 #[cfg(test)]
 #[path = "launch_support.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "launch_support_peer_notice.test.rs"]
+mod peer_notice_tests;

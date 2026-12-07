@@ -87,11 +87,15 @@ impl PersonalAgentNameError {
         }
     }
 
-    fn message(self) -> &'static str {
+    fn message(self) -> String {
         match self {
-            Self::Empty => "The Personal Agent's name can't be empty.",
-            Self::TooLong => "The Personal Agent's name can be at most 40 characters.",
-            Self::ControlCharacter => "The Personal Agent's name can't contain control characters.",
+            Self::Empty => "The Personal Agent's name can't be empty.".to_string(),
+            Self::TooLong => format!(
+                "The Personal Agent's name can be at most {PERSONAL_AGENT_NAME_MAX_CHARS} characters."
+            ),
+            Self::ControlCharacter => {
+                "The Personal Agent's name can't contain control characters.".to_string()
+            }
         }
     }
 
@@ -109,10 +113,43 @@ pub fn validate_personal_agent_name(raw: &str) -> Result<String, PersonalAgentNa
     if name.chars().count() > PERSONAL_AGENT_NAME_MAX_CHARS {
         return Err(PersonalAgentNameError::TooLong);
     }
-    if name.chars().any(char::is_control) {
+    if name
+        .chars()
+        .any(|c| c.is_control() || is_format_character(c))
+    {
         return Err(PersonalAgentNameError::ControlCharacter);
     }
     Ok(name.to_string())
+}
+
+/// Unicode category Cf (zero-width and bidi controls can hide or reorder a name); std has no
+/// predicate, and a crate for one table is not worth a new dependency.
+fn is_format_character(c: char) -> bool {
+    const CF: [(u32, u32); 21] = [
+        (0x00AD, 0x00AD),
+        (0x0600, 0x0605),
+        (0x061C, 0x061C),
+        (0x06DD, 0x06DD),
+        (0x070F, 0x070F),
+        (0x0890, 0x0891),
+        (0x08E2, 0x08E2),
+        (0x180E, 0x180E),
+        (0x200B, 0x200F),
+        (0x202A, 0x202E),
+        (0x2060, 0x2064),
+        (0x2066, 0x206F),
+        (0xFEFF, 0xFEFF),
+        (0xFFF9, 0xFFFB),
+        (0x110BD, 0x110BD),
+        (0x110CD, 0x110CD),
+        (0x13430, 0x1343F),
+        (0x1BCA0, 0x1BCA3),
+        (0x1D173, 0x1D17A),
+        (0xE0001, 0xE0001),
+        (0xE0020, 0xE007F),
+    ];
+    let c = c as u32;
+    CF.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
 }
 
 #[cfg(test)]

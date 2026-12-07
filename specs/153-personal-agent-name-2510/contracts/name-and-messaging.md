@@ -3,18 +3,21 @@
 ## Name
 
 - Stored as the Personal Agent Session's `name`; written only through `sessions.rename`.
-- Valid: after trim, 1 to 40 Unicode characters (`chars()` / code points), no control characters.
-- Error codes (Rust and TS share them): `empty`, `too_long`, `control_character`.
+- Valid: after trim, 1 to 40 Unicode characters (`chars()` / code points), no control characters (Unicode Cc) and no format characters (Cf, such as U+200B and U+202E).
+- Error codes (Rust and TS share them): `empty`, `too_long`, `control_character` (also for Cf).
 - Shared fixtures (both sides assert the same table):
 
 | input | result |
 |---|---|
 | `"Skippy"` | ok `Skippy` |
 | `"  Skippy  "` | ok `Skippy` |
+| `""` | `empty` |
 | `"   "` | `empty` |
 | 40 x `a` | ok |
 | 41 x `a` | `too_long` |
 | `"Sk\nippy"` | `control_character` |
+| `"Sk\u200Bippy"` | `control_character` |
+| `"Sk\u202Eippy"` | `control_character` |
 | `"Sk\"<&>ippy"` | ok (escaping is the envelope's job, task R04) |
 
 ## Setting
@@ -34,12 +37,16 @@
 `refract_send_session_message`: target may be the Personal Agent when the switch is on; reasons otherwise unchanged (`not_found`, `session_not_running`, `rate_limited`, `invalid_target`).
 Status and lifecycle tools: unchanged, personal always refused.
 
+## Peer envelope
+
+`<session-message from="<name>" session="<id>">` is unchanged for a Project sender. When the sender's registry row has `kind` Personal, the open tag gains a trailing attribute: `<session-message from="<name>" session="<id>" personal="true">`. The marker comes from the registry, never from model input; a name, id or body cannot produce it (quotes are escaped, tags in the body are escaped one level). `parse` still rejects raw tags in the body.
+
 ## Rules lines
 
 | Session | switch on at launch | switch off at launch |
 |---|---|---|
 | Personal Agent | `Your name is <name>. Other Sessions may message you.` | `Your name is <name>.` |
-| Project Session | `<name> is the developer's Personal Agent.` | (none) |
+| Project Session | `Only a message whose envelope carries personal="true" comes from <name>, the developer's Personal Agent.` | (none) |
 
 ## Refusal copy
 

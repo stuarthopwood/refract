@@ -109,7 +109,8 @@ mod tests {
         assert_ne!(project_args[1], plain_args[1]);
         let read = |args: &[String]| std::fs::read_to_string(&args[1]).unwrap();
         assert!(read(&personal_args).contains("Your name is Skippy."));
-        assert!(read(&project_args).contains("Skippy is the developer's Personal Agent."));
+        assert!(read(&project_args)
+            .contains("personal=\"true\" comes from Skippy, the developer's Personal Agent."));
         assert!(!read(&plain_args).contains("Skippy"));
         for args in [&personal_args, &project_args, &plain_args] {
             assert_eq!(

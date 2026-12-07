@@ -109,7 +109,6 @@ pub struct Settings {
     pub personal_agent_orb_chat: bool,
     pub personal_agent_orb_composer: bool,
     pub personal_agent_orb_row: bool,
-    /// Whether other Sessions may message the Personal Agent; default on.
     pub personal_agent_messageable: bool,
     /// Text size scales (`typography.rs`).
     pub typography: Typography,
@@ -204,11 +203,8 @@ pub mod idle_stop;
 pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
-#[path = "personal_agent_messageable.rs"]
-mod personal_agent_messageable;
 #[path = "personal_agent_orb.rs"]
 pub mod personal_agent_orb;
-use personal_agent_orb::{parse as parse_orb, CHAT_KEY, COMPOSER_KEY, ROW_KEY};
 #[path = "reduce_motion.rs"]
 mod reduce_motion;
 #[path = "scrollbar_map.rs"]
@@ -225,6 +221,7 @@ pub use transcript_display::{ToolTargets, TranscriptDisplaySettings};
 pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
+use settings_setters::personal_agent_messageable;
 #[path = "voice.rs"]
 pub mod voice;
 use right_pane::RightPaneState;
@@ -307,10 +304,12 @@ impl SettingsStore {
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
-        let personal_agent_orb_chat = parse_orb(&object, CHAT_KEY);
-        let personal_agent_orb_composer = parse_orb(&object, COMPOSER_KEY);
-        let personal_agent_orb_row = parse_orb(&object, ROW_KEY);
-        let personal_agent_messageable = personal_agent_messageable::parse(&object);
+        let personal_agent_orb_chat =
+            personal_agent_orb::parse(&object, personal_agent_orb::CHAT_KEY);
+        let personal_agent_orb_composer =
+            personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
+        let personal_agent_orb_row =
+            personal_agent_orb::parse(&object, personal_agent_orb::ROW_KEY);
         let typography = typography::parse(&object);
 
         // Default `false`; see `Settings::word_prediction_enabled` for why (#772).
@@ -426,7 +425,7 @@ impl SettingsStore {
             personal_agent_orb_chat,
             personal_agent_orb_composer,
             personal_agent_orb_row,
-            personal_agent_messageable,
+            personal_agent_messageable: personal_agent_messageable::parse(&object),
             typography,
             word_prediction_enabled,
             session_list_collapse,
@@ -525,7 +524,10 @@ impl SettingsStore {
         map.insert(scrollbar_map::KEY.to_string(), json!(scrollbar_map));
         let turn_times = self.data.show_finished_turn_times;
         map.insert(finished_turn_times::KEY.to_string(), json!(turn_times));
-        stacked_pull_requests::write(&mut map, self.data.stacked_pull_requests);
+        map.insert(
+            stacked_pull_requests::KEY.to_string(),
+            json!(self.data.stacked_pull_requests),
+        );
         personal_agent_orb::write(&mut map, &self.data);
         personal_agent_messageable::write(&mut map, self.data.personal_agent_messageable);
         typography::write(&mut map, self.data.typography);

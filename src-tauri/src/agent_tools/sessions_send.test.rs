@@ -312,6 +312,25 @@ fn with_the_switch_on_a_project_caller_reaches_the_running_personal_agent() {
 }
 
 #[test]
+fn only_the_personal_agents_row_marks_its_envelope_whatever_a_project_is_named() {
+    let mut rows = across_projects();
+    rows[1]["name"] = json!("Assistant");
+    let limiter = SendLimiter::default();
+    let now = Instant::now();
+    let envelope_from = |caller: &str, target: &str| {
+        let args = json!({"id": target, "text": "hi"});
+        let plan = plan_send(&args, &rows, caller, &limiter, now, true).unwrap();
+        let wrapped = envelope::wrap(plan.sender, plan.from, plan.personal, plan.text);
+        envelope::parse(&wrapped).unwrap()
+    };
+    let from_personal = envelope_from("pa", "p2");
+    let from_lookalike = envelope_from("p1", "p2");
+    assert_eq!(from_personal.name, from_lookalike.name);
+    assert!(from_personal.personal);
+    assert!(!from_lookalike.personal);
+}
+
+#[test]
 fn the_switch_does_not_change_what_the_personal_agent_reaches() {
     let rows = across_projects();
     for personal_reachable in [false, true] {
