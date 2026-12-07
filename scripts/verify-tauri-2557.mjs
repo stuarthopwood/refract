@@ -98,16 +98,16 @@ async function launch() {
   return { app, cdp };
 }
 
-/** The visible Stage headings, in transcript order: each is the `title` of a scroller row's label. */
-const stageTitles = (cdp) =>
-  cdp.evaluate(
-    `Array.from(document.querySelectorAll('[title^="Stage "]')).filter((el) => el.closest('[data-slot="message-scroller-item"]')).map((el) => el.getAttribute('title'))`
-  );
-const waitForTitles = (cdp, predicate, label, timeoutMs = 30_000) =>
-  cdp.waitFor(`(${predicate})(Array.from(document.querySelectorAll('[title^="Stage "]')).filter((el) => el.closest('[data-slot="message-scroller-item"]')).map((el) => el.getAttribute('title')))`, {
-    timeoutMs,
-    label
-  });
+/** The Stage headings drawn in the transcript, in order: "Stage N" plus the "· title" span the header renders after it. */
+const HEADINGS_JS = `Array.from(document.querySelectorAll('[aria-label="Transcript"] [role="group"][data-status]')).map((g) => {
+  const num = Array.from(g.querySelectorAll('span')).find((s) => /^Stage \\d+$/.test(s.textContent.trim()));
+  if (!num) return null;
+  const sep = num.nextElementSibling;
+  const title = sep && sep.getAttribute('aria-hidden') === 'true' ? sep.nextElementSibling : null;
+  return title ? num.textContent.trim() + ' \\u00b7 ' + title.textContent.trim() : num.textContent.trim();
+}).filter(Boolean)`;
+const stageTitles = (cdp) => cdp.evaluate(HEADINGS_JS);
+const waitForTitles = (cdp, predicate, label, timeoutMs = 30_000) => cdp.waitFor(`(${predicate})(${HEADINGS_JS})`, { timeoutMs, label });
 
 async function run() {
   const { app, cdp } = await launch();
