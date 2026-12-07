@@ -36,6 +36,15 @@ describe('NodeStatusIcon', () => {
   })
 })
 
+describe('NodeStatusIcon muted', () => {
+  it('keeps_the_shape_but_drops_the_state_colour', () => {
+    const html = render('blocked', { muted: true })
+    expect(shapeOf(html)).toBe(shapeOf(render('blocked')))
+    expect(html).toContain('text-muted-foreground')
+    expect(html).not.toContain('text-severity-warning')
+  })
+})
+
 describe('nodeStateWord', () => {
   it('names_each_state_in_words_that_differ', () => {
     expect(STATES.map(nodeStateWord)).toEqual(['Complete', 'Blocked', 'Waiting on you', 'Agent working', 'In progress', 'Open'])

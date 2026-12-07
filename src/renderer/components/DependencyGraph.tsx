@@ -180,20 +180,22 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                       onFocus={() => dispatch({ type: 'focus', id: item.id })}
                       onBlur={() => dispatch({ type: 'blur', id: item.id })}
                       data-lit={lit ? '' : undefined}
+                      data-faded={faded ? '' : undefined}
                       data-active={isActive && lit ? '' : undefined}
                       className={cn(
                         'absolute justify-center px-1',
                         // A transparent strip above and below lifts the target to 32px; the 16px row gap leaves the neighbours' strips apart.
-                        'after:absolute after:-inset-y-1 after:content-[""]',
+                        'after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]',
                         dimmed && 'text-muted-foreground',
-                        faded && 'opacity-70',
+                        // Only the border and fill step back: fading the whole node would drop its text and icon below readable contrast.
+                        faded && 'border-border/50 bg-transparent',
                         // The outline survives forced-colours mode, which drops shadows and so a ring; the active node's is thicker than the rest of the chain's.
                         lit && cn('outline-offset-1 outline-accent-text', isActive ? 'outline-4' : 'outline-2')
                       )}
                       style={{ left: at?.x, top: at?.y, width: NODE_W, height: NODE_H }}
                     >
                       {`#${item.id}`}
-                      <NodeStatusIcon state={state} decorative />
+                      <NodeStatusIcon state={state} decorative muted={faded} />
                       {isNext && <span className="text-xs">Next</span>}
                     </Button>
                   </TooltipTrigger>

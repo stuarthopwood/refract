@@ -43,7 +43,7 @@ export type EdgeLook = 'rest' | 'dim' | 'on'
 
 export const edgeLook = (highlight: GraphHighlight | null, key: string): EdgeLook => (highlight === null ? 'rest' : highlight.edges.has(key) ? 'on' : 'dim')
 
-/** A complete step is always muted; while a chain is shown every step outside it is muted and faded whole, icon included. */
+/** A complete step is always muted; while a chain is shown every step outside it is muted, with the border and fill faded. */
 export function nodeLook(highlight: GraphHighlight | null, id: string, state: NodeState): { lit: boolean; dimmed: boolean; faded: boolean } {
   const lit = highlight?.nodes.has(id) === true
   const faded = highlight !== null && !lit

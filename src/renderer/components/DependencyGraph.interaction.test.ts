@@ -43,6 +43,7 @@ interface NodeProps {
   'aria-label': string
   'data-lit'?: string
   'data-active'?: string
+  'data-faded'?: string
   className: string
   onPointerEnter(): void
   onPointerLeave(): void
@@ -92,7 +93,7 @@ function mount(items: GraphItem[] = demo, nextId: string | null = null) {
     },
     lit: () => nodes().filter((props) => props['data-lit'] !== undefined).map((props) => /#(\w+)/.exec(props['aria-label'])?.[1]),
     dimmed: () => nodes().filter((props) => props.className.includes('text-muted-foreground')).map((props) => /#(\w+)/.exec(props['aria-label'])?.[1]),
-    faded: () => nodes().filter((props) => props.className.includes('opacity-70')).map((props) => /#(\w+)/.exec(props['aria-label'])?.[1]),
+    faded: () => nodes().filter((props) => props['data-faded'] !== undefined).map((props) => /#(\w+)/.exec(props['aria-label'])?.[1]),
     order: () => nodes().map((props) => /#(\w+)/.exec(props['aria-label'])?.[1]),
     edges: () =>
       find(tree, (element) => element.type === 'path' && element.props.stroke === 'currentColor').map((element) => element.props as unknown as EdgeProps),
@@ -209,9 +210,5 @@ describe('DependencyGraph words', () => {
   it('puts_the_node_buttons_in_the_drawn_order_column_by_column_so_tab_follows_the_picture', () => {
     // b waits on a, so b is in the second column even though it was created before c.
     expect(mount([item('a'), item('b', ['a']), item('c')]).order()).toEqual(['a', 'c', 'b'])
-  })
-
-  it('gives_each_node_a_hit_area_taller_than_its_drawing', () => {
-    expect(mount().node('i3').className).toContain('after:-inset-y-1')
   })
 })

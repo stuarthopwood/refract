@@ -29,14 +29,16 @@ interface NodeStatusIconProps {
   className?: string
   /** True when the caller already says the word (a node's accessible name), so it is not read twice. */
   decorative?: boolean
+  /** Keeps the shape but draws it in the muted text colour, for a step the graph has stepped back. */
+  muted?: boolean
 }
 
 /** A step's state as an icon with its own shape and colour token, and the word for assistive tech unless the caller says it. */
-export function NodeStatusIcon({ state, className, decorative = false }: NodeStatusIconProps) {
+export function NodeStatusIcon({ state, className, decorative = false, muted = false }: NodeStatusIconProps) {
   const { Icon, className: colour, word } = LOOK[state]
   return (
     <span data-slot="node-status-icon" data-state={state} className="inline-flex shrink-0">
-      <Icon aria-hidden className={cn('size-3', colour, className)} />
+      <Icon aria-hidden className={cn('size-3', muted ? 'text-muted-foreground' : colour, className)} />
       {!decorative && <span className="sr-only">{word}</span>}
     </span>
   )
