@@ -1,11 +1,7 @@
 #!/usr/bin/env node
-// Live CDP check for #2510 (name the Personal Agent, let other Sessions message it). One Project Session (A) and the
-// Personal Agent (P), each a fake omp replaying scripts/fixtures/omp-frames/personal-agent-2510.jsonl. Covers: a Settings
-// rename reaching the row, its accessible name, the chat header, the composer prompt, the empty state and the refusal text;
-// the messaging switch changing what the list tool returns and whether a send reaches P; a Project-to-Personal message and
-// P's reply, proved by the fake omp's own RECV log and the `personal="true"` marker on P's envelope only.
-// A's tool calls are `host_tool_call` frames, the wire the real omp uses. Run on its own private exe copy, scratch data dir,
-// scratch WebView2 profile and an empty import source: never %APPDATA%\refract-tauri.
+// Live CDP check for #2510: a Settings rename reaching every name surface, the messaging switch gating list and send,
+// and a Project-to-Personal message plus reply (proved by the fake omp's RECV log and the `personal="true"` marker).
+// Runs a private exe copy, scratch data dir and WebView2 profile, never %APPDATA%\refract-tauri.
 // Env: REFRACT_2510_SCRATCH_DIR, REFRACT_2510_SHOTS_DIR. Needs the shared CARGO_TARGET_DIR.
 
 import { mkdtempSync, writeFileSync, existsSync, copyFileSync, mkdirSync, appendFileSync, readFileSync, statSync } from 'node:fs';
