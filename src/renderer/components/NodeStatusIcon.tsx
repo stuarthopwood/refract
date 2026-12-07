@@ -11,9 +11,9 @@ interface NodeStateLook {
   word: string
 }
 
-// Every state has its own shape, so colour is never the only difference; the complete check is the only green.
+// Every state has its own shape, so colour is never the only difference; a complete step is muted like the list's, not green.
 const LOOK: Record<NodeState, NodeStateLook> = {
-  complete: { Icon: CircleCheckIcon, className: 'text-severity-success', word: 'Complete' },
+  complete: { Icon: CircleCheckIcon, className: 'text-muted-foreground', word: 'Complete' },
   blocked: { Icon: CircleAlertIcon, className: 'text-severity-warning', word: 'Blocked' },
   awaiting_you: { Icon: UserRoundIcon, className: 'text-accent-text', word: 'Waiting on you' },
   agent_working: { Icon: BotIcon, className: 'text-state-working', word: 'Agent working' },

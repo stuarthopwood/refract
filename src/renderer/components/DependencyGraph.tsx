@@ -1,7 +1,7 @@
 import { useId, useMemo, useReducer, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { dependencyOrder, layoutLayers, parallelGroups } from '@/lib/dependency-order'
+import { checklistParallelGroups, layoutLayers } from '@/lib/dependency-order'
 import { cn } from '@/lib/utils'
 import { NodeStatusIcon, nodeStateWord, type NodeState } from './NodeStatusIcon'
 import { ParallelBracket } from './ParallelBracket'
@@ -13,9 +13,6 @@ export interface GraphItem {
   status: string
   dependsOn?: readonly string[]
 }
-
-/** The checklist's parallel groups, laid out as columns: every shown item is shown, so the graph's groups are the checklist's. */
-const graphGroups = (items: readonly GraphItem[]) => parallelGroups(items, dependencyOrder(items))
 
 const NODE_W = 84
 const NODE_H = 24
@@ -55,7 +52,8 @@ export function layoutGraph(items: readonly GraphItem[]): GraphLayout {
   const layers = layoutLayers(items)
   const column = new Map<string, number>()
   layers.forEach((layer, index) => layer.forEach((id) => column.set(id, index)))
-  const links = items.flatMap((item) => (item.dependsOn ?? []).filter((parent) => column.has(parent)).map((parent) => ({ parent, child: item.id })))
+  // A step that lists a parent twice still has one arrow and one key for it.
+  const links = items.flatMap((item) => [...new Set(item.dependsOn ?? [])].filter((parent) => column.has(parent)).map((parent) => ({ parent, child: item.id })))
   const skips = (link: { parent: string; child: string }): boolean => (column.get(link.child) ?? 0) - (column.get(link.parent) ?? 0) > 1
   const skipCount = links.filter(skips).length
   const top = skipCount === 0 ? 0 : (skipCount + 1) * TRACK_H
@@ -80,7 +78,7 @@ export function layoutGraph(items: readonly GraphItem[]): GraphLayout {
     const path = `M${x1} ${y1}C${x1 + bend} ${y1} ${x1 + bend} ${trackY} ${x1 + GAP_X} ${trackY}L${to.x - GAP_X} ${trackY}C${to.x - bend} ${trackY} ${to.x - bend} ${y2} ${to.x} ${y2}`
     return [{ key, path, trackY }]
   })
-  const groups = graphGroups(items).flatMap((group): GraphGroupBox[] => {
+  const groups = checklistParallelGroups(items).flatMap((group): GraphGroupBox[] => {
     const at = group.ids.flatMap((id) => nodes.get(id) ?? [])
     if (at.length === 0) return []
     const x = Math.min(...at.map((node) => node.x)) - GROUP_PAD
@@ -102,10 +100,10 @@ interface GraphProps {
   cards?: ReactNode
 }
 
-/** Stroke classes per edge look: the chain's edges are thicker and in the accent colour, the rest step back while a chain is shown. */
+/** Stroke classes per edge look: every edge is muted, the chain's are thicker and in the accent colour, and the rest step further back while a chain is shown. */
 const EDGE_LOOK = {
-  rest: { strokeWidth: 1, className: 'text-foreground' },
-  dim: { strokeWidth: 1, className: 'text-muted-foreground' },
+  rest: { strokeWidth: 1, className: 'text-muted-foreground' },
+  dim: { strokeWidth: 1, className: 'text-muted-foreground opacity-40' },
   on: { strokeWidth: 2, className: 'text-accent-text' }
 } as const satisfies Record<EdgeLook, unknown>
 
@@ -119,6 +117,9 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
   if (layout.edges.length === 0 && layout.groups.length === 0) return <p className="px-2 py-2 text-xs text-muted-foreground">No dependencies yet.</p>
 
   const { width, height, nodes, edges, groups } = layout
+  const byId = new Map(items.map((item) => [item.id, item]))
+  // Column by column, as drawn, so Tab moves through the nodes the way the eye does.
+  const inDrawnOrder = [...nodes.keys()].flatMap((id) => byId.get(id) ?? [])
   const look = (key: string): EdgeLook => edgeLook(chain, key)
   // Highlighted edges are drawn last so they are never hidden under a dimmed one.
   const drawn = [...edges.filter((edge) => look(edge.key) !== 'on'), ...edges.filter((edge) => look(edge.key) === 'on')]
@@ -157,15 +158,17 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                 {null}
               </ParallelBracket>
             ))}
-            {items.map((item) => {
+            {inDrawnOrder.map((item) => {
               const at = nodes.get(item.id)
               const state = stateOf(item.id)
               const word = nodeStateWord(state)
               const isNext = item.id === nextId
-              const { lit, dimmed } = nodeLook(chain, item.id, state)
+              const isActive = item.id === active
+              const { lit, dimmed, faded } = nodeLook(chain, item.id, state)
               return (
                 <Tooltip key={item.id}>
-                  <TooltipTrigger asChild>
+                  {/* The accessible name already says all the tooltip does, so it is not also the description. */}
+                  <TooltipTrigger asChild aria-describedby={undefined}>
                     <Button
                       type="button"
                       variant="outline"
@@ -177,8 +180,16 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                       onFocus={() => dispatch({ type: 'focus', id: item.id })}
                       onBlur={() => dispatch({ type: 'blur', id: item.id })}
                       data-lit={lit ? '' : undefined}
-                      // The outline survives forced-colours mode, which drops shadows and so a ring.
-                      className={cn('absolute justify-center px-1', dimmed && 'text-muted-foreground', lit && 'outline-2 outline-offset-1 outline-accent-text')}
+                      data-active={isActive && lit ? '' : undefined}
+                      className={cn(
+                        'absolute justify-center px-1',
+                        // A transparent strip above and below lifts the target to 32px; the 16px row gap leaves the neighbours' strips apart.
+                        'after:absolute after:-inset-y-1 after:content-[""]',
+                        dimmed && 'text-muted-foreground',
+                        faded && 'opacity-70',
+                        // The outline survives forced-colours mode, which drops shadows and so a ring; the active node's is thicker than the rest of the chain's.
+                        lit && cn('outline-offset-1 outline-accent-text', isActive ? 'outline-4' : 'outline-2')
+                      )}
                       style={{ left: at?.x, top: at?.y, width: NODE_W, height: NODE_H }}
                     >
                       {`#${item.id}`}

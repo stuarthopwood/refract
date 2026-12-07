@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dependencyChain, dependencyLayers, dependencyOrder, layoutLayers, parallelGroupName, parallelGroups, type OrderNode } from './dependency-order'
+import { checklistParallelGroups, dependencyChain, dependencyLayers, dependencyOrder, layoutLayers, parallelGroupName, parallelGroups, type OrderNode } from './dependency-order'
 
 const node = (id: string, dependsOn: string[] = []): OrderNode => ({ id, dependsOn })
 const ids = (items: readonly OrderNode[]): string[] => items.map((item) => item.id)
@@ -154,6 +154,20 @@ describe('parallelGroups', () => {
     expect(layers.get('c')).toBe(2)
     expect(parallelGroups(all, [d, b, e])).toEqual([])
     expect(parallelGroups(all, dependencyOrder(all))).toEqual([{ layer: 0, ids: ['d', 'e'] }])
+  })
+})
+
+describe('checklistParallelGroups', () => {
+  it('is_the_groups_of_the_whole_list_in_dependency_order', () => {
+    expect(checklistParallelGroups(demo)).toEqual(parallelGroups(demo, dependencyOrder(demo)))
+    expect(checklistParallelGroups(demo)).toEqual([
+      { layer: 0, ids: ['i1', 'i3', 'i4', 'i7'] },
+      { layer: 1, ids: ['i2', 'i5', 'i6'] }
+    ])
+  })
+
+  it('has_no_group_for_a_chain', () => {
+    expect(checklistParallelGroups([node('a'), node('b', ['a'])])).toEqual([])
   })
 })
 

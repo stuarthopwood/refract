@@ -105,6 +105,9 @@ export function parallelGroups<T extends OrderNode>(all: readonly T[], shown: re
   return runs.filter((run) => run.ids.length > 1).map(({ layer, ids }) => ({ layer, ids }))
 }
 
+/** The parallel groups of a whole checklist in its dependency order: the one definition the Graph's boxes and the cards' split-group words share, so both views mark the same steps. */
+export const checklistParallelGroups = <T extends OrderNode>(items: readonly T[]): ParallelGroup[] => parallelGroups(items, dependencyOrder(items))
+
 /** "Can run in parallel: #i5, #i6": the only builder of the group's accessible name and text line. */
 export function parallelGroupName(ids: readonly string[]): string {
   return `Can run in parallel: ${ids.map((id) => `#${id}`).join(', ')}`

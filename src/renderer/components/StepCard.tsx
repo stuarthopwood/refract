@@ -1,8 +1,7 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { DependencyLinks, type DependencyDetail } from './DependencyLinks'
 import { NodeStatusIcon, type NodeState } from './NodeStatusIcon'
 import { ParallelBracket } from './ParallelBracket'
-import { TruncatedText } from './TruncatedText'
 
 export interface StepCardRow {
   id: string
@@ -37,15 +36,14 @@ export function segmentRows(rows: readonly StepCardRow[], groups: ReadonlyArray<
 const detailsOf = (row: StepCardRow): Record<string, DependencyDetail> =>
   Object.fromEntries(row.waitsOn.map((wait) => [wait.id, { title: wait.title, complete: wait.complete }]))
 
+/** The text wraps in full, as in the list; the row's horizontal padding lines it up with the heading and the "Can run in parallel" label. */
 function StepRow({ row, onOpen }: { row: StepCardRow; onOpen: (id: string) => void }) {
   return (
-    <li className="min-w-0 py-1" data-state={row.state}>
-      <div className="flex min-w-0 items-center gap-2 text-xs">
-        <NodeStatusIcon state={row.state} />
+    <li className="min-w-0 border-b border-divider px-2 py-1 last:border-b-0" data-state={row.state}>
+      <div className="flex min-w-0 items-start gap-2 text-xs">
+        <NodeStatusIcon state={row.state} className="mt-0.5" />
         <span className="shrink-0 text-muted-foreground">#{row.id}</span>
-        <TruncatedText tooltip={row.text} className="flex-1">
-          {row.text}
-        </TruncatedText>
+        <span className={cn('min-w-0 flex-1 whitespace-pre-wrap break-words', row.state === 'complete' && 'text-muted-foreground')}>{row.text}</span>
         {row.isNext && <span className="shrink-0 font-medium">Next</span>}
       </div>
       {row.waitsOn.length > 0 && (
@@ -64,34 +62,26 @@ interface StepCardProps {
   onOpen: (id: string) => void
 }
 
-/** A group's steps in dependency order, each with its state, short title and what it waits on; never wider than its parent. */
+/** A group's steps in dependency order, each with its state, title and what it waits on, under a plain heading and divider rows like the list; never wider than its parent. */
 export function StepCard({ heading, rows, groups, onOpen }: StepCardProps) {
   return (
-    <Card size="sm" className="w-full min-w-0">
-      {heading !== null && (
-        <CardHeader>
-          <CardTitle>
-            <h4>{heading}</h4>
-          </CardTitle>
-        </CardHeader>
-      )}
-      <CardContent>
-        <ol aria-label={heading ?? 'Steps'} className="min-w-0">
-          {segmentRows(rows, groups).map((segment) =>
-            segment.kind === 'row' ? (
-              <StepRow key={segment.row.id} row={segment.row} onOpen={onOpen} />
-            ) : (
-              <li key={`group-${segment.ids[0]}`}>
-                <ParallelBracket list ids={segment.ids}>
-                  {segment.rows.map((row) => (
-                    <StepRow key={row.id} row={row} onOpen={onOpen} />
-                  ))}
-                </ParallelBracket>
-              </li>
-            )
-          )}
-        </ol>
-      </CardContent>
-    </Card>
+    <div data-slot="step-card" className="w-full min-w-0">
+      {heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{heading}</h4>}
+      <ol aria-label={heading ?? 'Steps'} className="min-w-0">
+        {segmentRows(rows, groups).map((segment) =>
+          segment.kind === 'row' ? (
+            <StepRow key={segment.row.id} row={segment.row} onOpen={onOpen} />
+          ) : (
+            <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
+              <ParallelBracket list ids={segment.ids}>
+                {segment.rows.map((row) => (
+                  <StepRow key={row.id} row={row} onOpen={onOpen} />
+                ))}
+              </ParallelBracket>
+            </li>
+          )
+        )}
+      </ol>
+    </div>
   )
 }

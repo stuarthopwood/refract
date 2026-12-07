@@ -1,22 +1,9 @@
-import { createElement, type ComponentProps } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { StepCard, segmentRows, type StepCardRow } from './StepCard'
-import type * as TruncatedTextModule from './TruncatedText'
 
-// Server rendering never opens a tooltip, so the text each cut line would show is recorded as the line renders.
-const tooltips = vi.hoisted(() => [] as string[])
-vi.mock('./TruncatedText', async (importOriginal) => {
-  const actual = await importOriginal<typeof TruncatedTextModule>()
-  return {
-    ...actual,
-    TruncatedText: (props: ComponentProps<typeof TruncatedTextModule.TruncatedText>) => {
-      tooltips.push(props.tooltip)
-      return createElement(actual.TruncatedText, props)
-    }
-  }
-})
 
 const row = (id: string, extra: Partial<StepCardRow> = {}): StepCardRow => ({ id, text: `Task ${id}`, state: 'open', waitsOn: [], isNext: false, ...extra })
 const render = (rows: StepCardRow[], props: Record<string, unknown> = {}): string =>
@@ -25,7 +12,7 @@ const render = (rows: StepCardRow[], props: Record<string, unknown> = {}): strin
 describe('StepCard', () => {
   it('shows_the_heading_and_names_the_list_after_it', () => {
     const html = render([row('i1')])
-    expect(html).toContain('<h4>Ship</h4>')
+    expect(html).toMatch(/<h4 class="[^"]*">Ship<\/h4>/)
     expect(html).toContain('<ol aria-label="Ship"')
   })
 
@@ -42,16 +29,29 @@ describe('StepCard', () => {
     expect(html).toContain('Complete')
   })
 
-  it('keeps_a_long_title_whole_in_the_page_and_cuts_it_only_visually', () => {
+  it('wraps_a_long_title_in_full_as_the_list_does_instead_of_cutting_it', () => {
     const html = render([row('i1', { text: 'A title far too long to fit on one line of a narrow panel' })])
     expect(html).toContain('A title far too long to fit on one line of a narrow panel')
-    expect(html).toMatch(/class="[^"]*\btruncate\b/)
+    expect(html).toMatch(/class="[^"]*\bwhitespace-pre-wrap\b[^"]*\bbreak-words\b/)
+    expect(html).not.toContain('truncate')
   })
 
-  it('gives_each_step_line_a_tooltip_of_its_whole_text_for_when_it_is_cut', () => {
-    tooltips.length = 0
-    render([row('i1', { text: 'A title far too long to fit on one line of a narrow panel' }), row('i2')])
-    expect(tooltips).toEqual(['A title far too long to fit on one line of a narrow panel', 'Task i2'])
+  it('is_a_heading_and_divider_rows_not_a_box', () => {
+    const html = render([row('i1'), row('i2')])
+    expect(html).not.toContain('data-slot="card"')
+    expect(html).not.toMatch(/\b(bg-card|ring-1|ring-2)\b/)
+    expect(html).toContain('<h4 class="px-2 pt-2 text-xs font-medium text-muted-foreground">Ship</h4>')
+    expect(html.match(/border-b border-divider/g)).toHaveLength(2)
+  })
+
+  it('pads_every_row_so_a_bracketed_row_lines_up_with_the_parallel_label', () => {
+    const html = render([row('i1'), row('i2'), row('i3')], { groups: [{ ids: ['i1', 'i2'] }] })
+    expect(html.match(/<li class="[^"]*\bpx-2\b[^"]*" data-state/g)).toHaveLength(3)
+  })
+
+  it('mutes_the_text_of_a_complete_step_like_the_list', () => {
+    expect(render([row('i1', { state: 'complete' })])).toMatch(/<span class="min-w-0 flex-1[^"]*text-muted-foreground">Task i1/)
+    expect(render([row('i1')])).not.toMatch(/<span class="min-w-0 flex-1[^"]*text-muted-foreground">Task i1/)
   })
 
   it('says_what_a_step_waits_on_in_the_short_form_with_complete_in_words', () => {
@@ -83,7 +83,7 @@ describe('StepCard', () => {
   })
 
   it('never_draws_the_card_wider_than_its_parent', () => {
-    expect(render([row('i1')])).toMatch(/data-slot="card"[^>]*class="[^"]*\bw-full\b[^"]*\bmin-w-0\b/)
+    expect(render([row('i1')])).toMatch(/data-slot="step-card" class="w-full min-w-0"/)
   })
 })
 

@@ -47,6 +47,11 @@ describe('layoutGraph', () => {
   it('has_no_box_when_nothing_can_run_together', () => {
     expect(layoutGraph(shortcut).groups).toEqual([])
   })
+
+  it('draws_one_arrow_for_a_parent_listed_twice', () => {
+    const keys = layoutGraph([item('a'), item('b', ['a', 'a'])]).edges.map((edge) => edge.key)
+    expect(keys).toEqual(['a>b'])
+  })
 })
 
 describe('DependencyGraph', () => {
@@ -93,7 +98,7 @@ describe('DependencyGraph', () => {
     expect(html).not.toContain('data-lit')
     expect(html).not.toContain('outline-accent-text')
     expect(html).not.toMatch(/class="text-accent-text" marker-end/)
-    expect(html.match(/class="text-foreground" marker-end/g)).toHaveLength(4)
+    expect(html.match(/class="text-muted-foreground" marker-end/g)).toHaveLength(4)
   })
 
   it('renders_the_cards_under_the_drawing', () => {

@@ -1,6 +1,6 @@
 import type { NodeState } from '@/components/NodeStatusIcon'
 import type { StepCardRow } from '@/components/StepCard'
-import { dependencyOrder, parallelGroupName, parallelGroups, type OrderNode, type ParallelGroup } from '@/lib/dependency-order'
+import { checklistParallelGroups, dependencyOrder, parallelGroupName, parallelGroups, type OrderNode, type ParallelGroup } from '@/lib/dependency-order'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { graphNodeState } from './checklist-graph-status'
 
@@ -68,7 +68,7 @@ export function shortWait(item: CardNode, byId: ReadonlyMap<string, { id: string
 /** Names of the parallel groups no card can bracket because their steps sit in different cards, so the words stay on the page. */
 export function splitGroupNames<T extends CardNode>(items: readonly T[], cards: readonly GraphCard<T>[]): string[] {
   const bracketed = new Set(cards.flatMap((card) => card.groups.map((group) => group.ids.join())))
-  return parallelGroups(items, dependencyOrder(items))
+  return checklistParallelGroups(items)
     .filter((group) => !bracketed.has(group.ids.join()))
     .map((group) => parallelGroupName(group.ids))
 }

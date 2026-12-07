@@ -29,20 +29,20 @@ describe('nodeLook and edgeLook', () => {
   const lit = graphHighlight(demo, 'i3')
 
   it('dims_every_step_and_edge_outside_the_chain', () => {
-    expect(nodeLook(lit, 'i4', 'open')).toEqual({ lit: false, dimmed: true })
-    expect(nodeLook(lit, 'i5', 'open')).toEqual({ lit: true, dimmed: false })
+    expect(nodeLook(lit, 'i4', 'open')).toEqual({ lit: false, dimmed: true, faded: true })
+    expect(nodeLook(lit, 'i5', 'open')).toEqual({ lit: true, dimmed: false, faded: false })
     expect(edgeLook(lit, 'i3>i5')).toBe('on')
     expect(edgeLook(lit, 'i7>i5')).toBe('dim')
   })
 
   it('dims_nothing_extra_when_nothing_is_active_but_still_mutes_a_complete_step', () => {
-    expect(nodeLook(null, 'i4', 'open')).toEqual({ lit: false, dimmed: false })
-    expect(nodeLook(null, 'i4', 'complete')).toEqual({ lit: false, dimmed: true })
+    expect(nodeLook(null, 'i4', 'open')).toEqual({ lit: false, dimmed: false, faded: false })
+    expect(nodeLook(null, 'i4', 'complete')).toEqual({ lit: false, dimmed: true, faded: false })
     expect(edgeLook(null, 'i3>i5')).toBe('rest')
   })
 
   it('keeps_a_complete_step_muted_even_inside_the_chain', () => {
-    expect(nodeLook(lit, 'i5', 'complete')).toEqual({ lit: true, dimmed: true })
+    expect(nodeLook(lit, 'i5', 'complete')).toEqual({ lit: true, dimmed: true, faded: false })
   })
 })
 
