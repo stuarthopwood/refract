@@ -49,8 +49,8 @@ describe('StageHeader', () => {
       expect(html.match(/text-severity-success/g)).toHaveLength(1)
     })
 
-    it('shows a single agent as a chip whatever its name, so a late title cannot add or remove it', () => {
-      expect(render({})).toContain('data-agent-chip')
+    it('shows a single agent of the same name once: no chip repeats the Stage title', () => {
+      expect(render({})).not.toContain('data-agent-chip')
     })
 
     it('lets the duration column shrink to its text, so the title keeps the free width instead of truncating beside spare space (#2318)', () => {

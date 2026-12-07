@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SubAgentItem } from '../viewModel/types'
-import { stageAccessibleName, stageAgentsGridClass, stageRowModel, type StageRowView } from './stageRowModel'
+import { repeatsStageTitle, stageAccessibleName, stageAgentsGridClass, stageRowModel, type StageRowView } from './stageRowModel'
 
 const agent = (name: string, overrides: Partial<SubAgentItem> = {}): SubAgentItem => ({
   id: name,
@@ -15,8 +15,29 @@ const agent = (name: string, overrides: Partial<SubAgentItem> = {}): SubAgentIte
 
 const view = (agents: SubAgentItem[], overrides: Partial<StageRowView> = {}): StageRowView => ({
   agents,
+  cleanTitle: 'Gate' as string | null,
   status: 'finished' as const,
   ...overrides
+})
+
+describe('repeatsStageTitle (#2318, rule 3)', () => {
+  it('matches ignoring case and surrounding whitespace', () => {
+    // Mutation: go back to a strict `===` / `!==` comparison.
+    expect(repeatsStageTitle('Gate', 'Gate')).toBe(true)
+    expect(repeatsStageTitle('  gate ', 'GATE')).toBe(true)
+  })
+
+  it('does not match a different or merely prefixed name', () => {
+    // Mutation: compare with `startsWith` or `includes`.
+    expect(repeatsStageTitle('Gate', 'Gate review')).toBe(false)
+    expect(repeatsStageTitle('Solo', 'Gate')).toBe(false)
+  })
+
+  it('is false for a missing title, so the name is kept', () => {
+    // Mutation: drop the null check (throws) or treat null as a match.
+    expect(repeatsStageTitle('Solo', null)).toBe(false)
+    expect(repeatsStageTitle('Solo', undefined)).toBe(false)
+  })
 })
 
 describe('stageRowModel', () => {
@@ -27,10 +48,16 @@ describe('stageRowModel', () => {
       expect(model.parallelCount).toBe(0)
     })
 
-    it('keeps the chip whatever the agent is called, so a Stage title cannot decide it', () => {
-      // Mutation: hide the chip when its name repeats the Stage title (a late title would then flip the header's structure).
-      expect(stageRowModel(view([agent('Gate')])).chipAgent?.name).toBe('Gate')
-      expect(stageRowModel(view([agent(' gate ')])).chipAgent?.name).toBe(' gate ')
+    it('hides the agent name when it only repeats the Stage title, ignoring case and padding', () => {
+      expect(stageRowModel(view([agent('Gate')], { cleanTitle: 'Gate' })).chipAgent).toBeNull()
+      expect(stageRowModel(view([agent(' gate ')], { cleanTitle: 'Gate' })).chipAgent).toBeNull()
+      expect(stageRowModel(view([agent('Solo')], { cleanTitle: null })).chipAgent?.name).toBe('Solo')
+    })
+
+    it('compares the shown display name to the Stage title, not the OMP name', () => {
+      const persona = agent('Flake2668', { displayName: 'Gate', title: 'Test lead' })
+      expect(stageRowModel(view([persona], { cleanTitle: 'Gate' })).chipAgent).toBeNull()
+      expect(stageRowModel(view([persona], { cleanTitle: 'Flake2668' })).chipAgent?.displayName).toBe('Gate')
     })
   })
 
@@ -60,7 +87,7 @@ describe('stageRowModel', () => {
   describe('given the shared context', () => {
     it('adds no raw label, so the header tooltip can only repeat the title', () => {
       // Mutation: bring back a Stage `rawLabel` that the tooltip draws under the title.
-      const model = stageRowModel(view([agent('A')], { outcomeSummary: 'Audit the login flow' }))
+      const model = stageRowModel(view([agent('A')], { cleanTitle: 'Audit the login flow' }))
       expect(model).not.toHaveProperty('rawLabel')
     })
   })

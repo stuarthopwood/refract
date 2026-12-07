@@ -67,8 +67,8 @@ describe('ChainStageLine', () => {
       expect(html).toMatch(/data-stage-outcome[^>]*>[\s\S]*?<p[^>]*>Fixed the flaky test<\/p>/)
     })
 
-    it('shows the agent chip and no parallel badge', () => {
-      expect(html).toContain('data-agent-chip')
+    it('shows no agent chip when the name only repeats the Stage title, and no parallel badge', () => {
+      expect(html).not.toContain('data-agent-chip')
       expect(html).not.toContain('data-parallel-badge')
     })
   })
@@ -101,12 +101,10 @@ describe('ChainStageLine', () => {
   })
 })
 
-// A late-arriving Stage title must change only the heading text: never add or remove the chip, the body row, a button or a tab stop.
+// A late-arriving Stage title must change only the heading text: never add or remove a button, a tab stop or the body row (the chip is a non-focusable span, so FR-176 may hide it).
 describe('ChainStageLine structure when the Stage title arrives late', () => {
   const persona = { displayName: 'Priya Shah', title: 'Test lead' }
-  // Strips text and the attributes that carry the heading (accessible names, tooltips), leaving the element tree, classes and tab stops.
-  const skeleton = (html: string) => html.replace(/>[^<]*</g, '><').replace(/ (aria-label|title)="[^"]*"/g, '')
-  const focusables = (html: string) => html.match(/<button|tabindex="0"/g) ?? []
+  const TAB_STOPS = /<button|tabindex="0"/g
   const solo = (stageTitle: string | undefined, summaries: SubagentSummary[]) => {
     const stage = stageOf([subagentItem({ name: 'Solo', result: 'Fixed the flaky test', stageTitle })], summaries)
     setManualOpen('s1', stageToggleRowId(stage.id), true)
@@ -117,14 +115,13 @@ describe('ChainStageLine structure when the Stage title arrives late', () => {
     ['a bare agent (no role, no files, no persona, settled)', [] as SubagentSummary[]],
     ['an agent with a persona', [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]]
   ])('given %s', (_label, summaries) => {
-    // Mutation: hide the chip, the body row or its button when the agent's name repeats the Stage title.
-    it('keeps the same elements and tab order, and only the heading text differs', () => {
+    // Mutation: add or remove a button, tab stop or body row when the Stage title arrives.
+    it('keeps the same tab order and body row, and only the heading text differs', () => {
       readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
       const untitled = solo(undefined, summaries)
       const titled = solo('Fix the flaky test', summaries)
-      expect(skeleton(titled)).toBe(skeleton(untitled))
-      expect(focusables(titled)).toEqual(focusables(untitled))
-      expect(titled).toContain('data-agent-chip')
+      expect(titled.match(TAB_STOPS)).toEqual(untitled.match(TAB_STOPS))
+      expect(titled.includes('border-l-2')).toBe(untitled.includes('border-l-2'))
       expect(titled).toContain('Fix the flaky test')
       expect(untitled).not.toContain('Fix the flaky test')
     })
