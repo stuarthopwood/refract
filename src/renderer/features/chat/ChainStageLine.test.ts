@@ -104,7 +104,13 @@ describe('ChainStageLine', () => {
 // A late-arriving Stage title must change only the heading text: never add or remove a button, a tab stop or the body row (the chip is a non-focusable span, so FR-176 may hide it).
 describe('ChainStageLine structure when the Stage title arrives late', () => {
   const persona = { displayName: 'Priya Shah', title: 'Test lead' }
-  const TAB_STOPS = /<button|tabindex="0"/g
+  const FOCUSABLE = /<[a-z0-9]+\b[^>]*(?:tabindex="0"|\bhref=)[^>]*>|<button\b[^>]*>/g
+  // Ordered focusables by tag and aria-label, with the Stage heading text masked since it changes by design.
+  const tabOrder = (html: string) =>
+    (html.match(FOCUSABLE) ?? []).map(tag => {
+      const label = /aria-label="([^"]*)"/.exec(tag)?.[1] ?? ''
+      return `${/^<([a-z0-9]+)/.exec(tag)?.[1]}|${label.replace(/^(Stage \d+), .*?(, 1 done| agents)$/, '$1, <heading>$2')}`
+    })
   const solo = (stageTitle: string | undefined, summaries: SubagentSummary[]) => {
     const stage = stageOf([subagentItem({ name: 'Solo', result: 'Fixed the flaky test', stageTitle })], summaries)
     setManualOpen('s1', stageToggleRowId(stage.id), true)
@@ -120,7 +126,8 @@ describe('ChainStageLine structure when the Stage title arrives late', () => {
       readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
       const untitled = solo(undefined, summaries)
       const titled = solo('Fix the flaky test', summaries)
-      expect(titled.match(TAB_STOPS)).toEqual(untitled.match(TAB_STOPS))
+      expect(tabOrder(titled)).toEqual(tabOrder(untitled))
+      expect(tabOrder(titled).length).toBeGreaterThan(0)
       expect(titled.includes('border-l-2')).toBe(untitled.includes('border-l-2'))
       expect(titled).toContain('Fix the flaky test')
       expect(untitled).not.toContain('Fix the flaky test')
