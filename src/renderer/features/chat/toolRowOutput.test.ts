@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '../../../shared/model'
-import { expandedOutput, OUTPUT_LINE_CAP } from './toolRowOutput'
+import { expandedOutput, OUTPUT_LINE_CAP, OUTPUT_LINE_MAX_CHARS } from './toolRowOutput'
 
 const tool = (over: Record<string, unknown>) =>
   ({ kind: 'tool', id: 't1', toolCallId: 'c1', tool: 'read', target: 'a.ts', status: 'done', startedAt: 1, ...over }) as Extract<TranscriptItem, { kind: 'tool' }>
@@ -21,14 +21,33 @@ describe('expandedOutput', () => {
     expect(expandedOutput(tool({ status: 'error', output: 'bad\nworse' }))?.mode).toBe('block')
   })
 
-  it('shows_nothing_for_a_write_an_edit_or_empty_output', () => {
+  it('shows_nothing_for_a_write_or_empty_output', () => {
     expect(expandedOutput(tool({ output: 'x\ny', write: { path: 'a', content: 'x' } }))).toBeUndefined()
-    expect(expandedOutput(tool({ output: 'x\ny', edit: { path: 'a', oldText: 'x', newText: 'y' } }))).toBeUndefined()
     expect(expandedOutput(tool({ tool: 'bash', output: ' \n ' }))).toBeUndefined()
+  })
+
+  it('keeps_an_edits_short_done_result_line_but_not_a_longer_output_the_diff_already_covers', () => {
+    const edit = { path: 'a', oldText: 'x', newText: 'y' }
+    expect(expandedOutput(tool({ output: 'Edited a.ts', edit }))).toEqual({ mode: 'line', text: 'Edited a.ts' })
+    expect(expandedOutput(tool({ output: 'x\ny', edit }))).toBeUndefined()
   })
 
   it('caps_a_block_at_the_line_cap', () => {
     const output = Array.from({ length: OUTPUT_LINE_CAP + 5 }, (_, index) => `l${index}`).join('\n')
+    const lines = expandedOutput(tool({ tool: 'bash', output }))?.text.split('\n')
+    expect(lines).toHaveLength(OUTPUT_LINE_CAP)
+    expect(lines?.[OUTPUT_LINE_CAP - 1]).toBe(`l${OUTPUT_LINE_CAP - 1}`)
+  })
+
+  it('counts_crlf_and_lone_cr_breaks_toward_the_line_cap', () => {
+    const output = Array.from({ length: OUTPUT_LINE_CAP + 5 }, (_, index) => `l${index}`).join('\r\n')
     expect(expandedOutput(tool({ tool: 'bash', output }))?.text.split('\n')).toHaveLength(OUTPUT_LINE_CAP)
+    expect(expandedOutput(tool({ tool: 'bash', output: 'a\rb' }))?.text).toBe('a\nb')
+  })
+
+  it('cuts_a_huge_single_line_and_never_returns_text_past_the_cap', () => {
+    const text = expandedOutput(tool({ tool: 'bash', output: `${'x'.repeat(OUTPUT_LINE_MAX_CHARS * 50)}\nnext` }))?.text
+    expect(text?.split('\n')[0]).toHaveLength(OUTPUT_LINE_MAX_CHARS)
+    expect(text?.endsWith('next')).toBe(true)
   })
 })

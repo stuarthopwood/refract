@@ -14,21 +14,33 @@ const matchOf = (kind: FindKind): FlatMatch =>
 const render = (kind: FindKind, current = false) =>
   renderToStaticMarkup(createElement(FindResultRow, { match: matchOf(kind), current, onSelect: () => undefined }))
 
-describe('FindResultRow', () => {
-  it('names_the_six_kinds_You_Agent_Tool_Notice_Ask_Subagents', () => {
-    expect(KINDS.map((kind) => FIND_KIND_LABEL[kind])).toEqual(['You', 'Agent', 'Tool', 'Notice', 'Ask', 'Subagents'])
-  })
+// What a screen reader gets from the button: no icons, no aria-hidden separators.
+const accessibleText = (html: string) =>
+  (/<button[^>]*>([\s\S]*)<\/button>/.exec(html)?.[1] ?? '')
+    .replace(/<svg[\s\S]*?<\/svg>/g, '')
+    .replace(/<span aria-hidden="true">[^<]*<\/span>/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
-  it.each(KINDS)('shows_the_%s_label_as_text_inside_the_button_so_it_is_in_the_accessible_name', (kind) => {
-    const html = render(kind)
-    const button = /<button[^>]*>([\s\S]*)<\/button>/.exec(html)?.[1] ?? ''
-    expect(button).toMatch(new RegExp(`(^|>)${FIND_KIND_LABEL[kind]}(<|$)`))
-    expect(html).toContain('Turn 3')
+describe('FindResultRow', () => {
+  it.each(KINDS)('reads_the_%s_kind_label_turn_and_snippet_as_one_accessible_name', (kind) => {
+    expect(accessibleText(render(kind))).toBe(`${FIND_KIND_LABEL[kind]} Turn 3 a needle b`)
   })
 
   it('gives_every_kind_its_own_icon_hidden_from_assistive_tech', () => {
     expect(new Set(KINDS.map((kind) => FIND_KIND_ICON[kind])).size).toBe(KINDS.length)
     for (const kind of KINDS) expect(render(kind)).toMatch(/<svg[^>]*aria-hidden="true"/)
+  })
+
+  it('lets_a_row_grow_with_large_text_instead_of_clipping_at_a_fixed_height', () => {
+    const html = render('agent')
+    expect(html).toContain('min-h-12')
+    expect(html).not.toMatch(/(^|[\s"])h-12([\s"]|$)/)
+  })
+
+  it('does_not_embolden_the_matched_text', () => {
+    expect(render('user')).not.toContain('font-semibold')
   })
 
   it('marks_the_current_result', () => {
