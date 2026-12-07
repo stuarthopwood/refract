@@ -177,8 +177,13 @@ pub(super) async fn build_args(
 ) -> Result<(Vec<String>, Vec<String>), ProcessError> {
     let ready = crate::preinstalled::ensure_ready().await;
     let data_dir = crate::data_dir();
-    let guard =
-        super::token_guard::args::launch_args(&data_dir, opts.stacked_prs, opts.staff_names).await;
+    let guard = super::token_guard::args::launch_args(
+        &data_dir,
+        opts.stacked_prs,
+        opts.staff_names,
+        opts.peer_notice.as_ref(),
+    )
+    .await;
     let agent_config = super::advisor_roster::agent_dir().map(|dir| dir.join("config.yml"));
     let (mut args, warnings) =
         build_args_in(opts, &data_dir, agent_config.as_deref(), ready, guard).await?;
