@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dependencyLayers, dependencyOrder, layoutLayers, parallelGroupName, parallelGroups, type OrderNode } from './dependency-order'
+import { dependencyChain, dependencyLayers, dependencyOrder, layoutLayers, parallelGroupName, parallelGroups, type OrderNode } from './dependency-order'
 
 const node = (id: string, dependsOn: string[] = []): OrderNode => ({ id, dependsOn })
 const ids = (items: readonly OrderNode[]): string[] => items.map((item) => item.id)
@@ -160,5 +160,61 @@ describe('parallelGroups', () => {
 describe('parallelGroupName', () => {
   it('names_the_group_with_hashed_ids_in_the_given_order', () => {
     expect(parallelGroupName(['i5', 'i6'])).toBe('Can run in parallel: #i5, #i6')
+  })
+})
+
+describe('dependencyChain', () => {
+  const line = [node('a'), node('b', ['a']), node('c', ['b']), node('d', ['c'])]
+
+  it('follows_more_than_one_hop_both_ways', () => {
+    expect(dependencyChain(line, 'b')).toEqual({ dependsOn: ['a'], dependents: ['c', 'd'], edges: ['a>b', 'b>c', 'c>d'] })
+  })
+
+  it('leaves_out_a_step_that_only_shares_a_neighbour', () => {
+    // i4 also feeds i5 but is not above or below i3, so neither it nor its edge is in i3's chain.
+    expect(dependencyChain(demo, 'i3')).toEqual({ dependsOn: [], dependents: ['i5', 'i6'], edges: ['i3>i5', 'i3>i6'] })
+  })
+
+  it('walks_a_diamond_through_both_branches', () => {
+    const diamond = [node('i1'), node('i2', ['i1']), node('i3', ['i1']), node('i4', ['i2', 'i3'])]
+    expect(dependencyChain(diamond, 'i4')).toEqual({ dependsOn: ['i1', 'i2', 'i3'], dependents: [], edges: ['i1>i2', 'i1>i3', 'i2>i4', 'i3>i4'] })
+    expect(dependencyChain(diamond, 'i2').edges).toEqual(['i1>i2', 'i2>i4'])
+  })
+
+  it('ends_on_a_loop_and_still_names_each_member_once', () => {
+    const chain = dependencyChain([node('a', ['b']), node('b', ['a'])], 'a')
+    expect(chain.dependsOn).toEqual(['b'])
+    expect(chain.dependents).toEqual(['b'])
+  })
+
+  it('ignores_a_dependency_that_is_not_in_the_list', () => {
+    expect(dependencyChain([node('a', ['gone']), node('b', ['a'])], 'a')).toEqual({ dependsOn: [], dependents: ['b'], edges: ['a>b'] })
+  })
+
+  it('is_empty_for_an_unknown_id_and_for_a_step_with_no_links', () => {
+    expect(dependencyChain(line, 'x')).toEqual({ dependsOn: [], dependents: [], edges: [] })
+    expect(dependencyChain([node('a'), node('b')], 'a')).toEqual({ dependsOn: [], dependents: [], edges: [] })
+  })
+
+  it('lists_ids_in_list_order_whatever_order_the_links_were_written_in', () => {
+    const items = [node('a'), node('b'), node('c', ['b', 'a'])]
+    expect(dependencyChain(items, 'c').dependsOn).toEqual(['a', 'b'])
+  })
+
+  it('does_not_change_its_input', () => {
+    const items = [node('a'), node('b', ['a'])]
+    const before = JSON.stringify(items)
+    dependencyChain(items, 'a')
+    expect(JSON.stringify(items)).toBe(before)
+  })
+})
+
+describe('graph columns', () => {
+  it('are_the_layers_and_keep_creation_order_inside_a_column', () => {
+    // i7 is created last but is a root i5 waits on: it sits in column 0 after i4, not ahead of the earlier steps.
+    expect(layoutLayers(demo)).toEqual([
+      ['i1', 'i3', 'i4', 'i7'],
+      ['i2', 'i5', 'i6']
+    ])
   })
 })

@@ -109,3 +109,45 @@ export function parallelGroups<T extends OrderNode>(all: readonly T[], shown: re
 export function parallelGroupName(ids: readonly string[]): string {
   return `Can run in parallel: ${ids.map((id) => `#${id}`).join(', ')}`
 }
+
+export interface DependencyChain {
+  /** Every step the id waits on, directly or through others, in list order. */
+  dependsOn: string[]
+  /** Every step that waits on the id, directly or through others, in list order. */
+  dependents: string[]
+  /** `parent>child` keys of every edge between the id and the steps in its chain. */
+  edges: string[]
+}
+
+/** A step's whole chain both ways, for the graph's highlight; an unknown id gives an empty chain, an unknown dependency is ignored and a loop ends. */
+export function dependencyChain(items: readonly OrderNode[], id: string): DependencyChain {
+  const known = new Set(items.map((item) => item.id))
+  if (!known.has(id)) return { dependsOn: [], dependents: [], edges: [] }
+  const parentsOf = new Map<string, string[]>()
+  const childrenOf = new Map<string, string[]>()
+  for (const item of items) {
+    for (const parent of new Set(item.dependsOn ?? [])) {
+      if (!known.has(parent)) continue
+      parentsOf.set(item.id, [...(parentsOf.get(item.id) ?? []), parent])
+      childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), item.id])
+    }
+  }
+  const reach = (links: ReadonlyMap<string, string[]>): Set<string> => {
+    const seen = new Set<string>()
+    const todo = [id]
+    for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+      for (const linked of links.get(next) ?? []) {
+        if (seen.has(linked)) continue
+        seen.add(linked)
+        todo.push(linked)
+      }
+    }
+    seen.delete(id)
+    return seen
+  }
+  const above = reach(parentsOf)
+  const below = reach(childrenOf)
+  const members = new Set([id, ...above, ...below])
+  const edges = items.flatMap((item) => (members.has(item.id) ? (parentsOf.get(item.id) ?? []).filter((parent) => members.has(parent)).map((parent) => `${parent}>${item.id}`) : []))
+  return { dependsOn: items.filter((item) => above.has(item.id)).map((item) => item.id), dependents: items.filter((item) => below.has(item.id)).map((item) => item.id), edges }
+}
