@@ -1,8 +1,12 @@
-// SSR-renders the group with the real stores: effects do not run, which is enough to check what a screen
-// reader is given. Select behaviour is covered by periodChange and the "Last cleanup" wording by the model tests.
+// SSR-renders the group with the real cleanup and settings stores: effects do not run, which is enough to check
+// what a screen reader is given. Select behaviour is covered by periodChange and the "Last cleanup" wording by the
+// model tests. The `@/state` barrel (read for the Personal Agent's name) registers dev globals on `window`, so it is stubbed.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/state', () => ({ useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [] }) }))
+
 import { SessionCleanupGroup } from './SessionCleanupGroup'
 
 const html = (): string => renderToStaticMarkup(createElement(SessionCleanupGroup))

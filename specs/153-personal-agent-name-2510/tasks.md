@@ -37,7 +37,7 @@ If lanes become stack layers, R is the lower layer and U sits on R. R01 (contrac
 - [x] **U06** Refusal copy, renderer. `sessions/sessionActions.ts` (`PERSONAL_AGENT_PROTECTED_REASON` becomes `personalAgentProtectedReason(name)`), `session-cleanup-model.ts`, and each caller and test that imported the constant (clean cutover, no alias). Contract strings. FR-012.
 - [x] **U07** Settings section. `settings/PersonalAgentSection.tsx`: Name group (`ValidatedTextField`, commits through `sessions.rename`, follows sidebar renames) and the "Let other Sessions message `<name>`" `SettingSwitchRow`; intro text updated; section stays under 600 lines (split a `PersonalAgentNameGroup.tsx` if needed). Tests: valid save, each invalid input keeps the stored name and shows the error, error id wired to `aria-describedby`, switch writes the setting, label shows the current name, a sidebar rename updates the field. FR-003, FR-013, SC-002, SC-006.
 - [x] **U08** Live-rename coverage. One renderer test that mounts row, empty state, composer placeholder and Settings field together, renames once, and asserts every string changed. SC-001.
-- [ ] **U09** Lane U gate. `pnpm typecheck`, scoped `vitest` over `src/renderer/features/{settings,sessions,session-cleanup,personal-agent,chat}`, `src/renderer/components`, `src/shared`, `check:file-size`, IPC parity gate, and the renderer lint for the touched files. List files over 600 lines. Depends on U01-U08.
+- [x] **U09** Lane U gate. `pnpm typecheck`, scoped `vitest` over `src/renderer/features/{settings,sessions,session-cleanup,personal-agent,chat}`, `src/renderer/components`, `src/shared`, `check:file-size`, IPC parity gate, and the renderer lint for the touched files. List files over 600 lines. Depends on U01-U08.
 
 ## Join
 
