@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::{map_registry_error, now_iso8601, AppState, Dispatcher, HandlerFuture};
+use super::{map_registry_error, now_iso8601, AppState, Dispatcher, HandlerFuture, IpcError};
 use crate::store::registry::Session;
 use crate::store::session_kind::SessionKind;
 
@@ -66,3 +66,55 @@ fn new_personal_session(now: String) -> Session {
         parent_session_id: None,
     }
 }
+
+/// Longest Personal Agent name, in Unicode code points.
+pub const PERSONAL_AGENT_NAME_MAX_CHARS: usize = 40;
+
+/// Why a Personal Agent name is refused; `code` is the string the renderer's rule shares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonalAgentNameError {
+    Empty,
+    TooLong,
+    ControlCharacter,
+}
+
+impl PersonalAgentNameError {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::TooLong => "too_long",
+            Self::ControlCharacter => "control_character",
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            Self::Empty => "The Personal Agent's name can't be empty.",
+            Self::TooLong => "The Personal Agent's name can be at most 40 characters.",
+            Self::ControlCharacter => "The Personal Agent's name can't contain control characters.",
+        }
+    }
+
+    pub fn into_ipc(self) -> IpcError {
+        IpcError::new(self.code(), self.message())
+    }
+}
+
+/// Trims the name and checks it; escaping for prompts and envelopes is each consumer's job.
+pub fn validate_personal_agent_name(raw: &str) -> Result<String, PersonalAgentNameError> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(PersonalAgentNameError::Empty);
+    }
+    if name.chars().count() > PERSONAL_AGENT_NAME_MAX_CHARS {
+        return Err(PersonalAgentNameError::TooLong);
+    }
+    if name.chars().any(char::is_control) {
+        return Err(PersonalAgentNameError::ControlCharacter);
+    }
+    Ok(name.to_string())
+}
+
+#[cfg(test)]
+#[path = "personal_agent.test.rs"]
+mod tests;
