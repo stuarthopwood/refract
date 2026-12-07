@@ -48,8 +48,22 @@ describe('itemSearchText', () => {
     expect(found?.text).toContain('three matches')
   })
 
-  it('leaves_multi_line_tool_output_out_because_the_row_does_not_show_it', () => {
-    expect(itemSearchText(tool({ output: 'first\nsecond' }), hide)?.text).not.toContain('second')
+  it('finds_every_line_of_multi_line_and_bash_output_because_the_expanded_row_shows_it', () => {
+    expect(itemSearchText(tool({ output: 'first\nsecond' }), hide)?.text).toContain('second')
+    const bash = itemSearchText(tool({ tool: 'bash', target: 'pnpm build', output: 'compiling\n  warning: zebrafish\ndone' }), hide)
+    expect(bash?.text).toContain('  warning: zebrafish')
+  })
+
+  it('stops_at_the_line_the_expanded_row_caps_its_output', () => {
+    const output = Array.from({ length: 205 }, (_, index) => `line-${index + 1}`).join('\n')
+    const text = itemSearchText(tool({ tool: 'bash', output }), hide)?.text ?? ''
+    expect(text).toContain('line-200')
+    expect(text).not.toContain('line-201')
+  })
+
+  it('does_not_repeat_a_failure_line_the_collapsed_row_already_shows', () => {
+    const text = itemSearchText(tool({ tool: 'grep', status: 'error', output: 'bad pattern' }), hide)?.text ?? ''
+    expect(text.split('bad pattern')).toHaveLength(2)
   })
 
   it('finds_the_failure_line_of_a_failed_tool', () => {

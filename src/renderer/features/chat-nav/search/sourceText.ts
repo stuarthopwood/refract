@@ -2,7 +2,8 @@ import { isAskTool, type TranscriptItem } from '../../../../shared/model'
 import { agentDisplayName } from '../../chat/agentMessageDirection'
 import { ASKED_USER_TITLE } from '../../chat/askedUserLine'
 import { askedUserModel } from '../../chat/askedUserLineAdapters'
-import { commandRowText, sanitizeLines } from '../../chat/formatToolCommand'
+import { commandRowText } from '../../chat/formatToolCommand'
+import { expandedOutput } from '../../chat/toolRowOutput'
 import { toolRowLabel } from '../../chat/toolDisplay'
 import { userTurnText } from '../../chat/userTurnText'
 import type { FindKind } from './findKind'
@@ -13,9 +14,6 @@ export interface ItemSearchText {
   kind: FindKind
   text: string
 }
-
-// The output a row shows inline is one short line; longer output lives behind the full-call dialog.
-const INLINE_OUTPUT_MAX_CHARS = 200
 
 function join(parts: ReadonlyArray<string | undefined>): string {
   return parts.filter((part): part is string => !!part).join('\n')
@@ -31,21 +29,11 @@ function askText(item: ToolItem): string {
   return join(lines)
 }
 
-function toolOutputLine(item: ToolItem): string | undefined {
-  if (!item.output) return undefined
-  if (item.status === 'error') {
-    const lines = sanitizeLines(item.output)
-    return item.tool === 'bash' ? lines[lines.length - 1] : lines[0]
-  }
-  if (item.status !== 'done' || item.tool === 'bash') return undefined
-  return item.output.includes('\n') || item.output.length > INLINE_OUTPUT_MAX_CHARS ? undefined : item.output
-}
-
 function toolText(item: ToolItem): string {
   const label = toolRowLabel(item.tool, item.target, item.intent, item.status)
   const wrote = item.status === 'done' && item.write ? `Wrote ${item.write.path}` : undefined
   const intent = item.intent?.trim()
-  return join([label, commandRowText(item), intent !== label ? intent : undefined, item.skill?.name, wrote, toolOutputLine(item)])
+  return join([label, commandRowText(item), intent !== label ? intent : undefined, item.skill?.name, wrote, expandedOutput(item)?.text])
 }
 
 /** What the row for one item visibly says, with the Find kind it belongs to; null when it shows nothing searchable. */

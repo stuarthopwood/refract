@@ -13,6 +13,11 @@ export function sanitizeLines(raw: string): string[] {
     .filter((line) => line.length > 0)
 }
 
+/** Output lines with ANSI and bidi controls stripped but indentation and blank lines kept, for a code block. */
+export function sanitizeOutputLines(raw: string): string[] {
+  return raw.split(/\r\n|\n|\r/).map((line) => line.replace(ANSI_PATTERN, '').replace(UNSAFE_CHARS_PATTERN, '').trimEnd())
+}
+
 function stringField(args: unknown, key: string): string | undefined {
   if (typeof args !== 'object' || args === null) return undefined
   const value = (args as Record<string, unknown>)[key]

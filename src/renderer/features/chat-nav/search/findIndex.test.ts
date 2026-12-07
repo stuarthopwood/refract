@@ -21,6 +21,11 @@ describe('buildFindIndex', () => {
     expect(row).toMatchObject({ rowId: 't9', kind: 'tool', revealToggleId: 'tool-group:t9' })
   })
 
+  it('finds_a_word_only_on_a_later_line_of_a_bash_output', () => {
+    const row = rowWith([user('u1', 'go'), tool({ id: 't9', tool: 'bash', target: 'pnpm test', output: 'starting\nrunning\nzebrafish failed' })], 'zebrafish')
+    expect(row).toMatchObject({ rowId: 't9', kind: 'tool', revealToggleId: 'tool-group:t9' })
+  })
+
   it('names_the_group_disclosure_and_each_nested_call_for_a_tool_group', () => {
     const items = [user('u1', 'go'), tool({ id: 'g1', output: 'alpha' }), tool({ id: 'g2', toolCallId: 'c2', output: 'wombat' })]
     const row = rowWith(items, 'wombat')
