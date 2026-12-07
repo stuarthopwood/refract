@@ -415,3 +415,7 @@ impl SessionAgent {
 #[cfg(test)]
 #[path = "chat.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chat_scheduled.test.rs"]
+mod scheduled_scenarios;

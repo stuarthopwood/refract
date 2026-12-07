@@ -276,3 +276,26 @@ async fn a_scheduled_run_that_cannot_be_delivered_or_is_refused_fails_and_restor
     );
     assert!(host.delivered_to.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_scheduled_run_and_run_now_racing_for_one_step_send_one_turn() {
+    let scheduled_first = host(true, Ok(MessageDelivery::Sent));
+    seed(&scheduled_first, checklist(vec![timed(NOW - MINUTE)])).await;
+    assert_eq!(
+        scheduled_run_with(&scheduled_first, "s1", "p1", "i1", 1).await,
+        RunOutcome::Sent
+    );
+    let refused = run_now(&scheduled_first).await;
+    assert_eq!(refused["error"]["code"], "not_agent_completable");
+    assert_eq!(scheduled_first.delivered_to.lock().unwrap().len(), 1);
+
+    let run_now_first = host(true, Ok(MessageDelivery::Sent));
+    seed(&run_now_first, checklist(vec![timed(NOW - MINUTE)])).await;
+    run_now(&run_now_first).await;
+    assert_eq!(
+        scheduled_run_with(&run_now_first, "s1", "p1", "i1", 1).await,
+        RunOutcome::Failed
+    );
+    assert_eq!(run_now_first.delivered_to.lock().unwrap().len(), 1);
+    assert_eq!(file(&run_now_first).await.send_records.len(), 1);
+}

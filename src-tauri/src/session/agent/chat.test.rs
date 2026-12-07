@@ -73,7 +73,9 @@ async fn a_rejected_prompt_keeps_the_notice_for_the_next_send() {
     fx.finish().await;
 }
 
-async fn prompts(fx: &crate::session::agent::pause_subagents::fixture::Fixture) -> Vec<String> {
+pub(super) async fn prompts(
+    fx: &crate::session::agent::pause_subagents::fixture::Fixture,
+) -> Vec<String> {
     fx.rpcs()
         .await
         .iter()
@@ -207,7 +209,7 @@ async fn send_session_message_behaviour_unchanged() {
     fx.finish().await;
 }
 
-async fn prompt_behaviours(
+pub(super) async fn prompt_behaviours(
     fx: &crate::session::agent::pause_subagents::fixture::Fixture,
 ) -> Vec<Option<String>> {
     fx.rpcs()

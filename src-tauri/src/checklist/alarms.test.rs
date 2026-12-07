@@ -532,3 +532,6 @@ async fn a_step_completed_before_its_instant_never_runs() {
     assert!(rig.sink.take_runs().is_empty());
     assert!(rig.sink.take_announced().is_empty());
 }
+
+#[path = "auto_run_scenarios.test.rs"]
+mod scenarios;
