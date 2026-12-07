@@ -6,8 +6,8 @@ export const BUFFER_SIZE = 512
 const FULL_STRIPS = 32
 const SMALL_STRIPS = 12
 const SMALL_STRIP_MAX_CSS = 64
-// A long gap (a pause, a throttled tab) must not fling the springs.
-const MAX_DT_S = 0.05
+// A long gap (a pause, a throttled tab) must not fling the springs; the cap still clears a 20 fps frame (50 ms).
+const MAX_DT_S = 0.1
 // About 150 ms for a full cross-fade.
 const CROSSFADE_RATE = 6.8
 export const POP_DONE_S = 10
@@ -69,6 +69,11 @@ export interface DrawInput {
   images: Readonly<Record<AvatarFrameKey, FrameImage>>
 }
 
+export interface ComposedBuffer {
+  key: string
+  landmarks: AvatarLandmarks
+}
+
 export interface AnimationState {
   zoom: number
   zoomCenterY: number
@@ -93,6 +98,10 @@ export interface AnimationState {
   fromKey: AvatarFrameKey
   toKey: AvatarFrameKey
   lastEmotion: AvatarEmotion
+  /** What the buffer was last composed from, so identical inputs skip the 512 px repaint. */
+  composed: ComposedBuffer | null
+  /** What the visible canvas shows, to half a pixel; equal output skips the clear and the strips. `null` when it is blank. */
+  shown: string | null
 }
 
 export function initialAnimationState(emotion: AvatarEmotion, frameKey: AvatarFrameKey): AnimationState {
@@ -117,7 +126,9 @@ export function initialAnimationState(emotion: AvatarEmotion, frameKey: AvatarFr
     blend: 1,
     fromKey: frameKey,
     toKey: frameKey,
-    lastEmotion: emotion
+    lastEmotion: emotion,
+    composed: null,
+    shown: null
   }
 }
 
@@ -302,48 +313,38 @@ export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: A
   const { ctx, buffer, bufferImage, pxSize } = surfaces
   const { landmarks: lm, cssSize } = input
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, pxSize, pxSize)
-
   const imgFrom = input.images[next.fromKey]
   const imgTo = input.images[next.toKey]
   const toReady = isReady(imgTo)
   const fromReady = isReady(imgFrom)
   const active = toReady ? imgTo : fromReady ? imgFrom : null
-  if (!active) return next
-
-  buffer.setTransform(1, 0, 0, 1, 0, 0)
-  buffer.clearRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
+  if (!active) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, pxSize, pxSize)
+    next.shown = null
+    return next
+  }
 
   const smoothBlend = next.blend * next.blend * (3 - 2 * next.blend)
-  if (toReady && fromReady && smoothBlend < 0.99 && next.fromKey !== next.toKey) {
-    buffer.globalAlpha = 1
-    buffer.drawImage(imgFrom, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
-    buffer.globalAlpha = smoothBlend
-    buffer.drawImage(imgTo, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
-    buffer.globalAlpha = 1
-  } else {
-    buffer.globalAlpha = 1
-    buffer.drawImage(active, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
-  }
-
-  const eyeRx = lm.eyeRadiusUV[0] * BUFFER_SIZE
-  const eyeRy = lm.eyeRadiusUV[1] * BUFFER_SIZE
-  // UV has its origin bottom-left; the canvas has it top-left.
-  drawEye(buffer, active, lm.leftEyeUV[0] * BUFFER_SIZE, (1 - lm.leftEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleL, next.blinkL, lm.lidColorLinear, next.glowPulse, input.glowRgb)
-  drawEye(buffer, active, lm.rightEyeUV[0] * BUFFER_SIZE, (1 - lm.rightEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleR, next.blinkR, lm.lidColorLinear, next.glowPulse, input.glowRgb)
-  drawMouth(buffer, active, lm.mouthUV[0] * BUFFER_SIZE, (1 - lm.mouthUV[1]) * BUFFER_SIZE, lm.mouthRadiusUV[0] * BUFFER_SIZE, lm.mouthRadiusUV[1] * BUFFER_SIZE, next.mouthBounce, next.mouthSmile)
-
-  if (next.dimFactor < 0.99) {
-    buffer.save()
-    buffer.globalCompositeOperation = 'source-atop'
-    buffer.fillStyle = `rgba(6, 8, 14, ${clamp(1 - next.dimFactor, 0, 0.35).toFixed(3)})`
-    buffer.fillRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
-    buffer.restore()
-  }
+  const blending = toReady && fromReady && smoothBlend < 0.99 && next.fromKey !== next.toKey
+  const key = composeKey(next, input, toReady ? next.toKey : next.fromKey, blending ? smoothBlend : null)
+  const bufferChanged = next.composed?.key !== key || next.composed.landmarks !== lm
 
   const margin = pxSize * 0.085
   const drawArea = pxSize - margin * 2
+  const shown = shownKey(key, pxSize, next, drawArea)
+  // The idle poses drift by fractions of a pixel; a frame that looks the same as the last is not repainted.
+  if (shown === next.shown && !bufferChanged) return next
+  next.shown = shown
+
+  if (bufferChanged) {
+    composeBuffer(buffer, input, next, active, imgFrom, imgTo, blending ? smoothBlend : null)
+    next.composed = { key, landmarks: lm }
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, pxSize, pxSize)
+
   const centerX = pxSize * 0.5
   const bottomAnchorY = pxSize - margin
 
@@ -376,4 +377,64 @@ export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: A
   }
 
   return next
+}
+
+/** Where the strips land, in half device pixels: two equal keys paint the same picture to the eye. */
+function shownKey(bufferKey: string, pxSize: number, s: AnimationState, drawArea: number): string {
+  const half = (v: number): number => Math.round(v * 2)
+  const hat = s.topBendX * drawArea
+  const bulge = s.breathBulge * 0.026 * drawArea * s.squashX
+  return `${bufferKey}|${pxSize}|${half(s.squashY * drawArea)}|${half(s.squashX * drawArea)}|${half(s.bobY * drawArea)}|${half(s.jitterX * drawArea)}|${half(hat)}|${half(bulge)}|${Math.round(s.zoom * 100)}/${Math.round(s.zoomCenterY * 100)}`
+}
+
+const quantize = (value: number, steps: number): number => Math.round(value * steps)
+
+/**
+ * Everything the buffer's pixels depend on, rounded to what the eye can tell apart (a lid step under
+ * 1% or a glow step under one 8-bit alpha level moves less than a pixel); two equal keys mean the
+ * buffer already shows the frame.
+ */
+function composeKey(s: AnimationState, input: DrawInput, activeKey: AvatarFrameKey, blend: number | null): string {
+  const eye = (scale: number, blink: number): string => {
+    const glow = s.glowPulse > 0.25 && blink < 0.65 ? quantize(clamp((s.glowPulse - 0.25) * 0.24 * (1 - blink), 0, 0.26), 255) : 0
+    return `${Math.abs(scale) > 0.02 ? quantize(scale, 100) : 0}/${blink > 0.02 ? quantize(blink, 100) : 0}/${glow}`
+  }
+  const mouthIdle = Math.abs(s.mouthBounce) < 0.03 && Math.abs(s.mouthSmile) < 0.08
+  const mouth = mouthIdle ? 0 : `${quantize(s.mouthBounce, 100)}/${quantize(s.mouthSmile, 100)}`
+  const dim = s.dimFactor < 0.99 ? quantize(clamp(1 - s.dimFactor, 0, 0.35), 255) : 0
+  const frame = blend === null ? activeKey : `${s.fromKey}>${s.toKey}@${quantize(blend, 255)}`
+  return `${frame}|${eye(s.eyeScaleL, s.blinkL)}|${eye(s.eyeScaleR, s.blinkR)}|${mouth}|${dim}|${input.glowRgb.join(',')}`
+}
+
+/** Draws the frame, then the eye, mouth and dim distortions, onto the off-screen buffer. */
+function composeBuffer(buffer: CharacterCtx, input: DrawInput, next: AnimationState, active: FrameImage, imgFrom: FrameImage, imgTo: FrameImage, blend: number | null): void {
+  const lm = input.landmarks
+  buffer.setTransform(1, 0, 0, 1, 0, 0)
+  buffer.clearRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
+
+  if (blend !== null) {
+    buffer.globalAlpha = 1
+    buffer.drawImage(imgFrom, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.globalAlpha = blend
+    buffer.drawImage(imgTo, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.globalAlpha = 1
+  } else {
+    buffer.globalAlpha = 1
+    buffer.drawImage(active, 0, 0, BUFFER_SIZE, BUFFER_SIZE)
+  }
+
+  const eyeRx = lm.eyeRadiusUV[0] * BUFFER_SIZE
+  const eyeRy = lm.eyeRadiusUV[1] * BUFFER_SIZE
+  // UV has its origin bottom-left; the canvas has it top-left.
+  drawEye(buffer, active, lm.leftEyeUV[0] * BUFFER_SIZE, (1 - lm.leftEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleL, next.blinkL, lm.lidColorLinear, next.glowPulse, input.glowRgb)
+  drawEye(buffer, active, lm.rightEyeUV[0] * BUFFER_SIZE, (1 - lm.rightEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleR, next.blinkR, lm.lidColorLinear, next.glowPulse, input.glowRgb)
+  drawMouth(buffer, active, lm.mouthUV[0] * BUFFER_SIZE, (1 - lm.mouthUV[1]) * BUFFER_SIZE, lm.mouthRadiusUV[0] * BUFFER_SIZE, lm.mouthRadiusUV[1] * BUFFER_SIZE, next.mouthBounce, next.mouthSmile)
+
+  if (next.dimFactor < 0.99) {
+    buffer.save()
+    buffer.globalCompositeOperation = 'source-atop'
+    buffer.fillStyle = `rgba(6, 8, 14, ${clamp(1 - next.dimFactor, 0, 0.35).toFixed(3)})`
+    buffer.fillRect(0, 0, BUFFER_SIZE, BUFFER_SIZE)
+    buffer.restore()
+  }
 }

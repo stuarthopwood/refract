@@ -176,4 +176,43 @@ describe('drawCharacter', () => {
     expect(next.blend).toBeLessThan(1)
     expect(run.ctx.drawImage.mock.calls[0]?.[3]).toBeLessThanOrEqual(BUFFER_SIZE)
   })
+
+  it('Given a pose that has not visibly moved, When drawn again, Then neither canvas is repainted', () => {
+    const run = setup()
+    const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
+    const strips = run.ctx.drawImage.mock.calls.length
+    const composed = run.buffer.drawImage.mock.calls.length
+    expect(strips).toBe(32)
+
+    drawCharacter(run.surfaces, run.input, first, 0)
+    expect(run.ctx.drawImage.mock.calls.length).toBe(strips)
+    expect(run.ctx.clearRect).toHaveBeenCalledTimes(1)
+    expect(run.buffer.drawImage.mock.calls.length).toBe(composed)
+  })
+
+  it('Given a canvas cleared by a resize, When drawn with the same pose, Then the strips are drawn again', () => {
+    const run = setup()
+    const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
+    drawCharacter(run.surfaces, run.input, { ...first, shown: null }, 0)
+    expect(run.ctx.drawImage.mock.calls.length).toBe(64)
+    expect(run.buffer.drawImage.mock.calls.length).toBe(1)
+  })
+
+  it('Given a bob under half a pixel, When drawn, Then it is skipped, and a whole-pixel bob repaints', () => {
+    const run = setup()
+    const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
+    const base = run.ctx.drawImage.mock.calls.length
+    drawCharacter(run.surfaces, run.input, { ...first, bobY: first.bobY + 0.0005 }, 0)
+    expect(run.ctx.drawImage.mock.calls.length).toBe(base)
+    drawCharacter(run.surfaces, run.input, { ...first, bobY: first.bobY + 0.05 }, 0)
+    expect(run.ctx.drawImage.mock.calls.length).toBe(base * 2)
+  })
+
+  it('Given new landmarks with an unchanged pose, When drawn, Then the buffer is composed again', () => {
+    const run = setup()
+    const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
+    const moved = { ...SKIPPY_HYBRID_LANDMARKS, mouthUV: [0.5, 0.3] as [number, number] }
+    drawCharacter(run.surfaces, { ...run.input, landmarks: moved }, first, 0)
+    expect(run.buffer.drawImage.mock.calls.length).toBe(2)
+  })
 })

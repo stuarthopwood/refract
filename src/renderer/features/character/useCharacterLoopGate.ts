@@ -22,8 +22,12 @@ interface Signals {
 }
 
 export const FORCED_COLORS_QUERY = '(forced-colors: active)'
-// 30 fps cap; a 60 Hz display delivers 16.7 ms steps, so every second frame passes and 33.3 ms clears this bar.
+// A 60 Hz display delivers 16.7 ms steps, so a 33 ms bar passes every second frame (30 fps) and a 45 ms bar every third (20 fps).
 export const MIN_FRAME_INTERVAL_MS = 33
+/** The slower cadence for the rest poses that barely move (plan risk 5: idle cost must stay under 2% of a core). */
+export const CALM_FRAME_INTERVAL_MS = 45
+// A timer wakes the loop this long before a frame is due, so the main thread produces frames at the draw rate, not at the display rate.
+const FRAME_LEAD_MS = 8
 
 /** Pure: the loop runs only when nothing hides, blurs, reduces or recolours the character. */
 export function deriveLoopGate(s: Signals): LoopGateState {
@@ -32,9 +36,9 @@ export function deriveLoopGate(s: Signals): LoopGateState {
   return { animate: mode === 'animated' && watched, mode }
 }
 
-/** True when enough time has passed since the last drawn frame to draw another under the 30 fps cap. */
-export function frameBudget(lastDrawMs: number | null, nowMs: number): boolean {
-  return lastDrawMs === null || nowMs - lastDrawMs >= MIN_FRAME_INTERVAL_MS
+/** True when enough time has passed since the last drawn frame to draw another at the given cap. */
+export function frameBudget(lastDrawMs: number | null, nowMs: number, intervalMs = MIN_FRAME_INTERVAL_MS): boolean {
+  return lastDrawMs === null || nowMs - lastDrawMs >= intervalMs
 }
 
 export interface LoopGate {
@@ -172,20 +176,29 @@ export interface FrameLoop {
   dispose(): void
 }
 
-/** A requestAnimationFrame loop held to the 30 fps cap; `draw` gets the frame time and the ms since the last draw. */
-export function createFrameLoop(draw: (nowMs: number, dtMs: number) => void): FrameLoop {
+/**
+ * A requestAnimationFrame loop held to a frame-rate cap; `draw` gets the frame time and the ms since the last draw.
+ * After a draw a timer sleeps most of the gap, so frames are not requested (and the page not re-rendered) between draws.
+ */
+export function createFrameLoop(draw: (nowMs: number, dtMs: number) => void, intervalMs: () => number = () => MIN_FRAME_INTERVAL_MS): FrameLoop {
   let pending = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   let running = false
   let lastDrawMs: number | null = null
 
   const tick = (nowMs: number): void => {
     pending = 0
     if (!running) return
-    if (frameBudget(lastDrawMs, nowMs)) {
+    if (frameBudget(lastDrawMs, nowMs, intervalMs())) {
       draw(nowMs, lastDrawMs === null ? 0 : nowMs - lastDrawMs)
       lastDrawMs = nowMs
+      timer = setTimeout(() => {
+        timer = undefined
+        pending = requestAnimationFrame(tick)
+      }, Math.max(0, intervalMs() - FRAME_LEAD_MS - (performance.now() - nowMs)))
+    } else {
+      pending = requestAnimationFrame(tick)
     }
-    pending = requestAnimationFrame(tick)
   }
   const setRunning = (next: boolean): void => {
     if (next === running) return
@@ -194,9 +207,11 @@ export function createFrameLoop(draw: (nowMs: number, dtMs: number) => void): Fr
       // After a pause the first frame draws at once; the pause is not a long frame.
       lastDrawMs = null
       pending = requestAnimationFrame(tick)
-    } else if (pending !== 0) {
+    } else {
       cancelAnimationFrame(pending)
+      clearTimeout(timer)
       pending = 0
+      timer = undefined
     }
   }
   return { setRunning, dispose: () => setRunning(false) }

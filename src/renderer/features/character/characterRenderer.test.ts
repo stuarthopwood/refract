@@ -77,6 +77,7 @@ describe('createCharacterRenderer', () => {
   }
 
   beforeEach(() => {
+    vi.useFakeTimers()
     raf = new FakeRaf()
     dpr = 1
     resizes = []
@@ -90,7 +91,10 @@ describe('createCharacterRenderer', () => {
       return query
     })
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('Given DPR 3, When created, Then the buffer is 192 px', () => {
     dpr = 3
@@ -98,16 +102,21 @@ describe('createCharacterRenderer', () => {
     expect(resizes).toEqual([192])
   })
 
-  it('Given an animated view, When frames tick, Then it draws moving frames on the loop, one request pending at a time', () => {
+  it('Given an animated view, When frames tick, Then it draws moving frames on the loop, sleeping between them', () => {
     const renderer = make()
     renderer.update(view())
     expect(raf.pending).toBe(1)
+    // The loop sleeps by `performance.now() - frameTime`, so the fake clock follows the frame times.
+    vi.advanceTimersByTime(1000)
     raf.flush(1000)
+    // The loop sleeps on a timer between frames, so no request is pending until it wakes.
+    expect(raf.pending).toBe(0)
+    vi.advanceTimersByTime(40)
+    expect(raf.pending).toBe(1)
     raf.flush(1040)
     expect(draw).toHaveBeenCalledTimes(2)
     expect(lastInput()).toMatchObject({ emotion: 'working', reduced: false, cssSize: 96 })
     expect(lastInput().elapsed).toBeCloseTo(0.04)
-    expect(raf.pending).toBe(1)
   })
 
   it('Given a running loop, When the gate stops it, Then no request stays pending', () => {

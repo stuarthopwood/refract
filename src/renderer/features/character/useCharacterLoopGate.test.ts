@@ -249,12 +249,16 @@ describe('createFrameLoop with the gate', () => {
   }
 
   beforeEach(() => {
+    vi.useFakeTimers()
     queue = new Map()
     nextId = 1
     raf.mockClear()
     caf.mockClear()
     vi.stubGlobal('requestAnimationFrame', raf)
     vi.stubGlobal('cancelAnimationFrame', caf)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   function gatedLoop(draw: (now: number, dt: number) => void = () => undefined) {
@@ -265,16 +269,52 @@ describe('createFrameLoop with the gate', () => {
     return { gate, loop }
   }
 
-  it('Given a running loop, When 60 Hz frames arrive, Then it draws every second frame with the elapsed time', () => {
+  it('Given a running loop, When 60 Hz frames arrive, Then it draws every second frame and sleeps between them', () => {
     const draws: Array<[number, number]> = []
     gatedLoop((now, dt) => draws.push([now, dt]))
-    for (const now of [0, 16, 33, 50, 66]) flush(now)
+    flush(0)
+    // No frame is requested until the timer fires, so the page is not woken at 60 Hz for nothing.
+    expect(queue.size).toBe(0)
+    vi.advanceTimersByTime(30)
+    expect(queue.size).toBe(1)
+    flush(33)
+    vi.advanceTimersByTime(30)
+    flush(66)
     expect(draws).toEqual([
       [0, 0],
       [33, 33],
       [66, 33]
     ])
+  })
+
+  it('Given a calm interval, When a frame arrives early, Then it waits for the next one and draws on time', () => {
+    const draws: Array<[number, number]> = []
+    const loop = createFrameLoop((now, dt) => draws.push([now, dt]), () => 45)
+    loop.setRunning(true)
+    flush(0)
+    vi.advanceTimersByTime(30)
+    expect(queue.size).toBe(0)
+    vi.advanceTimersByTime(10)
     expect(queue.size).toBe(1)
+    flush(33)
+    expect(draws).toEqual([[0, 0]])
+    flush(50)
+    expect(draws).toEqual([
+      [0, 0],
+      [50, 50]
+    ])
+  })
+
+  it('Given a sleeping loop, When it stops, Then the timer is cancelled and no frame is requested later', () => {
+    const draw = vi.fn()
+    const loop = createFrameLoop(draw)
+    loop.setRunning(true)
+    flush(0)
+    loop.setRunning(false)
+    vi.advanceTimersByTime(1000)
+    expect(queue.size).toBe(0)
+    expect(raf).toHaveBeenCalledTimes(1)
+    expect(draw).toHaveBeenCalledTimes(1)
   })
 
   it.each([

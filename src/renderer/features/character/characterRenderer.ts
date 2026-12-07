@@ -1,7 +1,7 @@
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
 import { accentRgb, drawCharacter, initialAnimationState } from './drawCharacter'
 import type { AnimationState, CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
-import { createFrameLoop } from './useCharacterLoopGate'
+import { CALM_FRAME_INTERVAL_MS, createFrameLoop, MIN_FRAME_INTERVAL_MS } from './useCharacterLoopGate'
 import type { LoopMode } from './useCharacterLoopGate'
 
 /** The character's rendered size in CSS pixels. */
@@ -43,6 +43,11 @@ export interface RendererDeps {
   target: RenderTarget
   images: Readonly<Record<AvatarFrameKey, FrameImage>>
   devicePixelRatio(): number
+}
+
+/** The two rest poses move only by slow sines, so 20 fps looks the same; every other emotion keeps 30 fps. */
+export function frameIntervalMs(emotion: AvatarEmotion): number {
+  return emotion === 'idle' || emotion === 'sleepy' ? CALM_FRAME_INTERVAL_MS : MIN_FRAME_INTERVAL_MS
 }
 
 export function backingSize(devicePixelRatio: number): number {
@@ -106,18 +111,22 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
     if (view) draw(view, true, 0, 0)
   }
 
-  const loop = createFrameLoop((nowMs, dtMs) => {
-    if (!view) return
-    originMs ??= nowMs
-    draw(view, false, (nowMs - originMs) / 1000, dtMs / 1000)
-  })
+  const loop = createFrameLoop(
+    (nowMs, dtMs) => {
+      if (!view) return
+      originMs ??= nowMs
+      draw(view, false, (nowMs - originMs) / 1000, dtMs / 1000)
+    },
+    () => (view ? frameIntervalMs(view.emotion) : MIN_FRAME_INTERVAL_MS)
+  )
 
   const applyDpr = (): void => {
     const next = backingSize(deps.devicePixelRatio())
     if (next === pxSize) return
     pxSize = next
     target.resize(next)
-    // Resizing clears the canvas; the running loop repaints on its next frame, a static one now.
+    // Resizing clears the canvas; the next frame must repaint even if the pose has not moved. A running loop does so itself, a static one now.
+    if (state) state = { ...state, shown: null }
     if (view && !view.animate) drawStatic()
   }
   applyDpr()
