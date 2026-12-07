@@ -8,7 +8,9 @@ use serde_json::{json, Value};
 
 use super::envelope;
 use super::router::{ToolError, INVALID_INPUT};
-use super::sessions::{check_args, status_of, NOT_FOUND, SEND_SESSION_MESSAGE};
+use super::sessions::{
+    check_args, is_reachable, personal_reachable, status_of, NOT_FOUND, SEND_SESSION_MESSAGE,
+};
 use super::sessions_limit::{SendLimiter, LIMITER};
 use crate::session::agent::{outcome_name, AgentError, MessageDelivery, SessionAgent};
 
@@ -40,15 +42,17 @@ pub fn parse_args(args: &Value) -> Result<(&str, &str), ToolError> {
     Ok((id, text))
 }
 
-/// The target's row after the existence, self and running checks, in that order.
+/// The target's row after the existence, self and running checks, in that order. The Personal
+/// Agent exists for the caller only while `personal_reachable` is on, and never for itself.
 pub fn check_target<'a>(
     summaries: &'a [Value],
     self_id: &str,
     id: &str,
+    personal_reachable: bool,
 ) -> Result<&'a Value, ToolError> {
     let target = summaries
         .iter()
-        .find(|s| s["id"].as_str() == Some(id) && !super::sessions::is_personal(s))
+        .find(|s| s["id"].as_str() == Some(id) && is_reachable(s, self_id, personal_reachable))
         .ok_or_else(|| ToolError::new(NOT_FOUND, format!("no Session has id {id}")))?;
     if id == self_id {
         return Err(ToolError::new(
@@ -105,9 +109,10 @@ pub fn plan_send<'a>(
     self_id: &'a str,
     limiter: &'a SendLimiter,
     now: Instant,
+    personal_reachable: bool,
 ) -> Result<SendPlan<'a>, ToolError> {
     let (id, text) = parse_args(args)?;
-    check_target(summaries, self_id, id)?;
+    check_target(summaries, self_id, id, personal_reachable)?;
     limiter.try_acquire(self_id, id, now).map_err(|wait| {
         ToolError::new(
             RATE_LIMITED,
@@ -162,7 +167,15 @@ pub async fn send(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError
     })?;
     let self_id = agent.tool_session_id();
     let summaries = manager.summaries().await;
-    let plan = plan_send(args, &summaries, self_id, &LIMITER, Instant::now())?;
+    let personal_reachable = personal_reachable(&manager).await;
+    let plan = plan_send(
+        args,
+        &summaries,
+        self_id,
+        &LIMITER,
+        Instant::now(),
+        personal_reachable,
+    )?;
     let delivery = match manager.get_agent(plan.id) {
         Some(target) => {
             target

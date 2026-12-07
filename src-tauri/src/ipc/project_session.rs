@@ -3,7 +3,7 @@
 use super::{not_found, AppState, IpcError};
 use crate::store::registry::Session;
 use crate::store::session_kind::{
-    personal_home_folder, ProjectBinding, PERSONAL_AGENT_PROTECTED_MESSAGE,
+    personal_agent_protected_message, personal_home_folder, ProjectBinding,
 };
 
 /// The Project fields of `session`; a Personal Agent reads as "not found" to Project features.
@@ -52,7 +52,7 @@ pub fn refuse_if_personal(session: &Session) -> Result<(), IpcError> {
     if session.is_personal() {
         return Err(IpcError::new(
             "personal-agent-protected",
-            PERSONAL_AGENT_PROTECTED_MESSAGE,
+            personal_agent_protected_message(&session.name, "archived or deleted"),
         ));
     }
     Ok(())

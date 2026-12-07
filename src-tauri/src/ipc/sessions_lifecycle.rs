@@ -15,6 +15,7 @@ use crate::session::agent::SharedRegistry;
 use crate::store::registry::Session;
 use crate::store::session_kind::SessionKind;
 
+use super::personal_agent::{validate_personal_agent_name, PersonalAgentNameError};
 use super::project_session::{project_binding, refuse_if_personal, repo_binding};
 use super::{
     arg_str, invalid_argument, map_git_error, map_registry_error, not_found, now_iso8601, AppState,
@@ -236,13 +237,19 @@ pub fn sessions_rename(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 ))
             }
         };
-        state
-            .registry
-            .lock()
-            .await
+        let mut registry = state.registry.lock().await;
+        // Only the Personal Agent's name is validated; a Project Session keeps taking any string.
+        let name = match registry.get_session(&id) {
+            Some(session) if session.is_personal() => {
+                validate_personal_agent_name(&name).map_err(PersonalAgentNameError::into_ipc)?
+            }
+            _ => name,
+        };
+        registry
             .update_session_name(&id, name)
             .await
             .map_err(map_registry_error)?;
+        drop(registry);
         // The renderer only reloads the list on this event, so without it the row keeps the old name.
         state.session_manager.notify_list_changed();
         Ok(Value::Null)
