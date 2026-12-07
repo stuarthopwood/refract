@@ -239,6 +239,10 @@ _Avoid_: Sort order, priority
 Items of a **Checklist** that share the same dependencies and so can run at the same time (issue #2559). The lists draw them in one bracket labelled "Can run in parallel" and the accessibility tree names the group.
 _Avoid_: Batch, swimlane
 
+**Dependency chain**:
+A step of a **Checklist**, everything it waits on and everything waiting on it, directly or through others, in both directions (issue #2558). The Graph lights the chain of the node under the pointer or keyboard focus and dims every other step.
+_Avoid_: Path, subtree
+
 **Waiting**:
 The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Do this item** button is disabled. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
 _Avoid_: Blocked (for a derived wait), pending

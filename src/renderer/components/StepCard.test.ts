@@ -1,8 +1,22 @@
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { StepCard, segmentRows, type StepCardRow } from './StepCard'
+import type * as TruncatedTextModule from './TruncatedText'
+
+// Server rendering never opens a tooltip, so the text each cut line would show is recorded as the line renders.
+const tooltips = vi.hoisted(() => [] as string[])
+vi.mock('./TruncatedText', async (importOriginal) => {
+  const actual = await importOriginal<typeof TruncatedTextModule>()
+  return {
+    ...actual,
+    TruncatedText: (props: ComponentProps<typeof TruncatedTextModule.TruncatedText>) => {
+      tooltips.push(props.tooltip)
+      return createElement(actual.TruncatedText, props)
+    }
+  }
+})
 
 const row = (id: string, extra: Partial<StepCardRow> = {}): StepCardRow => ({ id, text: `Task ${id}`, state: 'open', waitsOn: [], isNext: false, ...extra })
 const render = (rows: StepCardRow[], props: Record<string, unknown> = {}): string =>
@@ -32,6 +46,12 @@ describe('StepCard', () => {
     const html = render([row('i1', { text: 'A title far too long to fit on one line of a narrow panel' })])
     expect(html).toContain('A title far too long to fit on one line of a narrow panel')
     expect(html).toMatch(/class="[^"]*\btruncate\b/)
+  })
+
+  it('gives_each_step_line_a_tooltip_of_its_whole_text_for_when_it_is_cut', () => {
+    tooltips.length = 0
+    render([row('i1', { text: 'A title far too long to fit on one line of a narrow panel' }), row('i2')])
+    expect(tooltips).toEqual(['A title far too long to fit on one line of a narrow panel', 'Task i2'])
   })
 
   it('says_what_a_step_waits_on_in_the_short_form_with_complete_in_words', () => {

@@ -1,10 +1,11 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useReducer, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { dependencyChain, dependencyOrder, layoutLayers, parallelGroups } from '@/lib/dependency-order'
+import { dependencyOrder, layoutLayers, parallelGroups } from '@/lib/dependency-order'
 import { cn } from '@/lib/utils'
 import { NodeStatusIcon, nodeStateWord, type NodeState } from './NodeStatusIcon'
 import { ParallelBracket } from './ParallelBracket'
+import { activeNode, edgeLook, graphHighlight, IDLE_POINTER, nextPointer, nodeLook, type EdgeLook } from './graph-highlight'
 
 export interface GraphItem {
   id: string
@@ -106,28 +107,21 @@ const EDGE_LOOK = {
   rest: { strokeWidth: 1, className: 'text-foreground' },
   dim: { strokeWidth: 1, className: 'text-muted-foreground' },
   on: { strokeWidth: 2, className: 'text-accent-text' }
-} as const
-type EdgeLook = keyof typeof EDGE_LOOK
+} as const satisfies Record<EdgeLook, unknown>
 
 /** The checklist's dependencies as layers of nodes with arrows; hovering or focusing a node lights its whole chain, and the cards underneath say the same in words. */
 export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, cards }: GraphProps) {
   const markerId = useId()
-  const [hovered, setHovered] = useState<string | null>(null)
-  const [focused, setFocused] = useState<string | null>(null)
-  // Focus wins over the pointer, and the pointer leaving keeps the highlight while focus is still inside a node.
-  const active = focused ?? hovered
+  const [pointer, dispatch] = useReducer(nextPointer, IDLE_POINTER)
+  const active = activeNode(pointer)
   const layout = useMemo(() => layoutGraph(items), [items])
-  const chain = useMemo(() => {
-    if (active === null) return null
-    const found = dependencyChain(items, active)
-    return { ids: new Set([active, ...found.dependsOn, ...found.dependents]), edges: new Set(found.edges) }
-  }, [items, active])
+  const chain = useMemo(() => graphHighlight(items, active), [items, active])
   if (layout.edges.length === 0 && layout.groups.length === 0) return <p className="px-2 py-2 text-xs text-muted-foreground">No dependencies yet.</p>
 
   const { width, height, nodes, edges, groups } = layout
-  const edgeLook = (key: string): EdgeLook => (chain === null ? 'rest' : chain.edges.has(key) ? 'on' : 'dim')
+  const look = (key: string): EdgeLook => edgeLook(chain, key)
   // Highlighted edges are drawn last so they are never hidden under a dimmed one.
-  const drawn = [...edges.filter((edge) => edgeLook(edge.key) !== 'on'), ...edges.filter((edge) => edgeLook(edge.key) === 'on')]
+  const drawn = [...edges.filter((edge) => look(edge.key) !== 'on'), ...edges.filter((edge) => look(edge.key) === 'on')]
 
   return (
     <TooltipProvider>
@@ -144,16 +138,16 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                 ))}
               </defs>
               {drawn.map((edge) => {
-                const look = edgeLook(edge.key)
+                const edgeStyle = look(edge.key)
                 return (
                   <path
                     key={edge.key}
                     d={edge.path}
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth={EDGE_LOOK[look].strokeWidth}
-                    className={EDGE_LOOK[look].className}
-                    markerEnd={`url(#${markerId}-${look})`}
+                    strokeWidth={EDGE_LOOK[edgeStyle].strokeWidth}
+                    className={EDGE_LOOK[edgeStyle].className}
+                    markerEnd={`url(#${markerId}-${edgeStyle})`}
                   />
                 )
               })}
@@ -168,8 +162,7 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
               const state = stateOf(item.id)
               const word = nodeStateWord(state)
               const isNext = item.id === nextId
-              const lit = chain?.ids.has(item.id) === true
-              const dimmed = state === 'complete' || (chain !== null && !lit)
+              const { lit, dimmed } = nodeLook(chain, item.id, state)
               return (
                 <Tooltip key={item.id}>
                   <TooltipTrigger asChild>
@@ -179,10 +172,10 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                       size="xs"
                       aria-label={`Open #${item.id}: ${item.text}, ${word}${isNext ? ', next' : ''}`}
                       onClick={() => onOpenItem(item.id)}
-                      onPointerEnter={() => setHovered(item.id)}
-                      onPointerLeave={() => setHovered((current) => (current === item.id ? null : current))}
-                      onFocus={() => setFocused(item.id)}
-                      onBlur={() => setFocused((current) => (current === item.id ? null : current))}
+                      onPointerEnter={() => dispatch({ type: 'enter', id: item.id })}
+                      onPointerLeave={() => dispatch({ type: 'leave', id: item.id })}
+                      onFocus={() => dispatch({ type: 'focus', id: item.id })}
+                      onBlur={() => dispatch({ type: 'blur', id: item.id })}
                       data-lit={lit ? '' : undefined}
                       // The outline survives forced-colours mode, which drops shadows and so a ring.
                       className={cn('absolute justify-center px-1', dimmed && 'text-muted-foreground', lit && 'outline-2 outline-offset-1 outline-accent-text')}

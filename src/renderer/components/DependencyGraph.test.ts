@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { DependencyGraph, layoutGraph, type GraphItem } from './DependencyGraph'
 import type { NodeState } from './NodeStatusIcon'
+import { StepCard, type StepCardRow } from './StepCard'
 
 const item = (id: string, dependsOn: string[] = [], status = 'upcoming'): GraphItem => ({ id, text: `Task ${id}`, status, dependsOn })
 
@@ -112,5 +113,38 @@ describe('DependencyGraph Next marker', () => {
     const html = render(diamond, { nextId: null })
     expect(html).not.toContain(', next"')
     expect(html).not.toContain('>Next<')
+  })
+})
+
+describe('DependencyGraph words and tab stops', () => {
+  const rows: StepCardRow[] = [
+    { id: 'i1', text: 'Build', state: 'complete', waitsOn: [], isNext: false },
+    { id: 'i2', text: 'Test', state: 'open', waitsOn: [{ id: 'i1', title: 'Build', complete: true }], isNext: true },
+    { id: 'i3', text: 'Lint', state: 'open', waitsOn: [{ id: 'i1', title: 'Build', complete: true }], isNext: false }
+  ]
+  const states: Record<string, NodeState> = { i1: 'complete', i2: 'open', i3: 'open' }
+  const items = [item('i1', [], 'complete'), item('i2', ['i1']), item('i3', ['i1'])]
+  const withCards = renderToStaticMarkup(
+    createElement(DependencyGraph, {
+      items,
+      stateOf: (id) => states[id] ?? 'open',
+      nextId: 'i2',
+      onOpenItem: vi.fn(),
+      cards: createElement(StepCard, { heading: 'Ship', rows, groups: [{ ids: ['i2', 'i3'] }], onOpen: vi.fn() })
+    })
+  )
+
+  it('keeps_every_old_text_line_reachable_waits_on_complete_next_and_the_group_name', () => {
+    expect(withCards).toContain('Waits on')
+    expect(withCards).toContain('aria-label="Open #i1: Task i1, Complete"')
+    expect(withCards).toContain('aria-label="Open #i2: Task i2, Open, next"')
+    expect(withCards).toContain('aria-label="Can run in parallel: #i2, #i3"')
+    expect(withCards).toContain('>Ship<')
+  })
+
+  it('adds_no_tab_stop_of_its_own_so_only_the_id_buttons_take_focus', () => {
+    expect(withCards).not.toContain('tabindex')
+    // Three nodes, plus one "Waits on #i1" button for each of the two steps that wait.
+    expect(withCards.match(/<button/g)).toHaveLength(5)
   })
 })
