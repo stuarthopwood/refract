@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TranscriptItem } from '../../../shared/model'
 
 vi.mock('@/state', () => ({
+  useStageToggleStore: (select: (state: object) => unknown) => select({ bySession: {}, setManualOpen: () => {} }),
   usePinnedPanelsStore: { getState: () => ({}) },
   useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }),
   useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
