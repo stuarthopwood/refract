@@ -173,12 +173,6 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
     for (const gone of ['GateA11y', 'Flagged one defect', '2m', 'bg-surface-1']) expect(html).not.toContain(gone)
   })
 
-  it('leads with the persona and its title when a flat agent has no role and a fallback label', () => {
-    const html = renderToStaticMarkup(createElement(SubagentCardBody, { agent: agent({ displayName: 'Priya Shah', title: 'Test lead' }), flat: true, fallbackLabel: 'Priya Shah' }))
-    expect(html).toContain('Priya Shah')
-    expect(html).toContain(', Test lead')
-  })
-
   it('shows no heartbeat for a running agent (the Stage header carries its live focus) and no divider above its sub-steps', () => {
     const html = render(agent({ status: 'running', liveDetail: 'On scenario (f)', subSteps: [{ label: 'running now', status: 'running' }] }), true)
     expect(html).not.toContain('On scenario (f)')

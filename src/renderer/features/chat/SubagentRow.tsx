@@ -65,14 +65,11 @@ export function SubagentCardBody({ agent, flat = false, interactive = true, fall
   return (
     <span data-find-text="" className={cn('block min-w-0 space-y-2', flat && 'min-h-5 border-l-2 border-divider py-1 pl-2')}>
       {flat ? (
-        flatLead &&
-        (!hasRole && title && fallbackLabel === displayName ? (
-          <PersonaName displayName={flatLead} title={title} ompId={ompId} className="text-xs font-normal text-muted-foreground" />
-        ) : (
+        flatLead && (
           <span className="block min-w-0 truncate text-xs text-muted-foreground">
             {hasRole ? <SessionRefText text={flatLead} sessionId={sessionId} nested={nested} /> : flatLead}
           </span>
-        ))
+        )
       ) : (
         <span className="flex min-w-0 items-center gap-2 text-xs">
           <span data-search-skip="" className="flex shrink-0 items-center gap-1">
