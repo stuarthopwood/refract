@@ -391,6 +391,22 @@ fn refuse_target_refuses_the_personal_agent() {
 }
 
 #[test]
+fn refuse_target_names_the_personal_agent_by_its_live_name() {
+    for name in ["Assistant", "Skippy"] {
+        let mut personal = row("pa", "repo", None);
+        personal.kind = SessionKind::Personal;
+        personal.name = name.into();
+        let mut sessions = tree();
+        sessions.push(personal);
+        let err = refuse_target(&sessions, "me", "pa").unwrap_err();
+        assert_eq!(
+            err.message,
+            format!("{name} (your Personal Agent) can't be changed with this tool.")
+        );
+    }
+}
+
+#[test]
 fn refuse_target_hides_an_unknown_session() {
     assert_eq!(code(refuse_target(&tree(), "me", "ghost")), NOT_FOUND);
 }

@@ -16,6 +16,7 @@ use super::sessions_send::INVALID_TARGET;
 use crate::ipc::sessions_lifecycle::delete_pending::ConfirmedCounts;
 use crate::session::agent::{PendingRequest, SessionAgent, SharedRegistry};
 use crate::store::registry::Session;
+use crate::store::session_kind::personal_agent_protected_message;
 
 pub const INVALID_STATE: &str = "invalid_state";
 pub const CHILD_LIMIT: &str = "child_limit";
@@ -144,7 +145,7 @@ pub fn refuse_target<'a>(
     if row.is_personal() {
         return Err(ToolError::new(
             INVALID_TARGET,
-            "the Personal Agent cannot be changed with this tool",
+            personal_agent_protected_message(&row.name, "changed with this tool"),
         ));
     }
     if row.repository_id != caller_row.repository_id {

@@ -277,6 +277,23 @@ fn an_ancestor_the_personal_agent_and_other_projects_are_refused() {
 }
 
 #[test]
+fn the_personal_agent_refusal_names_it_by_its_live_name() {
+    let mut sessions = tree();
+    let mut personal = row("personal", "repo", None);
+    personal.kind = SessionKind::Personal;
+    personal.repository_id = None;
+    personal.name = "Skippy".into();
+    sessions.push(personal);
+
+    let err = resolve_target(&sessions, "me", Some("personal")).unwrap_err();
+
+    assert_eq!(
+        err.message,
+        "Skippy (your Personal Agent) can't be changed with this tool."
+    );
+}
+
+#[test]
 fn only_a_session_outside_the_callers_tree_asks_and_yolo_skips_it() {
     assert!(needs_card(Relationship::Sibling, false));
     assert!(!needs_card(Relationship::Sibling, true));

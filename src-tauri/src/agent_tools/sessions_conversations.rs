@@ -116,7 +116,7 @@ pub fn resolve_target<'a>(
     requested: Option<&str>,
 ) -> Result<(&'a Session, Relationship), ToolError> {
     let target = requested.unwrap_or(caller);
-    check_target(sessions, caller, target).map_err(|refusal| refusal.tool_error(target))
+    check_target(sessions, caller, target).map_err(|refusal| refusal.tool_error(sessions, target))
 }
 
 /// One of a Session's Conversations as the host reads it.

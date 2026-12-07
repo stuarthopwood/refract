@@ -98,3 +98,76 @@ async fn a_personal_caller_cannot_read_its_own_status() {
 
     assert_eq!(err.code, NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_project_caller_cannot_read_the_personal_agent_status_with_the_switch_on() {
+    let manager = manager_with(vec![project("mine", "home"), personal()]).await;
+    set_switch(&manager, true).await;
+    let agent = manager.get_or_create_agent("mine");
+
+    let err = get_status(&agent, &json!({ "id": "pa" }))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, NOT_FOUND);
+}
+
+async fn set_switch(manager: &SessionManager, enabled: bool) {
+    manager
+        .settings
+        .lock()
+        .await
+        .set_personal_agent_messageable(enabled)
+        .await
+        .unwrap();
+}
+
+fn listed_ids(out: &Value) -> Vec<String> {
+    out["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_list_tool_reads_the_switch_on_every_call() {
+    let manager = manager_with(vec![project("mine", "home"), personal()]).await;
+    let agent = manager.get_or_create_agent("mine");
+
+    let on = list(&agent, &json!({})).await.unwrap();
+    set_switch(&manager, false).await;
+    let off = list(&agent, &json!({})).await.unwrap();
+
+    assert!(listed_ids(&on).contains(&"pa".to_string()));
+    assert_eq!(listed_ids(&off), ["mine"]);
+}
+
+#[tokio::test]
+async fn a_stopped_personal_agent_refuses_a_message_and_is_not_started() {
+    let manager = manager_with(vec![project("mine", "home"), personal()]).await;
+    let agent = manager.get_or_create_agent("mine");
+    let args = json!({ "id": "pa", "text": "hi" });
+
+    let err = crate::agent_tools::sessions_send::send(&agent, &args)
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, crate::agent_tools::sessions_send::SESSION_NOT_RUNNING);
+    assert!(manager.get_agent("pa").is_none());
+}
+
+#[tokio::test]
+async fn the_send_tool_hides_the_personal_agent_when_the_switch_is_off() {
+    let manager = manager_with(vec![project("mine", "home"), personal()]).await;
+    set_switch(&manager, false).await;
+    let agent = manager.get_or_create_agent("mine");
+    let args = json!({ "id": "pa", "text": "hi" });
+
+    let err = crate::agent_tools::sessions_send::send(&agent, &args)
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, NOT_FOUND);
+}
