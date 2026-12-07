@@ -43,7 +43,8 @@ interface SessionsState {
    */
   open(id: string, userAction?: boolean): Promise<SessionSnapshot | null>
   create(repositoryId: string, baseBranch: string): Promise<Result<Session>>
-  rename(id: string, name: string): Promise<void>
+  /** True when the rename was saved; a refusal (for example an invalid Personal Agent name) is toasted and returns false. */
+  rename(id: string, name: string): Promise<boolean>
   /** `includeChildren` archives the live subtree too (#1862); omitted, only this Session is archived. */
   archive(id: string, includeChildren?: boolean): Promise<boolean>
   restore(id: string): Promise<boolean>
@@ -233,6 +234,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   rename: async (id, name) => {
     const result = await window.refract.sessions.rename(id, name)
     if (!result.ok) notify(result.error)
+    return result.ok
   },
   archive: async (id, includeChildren) => {
     const result =
