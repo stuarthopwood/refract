@@ -31,12 +31,12 @@ interface SubagentCardBodyProps {
 }
 
 /**
- * True when a single-agent Stage's flat body has anything to draw: a first line (the role, or a caller-supplied fallback label), a provenance
+ * True when a single-agent Stage's flat body has anything to draw: a first line (the role), a provenance
  * row or live sub-steps. With none, the body and its guide line are omitted so no empty stub hangs under the Stage header; the agent stays
  * openable through the expanded row's Show button.
  */
-export function flatBodyHasContent(agent: Pick<SubAgentItem, 'status' | 'role' | 'triggeredBy' | 'filesTouched' | 'subSteps'>, fallbackLabel?: string): boolean {
-  const hasLead = (agent.role != null && agent.role !== '') || (fallbackLabel != null && fallbackLabel !== '')
+export function flatBodyHasContent(agent: Pick<SubAgentItem, 'status' | 'role' | 'triggeredBy' | 'filesTouched' | 'subSteps'>): boolean {
+  const hasLead = agent.role != null && agent.role !== ''
   const hasProvenance = causalBadgeText(agent.triggeredBy) != null || (agent.filesTouched?.length ?? 0) > 0
   return hasLead || hasProvenance || (agent.status === 'running' && (agent.subSteps?.length ?? 0) > 0)
 }

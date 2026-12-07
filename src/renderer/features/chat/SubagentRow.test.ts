@@ -193,7 +193,6 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
       expect(flatBodyHasContent(agent({ role: 'Gate' }))).toBe(true)
       expect(flatBodyHasContent(agent({ filesTouched: ['a.ts'] }))).toBe(true)
       expect(flatBodyHasContent(agent({ status: 'running', subSteps: [{ label: 'step', status: 'running' }] }))).toBe(true)
-      expect(flatBodyHasContent(agent(), 'GateA11y')).toBe(true)
       expect(flatBodyHasContent(agent({ status: 'finished', subSteps: [{ label: 'step', status: 'done' }] }))).toBe(false)
       expect(render(agent({ role: 'Gate' }), true)).toContain('border-l-2 border-divider')
     })

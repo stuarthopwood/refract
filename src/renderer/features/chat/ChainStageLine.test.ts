@@ -159,8 +159,10 @@ describe('ChainStageLine structure when the Stage title arrives late', () => {
 
   it('shows the persona name once for a persona with no role', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
-    const text = visibleText(solo(undefined, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]))
-    expect(text.split(persona.displayName)).toHaveLength(2)
+    for (const stageTitle of [undefined, persona.displayName]) {
+      const text = visibleText(solo(stageTitle, [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]))
+      expect(text.split(persona.displayName)).toHaveLength(2)
+    }
   })
 
   it('shows the agent role in the body row when the agent has one', () => {
