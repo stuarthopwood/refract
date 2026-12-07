@@ -198,16 +198,14 @@ async fn stopped_fixture(reason: Option<&'static str>) -> Fixture {
 }
 
 async fn steered_send(fx: &Fixture) -> Result<serde_json::Value, crate::session::AgentError> {
-    within(
-        fx.agent.send_unheld_with(
-            "<env/>".to_string(),
-            None,
-            false,
-            false,
-            true,
-            crate::omp::token_guard::shake::SHAKE_PROMPT_WAIT_MS,
-        ),
-    )
+    within(fx.agent.send_unheld_with(
+        "<env/>".to_string(),
+        None,
+        false,
+        false,
+        true,
+        crate::omp::token_guard::shake::SHAKE_PROMPT_WAIT_MS,
+    ))
     .await
 }
 

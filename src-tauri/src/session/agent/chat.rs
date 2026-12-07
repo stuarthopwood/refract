@@ -63,13 +63,15 @@ impl SessionAgent {
     /// Delivers another Session's envelope: held while paused, steered into the turn in
     /// progress while busy, never decorated, since the envelope text must reach the target verbatim.
     pub async fn send_session_message(&self, text: String) -> Result<MessageDelivery, AgentError> {
-        self.deliver_verbatim(text, true, SHAKE_PROMPT_WAIT_MS).await
+        self.deliver_verbatim(text, true, SHAKE_PROMPT_WAIT_MS)
+            .await
     }
 
     /// Delivers a checklist item turn the same way: its text is an envelope the agent must see
     /// byte for byte, and it must not eat the notice meant for the developer's next prompt.
     pub async fn send_checklist_item(&self, text: String) -> Result<MessageDelivery, AgentError> {
-        self.deliver_verbatim(text, false, SHAKE_PROMPT_WAIT_MS).await
+        self.deliver_verbatim(text, false, SHAKE_PROMPT_WAIT_MS)
+            .await
     }
 
     /// Delivers a checklist item turn a scheduled run or Run now sends: it interrupts a busy
@@ -79,10 +81,15 @@ impl SessionAgent {
         &self,
         text: String,
     ) -> Result<MessageDelivery, AgentError> {
-        Ok(match self.deliver_verbatim(text, true, SCHEDULED_SHAKE_WAIT_MS).await? {
-            MessageDelivery::Queued => MessageDelivery::Sent,
-            other => other,
-        })
+        Ok(
+            match self
+                .deliver_verbatim(text, true, SCHEDULED_SHAKE_WAIT_MS)
+                .await?
+            {
+                MessageDelivery::Queued => MessageDelivery::Sent,
+                other => other,
+            },
+        )
     }
 
     /// `steer` interrupts a busy target; without it a busy target queues the text as a follow-up.
@@ -110,8 +117,15 @@ impl SessionAgent {
         images: Option<Vec<Value>>,
         force_follow_up: bool,
     ) -> Result<Value, AgentError> {
-        self.send_unheld_with(text, images, force_follow_up, true, false, SHAKE_PROMPT_WAIT_MS)
-            .await
+        self.send_unheld_with(
+            text,
+            images,
+            force_follow_up,
+            true,
+            false,
+            SHAKE_PROMPT_WAIT_MS,
+        )
+        .await
     }
 
     /// `decorate` adds the working-mode wrapper to an idle send; Session messages pass `false`.

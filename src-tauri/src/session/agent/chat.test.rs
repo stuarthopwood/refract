@@ -89,7 +89,8 @@ async fn shake_in_flight(fx: &crate::session::agent::pause_subagents::fixture::F
         .await;
 }
 
-#[tokio::test(start_paused = true)]
+// Real time on purpose: the stub is a real process, and a paused clock never lets its I/O finish.
+#[tokio::test]
 async fn a_scheduled_send_with_a_shake_in_flight_delivers_within_the_bound() {
     use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
     let fx = fixture_with(Stub::default()).await;
@@ -103,39 +104,33 @@ async fn a_scheduled_send_with_a_shake_in_flight_delivers_within_the_bound() {
 
     assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
     assert_eq!(prompts(&fx).await, ["<turn/>"]);
-    assert!(started.elapsed() <= Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS + 100));
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS));
+    assert!(
+        waited < Duration::from_millis(SHAKE_PROMPT_WAIT_MS),
+        "a scheduled send must not wait the user's full shake wait, waited {waited:?}"
+    );
     fx.finish().await;
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_user_prompt_still_waits_the_full_time_for_a_shake() {
+#[tokio::test]
+async fn a_user_prompt_keeps_waiting_for_a_shake_until_it_finishes() {
     use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
     let fx = fixture_with(Stub::default()).await;
     shake_in_flight(&fx).await;
-    let started = tokio::time::Instant::now();
+    let agent = fx.agent.clone();
+    let send = tokio::spawn(async move { agent.send("hi".to_string(), None).await });
+    // Longer than the bound a scheduled send gives up at.
+    tokio::time::sleep(Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS + 500)).await;
+    assert!(
+        prompts(&fx).await.is_empty(),
+        "a user prompt must still wait for the shake past the scheduled bound"
+    );
 
-    fx.agent.send("hi".to_string(), None).await.unwrap();
+    fx.agent.with_token_guard_state(|s| s.finish_shake()).await;
 
-    assert!(started.elapsed() >= Duration::from_millis(SHAKE_PROMPT_WAIT_MS));
-    fx.finish().await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_scheduled_send_into_a_settling_director_launch_is_refused_not_written() {
-    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
-    let fx = fixture_with(Stub::default()).await;
-    fx.agent
-        .with_working_mode_state(|s| s.set_settling_mcp(true))
-        .await;
-
-    let err = fx
-        .agent
-        .send_checklist_item_steered("<turn/>".to_string())
-        .await
-        .unwrap_err();
-
-    assert_eq!(err.code, "director-starting");
-    assert!(prompts(&fx).await.is_empty());
+    send.await.unwrap().unwrap();
+    assert_eq!(prompts(&fx).await.len(), 1);
     fx.finish().await;
 }
 

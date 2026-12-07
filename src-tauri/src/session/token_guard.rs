@@ -21,6 +21,11 @@ pub(super) struct State {
 }
 
 impl State {
+    #[cfg(test)]
+    pub(super) fn finish_shake(&mut self) {
+        self.shake.finish();
+    }
+
     /// Marks a shake as in flight, the way a settle's claim does; `false` when one is already
     /// claimed or the shake is not due for this settle.
     #[cfg(test)]
