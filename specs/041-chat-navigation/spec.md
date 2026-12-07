@@ -26,6 +26,8 @@
 - **FR-005** (#754) A canvas map in the scrollbar gutter marks navigable messages (user left half, agent right half, at least 2 px), shows a viewport window, jumps on click (nearest mark within about 6 px, else proportional), drags to scroll, shows a hover tooltip after about 300 ms, merges sub-pixel marks, hides under 1.5 viewports and when empty, covers rendered rows only plus an "N earlier turns" stub that triggers Load earlier, is `aria-hidden`, and is controlled by a Settings toggle "Show scrollbar map" (Chat group, default on).
 - **FR-006** Highlight, map-mark and current-match colour pairs are added to `check:theme-contrast` and pass in every preset including High contrast; UI text passes `check:ui-text`.
 
+Amended 2026-12-07 (issue #2564, append-only): the Find index in FR-004 (messages only) is superseded for Find in chat by FR-833 to FR-840 of spec 001. Find now covers every row the transcript shows (tool calls, notices, Ask cards, Subagents cards) and labels each result by kind; Previous message, Next message, the map and the Outline stay on user and agent messages (FR-001, FR-002, FR-003, FR-005).
+
 ## Success criteria
 
 - `pnpm ci:local` is green on the merged tree; the live check on a scratch exe exercises each feature in Dark and High contrast.

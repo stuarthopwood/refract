@@ -1,12 +1,69 @@
-import type { TranscriptItem } from '../../../../shared/model'
+import { isAskTool, type TranscriptItem } from '../../../../shared/model'
+import { agentDisplayName } from '../../chat/agentMessageDirection'
+import { ASKED_USER_TITLE } from '../../chat/askedUserLine'
+import { askedUserModel } from '../../chat/askedUserLineAdapters'
+import { fullIntentLine, rowTarget, writeLineCount, wroteLinesText } from '../../chat/formatToolCommand'
+import { findOutputText } from '../../chat/toolRowOutput'
+import { toolRowLabel } from '../../chat/toolDisplay'
 import { userTurnText } from '../../chat/userTurnText'
+import type { FindKind } from './findKind'
 
-/** What each searchable message says when its row is not mounted: the words the row would render. */
-export function sourceTextById(items: readonly TranscriptItem[]): Map<string, string> {
-  const text = new Map<string, string>()
-  for (const item of items) {
-    if (item.kind === 'user') text.set(item.id, userTurnText(item))
-    else if (item.kind === 'assistant-text') text.set(item.id, item.text)
+type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
+
+export interface ItemSearchText {
+  kind: FindKind
+  text: string
+}
+
+function join(parts: ReadonlyArray<string | undefined>): string {
+  return parts.filter((part): part is string => !!part).join('\n')
+}
+
+function askText(item: ToolItem): string {
+  const model = askedUserModel(item)
+  const lines = [ASKED_USER_TITLE]
+  for (const question of model.questions) {
+    lines.push(question.prompt)
+    for (const answer of question.answers) lines.push(answer.note ? `${answer.label} ${answer.note}` : answer.label)
   }
-  return text
+  return join(lines)
+}
+
+/** The words a Tool row renders, in DOM order: label, target (or skill name), full intent, the write sentence, output. The failure line under the header is not searchable. */
+function toolText(item: ToolItem): string {
+  const label = toolRowLabel(item.tool, item.target, item.intent, item.status)
+  const output = findOutputText(item)
+  const wrote = item.status === 'done' && item.write ? wroteLinesText(writeLineCount(item.write.content), item.write.path) : undefined
+  return join([label, item.skill?.name ?? rowTarget(item), fullIntentLine(item.intent, label), wrote, output])
+}
+
+/** What the row for one item visibly says, with the Find kind it belongs to; null when it shows nothing searchable. */
+export function itemSearchText(item: TranscriptItem, opts: { showThinking: boolean }): ItemSearchText | null {
+  const found = rowText(item, opts)
+  return found && found.text.trim() !== '' ? found : null
+}
+
+function rowText(item: TranscriptItem, opts: { showThinking: boolean }): ItemSearchText | null {
+  switch (item.kind) {
+    case 'user':
+      return { kind: 'user', text: userTurnText(item) }
+    case 'assistant-text':
+      return { kind: 'agent', text: item.text }
+    case 'thinking':
+      return opts.showThinking ? { kind: 'agent', text: item.text } : null
+    case 'agent-message':
+      return { kind: 'agent', text: join([`${agentDisplayName(item.from)} to ${agentDisplayName(item.to)}`, item.text]) }
+    case 'tool':
+      return isAskTool(item.tool) ? { kind: 'ask', text: askText(item) } : { kind: 'tool', text: toolText(item) }
+    case 'notice':
+    case 'turn-error':
+      return { kind: 'notice', text: item.text }
+    case 'advisory':
+      return { kind: 'notice', text: join([item.text, item.guidance]) }
+    case 'skill-prompt':
+      // The row's injected prompt body stays out of Find; only the name and arguments in its summary are searchable.
+      return { kind: 'tool', text: join([item.name, item.args]) }
+    default:
+      return null
+  }
 }
