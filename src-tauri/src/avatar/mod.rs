@@ -5,6 +5,8 @@ pub mod emotion;
 pub mod event;
 pub mod manifest;
 pub mod state_machine;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 /// The cross-lane emotion-to-frame table the renderer's tests read too, so the two sides cannot drift.
 #[cfg(test)]

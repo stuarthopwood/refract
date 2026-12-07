@@ -20,6 +20,7 @@ pub mod advisor_roster;
 pub mod agent_tools;
 pub mod agents;
 pub mod app;
+pub mod avatar;
 pub mod attachments;
 pub mod chat;
 pub mod chat_pause;
@@ -237,6 +238,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_default_clone_folder::register(dispatcher);
     sessions_lifecycle::register(dispatcher);
     personal_agent::register(dispatcher);
+    avatar::register(dispatcher);
     sessions_visibility::register(dispatcher);
     sessions_cleanup::register(dispatcher);
     sessions_delete_residue::register(dispatcher);

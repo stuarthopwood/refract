@@ -32,6 +32,8 @@ pub struct SessionManager {
     /// Pending-emit state for the aggregated `agents:update` (#490).
     agents_aggregate: manager_agents::AgentsAggregate,
     pub(super) personas: super::manager_personas::PersonaSlot,
+    /// The Personal Agent character's pose per Session; emits `avatar:state` through `events`.
+    avatar: Arc<crate::avatar::driver::AvatarDriver>,
 }
 
 /// Caps concurrent `git worktree list` calls across repositories; unbounded would spike git load.
@@ -79,10 +81,15 @@ impl SessionManager {
                 .data_dir()
                 .join("checklists"),
         ));
+        let avatar_sink = events.clone();
+        let avatar = Arc::new(crate::avatar::driver::AvatarDriver::new(Arc::new(
+            move |event| avatar_sink.emit_avatar_state(event),
+        )));
         Arc::new_cyclic(|self_ref| Self {
             registry,
             settings,
             events,
+            avatar,
             agents: StdMutex::new(HashMap::new()),
             visible_ids: Arc::new(StdMutex::new(HashSet::new())),
             self_ref: self_ref.clone(),
@@ -96,6 +103,11 @@ impl SessionManager {
     /// The shared checklist store, built once with the manager.
     pub fn checklists(&self) -> &Arc<ChecklistStore> {
         &self.checklists
+    }
+
+    /// The character driver: the tap feeds it Session signals, IPC reads and nudges it.
+    pub fn avatar(&self) -> &Arc<crate::avatar::driver::AvatarDriver> {
+        &self.avatar
     }
 
     pub fn get_agent(&self, session_id: &str) -> Option<Arc<SessionAgent>> {

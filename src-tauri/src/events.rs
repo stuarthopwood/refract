@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter};
 use crate::omp::diff::TranscriptOp;
 use crate::store::registry::RegistryStore;
 
+pub mod avatar;
 pub(crate) mod checklist;
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
