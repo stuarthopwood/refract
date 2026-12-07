@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validManifest } from './testManifest'
+import { validManifest } from './manifest.fixture.spec'
 import { manifestProblem } from './validateManifest'
 
 const withChange = (change: (manifest: Record<string, unknown>) => void): unknown => {

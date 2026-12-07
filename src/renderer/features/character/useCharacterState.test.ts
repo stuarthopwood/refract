@@ -4,7 +4,7 @@ import type { AvatarApi, AvatarManifestView, AvatarStateEvent } from '../../../s
 import type { Result } from '../../../shared/ipc'
 import { createCharacterStateSource } from './useCharacterState'
 import type { CharacterState } from './useCharacterState'
-import { validManifest } from './testManifest'
+import { validManifest } from './manifest.fixture.spec'
 
 const SESSION = 'personal-1'
 

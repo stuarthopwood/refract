@@ -1,5 +1,5 @@
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
-import { EMOTION_TO_FRAME_KEY, sampleEmotionKinematics, SKIPPY_CHAT_CROP } from './presets'
+import { sampleEmotionKinematics } from './presets'
 
 /** Frames are drawn into a buffer of this many pixels before being sliced onto the visible canvas. */
 export const BUFFER_SIZE = 512
@@ -56,7 +56,10 @@ export interface DrawInput {
   elapsed: number
   /** Rendered size in CSS pixels; a small character gets fewer, cheaper strips. */
   cssSize: number
-  tightFaceCrop: boolean
+  /** The frame the emotion shows, as the manifest maps it; the one source for emotion to frame. */
+  frameKey: AvatarFrameKey
+  /** The eye-glow colour as 0 to 255 channels, from the manifest accent (see `accentRgb`). */
+  glowRgb: readonly [number, number, number]
   landmarks: AvatarLandmarks
   /**
    * A static request: no motion, so zero offsets and no cross-fade; only `dimFactor` (the sleepy
@@ -92,11 +95,10 @@ export interface AnimationState {
   lastEmotion: AvatarEmotion
 }
 
-export function initialAnimationState(emotion: AvatarEmotion, tightFaceCrop: boolean): AnimationState {
-  const key = EMOTION_TO_FRAME_KEY[emotion]
+export function initialAnimationState(emotion: AvatarEmotion, frameKey: AvatarFrameKey): AnimationState {
   return {
-    zoom: tightFaceCrop ? SKIPPY_CHAT_CROP.scale : 1,
-    zoomCenterY: tightFaceCrop ? 1 - SKIPPY_CHAT_CROP.focusY : 0.5,
+    zoom: 1,
+    zoomCenterY: 0.5,
     bobY: 0,
     squashX: 1,
     squashY: 1,
@@ -113,8 +115,8 @@ export function initialAnimationState(emotion: AvatarEmotion, tightFaceCrop: boo
     dimFactor: 1,
     popAge: POP_DONE_S,
     blend: 1,
-    fromKey: key,
-    toKey: key,
+    fromKey: frameKey,
+    toKey: frameKey,
     lastEmotion: emotion
   }
 }
@@ -130,12 +132,18 @@ function clamp(value: number, min: number, max: number): number {
 
 const isReady = (image: FrameImage): boolean => image.complete && image.naturalWidth > 0
 
+/** The 0 to 255 channels of a validated `#rrggbb` accent. */
+export function accentRgb(accentHex: string): DrawInput['glowRgb'] {
+  const value = Number.parseInt(accentHex.slice(1), 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
 /** The strip count for a rendered size. */
 export function stripCount(cssSize: number): number {
   return cssSize <= SMALL_STRIP_MAX_CSS ? SMALL_STRIPS : FULL_STRIPS
 }
 
-function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx: number, ry: number, eyeScale: number, blink: number, lid: AvatarLandmarks['lidColorLinear'], glow: number): void {
+function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx: number, ry: number, eyeScale: number, blink: number, lid: AvatarLandmarks['lidColorLinear'], glow: number, glowRgb: DrawInput['glowRgb']): void {
   if (Math.abs(eyeScale) > 0.02) {
     const sy = clamp(1 - eyeScale * 0.28, 0.65, 1.32)
     const sx = clamp(1 - eyeScale * 0.1, 0.85, 1.16)
@@ -155,8 +163,9 @@ function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx
     buf.globalCompositeOperation = 'lighter'
     const gradient = buf.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx * 0.95)
     const alpha = clamp((glow - 0.25) * 0.24 * (1 - blink), 0, 0.26)
-    gradient.addColorStop(0, `rgba(120, 215, 255, ${alpha.toFixed(3)})`)
-    gradient.addColorStop(1, 'rgba(120, 215, 255, 0)')
+    const [gr, gg, gb] = glowRgb
+    gradient.addColorStop(0, `rgba(${gr}, ${gg}, ${gb}, ${alpha.toFixed(3)})`)
+    gradient.addColorStop(1, `rgba(${gr}, ${gg}, ${gb}, 0)`)
     buf.fillStyle = gradient
     buf.beginPath()
     buf.ellipse(cx, cy, rx * 1.05, ry * 1.05, 0, 0, Math.PI * 2)
@@ -219,7 +228,7 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
     next.popAge = reduced ? POP_DONE_S : 0
   }
 
-  let desiredKey = EMOTION_TO_FRAME_KEY[emotion]
+  let desiredKey = input.frameKey
   if (!reduced && emotion === 'listening') {
     // The talking mouth is a frame swap; an eased distortion alone would not open it.
     const talk = Math.sin(input.elapsed * 8.5) * Math.cos(input.elapsed * 3.1)
@@ -233,8 +242,8 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
   if (next.blend < 1) next.blend = Math.min(1, next.blend + dt * CROSSFADE_RATE)
 
   const targets = sampleEmotionKinematics(emotion, input.elapsed, reduced)
-  const targetZoom = input.tightFaceCrop ? SKIPPY_CHAT_CROP.scale : 1
-  const targetZoomCenterY = input.tightFaceCrop ? 1 - SKIPPY_CHAT_CROP.focusY : 0.5
+  const targetZoom = 1
+  const targetZoomCenterY = 0.5
 
   if (reduced) {
     Object.assign(next, {
@@ -321,8 +330,8 @@ export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: A
   const eyeRx = lm.eyeRadiusUV[0] * BUFFER_SIZE
   const eyeRy = lm.eyeRadiusUV[1] * BUFFER_SIZE
   // UV has its origin bottom-left; the canvas has it top-left.
-  drawEye(buffer, active, lm.leftEyeUV[0] * BUFFER_SIZE, (1 - lm.leftEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleL, next.blinkL, lm.lidColorLinear, next.glowPulse)
-  drawEye(buffer, active, lm.rightEyeUV[0] * BUFFER_SIZE, (1 - lm.rightEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleR, next.blinkR, lm.lidColorLinear, next.glowPulse)
+  drawEye(buffer, active, lm.leftEyeUV[0] * BUFFER_SIZE, (1 - lm.leftEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleL, next.blinkL, lm.lidColorLinear, next.glowPulse, input.glowRgb)
+  drawEye(buffer, active, lm.rightEyeUV[0] * BUFFER_SIZE, (1 - lm.rightEyeUV[1]) * BUFFER_SIZE, eyeRx, eyeRy, next.eyeScaleR, next.blinkR, lm.lidColorLinear, next.glowPulse, input.glowRgb)
   drawMouth(buffer, active, lm.mouthUV[0] * BUFFER_SIZE, (1 - lm.mouthUV[1]) * BUFFER_SIZE, lm.mouthRadiusUV[0] * BUFFER_SIZE, lm.mouthRadiusUV[1] * BUFFER_SIZE, next.mouthBounce, next.mouthSmile)
 
   if (next.dimFactor < 0.99) {

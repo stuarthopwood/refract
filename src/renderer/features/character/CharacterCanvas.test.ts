@@ -6,7 +6,10 @@ import { SKIPPY_HYBRID_LANDMARKS } from './presets'
 import { ALL_AVATAR_EMOTIONS } from './types'
 import type { AvatarEmotion } from '../../../shared/ipc-avatar'
 
-const render = (emotion: AvatarEmotion): string => renderToStaticMarkup(createElement(CharacterCanvas, { emotion, landmarks: SKIPPY_HYBRID_LANDMARKS, paneFocused: true, hidden: false }))
+const render = (emotion: AvatarEmotion): string =>
+  renderToStaticMarkup(
+    createElement(CharacterCanvas, { emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: SKIPPY_HYBRID_LANDMARKS, accentHex: '#7fd1ff', paneFocused: true })
+  )
 
 describe('CharacterCanvas', () => {
   it.each(ALL_AVATAR_EMOTIONS.map((emotion) => [emotion]))('Given the %s emotion, When rendered, Then it is an image named with that emotion', (emotion) => {

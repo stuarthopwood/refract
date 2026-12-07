@@ -1,5 +1,5 @@
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
-import { drawCharacter, initialAnimationState } from './drawCharacter'
+import { accentRgb, drawCharacter, initialAnimationState } from './drawCharacter'
 import type { AnimationState, CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { createFrameLoop } from './useCharacterLoopGate'
 import type { LoopMode } from './useCharacterLoopGate'
@@ -20,8 +20,13 @@ export interface RenderTarget {
 
 export interface CharacterView {
   emotion: AvatarEmotion
+  /** The frame Rust picked for this emotion; drawn as is. */
+  frameKey: AvatarFrameKey
+  /** The manifest's frame for `idle`, which a forced-colours character always shows. */
+  idleFrameKey: AvatarFrameKey
   landmarks: AvatarLandmarks
-  tightFaceCrop: boolean
+  /** The manifest's `#rrggbb` accent, used for the eye glow. */
+  accentHex: string
   mode: LoopMode
   /** True only while the animated loop should run; anything else draws a single frame. */
   animate: boolean
@@ -78,19 +83,24 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
   let state: AnimationState | null = null
   let pxSize = 0
   let originMs: number | null = null
+  let glowRgb: DrawInput['glowRgb'] = [0, 0, 0]
 
   const surfaces = { ctx: target.ctx, buffer: target.buffer, bufferImage: target.bufferImage }
-  const input = (current: CharacterView, reduced: boolean, elapsed: number): DrawInput => ({
-    emotion: current.mode === 'forced-colors' ? 'idle' : current.emotion,
-    elapsed,
-    cssSize: CHARACTER_CSS_SIZE,
-    tightFaceCrop: current.tightFaceCrop,
-    landmarks: current.landmarks,
-    reduced,
-    images
-  })
+  const input = (current: CharacterView, reduced: boolean, elapsed: number): DrawInput => {
+    const forced = current.mode === 'forced-colors'
+    return {
+      emotion: forced ? 'idle' : current.emotion,
+      elapsed,
+      cssSize: CHARACTER_CSS_SIZE,
+      frameKey: forced ? current.idleFrameKey : current.frameKey,
+      glowRgb,
+      landmarks: current.landmarks,
+      reduced,
+      images
+    }
+  }
   const draw = (current: CharacterView, reduced: boolean, elapsed: number, dt: number): void => {
-    state = drawCharacter({ ...surfaces, pxSize }, input(current, reduced, elapsed), state ?? initialAnimationState(current.emotion, current.tightFaceCrop), dt)
+    state = drawCharacter({ ...surfaces, pxSize }, input(current, reduced, elapsed), state ?? initialAnimationState(current.emotion, current.frameKey), dt)
   }
   const drawStatic = (): void => {
     if (view) draw(view, true, 0, 0)
@@ -116,6 +126,7 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
   return {
     update(next) {
       view = next
+      glowRgb = accentRgb(next.accentHex)
       loop.setRunning(next.animate)
       if (!next.animate) drawStatic()
     },

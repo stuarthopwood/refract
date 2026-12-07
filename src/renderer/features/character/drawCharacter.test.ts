@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
 import { BUFFER_SIZE, damp, drawCharacter, initialAnimationState, stripCount } from './drawCharacter'
 import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
-import { SKIPPY_HYBRID_LANDMARKS } from './presets'
+import { EMOTION_TO_FRAME_KEY, SKIPPY_HYBRID_LANDMARKS } from './presets'
 import { AVATAR_FRAME_KEYS } from './types'
 
 function recordingCtx() {
@@ -45,7 +45,8 @@ function setup(overrides: Partial<DrawInput> = {}, images?: Partial<Record<Avata
     emotion: 'idle',
     elapsed: 1,
     cssSize: 96,
-    tightFaceCrop: false,
+    frameKey: EMOTION_TO_FRAME_KEY[overrides.emotion ?? 'idle'],
+    glowRgb: [127, 209, 255],
     landmarks: SKIPPY_HYBRID_LANDMARKS,
     reduced: false,
     images: frames,
@@ -55,7 +56,7 @@ function setup(overrides: Partial<DrawInput> = {}, images?: Partial<Record<Avata
   return { ctx, buffer, frames, input, surfaces }
 }
 
-const emotionState = (emotion: AvatarEmotion) => initialAnimationState(emotion, false)
+const emotionState = (emotion: AvatarEmotion) => initialAnimationState(emotion, EMOTION_TO_FRAME_KEY[emotion])
 
 describe('stripCount', () => {
   it.each([
@@ -141,6 +142,20 @@ describe('drawCharacter', () => {
     expect(run.ctx.clearRect).toHaveBeenCalledWith(0, 0, 96, 96)
     expect(run.ctx.drawImage).not.toHaveBeenCalled()
     expect(run.buffer.drawImage).not.toHaveBeenCalled()
+  })
+
+  it('Given a frame key that differs from the emotion table, When drawn, Then the key decides the frame', () => {
+    const run = setup({ emotion: 'idle', frameKey: 'concerned' })
+    drawCharacter(run.surfaces, run.input, emotionState('idle'), 0.016)
+    expect(run.buffer.drawImage.mock.calls[1]?.[0]).toBe(run.frames.concerned)
+  })
+
+  it('Given an accent colour, When the eyes glow, Then the glow gradient uses that colour', () => {
+    const run = setup({ glowRgb: [1, 2, 3] })
+    drawCharacter(run.surfaces, run.input, { ...emotionState('idle'), glowPulse: 1 }, 0)
+    const stops = run.buffer.createRadialGradient.mock.results.flatMap((result) => result.value.addColorStop.mock.calls.map((call: unknown[]) => call[1]))
+    expect(stops.length).toBeGreaterThan(0)
+    expect(stops.every((stop: string) => stop.startsWith('rgba(1, 2, 3,'))).toBe(true)
   })
 
   it('Given an emotion change to a new frame, When frames both load, Then it cross-fades with partial alpha, then settles', () => {

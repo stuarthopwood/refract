@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react'
 let hiddenIds: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` after every hide or restore; returns the unsubscribe. */
+export function subscribeCharacterHidden(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -22,5 +23,5 @@ export function setCharacterHidden(sessionId: string, hidden: boolean): void {
 /** Whether the developer has hidden this Session's character. */
 export function useCharacterHidden(sessionId: string): boolean {
   // The same snapshot serves the server render so a test sees the state it set.
-  return useSyncExternalStore(subscribe, () => hiddenIds.has(sessionId), () => hiddenIds.has(sessionId))
+  return useSyncExternalStore(subscribeCharacterHidden, () => hiddenIds.has(sessionId), () => hiddenIds.has(sessionId))
 }

@@ -50,7 +50,7 @@ const ctx = {} as CharacterCtx
 const images = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, { complete: true, naturalWidth: 512 } as FrameImage])) as Record<(typeof AVATAR_FRAME_KEYS)[number], FrameImage>
 
 function view(over: Partial<CharacterView> = {}): CharacterView {
-  return { emotion: 'working', landmarks: SKIPPY_HYBRID_LANDMARKS, tightFaceCrop: false, mode: 'animated', animate: true, ...over }
+  return { emotion: 'working', frameKey: 'working', idleFrameKey: 'idle', landmarks: SKIPPY_HYBRID_LANDMARKS, accentHex: '#7fd1ff', mode: 'animated', animate: true, ...over }
 }
 
 describe('backingSize', () => {
@@ -129,7 +129,7 @@ describe('createCharacterRenderer', () => {
     const renderer = make()
     renderer.update(view({ mode: 'forced-colors', animate: false, emotion: 'working' }))
     expect(draw).toHaveBeenCalledTimes(1)
-    expect(lastInput().emotion).toBe('idle')
+    expect(lastInput()).toMatchObject({ emotion: 'idle', frameKey: 'idle' })
     expect(raf.pending).toBe(0)
   })
 
@@ -138,7 +138,7 @@ describe('createCharacterRenderer', () => {
     renderer.update(view({ mode: 'static', animate: false, emotion: 'idle' }))
     renderer.update(view({ mode: 'static', animate: false, emotion: 'excited' }))
     expect(draw).toHaveBeenCalledTimes(2)
-    expect(lastInput().emotion).toBe('excited')
+    expect(lastInput()).toMatchObject({ emotion: 'excited', frameKey: 'working' })
   })
 
   it('Given a static view, When a frame image finishes loading, Then redraw repaints it', () => {

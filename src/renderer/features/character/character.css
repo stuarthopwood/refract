@@ -15,7 +15,19 @@
   }
 }
 
-/* The 96 px corner plus its 16 px inset must not sit over transcript text; unlayered, so it outranks the utility padding on the content. */
-:has(> .character-corner) [data-slot='message-scroller-content'] {
-  padding-inline-end: 7.5rem;
+/*
+ * The 96 px corner plus its 16 px inset must not sit over transcript text. The ChatPane transcript box is a size
+ * container: above 32rem the content reserves a gutter for the corner (unlayered, so it outranks the utility padding);
+ * below it the corner is hidden instead, which also takes its Hide button out of the tab order.
+ */
+@container (min-width: 32rem) {
+  :has(> .character-corner) [data-slot='message-scroller-content'] {
+    padding-inline-end: 7.5rem;
+  }
+}
+
+@container (max-width: 31.99rem) {
+  .character-corner {
+    display: none;
+  }
 }

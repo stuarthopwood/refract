@@ -154,8 +154,8 @@ export function createLoopGate(onChange: (state: LoopGateState) => void): LoopGa
 }
 
 /** Whether the character's loop may run, following every signal live and tearing all of them down on unmount. */
-export function useCharacterLoopGate(target: RefObject<Element | null>, flags: { paneFocused: boolean; hidden: boolean }): LoopGateState {
-  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, ...flags }))
+export function useCharacterLoopGate(target: RefObject<Element | null>, flags: { paneFocused: boolean }): LoopGateState {
+  const [state, setState] = useState<LoopGateState>(() => deriveLoopGate({ ...readEnvironment(), onScreen: true, hidden: false, ...flags }))
   const gateRef = useRef<LoopGate | null>(null)
 
   useEffect(() => {
@@ -168,7 +168,6 @@ export function useCharacterLoopGate(target: RefObject<Element | null>, flags: {
     }
   }, [target])
   useEffect(() => gateRef.current?.setPaneFocused(flags.paneFocused), [flags.paneFocused])
-  useEffect(() => gateRef.current?.setHidden(flags.hidden), [flags.hidden])
 
   return state
 }

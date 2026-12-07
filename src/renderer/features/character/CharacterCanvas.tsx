@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { AvatarEmotion, AvatarLandmarks } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
 import './character.css'
 import { createCharacterRenderer } from './characterRenderer'
 import type { CharacterRenderer } from './characterRenderer'
@@ -8,12 +8,15 @@ import { useCharacterLoopGate } from './useCharacterLoopGate'
 
 export interface CharacterCanvasProps {
   emotion: AvatarEmotion
+  /** The frame Rust picked for the emotion. */
+  frameKey: AvatarFrameKey
+  /** The manifest's frame for `idle`, shown in forced colours. */
+  idleFrameKey: AvatarFrameKey
   landmarks: AvatarLandmarks
-  tightFaceCrop?: boolean
+  /** The manifest's `#rrggbb` accent for the eye glow. */
+  accentHex: string
   /** False while another pane has focus; the loop then stops. */
   paneFocused: boolean
-  /** True while the developer has hidden the character. */
-  hidden: boolean
 }
 
 /** The accessible name; it carries the emotion so a screen reader user gets the state the picture shows. */
@@ -22,10 +25,10 @@ export function characterLabel(emotion: AvatarEmotion): string {
 }
 
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
-export function CharacterCanvas({ emotion, landmarks, tightFaceCrop = false, paneFocused, hidden }: CharacterCanvasProps) {
+export function CharacterCanvas({ emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused }: CharacterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<CharacterRenderer | null>(null)
-  const gate = useCharacterLoopGate(canvasRef, { paneFocused, hidden })
+  const gate = useCharacterLoopGate(canvasRef, { paneFocused })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -59,8 +62,8 @@ export function CharacterCanvas({ emotion, landmarks, tightFaceCrop = false, pan
   }, [])
 
   useEffect(() => {
-    rendererRef.current?.update({ emotion, landmarks, tightFaceCrop, mode: gate.mode, animate: gate.animate })
-  }, [emotion, landmarks, tightFaceCrop, gate.mode, gate.animate])
+    rendererRef.current?.update({ emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
+  }, [emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
 
   return <canvas ref={canvasRef} className="character-canvas" role="img" aria-label={characterLabel(emotion)} />
 }
