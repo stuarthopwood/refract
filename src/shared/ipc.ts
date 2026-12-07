@@ -746,6 +746,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
     setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
+    setPersonalAgentMessageable(enabled: boolean): Promise<Result<Settings>>; // Issue #2510: default on; lets Project Sessions see and message the Personal Agent.
     // Issue #2155: with a `repositoryId` the rows carry that Project's effective switches. Never carries env values, headers or commands.
     getMcpPolicy(repositoryId?: string): Promise<Result<McpPolicyView>>;
     setMcpPolicy(server: string, switchName: McpPolicySwitch, value: boolean): Promise<Result<Settings>>; // Global default; pushes settings:changed.
