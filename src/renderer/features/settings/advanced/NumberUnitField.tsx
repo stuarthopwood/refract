@@ -3,7 +3,8 @@
 // error and is not saved. The unit is part of the accessible name, spoken as "percent" for `%`;
 // `hint` is an optional secondary line tied to the input with `aria-describedby`.
 // The spinners and arrow keys step by 1000 for tokens (large counts) and by 1 for everything else.
-import { useEffect, useRef, useState } from 'react'
+import { FieldMessages } from '@/components/ValidatedTextField'
+import { useValidatedDraft, type Validation } from '@/components/validated-draft'
 import { NumberField } from '@/components/ui/NumberField'
 
 export function formatCount(n: number): string {
@@ -13,10 +14,11 @@ export function formatCount(n: number): string {
 /** Hint shown wherever a context window is needed but unknown (idle field and per-model rows). */
 export const WINDOW_UNKNOWN_HINT = "Context window unknown, so percent and tokens can't be converted."
 
-function parseCount(text: string, min: number, max: number): number | undefined {
-  if (!/^\d+$/.test(text)) return undefined
+function parseCount(text: string, min: number, max: number): Validation<number> {
   const n = Number(text)
-  return n >= min && n <= max ? n : undefined
+  if (/^\d+$/.test(text) && n >= min && n <= max) return { ok: true, value: n }
+  const bounded = max < Number.MAX_SAFE_INTEGER
+  return { ok: false, message: bounded ? `Enter a whole number from ${min} to ${max}.` : 'Enter a whole number, 0 or more, for example 1000.' }
 }
 
 interface NumberUnitFieldProps {
@@ -39,34 +41,10 @@ interface NumberUnitFieldProps {
 }
 
 export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAFE_INTEGER, hint, labelId, ariaLabel, describedBy, disabled, inputRef, onCommit }: NumberUnitFieldProps) {
-  const text = String(value)
-  const [draft, setDraft] = useState(text)
-  const [saveFailed, setSaveFailed] = useState(false)
-  const saving = useRef(false)
-  const errorId = `${id}-error`
+  const field = useValidatedDraft({ id, current: value, validate: (draft) => parseCount(draft, min, max), onCommit })
   const unitId = `${id}-unit`
-  const hintId = `${id}-hint`
   const spokenUnit = unit === '%' ? 'percent' : unit
-  const invalid = parseCount(draft, min, max) === undefined
 
-  useEffect(() => {
-    setDraft(text)
-    setSaveFailed(false)
-  }, [text])
-
-  const commit = (): void => {
-    const parsed = parseCount(draft, min, max)
-    if (parsed === undefined || parsed === value || saving.current) return
-    saving.current = true
-    void onCommit(parsed)
-      .then((ok) => setSaveFailed(!ok))
-      .catch(() => setSaveFailed(true))
-      .finally(() => {
-        saving.current = false
-      })
-  }
-
-  const showError = invalid || saveFailed
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
@@ -79,17 +57,14 @@ export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAF
           disabled={disabled}
           aria-label={labelId || !ariaLabel ? undefined : `${ariaLabel} (${spokenUnit})`}
           aria-labelledby={labelId ? `${labelId} ${unitId}` : undefined}
-          aria-describedby={[describedBy, hint ? hintId : undefined, showError ? errorId : undefined].filter(Boolean).join(' ') || undefined}
-          aria-invalid={invalid}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            setSaveFailed(false)
-          }}
+          aria-describedby={field.describedBy(describedBy, Boolean(hint))}
+          aria-invalid={field.invalid}
+          value={field.draft}
+          onChange={(event) => field.onEdit(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') commit()
+            if (event.key === 'Enter') field.commit()
           }}
-          onBlur={commit}
+          onBlur={field.commit}
           ref={inputRef}
         />
         <span id={unitId} className="text-xs text-muted-foreground">
@@ -103,16 +78,7 @@ export function NumberUnitField({ id, value, unit, min = 0, max = Number.MAX_SAF
           )}
         </span>
       </div>
-      {hint && (
-        <span id={hintId} className="text-xs text-muted-foreground">
-          {hint}
-        </span>
-      )}
-      {showError && (
-        <span id={errorId} role="alert" className="text-xs text-destructive">
-          {invalid ? (max < Number.MAX_SAFE_INTEGER ? `Enter a whole number from ${min} to ${max}.` : 'Enter a whole number, 0 or more, for example 1000.') : 'Could not save this value. Try again.'}
-        </span>
-      )}
+      <FieldMessages hint={hint} hintId={field.hintId} error={field.error} errorId={field.errorId} errorRole="alert" />
     </div>
   )
 }
