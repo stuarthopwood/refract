@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::checklist::{live_session, refusal, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, IpcError};
 use crate::checklist::item_message::prepare;
-use crate::checklist::model::{Actor, ChecklistFile, SendAction};
+use crate::checklist::model::{Actor, ChecklistFile, SendAction, Trigger};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
 use crate::events::checklist::emit_checklist_update;
@@ -19,11 +19,13 @@ use crate::session::AgentError;
 /// The Session's agent, which `Host` does not need for the panel's own edits.
 pub trait ItemHost: Host {
     fn has_agent(&self, id: &str) -> bool;
-    /// Sends the finished turn text; an agent that vanished since `has_agent` is an error.
+    /// Sends the finished turn text; an agent that vanished since `has_agent` is an error. `steer`
+    /// interrupts a busy target instead of queueing behind its turn.
     fn deliver(
         &self,
         id: &str,
         text: String,
+        steer: bool,
     ) -> impl Future<Output = Result<MessageDelivery, AgentError>> + Send;
 }
 
@@ -60,7 +62,9 @@ fn recipient_of(
 /// `checklist.mutate` instead, so nothing is stored here for a turn that cannot be sent. The turn
 /// goes to the item's assignee when it has one, otherwise to the panel's own Session. The assignee
 /// is read again in the store closure that records the turn, so the record and the recipient agree
-/// even when the Director reassigns the step between the checks.
+/// even when the Director reassigns the step between the checks. `trigger` and `steer` are set by
+/// a scheduled run and Run now; the button passes `None` and `false`.
+#[allow(clippy::too_many_arguments)]
 pub async fn item_message_with(
     host: &impl ItemHost,
     session_id: &str,
@@ -69,6 +73,8 @@ pub async fn item_message_with(
     base_rev: u64,
     action: SendAction,
     text: Option<String>,
+    trigger: Option<Trigger>,
+    steer: bool,
 ) -> Result<Value, IpcError> {
     let home = host.home_of(session_id).await;
     let live = live_session(host, &home).await?;
@@ -106,7 +112,7 @@ pub async fn item_message_with(
                     action,
                     text.as_deref(),
                     &recipient,
-                    None,
+                    trigger,
                 )?;
                 clear_resolved(file);
                 Ok((out, recipient))
@@ -129,7 +135,7 @@ pub async fn item_message_with(
         Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
     };
-    match host.deliver(&target, prepared.text.clone()).await {
+    match host.deliver(&target, prepared.text.clone(), steer).await {
         Ok(delivery) => Ok(json!({
             "delivery": outcome_name(delivery),
             "checklist": prepared.checklist,
@@ -206,8 +212,14 @@ impl ItemHost for AppHost<'_> {
     fn has_agent(&self, id: &str) -> bool {
         self.state.session_manager.get_agent(id).is_some()
     }
-    async fn deliver(&self, id: &str, text: String) -> Result<MessageDelivery, AgentError> {
+    async fn deliver(
+        &self,
+        id: &str,
+        text: String,
+        steer: bool,
+    ) -> Result<MessageDelivery, AgentError> {
         match self.state.session_manager.get_agent(id) {
+            Some(agent) if steer => agent.send_checklist_item_steered(text).await,
             Some(agent) => agent.send_checklist_item(text).await,
             None => Err(AgentError::new(
                 "agent-not-running",
@@ -247,6 +259,8 @@ fn checklist_item_message(state: super::AppState, mut args: Vec<Value>) -> super
             base_rev,
             action,
             text,
+            None,
+            false,
         )
         .await
     })
