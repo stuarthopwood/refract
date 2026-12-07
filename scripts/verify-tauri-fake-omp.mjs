@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 import { createServe } from './verify-tauri-fake-omp-serve.mjs';
+import { isPrintMode, runPrintMode } from './verify-tauri-fake-omp-print.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'fixtures', 'omp-frames');
@@ -174,6 +175,8 @@ async function main() {
     process.stdout.write(`${JSON.stringify(catalogByKind[kind] ?? [])}\n`);
     process.exit(0);
   }
+  // `omp -p` one-shot calls (the `tiny`-role Stage title synthesis) are answered by the print module, never by a tape.
+  if (isPrintMode(rawArgs)) await runPrintMode(rawArgs, process.env);
 
   const scenarioName = argv.noSession ? 'readiness' : (process.env.REFRACT_FAKE_OMP_SCENARIO || 'session');
   const tape = loadScenario(scenarioName);
