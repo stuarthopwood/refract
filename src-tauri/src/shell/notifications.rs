@@ -97,6 +97,18 @@ fn notification_worthy_transition(previous: Option<&str>, status: &str) -> Optio
     }
 }
 
+/// Names the Session from the registry at show time, so a rename (the Personal Agent's included) reaches the next notification.
+fn body_for(registry: &RegistryStore, session_id: &str, became_needs_you: bool) -> String {
+    let name = registry
+        .get_session(session_id)
+        .map_or("A Session", |s| s.name.as_str());
+    if became_needs_you {
+        format!("{name} needs your input.")
+    } else {
+        format!("{name} finished.")
+    }
+}
+
 /// Shows a notification for a needs-you or finished transition, unless the window has focus.
 /// The registry lock is async, so the lookup and `show()` run on a spawned task.
 pub fn on_session_status(
@@ -133,17 +145,9 @@ pub fn on_session_status(
     }
     let session_id = session_id.to_string();
     tauri::async_runtime::spawn(async move {
-        let name = registry
-            .lock()
-            .await
-            .get_session(&session_id)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| "A Session".to_string());
-        let body = if became_needs_you {
-            format!("{name} needs your input.")
-        } else {
-            format!("{name} finished.")
-        };
+        let guard = registry.lock().await;
+        let body = body_for(&guard, &session_id, became_needs_you);
+        drop(guard);
         // Managed in `lib.rs` setup; absent only before setup, when no Session can have notified.
         let sounds = match app.try_state::<Arc<AsyncMutex<SettingsStore>>>() {
             Some(settings) => settings.lock().await.session_notification_sounds(),
@@ -283,5 +287,44 @@ mod retain_only_tests {
         let mut last_status = HashMap::from([("a".to_string(), "idle".to_string())]);
         retain_only(&mut last_status, &HashSet::new());
         assert!(last_status.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod body_for_tests {
+    use super::body_for;
+    use crate::store::registry::{RegistryStore, Session};
+
+    async fn registry_with_personal() -> RegistryStore {
+        let dir = crate::test_scratch::path(format!("refract-notify-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut registry = RegistryStore::open(&dir).await.unwrap();
+        let personal: Session = serde_json::from_value(serde_json::json!({
+            "id": "pa",
+            "kind": "personal",
+            "name": "Personal Agent",
+            "createdAt": "2026-12-07T00:00:00.000Z",
+            "lastActivityAt": "2026-12-07T00:00:00.000Z",
+        }))
+        .unwrap();
+        registry.add_session(personal).await.unwrap();
+        registry
+    }
+
+    #[tokio::test]
+    async fn a_renamed_personal_agent_is_notified_under_its_new_name() {
+        let mut registry = registry_with_personal().await;
+        registry
+            .update_session_name("pa", "Skippy".to_string())
+            .await
+            .unwrap();
+        assert_eq!(body_for(&registry, "pa", true), "Skippy needs your input.");
+        assert_eq!(body_for(&registry, "pa", false), "Skippy finished.");
+    }
+
+    #[tokio::test]
+    async fn an_unknown_session_gets_the_generic_label() {
+        let registry = registry_with_personal().await;
+        assert_eq!(body_for(&registry, "gone", false), "A Session finished.");
     }
 }
