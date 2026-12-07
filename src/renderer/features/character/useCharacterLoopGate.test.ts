@@ -335,6 +335,21 @@ describe('createFrameLoop with the gate', () => {
     ])
   })
 
+  it('Given a calm 80 ms interval, When the loop runs, Then the timer draws each frame and no animation frame is requested between them', () => {
+    const draws: number[] = []
+    const loop = createFrameLoop((now) => draws.push(now), () => 80)
+    loop.setRunning(true)
+    flush(0)
+    expect(raf).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(80 * 5 + 5)
+    expect(draws).toHaveLength(6)
+    expect(raf).toHaveBeenCalledTimes(1)
+    expect(queue.size).toBe(0)
+    loop.setRunning(false)
+    vi.advanceTimersByTime(1000)
+    expect(draws).toHaveLength(6)
+  })
+
   it('Given a sleeping loop, When it stops, Then the timer is cancelled and no frame is requested later', () => {
     const draw = vi.fn()
     const loop = createFrameLoop(draw)

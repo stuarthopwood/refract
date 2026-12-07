@@ -6,8 +6,8 @@ export const BUFFER_SIZE = 512
 const FULL_STRIPS = 32
 const SMALL_STRIPS = 12
 const SMALL_STRIP_MAX_CSS = 64
-// A long gap (a pause, a throttled tab) must not fling the springs; the cap still clears a 20 fps frame (50 ms).
-const MAX_DT_S = 0.1
+// A long gap (a pause, a throttled tab) must not fling the springs; the cap still clears a calm frame (100 ms plus timer lateness).
+const MAX_DT_S = 0.14
 // About 150 ms for a full cross-fade.
 const CROSSFADE_RATE = 6.8
 export const POP_DONE_S = 10
@@ -100,7 +100,7 @@ export interface AnimationState {
   lastEmotion: AvatarEmotion
   /** What the buffer was last composed from, so identical inputs skip the 512 px repaint. */
   composed: ComposedBuffer | null
-  /** What the visible canvas shows, to half a pixel; equal output skips the clear and the strips. `null` when it is blank. */
+  /** What the visible canvas shows, to a device pixel; equal output skips the clear and the strips. `null` when it is blank. */
   shown: string | null
 }
 
@@ -379,12 +379,12 @@ export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: A
   return next
 }
 
-/** Where the strips land, in half device pixels: two equal keys paint the same picture to the eye. */
+/** Where the strips land, in device pixels: two equal keys paint nearly the same picture. Idle sway moves under 3 px, so a half-pixel key repainted nearly every calm frame. */
 function shownKey(bufferKey: string, pxSize: number, s: AnimationState, drawArea: number): string {
-  const half = (v: number): number => Math.round(v * 2)
+  const px = (v: number): number => Math.round(v)
   const hat = s.topBendX * drawArea
   const bulge = s.breathBulge * 0.026 * drawArea * s.squashX
-  return `${bufferKey}|${pxSize}|${half(s.squashY * drawArea)}|${half(s.squashX * drawArea)}|${half(s.bobY * drawArea)}|${half(s.jitterX * drawArea)}|${half(hat)}|${half(bulge)}|${Math.round(s.zoom * 100)}/${Math.round(s.zoomCenterY * 100)}`
+  return `${bufferKey}|${pxSize}|${px(s.squashY * drawArea)}|${px(s.squashX * drawArea)}|${px(s.bobY * drawArea)}|${px(s.jitterX * drawArea)}|${px(hat)}|${px(bulge)}|${Math.round(s.zoom * 100)}/${Math.round(s.zoomCenterY * 100)}`
 }
 
 const quantize = (value: number, steps: number): number => Math.round(value * steps)
@@ -396,7 +396,8 @@ const quantize = (value: number, steps: number): number => Math.round(value * st
  */
 function composeKey(s: AnimationState, input: DrawInput, activeKey: AvatarFrameKey, blend: number | null): string {
   const eye = (scale: number, blink: number): string => {
-    const glow = s.glowPulse > 0.25 && blink < 0.65 ? quantize(clamp((s.glowPulse - 0.25) * 0.24 * (1 - blink), 0, 0.26), 255) : 0
+    // The idle glow swings under 4% alpha, so a step of 1/64 hides it from the key without changing the picture.
+    const glow = s.glowPulse > 0.25 && blink < 0.65 ? quantize(clamp((s.glowPulse - 0.25) * 0.24 * (1 - blink), 0, 0.26), 64) : 0
     return `${Math.abs(scale) > 0.02 ? quantize(scale, 100) : 0}/${blink > 0.02 ? quantize(blink, 100) : 0}/${glow}`
   }
   const mouthIdle = Math.abs(s.mouthBounce) < 0.03 && Math.abs(s.mouthSmile) < 0.08

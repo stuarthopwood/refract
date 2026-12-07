@@ -23,12 +23,14 @@ interface Signals {
 }
 
 export const FORCED_COLORS_QUERY = '(forced-colors: active)'
-// A 60 Hz display delivers 16.7 ms steps, so a 33 ms bar passes every second frame (30 fps) and a 45 ms bar every third (20 fps).
+// A 60 Hz display delivers 16.7 ms steps, so a 33 ms bar passes every second frame (30 fps).
 export const MIN_FRAME_INTERVAL_MS = 33
-/** The slower cadence for the rest poses that barely move (plan risk 5: idle cost must stay under 2% of a core). */
-export const CALM_FRAME_INTERVAL_MS = 45
+/** The slower cadence for the rest poses that barely move (idle cost must stay under 2% of a core); a blink still lasts one or two frames. */
+export const CALM_FRAME_INTERVAL_MS = 100
 // A timer wakes the loop this long before a frame is due, so the main thread produces frames at the draw rate, not at the display rate.
 const FRAME_LEAD_MS = 8
+// From this gap up, display-rate jitter is invisible, so the timer draws itself: a requestAnimationFrame wake-up costs a lifecycle update per frame, drawn or not.
+const TIMER_DRIVEN_MIN_MS = 60
 
 /** Pure: the loop runs only when nothing hides, blurs, reduces or recolours the character. */
 export function deriveLoopGate(s: Signals): LoopGateState {
@@ -202,16 +204,27 @@ export function createFrameLoop(draw: (nowMs: number, dtMs: number) => void, int
   let running = false
   let lastDrawMs: number | null = null
 
+  const sleep = (fromMs: number): void => {
+    const gap = intervalMs()
+    if (gap >= TIMER_DRIVEN_MIN_MS) {
+      timer = setTimeout(() => {
+        timer = undefined
+        tick(performance.now())
+      }, Math.max(0, gap - (performance.now() - fromMs)))
+    } else {
+      timer = setTimeout(() => {
+        timer = undefined
+        pending = requestAnimationFrame(tick)
+      }, Math.max(0, gap - FRAME_LEAD_MS - (performance.now() - fromMs)))
+    }
+  }
   const tick = (nowMs: number): void => {
     pending = 0
     if (!running) return
     if (frameBudget(lastDrawMs, nowMs, intervalMs())) {
       draw(nowMs, lastDrawMs === null ? 0 : nowMs - lastDrawMs)
       lastDrawMs = nowMs
-      timer = setTimeout(() => {
-        timer = undefined
-        pending = requestAnimationFrame(tick)
-      }, Math.max(0, intervalMs() - FRAME_LEAD_MS - (performance.now() - nowMs)))
+      sleep(nowMs)
     } else {
       pending = requestAnimationFrame(tick)
     }

@@ -198,7 +198,7 @@ describe('drawCharacter', () => {
     expect(run.buffer.drawImage.mock.calls.length).toBe(1)
   })
 
-  it('Given a bob under half a pixel, When drawn, Then it is skipped, and a whole-pixel bob repaints', () => {
+  it('Given a bob under a pixel, When drawn, Then it is skipped, and a several-pixel bob repaints', () => {
     const run = setup()
     const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
     const base = run.ctx.drawImage.mock.calls.length
