@@ -309,6 +309,10 @@ export const PAIRS = [
   { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'button-outline-fg', bg: 'button-outline-hover-bg', on: 'background', min: 4.5 },
+  // A Graph node paints the outline fill over `--sidebar-right`: its status icon (non-text, 3:1) and `#iN` text read on that stack. Its edges are `accent-text` and `muted-foreground` straight on the pane, gated at 4.5 above, and a faded node's fill is the pane itself.
+  ...['severity-success', 'severity-warning', 'accent-text', 'state-working', 'foreground'].map((fg) => ({ fg, bg: 'button-outline-bg', on: 'sidebar-right', min: 3 })),
+  { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'sidebar-right', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'sidebar-right', min: 4.5 },
   { fg: 'tooltip-border', bg: 'tooltip-bg', min: 3 },
   // Mermaid labels (#1491): the HC row keeps its stricter 7:1; the flowchart node uses its accent fill, covered by mermaidAccentRows.
   { fg: 'mermaid-text', bg: 'mermaid-bg', min: 4.5 },

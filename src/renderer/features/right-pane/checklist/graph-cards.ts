@@ -80,10 +80,10 @@ export interface GraphView {
   splitGroups: string[]
 }
 
-/** Everything the Graph branch draws, computed once per snapshot: node states, the cards' rows and the group names the cards cannot bracket. */
-export function graphView(items: readonly ChecklistItem[], agentRunning: boolean, nextId: string | null): GraphView {
+/** Everything the Graph branch draws, computed once per snapshot: node states, the cards' rows and the group names the cards cannot bracket. `isRunning` says whether the Session a step's turn goes to is running. */
+export function graphView(items: readonly ChecklistItem[], isRunning: (item: ChecklistItem) => boolean, nextId: string | null): GraphView {
   const byId = new Map(items.map((item) => [item.id, item]))
-  const states = new Map(items.map((item) => [item.id, graphNodeState(item, agentRunning)]))
+  const states = new Map(items.map((item) => [item.id, graphNodeState(item, isRunning(item))]))
   const cards = graphCards(items)
   const rowOf = (item: ChecklistItem): StepCardRow => ({
     id: item.id,

@@ -188,7 +188,7 @@ export function DependencyGraph({ items, nextId = null, stateOf, onOpenItem, car
                         'after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]',
                         dimmed && 'text-muted-foreground',
                         // Only the border and fill step back: fading the whole node would drop its text and icon below readable contrast.
-                        faded && 'border-border/50 bg-transparent',
+                        faded && 'border-divider bg-transparent',
                         // The outline survives forced-colours mode, which drops shadows and so a ring; the active node's is thicker than the rest of the chain's.
                         lit && cn('outline-offset-1 outline-accent-text', isActive ? 'outline-4' : 'outline-2')
                       )}

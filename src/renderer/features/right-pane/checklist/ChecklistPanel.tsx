@@ -16,6 +16,7 @@ import { useRepositoryAvatarUrl } from '../../chat/useRepositoryAvatarUrl'
 import { useRepositoryUserName } from '../../chat/useRepositoryUserName'
 import { computeNextId } from './checklist-next'
 import { graphView } from './graph-cards'
+import { itemTargetSession } from './item-controls'
 import { ChecklistRow } from './ChecklistRow'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
@@ -59,7 +60,15 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
   const nextId = useMemo(() => computeNextId(checklist.items), [checklist.items])
   // Cards, node states and split group names are built once per snapshot, and only for the Graph.
-  const graph = useMemo(() => (view === 'graph' ? graphView(checklist.items, agentRunning, nextId) : null), [view, checklist.items, agentRunning, nextId])
+  const graph = useMemo(() => {
+    if (view !== 'graph') return null
+    // A step's turn goes to its assignee, so "agent working" follows that Session, not the open panel's.
+    const isRunning = (item: ChecklistItem) => {
+      const targetId = itemTargetSession(item, sessionId)
+      return targetId === sessionId ? agentRunning : (sessions.find((s) => s.id === targetId)?.status ?? 'stopped') !== 'stopped'
+    }
+    return graphView(checklist.items, isRunning, nextId)
+  }, [view, checklist.items, agentRunning, sessions, sessionId, nextId])
   const listRef = useRef<HTMLDivElement>(null)
   const focusKeeper = useKeepRowFocus(listRef, checklist.id, sections)
   // The graph shows every item whatever the filter; a node or a card's id opens its row, which a reveal request brings up under **All**.

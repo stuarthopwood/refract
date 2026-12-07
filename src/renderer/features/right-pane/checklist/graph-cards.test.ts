@@ -115,7 +115,7 @@ describe('splitGroupNames and graphView', () => {
   })
 
   it('gives_every_step_a_state_a_row_in_its_card_and_the_next_marker', () => {
-    const view = graphView(demo, true, 'i2')
+    const view = graphView(demo, () => true, 'i2')
     expect(Object.fromEntries(view.states)).toEqual({ i1: 'complete', i2: 'open', i3: 'agent_working', i4: 'open' })
     expect(view.cards.map((card) => [card.heading, card.rows.map((row) => row.id)])).toEqual([['A', ['i1', 'i2']], ['B', ['i3']], ['Other steps', ['i4']]])
     expect(view.cards[0]?.rows.find((row) => row.isNext)?.id).toBe('i2')
@@ -123,11 +123,21 @@ describe('splitGroupNames and graphView', () => {
   })
 
   it('says_what_a_step_waits_on_in_the_short_form_with_complete_marked', () => {
-    const waits = graphView(demo, false, null).cards[0]?.rows[1]?.waitsOn
+    const waits = graphView(demo, () => false, null).cards[0]?.rows[1]?.waitsOn
     expect(waits).toEqual([{ id: 'i1', title: 'Item i1', complete: true }])
   })
 
   it('reads_an_agent_step_as_in_progress_while_the_agent_is_not_running', () => {
-    expect(graphView(demo, false, null).states.get('i3')).toBe('in_progress')
+    expect(graphView(demo, () => false, null).states.get('i3')).toBe('in_progress')
+  })
+
+  it('reads_each_step_by_whether_its_own_session_runs_not_the_open_panels', () => {
+    const steps = [makeItem({ id: 'i1', status: 'in_progress', assignee: 'manager' }), makeItem({ id: 'i2', status: 'in_progress' })]
+    const managerOnly = graphView(steps, (item) => item.assignee === 'manager', null)
+    expect(managerOnly.states.get('i1')).toBe('agent_working')
+    expect(managerOnly.states.get('i2')).toBe('in_progress')
+    const directorOnly = graphView(steps, (item) => item.assignee === undefined, null)
+    expect(directorOnly.states.get('i1')).toBe('in_progress')
+    expect(directorOnly.states.get('i2')).toBe('agent_working')
   })
 })
