@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '../../../../shared/model'
-import { sourceTextById } from './sourceText'
+import { itemSearchText, sourceTextById } from './sourceText'
 
 const items: TranscriptItem[] = [
   { kind: 'user', id: 'u1', text: 'The developer asks you to do this step yourself.\n> Run the migration', at: 1, source: { kind: 'checklist-item', checklistId: 'p1', itemId: 'i1', action: 'complete' } },
@@ -19,5 +19,84 @@ describe('sourceTextById', () => {
     const text = sourceTextById(items)
     expect(text.get('u2')).toBe('hello')
     expect(text.get('a1')).toBe('done')
+  })
+})
+
+const show = { showThinking: true }
+const hide = { showThinking: false }
+const tool = (over: Record<string, unknown>) =>
+  ({ kind: 'tool', id: 't1', toolCallId: 'c1', tool: 'read', target: 'src/a.ts', status: 'done', startedAt: 1, ...over }) as TranscriptItem
+
+describe('itemSearchText', () => {
+  it('labels_user_and_agent_prose_by_kind', () => {
+    expect(itemSearchText(items[1]!, hide)).toEqual({ kind: 'user', text: 'hello' })
+    expect(itemSearchText(items[2]!, hide)).toEqual({ kind: 'agent', text: 'done' })
+    expect(itemSearchText({ kind: 'user', id: 'u3', text: '', at: 3 }, hide)).toBeNull()
+  })
+
+  it('searches_thinking_only_when_it_is_shown', () => {
+    const thinking = { kind: 'thinking', id: 'k1', text: 'weighing the options', streaming: false } as TranscriptItem
+    expect(itemSearchText(thinking, show)).toEqual({ kind: 'agent', text: 'weighing the options' })
+    expect(itemSearchText(thinking, hide)).toBeNull()
+  })
+
+  it('finds_a_tool_target_intent_and_inline_output', () => {
+    const found = itemSearchText(tool({ tool: 'grep', target: 'needle', intent: 'Look for the needle across the whole repository now', output: 'three matches' }), hide)
+    expect(found?.kind).toBe('tool')
+    expect(found?.text).toContain('needle')
+    expect(found?.text).toContain('Look for the needle across the whole repository now')
+    expect(found?.text).toContain('three matches')
+  })
+
+  it('leaves_multi_line_tool_output_out_because_the_row_does_not_show_it', () => {
+    expect(itemSearchText(tool({ output: 'first\nsecond' }), hide)?.text).not.toContain('second')
+  })
+
+  it('finds_the_failure_line_of_a_failed_tool', () => {
+    const found = itemSearchText(tool({ tool: 'bash', target: 'pnpm test', status: 'error', output: 'building\nTests exploded' }), hide)
+    expect(found?.text).toContain('pnpm test')
+    expect(found?.text).toContain('Tests exploded')
+  })
+
+  it('finds_ask_questions_options_answers_as_kind_ask', () => {
+    const ask = tool({
+      tool: 'ask',
+      target: '',
+      args: { questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] },
+      details: { results: [{ id: 'q1', selectedOptions: ['Postgres'], customInput: '' }] }
+    })
+    const found = itemSearchText(ask, hide)
+    expect(found?.kind).toBe('ask')
+    expect(found?.text).toContain('Which database?')
+    expect(found?.text).toContain('Postgres')
+  })
+
+  it('maps_notice_turn_error_advisory_request_to_notice', () => {
+    const cases: TranscriptItem[] = [
+      { kind: 'notice', id: 'n1', level: 'info', text: 'Context compacted' },
+      { kind: 'turn-error', id: 'e1', text: 'Rate limited' },
+      { kind: 'request', id: 'r1', requestId: 'q', text: 'Approve the edit?', source: 'extension' } as TranscriptItem,
+      { kind: 'advisory', id: 'v1', severity: 'concern', text: 'Risky change', guidance: 'Add a test' } as TranscriptItem
+    ]
+    expect(cases.map((item) => itemSearchText(item, hide)?.kind)).toEqual(['notice', 'notice', 'notice', 'notice'])
+    expect(itemSearchText(cases[3]!, hide)?.text).toContain('Add a test')
+    expect(itemSearchText(cases[0]!, hide)?.text).toBe('Context compacted')
+  })
+
+  it('finds_a_skill_prompt_body_and_an_agent_message_between_agents', () => {
+    const skill = { kind: 'skill-prompt', id: 's1', name: 'diagnose', args: 'flaky', text: 'Reproduce first' } as TranscriptItem
+    expect(itemSearchText(skill, hide)?.text).toContain('Reproduce first')
+    expect(itemSearchText(skill, hide)?.text).toContain('diagnose')
+    const message = { kind: 'agent-message', id: 'm1', from: 'Scout', to: 'main', text: 'found the bug', at: 1 } as TranscriptItem
+    expect(itemSearchText(message, hide)).toMatchObject({ kind: 'agent' })
+    expect(itemSearchText(message, hide)?.text).toContain('found the bug')
+  })
+
+  it('keeps_the_checklist_complete_phrase_for_a_checklist_user_turn', () => {
+    expect(itemSearchText(items[0]!, hide)?.text).toBe('Asked the agent to complete this step')
+  })
+
+  it('returns_null_for_a_subagent_item_the_card_owns', () => {
+    expect(itemSearchText({ kind: 'subagent', id: 'x', toolCallId: 'c', specIndex: 0, name: 'n', task: 't', status: 'done', startedAt: 1 } as TranscriptItem, hide)).toBeNull()
   })
 })
