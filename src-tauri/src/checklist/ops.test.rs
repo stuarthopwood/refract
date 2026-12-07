@@ -92,6 +92,7 @@ fn forty_first_item_too_large() {
         time_box: None,
         alarm: None,
         assignee: None,
+        auto_run: None,
     };
     assert_eq!(
         add_item(&mut list, None, &new, 2, Actor::Agent),
@@ -255,6 +256,7 @@ fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
         time_box: None,
         alarm: None,
         assignee: None,
+        auto_run: None,
     }
 }
 

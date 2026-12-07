@@ -72,8 +72,15 @@ async fn run_now_steers_a_run_now_turn_on_an_armed_ran_or_missed_step() {
         assert_eq!(out["delivery"], "sent", "{name}");
         assert_eq!(*host.steered.lock().unwrap(), [true], "{name}");
         let after = file(&host).await;
-        assert_eq!(after.send_records[0].trigger, Some(Trigger::RunNow), "{name}");
-        assert_eq!(after.active.as_ref().unwrap().items[0].status, ItemStatus::InProgress);
+        assert_eq!(
+            after.send_records[0].trigger,
+            Some(Trigger::RunNow),
+            "{name}"
+        );
+        assert_eq!(
+            after.active.as_ref().unwrap().items[0].status,
+            ItemStatus::InProgress
+        );
     }
 }
 
@@ -112,9 +119,12 @@ async fn a_failed_send_restores_the_step_and_leaves_it_missed() {
             .unwrap_err();
         assert_eq!(err.code, "prompt-failed", "{code}");
         let after = file(&host).await;
-        assert_eq!(after.active.as_ref().unwrap().items[0].status, ItemStatus::Upcoming);
+        assert_eq!(
+            after.active.as_ref().unwrap().items[0].status,
+            ItemStatus::Upcoming
+        );
         assert!(after.send_records.is_empty() && after.pending_complete.is_empty());
-        assert_eq!(after.timers, [missed_entry.clone()], "{code}");
+        assert_eq!(after.timers, std::slice::from_ref(&missed_entry), "{code}");
         assert_eq!(run_state(&after), AutoRunState::Missed, "{code}");
     }
 }

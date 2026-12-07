@@ -19,7 +19,7 @@ use crate::checklist::create::{
     CreateOutcome,
 };
 use crate::checklist::manager_ops::{apply_scoped, check_assignees, Caller};
-use crate::checklist::model::{Actor, Checklist, ChecklistFile};
+use crate::checklist::model::{Actor, Checklist, ChecklistFile, TimerEntry};
 use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
 use crate::checklist::result::{build_result, error_payload, none_result, ResultInput, TreeView};
@@ -101,6 +101,7 @@ fn store_error(error: StoreError) -> ToolError {
 
 fn full_result(
     list: &Checklist,
+    timers: &[TimerEntry],
     reader: &str,
     role: Option<Role>,
     duplicate: bool,
@@ -119,6 +120,7 @@ fn full_result(
             role,
             peers: peer_changes(list, reader),
         }),
+        timers: Some(timers),
     })
 }
 
@@ -148,7 +150,7 @@ fn do_create(
             list.ensure_reader(reader);
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, role, true, Some(("ids", &ids)));
+            let value = full_result(list, &file.timers, reader, role, true, Some(("ids", &ids)));
             Ok(done(list, value, false, false))
         }
         CreateOutcome::Created { file: next, ids } => {
@@ -156,7 +158,7 @@ fn do_create(
             let list = file.active.as_mut().expect("a created file has a list");
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, role, false, Some(("ids", &ids)));
+            let value = full_result(list, &file.timers, reader, role, false, Some(("ids", &ids)));
             let out = done(list, value, true, true);
             clear_resolved(file);
             Ok(out)
@@ -183,7 +185,14 @@ fn do_update(
     {
         let seen = user_changes(list, reader).seen_rev;
         issue_seen_rev(list, reader, seen);
-        let value = full_result(list, reader, role, true, Some(("addedIds", &ids)));
+        let value = full_result(
+            list,
+            &file.timers,
+            reader,
+            role,
+            true,
+            Some(("addedIds", &ids)),
+        );
         return Ok(done(list, value, false, false));
     }
     let applied = match scope {
@@ -209,6 +218,7 @@ fn do_update(
     issue_seen_rev(&mut next, reader, seen);
     let value = full_result(
         &next,
+        &file.timers,
         reader,
         role,
         false,
@@ -275,6 +285,7 @@ fn do_get(
         tree: role
             .zip(peers)
             .map(|(role, peers)| TreeView { role, peers }),
+        timers: Some(&file.timers),
     });
     Ok(done(list, value, false, false))
 }

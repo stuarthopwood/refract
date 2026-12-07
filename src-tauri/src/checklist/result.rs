@@ -5,8 +5,9 @@
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+use super::auto_run;
 use super::changes::{ChangeSet, PeerChange, PeerSet, UserChange};
-use super::model::{Checklist, ChecklistItem, ItemStatus};
+use super::model::{Checklist, ChecklistItem, ItemStatus, TimerEntry};
 use super::ops::{ChecklistError, ErrorCode};
 use super::time_box;
 use super::tree::Role;
@@ -107,15 +108,39 @@ pub fn full_item(item: &ChecklistItem, now_ms: i64) -> Value {
 
 /// Fills by bytes, not count, and always returns the first item: one full item fits the budget.
 pub fn items_page(items: &[&ChecklistItem], full: bool, now_ms: i64) -> (Vec<Value>, bool) {
-    page(items, full, now_ms, false, ITEMS_BUDGET_BYTES)
+    page(items, full, now_ms, None, false, ITEMS_BUDGET_BYTES)
+}
+
+/// A step with a scheduled run shows it and where it stands; a step without one shows neither, so
+/// a missing `autoRunState` means no run. `timers` is the file's run stamps.
+fn insert_auto_run(
+    value: &mut Value,
+    item: &ChecklistItem,
+    timers: &[TimerEntry],
+    now_ms: i64,
+    list_id: &str,
+) {
+    let (Some(run), Some(map)) = (&item.auto_run, value.as_object_mut()) else {
+        return;
+    };
+    let entry = timers
+        .iter()
+        .find(|e| e.checklist_id == list_id && e.item_id == item.id);
+    map.insert("autoRun".into(), tag(run));
+    map.insert(
+        "autoRunState".into(),
+        tag(&auto_run::state(item, entry, now_ms)),
+    );
 }
 
 /// `tree` adds each item's `assignee`, which a Session outside a Director tree never sees; the
-/// bytes it adds are charged to `budget` like any other item field.
+/// bytes it adds are charged to `budget` like any other item field. `runs` is the list id and the
+/// file's run stamps; `None` leaves the scheduled-run fields out.
 fn page(
     items: &[&ChecklistItem],
     full: bool,
     now_ms: i64,
+    runs: Option<(&str, &[TimerEntry])>,
     tree: bool,
     budget: usize,
 ) -> (Vec<Value>, bool) {
@@ -129,6 +154,9 @@ fn page(
         };
         if let (true, Some(assignee), Some(map)) = (tree, &item.assignee, value.as_object_mut()) {
             map.insert("assignee".into(), json!(assignee));
+        }
+        if let Some((list_id, timers)) = runs {
+            insert_auto_run(&mut value, item, timers, now_ms, list_id);
         }
         let size = value.to_string().len() + usize::from(!page.is_empty());
         if !page.is_empty() && used + size > budget {
@@ -179,6 +207,9 @@ pub struct ResultInput<'a> {
     pub changes: &'a ChangeSet,
     /// `None` for a Session with its own list, whose result carries none of the tree fields.
     pub tree: Option<TreeView>,
+    /// The file's run stamps, so each step with a scheduled run reports where it stands; `None`
+    /// leaves those fields out.
+    pub timers: Option<&'a [TimerEntry]>,
 }
 
 fn peer_json(change: &PeerChange) -> Value {
@@ -215,6 +246,7 @@ pub fn build_result(input: &ResultInput) -> Value {
         &input.items,
         input.full,
         input.now_ms,
+        input.timers.map(|timers| (list.id.as_str(), timers)),
         input.tree.is_some(),
         ITEMS_BUDGET_BYTES.saturating_sub(charged),
     );
@@ -255,7 +287,7 @@ pub fn message(code: ErrorCode) -> &'static str {
         ErrorCode::Conflict => "Items changed after your baseRev. Nothing was applied; re-plan from the items listed here.",
         ErrorCode::ItemChanged => "The agent changed this item after the developer's baseRev. Nothing was applied.",
         ErrorCode::DeveloperItem => "The developer owns this item or its value. You cannot edit, remove or overwrite it.",
-        ErrorCode::FieldLocked => "owner, requiresValue and agentCompletable are fixed at creation. Remove and add the item again.",
+        ErrorCode::FieldLocked => "owner, requiresValue and agentCompletable are fixed at creation, and autoRun is the developer's alone. Leave them as they are.",
         ErrorCode::HumanOwned => "This item belongs to the developer. Only they can complete it.",
         ErrorCode::ValueRequired => "This item needs a value set by the developer before it can be completed.",
         ErrorCode::ItemComplete => "A completed item is frozen for the agent. Only the developer can reopen it.",

@@ -273,3 +273,43 @@ fn the_agent_cannot_set_a_run() {
     .unwrap_err();
     assert_eq!(err.code, ErrorCode::FieldLocked);
 }
+
+fn agent_run(list: &Checklist, ops: Vec<Value>) -> Result<Applied, ChecklistError> {
+    let ops: Vec<_> = ops.into_iter().map(op).collect();
+    crate::checklist::agent_ops::apply_agent(
+        list,
+        crate::checklist::test_support::READER,
+        list.rev,
+        &ops,
+    )
+}
+
+#[test]
+fn an_agent_add_or_edit_carrying_a_run_is_refused_naming_the_field() {
+    let list = armed(timed("i1", NOW + HOUR));
+    let add = json!({"op": "add", "item": {"text": "n", "autoRun": {"when": "due"}}});
+    let edit = json!({"op": "edit", "id": "i1", "autoRun": {"when": "due"}});
+    for body in [add, edit] {
+        let err = agent_run(&list, vec![body]).unwrap_err();
+        assert_eq!(
+            (err.code, err.field),
+            (ErrorCode::FieldLocked, Some("autoRun"))
+        );
+    }
+}
+
+#[test]
+fn an_agent_edit_keeps_the_run_and_completing_the_step_cancels_it() {
+    let list = armed(timed("i1", NOW + HOUR));
+    let reworded = json!({"op": "edit", "id": "i1", "text": "reworded"});
+    let kept = agent_run(&list, vec![reworded]).unwrap();
+    assert!(get(&kept.checklist, "i1").auto_run.is_some());
+    assert_eq!(kept.reconciled.cleared, None);
+
+    let complete = json!({"op": "setStatus", "id": "i1", "status": "complete"});
+    let done = agent_run(&list, vec![complete]).unwrap();
+    let step = get(&done.checklist, "i1");
+    assert_eq!(step.auto_run, None);
+    assert_eq!(done.reconciled.cleared, Some("complete"));
+    assert_eq!(plan_run(step, None, NOW + HOUR, false), RunPlan::None);
+}

@@ -167,6 +167,9 @@ pub struct NewItem {
     pub alarm: Option<Value>,
     /// The Manager Session that owns the step; the Director's own tree list leaves it out.
     pub assignee: Option<String>,
+    /// Decoded only so it can be refused: the scheduled run is set by `setAutoRun`, by the
+    /// developer alone.
+    pub auto_run: Option<Value>,
 }
 
 /// `Edit` carries the fixed fields so the engines can answer `field_locked` for them instead of
@@ -194,6 +197,7 @@ pub enum ChecklistOp {
         depends_on: Option<Vec<String>>,
         time_box: Option<Value>,
         alarm: Option<Value>,
+        auto_run: Option<Value>,
     },
     Move {
         id: String,
@@ -372,6 +376,9 @@ pub fn add_item(
     if list.items.len() >= MAX_ITEMS {
         return Err(ChecklistError::field(ErrorCode::TooLarge, "items"));
     }
+    if new.auto_run.is_some() {
+        return Err(ChecklistError::field(ErrorCode::FieldLocked, "autoRun"));
+    }
     checked_text(&new.text)?;
     if let Some(group) = &new.group {
         validate(Field::Group, group)?;
@@ -430,6 +437,7 @@ pub fn reject_locked(op: &ChecklistOp) -> Result<(), ChecklistError> {
         owner,
         requires_value,
         agent_completable,
+        auto_run,
         ..
     } = op
     else {
@@ -441,6 +449,8 @@ pub fn reject_locked(op: &ChecklistOp) -> Result<(), ChecklistError> {
         "requiresValue"
     } else if agent_completable.is_some() {
         "agentCompletable"
+    } else if auto_run.is_some() {
+        "autoRun"
     } else {
         return Ok(());
     };

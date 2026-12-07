@@ -79,7 +79,16 @@ pub async fn item_message_with(
     steer: bool,
 ) -> Result<Value, IpcError> {
     send_item(
-        host, session_id, checklist_id, item_id, base_rev, action, text, trigger, steer, None,
+        host,
+        session_id,
+        checklist_id,
+        item_id,
+        base_rev,
+        action,
+        text,
+        trigger,
+        steer,
+        None,
     )
     .await
 }
