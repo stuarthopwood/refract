@@ -309,8 +309,15 @@ impl SessionAgent {
             };
             // An envelope turn reached the hold through `deliver_verbatim`; it leaves the same way.
             let decorate = !is_envelope(&next);
-            self.send_unheld_with(next.clone(), None, sent > 0, decorate, false)
-                .await?;
+            self.send_unheld_with(
+                next.clone(),
+                None,
+                sent > 0,
+                decorate,
+                false,
+                crate::omp::token_guard::shake::SHAKE_PROMPT_WAIT_MS,
+            )
+            .await?;
             sent += 1;
             let mut state = self.state.lock().await;
             if let Some(held) = state.pause.held.as_mut() {

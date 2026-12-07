@@ -21,6 +21,13 @@ pub(super) struct State {
 }
 
 impl State {
+    /// Marks a shake as in flight, the way a settle's claim does; `false` when one is already
+    /// claimed or the shake is not due for this settle.
+    #[cfg(test)]
+    pub(super) fn claim_shake(&mut self, settle_id: u64) -> bool {
+        self.shake.claim(settle_id)
+    }
+
     /// Applies omp's maintenance pause only if no Conversation reset landed since `generation`
     /// was read, so a reset that races the pause wins.
     fn pause_if_current(&mut self, generation: u64) {
@@ -127,9 +134,10 @@ pub(super) async fn swallow_shake_output(agent: &SessionAgent, frame: &Value) ->
         .await
 }
 
-/// `agent/chat.rs` hook: a user prompt waits (bounded) for an in-flight shake so it cannot race.
-pub(super) async fn await_shake(agent: &SessionAgent) {
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(shake::SHAKE_PROMPT_WAIT_MS);
+/// `agent/chat.rs` hook: a prompt waits for an in-flight shake so it cannot race, for at most
+/// `max_wait_ms` (the user's prompt passes `SHAKE_PROMPT_WAIT_MS`; a scheduled run passes less).
+pub(super) async fn await_shake(agent: &SessionAgent, max_wait_ms: u64) {
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(max_wait_ms);
     while agent.with_token_guard_state(|s| s.shake.in_flight).await {
         if tokio::time::Instant::now() >= deadline {
             return;

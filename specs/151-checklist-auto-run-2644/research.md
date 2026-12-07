@@ -24,7 +24,7 @@ Tags: **[VERIFIED]** read in this worktree at `origin/main` `eada10b54`; **[INFE
 
 ## R4. Waits on the send path (FR-005)
 
-- `token_guard::await_shake` loops while `shake.in_flight` up to `SHAKE_PROMPT_WAIT_MS`, polling. Bounded. **[VERIFIED]** **[GAP]** the constant's value is not read; task T014 reads it and, if it exceeds 3 s, passes a skip flag for scheduled sends.
+- `token_guard::await_shake(agent, max_wait_ms)` loops while `shake.in_flight` up to `max_wait_ms`, polling. Bounded. **[VERIFIED]** `SHAKE_PROMPT_WAIT_MS` is **10 000 ms** (`omp/token_guard/shake.rs:13`), over the 3 s bound, so T014 gives a scheduled or Run now send its own cap, `SCHEDULED_SHAKE_WAIT_MS = 3 000` (`session/agent/chat.rs`), passed by `send_checklist_item_steered`. **Decided:** a bounded wait rather than a skip, so a send still avoids racing a shake that is about to finish; every user prompt, Session message and the button keep the 10 s wait.
 - `director_mcp::wait_for_settle` holds only while a Director launch is settling (`settling_mcp && has_process`); it returns `director-starting` at the ceiling. **[VERIFIED]** A scheduled send into a settling Director fails as a failed run.
 - **[GAP]** Whether omp holds a `steer` prompt while the running turn waits on subagents or background jobs. The agent protocol is outside this repo. Owner: task T041 (join live check) proves it on a real agent; if omp holds it, the fix is a new task in this lane, not a retry loop.
 

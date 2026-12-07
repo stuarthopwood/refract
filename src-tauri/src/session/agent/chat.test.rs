@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 #[test]
@@ -78,6 +80,63 @@ async fn prompts(fx: &crate::session::agent::pause_subagents::fixture::Fixture) 
         .filter(|cmd| cmd["type"] == "prompt")
         .map(|cmd| cmd["message"].as_str().unwrap().to_string())
         .collect()
+}
+
+/// Marks a shake as in flight, the way a settle's claim does, so a send finds one to wait for.
+async fn shake_in_flight(fx: &crate::session::agent::pause_subagents::fixture::Fixture) {
+    fx.agent
+        .with_token_guard_state(|s| assert!(s.claim_shake(1)))
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_scheduled_send_with_a_shake_in_flight_delivers_within_the_bound() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    shake_in_flight(&fx).await;
+    let started = tokio::time::Instant::now();
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    assert!(started.elapsed() <= Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS + 100));
+    fx.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_user_prompt_still_waits_the_full_time_for_a_shake() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    shake_in_flight(&fx).await;
+    let started = tokio::time::Instant::now();
+
+    fx.agent.send("hi".to_string(), None).await.unwrap();
+
+    assert!(started.elapsed() >= Duration::from_millis(SHAKE_PROMPT_WAIT_MS));
+    fx.finish().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_scheduled_send_into_a_settling_director_launch_is_refused_not_written() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent
+        .with_working_mode_state(|s| s.set_settling_mcp(true))
+        .await;
+
+    let err = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "director-starting");
+    assert!(prompts(&fx).await.is_empty());
+    fx.finish().await;
 }
 
 #[tokio::test]
