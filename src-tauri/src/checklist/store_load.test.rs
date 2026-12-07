@@ -1,5 +1,11 @@
 use super::*;
-use crate::checklist::model::{Alarm, AutoRunWhen, ReaderCursor, TimeBox, Trigger};
+use crate::checklist::agent_ops::apply_agent;
+use crate::checklist::auto_run::{plan_run, states, AutoRunState, RunPlan};
+use crate::checklist::model::{Alarm, AutoRun, AutoRunWhen, ReaderCursor, TimeBox, Trigger};
+use crate::checklist::store::{ChecklistStore, LiveSession};
+use crate::checklist::test_support::{checklist, item, op, READER};
+use crate::checklist::time_box::iso;
+use crate::checklist::timers::{find_entry, stamp_run_fired};
 
 const FIXTURE: &str = include_str!("fixtures/checklist-v1.json");
 const FIXTURE_V2: &str = include_str!("fixtures/checklist-v2.json");
@@ -359,4 +365,63 @@ async fn version_five_file_round_trips_and_a_second_save_is_identical() {
     let again = load(&file).await.unwrap();
     assert_eq!(serde_json::to_string_pretty(&again).unwrap(), first);
     assert_eq!(again, loaded);
+}
+
+#[tokio::test]
+async fn an_agent_write_between_a_run_stamp_and_a_restart_keeps_the_stamp() {
+    const RUN: i64 = 1_000 * 60_000;
+    let dir = tempfile::tempdir().unwrap();
+    let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
+    let mut step = item("i1");
+    step.time_box = Some(TimeBox::Due {
+        at: iso(RUN + 60_000),
+    });
+    step.auto_run = Some(AutoRun {
+        when: AutoRunWhen::At,
+        at: Some(iso(RUN)),
+    });
+    let store = ChecklistStore::new(dir.path().to_path_buf());
+    store
+        .apply(&live, |file| {
+            file.active = Some(checklist(vec![step, item("i2")]));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    store
+        .apply(&live, |file| {
+            stamp_run_fired(file, "p1", "i1", RUN);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    // The agent edits another step: its write replaces the list and must leave the timers alone.
+    store
+        .apply(&live, |file| {
+            let list = file.active.as_ref().unwrap();
+            let set = serde_json::json!({"op": "setStatus", "id": "i2", "status": "in_progress"});
+            let applied = apply_agent(list, READER, list.rev, &[op(set)])?;
+            file.active = Some(applied.checklist);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let restarted = ChecklistStore::new(dir.path().to_path_buf());
+    let (stamp, state, plan) = restarted
+        .read(&live, |file| {
+            let list = file.active.as_ref().unwrap();
+            let entry = find_entry(file, "p1", "i1");
+            (
+                entry.and_then(|e| e.run_fired_at.clone()),
+                states(file, RUN + 1_000),
+                plan_run(&list.items[0], entry, RUN + 1_000, true),
+            )
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(stamp, Some(iso(RUN)));
+    assert_eq!(state, vec![("i1".to_string(), AutoRunState::Ran)]);
+    assert_eq!(plan, RunPlan::None);
 }
