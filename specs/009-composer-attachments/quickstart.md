@@ -42,6 +42,9 @@ pnpm build        # must pass before a change lands on main
    once the send is accepted; ask the agent to describe the picture in its reply, or inspect a
    temporary log of the `prompt`/`steer` command Refract actually sent, and confirm the `images`
    field is present and non-empty with the exact base64 payload and `image/png` mime type.
+   Also expect: a file named `<sha256>.png` now exists in `~/.omp/agent/blobs/`, the agent's reply can
+   quote its absolute path, the sent bubble shows the thumbnail but not the path line, and deleting
+   the Session leaves that file in place (FR-043 to FR-045).
 5. Paste two images before sending. Expect: two independent thumbnails; removing one with its own
    remove control leaves the other pending; sending still attaches the one that remains.
 6. Paste an image over 20 MiB (or temporarily lower `MAX_IMAGE_INPUT_BYTES` in `src/shared/images.ts`

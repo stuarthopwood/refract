@@ -345,6 +345,35 @@ draft, are never offered as an update by User Story 3's check.
   timed-out verification MUST return an error to the renderer and leave Refract running. A
   repeated quit request while the quit is in progress MUST NOT start the stop-all and install
   hand-off a second time (issue #1175).
+- **FR-036** (issue #2128): `pnpm release` MUST cut a release through a pull request, because the
+  `main` ruleset rejects a direct push (GH013). It MUST run only from `main` or a `release/*`
+  branch with a clean tree and `HEAD` at `origin/main`, cut `release/vX.Y.Z`, commit the version
+  bump and `CHANGELOG.md` as `chore(release): vX.Y.Z`, push that branch, open a one-PR stack with
+  `gh stack` (flags only, never `gh pr create`), and stop. It MUST NOT push `main`.
+- **FR-037** (issue #2128): It MUST refuse to start when the tag, or the release branch locally
+  or on origin, already exists, and MUST name the command that resumes or abandons the release.
+- **FR-038** (issue #2128): `pnpm release --finish vX.Y.Z` MUST verify through `gh` that the
+  release PR merged into `main` and that the squash commit carries the release version, then
+  create an annotated tag on that commit and push the tag. It MUST resume a half-done run and
+  MUST NOT move a tag that points at another commit.
+- **FR-039** (issue #2128): After tagging, `--finish` MUST print the publish commands
+  (`release:local -- --notes-from-changelog` from a detached worktree at the tag) and MUST NOT
+  run them; the publish stays a separate, explicit step.
+- **FR-040** (issue #2128): `--dry-run` MUST print the plan of both phases without a side effect.
+  Every failure after the release commit exists MUST name the failed step and the command that
+  resumes from it.
+- **FR-041** (issue #1966): After the GitHub CLI is installed from the checklist, Refract MUST also
+  install gh's `github/gh-stack` extension, pinned to one release tag held in a single constant,
+  using that same gh (no second binary is bundled). The same pinned install MUST also run when gh
+  was already present and gh-stack is missing or older than the pin (Settings and the Merge dialog
+  install or update through it); no unpinned `gh extension install` or `gh extension upgrade`
+  remains. The step MUST be skipped when `gh extension list` already shows gh-stack at the pinned
+  tag, and MUST skip, with a log line, when gh-stack is newer than the pin (never a silent
+  downgrade). Another older version MUST be removed and then installed at the pin; a failed remove
+  MUST stop the install, and a failed install after a remove MUST say gh-stack is now missing.
+  The gh-stack child processes run with `GH_PROMPT_DISABLED=1`. A failure MUST be reported as its
+  own `gh-stack` install step with an actionable reason, and MUST NOT fail the GitHub CLI install
+  or block the rest of the install.
 
 ### Key Entities
 

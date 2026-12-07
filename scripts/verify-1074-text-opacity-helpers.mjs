@@ -10,12 +10,10 @@ export const BADGE_FINDER = `document.querySelector('[data-slot="badge"][data-va
 export async function readRealColours(cdp) {
   return cdp.evaluate(`(() => {
     const header = ${HEADER_FINDER};
-    const footer = document.querySelector('footer');
     const chatProse = ${CHAT_PROSE_FINDER};
     const send = ${SEND_BUTTON_FINDER};
     return {
       header: header ? getComputedStyle(header).color : null,
-      muted: footer ? getComputedStyle(footer).color : null,
       chat: chatProse ? getComputedStyle(chatProse).color : null,
       sendBackground: send ? getComputedStyle(send).backgroundColor : null,
       sendForeground: send ? getComputedStyle(send).color : null
@@ -112,7 +110,7 @@ export async function scrollTranscriptToShow(cdp, finderExpr) {
   return true;
 }
 
-// `taskTextColor` per theme (`src/shared/mermaidThemeData.ts`), hardcoded since a .mjs script cannot import TS.
+// `taskTextColor` per theme (`--mermaid-task-text` in globals.css), hardcoded since a .mjs script cannot import TS.
 // Mermaid's per-mount scoping re-serializes colours in `themeCSS` to `rgb(r, g, b)`, so the check converts the hex first.
 export const JOURNEY_TASK_TEXT_COLOUR = {
   dark: '#fafafa',

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { CopyIcon, type LucideIcon } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/utils'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -6,6 +7,7 @@ import { copyLinkText } from './linkClipboard'
 
 export interface LinkAction {
   label: string
+  icon: LucideIcon
   onSelect: () => void
 }
 
@@ -50,7 +52,13 @@ export function LinkActions({ copyText, copyLabel, copiedMessage, actions, wrapp
             label={copyLabel}
             announcement={copiedMessage}
             tabIndex={-1}
-            className="pointer-events-none ml-1 size-5 align-middle text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-has-[:focus-visible]/link:pointer-events-auto group-has-[:focus-visible]/link:opacity-100 group-hover/link:pointer-events-auto group-hover/link:opacity-100 group-data-[state=open]/link:pointer-events-auto group-data-[state=open]/link:opacity-100 [&_svg:not([class*='size-'])]:size-3"
+            className={cn(
+              "size-5 align-middle text-muted-foreground transition-opacity hover:text-foreground hover:opacity-100 group-has-[:focus-visible]/link:text-foreground group-has-[:focus-visible]/link:opacity-100 group-hover/link:text-foreground group-hover/link:opacity-100 group-data-[state=open]/link:text-foreground group-data-[state=open]/link:opacity-100 [&_svg:not([class*='size-'])]:size-3",
+              // A chip keeps no gap after it: the button takes no width and its icon overlays the next word only while revealed.
+              wrapLink
+                ? 'pointer-events-none w-0! justify-start overflow-visible opacity-0 group-hover/link:pointer-events-auto group-has-[:focus-visible]/link:pointer-events-auto group-data-[state=open]/link:pointer-events-auto [&_svg]:ml-1'
+                : 'ml-1 opacity-50'
+            )}
           />
         </span>
       </ContextMenuTrigger>
@@ -64,9 +72,9 @@ export function LinkActions({ copyText, copyLabel, copiedMessage, actions, wrapp
           }
         }}
       >
-        <ContextMenuItem onSelect={() => void copyLinkText(copyText, copiedMessage)}>{copyLabel}</ContextMenuItem>
+        <ContextMenuItem icon={CopyIcon} onSelect={() => void copyLinkText(copyText, copiedMessage)}>{copyLabel}</ContextMenuItem>
         {actions.map((action) => (
-          <ContextMenuItem key={action.label} onSelect={action.onSelect}>
+          <ContextMenuItem key={action.label} icon={action.icon} onSelect={action.onSelect}>
             {action.label}
           </ContextMenuItem>
         ))}

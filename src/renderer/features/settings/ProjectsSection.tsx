@@ -6,6 +6,8 @@ import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
 import { Button } from '@/components/ui/button'
 import { notify, useSettingsStore } from '@/state'
+import { ProjectTrustGroup } from './ProjectTrustGroup'
+import { RestrictedFoldersGroup } from './RestrictedFoldersGroup'
 
 export function ProjectsSection() {
   const folder = useSettingsStore((state) => state.settings.defaultCloneFolder ?? null)
@@ -27,7 +29,7 @@ export function ProjectsSection() {
   }
 
   return (
-    <SettingsPage title="Projects" intro="Where Refract puts projects you clone from GitHub.">
+    <SettingsPage title="Projects" intro="Where Refract puts projects you clone from GitHub, whether each Project's own agent configuration loads, and the folders each Project always asks about.">
       <SettingsGroup title="Cloning">
         <SettingRow
           id="default-clone-folder"
@@ -41,7 +43,7 @@ export function ProjectsSection() {
             ) : (
               <span className="text-xs text-muted-foreground">Not set</span>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleBrowse()}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void handleBrowse()}>
               <FolderOpenIcon aria-hidden />
               Browse
             </Button>
@@ -51,6 +53,8 @@ export function ProjectsSection() {
           </div>
         </SettingRow>
       </SettingsGroup>
+      <ProjectTrustGroup />
+      <RestrictedFoldersGroup />
     </SettingsPage>
   )
 }

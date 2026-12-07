@@ -94,7 +94,6 @@ async function readRealColours(cdp) {
   return cdp.evaluate(`(() => {
     const body = document.body;
     const sidebarRoot = document.querySelector('.bg-sidebar.text-sidebar-foreground');
-    const footer = document.querySelector('footer');
     const chatProse = document.querySelector('.text-chat-foreground');
     const warningRows = (${noticeFinder('Warning:')});
     const warningRow = warningRows[warningRows.length - 1];
@@ -105,8 +104,6 @@ async function readRealColours(cdp) {
       bodyForeground: body ? getComputedStyle(body).color : null,
       sidebarBackground: sidebarRoot ? getComputedStyle(sidebarRoot).backgroundColor : null,
       sidebarForeground: sidebarRoot ? getComputedStyle(sidebarRoot).color : null,
-      cardBackground: footer ? getComputedStyle(footer).backgroundColor : null,
-      mutedForeground: footer ? getComputedStyle(footer).color : null,
       chatForeground: chatProse ? getComputedStyle(chatProse).color : null,
       warningColour: warningSpan ? getComputedStyle(warningSpan).color : null,
       sendBackground: send ? getComputedStyle(send).backgroundColor : null,
@@ -200,11 +197,10 @@ async function main() {
       `(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`,
       { timeoutMs: 60_000, label: 'Readiness green (fake omp)' }
     );
-    await cdp.click(`document.querySelector('[data-readiness-primary]')`);
-    await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
+    await cdp.openLocalFolderDialog();
     await cdp.click(`document.querySelector('[role="dialog"] input')`);
     await cdp.send('Input.insertText', { text: repoDir });
-    await cdp.clickByText('Add repository', { inDialog: true });
+    await cdp.clickByText('Add project', { inDialog: true });
     await cdp.waitFor(
       `!!Array.from(document.querySelectorAll('[aria-label]')).find((el) => el.getAttribute('aria-label').startsWith('New session from a branch in '))`,
       { timeoutMs: 30_000, label: 'Scratch repository added' }
@@ -252,8 +248,6 @@ async function main() {
           ['document.body foreground', real.bodyForeground, await requireResolvedCssVarColor(cdp, '--foreground', 'color')],
           ['SessionList root background (the sidebar)', real.sidebarBackground, await requireResolvedCssVarColor(cdp, '--sidebar', 'background-color')],
           ['SessionList root foreground', real.sidebarForeground, await requireResolvedCssVarColor(cdp, '--sidebar-foreground', 'color')],
-          ['StatusBar footer background (a card)', real.cardBackground, await requireResolvedCssVarColor(cdp, '--card', 'background-color')],
-          ['StatusBar footer foreground (muted text)', real.mutedForeground, await requireResolvedCssVarColor(cdp, '--muted-foreground', 'color')],
           ['user message prose (chat text)', real.chatForeground, await requireResolvedCssVarColor(cdp, '--chat-foreground', 'color')],
           ['warning NoticeRow', real.warningColour, await requireResolvedCssVarColor(cdp, '--severity-warning', 'color')],
           ['Send button fill', real.sendBackground, await requireResolvedCssVarColor(cdp, '--send', 'background-color')],

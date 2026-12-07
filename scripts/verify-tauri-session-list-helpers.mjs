@@ -145,7 +145,7 @@ export async function createSessionViaQuickCreate(cdp, repoName) {
 
 /** Finder for the first (most recent) Session row's "..." trigger in the named Project's group. */
 export function firstRowActionsFinder(repoName) {
-  return `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('li button[aria-label$=" actions"]')`;
+  return `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('li button[aria-label^="More actions for "]')`;
 }
 
 /** Opens a row's "..." menu like a real user: the trigger is revealed by `group-hover`/`group-focus-within`, so a bare click can land before the hover style recalculates. Hovers first, waits for the trigger to be revealed and closed, clicks at a freshly computed rect (hover can shift layout), then waits for the menu; screenshots on timeout. */
@@ -180,11 +180,23 @@ export async function clickMenuItem(cdp, text) {
   await cdp.click(finder);
 }
 
+/** Hovers the row owning `triggerFinder`, waits for its hover-revealed "..." to show, then clicks it. */
+async function hoverAndClickRowTrigger(cdp, triggerFinder) {
+  const rowRect = await cdp.waitFor(
+    `(() => { const el = ${triggerFinder}?.closest('li'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    { timeoutMs: 15_000, label: `row to hover: ${triggerFinder}` }
+  );
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rowRect.x, y: rowRect.y });
+  await cdp.waitFor(
+    `(() => { const el = ${triggerFinder}; return !!el && parseFloat(getComputedStyle(el).opacity) > 0.5 && el.getAttribute('aria-expanded') === 'false'; })()`,
+    { timeoutMs: 10_000, label: `row actions trigger revealed and closed: ${triggerFinder}` }
+  );
+  await cdp.click(triggerFinder);
+}
+
 /** Archives the first (most recent) Session row in the Repository group's list via its row menu. */
 export async function archiveFirstRowIn(cdp, repoName) {
-  await cdp.click(
-    `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('li button[aria-label$=" actions"]')`
-  );
+  await hoverAndClickRowTrigger(cdp, firstRowActionsFinder(repoName));
   await cdp.waitFor(`!!Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Archive')`, { timeoutMs: 10_000, label: 'Row menu open with Archive item' });
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Archive')`);
 }
@@ -195,28 +207,23 @@ export async function restoreOnlyArchivedRow(cdp) {
     await cdp.click(ARCHIVED_TRIGGER_FINDER);
     await cdp.waitFor(ARCHIVED_TRIGGER_FINDER + `.getAttribute('aria-expanded') === 'true'`, { timeoutMs: 10_000, label: 'Archived opened to reach the restore action' });
   }
-  await cdp.click(`document.querySelector('[data-archived-group]')?.querySelector('li button[aria-label$=" actions"]')`);
+  await hoverAndClickRowTrigger(cdp, `document.querySelector('[data-archived-group]')?.querySelector('li button[aria-label^="More actions for "]')`);
   await cdp.waitFor(`!!Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Restore')`, { timeoutMs: 10_000, label: 'Archived row menu open with Restore item' });
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Restore')`);
 }
 
-/** Adds a scratch repository via the Readiness screen's primary button (empty profile) or the list footer's "Add repository" control. */
+/** Adds a scratch repository via the Readiness screen's primary button (empty profile) or the list footer's "Add project" menu (Local folder…). */
 export async function addRepository(cdp, dir) {
-  await cdp.click(
-    `document.querySelector('[data-readiness-primary]') ?? Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add project')`
-  );
-  await cdp.waitFor(`!!Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Local folder…')`, { timeoutMs: 10_000, label: 'Add project menu open' });
-  await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Local folder…')`);
-  await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
+  await cdp.openLocalFolderDialog();
   await cdp.click(`document.querySelector('[role="dialog"] input')`);
   await cdp.send('Input.insertText', { text: dir });
   await cdp.clickByText('Add project', { inDialog: true });
-  await cdp.waitFor(`!document.querySelector('[role="dialog"]')`, { timeoutMs: 30_000, label: 'Add repository dialog closed' });
+  await cdp.waitFor(`!document.querySelector('[role="dialog"]')`, { timeoutMs: 30_000, label: 'Add project dialog closed' });
 }
 
 /** Removes an empty Repository via its header menu and the confirmation dialog; the prune check proves its id leaves `settings.json`, not just the renderer. */
 export async function removeRepository(cdp, repoName) {
-  await cdp.click(`document.querySelector('[aria-label=${JSON.stringify(`Project actions for ${repoName}`)}]')`);
+  await cdp.click(`document.querySelector('[aria-label=${JSON.stringify(`More actions for ${repoName}`)}]')`);
   await cdp.waitFor(`!!Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Remove project…')`, {
     timeoutMs: 10_000,
     label: 'Row menu open with Remove project item'
@@ -340,7 +347,7 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
     { timeoutMs: 10_000, label: `hover target: ${rowFinder}` }
   );
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rowRect.x, y: rowRect.y });
-  const ellipsisFinder = `${rowFinder}.querySelector('button[aria-label$="actions"]')`;
+  const ellipsisFinder = `${rowFinder}.querySelector('button[aria-label^="More actions for "]')`;
   await cdp.waitFor(`getComputedStyle(${ellipsisFinder}).opacity > 0.5`, { timeoutMs: 5_000, label: '"..." visible before centring measurement' });
   const centering = await cdp.evaluate(
     `(() => { const btn = ${ellipsisFinder}; const line1 = ${rowFinder}.querySelector('.session-open-button > span:first-child'); const br = btn.getBoundingClientRect(); const lr = line1.getBoundingClientRect(); const buttonCentre = br.top + br.height / 2; const line1Centre = lr.top + lr.height / 2; return { buttonCentre, line1Centre, deltaPx: Math.abs(buttonCentre - line1Centre) }; })()`
@@ -354,16 +361,36 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   await cdp.waitFor(`${rowFinder}.querySelector(':scope > div').getBoundingClientRect().width > 250`, { timeoutMs: 10_000, label: 'session list restored to normal width' });
 }
 
-// Matches the app's own `data-session-search-input` attribute (`SESSION_SEARCH_INPUT_SELECTOR`) so the selector cannot drift unnoticed.
+// Match the app's own `data-session-search-input` / `data-session-filter-toggle` attributes (`sessionSearchSelector.ts`) so the selectors cannot drift unnoticed.
 export const SEARCH_INPUT_FINDER = `document.querySelector('[data-session-search-input]')`;
+export const FILTER_TOGGLE_FINDER = `document.querySelector('[data-session-filter-toggle]')`;
 
-/** Types into the search field via a real click plus `Input.insertText`; clears first because `insertText` only inserts at the caret. */
+/** The filter panel starts closed and the field mounts only while it is open; clicks the funnel only when the field is absent, so a second call never closes it. */
+export async function openSessionSearch(cdp) {
+  if (await cdp.evaluate(`${SEARCH_INPUT_FINDER} !== null`)) return;
+  await cdp.click(FILTER_TOGGLE_FINDER);
+  await cdp.waitFor(`${SEARCH_INPUT_FINDER} !== null`, { timeoutMs: 5_000, label: 'session filter panel opened by the funnel' });
+}
+
+/** Types into the search field (opening the panel if needed) via a real click plus `Input.insertText`; clears first because `insertText` only inserts at the caret. */
 export async function typeIntoSessionSearch(cdp, text) {
+  await openSessionSearch(cdp);
   await cdp.click(SEARCH_INPUT_FINDER);
   await pressKey(cdp, 65, 'a', 'KeyA', 2); // Ctrl+A: select all existing text
   await pressKey(cdp, 8, 'Backspace', 'Backspace'); // delete the selection
   await cdp.waitFor(SEARCH_INPUT_FINDER + `.value === ''`, { timeoutMs: 5_000, label: 'search field cleared before typing' });
   await cdp.send('Input.insertText', { text });
+}
+
+/** Presses Tab, then once more if focus landed on the Show hidden toggle (it renders only while a Session is hidden); returns the focused element's accessible name. */
+export async function pressTabSkippingShowHidden(cdp) {
+  await pressTab(cdp);
+  let active = await getActiveElementAccessibleName(cdp);
+  if (/^Show hidden/.test(active.name ?? '')) {
+    await pressTab(cdp);
+    active = await getActiveElementAccessibleName(cdp);
+  }
+  return active;
 }
 
 /** Finds a Session row's open button by the start of its accessible name (the display name before the first comma). */

@@ -28,6 +28,7 @@ export function buildOmpShim(dir) {
 }
 
 /** Local `launchBuiltExe` with `pathPrepend`/`extraEnv` restored for the fake-omp shim.
+ * `extraEnv` must carry REFRACT_FAKE_OMP_SCRIPT and REFRACT_FAKE_OMP_NODE, or the shimmed `omp` exits 1 and Readiness never turns green.
  * Uses WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS/WEBVIEW2_USER_DATA_FOLDER: the app never reads REFRACT_CDP_PORT.
  * `launchViaJobObject` takes `pidFile` as its 2nd positional argument. */
 export async function launchBuiltExeWithEnv(launcherExe, exePath, { port, dataDir, importSourceDir, pathPrepend, extraEnv = {}, logFile }) {

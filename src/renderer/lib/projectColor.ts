@@ -20,6 +20,9 @@ export const PROJECT_PRESETS = [
 
 export const MIN_PROJECT_CONTRAST = 4.5
 
+// `<input type=color>` takes only a hex, so a theme token cannot stand in for the picker's starting colour.
+export const DEFAULT_PICKER_HEX = '#7c9cf0'
+
 type Rgb = [number, number, number] // 0..1, gamma-encoded sRGB
 
 export function presetToken(id: string): string | null {

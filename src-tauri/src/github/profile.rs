@@ -20,8 +20,41 @@ const AVATAR_HOST: &str = "avatars.githubusercontent.com";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 // Profile JSON is a few hundred bytes; the cap stops a malicious response being buffered.
 const MAX_PROFILE_RESPONSE_BYTES: usize = 64 * 1024;
-// Comfortably above GitHub's largest served avatar.
-const MAX_AVATAR_BYTES: usize = 256 * 1024;
+// A 96px PNG/JPEG avatar is a few KB; this leaves headroom while keeping the cache file small.
+const MAX_AVATAR_BYTES: usize = 64 * 1024;
+const AVATAR_SIZE_PX: &str = "96";
+pub const MAX_DISPLAY_NAME_CHARS: usize = 100;
+
+/// Drops control and invisible format/bidi characters (so a name cannot forge a line, escape sequence or
+/// reordered text), then caps the length.
+pub fn truncate_display_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_control() && !is_invisible_format(*c))
+        .take(MAX_DISPLAY_NAME_CHARS)
+        .collect()
+}
+
+/// The one list of invisible format/bidi characters (also used for approval card lines).
+pub(crate) fn is_invisible_format(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00AD
+            | 0x034F
+            | 0x061C
+            | 0x115F..=0x1160
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x2064
+            | 0x2066..=0x206F
+            | 0x3164
+            | 0xFE00..=0xFE0F
+            | 0xFEFF
+            | 0xFFA0
+            | 0xFFF9..=0xFFFB
+            | 0xE0000..=0xE007F
+    )
+}
 const MAX_AVATAR_REDIRECTS: u32 = 5;
 
 /// Built once; redirects are never auto-followed (`fetch_avatar` re-validates each hop).
@@ -170,7 +203,8 @@ pub async fn fetch_profile(host: &str, login: &str) -> Result<GitHubProfile, Pro
     let display_name = record
         .get("name")
         .and_then(Value::as_str)
-        .map(str::to_owned);
+        .map(truncate_display_name)
+        .filter(|name| !name.trim().is_empty());
     let avatar_url = record
         .get("avatar_url")
         .and_then(Value::as_str)
@@ -273,6 +307,16 @@ async fn request_avatar_once(url: &Url) -> Result<AvatarResponse, AvatarFetchErr
 /// Callers fall back to initials on `Err`.
 pub async fn fetch_avatar(avatar_url: &str) -> Result<String, AvatarFetchError> {
     let mut current = parse_avatar_url(avatar_url)?;
+    let kept: Vec<(String, String)> = current
+        .query_pairs()
+        .filter(|(key, _)| key != "s")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    current
+        .query_pairs_mut()
+        .clear()
+        .extend_pairs(kept)
+        .append_pair("s", AVATAR_SIZE_PX);
     let mut response = request_avatar_once(&current).await?;
 
     let mut redirects = 0u32;
@@ -425,5 +469,30 @@ mod tests {
         let bytes = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
         assert!(!matches_image_signature(&bytes, "image/png"));
         assert!(!matches_image_signature(&bytes, "image/jpeg"));
+    }
+
+    // The renderer's `readNumberedAnswers.test.ts` checks its copy of the list against this table.
+    #[test]
+    fn invisible_format_list_matches_the_shared_table() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/shared/invisible-format.json"))
+                .unwrap();
+        let hex =
+            |value: &serde_json::Value| u32::from_str_radix(value.as_str().unwrap(), 16).unwrap();
+        let ranges: Vec<(u32, u32)> = table["ranges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|range| (hex(&range[0]), hex(&range[1])))
+            .collect();
+        for code in 0..=0xE0080u32 {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            let listed = ranges
+                .iter()
+                .any(|(from, to)| (*from..=*to).contains(&code));
+            assert_eq!(is_invisible_format(c), listed, "U+{code:04X}");
+        }
     }
 }

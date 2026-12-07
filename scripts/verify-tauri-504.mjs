@@ -68,7 +68,7 @@ async function main() {
     assertExeMatchesProcess(launched.targetPid, exePath, hash);
     log(`verify-tauri-504: launched pid ${launched.targetPid}, exe sha256 ${hash}; fake gh log ${ghLog}`);
 
-    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add repository' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready' });
+    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add project' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready' });
     await addRepository(cdp, path.join(repoParent, 'hello-world'));
     await addRepository(cdp, path.join(repoParent, 'spoon-knife'));
     pass('Added two scratch repositories with github.com origins');
@@ -111,6 +111,33 @@ async function main() {
     check(await cdp.evaluate(`document.querySelector('[role="group"][aria-label="Views"] button[aria-current="page"]')?.textContent.trim() === 'Issues'`), 'Issues nav item is aria-current="page"');
     await shot(cdp, '02-issues-two-repos.png');
 
+    // #1740: hello-world#12 has four labels, so its "+2" overflow chip lists docs and p1; #20 has one label and no chip.
+    const CHIP = `document.querySelector('[data-issue-row][data-issue-number="12"]').parentElement.querySelector('button[aria-label^="+2 more labels"]')`;
+    const tooltipText = `Array.from(document.querySelectorAll('[data-slot="tooltip-content"]')).map((el) => el.textContent.trim().replace(/\\s+/g, ' ')).join('|')`;
+    const chip = await cdp.evaluate(`(() => { const el = ${CHIP}; return el && { label: el.getAttribute('aria-label'), text: el.textContent.trim(), tabIndex: el.tabIndex }; })()`);
+    check(chip && chip.label === '+2 more labels: docs, p1' && chip.text === '+2' && chip.tabIndex === 0, 'Overflow "+2" is a focusable button named "+2 more labels: docs, p1"', JSON.stringify(chip));
+    check(await cdp.evaluate(`!document.querySelector('[data-issue-row][data-issue-number="20"]').parentElement.querySelector('button[aria-label*="more label"]')`), 'A row with one label renders no overflow chip');
+    const chipCentre = await cdp.evaluate(`(() => { const r = ${CHIP}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: chipCentre.x, y: chipCentre.y });
+    await cdp.waitFor(`${tooltipText}.includes('docs') && ${tooltipText}.includes('p1')`, { timeoutMs: 10_000, label: 'hover tooltip' });
+    check(true, 'Hovering "+2" shows the hidden labels in the tooltip', await cdp.evaluate(tooltipText));
+    await shot(cdp, '02a-overflow-hover.png');
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+    await pressEscape();
+    await cdp.waitFor(`${tooltipText} === ''`, { timeoutMs: 10_000, label: 'hover tooltip closed' });
+    await cdp.evaluate(`document.querySelector('[data-issue-row][data-issue-number="12"]').focus()`);
+    let reached = false;
+    for (let i = 0; i < 4 && !reached; i++) {
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode: 9, key: 'Tab', code: 'Tab' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: 9, key: 'Tab', code: 'Tab' });
+      reached = await cdp.evaluate(`document.activeElement === ${CHIP}`);
+    }
+    check(reached, 'Tab from the row title reaches the "+2" chip');
+    await cdp.waitFor(`${tooltipText}.includes('docs') && ${tooltipText}.includes('p1')`, { timeoutMs: 10_000, label: 'focus tooltip' });
+    check(true, 'Focusing "+2" shows the hidden labels in the tooltip', await cdp.evaluate(tooltipText));
+    await shot(cdp, '02b-overflow-focus.png');
+    await cdp.evaluate(`document.activeElement.blur()`);
+
     await clickTab('Assigned to me');
     check(await rowsAre(['hello-world#12', 'spoon-knife#5'], 'assigned'), 'Tab "Assigned to me"', 'hello-world#12, spoon-knife#5');
     await shot(cdp, '03-tab-assigned.png');
@@ -142,10 +169,12 @@ async function main() {
     await pressEscape();
     await rowsAre(['hello-world#12', 'hello-world#20', 'spoon-knife#3', 'spoon-knife#5'], 'project cleared');
 
-    await pickSelect('Label', 'bug');
+    await cdp.click(`document.querySelector('button[aria-label^="Label:"]')`);
+    await cdp.click(`Array.from(document.querySelectorAll('[role="menuitemcheckbox"], [role="checkbox"]')).find((el) => el.textContent.trim() === 'bug')`);
+    await pressEscape();
     check(await rowsAre(['hello-world#12', 'spoon-knife#5'], 'label'), 'Label filter "bug"', 'hello-world#12, spoon-knife#5');
     await shot(cdp, '06-filter-label.png');
-    await pickSelect('Label', 'Any label');
+    await cdp.click(`document.querySelector('button[aria-label="Remove label filter bug"]')`);
     await rowsAre(['hello-world#12', 'hello-world#20', 'spoon-knife#3', 'spoon-knife#5'], 'label cleared');
 
     // Search applies on Enter
@@ -174,7 +203,7 @@ async function main() {
     const listCalls = calls.split('\n').filter((line) => line.includes('"issue", "list"'));
     check(
       listCalls.length > 0 && listCalls.every((l) => l.includes('"--repo"') && l.includes('"--json"')) &&
-        calls.includes('"--assignee=@me"') && calls.includes('"--author=@me"') && calls.includes('"--mention=@me"') && calls.includes('"--label=bug"') && calls.includes('"--search=spoon"'),
+        calls.includes('"--assignee=@me"') && calls.includes('"--author=@me"') && calls.includes('"--mention=@me"') && calls.includes('label:\\"bug\\"') && calls.includes('"--search=spoon"'),
       'Recorded gh calls are argv arrays carrying --repo, --json and the tab, label and search flags',
       `${listCalls.length} issue list calls`
     );

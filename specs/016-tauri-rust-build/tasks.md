@@ -324,3 +324,13 @@ Electron-folder import, dated `docs/PLAN.md` rows, the frozen `contract_replay.r
 fixture, this spec's own History note) plus the renderer/shared known-remaining-stale-spots list
 above (tracked as a follow-up issue, not a live current-state claim this PR missed); `node
 scripts/ci-local.mjs` passes all 16 steps.
+
+### Convergence: fast-tier CI (2026-11-27, #1806, #1807, FR-017)
+
+- [X] T043 Move the full gate from `.github/workflows/ci.yml` to `.github/ci-local.yml`, point
+  `scripts/ci-local.mjs` at it (adding `--list`), and add `.github/workflows/pr-fast.yml` (pull
+  requests to `main`, `ubuntu-latest`, typecheck, vitest, the no-cargo `check:*` steps), per
+  FR-017. **Done** (#2302).
+- [X] T044 Add `pnpm test:fast` (`scripts/test-fast.mjs`), write `docs/development/test-strategy.md`,
+  and update `AGENTS.md` and `docs/rust-build.md` to describe the fast tier, per FR-017. **Done**
+  (#2302).

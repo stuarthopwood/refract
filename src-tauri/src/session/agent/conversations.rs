@@ -9,12 +9,30 @@ use crate::store::registry::SessionPatch;
 use super::launch_support::{fetch_all_messages, verify_reattach};
 use super::{AgentError, SessionAgent, SessionStatus, DEFAULT_REQUEST_TIMEOUT_MS};
 
+/// A never-started Session has no Conversation to reset, so `/new` is a no-op there (#1812).
+/// A stopped Session that once ran carries another stop reason and keeps the `not-idle` refusal.
+fn new_conversation_is_noop(
+    status: SessionStatus,
+    has_process: bool,
+    stop_reason: Option<&str>,
+) -> bool {
+    status == SessionStatus::Stopped
+        && !has_process
+        && matches!(
+            stop_reason,
+            None | Some("not-started") | Some("idle-timeout")
+        )
+}
+
 impl SessionAgent {
     /// Starts a fresh OMP session file in the same process and worktree.
     /// Only reachable while `idle` with a live process.
     pub async fn start_new_conversation(&self) -> Result<(), AgentError> {
         let proc = {
             let mut state = self.state.lock().await;
+            if new_conversation_is_noop(state.status, state.process.is_some(), state.stop_reason) {
+                return Ok(());
+            }
             if state.status != SessionStatus::Idle || state.process.is_none() {
                 return Err(AgentError::new(
                     "not-idle",
@@ -58,7 +76,15 @@ impl SessionAgent {
             .await;
         {
             let mut state = self.state.lock().await;
-            state.transcript = TranscriptState::new();
+            state
+                .transcript
+                .replace_keeping_lookup(TranscriptState::new());
+            state.handoff.note_live = false;
+            super::checklist_cards::clear(&mut state);
+            // A failed-handoff notice belongs to the Conversation it failed in (#1861).
+            state.pending_agent_notice.clear();
+            state.checklist_line_due = true;
+            state.pause.cancelled.clear();
         }
         self.emit_patch_reset().await;
         // Clear the old readout first so a failed `get_state` never shows stale data (#577).
@@ -163,9 +189,15 @@ impl SessionAgent {
         } else {
             false
         };
+        let note_live = super::queued_handoff::is_note_file(Some(&file)).await;
+        let records = self.checklist_send_records().await;
         {
             let mut state = self.state.lock().await;
-            state.transcript = if complete {
+            state.handoff.note_live = note_live;
+            state.pending_agent_notice.clear();
+            state.checklist_line_due = true;
+            state.pause.cancelled.clear();
+            let next = if complete {
                 let mut fresh = TranscriptState::from_history(&messages);
                 fresh.set_terminated_unexpectedly(terminated_unexpectedly);
                 let _ = fresh.settle_interrupted_tool_rows();
@@ -173,9 +205,15 @@ impl SessionAgent {
             } else {
                 TranscriptState::new()
             };
+            state.transcript.replace_keeping_lookup(next);
+            super::queued_handoff::mark_note(&mut state);
+            super::checklist_cards::reload(&mut state, &records);
         }
         // A different Conversation, so the old readout and subagent state must not carry over (#577).
         crate::session::readout::on_conversation_reset(self).await;
+        if complete {
+            crate::session::readout::on_history_loaded(self, &messages).await;
+        }
         crate::session::subagents::on_conversation_reset(self).await;
         // Side-chat topics belong to the file switched away from, so drop them unless reopening it (#789).
         if previous_conversation.as_deref() != Some(file.as_str()) {
@@ -188,3 +226,7 @@ impl SessionAgent {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "conversations.test.rs"]
+mod tests;

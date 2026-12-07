@@ -3,27 +3,72 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::launch_support::{
-    append_ask_dialog_unavailable_notice, assert_conversation_file_exists, fetch_all_messages,
-    reattach_rebaseline_notice, registry_store_error_message, send_set_ask_dialog, to_process_mode,
-    verify_reattach,
+    append_ask_dialog_unavailable_notice, enable_message_deltas, fetch_all_messages,
+    launch_tool_profile, reattach_rebaseline_notice, registry_store_error_message,
+    send_set_ask_dialog, to_process_mode,
 };
-use super::{AgentError, SessionAgent, SessionStatus, DEFAULT_REQUEST_TIMEOUT_MS};
+use super::queued_handoff;
+use super::{AgentError, SessionAgent, SessionStatus};
 use crate::git::worktree_validity::{worktree_is_valid, WorktreeValidity};
-use crate::omp::process::{OmpProcess, OmpProcessOptions, ProcessEvent};
+use crate::omp::process::{OmpProcess, OmpProcessOptions};
 use crate::session::side_chat::reset_after_start_with_conversation;
 use crate::session::termination;
+use crate::session::working_mode::director_mcp;
 use crate::store::registry::{Session, SessionPatch};
+use crate::store::session_kind::personal_home_folder;
 
 impl SessionAgent {
+    /// The agent's working folder, and whether omp must be told it with `--cwd`. A Project
+    /// Session uses its worktree. The Personal Agent uses the home folder, resolved here on every
+    /// launch and never stored; a missing one fails visibly with no fallback.
+    async fn working_dir(
+        &self,
+        session: &Session,
+        failure_prefix: &str,
+    ) -> Result<(PathBuf, bool), AgentError> {
+        if let Some(binding) = session.project_binding() {
+            return Ok((PathBuf::from(binding.worktree_path), false));
+        }
+        match personal_home_folder().await {
+            Ok(home) => Ok((home, true)),
+            Err(message) => {
+                let detail = format!("{failure_prefix}{message}");
+                self.record_start_failure(&detail).await;
+                Err(AgentError::new("start-failed", detail))
+            }
+        }
+    }
+
+    /// Refuses while the Session's worktree is being deleted. Called under `start_lock`, so a
+    /// delete that claims the Session after the caller's earlier check cannot be raced.
+    fn refuse_if_worktree_deleting(&self) -> Result<(), AgentError> {
+        crate::ipc::sessions_lifecycle::delete_in_flight::refuse_if_deleting(&self.session_id)
+            .map_err(|e| AgentError::new(e.code, e.message))
+    }
+
     /// Starts the process, or joins a live one as a no-op. Serialised through `start_lock`.
+    /// Refuses with `already-deleting` while the worktree is being deleted.
     pub async fn start(&self) -> Result<(), AgentError> {
+        self.start_inner(true).await
+    }
+
+    /// Like `start`, without the deleting check. Only for the refused-Delete restart, which runs
+    /// while its own delete still holds the claim.
+    pub async fn start_unchecked(&self) -> Result<(), AgentError> {
+        self.start_inner(false).await
+    }
+
+    async fn start_inner(&self, refuse_when_deleting: bool) -> Result<(), AgentError> {
         // Snapshot the generation before taking `start_lock`, so a concurrent `shutdown()` is
         // seen. The re-check and the reset must share one lock acquisition.
         let generation_at_entry = self.state.lock().await.shutdown_generation;
         let _guard = self.start_lock.lock().await;
+        if refuse_when_deleting {
+            self.refuse_if_worktree_deleting()?;
+        }
         {
             let mut state = self.state.lock().await;
             if state.shutdown_generation != generation_at_entry {
@@ -44,29 +89,36 @@ impl SessionAgent {
             self.set_status(
                 SessionStatus::Stopped,
                 Some("worktree-missing"),
-                Some(session.worktree_path.clone()),
+                session.worktree_path.clone(),
             )
             .await;
             return Err(AgentError::new(
                 "worktree-missing",
-                format!("Worktree missing: {}", session.worktree_path),
+                format!(
+                    "Worktree missing: {}",
+                    session.worktree_path.as_deref().unwrap_or_default()
+                ),
             ));
         }
-        self.launch(&session, "").await
+        let (work_dir, pass_cwd_flag) = self.working_dir(&session, "").await?;
+        self.launch(&session, work_dir, pass_cwd_flag, "").await
     }
 
     /// Checks the worktree via git, not just the folder. `Unknown` never blocks a start,
     /// because a slow disk scan is not evidence that the worktree is missing.
     async fn worktree_validity(&self, session: &Session) -> WorktreeValidity {
+        let Some(binding) = session.project_binding() else {
+            return WorktreeValidity::Unknown;
+        };
         let repo_path = {
             let registry = self.registry.lock().await;
             registry
-                .get_repository(&session.repository_id)
+                .get_repository(binding.repository_id)
                 .map(|r| r.path.clone())
         };
         match repo_path {
             Some(path) => {
-                worktree_is_valid(Path::new(&path), Path::new(&session.worktree_path)).await
+                worktree_is_valid(Path::new(&path), Path::new(binding.worktree_path)).await
             }
             None => WorktreeValidity::Invalid,
         }
@@ -94,7 +146,7 @@ impl SessionAgent {
             self.set_status(
                 SessionStatus::Stopped,
                 Some("worktree-missing"),
-                Some(session.worktree_path.clone()),
+                session.worktree_path.clone(),
             )
             .await;
         }
@@ -102,9 +154,10 @@ impl SessionAgent {
 
     /// Resets side chat after the registry write, before `launch()`, so it runs even if the start fails.
     pub async fn start_with_conversation(&self, file: Option<String>) -> Result<(), AgentError> {
-        // Same guard as `start()`.
+        // Same guards as `start()`.
         let generation_at_entry = self.state.lock().await.shutdown_generation;
         let _guard = self.start_lock.lock().await;
+        self.refuse_if_worktree_deleting()?;
         {
             let mut state = self.state.lock().await;
             if state.shutdown_generation != generation_at_entry {
@@ -127,7 +180,8 @@ impl SessionAgent {
             state.stop_requested = false;
         }
         let session = self.require_session().await?;
-        if tokio::fs::metadata(&session.worktree_path).await.is_ok() {
+        let (work_dir, pass_cwd_flag) = self.working_dir(&session, "").await?;
+        if tokio::fs::metadata(&work_dir).await.is_ok() {
             let prev = self.current_conversation_path().await;
             let patch = SessionPatch {
                 current_conversation: Some(file.clone()),
@@ -141,24 +195,162 @@ impl SessionAgent {
                 .await
                 .map_err(|err| AgentError::new("git-failed", registry_store_error_message(err)))?;
             reset_after_start_with_conversation(self, file.as_deref(), Some(prev)).await;
+            // The same in-memory agent serves every launch, so a stale notice would reach the new Conversation (#1861).
+            self.state.lock().await.pending_agent_notice.clear();
         }
         let session = self.require_session().await?;
-        self.launch(&session, "").await
+        self.launch(&session, work_dir, pass_cwd_flag, "").await
     }
 
+    /// Writes the Session's effective MCP policy before launch; the outcome never blocks the
+    /// start, and one that left the policy unapplied comes back as a notice to append later. The
+    /// second value is whether the Project's configuration loads, read under the same lock as the
+    /// policy so the launch reuses one answer.
+    async fn apply_mcp_policy(
+        &self,
+        session: &Session,
+        work_dir: &Path,
+    ) -> (Option<(String, &'static str)>, bool) {
+        let global = self.settings.lock().await.get().mcp_policy;
+        let (policy, data_dir, loads_project_config) = {
+            let registry = self.registry.lock().await;
+            let policy = crate::mcp_policy::launch_hook::stored_policy(
+                &global,
+                registry.repositories(),
+                session,
+            );
+            let loads = registry.loads_project_config(session);
+            (policy, registry.data_dir().to_path_buf(), loads)
+        };
+        // omp ignores the worktree's MCP file for an untrusted Project, so a policy cannot take effect there.
+        if !loads_project_config {
+            let notice = (!policy.changes_nothing()).then(|| {
+                (
+                    "MCP policy not applied: this Project's agent configuration is not trusted."
+                        .to_string(),
+                    "info",
+                )
+            });
+            return (notice, false);
+        }
+        let agent_dir = crate::omp::advisor_roster::agent_dir();
+        let outcome = crate::mcp_policy::apply_for_launch(
+            session,
+            work_dir,
+            &data_dir,
+            agent_dir.as_deref(),
+            &policy,
+        )
+        .await;
+        let notice = crate::mcp_policy::launch_hook::launch_notice(&outcome);
+        (notice, true)
+    }
+
+    /// Launches, and relaunches once when a Director launch found an MCP tool its overlay did not deny.
     pub(super) async fn launch(
         &self,
         session: &Session,
+        work_dir: PathBuf,
+        pass_cwd_flag: bool,
         failure_prefix: &str,
     ) -> Result<(), AgentError> {
+        let first = self.launch_attempt(
+            session,
+            work_dir.clone(),
+            pass_cwd_flag,
+            failure_prefix,
+            true,
+        );
+        if first.await? {
+            self.launch_attempt(session, work_dir, pass_cwd_flag, failure_prefix, false)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// `Ok(true)`: the process was stopped so the caller launches again with the overlay it learned.
+    async fn launch_attempt(
+        &self,
+        session: &Session,
+        work_dir: PathBuf,
+        pass_cwd_flag: bool,
+        failure_prefix: &str,
+        allow_relaunch: bool,
+    ) -> Result<bool, AgentError> {
         // A new life clears the previous life's stop marker.
         self.clear_stopped_on_request_marker().await;
+        // Every life is a fresh run of the Conversation, so it hears the Checklist once, after a plain relaunch too.
+        self.state.lock().await.checklist_line_due = true;
+        // No turn survives a relaunch, so every entry left over from the last life is settled.
+        self.settle_checklist_all().await;
 
-        let approval_mode = self.settings.lock().await.get().approval_mode;
-        let opts = OmpProcessOptions::new(
-            PathBuf::from(&session.worktree_path),
-            to_process_mode(approval_mode),
-        );
+        // Before the launch arguments are built, so omp reads the worktree file on this start.
+        let (policy_notice, loads_project_config) = self.apply_mcp_policy(session, &work_dir).await;
+        // omp cannot be told to skip a Project's custom tools, so an untrusted launch must not
+        // reach them.
+        if !loads_project_config {
+            if let Some(location) = crate::omp::project_tools::blocking_location(&work_dir).await {
+                let message = crate::omp::project_tools::refusal_message(location);
+                return Err(self
+                    .fail_start("project-tools-untrusted", failure_prefix, &message)
+                    .await);
+            }
+        }
+        let approval_watch = self
+            .arm_project_approval_watch(!loads_project_config, &work_dir, failure_prefix)
+            .await?;
+        let settings = self.settings.lock().await.get();
+        let mut opts =
+            OmpProcessOptions::new(work_dir.clone(), to_process_mode(settings.approval_mode));
+        opts.project_untrusted = !loads_project_config;
+        opts.project_tools = approval_watch
+            .as_ref()
+            .map(|watch| watch.project_tools().clone())
+            .unwrap_or_default();
+        opts.pass_cwd_flag = pass_cwd_flag;
+        // Always set, so a restart out of Plan launches without the plan-mode tool policy.
+        opts.plan_mode = crate::session::working_mode::plan_for_launch(self).await;
+        opts.tool_profile = launch_tool_profile(self, session, settings.director.strict).await;
+        let project = director_mcp::project_key(session, &work_dir);
+        let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
+        // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
+        let tool_access = {
+            let registry = self.registry.lock().await;
+            crate::agent_tools::ToolAccess::for_session(&registry.snapshot().sessions, &session.id)
+        };
+        opts.extra_config =
+            crate::agent_tools::overlay_config(&crate::data_dir(), tool_access).await;
+        // Fails the launch: a Session that starts without the Project's restrictions would not ask about folders it was told to guard.
+        let restricted = {
+            let repositories = self.registry.lock().await.snapshot().repositories;
+            session.repository_id.as_deref().and_then(|id| {
+                let repository = repositories.iter().find(|r| r.id == id)?;
+                Some((
+                    id.to_string(),
+                    repository.restricted_folders.clone(),
+                    PathBuf::from(&repository.path),
+                ))
+            })
+        };
+        if let Some((repository_id, folders, checkout)) = restricted {
+            let cwds = [work_dir.as_path(), checkout.as_path()];
+            match crate::omp::restricted_overlay::write(
+                &crate::data_dir(),
+                &repository_id,
+                &folders,
+                &cwds,
+            )
+            .await
+            {
+                Ok(file) => opts.restricted_config = file,
+                Err(err) => {
+                    let detail = format!("{failure_prefix}Could not set this Project's restricted folders ({err}); not launching without them.");
+                    self.record_start_failure(&detail).await;
+                    return Err(AgentError::new("start-failed", detail));
+                }
+            }
+        }
+        super::launch_support::apply_rule_flags(self, session, &mut opts).await;
 
         // Process-wide start slot and low-memory defer.
         let slot_guard = crate::session::start_queue::acquire_slot(self).await?;
@@ -166,6 +358,16 @@ impl SessionAgent {
         let _stage_guard = crate::session::start_queue::guard_stage_for_attempt(self);
 
         let mut launch_warnings = Vec::new();
+        // Detached so the filesystem walk never delays the launch; the notice emits when ready.
+        let roster_agent = self.arc();
+        let roster_cwd = work_dir;
+        tokio::spawn(async move {
+            if let Some(roster) = crate::omp::advisor_roster::detect_for(Some(roster_cwd)).await {
+                roster_agent
+                    .events()
+                    .emit_advisor_roster_detected(&roster_agent.session_id, &roster);
+            }
+        });
         let connected = OmpProcess::connect_with_warnings(&opts, &mut launch_warnings).await;
         for reason in launch_warnings {
             self.events()
@@ -187,9 +389,7 @@ impl SessionAgent {
         }
         // Clears the previous life's slash-command list before the frame listener starts,
         // so it cannot wipe this life's own list.
-        {
-            self.state.lock().await.commands = Vec::new();
-        }
+        self.clear_reported_commands().await;
         // Subscribed before `wait_ready`, so no frame, including ready-wait frames, is missed.
         self.spawn_frame_listener(proc.clone(), proc.subscribe());
         // A cancel from here on must stop the spawned process, not just abandon the wait.
@@ -207,9 +407,9 @@ impl SessionAgent {
                     "SessionAgent: start cancelled",
                 ));
             }
-            let detail = format!("{failure_prefix}{}", err.message);
-            self.record_start_failure(&detail).await;
-            return Err(AgentError::new("start-failed", detail));
+            return Err(self
+                .fail_start("start-failed", failure_prefix, &err.message)
+                .await);
         }
         // Clears any start-progress stage as soon as the ready frame arrives.
         crate::session::start_queue::clear_stage_on_ready(self).await;
@@ -227,12 +427,18 @@ impl SessionAgent {
         {
             let mut state = self.state.lock().await;
             state.process = Some(proc.clone());
+            state.working_mode.set_settling_mcp(mcp_cover.is_some());
             // A new process life starts with no turn in flight.
             state.turn_abort_requested = false;
         }
+        // Once `process` is set, so the watch ends with this life.
+        self.watch_project_approvals(&proc, approval_watch);
 
         let state_data = match self.attach_and_verify(&proc, session).await {
-            Ok(data) => data,
+            Ok(data) => {
+                crate::mcp_policy::tool_counts::global().record_from_state(&data);
+                data
+            }
             Err(err) => {
                 proc.stop().await;
                 self.state.lock().await.process = None;
@@ -251,6 +457,25 @@ impl SessionAgent {
             }
         };
         let ask_dialog_enabled = send_set_ask_dialog(self, &proc).await;
+        enable_message_deltas(&proc).await;
+        let manager = self.tool_manager();
+        crate::agent_tools::register_host_tools(
+            &proc,
+            tool_access,
+            manager
+                .as_ref()
+                .map(|m| (m.checklists().as_ref(), session.id.as_str())),
+        )
+        .await;
+        // After the host tools: omp's MCP servers join about 15 s after `set_host_tools`, so settling
+        // earlier would see an empty list. Before the first prompt is released.
+        if let Some(cover) = &mcp_cover {
+            if director_mcp::settle_launch(self, &proc, &project, cover, allow_relaunch).await {
+                self.state.lock().await.process = None;
+                proc.stop().await;
+                return Ok(true);
+            }
+        }
         // Compares the pre-launch count with the observed state before `sync_from_state` re-baselines it.
         let rebaseline_notice = session
             .current_conversation
@@ -272,9 +497,13 @@ impl SessionAgent {
         let conv = session.current_conversation.as_deref();
         let terminated_unexpectedly =
             complete && termination::detect_unexpected_termination_for_transcript(conv).await;
+        let note_live = queued_handoff::is_note_file(conv).await;
+        let records = self.checklist_send_records().await;
 
         // A concurrent exit may clear `process` during the history fetch.
         self.fail_if_process_changed(&proc, failure_prefix).await?;
+        // Before the merge below, so replayed `task()` cards are labelled from the cache in the same pass.
+        crate::session::subagents::attach_synthesis_labels(self).await;
 
         let current_mode = self.settings.lock().await.get().approval_mode;
         {
@@ -282,19 +511,27 @@ impl SessionAgent {
             state.status = SessionStatus::Idle;
             state.stop_reason = None;
             state.stop_detail = None;
-            state.launched_mode = approval_mode;
-            state.pending_mode = if current_mode == approval_mode {
+            state.launched_mode = settings.approval_mode;
+            state.pending_mode = if current_mode == settings.approval_mode {
                 None
             } else {
                 Some(current_mode)
             };
+            state.handoff.note_live = note_live;
             if complete {
-                let transcript = &mut state.transcript;
-                transcript.merge_from_history(&messages, terminated_unexpectedly);
+                super::checklist_cards::merge_relaunch_history(
+                    &mut state,
+                    &messages,
+                    terminated_unexpectedly,
+                    &records,
+                );
             }
         }
         // After the merge above, so the notice is not dropped as unpersisted.
         append_ask_dialog_unavailable_notice(self, ask_dialog_enabled).await;
+        if let Some((text, level)) = policy_notice {
+            self.append_notice(text, level).await;
+        }
         // Sent before `sync_from_state` re-baselines `last_message_count`.
         if let Some(notice) = rebaseline_notice {
             self.append_notice(notice, "info").await;
@@ -302,160 +539,22 @@ impl SessionAgent {
         crate::session::subagents::on_attach_reconcile(self).await;
         crate::session::readout::on_launch(self).await;
         crate::session::advisor::on_launch(self).await;
+        crate::session::prewalk::on_launch(self).await;
+        crate::session::goal::on_launch(self).await;
         if complete {
             crate::session::token_guard::on_history_loaded(self, &messages).await;
+            crate::session::readout::on_history_loaded(self, &messages).await;
         }
         self.sync_from_state(&state_data, None).await;
+        crate::session::model::on_launch(self).await;
         self.fail_if_process_changed(&proc, failure_prefix).await?;
 
         self.emit_status().await;
         self.emit_patch_reset().await;
         // A choice made while stopped applies before the first prompt.
         crate::session::pending_selection::drain(self).await;
-        Ok(())
-    }
-
-    /// Fails the attempt when a concurrent exit cleared `state.process` mid-launch. A
-    /// requested stop ends stopped, not start-failed.
-    async fn fail_if_process_changed(
-        &self,
-        proc: &Arc<OmpProcess>,
-        failure_prefix: &str,
-    ) -> Result<(), AgentError> {
-        if self.state.lock().await.process.as_ref().map(Arc::as_ptr) == Some(Arc::as_ptr(proc)) {
-            return Ok(());
-        }
-        if self.state.lock().await.stop_requested {
-            self.mark_stopped_not_started().await;
-            return Err(AgentError::new(
-                "not-started",
-                "SessionAgent: stop requested during launch",
-            ));
-        }
-        let detail = format!("{failure_prefix}agent exited during start");
-        self.record_start_failure(&detail).await;
-        Err(AgentError::new("start-failed", detail))
-    }
-
-    /// Switches to the Session's conversation (skipped when new), then verifies with `get_state`.
-    /// Returns `Err` on failure; the caller stops `proc`.
-    async fn attach_and_verify(
-        &self,
-        proc: &OmpProcess,
-        session: &Session,
-    ) -> Result<Value, String> {
-        if let Some(conversation) = &session.current_conversation {
-            assert_conversation_file_exists(conversation).await?;
-            let switch_res = proc
-                .request(
-                    json!({ "type": "switch_session", "sessionPath": conversation }),
-                    DEFAULT_REQUEST_TIMEOUT_MS,
-                )
-                .await
-                .map_err(|err| err.to_string())?;
-            let cancelled = switch_res
-                .get("data")
-                .and_then(|d| d.get("cancelled"))
-                .and_then(Value::as_bool);
-            if switch_res.get("success").and_then(Value::as_bool) != Some(true)
-                || cancelled != Some(false)
-            {
-                return Err(format!(
-                    "switch_session failed or was cancelled for {conversation}"
-                ));
-            }
-        }
-        let state_res = proc
-            .request(json!({ "type": "get_state" }), DEFAULT_REQUEST_TIMEOUT_MS)
-            .await
-            .map_err(|err| err.to_string())?;
-        if state_res.get("success").and_then(Value::as_bool) != Some(true) {
-            return Err(format!(
-                "get_state failed: {}",
-                state_res
-                    .get("error")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown error")
-            ));
-        }
-        let data = state_res.get("data").cloned().unwrap_or(Value::Null);
-        if let Some(conversation) = &session.current_conversation {
-            verify_reattach(conversation, &data)?;
-        }
-        Ok(data)
-    }
-    // `sync_from_state` lives in `sync_from_state.rs`.
-    pub(super) fn spawn_frame_listener(
-        &self,
-        proc: Arc<OmpProcess>,
-        mut rx: tokio::sync::mpsc::UnboundedReceiver<ProcessEvent>,
-    ) {
-        let agent = self.arc();
-        tokio::spawn(async move {
-            loop {
-                match rx.recv().await {
-                    Some(ProcessEvent::Frame(frame)) => agent.handle_frame(frame).await,
-                    Some(ProcessEvent::StartProgress { stage, elapsed_ms }) => {
-                        // Extension point for start-progress handling.
-                        crate::session::model::on_start_progress(&agent, stage, elapsed_ms).await;
-                        crate::session::readout::on_start_progress(&agent, stage, elapsed_ms).await;
-                        crate::session::side_chat::on_start_progress(&agent, stage, elapsed_ms)
-                            .await;
-                        crate::session::start_queue::on_start_progress(&agent, stage, elapsed_ms)
-                            .await;
-                        crate::session::subagents::on_start_progress(&agent, stage, elapsed_ms)
-                            .await;
-                        crate::session::termination::on_start_progress(&agent, stage, elapsed_ms)
-                            .await;
-                    }
-                    Some(ProcessEvent::Exit { code, requested }) => {
-                        let (is_current, stop_requested, was_already_stopped, epoch_at_exit) =
-                            agent.handle_exit(&proc, code, requested).await;
-                        // Extension point for exit handling.
-                        crate::session::model::on_exit(&agent, code, requested).await;
-                        crate::session::side_chat::on_exit(&agent, code, requested).await;
-                        // Gated on `is_current`, so a stale exit cannot affect a newer life.
-                        if is_current {
-                            crate::session::advisor::on_exit(&agent).await;
-                            crate::session::readout::on_exit(&agent, code, requested).await;
-                            crate::session::subagents::on_exit(
-                                &agent,
-                                code,
-                                requested,
-                                stop_requested,
-                            )
-                            .await;
-                            crate::session::start_queue::on_exit(&agent, code, stop_requested)
-                                .await;
-                            crate::session::termination::on_exit(
-                                &agent,
-                                code,
-                                requested,
-                                stop_requested,
-                                was_already_stopped,
-                                epoch_at_exit,
-                            )
-                            .await;
-                        }
-                        break;
-                    }
-                    // The unbounded channel closes only when the process is gone.
-                    None => break,
-                }
-            }
-        });
-    }
-
-    /// Adds an error notice and sets `start-failed`, so a failed start never leaves a blank chat.
-    /// `pub(in crate::session)`: also called from `session::start_queue`.
-    pub(in crate::session) async fn record_start_failure(&self, detail: &str) {
-        self.append_notice(detail.to_string(), "error").await;
-        self.set_status(
-            SessionStatus::Stopped,
-            Some("start-failed"),
-            Some(detail.to_string()),
-        )
-        .await;
+        crate::session::working_mode::on_launched(self).await;
+        Ok(false)
     }
 
     /// Closes stdin, waits for a graceful exit, then force-kills the process tree.
@@ -463,9 +562,12 @@ impl SessionAgent {
         {
             let mut state = self.state.lock().await;
             state.stop_requested = true;
+            super::handoff_queue::clear(&mut state);
             // Bumped under this lock, before `start_lock` is awaited.
             state.shutdown_generation = state.shutdown_generation.wrapping_add(1);
         }
+        // Stop, archive, delete and app quit all end here, so none can leave a name held.
+        crate::session::subagents::release_personas(self).await;
         // Also reaches a start still queued or deferred, which has no process yet.
         self.cancel_start().await;
         let proc = { self.state.lock().await.process.clone() };
@@ -489,3 +591,7 @@ impl SessionAgent {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "launch.test.rs"]
+mod tests;

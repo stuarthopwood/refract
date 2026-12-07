@@ -2,8 +2,8 @@ import { ArchiveIcon } from 'lucide-react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { useSessionListStore, useSplitStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
-import type { Repository } from '../../../shared/model'
-import { GROUP_HEADER_ACTIONS_WIDTH_PX, GroupHeaderTrigger } from './GroupHeader'
+import { isProjectSession, type Repository } from '../../../shared/model'
+import { GROUP_HEADER_ACTIONS_WIDTH_PX, GroupHeaderRow, GroupHeaderTrigger } from './GroupHeader'
 import { groupWaitingState } from './sessionDisplay'
 import { SessionRow } from './SessionRow'
 
@@ -14,7 +14,7 @@ export function ArchivedGroup({
   sessions: SessionSummary[]
   repositoriesById: Map<string, Repository>
 }) {
-  const rows = sessions.filter((session) => repositoriesById.has(session.repositoryId))
+  const rows = sessions.filter((session): session is typeof session & { repositoryId: string } => isProjectSession(session) && repositoriesById.has(session.repositoryId))
   const sorted = [...rows].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
   const isOpen = useSessionListStore((state) => state.isArchivedGroupOpen())
   const containsVisibleSession = useSplitStore((state) => sorted.some((session) => state.paneSessionIds.includes(session.id)))
@@ -24,7 +24,7 @@ export function ArchivedGroup({
   return (
     <div className="flex flex-col" data-archived-group="">
       <Collapsible open={isOpen} onOpenChange={(open) => useSessionListStore.getState().setArchivedOpen(open)}>
-        <div className="group flex items-center gap-1 px-1">
+        <GroupHeaderRow>
           <GroupHeaderTrigger
             label="Archived"
             count={sorted.length}
@@ -33,7 +33,7 @@ export function ArchivedGroup({
             containsOpenSession={containsOpenSession}
           />
           <div aria-hidden className="shrink-0" style={{ width: GROUP_HEADER_ACTIONS_WIDTH_PX }} />
-        </div>
+        </GroupHeaderRow>
         <CollapsibleContent>
           <ul aria-label="Archived sessions" className="flex flex-col gap-0 py-1">
             {sorted.map((session) => (

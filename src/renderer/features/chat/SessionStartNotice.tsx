@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { LoaderCircleIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { SessionStartProgress } from '../../../shared/model'
@@ -13,7 +13,7 @@ interface SessionStartNoticeProps {
   cancelButtonRef: RefObject<HTMLButtonElement | null>
   onKeepWaiting: () => void
   onCancel: () => void
-  /** Set by `Transcript.tsx` when overlaying the dimmed history: adds a panel for text contrast. */
+  /** Set by `Transcript.tsx` when overlaying the blurred history: adds a panel for text contrast. */
   dimmed?: boolean
 }
 
@@ -66,7 +66,7 @@ export function SessionStartNotice({
       ) : (
         <p className="flex items-center gap-2 text-base text-muted-foreground">
           <span className="sr-only">{describeStartProgressLabel(startProgress.kind)}</span>
-          <LoaderCircleIcon aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+          <Spinner className="size-4 shrink-0" />
           <span aria-hidden="true" data-start-plain-text>{describeStartProgress(startProgress)}</span>
         </p>
       )}
@@ -81,11 +81,11 @@ export function SessionStartNotice({
           </p>
           <div className="flex gap-2">
             {startProgress.kind === 'prompt' && (
-              <Button type="button" size="sm" variant="outline" onClick={onKeepWaiting}>
+              <Button type="button" size="sm" variant="ghost" onClick={onKeepWaiting}>
                 Keep waiting
               </Button>
             )}
-            <Button type="button" ref={cancelButtonRef} size="sm" variant="outline" onClick={onCancel}>
+            <Button type="button" ref={cancelButtonRef} size="sm" variant="ghost" onClick={onCancel}>
               Cancel
             </Button>
           </div>

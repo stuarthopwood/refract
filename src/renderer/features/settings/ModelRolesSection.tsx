@@ -5,7 +5,8 @@
 // Catalog status renders once per kind per group (not per role) and keeps the error mounted
 // while retrying; a successful catalog retry moves focus to that kind's first role trigger.
 import { useEffect, useRef, useState } from 'react'
-import { Loader2Icon, OctagonXIcon } from 'lucide-react'
+import { OctagonXIcon } from 'lucide-react'
+import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
@@ -18,9 +19,11 @@ import { CHAT_MODEL_ROLES, MODEL_KIND_ROLES, ROLE_CATALOG_KIND } from '../../../
 import type { CatalogKind, ModelRoleId } from '../../../shared/model'
 import { defaultProvider, providersInCatalog } from './modelProviderFilter'
 import { AdvisorModelRow } from './AdvisorModelRow'
+import { PrewalkAutoRow } from './PrewalkAutoRow'
 import { ProviderSwitch } from './ProviderSwitch'
 import { CATALOG_KIND_LABEL, RoleCatalogStatus } from './RoleCatalogStatus'
 import { RoleRow } from './RoleRow'
+import { SuspectWindowsNotice } from './SuspectWindowsNotice'
 
 export interface RoleDescriptor {
   role: ModelRoleId
@@ -40,7 +43,10 @@ export const CHAT_ROLE_DESCRIPTORS: RoleDescriptor[] = [
   { role: 'widget', label: 'Widget', description: 'Designs background job charts; uses Smol until set.' },
   { role: 'memory', label: 'Memory', description: 'Recall and memory work; falls back to Tiny.' },
   { role: 'task', label: 'Task', description: 'Subagents started by the task tool.' },
-  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on); falls back to Slow." }
+  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on); falls back to Slow." },
+  { role: 'director', label: 'Director', description: 'The Session in Director mode: plans and delegates, never edits.' },
+  { role: 'manager', label: 'Manager', description: 'Manager Sessions that own one goal or lane (used by Managers).' },
+  { role: 'staff', label: 'Staff', description: 'Subagents the Director and Managers start; falls back to Task.' }
 ]
 
 const KIND_ROLE_DESCRIPTORS: RoleDescriptor[] = [
@@ -69,18 +75,19 @@ export const ROLE_FALLBACK_LABEL: Partial<Record<ModelRoleId, string>> = {
 }
 
 // Display order; Advisor's row reads Refract's launch value.
-const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRoleId[] }> = [
-  { title: 'Conversation', roles: ['default', 'plan', 'slow'] },
+export const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRoleId[] }> = [
+  { title: 'Main', roles: ['default', 'task', 'advisor', 'plan', 'slow'] },
+  { title: 'Director mode', roles: ['director', 'manager', 'staff'] },
   { title: 'Background', roles: ['smol', 'tiny', 'widget', 'memory', 'commit'] },
-  { title: 'Delegated', roles: ['task', 'advisor'] },
   { title: 'Media', roles: ['vision'] },
   { title: 'Model kinds', roles: ['image', 'web', 'speech', 'dictation', 'judge'] }
 ]
 
-// Only the two links the probe confirmed (omp-probe.md) name a fallback; every other unset role
-// is described by OMP picking one automatically.
-function unsetLabelFor(role: ModelRoleId): string {
-  return role === 'smol' || role === 'slow' ? 'Inherit Default' : 'OMP picks one automatically'
+// Only the links the probe confirmed (omp-probe.md) name a fallback; Staff follows Task by Refract's own rule.
+// Every other unset role is described by OMP picking one automatically.
+export function unsetLabelFor(role: ModelRoleId): string {
+  if (role === 'staff') return 'Follows Task'
+  return role === 'smol' || role === 'slow' ? 'Inherit Default' : 'The agent picks one automatically'
 }
 
 export function ModelRolesSection() {
@@ -234,7 +241,6 @@ export function ModelRolesSection() {
           catalogError={common.catalogError}
           selectedProvider={selectedProvider}
           announcePolite={announcePolite}
-          announceAssertive={announceAssertive}
         />
       )
     }
@@ -244,6 +250,7 @@ export function ModelRolesSection() {
         {...common}
         value={roles[role]}
         isPending={pendingRoles.has(role)}
+        saveState={pendingRoles.has(role) ? 'saving' : 'idle'}
         saveError={saveErrors[role]}
         overrideNote={overrideNotes[role]}
         unsetLabel={unsetLabelFor(role)}
@@ -269,7 +276,7 @@ export function ModelRolesSection() {
       title="Models"
       width="wide"
       headingRef={headingRef}
-      intro="Choose which model OMP uses for each role. Changes save immediately to OMP's global configuration and apply to new sessions, unless a project's own .omp config overrides a role."
+      intro="Choose which model the agent uses for each role. Changes save immediately to the agent's global configuration and apply to new sessions, unless a project's own .omp config overrides a role."
     >      <div aria-live="polite" className="sr-only">
         {polite}
       </div>
@@ -277,23 +284,21 @@ export function ModelRolesSection() {
         {assertive}
       </div>
       {!loaded ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2Icon aria-hidden className="size-4 animate-spin" />
-          Loading model roles…
-        </p>
+        <SkeletonLines announce label="Loading model roles…" widths={['w-full', 'w-full', 'w-3/4', 'w-full', 'w-2/3']} />
       ) : loadError ? (
         <Alert variant="destructive">
           <OctagonXIcon aria-hidden />
           <AlertTitle>Could not read model roles</AlertTitle>
           <AlertDescription>{loadError}</AlertDescription>
           <div className="col-start-2 mt-2">
-            <Button ref={retryLoadRef} variant="outline" size="sm" aria-disabled={retryingLoad || undefined} onClick={() => void handleRetryLoad()}>
+            <Button ref={retryLoadRef} variant="ghost" size="sm" className="aria-disabled:opacity-50" aria-disabled={retryingLoad || undefined} onClick={() => void handleRetryLoad()}>
               {retryingLoad ? 'Retrying…' : 'Retry'}
             </Button>
           </div>
         </Alert>
       ) : (
         <>
+          <SuspectWindowsNotice catalog={catalogs.chat} />
           <ProviderSwitch
             providers={providersInCatalog(catalogs.chat)}
             selected={selectedProvider}
@@ -304,6 +309,9 @@ export function ModelRolesSection() {
             }}
           />
           {ROLE_GROUPS.map(renderGroup)}
+          <SettingsGroup title="Auto-prewalk">
+            <PrewalkAutoRow announcePolite={announcePolite} />
+          </SettingsGroup>
         </>
       )}
     </SettingsPage>

@@ -1,106 +1,108 @@
 import { cn } from '@/lib/utils'
 import * as React from 'react'
-import { EMPTY_READOUT_ENTRY, useReadoutStore, useSettingsStore } from '@/state'
-import { openHostedPanel } from '../right-pane/hosted-panel-actions'
+import { ChevronRightIcon } from 'lucide-react'
+import { IconButton } from '@/components/IconButton'
+import { FadeCollapse } from '@/components/FadeCollapse'
+import { StageHeader } from '../subagents/card/StageHeader'
+import { stageAccessibleName } from '../subagents/card/stageRowModel'
+import { AgentShowButton } from './AgentShowButton'
+import { StageContextBrief } from './StageContextBrief'
 import { StageUsesLine } from './StageDependencies'
-import { rowVisibility } from './transcriptRowVisibility'
-import { JumpToStageContext } from './stageJump'
-import { formatElapsed } from './formatElapsed'
+import { SpineItem, SpineList } from './SpineList'
+import { SubagentGoalPreview } from './SubagentGoalPreview'
+import { SubagentCardButton } from './SubagentRow'
 import { stageHeading } from './stageMeta'
+import { useStickyDisclosure } from './useStickyDisclosure'
 import type { StageGroup } from './groupSubagentStages'
-import { overallStatus, stageSettleSummary, stageRunningSummary, stageTimeRange, type SubagentItem } from './subagentChainStatus'
-import {
-  chatRowStatus,
-  isSubagentSuccessStatus,
-  SUBAGENT_STATUS_LABEL,
-  SUBAGENT_SUCCESS_TEXT_CLASS,
-  SubagentStatusIcon,
-  subagentStatusTextClass,
-  summarizeSubagentStatuses
-} from '../subagents/subagentStatus'
+import type { SubagentRowStatus } from '../subagents/subagentStatus'
 
-function ChainAgentEntry({ item, sessionId }: { item: SubagentItem; sessionId: string | null }) {
-  const subagents = useReadoutStore((s) => (sessionId ? (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents : EMPTY_READOUT_ENTRY.subagents))
-  const match = subagents.find((s) => s.toolCallId === item.toolCallId && s.specIndex === item.specIndex)
-  const status = chatRowStatus(item.status)
-  const duration = item.durationMs != null ? formatElapsed(item.durationMs) : undefined
-  const content = (
-    <>
-      <SubagentStatusIcon status={status} />
-      <span className={cn('min-w-0 truncate', isSubagentSuccessStatus(status) && SUBAGENT_SUCCESS_TEXT_CLASS)} title={item.name}>
-        {item.name}
-      </span>
-      {duration && <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{duration}</span>}
-    </>
-  )
-  if (!match || !sessionId) {
-    return <span className="inline-flex max-w-48 items-center gap-1 px-2 py-1 text-sm text-muted-foreground">{content}</span>
-  }
-  return (
-    <button
-      type="button"
-      className="inline-flex max-w-48 items-center gap-1 rounded px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-      onClick={(event) =>
-        openHostedPanel('subagents', sessionId, {
-          selectSubagentId: match.id,
-          selectSubagentKey: `${match.toolCallId}:${match.specIndex}`,
-          opener: event.currentTarget
-        })
-      }
-    >
-      {content}
-    </button>
-  )
-}
+/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (FR-150 d). */
+export const stageToggleRowId = (stageId: string): string => `card:${stageId}`
 
 // A labelled `role="group"` per stage: `SpineList`'s `<ol>` only gives an unlabelled "1 of 2".
-export function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
-  const counts = summarizeSubagentStatuses(stage.items.map((item) => chatRowStatus(item.status)))
-  const status = overallStatus(counts)
-  const summaryText = status === 'running' ? stageRunningSummary(counts, stage.items.length) : stageSettleSummary(stage)
-  const { startedAt, endedAt } = stageTimeRange(stage.items)
-  const durationMs = startedAt != null && endedAt != null ? endedAt - startedAt : undefined
-  const stageLabel = stageHeading(stage.stageIndex, stage.label)
-  const speechHeading = stageHeading(stage.stageIndex, stage.label, true)
-  const transcriptDisplay = useSettingsStore((s) => s.settings.transcriptDisplay)
-  const jumpToStageRow = React.useContext(JumpToStageContext)
-  const canJump = rowVisibility(stage, transcriptDisplay) === 'visible' && sessionId != null && jumpToStageRow != null
-  const colorClass = subagentStatusTextClass(counts)
+// A running Stage opens, a settled all-succeeded one collapses, and one with a failed, cancelled or exited agent stays open so a failure is never hidden;
+// the developer's own toggle wins for the Session (FR-149).
+// The header and outcome always show, and the chevron is a plain button so automatic changes never move focus,
+// except an auto-collapse that would strand focus in the content, which hands it to the chevron.
+
+/** True when a Stage should be open without the developer's say: it is running, or an agent in it did not succeed. */
+export function stageOpensByDefault(status: SubagentRowStatus, counts: Pick<Record<SubagentRowStatus, number>, 'failed' | 'cancelled' | 'exited'>): boolean {
+  return status === 'running' || counts.failed > 0 || counts.cancelled > 0 || counts.exited > 0
+}
+
+/** True when an auto-collapse is about to make the content inert while focus sits inside it (WCAG 2.4.3); the chevron then takes focus. */
+export function shouldMoveFocusToChevron(wasExpanded: boolean, expanded: boolean, focusInsideContent: boolean): boolean {
+  return wasExpanded && !expanded && focusInsideContent
+}
+
+export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessionId }: { stage: StageGroup; sessionId: string | null }) {
+  const { status, counts } = stage.view
+  const { open: expanded, onOpenChange } = useStickyDisclosure(sessionId, stageToggleRowId(stage.id), stageOpensByDefault(status, counts), { latch: false })
+  const speechHeading = stageHeading(stage.stageIndex, stage.view.cleanTitle, true)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const chevronRef = React.useRef<HTMLButtonElement>(null)
+  const wasExpandedRef = React.useRef(expanded)
+  // A layout effect: it runs after the commit that makes `FadeCollapse` inert but before the browser drops focus to <body>.
+  React.useLayoutEffect(() => {
+    const wasExpanded = wasExpandedRef.current
+    wasExpandedRef.current = expanded
+    const active = document.activeElement
+    if (shouldMoveFocusToChevron(wasExpanded, expanded, active != null && contentRef.current?.contains(active) === true)) chevronRef.current?.focus({ preventScroll: true })
+  }, [expanded])
+  const soloItem = stage.items.length === 1 ? stage.items[0]! : undefined
+  // pl-10 = the row's px-4 (16px), the 16px status column and its 8px gap, so the brief, "Uses:" and the agents start under the title.
+  const columnClassName = 'pl-10 pr-4'
   return (
-    <div
-      role="group"
-      aria-label={`${speechHeading}, ${summaryText}${status === 'running' ? `, ${SUBAGENT_STATUS_LABEL[status]}` : ''}${durationMs != null ? `, ${formatElapsed(durationMs)}` : ''}`}
-      className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-2 text-sm"
-    >
-      {canJump ? (
-        <button
-          type="button"
-          title={`Go to ${stageLabel}`}
-          className={cn(
-            'min-w-0 max-w-full cursor-pointer truncate rounded px-1 -mx-1 py-1 hover:bg-muted hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-            colorClass
+    // aria-live="off": the running Stage's outcome line changes often and must not be announced; the settle announcer speaks for it.
+    <div role="group" aria-label={stageAccessibleName(stage.view)} aria-live="off" className="@container text-sm" data-status={status}>
+      <StageHeader
+        stage={stage.view}
+        expanded={expanded}
+        columnFocusable
+        trailing={
+          <IconButton
+            ref={chevronRef}
+            variant="ghost"
+            size="icon-xs"
+            aria-expanded={expanded}
+            label={`${speechHeading} agents`}
+            onClick={() => onOpenChange(!expanded)}
+          >
+            <ChevronRightIcon aria-hidden className={cn('size-4 transition-transform motion-reduce:transition-none', expanded && 'rotate-90')} />
+          </IconButton>
+        }
+      />
+      <FadeCollapse show={expanded}>
+        <div ref={contentRef} className="space-y-1 pb-2">
+          {stage.context && <StageContextBrief id={`${stage.id}-context`} context={stage.context} className={columnClassName} />}
+          {/* A context-less solo Stage's goal renders here, before "Uses:", matching the context-bearing order. */}
+          {!stage.context && soloItem && (
+            <div className={columnClassName}>
+              <SubagentGoalPreview task={soloItem.task} sessionId={sessionId} />
+            </div>
           )}
-          aria-label={`Go to ${speechHeading}`}
-          onClick={() => jumpToStageRow(stage.id)}
-        >
-          {stageLabel}
-        </button>
-      ) : (
-        <span className={cn('min-w-0 max-w-full truncate', colorClass)} title={stageLabel}>
-          {stageLabel}
-        </span>
-      )}
-      {durationMs != null && (
-        <span aria-hidden="true" className="shrink-0 tabular-nums text-xs text-muted-foreground">
-          {formatElapsed(durationMs)}
-        </span>
-      )}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {stage.items.map((item) => (
-          <ChainAgentEntry key={item.id} item={item} sessionId={sessionId} />
-        ))}
-      </div>
-      <StageUsesLine dependencies={stage.dependencies} sessionId={sessionId} className="basis-full" />
+          <StageUsesLine dependencies={stage.view.dependencies} sessionId={sessionId} className={columnClassName} />
+          {/* No rail or elbows (#2235); the agents are divider rows, one box (the card) around the lot (#2668). */}
+          <SpineList bare className={columnClassName}>
+            {stage.items.map((item, index) => {
+              const agent = stage.view.agents[index]!
+              return (
+                <SpineItem key={item.id} isNew={false} className="group/agent border-t border-divider first:border-t-0">
+                  {/* The row is one button, so Show sits beside it, never inside it; it appears on hover or focus and stays out of sight otherwise. */}
+                  <div className="flex items-start gap-1">
+                    <div className="min-w-0 flex-1">
+                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
+                    </div>
+                    <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
+                      <AgentShowButton item={item} name={agent.displayName} sessionId={sessionId} />
+                    </div>
+                  </div>
+                </SpineItem>
+              )
+            })}
+          </SpineList>
+        </div>
+      </FadeCollapse>
     </div>
   )
-}
+})

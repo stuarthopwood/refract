@@ -23,7 +23,7 @@ const SHOTS_DIR =
 // Matches `file_attachments.rs`'s MAX_INLINE_FILE_BYTES.
 const MAX_INLINE_FILE_BYTES = 262_144;
 
-// `name` is the Profile-menu Theme item text; theme.preview() only recolours the title bar, so a real menu switch is needed.
+// `name` is the Profile-menu Theme item text; a real menu switch is needed to change the theme class.
 const THEMES = [
   { id: 'dark', name: 'Dark' },
   { id: 'obsidian', name: 'Obsidian' },
@@ -110,11 +110,10 @@ async function main() {
       `(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`,
       { timeoutMs: 60_000, label: 'Readiness green (fake omp)' }
     );
-    await cdp.click(`document.querySelector('[data-readiness-primary]')`);
-    await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
+    await cdp.openLocalFolderDialog();
     await cdp.click(`document.querySelector('[role="dialog"] input')`);
     await cdp.send('Input.insertText', { text: repoDir });
-    await cdp.clickByText('Add repository', { inDialog: true });
+    await cdp.clickByText('Add project', { inDialog: true });
     await cdp.waitFor(
       `!!Array.from(document.querySelectorAll('[aria-label]')).find((el) => el.getAttribute('aria-label').startsWith('New session from a branch in '))`,
       { timeoutMs: 30_000, label: 'Scratch repository added' }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::remove_tree::{checked_canonical_path, ContainmentCheck};
 
-use super::git::{GitError, GitErrorCode};
+use super::git::{shown_path, GitError, GitErrorCode};
 use super::worktrees::worktrees_root;
 
 mod diag;
@@ -17,13 +17,29 @@ pub struct Holder {
     pub pid: u32,
 }
 
+// Shown paths are lexically cleaned (`..` collapsed, separators normalised) so a user never sees one.
+fn shown(path: &Path) -> String {
+    shown_path(path)
+}
+
 // Cheap containment guard so a bad registry entry never reaches Restart Manager or the probe.
 fn outside_worktrees_root_refusal(worktree_path: &Path) -> GitError {
     GitError::new(
         GitErrorCode::WorktreeFailed,
         format!(
             "Refract did not delete anything. {} is outside Refract's worktree folder, so Refract will not check it for holders or remove it. Nothing was touched.",
-            worktree_path.display()
+            shown(worktree_path)
+        ),
+    )
+}
+
+// A failed lstat/canonicalise is not evidence of a link, so it must not read as "outside".
+fn unreadable_containment_refusal(worktree_path: &Path, source: &std::io::Error) -> GitError {
+    GitError::new(
+        GitErrorCode::WorktreeFailed,
+        format!(
+            "Refract did not delete anything. It could not check {} ({source}), so it cannot tell whether a program has it open. Nothing was touched. Close any terminal or editor open in that folder, then choose Retry.",
+            shown(worktree_path)
         ),
     )
 }
@@ -54,7 +70,7 @@ fn named_holders_message(worktree_path: &Path, holders: &[Holder]) -> String {
         .join(", ");
     format!(
         "Refract did not delete anything. {who} still has {} open. Close it, then choose Retry.",
-        worktree_path.display()
+        shown(worktree_path)
     )
 }
 
@@ -65,9 +81,9 @@ const FOLDER_IN_USE_MESSAGE: &str =
 fn rename_back_failed_message(worktree_path: &Path, probe_path: &Path) -> String {
     format!(
         "Refract did not delete anything, but could not rename {} back after checking whether it was in use. Nothing was lost: your files are currently at {}. Move that folder back to {} yourself, then choose Retry.",
-        worktree_path.display(),
-        probe_path.display(),
-        worktree_path.display()
+        shown(worktree_path),
+        shown(probe_path),
+        shown(worktree_path)
     )
 }
 
@@ -86,8 +102,11 @@ pub async fn check_named_holders(
         .unwrap_or(ContainmentCheck::OutsideBoundary);
     let canonical_path = match check {
         ContainmentCheck::Missing => return Ok(()),
-        ContainmentCheck::OutsideBoundary | ContainmentCheck::Unreadable(_) => {
+        ContainmentCheck::OutsideBoundary => {
             return Err(outside_worktrees_root_refusal(worktree_path))
+        }
+        ContainmentCheck::Unreadable(source) => {
+            return Err(unreadable_containment_refusal(worktree_path, &source))
         }
         ContainmentCheck::Ok(p) => p,
     };
@@ -135,8 +154,11 @@ pub async fn check_folder_in_use(
             }
             return Ok(());
         }
-        ContainmentCheck::OutsideBoundary | ContainmentCheck::Unreadable(_) => {
+        ContainmentCheck::OutsideBoundary => {
             return Err(outside_worktrees_root_refusal(worktree_path))
+        }
+        ContainmentCheck::Unreadable(source) => {
+            return Err(unreadable_containment_refusal(worktree_path, &source))
         }
         ContainmentCheck::Ok(p) => p,
     };
@@ -148,7 +170,7 @@ pub async fn check_folder_in_use(
 fn stale_probe_message(probe_path: &Path) -> String {
     format!(
         "Refract did not delete anything. A leftover probe folder from an earlier attempt still exists at {}. Remove it yourself, then choose Retry.",
-        probe_path.display()
+        shown(probe_path)
     )
 }
 
@@ -211,6 +233,9 @@ async fn probe_folder_in_use(worktree_path: &Path) -> Result<(), GitError> {
     }
     Ok(())
 }
+
+/// Also used by the scratch sweep, to leave a live process's folder alone.
+pub(crate) use imp::is_pid_alive;
 
 #[cfg(target_os = "windows")]
 mod imp {
@@ -343,8 +368,10 @@ mod imp {
         out
     }
 
-    /// True only if `pid` is a real, still-running process. Diagnostic-only, never a decision.
-    pub(super) fn is_pid_alive(pid: u32) -> bool {
+    /// Only `ERROR_INVALID_PARAMETER` proves no such process exists. Any other `OpenProcess`
+    /// failure (e.g. access denied) leaves the pid possibly running, so it reads as alive: the
+    /// scratch sweep deletes a dead owner's folder, and a wrong "dead" would delete a live one's.
+    pub(crate) fn is_pid_alive(pid: u32) -> bool {
         use windows::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
         use windows::Win32::System::Threading::{
             GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -365,14 +392,22 @@ mod imp {
         }
         // SAFETY: read-only API calls; handle closed via `HandleGuard` on every return path.
         unsafe {
-            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-                return false;
+            let handle = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                Ok(handle) => handle,
+                Err(err) => return !open_error_means_no_such_process(err.code()),
             };
             let guard = HandleGuard(handle);
             let mut exit_code: u32 = 0;
-            GetExitCodeProcess(guard.0, &mut exit_code).is_ok()
-                && exit_code == STILL_ACTIVE.0 as u32
+            // A failed exit-code read proves nothing, so it keeps the pid alive.
+            match GetExitCodeProcess(guard.0, &mut exit_code) {
+                Ok(()) => exit_code == STILL_ACTIVE.0 as u32,
+                Err(_) => true,
+            }
         }
+    }
+
+    pub(super) fn open_error_means_no_such_process(code: windows::core::HRESULT) -> bool {
+        code == windows::Win32::Foundation::ERROR_INVALID_PARAMETER.to_hresult()
     }
 
     /// Returns named Restart Manager holders under `worktree_path`, minus `exclude_pids`.
@@ -474,7 +509,60 @@ mod imp {
         Vec::new()
     }
 
-    pub(super) fn is_pid_alive(_pid: u32) -> bool {
+    pub(crate) fn is_pid_alive(_pid: u32) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unreadable_containment_refusal_names_the_cause_and_is_not_the_outside_wording() {
+        let source = std::io::Error::from_raw_os_error(5);
+        let msg = unreadable_containment_refusal(Path::new("C:/w/s1"), &source).message;
+        assert!(msg.contains("could not check"), "{msg}");
+        assert!(msg.contains("choose Retry"), "{msg}");
+        assert!(!msg.contains("outside"), "{msg}");
+    }
+
+    #[test]
+    fn shown_paths_collapse_dot_dot_so_a_session_path_never_shows_one() {
+        let raw =
+            Path::new("C:\\r\\scratch-repo\\..\\pinion-worktrees\\scratch-repo\\brave-puffin");
+        let shown = shown(raw);
+        assert!(!shown.contains(".."), "{shown}");
+        assert!(
+            shown.ends_with("pinion-worktrees\\scratch-repo\\brave-puffin")
+                || shown.ends_with("pinion-worktrees/scratch-repo/brave-puffin"),
+            "{shown}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "worktree_holders_probe_tests.rs"]
+mod probe_tests;
+
+#[cfg(all(test, windows))]
+mod pid_tests {
+    use super::imp::{is_pid_alive, open_error_means_no_such_process};
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER};
+
+    #[test]
+    fn only_invalid_parameter_means_no_such_process() {
+        assert!(open_error_means_no_such_process(
+            ERROR_INVALID_PARAMETER.to_hresult()
+        ));
+        assert!(!open_error_means_no_such_process(
+            ERROR_ACCESS_DENIED.to_hresult()
+        ));
+    }
+
+    #[test]
+    fn this_process_is_alive_and_pid_zero_is_not() {
+        assert!(is_pid_alive(std::process::id()));
+        assert!(!is_pid_alive(0));
     }
 }

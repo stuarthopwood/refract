@@ -17,7 +17,7 @@ struct Issue {
 }
 
 const ISSUES: &[Issue] = &[
-    Issue { repo: "octocat/hello-world", number: 12, title: "Crash when saving a draft", state: "OPEN", labels: &["bug"], assignee: true, author_me: true, mention: false, comments: 3 },
+    Issue { repo: "octocat/hello-world", number: 12, title: "Crash when saving a draft", state: "OPEN", labels: &["bug", "enhancement", "docs", "p1"], assignee: true, author_me: true, mention: false, comments: 3 },
     Issue { repo: "octocat/hello-world", number: 7, title: "Saving fails on Windows", state: "CLOSED", labels: &["bug"], assignee: false, author_me: false, mention: false, comments: 1 },
     Issue { repo: "octocat/hello-world", number: 20, title: "Docs mention the old flag", state: "OPEN", labels: &["docs"], assignee: false, author_me: false, mention: true, comments: 0 },
     Issue { repo: "octocat/spoon-knife", number: 3, title: "Spoon bends under load", state: "OPEN", labels: &["enhancement"], assignee: false, author_me: true, mention: false, comments: 2 },
@@ -81,8 +81,15 @@ fn main() {
         r#"[{"name":"bug","color":"d73a4a","description":""},{"name":"enhancement","color":"a2eeef","description":""},{"name":"docs","color":"0075ca","description":""}]"#.to_string()
     } else if joined.starts_with("issue list") {
         let state = flag(&args, "--state").unwrap_or_else(|| "open".into());
-        let label = flag(&args, "--label");
-        let search = flag(&args, "--search").map(|s| s.to_lowercase());
+        let raw_search = flag(&args, "--search").unwrap_or_default().to_lowercase();
+        let (text, label_clause) = match raw_search.find("label:") {
+            Some(at) => (raw_search[..at].trim().to_string(), Some(raw_search[at + 6..].to_string())),
+            None => (raw_search.trim().to_string(), None),
+        };
+        let labels: Vec<String> = label_clause
+            .map(|c| c.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect())
+            .unwrap_or_default();
+        let search = if text.is_empty() { None } else { Some(text) };
         let assignee = flag(&args, "--assignee").is_some();
         let author = flag(&args, "--author").is_some();
         let mention = flag(&args, "--mention").is_some();
@@ -93,7 +100,7 @@ fn main() {
             .filter(|i| !assignee || i.assignee)
             .filter(|i| !author || i.author_me)
             .filter(|i| !mention || i.mention)
-            .filter(|i| label.as_ref().map_or(true, |l| i.labels.contains(&l.as_str())))
+            .filter(|i| labels.is_empty() || labels.iter().any(|l| i.labels.contains(&l.as_str())))
             .filter(|i| search.as_ref().map_or(true, |s| i.title.to_lowercase().contains(s)))
             .map(|i| row(i, false))
             .collect();

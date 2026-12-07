@@ -1,14 +1,21 @@
-import { MessageSquareXIcon, PauseIcon, PlayIcon, SearchIcon, SplitSquareHorizontalIcon } from 'lucide-react'
+import { MessageSquareXIcon, PauseIcon, PlayIcon, SearchIcon, SplitSquareHorizontalIcon, Undo2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { PanelHeader, WINDOW_CONTROLS_OVERLAY_STYLE } from '@/components/PanelHeader'
+import { IconButton } from '@/components/IconButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSessionsStore } from '@/state'
 import { closeChatFind, EMPTY_CHAT_FIND, openChatFind, useChatFindStore } from '@/state/chat-find-store'
 import { displayLabel, displayStatus, StateIcon } from '@/features/sessions/sessionDisplay'
+import type { PauseState } from '../../../shared/ipc-pause'
 import { canTogglePause, setSessionPaused } from './pauseActions'
 import { HiddenMarker } from '@/features/sessions/HiddenMarker'
+import { ManagerMarker } from '@/features/sessions/ManagerMarker'
+import { GoalMarker } from '@/features/sessions/GoalMarker'
 import { ConversationSwitcher } from './ConversationSwitcher'
+import { HeaderPrControls } from './header/HeaderPrControls'
+import { RemoteAccessSlot } from './RemoteAccessButton'
+import { ProjectConfigNotice } from './header/ProjectConfigNotice'
 
 interface ChatHeaderProps {
   sessionId: string
@@ -17,6 +24,11 @@ interface ChatHeaderProps {
   otherSessionName?: string
   onSwapToOther?: () => void
   reservesWindowControls: boolean
+}
+
+function pauseLabel(pause: PauseState | undefined, name: string): string {
+  if (pause === 'pausing') return `Cancel pause for ${name}`
+  return pause ? `Resume ${name}` : `Pause ${name} after this turn`
 }
 
 export function ChatHeader({
@@ -32,99 +44,71 @@ export function ChatHeader({
   if (!session) return null
 
   return (
-    <header className="drag-region titlebar-surface flex h-10 shrink-0 items-center justify-between gap-2 px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <PanelHeader
+      as="header"
+      className="@container/chat"
+      windowControlsSpacerStyle={reservesWindowControls ? WINDOW_CONTROLS_OVERLAY_STYLE : undefined}
+      actions={
+        <>
+          {otherSessionName && onSwapToOther && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 min-w-8 max-w-40 shrink gap-2 px-2 text-xs"
+                  onClick={onSwapToOther}
+                  aria-label={`Switch to ${otherSessionName}`}
+                  aria-describedby={undefined}
+                >
+                  <SplitSquareHorizontalIcon aria-hidden className="size-4 shrink-0" />
+                  <span className="truncate">{otherSessionName}</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{`Switch to ${otherSessionName}`}</TooltipContent>
+            </Tooltip>
+          )}
+          <HeaderPrControls sessionId={sessionId} />
+          <ConversationSwitcher sessionId={sessionId} />
+          <RemoteAccessSlot state={session} />
+          {canTogglePause(session) && (
+            <IconButton
+              label={pauseLabel(session.pause, session.name)}
+              onClick={() => void setSessionPaused(sessionId, !session.pause)}
+            >
+              {session.pause === 'pausing' ? <Undo2Icon aria-hidden className="size-4" /> : session.pause ? <PlayIcon aria-hidden className="size-4" /> : <PauseIcon aria-hidden className="size-4" />}
+            </IconButton>
+          )}
+          <IconButton
+            label="Find in chat"
+            shortcut={['Ctrl', 'F']}
+            onClick={(event) => (findOpen ? closeChatFind(sessionId) : openChatFind(sessionId, event.currentTarget))}
+            aria-expanded={findOpen}
+          >
+            <SearchIcon aria-hidden className="size-4" />
+          </IconButton>
+          {onClose && (
+            <IconButton label={`Close ${session.name} chat pane`} shortcut={['Ctrl', 'W']} onClick={onClose}>
+              <MessageSquareXIcon aria-hidden className="size-4" />
+            </IconButton>
+          )}
+        </>
+      }
+    >
+      <div className="flex min-w-24 flex-1 items-center gap-2 overflow-hidden">
         <StateIcon status={displayStatus(session)} />
         <span className="sr-only">{displayLabel(session)}</span>
         <span className="min-w-0 truncate text-sm font-medium" title={session.name}>{session.name}</span>
         {session.hiddenAt && <HiddenMarker />}
-        <span className="min-w-0 truncate text-xs text-muted-foreground" title={session.branch}>{session.branch}</span>
+        {session.manager && <ManagerMarker focusable />}
+        <GoalMarker sessionId={session.id} />
+        <span className="min-w-0 truncate text-xs text-muted-foreground" title={session.branch ?? undefined}>{session.branch}</span>
+        <ProjectConfigNotice session={session} />
         {focused && (
           <Badge variant="focused">Focused</Badge>
         )}
       </div>
-      <div className="no-drag-region flex shrink-0 items-center gap-2">
-        {otherSessionName && onSwapToOther && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-6 gap-2 px-2 text-xs"
-            onClick={onSwapToOther}
-            aria-label={`Switch to ${otherSessionName}`}
-          >
-            <SplitSquareHorizontalIcon aria-hidden className="size-4" />
-            {otherSessionName}
-          </Button>
-        )}
-        <div className="shrink-0">
-          <ConversationSwitcher sessionId={sessionId} />
-        </div>
-        {canTogglePause(session) && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => void setSessionPaused(sessionId, !session.pause)}
-                aria-label={session.pause === 'pausing' ? `Cancel pause for ${session.name}` : session.pause ? `Resume ${session.name}` : `Pause ${session.name}`}
-              >
-                {session.pause ? <PlayIcon aria-hidden className="size-4" /> : <PauseIcon aria-hidden className="size-4" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{session.pause === 'pausing' ? 'Cancel pause' : session.pause ? 'Resume' : 'Pause after this turn'}</TooltipContent>
-          </Tooltip>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={(event) => (findOpen ? closeChatFind(sessionId) : openChatFind(sessionId, event.currentTarget))}
-              aria-label="Find in chat"
-              aria-expanded={findOpen}
-              aria-keyshortcuts="Control+F"
-            >
-              <SearchIcon aria-hidden className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Find in chat
-            <KbdGroup>
-              <Kbd>Ctrl</Kbd>
-              <Kbd>F</Kbd>
-            </KbdGroup>
-          </TooltipContent>
-        </Tooltip>
-        {onClose && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={onClose}
-                aria-label={`Close ${session.name} chat pane`}
-                aria-keyshortcuts="Control+W"
-              >
-                <MessageSquareXIcon aria-hidden className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Close {session.name} chat pane
-              <KbdGroup>
-                <Kbd>Ctrl</Kbd>
-                <Kbd>W</Kbd>
-              </KbdGroup>
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {reservesWindowControls && (
-          <div aria-hidden className="shrink-0" style={{ width: 'calc(100vw - env(titlebar-area-width, 100vw))' }} />
-        )}
-      </div>
-    </header>
+    </PanelHeader>
   )
 }

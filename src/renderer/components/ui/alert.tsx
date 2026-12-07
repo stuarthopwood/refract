@@ -10,6 +10,7 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        warning: "bg-card text-card-foreground *:[svg]:text-severity-warning forced-colors:*:[svg]:text-[CanvasText]",
       },
       box: {
         default: "",
@@ -89,7 +90,7 @@ function AlertActions({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="alert-actions"
-      className={cn("mt-1 flex flex-wrap items-center gap-2", className)}
+      className={cn("mt-1 flex flex-wrap items-center gap-2 group-has-[>svg]/alert:col-start-2", className)}
       {...props}
     />
   )

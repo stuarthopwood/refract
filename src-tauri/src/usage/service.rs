@@ -1,5 +1,5 @@
-// The Usage ingest service: one lazily started thread owns the writer connection to `usage.db`.
-// It scans on start and every five minutes, and ingests single files on `nudge`.
+// The Usage ingest service: one thread owns the writer connection to `usage.db`. It is started at
+// app launch, scans then and every five minutes, and ingests single files on `nudge`.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,11 +7,11 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use serde::Serialize;
 
 use super::project_label::ProjectIndex;
-use super::{ingest, paths, rollup, scan, schema};
+use super::{copilot_cli, ingest, paths, relabel, scan, schema};
 
 const SCAN_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const EMIT_INTERVAL: Duration = Duration::from_secs(1);
@@ -25,6 +25,7 @@ pub struct UsageStatus {
     pub sessions_done: usize,
     pub sessions_dir: String,
     pub found: bool,
+    pub scan_completed: bool,
 }
 
 /// Supplies the current Projects and Worktrees for Project labelling; called once per pass.
@@ -37,19 +38,20 @@ enum Msg {
     /// The five-minute timer fired; unlike `Scan` it is not deduped through `scan_pending`.
     Rescan,
     Nudge(PathBuf),
-    /// `stop()` ran: the worker drops its connection and sleeps until the next `start()`.
-    Stop,
 }
 
 struct Inner {
     root: PathBuf,
+    /// Copilot CLI's `session-state` folder; scanned on every pass, never nudged.
+    copilot_root: PathBuf,
     db_path: PathBuf,
     projects: ProjectsProvider,
     emit: StatusEmit,
     status: Mutex<UsageStatus>,
     last_error: Mutex<Option<String>>,
-    started: AtomicBool,
     scan_pending: AtomicBool,
+    /// The index the stored labels were last recomputed under.
+    labelled: Mutex<Option<ProjectIndex>>,
 }
 
 pub struct UsageService {
@@ -61,6 +63,7 @@ impl UsageService {
     pub fn new(emit: StatusEmit, projects: ProjectsProvider) -> Self {
         Self::with_paths(
             paths::sessions_dir(),
+            paths::copilot_sessions_dir(),
             paths::usage_db_path(),
             emit,
             projects,
@@ -69,6 +72,7 @@ impl UsageService {
 
     pub fn with_paths(
         root: PathBuf,
+        copilot_root: PathBuf,
         db_path: PathBuf,
         emit: StatusEmit,
         projects: ProjectsProvider,
@@ -81,30 +85,22 @@ impl UsageService {
         Self {
             inner: Arc::new(Inner {
                 root,
+                copilot_root,
                 db_path,
                 projects,
                 emit,
                 status: Mutex::new(status),
                 last_error: Mutex::new(None),
-                started: AtomicBool::new(false),
                 scan_pending: AtomicBool::new(false),
+                labelled: Mutex::new(None),
             }),
             tx: Mutex::new(None),
         }
     }
 
-    /// Starts ingesting (idempotent): the first call spawns the worker and queues a scan.
+    /// Starts ingesting (idempotent): the first call spawns the worker, each call queues a scan.
     pub fn start(&self) {
-        self.inner.started.store(true, Ordering::SeqCst);
         self.send(Msg::Scan);
-    }
-
-    /// Stops periodic scans and nudges; an in-flight scan stops between files.
-    pub fn stop(&self) {
-        self.inner.started.store(false, Ordering::SeqCst);
-        if let Some(tx) = lock(&self.tx).as_ref() {
-            let _ = tx.send(Msg::Stop);
-        }
     }
 
     pub fn status(&self) -> UsageStatus {
@@ -121,7 +117,7 @@ impl UsageService {
     /// Ingests one changed session file now. Ignores anything that is not a `.jsonl` under the
     /// sessions directory, or a path that climbs out of it with `..`.
     pub fn nudge(&self, path: &Path) {
-        if !self.inner.started.load(Ordering::SeqCst) || !self.accepts(path) {
+        if !self.accepts(path) {
             return;
         }
         self.send(Msg::Nudge(path.to_path_buf()));
@@ -146,6 +142,7 @@ impl UsageService {
                 .spawn(move || worker(&inner, &rx));
             if let Err(e) = spawned {
                 *lock(&self.inner.last_error) = Some(format!("usage worker: {e}"));
+                mark_scan_completed(&self.inner);
                 self.inner.scan_pending.store(false, Ordering::SeqCst);
                 return;
             }
@@ -174,35 +171,11 @@ fn worker(inner: &Inner, rx: &Receiver<Msg>) {
     let mut conn: Option<Connection> = None;
     let mut next_scan = Instant::now() + SCAN_INTERVAL;
     loop {
-        // Idle: block with no timer so nothing rescans. Started: the timer retries open_db.
-        let msg = if inner.started.load(Ordering::SeqCst) {
-            match rx.recv_timeout(next_scan.saturating_duration_since(Instant::now())) {
-                Ok(msg) => msg,
-                Err(RecvTimeoutError::Timeout) => Msg::Rescan,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        } else {
-            match rx.recv() {
-                Ok(msg) => msg,
-                Err(_) => break,
-            }
+        let msg = match rx.recv_timeout(next_scan.saturating_duration_since(Instant::now())) {
+            Ok(msg) => msg,
+            Err(RecvTimeoutError::Timeout) => Msg::Rescan,
+            Err(RecvTimeoutError::Disconnected) => break,
         };
-        let started = inner.started.load(Ordering::SeqCst);
-        match msg {
-            Msg::Stop => {
-                if !started {
-                    conn = None;
-                }
-                continue;
-            }
-            Msg::Scan | Msg::Rescan | Msg::Nudge(_) if !started => {
-                if matches!(msg, Msg::Scan) {
-                    inner.scan_pending.store(false, Ordering::SeqCst);
-                }
-                continue;
-            }
-            _ => {}
-        }
         if conn.is_none() {
             match schema::open_db(&inner.db_path) {
                 Ok(c) => {
@@ -210,9 +183,11 @@ fn worker(inner: &Inner, rx: &Receiver<Msg>) {
                     conn = Some(c);
                 }
                 Err(e) => {
+                    log::warn!("usage db unavailable: {e}");
                     *lock(&inner.last_error) = Some(e.to_string());
                     inner.scan_pending.store(false, Ordering::SeqCst);
                     next_scan = Instant::now() + SCAN_INTERVAL;
+                    mark_scan_completed(inner);
                     continue;
                 }
             }
@@ -229,7 +204,6 @@ fn worker(inner: &Inner, rx: &Receiver<Msg>) {
                 next_scan = Instant::now() + SCAN_INTERVAL;
             }
             Msg::Nudge(path) => nudge_one(inner, c, &path),
-            Msg::Stop => {}
         }
     }
 }
@@ -240,11 +214,20 @@ fn set_status(inner: &Inner, f: impl FnOnce(&mut UsageStatus)) -> UsageStatus {
     status.clone()
 }
 
+/// Flips `scan_completed` and emits once, so a database that stays unavailable does not re-emit on every nudge.
+fn mark_scan_completed(inner: &Inner) {
+    let mut flipped = false;
+    let snapshot = set_status(inner, |s| {
+        flipped = !std::mem::replace(&mut s.scan_completed, true)
+    });
+    if flipped {
+        (inner.emit)(&snapshot);
+    }
+}
+
 fn full_scan(inner: &Inner, conn: &mut Connection) {
     let projects = (inner.projects)();
-    if let Err(e) = relabel_all(conn, &inner.root, &projects) {
-        log::warn!("usage relabel failed: {e}");
-    }
+    run_relabel(inner, conn, &projects);
     let found = inner.root.is_dir();
     (inner.emit)(&set_status(inner, |s| {
         s.running = true;
@@ -252,31 +235,61 @@ fn full_scan(inner: &Inner, conn: &mut Connection) {
         s.sessions_done = 0;
     }));
     let mut last_emit = Instant::now();
-    let report = scan::scan(
-        conn,
-        &inner.root,
-        &projects,
-        &mut |seen, done| {
-            let snapshot = set_status(inner, |s| {
-                s.sessions_seen = seen;
-                s.sessions_done = done;
-            });
-            if last_emit.elapsed() >= EMIT_INTERVAL {
-                last_emit = Instant::now();
-                (inner.emit)(&snapshot);
-            }
-        },
-        &|| !inner.started.load(Ordering::SeqCst),
-    );
+    let report = scan::scan(conn, &inner.root, &projects, &mut |seen, done| {
+        let snapshot = set_status(inner, |s| {
+            s.sessions_seen = seen;
+            s.sessions_done = done;
+        });
+        if last_emit.elapsed() >= EMIT_INTERVAL {
+            last_emit = Instant::now();
+            (inner.emit)(&snapshot);
+        }
+    });
+    let omp_seen = report.seen;
+    let omp_done = report.done;
+    let copilot = copilot_cli::scan(conn, &inner.copilot_root, &projects, &mut |seen, done| {
+        let snapshot = set_status(inner, |s| {
+            s.sessions_seen = omp_seen + seen;
+            s.sessions_done = omp_done + done;
+        });
+        if last_emit.elapsed() >= EMIT_INTERVAL {
+            last_emit = Instant::now();
+            (inner.emit)(&snapshot);
+        }
+    });
+    let report = scan::ScanReport {
+        seen: omp_seen + copilot.seen,
+        done: omp_done + copilot.done,
+        new_messages: report.new_messages + copilot.new_messages,
+    };
+    // Files ingested above were labelled one by one; this merges case-duplicate folder rows.
+    run_relabel(inner, conn, &projects);
     (inner.emit)(&set_status(inner, |s| {
         s.running = false;
         s.sessions_seen = report.seen;
         s.sessions_done = report.done;
+        s.scan_completed = true;
     }));
+}
+
+/// Relabels stored rows when the registry changed since the last relabel, so a Project added
+/// between scans takes effect on the next ingested message rather than the next full scan.
+fn relabel_if_changed(inner: &Inner, conn: &mut Connection, projects: &ProjectIndex) {
+    if lock(&inner.labelled).as_ref() != Some(projects) {
+        run_relabel(inner, conn, projects);
+    }
+}
+
+fn run_relabel(inner: &Inner, conn: &mut Connection, projects: &ProjectIndex) {
+    match relabel::relabel(conn, &inner.root, projects) {
+        Ok(()) => *lock(&inner.labelled) = Some(projects.clone()),
+        Err(e) => log::warn!("usage relabel failed: {e}"),
+    }
 }
 
 fn nudge_one(inner: &Inner, conn: &mut Connection, path: &Path) {
     let projects = (inner.projects)();
+    relabel_if_changed(inner, conn, &projects);
     let agent = scan::agent_type_for(path, &inner.root);
     loop {
         match ingest::ingest_file(conn, path, agent, &inner.root, &projects) {
@@ -294,34 +307,4 @@ fn nudge_one(inner: &Inner, conn: &mut Connection, path: &Path) {
             }
         }
     }
-}
-
-/// Recomputes Project labels after a Project is added, renamed or removed; moves changed rollups.
-fn relabel_all(
-    conn: &mut Connection,
-    root: &Path,
-    projects: &ProjectIndex,
-) -> rusqlite::Result<()> {
-    let rows: Vec<(String, String, String)> = {
-        let mut stmt = conn.prepare(
-            "SELECT session_file, cwd, project_label FROM file_offsets \
-             WHERE cwd IS NOT NULL AND cwd != ''",
-        )?;
-        let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        mapped.collect::<Result<_, _>>()?
-    };
-    for (file, cwd, old) in rows {
-        let new = projects.label(Some(&cwd), Path::new(&file), root);
-        if new == old {
-            continue;
-        }
-        let tx = conn.transaction()?;
-        rollup::relabel_file(&tx, &file, &new)?;
-        tx.execute(
-            "UPDATE file_offsets SET project_label = ?1 WHERE session_file = ?2",
-            params![new, file],
-        )?;
-        tx.commit()?;
-    }
-    Ok(())
 }

@@ -4,7 +4,7 @@
 mod latency;
 pub use latency::RpcSample;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,7 +26,7 @@ use crate::process::executables;
 const READY_PROMPT_AFTER_MS: u64 = 60_000;
 const READY_CEILING_MS: u64 = 180_000;
 const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 60_000;
-const STOP_GRACE_MS: u64 = 10_000;
+pub(crate) const STOP_GRACE_MS: u64 = 10_000;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 const STDERR_FAILURE_TAIL_BYTES: usize = 2 * 1024;
 const OMP_LOG_READ_WINDOW_BYTES: u64 = 64 * 1024;
@@ -64,6 +64,33 @@ pub struct OmpProcessOptions {
     pub omp_path: Option<PathBuf>,
     /// Appends `--no-session`, so omp does not persist the session (#362).
     pub no_session: bool,
+    /// Launches in plan mode: write tools denied and `bash` asks, since rpc-ui has no plan toggle (#433, #2116).
+    pub plan_mode: bool,
+    /// The tool list the launch limits `omp` to; `Standard` passes no `--tools`.
+    pub tool_profile: super::director_tools::ToolProfile,
+    /// An extra `--config` overlay for this launch (omp accepts the flag repeatedly).
+    pub extra_config: Option<PathBuf>,
+    /// MCP tool names a Director launch denies by exact name, with their Project; empty passes no overlay.
+    pub mcp_deny: super::director_overlay::Deny,
+    /// The Project's restricted-folders `--config` overlay (#2525); `None` when it restricts nothing.
+    pub restricted_config: Option<PathBuf>,
+    /// Launches without loading the Project's agent configuration (MCP servers, hooks, extensions).
+    /// A launch in a Project folder sets it unless the developer trusted the Project.
+    pub project_untrusted: bool,
+    /// The tools the untrusted Project's settings files give an approval policy, read once by
+    /// the launch so the overlay pins what the watch expects.
+    pub project_tools: BTreeSet<String>,
+    /// Adds the `gh stack` block to the Session rules (#1867).
+    pub stacked_prs: bool,
+    /// Adds the persona staffing block to the Session rules (#2675).
+    pub staff_names: bool,
+    /// The Personal Agent line this launch's rules carry; `None` leaves the shared rules alone (unknown or unlinked Session).
+    pub peer_notice: Option<super::token_guard::rules::PeerNotice>,
+    /// The `taskName` of a Manager's persona, passed as `--agent-name` when the installed omp has the flag.
+    pub agent_name: Option<String>,
+    /// Also passes `--cwd=<cwd>`: omp rebinds its working folder to the OS temp folder when the
+    /// spawn cwd is its own home folder, which is the Personal Agent's cwd.
+    pub pass_cwd_flag: bool,
     pub ready_prompt_after_ms: u64,
     pub ready_ceiling_ms: u64,
 }
@@ -75,6 +102,18 @@ impl OmpProcessOptions {
             approval_mode,
             omp_path: None,
             no_session: false,
+            plan_mode: false,
+            tool_profile: super::director_tools::ToolProfile::Standard,
+            extra_config: None,
+            restricted_config: None,
+            mcp_deny: Default::default(),
+            project_untrusted: false,
+            project_tools: BTreeSet::new(),
+            stacked_prs: false,
+            staff_names: false,
+            peer_notice: None,
+            agent_name: None,
+            pass_cwd_flag: false,
             ready_prompt_after_ms: READY_PROMPT_AFTER_MS,
             ready_ceiling_ms: READY_CEILING_MS,
         }
@@ -216,18 +255,23 @@ impl OmpProcess {
             Some(path) => path.clone(),
             None => executables::resolve_omp().map_err(ProcessError::new)?,
         };
-        let (args, launch_warnings) = super::process_args::build_args(opts).await;
+        let (args, launch_warnings) = super::process_args::build_args(opts).await?;
         warnings.extend(launch_warnings);
 
         let mut command = Command::new(&omp_path);
+        command.args(&args).current_dir(&opts.cwd);
+        super::process_args::trust_system_ca(&mut command);
+        Self::from_command(command)
+    }
+
+    /// Spawns a prepared `command` with piped stdio and starts the reader tasks. Split from
+    /// `connect_with_warnings` so tests can drive a stub child without the launch arguments.
+    pub(crate) fn from_command(mut command: Command) -> Result<Self, ProcessError> {
         command
-            .args(&args)
-            .current_dir(&opts.cwd)
             .creation_flags(CREATE_NO_WINDOW.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        super::process_args::trust_system_ca(&mut command);
 
         let spawned_at = Instant::now();
         let spawned_at_system = SystemTime::now();
@@ -310,6 +354,11 @@ impl OmpProcess {
         let (tx, rx) = mpsc::unbounded_channel();
         self.inner.events_subs.lock().unwrap().push(tx);
         rx
+    }
+
+    /// Reads what the agent reported in its `ready` frame without cloning it; `None` until seen.
+    pub fn with_ready_frame<R>(&self, read: impl FnOnce(Option<&Value>) -> R) -> R {
+        read(self.inner.ready_frame.lock().unwrap().as_ref())
     }
 
     /// Sends `cmd` with a fresh `id` (overwriting any caller value) and resolves on the matching
@@ -396,6 +445,13 @@ impl OmpProcess {
             .stop_cell
             .get_or_init(move || do_stop(inner))
             .await;
+    }
+
+    /// Ends the process tree now (`taskkill /PID <pid> /T /F`), with no stdin close or grace.
+    /// For a process that must not keep running another moment; idempotent.
+    pub async fn kill(&self) {
+        self.inner.requested_stop.store(true, Ordering::SeqCst);
+        hard_kill(&self.inner).await;
     }
 }
 

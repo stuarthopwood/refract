@@ -5,6 +5,8 @@ mod checks;
 mod extra_handlers;
 mod handlers;
 mod mapping;
+mod stack_refs_cache;
+mod update_branch;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -24,8 +26,9 @@ use handlers::PullRequestStateFilter;
 
 use mapping::{
     build_timeline, compute_merge_disabled_reason, compute_review_disabled_reason, map_actor,
-    map_changed_files, map_check_state, map_mergeable_state, map_pull_request_state,
-    PullRequestDetail, PullRequestSummary,
+    map_behind_base, map_changed_files, map_check_state, map_mergeable_state,
+    map_pull_request_state, map_review_decision, map_reviewer_verdicts, PullRequestDetail,
+    PullRequestSummary,
 };
 
 pub fn register(d: &mut Dispatcher) {
@@ -50,6 +53,10 @@ pub fn register(d: &mut Dispatcher) {
         handlers::pull_requests_submit_review,
     );
     d.register("pullRequests.merge", handlers::pull_requests_merge);
+    d.register(
+        "pullRequests.updateBranch",
+        update_branch::pull_requests_update_branch,
+    );
     d.register(
         "pullRequests.newSessionFromPullRequest",
         handlers::pull_requests_new_session_from_pull_request,
@@ -308,6 +315,19 @@ pub(super) fn forget_cache(repository_id: &str, number: u64) {
         .lock()
         .expect("STALE_CACHE mutex poisoned")
         .remove(&cache_key(repository_id, number));
+    stack_refs_cache::shared().invalidate(repository_id);
+}
+
+/// Tells the renderer a PR was merged or closed so its lists refresh in the background.
+pub(super) fn notify_changed(state: &crate::ipc::AppState, repository_id: &str, number: u64) {
+    let handle = state
+        .app_handle
+        .lock()
+        .expect("app_handle mutex poisoned")
+        .clone();
+    if let Some(app) = handle {
+        crate::events::emit_github_changed(&app, Some(repository_id), "pr", number);
+    }
 }
 
 pub(super) async fn build_detail(
@@ -317,7 +337,7 @@ pub(super) async fn build_detail(
     let view_fut = gh_pull_requests::view_pull_request_detail(repo_path, number);
     let files_fut = gh_pull_requests::get_changed_files_with_patch(repo_path, number);
     let threads_fut = gh_mutations::get_review_threads_and_timeline(repo_path, number);
-    let methods_fut = gh_mutations::get_allowed_merge_methods(repo_path);
+    let methods_fut = gh_mutations::get_repository_merge_settings(repo_path);
     let owner_repo_fut = gh::owner_repo_for(repo_path);
     let viewer_fut = viewer_login(repo_path);
 
@@ -327,7 +347,13 @@ pub(super) async fn build_detail(
         files_fut,
         viewer_fut
     );
-    let (view, threads_and_timeline, allowed_merge_methods, owner_repo) = result?;
+    let (view, threads_and_timeline, merge_settings, owner_repo) = result?;
+    // Needs the base and head the view returned, so it cannot join the batch above. A failure is
+    // not fatal: `map_behind_base` falls back to `mergeStateStatus`.
+    let behind_by =
+        gh_pull_requests::view_behind_by(repo_path, &view.base_ref_name, &view.head_ref_oid)
+            .await
+            .ok();
 
     let state = map_pull_request_state(&view.state, view.is_draft);
     let mergeable_state = map_mergeable_state(&view.mergeable);
@@ -350,6 +376,9 @@ pub(super) async fn build_detail(
             .map(|a| map_actor(Some(a)))
             .collect(),
         assignees: view.assignees.iter().map(|a| map_actor(Some(a))).collect(),
+        reviewer_verdicts: map_reviewer_verdicts(&view.reviews, &view.review_requests),
+        review_decision: map_review_decision(view.review_decision.as_deref()),
+        behind_base: map_behind_base(behind_by, &view.merge_state_status),
         labels: view.labels.iter().map(|label| label.name.clone()).collect(),
         description: view.body.clone(),
         timeline,
@@ -359,7 +388,8 @@ pub(super) async fn build_detail(
         mergeable_state,
         review_disabled_reason,
         merge_disabled_reason,
-        allowed_merge_methods,
+        allowed_merge_methods: merge_settings.allowed,
+        viewer_default_merge_method: merge_settings.viewer_default,
         additions: view.additions,
         deletions: view.deletions,
         changed_files_count: view.changed_files,

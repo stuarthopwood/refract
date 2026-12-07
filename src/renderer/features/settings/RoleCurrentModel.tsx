@@ -19,15 +19,17 @@ const LEVEL_LABEL: Record<string, string> = {
 interface RoleCurrentModelProps {
   id: string
   current: RoleCurrent
+  /** What an unset role says (the picker's own unset wording, e.g. "Follows Task"). */
+  unsetLabel: string
   /** False while the catalog is still loading, so an unmatched selector is not yet called unknown. */
   catalogLoaded: boolean
 }
 
-export function RoleCurrentModel({ id, current, catalogLoaded }: RoleCurrentModelProps) {
+export function RoleCurrentModel({ id, current, unsetLabel, catalogLoaded }: RoleCurrentModelProps) {
   if (current.status === 'unset') {
     return (
       <span id={id} className="text-sm text-muted-foreground">
-        OMP picks one automatically
+        {unsetLabel}
       </span>
     )
   }
@@ -41,7 +43,7 @@ export function RoleCurrentModel({ id, current, catalogLoaded }: RoleCurrentMode
         {current.provider && <span className="text-muted-foreground"> · {friendlyProviderLabel(current.provider)}</span>}
       </span>
       {current.status === 'unknown' && catalogLoaded && (
-        <span className="text-xs text-muted-foreground">Not in the model list; shown as OMP stores it.</span>
+        <span className="text-xs text-muted-foreground">Not in the model list; shown as the agent stores it.</span>
       )}
       {current.via && !inheritedFromDefault && <span className="text-xs text-muted-foreground">Via {current.via}</span>}
       {thinking && <span className="text-xs text-muted-foreground">Thinking: {thinking}</span>}

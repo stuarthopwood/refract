@@ -1,33 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, Code2Icon, EllipsisVerticalIcon, EyeIcon, Loader2Icon, MinusIcon, PlusIcon } from 'lucide-react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { CheckIcon, Code2Icon, EllipsisVerticalIcon, EyeIcon, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
+import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { useGitChangesStore } from '@/state'
 import { DiffStatCounts } from '@/features/sessions/sessionDisplay'
 import { STATUS_MARKS } from '../file-explorer/git-decoration'
 import { focusGitRow, focusNearestGroupTrigger } from './focus'
+import { enterActivation } from './diff-row-open'
+import type { RowActivation } from '../file-explorer/row-open'
 import type { GitChangesFileEntry, GitChangesGroupKind } from '../../../../shared/model'
+import { IconButton } from '@/components/IconButton'
+import type { DiscardRequest } from './discard-request'
+
+/** What a pointer or key gesture on a row means for the selection (#1839 FR-321). */
+export type SelectIntent = 'click' | 'toggle' | 'range' | 'extend-down' | 'extend-up'
 
 export function GitChangesFileRow({
   entry,
   group,
   sessionId,
-  onOpenDiff
+  selected,
+  showFolder,
+  onSelect,
+  onOpenDiff,
+  onDiscard
 }: {
   entry: GitChangesFileEntry
   group: GitChangesGroupKind
   sessionId: string
-  onOpenDiff: () => void
+  selected: boolean
+  /** False under a folder header, which already names the folder. */
+  showFolder: boolean
+  onSelect: (intent: SelectIntent) => void
+  onOpenDiff: (activation?: RowActivation) => void
+  onDiscard: (request: DiscardRequest, returnFocus: () => void) => void
 }) {
   const mark = STATUS_MARKS[entry.mark]
   const isConflict = group === 'conflicts'
@@ -99,24 +107,63 @@ export function GitChangesFileRow({
     await handleStage()
   }
 
+  // Conflicts has no multi-row action, so it has no selection either.
+  function handleClick(event: MouseEvent<HTMLButtonElement>): void {
+    if (!isConflict && (event.ctrlKey || event.metaKey)) onSelect('toggle')
+    else if (!isConflict && event.shiftKey) onSelect('range')
+    else {
+      onSelect('click')
+      onOpenDiff()
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
+    if (!isConflict && event.key === ' ') {
+      event.preventDefault()
+      onSelect('toggle')
+      return
+    }
+    if (!isConflict && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      onSelect(event.key === 'ArrowDown' ? 'extend-down' : 'extend-up')
+      return
+    }
+    // Chromium sends Ctrl+Enter to a native button as a keypress with "\n", which never clicks, so Enter is handled here.
+    const activation = enterActivation(event)
+    if (!activation) return
+    event.preventDefault()
+    onOpenDiff(activation)
+  }
+
   return (
-    <div className="group/row flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-accent/50" aria-busy={actionPending}>
+    <div
+      className={`group/row flex w-full items-center gap-2 rounded px-1 py-1 text-sm hover:bg-row-hover-bg ${selected ? 'bg-accent text-accent-foreground forced-colors:border forced-colors:border-[Highlight]' : ''}`}
+      aria-busy={actionPending}
+    >
       <button
         type="button"
+        aria-pressed={isConflict ? undefined : selected}
         data-git-row-path={entry.path}
-        onClick={onOpenDiff}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        // Space would otherwise click on key-up, opening the diff the toggle just avoided.
+        onKeyUp={(event) => {
+          if (event.key === ' ') event.preventDefault()
+        }}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
       >
         {/* The kebab menu closes on select, so the row's status icon is the only place to show pending. */}
         {actionPending ? (
-          <Loader2Icon aria-hidden className="size-4 shrink-0 animate-spin text-muted-foreground" />
+          <Spinner className="size-4 shrink-0 text-muted-foreground" />
+        ) : selected ? (
+          <CheckIcon aria-hidden className="size-4 shrink-0" />
         ) : (
           <mark.Icon aria-hidden className={`size-4 shrink-0 ${mark.className}`} />
         )}
         <span className="sr-only">{`${mark.label} — Open diff for ${entry.path}`}</span>
         <span aria-hidden className="min-w-0 flex-1 truncate" title={entry.path}>
           {fileName}
-          {entry.folder && <span className="ml-1 text-xs text-muted-foreground">{entry.folder}</span>}
+          {showFolder && entry.folder && <span className="ml-1 text-xs text-muted-foreground">{entry.folder}</span>}
         </span>
       </button>
       <DiffStatCounts added={entry.additions} removed={entry.deletions} compact accessibleLabel />
@@ -129,74 +176,73 @@ export function GitChangesFileRow({
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
+          <IconButton
             ref={kebabTriggerRef}
-            type="button"
-            aria-label={`More actions for ${entry.path}`}
+            size="icon-xs"
+            label={`More actions for ${entry.path}`}
             aria-disabled={actionPending || undefined}
+            onPointerDown={(event) => {
+              if (actionPending) event.preventDefault()
+            }}
             onKeyDown={(event) => {
               if (actionPending && (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp')) event.preventDefault()
             }}
-            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 outline-none hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring group-hover/row:opacity-100 group-focus-within/row:opacity-100 aria-expanded:opacity-100 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="text-muted-foreground opacity-0 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 aria-expanded:opacity-100 aria-disabled:opacity-50"
           >
-            <EllipsisVerticalIcon aria-hidden className="size-4" />
-          </button>
+            <EllipsisVerticalIcon aria-hidden />
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {isConflict ? (
-            <DropdownMenuItem onSelect={() => setConfirmResolveOpen(true)}>
-              <CheckIcon aria-hidden className="size-4" />
+            <DropdownMenuItem icon={CheckIcon} onSelect={() => setConfirmResolveOpen(true)}>
               {`Mark ${fileName} as resolved`}
             </DropdownMenuItem>
           ) : canStage ? (
-            <DropdownMenuItem onSelect={() => void handleStage()}>
-              <PlusIcon aria-hidden className="size-4" />
+            <DropdownMenuItem icon={PlusIcon} onSelect={() => void handleStage()}>
               {`Stage ${fileName}`}
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onSelect={() => void handleUnstage()}>
-              <MinusIcon aria-hidden className="size-4" />
+            <DropdownMenuItem icon={MinusIcon} onSelect={() => void handleUnstage()}>
               {`Unstage ${fileName}`}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={onOpenDiff}>
-            <EyeIcon aria-hidden className="size-4" />
+          {!isConflict && (
+            <DropdownMenuItem
+              icon={Trash2Icon}
+              onSelect={() =>
+                onDiscard({ group, paths: [entry.path] }, () => {
+                  if (kebabTriggerRef.current?.isConnected) kebabTriggerRef.current.focus()
+                  else focusNearestGroupTrigger(sessionId, group)
+                })
+              }
+            >
+              {`Discard changes to ${fileName}`}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem icon={EyeIcon} onSelect={() => onOpenDiff()}>
             {`Open diff for ${fileName}`}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void runOpenInVSCode()}>
-            <Code2Icon aria-hidden className="size-4" />
+          <DropdownMenuItem icon={Code2Icon} onSelect={() => void runOpenInVSCode()}>
             {`Open ${fileName} in VS Code`}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {isConflict && (
-        <AlertDialog open={confirmResolveOpen} onOpenChange={setConfirmResolveOpen}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              kebabTriggerRef.current?.focus()
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle>Mark {fileName} as resolved?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This stages {entry.path} exactly as it is in the worktree right now. If any conflict markers
-                (<code>{'<<<<<<<'}</code>, <code>{'======='}</code>, <code>{'>>>>>>>'}</code>) are still in the file, they are staged too.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(event) => {
-                  event.preventDefault()
-                  void handleConfirmResolve()
-                }}
-              >
-                Mark as resolved
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmAlertDialog
+          open={confirmResolveOpen}
+          busy={false}
+          title={`Mark ${fileName} as resolved?`}
+          description={
+            <>
+              This stages {entry.path} exactly as it is in the worktree right now. If any conflict markers
+              (<code>{'<<<<<<<'}</code>, <code>{'======='}</code>, <code>{'>>>>>>>'}</code>) are still in the file, they are staged too.
+            </>
+          }
+          confirmLabel="Mark as resolved"
+          onCancel={() => setConfirmResolveOpen(false)}
+          onConfirm={() => void handleConfirmResolve()}
+          onCloseAutoFocus={() => kebabTriggerRef.current?.focus()}
+        />
       )}
     </div>
   )

@@ -1,3 +1,4 @@
+import { userTurnText } from '../chat/userTurnText'
 import type { TranscriptItem } from '../../../shared/model'
 
 export type NavMessageKind = 'user' | 'agent'
@@ -51,13 +52,14 @@ export function buildMessageIndex(items: readonly TranscriptItem[]): NavMessage[
     if (item.kind === 'user') {
       if (turnHasItems) turnIndex += 1
       turnHasItems = true
+      const text = userTurnText(item)
       messages.push({
         id: item.id,
         kind: 'user',
         turnIndex,
-        firstLine: extractFirstLine(item.text),
+        firstLine: extractFirstLine(text),
         ...(item.at > 0 ? { at: item.at } : {}),
-        length: item.text.length
+        length: text.length
       })
       continue
     }
@@ -81,6 +83,13 @@ export function messagePositionAnnouncement(index: readonly NavMessage[], messag
 }
 
 export type StepDirection = 'previous' | 'next'
+
+/** The nearest `user` message before `messageId`: the prompt an agent reply answers; null when none. */
+export function precedingUserMessageId(index: readonly NavMessage[], messageId: string): string | null {
+  const position = index.findIndex((message) => message.id === messageId)
+  for (let i = position - 1; i >= 0; i -= 1) if (index[i]!.kind === 'user') return index[i]!.id
+  return null
+}
 
 export interface StepTargetInput {
   direction: StepDirection

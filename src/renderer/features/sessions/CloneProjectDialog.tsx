@@ -4,10 +4,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpenIcon, LockIcon } from 'lucide-react'
 import { FilterableGroupedListbox } from '@/components/FilterableGroupedListbox'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import type { ListboxGroup } from '@/components/FilterableGroupedListbox'
 import { Badge } from '@/components/ui/badge'
+import { SkeletonLines } from '@/components/LoadingSkeletons'
 import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_CLASS, CHECKBOX_LIST_ITEM_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
+import { ProjectTrustChoice } from '@/components/ProjectTrustChoice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { notify, useSettingsStore } from '@/state'
@@ -35,7 +38,7 @@ function toGroups(
   onRetry: (owner: string) => void
 ): { groups: ListboxGroup<RepoItem>[]; shown: number; total: number } {
   if (!listing) return { groups: [], shown: 0, total: 0 }
-  const needle = filter.trim().toLowerCase()
+  const needle = effectiveFilterQuery(filter).toLowerCase()
   const self = listing.owners.filter((owner) => owner.kind === 'self')
   const orgs = listing.owners.filter((owner) => owner.kind === 'org').sort((a, b) => a.owner.localeCompare(b.owner))
   let shown = 0
@@ -80,6 +83,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
   const [destinationError, setDestinationError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [saveChoice, setSaveChoice] = useState<boolean | null>(null)
+  const [trust, setTrust] = useState(false)
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set())
   const [selectionAnnouncement, announceSelection] = useClearedAnnouncement()
   const filterRef = useRef<HTMLInputElement>(null)
@@ -207,7 +211,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
     }
     if (starting) return
     setStarting(true)
-    const result = await startClone({ source, destination: destination.trim(), saveAsDefault: checkbox.visible && saveAsDefault })
+    const result = await startClone({ source, destination: destination.trim(), saveAsDefault: checkbox.visible && saveAsDefault, trust })
     setStarting(false)
     if (result.started) {
       onOpenChange(false)
@@ -253,7 +257,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                 <Button
                   ref={signInRef}
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => void useAccountsStore.getState().addAccountStart()}
                 >
                   Sign in
@@ -269,7 +273,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button type="button" variant="outline" onClick={() => void load()}>
+                <Button type="button" variant="ghost" onClick={() => void load()}>
                   Try again
                 </Button>
               </EmptyContent>
@@ -310,22 +314,22 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               )}
               empty={
                 loading ? (
-                  'Loading repositories…'
+                  <SkeletonLines announce label="Loading repositories…" widths={['w-2/3', 'w-1/2', 'w-3/4']} />
                 ) : loadError ? (
                   <div role="alert" className="flex items-center justify-between gap-2">
                     <span className="min-w-0">{loadError.message}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => void load()}>
                       Retry
                     </Button>
                   </div>
-                ) : filter ? (
+                ) : effectiveFilterQuery(filter) ? (
                   'No repositories match'
                 ) : (
                   'No repositories found'
                 )
               }
               countText={countText}
-              announcement={countText}
+              announceResults={!loading && !loadError}
             />
           )}
           <div role="status" className="sr-only">
@@ -340,6 +344,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               ref={pasteRef}
               value={paste}
               placeholder="owner/name or https://github.com/owner/name"
+              spellCheck={false}
               aria-invalid={pasteError ? true : undefined}
               aria-describedby={pasteError ? 'clone-paste-error' : undefined}
               onChange={(event) => {
@@ -367,6 +372,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                 ref={destinationRef}
                 value={destination}
                 placeholder="C:\Repos\my-project"
+                spellCheck={false}
                 className="flex-1"
                 aria-invalid={destinationError ? true : undefined}
                 aria-describedby={destinationError ? 'clone-destination-error' : undefined}
@@ -376,7 +382,7 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
                   setDestination(event.target.value)
                 }}
               />
-              <Button type="button" variant="outline" onClick={() => void handleBrowse()}>
+              <Button type="button" variant="ghost" onClick={() => void handleBrowse()}>
                 <FolderOpenIcon aria-hidden />
                 Browse
               </Button>
@@ -399,8 +405,9 @@ export function CloneProjectDialog({ open, onOpenChange }: CloneProjectDialogPro
               <span className="min-w-0 flex-1">Use this folder for future clones</span>
             </CheckboxItem>
           )}
+          {!alreadyAdded && <ProjectTrustChoice id="clone-project-trust" checked={trust} onCheckedChange={setTrust} />}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={(source === '' && !alreadyAdded) || (!alreadyAdded && destination.trim() === '') || starting}>

@@ -216,3 +216,21 @@ without installing, and a repeated `ExitRequested` can double the hand-off. Task
 - [x] T040 [US3] FR-035 (partial): `updates.installNow` calls `install_on_quit::verify_installer_before_quit` (bounded) before flagging the relaunch and exiting, returning a `checksum-mismatch`/`update-unavailable` IPC error on failure so Refract stays open.
 - [x] T041 [US3] FR-035 (missing): `lib.rs`'s `ExitRequested` handler runs the stop-all and install hand-off once, guarded by a process-global `AtomicBool` quit-in-progress flag.
 - [x] T042 [US3] Verify live on a scratch exe, update `docs/PLAN.md` row #1175, then run `node scripts/ci-local.mjs`.
+
+## Phase 12: Convergence (issue #2128, FR-036 to FR-040)
+
+Appended by `/speckit.converge` on 2026-11-27: `pnpm release` pushed `main`, which the `main` ruleset rejects (GH013). Task ids continue after T042.
+
+- [x] T043 FR-036, FR-037 (missing): `scripts/release-pr.mjs` (pure helpers: argument parsing, branch and tree preconditions, the `gh stack` step commands, every recovery message) and `scripts/release.mjs` phase 1: cut `release/vX.Y.Z`, commit `chore(release): vX.Y.Z`, push, `gh stack init` and `submit --auto --open`, stop and print the merge and `--finish` commands. Refuse an existing tag or release branch.
+- [x] T044 FR-038, FR-039 (missing): `release.mjs --finish vX.Y.Z`: `gh pr list` proves the PR merged, the squash commit is on `origin/main` and carries the version, annotated tag, tag push (resumable), then print the `release:local --notes-from-changelog` commands for a detached worktree.
+- [x] T045 FR-040 (missing): `--dry-run` prints both phase plans; the recovery text names the failed step and its resume command. Co-located tests in `scripts/release-pr.test.mjs`.
+- [x] T046 Docs: README "Releasing" describes the two-phase flow; `docs/PLAN.md` is left to the controller.
+
+## Phase 13: Convergence (issue #1966, FR-041)
+
+Appended by `/speckit.converge` on 2026-11-27: the installer put gh in place but no gh-stack extension, so stacked-PR flows had no `gh stack`. Task ids continue after the #1980 and #2128 phases (start at T047).
+
+- [x] T047 [US2] FR-041 (missing): add `src-tauri/src/updates/gh_stack_install.rs` (`GH_STACK_PINNED_TAG`, an injectable `GhRunner`, plan from `gh extension list`: skip when pinned, replace when another version, install otherwise) and run it from `install_github_cli` after the gh copy succeeds, with a failure reported as a `gh-stack` step and never failing the gh install.
+- [x] T048 [US2] FR-041 (missing): add `gh-stack` to the `Dependency` enum, `readiness.installDependency` (retry on its own) and `src/shared/updates.ts`'s `InstallableDependency`; update `contracts/ipc.md` and `data-model.md`.
+- [x] T049 [US2] FR-041 (missing): Rust unit tests for the skip/run/replace/failure decision with a fake runner in `gh_stack_install/tests.rs`.
+- [x] T050 [US2] FR-041 (partial): `github/gh_stack_state.rs` `install` runs `gh_stack_install::install_gh_stack` (pinned, replace-not-upgrade) instead of unpinned `extension install`/`extension upgrade`; `Outdated` is older than `GH_STACK_PINNED_TAG`; a newer build is left alone; `GH_PROMPT_DISABLED=1` on the child; `finish_github_cli_install` takes the stack step as an injected future for tests.

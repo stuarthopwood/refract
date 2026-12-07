@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { ArrowLeftRightIcon } from 'lucide-react'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useEnterOnSwitch } from '@/components/useEnterOnSwitch'
+import { IconButton } from '@/components/IconButton'
 import { AppMenuBar } from '@/features/app-menu/AppMenuBar'
+import { useZoomShortcut } from '@/features/app-menu/useZoomShortcut'
 import { HomeView } from '@/features/home/HomeView'
 import { ChatPane } from '@/features/chat/ChatPane'
 import { ErrorBoundary } from '@/features/chat/ErrorBoundary'
@@ -15,11 +18,8 @@ import { SettingsScreen } from '@/features/settings/SettingsScreen'
 import { PullRequestsView } from '@/features/pull-requests/PullRequestsView'
 import { IssuesView } from '@/features/issues/IssuesView'
 import { UsageView } from '@/features/usage/UsageView'
-import { toast } from 'sonner'
-import { StatusBar } from '@/features/status-bar/StatusBar'
 import {
   RIGHT_PANE_DEFAULT_WIDTH_PX,
-  RIGHT_PANE_MAX_WIDTH_PX,
   RIGHT_PANE_MIN_WIDTH_PX,
   useRepositoriesStore,
   useRightPaneStore,
@@ -28,19 +28,32 @@ import {
   useViewStore
 } from '@/state'
 import { IconRail } from '@/features/right-pane/IconRail'
+import { isPaneShown } from '@/features/right-pane/pane-shown'
 import { RightPaneShell } from '@/features/right-pane/RightPaneShell'
 import { RightPaneResizeHandle } from '@/features/right-pane/RightPaneResizeHandle'
 import { rightPaneRef } from '@/features/right-pane/right-pane-handle'
-import { resumeHostedPanels, suspendHostedPanels } from '@/features/right-pane/hosted-panel-actions'
-import { useRightPaneShortcut } from '@/features/right-pane/use-right-pane-shortcut'
-import { closeChatPane } from '@/features/chat/closeChatPane'
+import { canShowSplit as widthFitsSplit, heldChatContentWidth, visibleSessionIds } from '@/features/right-pane/chat-layout'
+import { useChatPanelResize } from '@/features/right-pane/useChatPanelResize'
+import { useRightPaneResize } from '@/features/right-pane/useRightPaneResize'
+import { CHAT_PANEL_DOM_ID } from '@/features/right-pane/chat-panel-id'
+import { effectiveChatCollapsed } from '@/features/right-pane/toggle-chat-pane'
+import { fittingWidth, measurePaneLayout, SESSION_LIST_DOM_ID } from '@/features/right-pane/pane-width-model'
+import { sessionListRef } from '@/features/sessions/toggle-session-list'
+import { PANEL_MOTION_ROOT_ATTRIBUTE, useAnimatePanelToggleWhenSettled } from '@/features/right-pane/panel-toggle-motion'
+import { SESSION_LIST_RESIZE_LABEL } from '@/lib/right-pane-selectors'
+import { CommandPalette } from '@/features/palette/CommandPalette'
+import { StartSessionHost } from '@/features/sessions/StartSessionHost'
+import { ItemSessionDialogHost } from '@/features/sessions/ItemSessionDialogHost'
+import { DeleteDetailsHost } from '@/features/sessions/DeleteDetailsHost'
+import { usePaletteShortcut } from '@/features/palette/usePaletteShortcut'
+import { useChordDispatcher } from '@/features/palette/useChordDispatcher'
+import { usePushToTalk } from '@/features/voice/usePushToTalk'
+import { useTranscriptDelivery } from '@/features/voice/deliverTranscript'
+import { useSpokenReplies } from '@/features/voice/useSpokenReplies'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
-import { focusSessionPane } from '@/lib/focus'
-import { OVERLAY_OPEN_SELECTOR } from '@/lib/overlayOpenSelector'
-import { announceQuickCreateFallback } from '@/features/sessions/quickCreateFallback'
-import { createdSessionAnnouncement } from '@/features/sessions/createdSessionAnnouncement'
-
-const MIN_SPLIT_WIDTH_PX = 360 * 2
+import { useSessionStatusAnnouncer } from '@/features/sessions/sessionStatusAnnouncement'
+import { AgentOpenedAnnouncer } from '@/features/right-pane/AgentOpenedAnnouncer'
+import { startAgentToolsBridge } from '@/features/right-pane/agent-tools-bridge'
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -49,16 +62,23 @@ export function App() {
   const view = useViewStore((state) => state.view)
   const viewRef = useEnterOnSwitch(view, 'view')
   const rightPaneOpen = useRightPaneStore((state) => state.open)
-  const paneShown = rightPaneOpen && view === 'chat'
+  const paneShown = isPaneShown(rightPaneOpen, view)
   const paneSessionIds = useSplitStore((state) => state.paneSessionIds)
   const focusedIndex = useSplitStore((state) => state.focusedIndex)
   const dividerPercent = useSplitStore((state) => state.dividerPercent)
   const focusMoveButtonRef = useRef<HTMLButtonElement>(null)
+  const chatPanelRef = useRef<PanelImperativeHandle>(null)
+  const chatCollapsedPreference = useRightPaneStore((state) => state.chatCollapsed)
+  const chatHidden = effectiveChatCollapsed(chatCollapsedPreference, view, paneSessionIds.length > 0)
   const [chatWidthPx, setChatWidthPx] = useState<number | null>(null)
+  const [chatPanelCollapsed, setChatPanelCollapsed] = useState(false)
   const [navCollapsed, setNavCollapsed] = useState(false)
   const [liveDividerPercent, setLiveDividerPercent] = useState(dividerPercent)
+  const onChatPanelResize = useChatPanelResize(chatPanelRef, { setChatWidthPx, setChatPanelCollapsed })
+  const onRightPaneResize = useRightPaneResize(chatPanelRef)
   const isSplit = paneSessionIds.length === 2
-  const canShowSplit = chatWidthPx !== null && chatWidthPx >= MIN_SPLIT_WIDTH_PX
+  const animatePanelToggleWhenSettled = useAnimatePanelToggleWhenSettled(`${view}|${showReadiness}`)
+  const canShowSplit = widthFitsSplit(chatWidthPx)
   const showSplit = isSplit && canShowSplit
   // Index 0 for a single pane (focusedIndex is meaningless then), the focused pane for a split.
   const [paneA, paneB] = paneSessionIds
@@ -74,138 +94,7 @@ export function App() {
     isSplit ? state.sessions.find((session) => session.id === paneSessionIds[focusedIndex])?.name : undefined
   )
   const chatAreaAnnouncement = useChatAreaAnnouncer((s) => s.text)
-  useEffect(() => {
-    if (!isSplit) return
-    function onKeyDown(event: KeyboardEvent) {
-      if (!event.ctrlKey || !event.shiftKey || event.code !== 'Backslash') return
-      if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return
-      event.preventDefault()
-      useSplitStore.getState().focusOther()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isSplit])
-
-  // Ctrl+W closes the showing pane; `isSplit ? focusedIndex : 0` matches the JSX `paneIndex` below (#621).
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const latin = /^(?:[\x21-\x7e]|\p{Script=Latin})$/u.test(event.key)
-      const isW = latin ? event.key.toLowerCase() === 'w' : event.code === 'KeyW'
-      if (
-        !event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.repeat ||
-        event.isComposing ||
-        !isW
-      )
-        return
-      if (showReadiness || view !== 'chat' || paneSessionIds.length === 0) return
-      if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return
-      event.preventDefault()
-      closeChatPane(isSplit ? focusedIndex : 0)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showReadiness, view, paneSessionIds.length, isSplit, focusedIndex])
-
-  // Ctrl+N: create in the focused pane's repo (or the only repo); otherwise focus the quick-create "+" rather than guess (#6).
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const latin = /^(?:[\x21-\x7e]|\p{Script=Latin})$/u.test(event.key)
-      const isN = latin ? event.key.toLowerCase() === 'n' : event.code === 'KeyN'
-      if (
-        !event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.repeat ||
-        event.isComposing ||
-        !isN
-      )
-        return
-      if (showReadiness || view !== 'chat') return
-      if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return
-      event.preventDefault()
-      const currentSessions = useSessionsStore.getState().sessions
-      const focusedSession = frontSessionId
-        ? currentSessions.find((session) => session.id === frontSessionId)
-        : undefined
-      const repositories = useRepositoriesStore.getState().repositories
-      const target = focusedSession
-        ? repositories.find((candidate) => candidate.id === focusedSession.repositoryId)
-        : repositories.length === 1
-          ? repositories[0]
-          : undefined
-      const repository = target?.defaultBranch ? target : undefined
-
-      if (!repository) {
-        const plus = document.querySelector<HTMLElement>('[data-quick-create-session]')
-        plus?.focus()
-        if (document.activeElement !== plus) announceQuickCreateFallback()
-        return
-      }
-
-      if (useSessionsStore.getState().creatingRepositoryIds.has(repository.id)) return
-
-      const origin = document.activeElement
-      const originPaneContainer = origin?.closest('[data-session-pane]') ?? null
-
-      // Announce immediately (worktree create takes seconds); a successful focus move stands in for a "created" announcement (#620).
-      useChatAreaAnnouncer.getState().announce(`Creating session from ${repository.defaultBranch}`)
-      void useSessionsStore
-        .getState()
-        .create(repository.id, repository.defaultBranch)
-        .then((result) => {
-          if (!result.ok) {
-            toast.error(result.error.message, { duration: Infinity, closeButton: true })
-            return
-          }
-          requestAnimationFrame(() => {
-            const active = document.activeElement
-            const stillHere =
-              !active || active === document.body || !active.isConnected ||
-              active === origin ||
-              (originPaneContainer !== null && originPaneContainer.contains(active))
-            if (!stillHere || !focusSessionPane(result.value.id)) {
-              useChatAreaAnnouncer.getState().announce(createdSessionAnnouncement(result.value))
-            }
-          })
-        })
-        .catch((err: unknown) => {
-          toast.error(err instanceof Error ? err.message : String(err), { duration: Infinity, closeButton: true })
-        })
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showReadiness, view, frontSessionId])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const latin = /^(?:[\x21-\x7e]|\p{Script=Latin})$/u.test(event.key)
-      const isComma = latin ? event.key === ',' : event.code === 'Comma'
-      if (
-        !event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.repeat ||
-        event.isComposing ||
-        !isComma
-      )
-        return
-      // Already in Settings: a no-op, not a second `openSettings()` call, which would reset
-      // the open section back to the default and silently discard where the developer was.
-      if (showReadiness || view === 'settings') return
-      if (document.querySelector(OVERLAY_OPEN_SELECTOR)) return
-      event.preventDefault()
-      useViewStore.getState().openSettings()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showReadiness, view])
-
+  useEffect(() => startAgentToolsBridge(), [])
   useEffect(() => {
     function onPointerDownCapture(event: PointerEvent) {
       if (focusMoveButtonRef.current?.contains(event.target as Node)) event.preventDefault()
@@ -214,15 +103,20 @@ export function App() {
     return () => window.removeEventListener('pointerdown', onPointerDownCapture, { capture: true })
   }, [])
 
+  const visibleIds = useMemo(
+    () => visibleSessionIds({ paneSessionIds, splitFits: canShowSplit, frontSessionId: frontSessionId ?? null }),
+    [canShowSplit, frontSessionId, paneSessionIds]
+  )
+  useSessionStatusAnnouncer(chatHidden ? [] : visibleIds, chatHidden)
+
   useEffect(() => {
-    const visible = isSplit && canShowSplit ? paneSessionIds : frontSessionId ? [frontSessionId] : []
-    window.refract.sessions.setVisible(visible).then(
+    window.refract.sessions.setVisible(visibleIds).then(
       (result) => {
         if (!result.ok) console.error('sessions.setVisible failed', result.error)
       },
       (err: unknown) => console.error('sessions.setVisible threw', err)
     )
-  }, [isSplit, canShowSplit, frontSessionId, paneSessionIds])
+  }, [visibleIds])
 
   useLayoutEffect(() => {
     const handle = rightPaneRef.current
@@ -231,26 +125,46 @@ export function App() {
       // defaultSize is the 320px reset target, not the saved width, so a pane that mounts already
       // open starts at 320: apply the persisted width here (expand() alone returns to the library's
       // remembered size, not the restored width). A no-op when the size already matches.
-      if (handle.isCollapsed()) handle.expand()
-      handle.resize(useRightPaneStore.getState().widthPx)
-    } else if (!handle.isCollapsed()) handle.collapse()
+      if (handle.isCollapsed()) {
+        animatePanelToggleWhenSettled()
+        handle.expand()
+      }
+      handle.resize(fittingWidth(useRightPaneStore.getState().widthPx, measurePaneLayout()))
+    } else if (!handle.isCollapsed()) {
+      animatePanelToggleWhenSettled()
+      handle.collapse()
+    }
   }, [paneShown, showReadiness, view])
 
-  useRightPaneShortcut(!showReadiness && view === 'chat')
+  // After the right-pane effect so a pane that mounts with chat hidden is sized before chat collapses.
+  // Showing chat expands it first, then the right pane returns to `widthPx` (FR-024).
+  useLayoutEffect(() => {
+    const chat = chatPanelRef.current
+    if (!chat) return
+    if (chatHidden) {
+      if (!chat.isCollapsed()) {
+        animatePanelToggleWhenSettled()
+        chat.collapse()
+      }
+    } else if (chat.isCollapsed()) {
+      animatePanelToggleWhenSettled()
+      chat.expand()
+      if (paneShown) rightPaneRef.current?.resize(fittingWidth(useRightPaneStore.getState().widthPx, measurePaneLayout()))
+    }
+  }, [chatHidden, paneShown, showReadiness, view])
+
+  useChordDispatcher(!showReadiness)
+  usePaletteShortcut(!showReadiness)
+  useZoomShortcut()
+  usePushToTalk()
+  useTranscriptDelivery()
+  useSpokenReplies()
   return (
     // #1200: `relative` makes this the containing block for every absolutely positioned descendant
     // (e.g. an `sr-only` node at the end of a long scroller); with `h-screen overflow-hidden` none can
     // grow or scroll the document.
     <div className="relative flex h-screen flex-col overflow-hidden">
-      {/* Permanent drag strip (FR-057): Electron settles overlapping `-webkit-app-region` values
-          by DOM document order, not paint/z-index (confirmed live), so this being the FIRST
-          drag-region element in the tree means the left-nav header and the chat header (both
-          declared later, whenever the workspace is showing) always win over it for the pixels
-          they cover; the `-z-10` is cosmetic only (keeps it from ever visibly flashing), not what
-          makes it inert there. It is the *only* drag-region source on the Readiness screen and the
-          empty-chat state (especially with the session-list panel collapsed to 0 width) -- both
-          leave the top row entirely unpainted otherwise, and with `titleBarStyle: 'hidden'`
-          removing the real OS title bar, an unmovable window would result without it. */}
+      {/* Permanent drag strip (FR-057): first in DOM order so the later left-nav and chat header drag regions win where they overlap; the only drag source on the Readiness and empty-chat screens. */}
       <div aria-hidden className="drag-region fixed left-0 top-0 -z-10 flex h-10 w-full">
         <div
           aria-hidden
@@ -269,22 +183,31 @@ export function App() {
           `isSplit` like the region above, since closing the single, non-split pane down to
           zero is the one case that region's own gate would otherwise miss. */}
       <div aria-live="polite" className="sr-only">{chatAreaAnnouncement}</div>
+      {!showReadiness && <CommandPalette />}
+      {!showReadiness && <StartSessionHost />}
+      {!showReadiness && <ItemSessionDialogHost />}
+      {!showReadiness && <DeleteDetailsHost />}
       <div className="min-h-0 flex-1">
         {showReadiness ? (
           <Readiness onReadyChange={setReady} />
         ) : view === 'settings' ? (
-          <div ref={viewRef} className="h-full"><ErrorBoundary>
-            <SettingsScreen />
-          </ErrorBoundary></div>
+          <div ref={viewRef} className="h-full">
+            <ErrorBoundary>
+              <SettingsScreen />
+            </ErrorBoundary>
+          </div>
         ) : view === 'manage-sessions' ? (
-          <div ref={viewRef} className="h-full"><ErrorBoundary>
-            <ManageSessionsScreen />
-          </ErrorBoundary></div>
+          <div ref={viewRef} className="h-full">
+            <ErrorBoundary>
+              <ManageSessionsScreen />
+            </ErrorBoundary>
+          </div>
         ) : (
           <div className="flex h-full overflow-hidden">
-          <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0">
+          <ResizablePanelGroup orientation="horizontal" className="h-full flex-1 min-w-0" {...{ [PANEL_MOTION_ROOT_ATTRIBUTE]: '' }}>
             <ResizablePanel
-              id="session-list"
+              id={SESSION_LIST_DOM_ID}
+              panelRef={sessionListRef}
               defaultSize={280}
               minSize={220}
               maxSize={480}
@@ -308,9 +231,25 @@ export function App() {
                 </div>
               </ErrorBoundary>
             </ResizablePanel>
-            <ResizableHandle withHandle aria-label="Resize session list" />
-            <ResizablePanel id="chat" minSize={360} onResize={(size) => setChatWidthPx(size.inPixels)}>
-              <div ref={viewRef} className="h-full"><ErrorBoundary>
+            <ResizableHandle withHandle aria-label={SESSION_LIST_RESIZE_LABEL} />
+            <ResizablePanel
+              id="chat"
+              panelRef={chatPanelRef}
+              minSize={360}
+              collapsible
+              collapsedSize={0}
+              onResize={onChatPanelResize}
+            >
+              <div
+                id={CHAT_PANEL_DOM_ID}
+                ref={viewRef}
+                className="h-full"
+                // Keeps the transcript from re-wrapping at 0 px, which loses its scroll position (SC-004).
+                style={{ width: heldChatContentWidth({ chatHidden, panelCollapsed: chatPanelCollapsed, lastWidthPx: chatWidthPx }) }}
+                inert={chatHidden}
+                aria-hidden={chatHidden || undefined}
+              >
+              <ErrorBoundary>
                 {view === 'pull-requests' ? (
                   <PullRequestsView reservesWindowControls={!paneShown} />
                 ) : view === 'issues' ? (
@@ -371,18 +310,17 @@ export function App() {
                         Separator -> this button -> pane 1) instead of landing after the entire
                         second pane's own content; the library's hit-region scan sorts by
                         `offsetLeft`, not DOM order, so this placement does not affect it. */}
-                    <button
+                    <IconButton
                       ref={focusMoveButtonRef}
-                      type="button"
-                      className="absolute top-1/2 z-20 flex size-6 -translate-x-1/2 -translate-y-10 items-center justify-center rounded border border-border bg-background text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      label="Move focus to the other pane"
+                      shortcut={['Ctrl', 'Shift', '\\']}
+                      variant="ghost"
+                      className="absolute top-1/2 z-20 -translate-x-1/2 -translate-y-10 bg-background text-muted-foreground hover:bg-muted"
                       style={{ left: `${liveDividerPercent}%` }}
-                      title="Move focus to other pane (Ctrl+Shift+\)"
-                      aria-label="Move focus to the other pane"
-                      aria-keyshortcuts="Control+Shift+\"
                       onClick={() => useSplitStore.getState().focusOther()}
                     >
-                      <ArrowLeftRightIcon aria-hidden className="size-4" />
-                    </button>
+                      <ArrowLeftRightIcon aria-hidden />
+                    </IconButton>
                     <ResizablePanel id="split-pane-1" defaultSize={`${100 - dividerPercent}%`} minSize={360}>
                       <ErrorBoundary>
                         {/* Spec 012 (research.md decision 3, FR-008): the right-most pane's own
@@ -392,7 +330,8 @@ export function App() {
                     </ResizablePanel>
                   </ResizablePanelGroup>
                 )}
-              </ErrorBoundary></div>
+              </ErrorBoundary>
+              </div>
             </ResizablePanel>
             <RightPaneResizeHandle disabled={view !== 'chat'} />
             <ResizablePanel
@@ -400,34 +339,9 @@ export function App() {
               panelRef={rightPaneRef}
               defaultSize={RIGHT_PANE_DEFAULT_WIDTH_PX}
               minSize={RIGHT_PANE_MIN_WIDTH_PX}
-              maxSize={RIGHT_PANE_MAX_WIDTH_PX}
               collapsible
               collapsedSize={0}
-              onResize={(size, _id, prevSize) => {
-                if (prevSize === undefined) {
-                  const paneStore = useRightPaneStore.getState()
-                  if (size.inPixels > 0 && useViewStore.getState().view === 'chat' && paneStore.open) {
-                    resumeHostedPanels(paneStore.openPanelIds)
-                  }
-                  return
-                }
-                const collapsed = size.inPixels <= 0
-                const wasCollapsed = prevSize.inPixels <= 0
-                if (collapsed === wasCollapsed) {
-                  if (!collapsed) useRightPaneStore.getState().setWidth(size.inPixels)
-                  return
-                }
-                const paneState = useRightPaneStore.getState()
-                if (collapsed) {
-                  suspendHostedPanels(paneState.openPanelIds)
-                  if (useViewStore.getState().view === 'chat') {
-                    paneState.syncRenderedState(false, paneState.widthPx)
-                  }
-                } else {
-                  paneState.syncRenderedState(true, size.inPixels)
-                  resumeHostedPanels(paneState.openPanelIds)
-                }
-              }}
+              onResize={onRightPaneResize}
             >
               <ErrorBoundary>
                 <div className="h-full" inert={!paneShown} aria-hidden={!paneShown || undefined}>
@@ -440,7 +354,6 @@ export function App() {
           </div>
         )}
       </div>
-      <StatusBar />
       {/* Rendered last (Electron computes `-webkit-app-region` override by DOM document order,
           not paint/z-index order, confirmed live: a `no-drag-region` element earlier in the tree
           than an overlapping `drag-region` one is silently outvoted and the OS still swallows the
@@ -448,6 +361,7 @@ export function App() {
           drag-region header it can visually sit on top of (the permanent strip above, the left-nav
           header, and the chat header). */}
       <AppMenuBar />
+      <AgentOpenedAnnouncer />
     </div>
   )
 }

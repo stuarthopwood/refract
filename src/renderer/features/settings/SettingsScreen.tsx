@@ -3,7 +3,6 @@
 // `SettingsPage` / `SettingsGroup` / `SettingRow`, and focuses its own heading on mount, so a
 // section change always lands on the new content (the nav button is never left holding focus).
 // Reached via the profile menu's Settings item (spec 008) and the gear control in SessionList.tsx.
-import { Button } from '@/components/ui/button'
 import { ArrowLeftIcon } from 'lucide-react'
 import { focusSettingsEntry } from '@/lib/focus'
 import { useEnterOnSwitch } from '@/components/useEnterOnSwitch'
@@ -11,13 +10,22 @@ import { useViewStore } from '@/state'
 import { AppearanceSection } from './AppearanceSection'
 import { ChatDisplaySection } from './ChatDisplaySection'
 import { ModelRolesSection } from './ModelRolesSection'
+import { AgentSection } from './AgentSection'
 import { AdvancedSection } from './AdvancedSection'
+import { OMP_SETTINGS_CATALOGUE } from './ompSettingsCatalogue'
+import { AGENT_ADORNMENTS } from './agent/agentAdornments'
+import { McpPolicySection } from './McpPolicySection'
+import { PreinstalledSection } from './PreinstalledSection'
 import { RightPaneSection } from './RightPaneSection'
 import { SessionsSection } from './SessionsSection'
+import { NotificationsSection } from './NotificationsSection'
 import { ProjectsSection } from './ProjectsSection'
-import { SettingsBrand } from './SettingsBrand'
+import { PersonalAgentSection } from './PersonalAgentSection'
+import { VoiceSection } from './VoiceSection'
 import { SettingsNav } from './SettingsNav'
 import { StatusLineSection } from './StatusLineSection'
+import { IconButton } from '@/components/IconButton'
+import { PanelHeader } from '@/components/PanelHeader'
 
 export function SettingsScreen() {
   const settingsSection = useViewStore((state) => state.settingsSection) ?? 'appearance'
@@ -36,20 +44,12 @@ export function SettingsScreen() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="drag-region titlebar-surface flex h-10 shrink-0 items-center gap-2 px-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="no-drag-region size-6"
-          aria-label="Back to chat"
-          onClick={handleBackToChat}
-        >
-          <ArrowLeftIcon aria-hidden className="size-4" />
-        </Button>
-        <SettingsBrand />
-        <span aria-hidden className="text-sm text-muted-foreground">/</span>
-        <span className="text-sm font-medium">Settings</span>
-      </div>
+      <PanelHeader>
+        <IconButton label="Back to chat" side="bottom" className="no-drag-region" onClick={handleBackToChat}>
+          <ArrowLeftIcon aria-hidden />
+        </IconButton>
+        <h1 className="text-sm font-semibold">Settings</h1>
+      </PanelHeader>
       <div className="flex min-h-0 flex-1">
         <SettingsNav active={settingsSection} onSelect={openSettings} />
         <div ref={sectionRef} className="min-h-0 flex-1 overflow-y-auto p-6">
@@ -59,14 +59,26 @@ export function SettingsScreen() {
             <ChatDisplaySection />
           ) : settingsSection === 'models' ? (
             <ModelRolesSection />
+          ) : settingsSection === 'agent' ? (
+            <AgentSection catalogue={OMP_SETTINGS_CATALOGUE} adornments={AGENT_ADORNMENTS} />
+          ) : settingsSection === 'mcp-servers' ? (
+            <McpPolicySection />
           ) : settingsSection === 'advanced' ? (
             <AdvancedSection />
           ) : settingsSection === 'sessions' ? (
             <SessionsSection />
+          ) : settingsSection === 'notifications' ? (
+            <NotificationsSection />
           ) : settingsSection === 'projects' ? (
             <ProjectsSection />
+          ) : settingsSection === 'personal-agent' ? (
+            <PersonalAgentSection />
+          ) : settingsSection === 'voice' ? (
+            <VoiceSection />
           ) : settingsSection === 'panels' ? (
             <RightPaneSection />
+          ) : settingsSection === 'preinstalled' ? (
+            <PreinstalledSection />
           ) : (
             <StatusLineSection />
           )}

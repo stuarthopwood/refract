@@ -19,19 +19,30 @@ import {
 } from '@/components/ComposerBox'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, SIDE_CHAT_LOADING_HINT, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useRightPaneStore, useSessionsStore, useSettingsStore, useSideChatStore, useSplitStore, useViewStore } from '@/state'
+import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useViewStore } from '@/state'
 import type { SessionStatusEvent, SlashCommand } from '../../../shared/ipc'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { describeStopReason } from './ChatPane'
 import { SlashMenu, slashOptionId, slashRowKey } from './SlashMenu'
 import { useSlashMenuCompletion } from './useSlashMenuCompletion'
-import { ApprovalModePill } from './ApprovalModePill'
+import { HashPicker } from './HashPicker'
+import { useHashPicker } from './useHashPicker'
+import { composerComboboxAria } from './composerComboboxAria'
+import { clearDraftWithEscape, restoreDraftWithChord, useDiscardEscapeStashOnLeave } from './composerEscapeClear'
+import type { EscapeClearPorts } from './composerEscapeClear'
+import { DraftClearedCue } from './DraftClearedCue'
+import { useTransientFlag } from '@/lib/use-transient-flag'
+import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
 import { AttachButton, ReasoningPicker } from './ComposerPickers'
+import { ComposerVoice } from '../voice/ComposerVoice'
 import { ModelPicker } from './ModelPicker'
 import { openRoleSwitcher } from './useRoleCycleShortcut'
 import { AttachmentStrip, ChipOverlaySegments } from './AttachmentStrip'
 import { CommandPillOverlay, COMPOSER_MIRROR_CLASS, useCommandPillOverlay } from './CommandPillOverlay'
 import { attachPastedImage, attachPastedFiles } from './attachImage'
+import { ComposerCodePreview } from './ComposerCodePreview'
+import { textForSend, useCodeFenceRewrite } from './useCodeFenceRewrite'
 import {
   buildChipLabel,
   buildImagePathAttachment,
@@ -54,11 +65,19 @@ import { ComposerBranchLabel } from './ComposerBranchLabel'
 import { remainingAttachmentSlots } from './attachDroppedPaths'
 import { removeAttachment } from './removeAttachment'
 import { stopAndRestore } from './restoreQueue'
-import { isFocusStranded } from '@/lib/focus'
+import { useComposerFocusHandoff } from './useComposerFocusHandoff'
+import { useComposerIndent } from './useComposerIndent'
+import { ComposerIndentHint } from './ComposerIndentHint'
 import type { ImagePathAttachFailureReason, ImagePathCandidate, PendingTextChip } from './attachments'
 import type { QueuedMessages } from './useQueuedMessages'
 import { computeEnterSendsQueuedFollowUp } from './enterSendsQueuedFollowUp'
-import { parseSlashCommand } from '../../../shared/slash-commands'
+import { registerComposer, sendFromComposer } from './composerSend'
+import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, sendFailureRecovery, sendRefusal } from './newPromptCommand'
+import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
+import { askSideQuestion } from './sideQuestion'
+import { composerModeFor, composerSrHint, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
+import { ComposerPrompt } from './ComposerPrompt'
+import { ManagerComposerBar } from './ManagerComposerBar'
 
 type StopReason = SessionStatusEvent['stopReason']
 
@@ -82,27 +101,35 @@ function isGhostTextEligible(text: string, cursor: number): boolean {
   if (!/[A-Za-z]+$/.test(line)) return false // cursor doesn't end a prose word
 
   const token = /\S+$/.exec(line)?.[0] ?? ''
-  if (token.includes('/') || token.includes('\\')) return false // a file-path-shaped token
+  if (token.includes('/') || token.includes('\\') || token.startsWith('#')) return false // a file path or an open `#` picker query
 
   return true
 }
+
+// Long enough to read and reach for Ctrl+Z, short enough not to linger over an empty composer.
+const DRAFT_CLEARED_CUE_MS = 6000
 
 interface MessageInputProps {
   sessionId: string
   stopReason?: StopReason
   stopDetail?: string
+  /** Id of a hint ChatPane renders above the composer (the sleeping hint); read with the field. */
+  extraDescribedById?: string
   /** Focus the textarea once on mount; set by ChatPane when this is a fresh remount replacing one that had focus. */
   autoFocusOnMount?: boolean
   /** The shared queued-message state (useQueuedMessages), owned by ChatPane beside the Queued panel. */
   queued: QueuedMessages
 }
 
-export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMount, queued }: MessageInputProps) {
+export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribedById, autoFocusOnMount, queued }: MessageInputProps) {
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status ?? 'stopped')
+  const sideQuestion = useSessionsStore((s) => composerModeFor(s.sessions.find((x) => x.id === sessionId)) === 'side-question')
+  // A Session being deleted must not take a send: its worktree is going away and the backend refuses it too.
+  const deleting = useSessionsStore((s) => s.deletingIds.has(sessionId))
   // Turns off path-based image-attach detection; a pasted clipboard image is unaffected (#514).
   const detectImagePathsOnPaste = useSettingsStore((s) => s.settings.detectImagePathsOnPaste)
   // Absent means enabled (#772).
-  const wordPredictionEnabled = useSettingsStore((s) => s.settings.wordPredictionEnabled !== false)
+  const wordPredictionEnabled = useSettingsStore((s) => s.settings.wordPredictionEnabled)
   // Reactive so Send's `aria-disabled` reflects an in-flight path/drop read, like `handleSend`.
   const pendingAttachmentReads = useDraftStore((s) => s.bySession[sessionId]?.pendingAttachmentReads ?? 0)
   const { followUp, steering } = useQueueStore((s) => s.bySession[sessionId] ?? EMPTY_QUEUE)
@@ -135,16 +162,19 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   const attachmentsSummaryId = `${sessionId}-attachments-summary`
   // An inert overlay can't act as a `placeholder` for assistive tech, so its text is exposed via `aria-describedby` (#533).
   const composerHintId = `${sessionId}-composer-hint`
+  const [draftClearedCue, showDraftClearedCue, hideDraftClearedCue] = useTransientFlag(DRAFT_CLEARED_CUE_MS)
+  useDiscardEscapeStashOnLeave(sessionId)
+  const escapeClearPorts: EscapeClearPorts = {
+    clearForEscape: () => useDraftStore.getState().clearForEscape(sessionId),
+    restoreEscapeCleared: () => useDraftStore.getState().restoreEscapeCleared(sessionId),
+    announce: announceAttachment,
+    showCue: showDraftClearedCue,
+    hideCue: hideDraftClearedCue
+  }
 
-  const statusRef = useRef(status)
-  statusRef.current = status
-  const sessionIdRef = useRef(sessionId)
-  sessionIdRef.current = sessionId
-  // Window-level listener, one per mounted MessageInput: gated so only the focused pane acts in a split (FR-010).
-  const isFocusedPane = useSplitStore((s) => s.paneSessionIds.length < 2 || s.paneSessionIds[s.focusedIndex] === sessionId)
-  const isFocusedPaneRef = useRef(isFocusedPane)
-  isFocusedPaneRef.current = isFocusedPane
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const indent = useComposerIndent(textareaRef, announceAttachment)
+  const indentHintId = `${sessionId}-indent-hint`
   // #897: Chromium fires no blur when a focused element unmounts, so this still reads true after
   // Stop disappears at the end of a turn.
   const stopHadFocusRef = useRef(false)
@@ -196,16 +226,11 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   }, [])
 
   const isWorking = status === 'working'
-  // Layout effect: no frame without a focus ring. A disabled composer (stop banner) cannot take
-  // focus; that case is tracked in #1285.
-  useLayoutEffect(() => {
-    if (isWorking || !stopHadFocusRef.current) return
-    stopHadFocusRef.current = false
-    if (isFocusStranded(document.activeElement, null)) textareaRef.current?.focus()
-  }, [isWorking])
   // Any stop without a stop banner keeps the composer usable; a send starts the agent (#1205).
-  const notStarted = status === 'stopped' && (stopReason === 'not-started' || stopReason === undefined)
+  const notStarted = status === 'stopped' && isWakeableStop(stopReason)
   const disabled = status === 'stopped' && !notStarted
+  const codeFence = useCodeFenceRewrite(textareaRef, { sessionId, text, enabled: !disabled })
+  useComposerFocusHandoff({ textareaRef, isWorking, disabled, stopHadFocusRef })
 
   const { slashMatches, showSlashMenu, slashMenuKey, slashMenuViewProps, slashAnnouncement, handleSlashMenuSelect, handleSlashMenuKey } = useSlashMenuCompletion({
     sessionId,
@@ -215,8 +240,10 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     setSlashDismissed,
     clearGhostState,
     textChips: attachments.textChips,
-    announceChipRemoval
+    announceChipRemoval,
+    awaitingCommands: commands.length === 0 && (notStarted || starting)
   })
+  const hashPicker = useHashPicker({ sessionId, text, textareaRef, suppressed: showSlashMenu, disabled, onInserted: clearGhostState })
   // Clamp at render: until the reset effect runs, the index can point past a shorter filtered list.
   const clampedSlashActiveIndex = slashMatches.length > 0 ? Math.min(slashActiveIndex, slashMatches.length - 1) : 0
 
@@ -226,23 +253,51 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
   useLayoutEffect(() => {
     setSlashActiveIndex(0)
   }, [slashMenuKey])
-  // Ctrl+Shift+X stops the running turn, acting only on the focused pane in a split (FR-010).
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (!event.ctrlKey || !event.shiftKey || event.key.toLowerCase() !== 'x') return
-      event.preventDefault()
-      if (!isFocusedPaneRef.current) return
-      if (statusRef.current !== 'working') return
-      void stopAndRestore(sessionIdRef.current, () => textareaRef.current?.focus())
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
+  // One start-and-send at a time per Session: a retry or re-render during the awaits must not send twice (#1812).
+  // State, not just the ref, so Send exposes aria-busy and a polite "Sending…" status instead of dropping a second submit silently.
+  const [sending, setSending] = useState(false)
+  const sendInFlightRef = useRef(false)
   /** `overrideText` sends that text at once; `text` is this render's stale closure value (#938). */
   async function handleSend(overrideText?: string) {
+    if (sendInFlightRef.current) return
+    sendInFlightRef.current = true
+    setSending(true)
+    let held = true
+    // Idempotent so a later send that took the guard is never released by this one's `finally`.
+    const release = () => {
+      if (!held) return
+      held = false
+      sendInFlightRef.current = false
+      setSending(false)
+    }
+    try {
+      await sendOnce(release, overrideText)
+    } finally {
+      release()
+    }
+  }
+
+  // Ref so the registered handle always runs the latest render's closure (draft, attachments, status).
+  const handleSendRef = useRef(handleSend)
+  handleSendRef.current = handleSend
+  useEffect(
+    () =>
+      registerComposer(sessionId, {
+        send: (overrideText) => handleSendRef.current(overrideText),
+        selection: () => {
+          const field = textareaRef.current
+          const end = field?.value.length ?? 0
+          return { start: field?.selectionStart ?? end, end: field?.selectionEnd ?? end }
+        },
+        restoreCaret: (caret) => requestAnimationFrame(() => textareaRef.current?.setSelectionRange(caret, caret))
+      }),
+    [sessionId]
+  )
+
+  async function sendOnce(releaseSendGuard: () => void, overrideText?: string) {
     // Refuse mid-read, or Enter sends the message without the pending image.
-    if (disabled || starting || pendingAttachmentReads > 0) return
+    if (disabled || deleting || starting || pendingAttachmentReads > 0) return
     const draftText = overrideText ?? text
     if (!hasSendableContent(draftText, attachments)) return
     // OMP's queue cannot tell two image-only follow-ups apart (#744).
@@ -250,6 +305,12 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     if (imageOnly && isImageOnlyQueued(followUp, steering)) return void toast.error(SECOND_IMAGE_ONLY_REFUSAL)
     // Send bypasses `scheduleGhostCheck`, so a shown suggestion would outlive it without this (#358/#359).
     clearGhostState()
+    // A Manager's composer only asks side questions: never a send, a steer or a command (FR-712, FR-714).
+    if (sideQuestion) {
+      const refusal = sideQuestionRefusal(draftText, attachments.images.length + attachments.files.length > 0)
+      if (refusal) return void notifyComposerRefusal(refusal, sessionId)
+      return askSideQuestion({ sessionId, question: substituteChips(draftText, attachments.textChips).trim(), status, releaseSendGuard, onAsked: clearGhostState })
+    }
     // Issue #762: bare `/models` opens Settings > Model roles; bare `/role` (#766) opens the switcher.
     const modelsInvocation = parseSlashCommand(draftText)
     const bareCommand = attachments.images.length === 0 && attachments.files.length === 0 && modelsInvocation?.rest === ''
@@ -259,7 +320,14 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       else openRoleSwitcher(sessionId)
       return
     }
-    if (notStarted) {
+    // `/new <prompt>` cannot carry attachments or a slash command: refuse before a stopped Session starts its agent (#1827, FR-210).
+    // Persistent, like a failed send: the draft stays and the developer must act on it.
+    const newPromptRefusal = isNewPromptCommand(modelsInvocation) ? sendRefusal(modelsInvocation, attachments) : undefined
+    if (newPromptRefusal) return void notifyComposerRefusal(newPromptRefusal, sessionId)
+    // Refract-native commands run locally and must not start the agent (#1812).
+    const attachmentFree = attachments.images.length === 0 && attachments.files.length === 0
+    const runsWithoutAgent = attachmentFree && modelsInvocation !== undefined && isLocalNativeCommand(modelsInvocation)
+    if (notStarted && !runsWithoutAgent) {
       // Clear pristine before open() so ChatPane's effect is the sole `applySnapshot` caller (a second apply races `transcript:patch`).
       useSplitStore.getState().markOpened(sessionId)
       let snapshot
@@ -274,7 +342,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       if (!snapshot || snapshot.runtime.status === 'stopped') return
     }
     // Chips are expanded back to their full text before `chat.send`.
-    const message = substituteChips(imageOnly ? '' : draftText, attachments.textChips)
+    const sent = textForSend(draftText, overrideText === undefined && codeFence.isLiteral())
+    const message = substituteChips(imageOnly ? '' : sent, attachments.textChips)
     // #926 (D1 HIGH): typed text carrying the literal marker is refused, draft stays intact.
     if (message.includes(FILE_ATTACHMENTS_MARKER)) {
       toast.error(`The message contains the reserved "${FILE_ATTACHMENTS_MARKER}" marker line used internally for file attachments. Remove it and try again.`)
@@ -291,52 +360,19 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
         toast.error("Side questions don't support attachments. Remove them and try again.")
         return
       }
-      // Single-flight, as on the panel's own Send button.
-      if (useSideChatStore.getState().bySession[sessionId]?.running) {
-        toast.error('A side question is already running for this Session.')
-        return
-      }
-      // A bare `/btw` only opens the panel, so it sits above the `!loaded` gate.
-      if (slashInvocation.rest.length === 0) {
-        useRightPaneStore.getState().openPanel('side-chat')
-        useDraftStore.getState().clear(sessionId)
-        clearGhostState()
-        return
-      }
-      // Asking before `loadHistory` finishes would start a fresh topic; open the panel without stealing focus.
-      // The toast appends its own retry guidance (WCAG 3.3.3) to the shared hint.
-      if (!useSideChatStore.getState().bySession[sessionId]?.loaded) {
-        useRightPaneStore.getState().openPanel('side-chat', { focus: false })
-        const sideChatState = useSideChatStore.getState().bySession[sessionId]
-        const toastMessage = sideChatState?.loadError
-          ? 'Side chat history could not be loaded.'
-          : status === 'stopped'
-            ? 'Side chat is available once the Session is running.'
-            : `${SIDE_CHAT_LOADING_HINT} Try again in a moment.`
-        toast.error(toastMessage)
-        return
-      }
-      useRightPaneStore.getState().openPanel('side-chat')
-      // Clear only after `ask` resolves so a failed RPC doesn't lose the typed text.
-      try {
-        await useSideChatStore.getState().ask(sessionId, slashInvocation.rest)
-        useDraftStore.getState().clear(sessionId)
-        clearGhostState()
-      } catch {
-        // `ask` already surfaced the failure via toast; keep the draft so the question is not lost.
-      }
+      await askSideQuestion({ sessionId, question: slashInvocation.rest, status, releaseSendGuard, onAsked: clearGhostState })
       return
     }
     // #926 (D4 HIGH): a slash command with a pending file would append the marker text, which OMP rejects as unsupported-arguments.
-    if (slashInvocation && attachments.files.length > 0) {
-      toast.error("Slash commands can't carry attached files. Remove them and try again.")
+    // Also catches a `/new` whose chip expands to a slash command, which only the expanded `message` shows.
+    const attachmentRefusal = sendRefusal(slashInvocation, attachments)
+    if (attachmentRefusal) {
+      notifyComposerRefusal(attachmentRefusal, sessionId)
       return
     }
-    const isNewConversationCommand = slashInvocation?.name === 'new' && slashInvocation.rest === ''
-    const previousScroll = isNewConversationCommand
-      ? useChatScrollStore.getState().bySession[sessionId]
-      : undefined
-    if (isNewConversationCommand) {
+    const newConversation = isNewConversationCommand(slashInvocation)
+    const previousScroll = newConversation ? useChatScrollStore.getState().bySession[sessionId] : undefined
+    if (newConversation) {
       useChatScrollStore.getState().clear(sessionId)
       // `inFlight` blocks `record()` until send settles so the old Conversation's scroll isn't inherited by the new one.
       useChatScrollStore.getState().setInFlight(sessionId, true)
@@ -347,24 +383,30 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     try {
       result = await window.refract.chat.send(sessionId, outgoingMessage, images)
     } finally {
-      if (isNewConversationCommand) {
+      if (newConversation) {
         useChatScrollStore.getState().setInFlight(sessionId, false)
       }
     }
     if (!result.ok) {
-      if (isNewConversationCommand) {
-        useChatScrollStore.getState().restoreIfAbsent(sessionId, previousScroll)
-      }
+      const recovery = sendFailureRecovery({
+        code: result.error.code,
+        newConversation,
+        draftText,
+        draftUnchanged: draftUnchangedSinceSend(useDraftStore.getState().bySession[sessionId], { text: draftText, attachments })
+      })
+      if (recovery.kind === 'restore-prompt') useDraftStore.getState().setText(sessionId, recovery.text)
+      else if (recovery.kind === 'restore-scroll') useChatScrollStore.getState().restoreIfAbsent(sessionId, previousScroll)
       notify(result.error, sessionId)
       return
     }
     dismissSlashCommandRefusalToast(sessionId)
     if (imageOnly) useQueueStore.getState().setImageOnly(sessionId, result.value.queued ? imageDisplayNames(attachments.images) : null)
     // Clear only if the store still holds what this send captured; the user may have kept typing during the await.
-    const currentDraft = useDraftStore.getState().bySession[sessionId]
-    if (currentDraft?.text === draftText && currentDraft?.attachments === attachments) {
+    if (draftUnchangedSinceSend(useDraftStore.getState().bySession[sessionId], { text: draftText, attachments })) {
       useDraftStore.getState().clear(sessionId)
     }
+    // The new Conversation's reset must not strand keyboard focus away from the composer (WCAG 2.4.3).
+    if (isNewPromptCommand(slashInvocation)) textareaRef.current?.focus()
     // Typing during the awaits can schedule a ghost request against the wiped draft; invalidate again (#358/#359).
     clearGhostState()
   }
@@ -473,12 +515,20 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
         return
       }
     }
+    if (hashPicker.handleKeyDown(event)) return
+    // Ctrl+Z in the composer Esc just emptied puts the draft back; anywhere else it stays the browser's own undo. (#71)
+    const restored = restoreDraftWithChord(event, text, escapeClearPorts)
+    if (restored !== null) {
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(restored.length, restored.length))
+      return
+    }
     // Tab accepts a shown suggestion; modified Tab or IME composition keeps normal focus movement.
     // `ghost.text === text` rejects a suggestion computed against a draft changed outside onChange (#358).
     if (
       ghost &&
       ghost.text === text &&
       event.key === 'Tab' &&
+      !indent.tabMovesFocus &&
       !event.shiftKey &&
       !event.ctrlKey &&
       !event.altKey &&
@@ -507,9 +557,10 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       setAnnouncedSuggestion(null)
       return
     }
+    if (indent.handleKeyDown(event)) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      void (enterQueuedFollowUp.applies ? queued.sendNow(enterQueuedFollowUp.chip) : handleSend())
+      void (enterQueuedFollowUp.applies ? queued.sendNow(enterQueuedFollowUp.chip) : sendFromComposer(sessionId))
       return
     }
     if (event.key === 'Escape') {
@@ -517,13 +568,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       if (event.defaultPrevented) return
       event.preventDefault()
       clearGhostState()
-      useDraftStore.getState().setText(sessionId, '')
-      // `setText` bypasses onChange's `pruneDanglingChips`, so drop all chips here with the usual removal announcement.
-      const prunedChips = pruneDanglingChips('', attachments.textChips)
-      if (prunedChips.length !== attachments.textChips.length) {
-        announceChipRemoval(attachments.textChips.filter((chip) => !prunedChips.includes(chip)))
-        useDraftStore.getState().setAttachments(sessionId, (prev) => ({ ...prev, textChips: prunedChips }))
-      }
+      // The text chips go with the text (`setText` bypasses onChange's `pruneDanglingChips`); the store keeps both so Ctrl+Z can undo. (#71)
+      clearDraftWithEscape(escapeClearPorts)
     }
   }
 
@@ -712,11 +758,11 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
     ? describeStopReason(stopReason, stopDetail)
     : ''
   const pendingAttachmentsCount = attachments.images.length + attachments.textChips.length + attachments.files.length
-  const describedByIds = [disabled ? stopReasonId : null, ghostHintId, attachmentsSummaryId, composerHintId].filter(Boolean).join(' ')
+  const describedByIds = [disabled ? stopReasonId : null, extraDescribedById, ghostHintId, attachmentsSummaryId, composerHintId, indentHintId].filter(Boolean).join(' ')
   const composerClearanceRef = useComposerClearanceCallbackRef() // #980 gate round 2: hoisted out of JSX for clarity
 
   return (
-    <div ref={composerClearanceRef} className="flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
+    <div ref={composerClearanceRef} className="relative flex shrink-0 flex-col gap-2 border-t border-divider px-4 py-4">
       {disabled && (
         <span id={stopReasonId} className="sr-only">
           {placeholder}
@@ -724,6 +770,9 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
       )}
       <div data-slot="slash-menu-announcement" role="status" aria-live="polite" className="sr-only">
         {slashAnnouncement}
+      </div>
+      <div data-slot="hash-picker-announcement" role="status" aria-live="polite" className="sr-only">
+        {hashPicker.announcement}
       </div>
       <div id={attachmentsStatusId} role="status" aria-live="polite" className="sr-only">
         <span key={attachmentAnnouncement?.seq ?? 0}>{attachmentAnnouncement?.message ?? ''}</span>
@@ -734,7 +783,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           : ''}
       </span>
       <span id={composerHintId} className="sr-only">
-        {!disabled && text === '' ? (enterQueuedFollowUp.applies ? 'Enter sends the next queued message. Markdown is supported. Type slash for commands.' : 'Markdown is supported. Type slash for commands.') : ''}
+        {!disabled && text === '' ? composerSrHint(sideQuestion, enterQueuedFollowUp.applies) : ''}
       </span>
       <ComposerStatusLine sessionId={sessionId} textareaRef={textareaRef} />
       <AttachmentStrip
@@ -746,7 +795,13 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
         containerRef={attachmentStripRef}
       />
       {pendingAttachmentReads > 0 && <p className="text-xs text-muted-foreground">Attaching…</p>}
-      <ComposerBox>
+      <p role="status" aria-live="polite" className={sending ? 'text-xs text-muted-foreground' : 'sr-only'}>
+        {sending ? 'Sending…' : ''}
+      </p>
+      <DraftClearedCue active={draftClearedCue} text={text} />
+      {sideQuestion && <ManagerComposerBar sessionId={sessionId} />}
+      <ComposerBox accent={sideQuestion}>
+        <ComposerCodePreview text={text} enabled={!disabled} />
         <ComposerField disabled={disabled}>
           {showSlashMenu && (
             <SlashMenu
@@ -761,16 +816,20 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
               onActiveIndexChange={setSlashActiveIndex}
             />
           )}
+          {hashPicker.open && <HashPicker {...hashPicker.pickerProps} />}
           <CommandPillOverlay text={text} token={commandToken} overlayRef={commandPillOverlayRef} markdownSegments={markdownSegments} />
           <ComposerTextarea
-            role="combobox"
-            aria-label="Message"
-            aria-autocomplete="list"
-            aria-expanded={showSlashMenu && slashMatches.length > 0}
-            aria-controls={showSlashMenu && slashMatches.length > 0 ? slashMenuId : undefined}
-            aria-activedescendant={
-              showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : undefined
-            }
+            ref={textareaRef}
+            {...composerComboboxAria({
+              slashListOpen: showSlashMenu && slashMatches.length > 0,
+              slashControls: slashMenuId,
+              slashActiveDescendant: showSlashMenu && slashMatches.length > 0 ? slashOptionId(slashMenuId, slashRowKey(slashMatches[clampedSlashActiveIndex]!)) : undefined,
+              hashExpanded: hashPicker.expanded,
+              hashControls: hashPicker.controls,
+              hashActiveDescendant: hashPicker.activeDescendant
+            })}
+            aria-label={sideQuestion ? SIDE_QUESTION_LABEL : 'Message'}
+            data-composer-input=""
             aria-describedby={describedByIds}
             spellCheck={!commandToken} // FR-092, #1050: off while the draft starts with a recognised command
             value={text}
@@ -786,6 +845,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
                 announceChipRemoval(attachments.textChips.filter((chip) => !prunedChips.includes(chip)))
                 useDraftStore.getState().setAttachments(sessionId, (prev) => ({ ...prev, textChips: prunedChips }))
               }
+              codeFence.handleChange(event)
             }}
             onPaste={(event) => void handlePaste(event)}
             onScroll={(event) => {
@@ -796,6 +856,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
               if (commandPillOverlayRef.current) commandPillOverlayRef.current.scrollTop = scrollTop // FR-092, #1050
             }}
             onKeyDown={handleKeyDown}
+            onBlur={indent.resetFocusMode}
             disabled={disabled}
             placeholder={placeholder}
             // The disabled placeholder carries the stop reason, so `ComposerTextarea` brightens it under the dim.
@@ -809,21 +870,25 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
                 COMPOSER_TEXT_CLASS
               )}
             >
-              <span className="min-w-0 truncate">{enterQueuedFollowUp.applies ? 'Enter: send next queued' : 'Message the agent'}</span>
-              <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
-                <SlashIcon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">for commands</span>
-              </span>
-              <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
-                <TypeIcon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">Markdown supported</span>
-              </span>
+              <ComposerPrompt sessionId={sessionId} sideQuestion={sideQuestion} enterQueuedFollowUp={enterQueuedFollowUp.applies} />
+              {!sideQuestion && (
+                <>
+                  <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
+                    <SlashIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">for commands</span>
+                  </span>
+                  <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">
+                    <TypeIcon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="min-w-0 truncate">Markdown supported</span>
+                  </span>
+                </>
+              )}
             </div>
           )}
           {ghost && ghost.text === text && (
             <div ref={overlayRef} aria-hidden="true" className={cn(COMPOSER_MIRROR_CLASS, 'z-[2]')}>
               <span className="invisible">{text.slice(0, ghost.cursor)}</span>
-              <span className="text-muted-foreground/60">{ghost.suffix}</span>
+              <span className="italic text-muted-foreground">{ghost.suffix}</span>
             </div>
           )}
           {attachments.textChips.length > 0 && (
@@ -856,10 +921,11 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
               />
             )}
             <ComposerSendButton
-              blocked={disabled || starting || pendingAttachmentReads > 0 || !hasSendableContent(text, attachments)}
+              blocked={disabled || deleting || starting || sending || pendingAttachmentReads > 0 || !hasSendableContent(text, attachments)}
+              busy={sending}
               dimWhenBlocked={!disabled}
               keyShortcuts={enterQueuedFollowUp.applies ? undefined : 'Enter'}
-              onSend={() => void handleSend()}
+              onSend={() => void sendFromComposer(sessionId)}
               tooltip={
                 // The button is aria-disabled when blank and Radix wires the tooltip into aria-describedby, so it must not describe an impossible action.
                 enterQueuedFollowUp.applies ? 'Send' : <Kbd>Enter</Kbd>
@@ -868,11 +934,13 @@ export function MessageInput({ sessionId, stopReason, stopDetail, autoFocusOnMou
           </ComposerActions>
         </ComposerField>
         <ComposerFooter>
-          <ApprovalModePill sessionId={sessionId} />
+          <ComposerModePills sessionId={sessionId} />
           <ModelPicker sessionId={sessionId} />
           <ReasoningPicker sessionId={sessionId} />
           <ComposerBranchLabel sessionId={sessionId} />
           <AttachButton sessionId={sessionId} disabled={disabled} />
+          <ComposerVoice sessionId={sessionId} />
+          <ComposerIndentHint id={indentHintId} tabMovesFocus={indent.tabMovesFocus} />
         </ComposerFooter>
       </ComposerBox>
     </div>

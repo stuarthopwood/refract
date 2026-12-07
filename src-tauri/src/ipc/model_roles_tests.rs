@@ -135,6 +135,8 @@ fn parse_catalog_response_accepts_both_shapes_and_drops_bad_rows() {
         // Issue #1069: neither field is present, so both parse to their defaults.
         reasoning: false,
         thinking: None,
+        context_window: None,
+        cost: None,
     }];
     assert_eq!(
         parse_catalog_response(&serde_json::json!([valid.clone()])).unwrap(),
@@ -169,7 +171,7 @@ fn parse_catalog_response_accepts_both_shapes_and_drops_bad_rows() {
 }
 
 #[test]
-fn parse_catalog_response_keeps_only_the_six_needed_fields() {
+fn parse_catalog_response_keeps_only_the_seven_needed_fields() {
     let rich = serde_json::json!({
         "provider": "github-copilot", "kind": "chat", "id": "claude-fable-5",
         "selector": "github-copilot/claude-fable-5", "name": "Claude Fable 5",
@@ -185,7 +187,64 @@ fn parse_catalog_response_keeps_only_the_six_needed_fields() {
             name: "Claude Fable 5".into(),
             reasoning: true,
             thinking: Some(vec!["low".into(), "high".into()]),
+            context_window: Some(1_000_000),
+            cost: None,
         }]
+    );
+}
+
+#[test]
+fn parse_catalog_response_carries_cost() {
+    let row = |extra: Value| {
+        let mut base = serde_json::json!({ "provider": "github-copilot", "id": "m", "selector": "github-copilot/m", "name": "M" });
+        base.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        base
+    };
+    let priced = row(serde_json::json!({
+        "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125 },
+    }));
+    // A cost block missing a price or holding a non-number is not a price at all; a negative one is rejected too.
+    let half = row(serde_json::json!({ "cost": { "input": 1.0 } }));
+    let text = row(serde_json::json!({ "cost": { "input": "1", "output": "5" } }));
+    let negative = row(serde_json::json!({ "cost": { "input": -1.0, "output": 5.0 } }));
+    let zero = row(serde_json::json!({ "cost": { "input": 0, "output": 0 } }));
+    let parsed = parse_catalog_response(
+        &serde_json::json!({ "models": [priced, half, text, negative, zero] }),
+    )
+    .unwrap();
+    assert_eq!(
+        parsed[0].cost,
+        Some(ModelCost {
+            input: 0.1,
+            output: 0.5
+        })
+    );
+    for entry in &parsed[1..4] {
+        assert_eq!(entry.cost, None);
+    }
+    // Zero is kept as reported; the renderer treats it as "no price" and falls back.
+    assert_eq!(
+        parsed[4].cost,
+        Some(ModelCost {
+            input: 0.0,
+            output: 0.0
+        })
+    );
+}
+
+#[test]
+fn catalog_entry_serialises_cost_for_the_renderer() {
+    let entry = parse_catalog_response(&serde_json::json!([{
+        "provider": "p", "id": "i", "selector": "p/i", "name": "N",
+        "cost": { "input": 2, "output": 10 },
+    }]))
+    .unwrap();
+    let json = serde_json::to_value(&entry[0]).unwrap();
+    assert_eq!(
+        json["cost"],
+        serde_json::json!({ "input": 2.0, "output": 10.0 })
     );
 }
 
@@ -344,6 +403,43 @@ async fn set_model_role_with_rejects_an_unknown_role_before_ever_calling_omp() {
 }
 
 #[tokio::test]
+async fn the_director_manager_and_staff_roles_are_written_like_any_other() {
+    for role in ["director", "manager", "staff"] {
+        let fake = FakeModelRolesExecutor::new(0, None);
+        let result = set_model_role_with(&fake, role, Some("anthropic/claude-sonnet-4-5"))
+            .await
+            .unwrap();
+        assert_eq!(
+            result.roles.get(role),
+            Some(&"anthropic/claude-sonnet-4-5".to_string()),
+            "{role}"
+        );
+    }
+}
+
+#[test]
+fn staff_follows_task_unless_it_has_its_own_model() {
+    let roles = |pairs: &[(&str, &str)]| -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(role, model)| (role.to_string(), model.to_string()))
+            .collect()
+    };
+    type Pairs<'a> = &'a [(&'a str, &'a str)];
+    let cases: [(Pairs, Option<&str>); 6] = [
+        (&[("staff", "a/s"), ("task", "a/t")], Some("a/s")),
+        (&[("task", "a/t")], Some("a/t")),
+        (&[("staff", "  "), ("task", "a/t")], Some("a/t")),
+        (&[("staff", "a/s")], Some("a/s")),
+        (&[("default", "a/d")], None),
+        (&[], None),
+    ];
+    for (pairs, want) in cases {
+        assert_eq!(staff_model(&roles(pairs)), want, "{pairs:?}");
+    }
+}
+
+#[tokio::test]
 async fn list_catalog_models_with_rejects_an_unknown_kind_before_ever_calling_omp() {
     let fake = FakeModelRolesExecutor::new(0, None);
     let err = list_catalog_models_with(&fake, "not-a-real-kind")
@@ -381,4 +477,61 @@ async fn set_model_role_with_clearing_an_already_unset_role_skips_the_set_call()
     assert!(result.roles.is_empty());
     // Only the stripped-env merge-read runs when nothing changed.
     assert_eq!(fake.calls.lock().await.len(), 1);
+}
+
+/// Answers each `get` with the next record in `reads` (the last one repeats), counting the calls.
+struct ScriptedReads {
+    reads: Vec<Value>,
+    served: std::sync::atomic::AtomicUsize,
+}
+
+impl OmpExecutor for ScriptedReads {
+    fn call<'a>(
+        &'a self,
+        _args: &'a [String],
+        _failure_message: &'a str,
+        _strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        let n = self
+            .served
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let value = self.reads[n.min(self.reads.len() - 1)].clone();
+        Box::pin(async move {
+            Ok(serde_json::json!({ "key": "modelRoles", "value": value, "type": "record", "description": "" })
+                .to_string())
+        })
+    }
+}
+
+fn scripted(reads: Vec<Value>) -> ScriptedReads {
+    ScriptedReads {
+        reads,
+        served: std::sync::atomic::AtomicUsize::new(0),
+    }
+}
+
+#[tokio::test]
+async fn the_reliable_read_retries_once_on_an_empty_record_and_recovers() {
+    let exec = scripted(vec![
+        serde_json::json!({}),
+        serde_json::json!({ "tiny": "a/small" }),
+    ]);
+    let roles = get_model_roles_reliable_with(&exec).await.unwrap();
+    assert_eq!(roles.get("tiny"), Some(&"a/small".to_string()));
+    assert_eq!(exec.served.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn the_reliable_read_returns_empty_when_the_retry_is_empty_too_and_never_retries_twice() {
+    let exec = scripted(vec![serde_json::json!({})]);
+    let roles = get_model_roles_reliable_with(&exec).await.unwrap();
+    assert!(roles.is_empty());
+    assert_eq!(exec.served.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn the_reliable_read_makes_one_call_when_the_first_record_has_roles() {
+    let exec = scripted(vec![serde_json::json!({ "tiny": "a/small" })]);
+    get_model_roles_reliable_with(&exec).await.unwrap();
+    assert_eq!(exec.served.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

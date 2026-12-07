@@ -43,6 +43,7 @@ All icon, button, and tooltip rules live in `docs/design/` (mainly [components.m
 - Every action has a visible button; shortcuts are a second way, never the only way.
 - Destructive actions name what will be lost before they happen.
 - The agent does the work; Refract is the place to watch, steer, and approve it.
+- Refract is the driver and OMP is the engine. Refract owns every OMP setting it exposes and writes it to OMP's global config. A user's existing OMP config is not authoritative: most users never edit it, and a stale or misread entry (for example, a bare `compaction.modelThresholds` number, which OMP scales as a window base rather than using as a trigger) silently breaks Refract. When Refract takes over a key, it backs up the file, overwrites the key, and shows the effective value in Settings. See #691 and #1767.
 
 ## Keyboard
 
@@ -50,13 +51,17 @@ All icon, button, and tooltip rules live in `docs/design/` (mainly [components.m
 | Action | Shortcut |
 |---|---|
 | Send message | Enter |
-| Newline in message | Shift+Enter |
+| Newline in message (continues a markdown list) | Shift+Enter |
+| Indent or outdent the line or selection | Tab, Shift+Tab |
+| Toggle "Tab moves focus" (WCAG 2.1.2 way out) | Ctrl+M |
 | Clear the message box | Esc |
 | Stop the running turn | Ctrl+Shift+X |
 | New session | Ctrl+N |
 | Close chat pane | Ctrl+W |
 | Collapse or expand the right pane (chat view) | Ctrl+Shift+B |
+| Hide or show the session list (left pane) | Ctrl+B |
 | Open Settings | Ctrl+, |
+| Command palette | Ctrl+K or Ctrl+Shift+P |
 | Open in split (a session row) | Ctrl+click |
 | Move focus to the other pane (split open) | Ctrl+Shift+\ |
 
@@ -78,7 +83,7 @@ Ideas and features live in the GitHub issue log for `stuarthopwood/refract`. Lab
 
 - **Type**: `idea` (the inbox), `feature`, `bug`, `spike`, `chore`.
 - **Area**: `session-list`, `chat`, `approvals`, `worktree`, `transport`, `notifications`, `settings`, `design`, `right-pane`, `build`.
-- **Priority**: `p1`, `p2`, `p3`.
+- **Priority**: `p0`, `p1`, `p2`, `p3`.
 - **Spec link**: `spec:NNN` when an issue has been shaped into `specs/NNN-...`.
 
 Status is only open or closed. A new thought is filed as an `idea`; when it is worth building it is shaped with `/speckit.specify`, gets a `spec:NNN` label, and links to the spec.

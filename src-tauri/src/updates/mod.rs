@@ -2,12 +2,15 @@
 pub mod checker;
 pub mod checksum;
 pub mod dependency_install;
-mod dependency_install_http;
+pub(crate) mod dependency_install_http;
 pub mod gh_client;
+pub mod gh_stack_install;
 pub mod install_on_quit;
 pub mod installer;
 pub mod signature;
 pub mod state;
+#[cfg(test)]
+mod test_support;
 
 use std::path::Path;
 
@@ -116,6 +119,11 @@ pub fn begin_quit() -> bool {
     !QUIT_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
+/// True once the app is quitting, so background schedulers stop starting new work.
+pub fn is_quitting() -> bool {
+    QUIT_IN_PROGRESS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Pre-flight for `updates.installNow`: fails over IPC before quitting, so the app stays open.
 pub async fn verify_downloaded_installer(
     store: &SharedUpdateState,
@@ -144,9 +152,9 @@ pub async fn verify_downloaded_installer(
     )
     .await
     {
-        Ok(result) => {
-            result.map_err(|reason| (installer::UpdateErrorCode::ChecksumMismatch, reason))
-        }
+        Ok(result) => result
+            .map(|_| ())
+            .map_err(|reason| (installer::UpdateErrorCode::ChecksumMismatch, reason)),
         Err(_) => Err((
             installer::UpdateErrorCode::UpdateUnavailable,
             "Verifying the update timed out.".to_string(),
@@ -233,9 +241,11 @@ async fn verify_and_schedule(
     updates_dir: &Path,
     relaunch: Option<std::path::PathBuf>,
 ) -> Result<(), String> {
-    install_on_quit::verify_installer_before_quit(installer_path, updates_dir).await?;
+    let verified_sha256 =
+        install_on_quit::verify_installer_before_quit(installer_path, updates_dir).await?;
     install_on_quit::schedule_install_on_quit(
         installer_path,
+        &verified_sha256,
         std::process::id(),
         relaunch.as_deref(),
     )
@@ -290,3 +300,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "cycle.test.rs"]
+mod cycle_tests;

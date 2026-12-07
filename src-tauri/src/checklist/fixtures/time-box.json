@@ -1,0 +1,381 @@
+{
+  "cases": [
+    {
+      "name": "duration_running",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:04:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "running",
+        "label": "11 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "duration_at_warning",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:10:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "warning",
+        "label": "5 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "duration_warning_rounds_up",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:11:30Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "warning",
+        "label": "4 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "duration_overdue_at_due",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:15:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "overdue",
+        "label": "Overdue 0 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "duration_overdue_three_minutes",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:18:20Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "overdue",
+        "label": "Overdue 3 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "duration_not_started",
+      "item": {
+        "status": "next",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        }
+      },
+      "now": "2026-12-04T10:00:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "not_started",
+        "label": "15 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "due_running",
+      "item": {
+        "status": "next",
+        "timeBox": {
+          "kind": "due",
+          "at": "2026-12-04T17:00:00Z"
+        }
+      },
+      "now": "2026-12-04T10:00:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T17:00:00Z",
+        "warnAt": "2026-12-04T16:55:00Z",
+        "state": "running",
+        "label": "420 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "window_before_start",
+      "item": {
+        "status": "next",
+        "timeBox": {
+          "kind": "window",
+          "start": "2026-12-04T11:00:00Z",
+          "end": "2026-12-04T12:00:00Z"
+        }
+      },
+      "now": "2026-12-04T10:50:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T12:00:00Z",
+        "warnAt": "2026-12-04T11:55:00Z",
+        "state": "starts_in",
+        "label": "Starts in 10 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "window_open",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "window",
+          "start": "2026-12-04T11:00:00Z",
+          "end": "2026-12-04T12:00:00Z"
+        }
+      },
+      "now": "2026-12-04T11:20:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T12:00:00Z",
+        "warnAt": "2026-12-04T11:55:00Z",
+        "state": "running",
+        "label": "Ends in 40 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "window_warning",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "window",
+          "start": "2026-12-04T11:00:00Z",
+          "end": "2026-12-04T12:00:00Z"
+        }
+      },
+      "now": "2026-12-04T11:57:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T12:00:00Z",
+        "warnAt": "2026-12-04T11:55:00Z",
+        "state": "warning",
+        "label": "Ends in 3 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "window_over",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "window",
+          "start": "2026-12-04T11:00:00Z",
+          "end": "2026-12-04T12:00:00Z"
+        }
+      },
+      "now": "2026-12-04T12:02:10Z",
+      "expect": {
+        "dueAt": "2026-12-04T12:00:00Z",
+        "warnAt": "2026-12-04T11:55:00Z",
+        "state": "overdue",
+        "label": "Overdue 2 min",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "warning_off",
+      "item": {
+        "status": "next",
+        "timeBox": {
+          "kind": "due",
+          "at": "2026-12-04T10:30:00Z"
+        },
+        "alarm": {
+          "on": true,
+          "warnMinutes": 0
+        }
+      },
+      "now": "2026-12-04T10:29:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:30:00Z",
+        "warnAt": null,
+        "state": "running",
+        "label": "1 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "warning_longer_than_the_box",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 10
+        },
+        "alarm": {
+          "on": true,
+          "warnMinutes": 30
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:01:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:10:00Z",
+        "warnAt": "2026-12-04T10:00:00Z",
+        "state": "warning",
+        "label": "9 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "clock_moved_back",
+      "item": {
+        "status": "in_progress",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T09:50:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:15:00Z",
+        "warnAt": "2026-12-04T10:10:00Z",
+        "state": "running",
+        "label": "15 min left",
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "complete_inside_the_box",
+      "item": {
+        "status": "complete",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z",
+        "completedAt": "2026-12-04T10:14:00Z"
+      },
+      "now": "2026-12-04T11:00:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "done",
+        "label": "Took 14 min of 15 min",
+        "timeTakenSeconds": 840
+      }
+    },
+    {
+      "name": "complete_over_the_box",
+      "item": {
+        "status": "complete",
+        "timeBox": {
+          "kind": "duration",
+          "minutes": 15
+        },
+        "startedAt": "2026-12-04T10:00:00Z",
+        "completedAt": "2026-12-04T10:20:00Z"
+      },
+      "now": "2026-12-04T11:00:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "done",
+        "label": "Took 20 min, 5 min over",
+        "timeTakenSeconds": 1200
+      }
+    },
+    {
+      "name": "complete_after_a_due_time",
+      "item": {
+        "status": "complete",
+        "timeBox": {
+          "kind": "due",
+          "at": "2026-12-04T10:10:00Z"
+        },
+        "startedAt": "2026-12-04T10:00:00Z",
+        "completedAt": "2026-12-04T10:14:00Z"
+      },
+      "now": "2026-12-04T11:00:00Z",
+      "expect": {
+        "dueAt": "2026-12-04T10:10:00Z",
+        "warnAt": "2026-12-04T10:05:00Z",
+        "state": "done",
+        "label": "Took 14 min, 4 min over",
+        "timeTakenSeconds": 840
+      }
+    },
+    {
+      "name": "complete_untimed",
+      "item": {
+        "status": "complete",
+        "startedAt": "2026-12-04T10:00:00Z",
+        "completedAt": "2026-12-04T10:14:00Z"
+      },
+      "now": "2026-12-04T11:00:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "none",
+        "label": "Took 14 min",
+        "timeTakenSeconds": 840
+      }
+    },
+    {
+      "name": "complete_never_in_progress",
+      "item": {
+        "status": "complete",
+        "completedAt": "2026-12-04T10:14:00Z"
+      },
+      "now": "2026-12-04T11:00:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "none",
+        "label": null,
+        "timeTakenSeconds": null
+      }
+    },
+    {
+      "name": "untimed_in_progress",
+      "item": {
+        "status": "in_progress",
+        "startedAt": "2026-12-04T10:00:00Z"
+      },
+      "now": "2026-12-04T10:30:00Z",
+      "expect": {
+        "dueAt": null,
+        "warnAt": null,
+        "state": "none",
+        "label": null,
+        "timeTakenSeconds": null
+      }
+    }
+  ]
+}

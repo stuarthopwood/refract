@@ -5,8 +5,10 @@
 ### I. OMP Is the Engine, Refract Is the Host
 
 - Refract MUST drive OMP only through `omp --mode rpc-ui` over stdio: one OMP child process per
-  session, one session per git worktree. Refract MUST NOT embed the OMP SDK, require Bun, or use
-  ACP.
+  session, one session per git worktree, except the Personal Agent (amended 2026-11-16, spec 133,
+  #2005): the single project-less Session that has no worktree and whose cwd is the developer's
+  home folder, resolved on every launch and never stored. Refract MUST NOT embed the OMP SDK,
+  require Bun, or use ACP.
 - Every launch MUST load OMP's full feature set (skills, extensions, MCP servers, rules). Refract
   MUST NOT pass `--no-extensions`, `--no-skills`, `--no-tools`, `--no-rules`, or `--no-ui`.
 - Every launch MUST pass `--approval-mode` explicitly, set from Refract's global Approval mode
@@ -16,11 +18,14 @@
   because background jobs can wake the agent after it yields), by restarting the process and
   reattaching the same saved session per Principle III (FINDINGS item 9).
 - Refract MUST NOT reimplement behaviour OMP exposes over RPC. It supplies natively only the
-  commands absent over RPC: `/plan`, `/fork`, `/resume`, `/new`, `/settings`, `/pause`, and
+  commands absent over RPC: `/plan`, `/resume`, `/new`, `/settings`, `/pause`, and
   `/plan-review`. `/new` maps to `new_session`; `/resume` maps to the reattach rule in
   Principle III. `/btw` is NOT in this list (amended 2026-10-11, spec 014): OMP exposes it
   natively over RPC (`btw`), so Refract supplies a client UI for the real command, not a
-  reimplementation of it -- see Principle II.
+  reimplementation of it -- see Principle II. `/fork` is NOT in this list either (amended
+  2026-11-27, issue #696): OMP exposes `get_tree`, `navigate_tree`, `fork` and `set_label` over
+  RPC (probed on OMP 18.22.2), so Fork and Rewind are Conversation-tree actions on the real
+  commands. A typed `/fork` stays refused because Fork needs an entry id.
 
 Rationale: the transport spike (`docs/spike/FINDINGS.md`) selected rpc-ui because it keeps
 skills, extensions, MCP, approvals, and `ask` working. The SDK cannot surface approvals, and ACP
@@ -57,10 +62,12 @@ sessions do not survive a process restart.
 ### III. Session and Process Lifecycle
 
 - Refract lists saved sessions by scanning `*.jsonl` files in the directory OMP uses for that
-  worktree. Refract passes no `--session-dir` and takes `dirname(sessionFile)` from `get_state`
-  (FINDINGS item 11); RPC has no list-sessions command.
+  worktree (for the Personal Agent, the directory OMP uses for the home folder). Refract passes no
+  `--session-dir` and takes `dirname(sessionFile)` from `get_state` (FINDINGS item 11); RPC has no
+  list-sessions command.
 - To reopen a saved session after an app restart, Refract spawns a fresh process in the session's
-  worktree and binds it with `switch_session` and `sessionPath` (FINDINGS C16). Refract MUST NOT
+  worktree (the Personal Agent: the home folder) and binds it with `switch_session` and
+  `sessionPath` (FINDINGS C16). Refract MUST NOT
   use `--resume` for reattach: after a worktree is removed and recreated at the same path it
   reports an empty session and its later exit overwrites the file with a blank one (FINDINGS
   item 17). Refract MUST confirm every reattach: `get_state` `sessionFile` must equal the saved
@@ -72,7 +79,10 @@ sessions do not survive a process restart.
   `lastMessageCount` to the observed count and shows a visible, one-time notice naming both
   counts. A missing file is reported as such, because `switch_session` to a missing path succeeds
   with an empty session.
-- Every OMP process MUST be spawned with the session's own worktree as its cwd. `switch_session`
+- Every OMP process MUST be spawned with the session's own worktree as its cwd. The Personal
+  Agent has no worktree: its cwd is the home folder, and because OMP rebinds its working folder
+  to the OS temp folder when the spawn cwd is OMP's own home folder, Refract also passes
+  `--cwd=<home folder>` for it (amended 2026-11-16, FINDINGS item 66). `switch_session`
   to a session recorded under a different cwd is cancelled and leaves the process on an empty
   session (FINDINGS C16, item 5).
 - Refract stops a session by closing its stdin and reading stdout until the process exits, and
@@ -169,4 +179,4 @@ sessions do not survive a process restart.
   guidance, PATCH for wording.
 - A change to a Principle II or III rule MUST cite the FINDINGS row or probe result behind it.
 
-**Version**: 3.0.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-15
+**Version**: 3.1.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-11-16

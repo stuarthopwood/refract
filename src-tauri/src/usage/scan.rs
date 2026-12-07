@@ -25,8 +25,15 @@ pub struct ScanReport {
     pub new_messages: u64,
 }
 
-/// `main` for a top-level session file, `subagent` for anything nested deeper.
+/// `advisor` for an OMP `__advisor*.jsonl` file (a WATCHDOG.yml roster or the Advisor role),
+/// `main` for any other top-level file, `subagent` for anything nested deeper.
 pub fn agent_type_for(path: &Path, sessions_root: &Path) -> &'static str {
+    if path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("__advisor"))
+    {
+        return "advisor";
+    }
     let depth = path
         .strip_prefix(sessions_root)
         .map_or(0, |rel| rel.components().count());
@@ -74,7 +81,7 @@ pub fn list_session_files(root: &Path) -> Vec<SessionFile> {
     found
 }
 
-fn unchanged(conn: &Connection, file: &SessionFile) -> bool {
+pub(super) fn unchanged(conn: &Connection, file: &SessionFile) -> bool {
     conn.prepare("SELECT last_modified, file_len FROM file_offsets WHERE session_file = ?1")
         .and_then(|mut s| {
             s.query_row([file.path.to_string_lossy().as_ref()], |r| {
@@ -87,13 +94,12 @@ fn unchanged(conn: &Connection, file: &SessionFile) -> bool {
         .is_some_and(|(mtime, len)| mtime == file.mtime_ms && len == file.len)
 }
 
-/// Ingests every changed file under `root`. `stop()` is polled between files so shutdown is prompt.
+/// Ingests every changed file under `root`.
 pub fn scan(
     conn: &mut Connection,
     root: &Path,
     projects: &ProjectIndex,
     progress: &mut dyn FnMut(usize, usize),
-    stop: &dyn Fn() -> bool,
 ) -> ScanReport {
     let files = list_session_files(root);
     let mut report = ScanReport {
@@ -102,9 +108,6 @@ pub fn scan(
     };
     progress(report.seen, 0);
     for file in &files {
-        if stop() {
-            break;
-        }
         if !unchanged(conn, file) {
             let agent = agent_type_for(&file.path, root);
             loop {

@@ -1,8 +1,10 @@
-// One role row in Settings > Models: name, icon and (for four roles) colour swatch, a description,
+// One role row in Settings > Models: name as a role badge, icon, a description,
 // the current model as text, and the "Change" dropdown. Used for every role, including Advisor,
 // whose value lives in Refract's token guard store rather than OMP's config (`AdvisorModelRow`).
 import { useState } from 'react'
-import { Loader2Icon, OctagonXIcon } from 'lucide-react'
+import { TriangleAlertIcon } from 'lucide-react'
+import { SaveStatus } from '@/components/SaveStatus'
+import type { SaveState } from '@/components/saveStatusView'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
 import { ROLE_ICONS } from '@/components/icons/role-icons'
@@ -14,7 +16,7 @@ import type { RoleValues } from './modelRoleCurrent'
 import { RoleCurrentModel } from './RoleCurrentModel'
 import { RoleModelPicker } from './RoleModelPicker'
 import { RoleReasoningRadios } from './RoleReasoningRadios'
-import { RoleSwatch } from './RoleSwatch'
+import { RoleTitleBadge } from './RoleTitleBadge'
 
 export interface RoleRowProps {
   role: ModelRoleId
@@ -25,9 +27,14 @@ export interface RoleRowProps {
   roles: RoleValues
   catalog: ModelCatalogEntry[] | undefined
   catalogError: string | undefined
+  /** Disables the controls; unlike `saveState` it is also true while a row cannot be edited yet (nothing is being saved). */
   isPending: boolean
+  /** What the row's own write is doing; only a write the user started shows as Saving…. A failure comes in as `saveError`. */
+  saveState: Exclude<SaveState, 'error'>
   saveError?: string
   overrideNote?: string
+  /** A roster or other override that makes the shown model not the effective one; rendered with a warning triangle. */
+  warning?: string
   selectedProvider: string | null
   unsetLabel: string
   onCommit(value: string | null, announcement?: string): void
@@ -44,8 +51,10 @@ export function RoleRow({
   catalog,
   catalogError,
   isPending,
+  saveState,
   saveError,
   overrideNote,
+  warning,
   selectedProvider,
   unsetLabel,
   onCommit,
@@ -57,11 +66,12 @@ export function RoleRow({
   const selectId = `model-role-${role}`
   const saveErrorId = `${selectId}-save-error`
   const overrideNoteId = `${selectId}-override-note`
+  const warningId = `${selectId}-warning`
   const catalogErrorId = `model-role-catalog-error-${kind}`
   const displayCatalog = isChat ? filterCatalogByProvider(catalog, selectedProvider) : (catalog ?? [])
   // `catalog === undefined` with no error means "not fetched yet", never "this model is unknown".
   const catalogStatus: 'loading' | 'loaded' | 'error' = catalogError ? 'error' : catalog === undefined ? 'loading' : 'loaded'
-  const describedBy = [`${selectId}-description`, `${selectId}-current`, saveError ? saveErrorId : null, overrideNote ? overrideNoteId : null, catalogError ? catalogErrorId : null]
+  const describedBy = [`${selectId}-description`, `${selectId}-current`, saveError ? saveErrorId : null, overrideNote ? overrideNoteId : null, warning ? warningId : null, catalogError ? catalogErrorId : null]
     .filter(Boolean)
     .join(' ')
   const current = describeRoleCurrent(role, value, roles, catalog)
@@ -73,16 +83,19 @@ export function RoleRow({
 
   const note = (
     <>
-      <RoleCurrentModel id={`${selectId}-current`} current={current} catalogLoaded={catalogStatus === 'loaded'} />
-      {saveError && (
-        <p id={saveErrorId} className="flex items-center gap-1 text-xs text-destructive">
-          <OctagonXIcon aria-hidden className="size-4 shrink-0" />
-          Could not save: {saveError}
-        </p>
-      )}
+      <RoleCurrentModel id={`${selectId}-current`} current={current} unsetLabel={unsetLabel} catalogLoaded={catalogStatus === 'loaded'} />
+      {saveError && <SaveStatus id={saveErrorId} state="error" error={saveError} />}
       {!saveError && overrideNote && (
         <p id={overrideNoteId} className="text-xs text-muted-foreground">
           Saved, but {overrideNote} still controls the effective model for this role.
+        </p>
+      )}
+      {warning && (
+        <p id={warningId} className="flex items-start gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-severity-warning forced-colors:text-[CanvasText]" />
+          <span>
+            <strong className="font-medium text-foreground">Warning:</strong> {warning}
+          </span>
         </p>
       )}
     </>
@@ -90,11 +103,11 @@ export function RoleRow({
 
   return (
     <div>
-      <SettingRow id={selectId} label={label} description={description} note={note} icon={ROLE_ICONS[role]} labelAddon={<RoleSwatch role={role} />} controlId={changing ? selectId : changeId}>
+      <SettingRow id={selectId} label={label} description={description} note={note} icon={ROLE_ICONS[role]} renderLabel={(text) => <RoleTitleBadge role={role}>{text}</RoleTitleBadge>} controlId={changing ? selectId : changeId}>
         <div className="flex items-center gap-2">
           <Button
             id={changeId}
-            variant="outline"
+            variant="ghost"
             size="sm"
             aria-expanded={changing}
             aria-controls={panelId}
@@ -103,17 +116,13 @@ export function RoleRow({
           >
             {changing ? 'Done' : 'Change'}
           </Button>
-          {isPending && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Loader2Icon aria-hidden className="size-4 shrink-0 animate-spin" />
-              Saving…
-            </span>
-          )}
+          {!(changing && isChat) && <SaveStatus state={saveState} />}
         </div>
       </SettingRow>
       {changing && (
         <div id={panelId} className="flex flex-col gap-2 pl-6">
           <RoleModelPicker
+            role={role}
             label={label}
             selectId={selectId}
             describedBy={describedBy}
@@ -137,6 +146,7 @@ export function RoleRow({
               catalogEntry={resolveCatalogEntry(value, catalog)}
               catalogStatus={catalogStatus}
               disabled={isPending}
+              saveState={saveState}
               onPick={(nextValue) => onCommit(nextValue)}
               announcePolite={announcePolite}
             />

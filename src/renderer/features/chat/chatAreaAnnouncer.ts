@@ -5,21 +5,28 @@ import { create } from 'zustand'
 
 interface ChatAreaAnnouncerState {
   text: string
+  /** Announcements made in the same tick are joined in order, not replaced, so none is dropped. */
   announce(text: string): void
 }
+
+const CLEAR_AFTER_MS = 6000
 
 export const useChatAreaAnnouncer = create<ChatAreaAnnouncerState>((set) => {
   let clearTimer: number | undefined
   let pendingTimer: number | undefined
+  let queued: string[] = []
   return {
     text: '',
     announce: (next) => {
       clearTimeout(clearTimer)
       clearTimeout(pendingTimer)
       set({ text: '' })
+      if (!queued.includes(next)) queued.push(next)
       pendingTimer = setTimeout(() => {
-        set({ text: next })
-        clearTimer = setTimeout(() => set({ text: '' }), 6000)
+        const joined = queued.join('. ')
+        queued = []
+        set({ text: joined })
+        clearTimer = setTimeout(() => set({ text: '' }), CLEAR_AFTER_MS)
       }, 0)
     }
   }

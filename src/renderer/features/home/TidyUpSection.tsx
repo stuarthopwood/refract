@@ -113,13 +113,13 @@ export function TidyUpSection({ onAnnounce }: { onAnnounce(message: string): voi
       headingRef={headingRef}
       actions={
         cleanRows.length > 0 && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void archiveRows(cleanRows)}>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void archiveRows(cleanRows)}>
             Archive all clean ({cleanRows.length})
           </Button>
         )
       }
     >
-      <ul ref={listRef} className="flex flex-col gap-2">
+      <ul ref={listRef} className="flex flex-col gap-1">
         {rows.map((row) => {
           const repositoryName = repositories.find((r) => r.id === row.session.repositoryId)?.name ?? 'Unknown project'
           const detail = `${repositoryName} · #${row.number} ${row.state.toLowerCase()} · ${cleanlinessText(cleanliness[row.session.id])}`
@@ -131,7 +131,7 @@ export function TidyUpSection({ onAnnounce }: { onAnnounce(message: string): voi
                 actions={
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     data-tidy-archive={row.session.id}
                     disabled={busy}

@@ -7,6 +7,7 @@ import { TextPreviewModal } from './TextPreviewModal'
 import { FileAttachmentChip } from './FileAttachmentChip'
 import type { ChipOccurrence, PendingFileAttachment, PendingImageAttachment, PendingTextChip } from './attachments'
 import { formatByteSize } from './attachments'
+import { IconButton } from '@/components/IconButton'
 
 export interface AttachmentStripProps {
   images: PendingImageAttachment[]
@@ -26,8 +27,9 @@ export function AttachmentStrip({ images, files, textChips, onRemoveImage, onRem
       ref={containerRef}
       role="group"
       aria-label="Pending attachments"
-      // `p-1` leaves room for the Remove button's -top-1/-right-1 offset and focus ring, which overflow-y-auto would clip.
-      className="flex max-h-28 flex-wrap items-center gap-2 overflow-y-auto p-1"
+      // `p-4` leaves room for the Remove button's -top-2/-right-2 offset and focus ring, which overflow-y-auto clips.
+      // `gap-4` keeps the button off the next chip; `max-h-32` fits two thumbnail rows before scrolling.
+      className="flex max-h-32 scroll-py-4 flex-wrap items-center gap-4 overflow-y-auto p-4"
     >
       {images.map((image, index) => (
         <div key={image.id} className="group relative">
@@ -46,15 +48,15 @@ export function AttachmentStrip({ images, files, textChips, onRemoveImage, onRem
               />
             }
           />
-          <button
-            type="button"
-            aria-label={images.length > 1 ? `Remove image ${index + 1} of ${images.length}` : 'Remove image'}
+          <IconButton
+            label={images.length > 1 ? `Remove image ${index + 1} of ${images.length}` : 'Remove image'}
+            variant="ghost"
             onClick={() => onRemoveImage(image.id)}
             // pointer-events-none while invisible so the 24px hit area can't be mis-clicked over the thumbnail.
-            className="pointer-events-none absolute -top-1 -right-1 flex size-6 items-center justify-center rounded-full border border-border bg-surface-1 text-muted-foreground opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+            className="pointer-events-none absolute -top-2 -right-2 rounded-full bg-surface-1 text-muted-foreground opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:bg-surface-1 hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100"
           >
-            <XIcon className="size-4" />
-          </button>
+            <XIcon aria-hidden />
+          </IconButton>
         </div>
       ))}
       {(() => {
@@ -127,7 +129,7 @@ export function ChipOverlaySegments({
           <span
             role="button"
             tabIndex={-1}
-            className="pointer-events-auto cursor-pointer rounded-sm bg-secondary/80 text-secondary-foreground shadow-[-2px_0_0_2px_var(--secondary),2px_0_0_2px_var(--secondary)] underline decoration-dotted underline-offset-2 [box-decoration-break:clone] hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="pointer-events-auto cursor-pointer rounded-sm bg-secondary/80 text-secondary-foreground shadow-[-2px_0_0_2px_var(--secondary),2px_0_0_2px_var(--secondary)] underline decoration-dotted underline-offset-2 [box-decoration-break:clone] hover:bg-secondary focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {occurrence.chip.label}
           </span>

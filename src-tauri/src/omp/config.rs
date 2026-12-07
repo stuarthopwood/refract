@@ -6,23 +6,24 @@
 
 use std::future::Future;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
-use std::process::{ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
-use tokio::process::{Child, ChildStderr, ChildStdout, Command};
+use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::Mutex as AsyncMutex;
-#[cfg(windows)]
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-use crate::process::executables::resolve_omp;
+use crate::ipc::readiness::find_version;
+
+#[path = "config_spawn.rs"]
+pub(super) mod spawn;
+use spawn::spawn_omp;
 
 const TIMEOUT_MS: u64 = 15_000;
 const MAX_STDOUT_BYTES: usize = 1_048_576; // 1 MiB, matching `config.ts`'s own `maxBuffer`.
-const SCRATCH_DIR_PREFIX: &str = "refract-omp-config-";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OmpConfigErrorCode {
@@ -56,32 +57,31 @@ impl std::fmt::Display for OmpConfigError {
 
 impl std::error::Error for OmpConfigError {}
 
-static SCRATCH_DIR: AsyncMutex<Option<PathBuf>> = AsyncMutex::const_new(None);
+const SCRATCH_LABEL: &str = "omp-config";
 
-/// Exported so a test can assert a removed scratch directory is recreated on the next call.
+/// The process-wide working directory for every `omp` call.
 pub async fn ensure_scratch_dir() -> Result<PathBuf, OmpConfigError> {
-    let mut guard = SCRATCH_DIR.lock().await;
-    if let Some(dir) = guard.as_ref() {
-        if tokio::fs::try_exists(dir).await.unwrap_or(false) {
-            return Ok(dir.clone());
-        }
-    }
-    let base = std::env::temp_dir();
-    for _ in 0..8 {
-        let candidate = base.join(format!("{SCRATCH_DIR_PREFIX}{}", uuid::Uuid::new_v4()));
-        match tokio::fs::create_dir(&candidate).await {
-            Ok(()) => {
-                *guard = Some(candidate.clone());
-                return Ok(candidate);
-            }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(_) => break,
-        }
-    }
-    Err(OmpConfigError::new(
-        OmpConfigErrorCode::OmpFailed,
-        "Could not prepare a working directory for omp.",
-    ))
+    scratch_dir_result(crate::scratch::process_dir(SCRATCH_LABEL).await)
+}
+
+/// Same as `ensure_scratch_dir` over a caller's own folders, so a test that removes the directory
+/// never touches the one parallel tests spawn `omp` in.
+#[cfg(test)]
+pub(crate) async fn ensure_scratch_dir_in(
+    root: &std::path::Path,
+    dirs: &mut crate::scratch::ProcessDirs,
+) -> Result<PathBuf, OmpConfigError> {
+    scratch_dir_result(crate::scratch::process_dir_in(root, dirs, SCRATCH_LABEL).await)
+}
+
+fn scratch_dir_result(made: io::Result<PathBuf>) -> Result<PathBuf, OmpConfigError> {
+    made.map_err(|err| {
+        log::warn!("omp config: could not prepare the scratch working directory: {err}");
+        OmpConfigError::new(
+            OmpConfigErrorCode::OmpFailed,
+            "Could not prepare a working directory for omp.",
+        )
+    })
 }
 
 /// One `omp` invocation. `strip_env_vars` removes variable names from the inherited environment.
@@ -92,32 +92,43 @@ pub trait OmpExecutor: Send + Sync {
         failure_message: &'a str,
         strip_env_vars: &'a [&'a str],
     ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>>;
+    /// Like `call`, with the process deadline set by the caller. An executor with no deadline of its
+    /// own ignores it, so the caller must still bound the future.
+    fn call_with_timeout<'a>(
+        &'a self,
+        args: &'a [String],
+        failure_message: &'a str,
+        strip_env_vars: &'a [&'a str],
+        _timeout: Duration,
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        self.call(args, failure_message, strip_env_vars)
+    }
+
+    /// One `omp config get/set/list` or `--version` call. The default runs it under the config
+    /// deadline with no lock; `RealOmpExecutor` serialises these calls process-wide.
+    fn call_config<'a>(
+        &'a self,
+        args: &'a [String],
+        failure_message: &'a str,
+        strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        Box::pin(async move {
+            let call = self.call(args, failure_message, strip_env_vars);
+            match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), call).await {
+                Ok(result) => result,
+                Err(_) => Err(timeout_error()),
+            }
+        })
+    }
 }
 
 pub struct RealOmpExecutor;
 
-/// Serialises every `omp config get/set` call process-wide (`omp models` never touches config).
+/// Serialises every real `omp config get/set` call process-wide (`omp models` never touches config).
 /// Concurrent `omp` on one scratch cwd was suspected, not confirmed, to return partial config.
+/// Only `RealOmpExecutor` takes it: an in-process executor has no `omp` process to protect, and
+/// sharing the lock would queue it behind every real call in the process.
 static OMP_INVOCATION_LOCK: AsyncMutex<()> = AsyncMutex::const_new(());
-
-/// Applies one deadline to lock acquisition and the `omp` call together, so queued callers fail
-/// at the same total deadline instead of getting a fresh budget after the lock.
-async fn call_config_locked(
-    executor: &dyn OmpExecutor,
-    args: &[String],
-    failure_message: &str,
-    strip_env_vars: &[&str],
-) -> Result<String, OmpConfigError> {
-    match tokio::time::timeout(Duration::from_millis(TIMEOUT_MS), async {
-        let _permit = OMP_INVOCATION_LOCK.lock().await;
-        executor.call(args, failure_message, strip_env_vars).await
-    })
-    .await
-    {
-        Ok(result) => result,
-        Err(_) => Err(timeout_error()),
-    }
-}
 
 impl OmpExecutor for RealOmpExecutor {
     fn call<'a>(
@@ -126,11 +137,130 @@ impl OmpExecutor for RealOmpExecutor {
         failure_message: &'a str,
         strip_env_vars: &'a [&'a str],
     ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        self.call_with_timeout(
+            args,
+            failure_message,
+            strip_env_vars,
+            Duration::from_millis(TIMEOUT_MS),
+        )
+    }
+
+    fn call_with_timeout<'a>(
+        &'a self,
+        args: &'a [String],
+        failure_message: &'a str,
+        strip_env_vars: &'a [&'a str],
+        timeout: Duration,
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
         Box::pin(async move {
-            let cwd = ensure_scratch_dir().await?;
+            #[cfg(test)]
+            {
+                if let Some(refusal) = refuse_real_omp::refuse() {
+                    return Err(refusal);
+                }
+            }
             let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-            run_omp(&arg_refs, failure_message, strip_env_vars, &cwd).await
+            // One deadline spans scratch dir, `omp` lookup, spawn and wait, so a stalled pre-spawn
+            // step times out instead of holding the invocation lock.
+            let deadline = tokio::time::Instant::now() + timeout;
+            run_omp(&arg_refs, failure_message, strip_env_vars, deadline).await
         })
+    }
+
+    /// Holds the process-wide lock across the call, so a queued config call runs its own full
+    /// deadline once it is released and cannot time out while it waits.
+    fn call_config<'a>(
+        &'a self,
+        args: &'a [String],
+        failure_message: &'a str,
+        strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        Box::pin(async move {
+            // A refused call never starts `omp`, so it must not queue behind a real one.
+            #[cfg(test)]
+            {
+                if let Some(refusal) = refuse_real_omp::refuse() {
+                    return Err(refusal);
+                }
+            }
+            let timeout = Duration::from_millis(TIMEOUT_MS);
+            self.locked_call(args, failure_message, strip_env_vars, timeout)
+                .await
+        })
+    }
+}
+
+impl RealOmpExecutor {
+    /// The deadline starts once the lock is held, so queueing never spends it.
+    async fn locked_call(
+        &self,
+        args: &[String],
+        failure_message: &str,
+        strip_env_vars: &[&str],
+        timeout: Duration,
+    ) -> Result<String, OmpConfigError> {
+        let _permit = OMP_INVOCATION_LOCK.lock().await;
+        self.call_with_timeout(args, failure_message, strip_env_vars, timeout)
+            .await
+    }
+}
+
+/// Lets a test prove the code under test never starts the real `omp`: while a `Forbid` is alive on the test's
+/// thread, `RealOmpExecutor` fails the call and counts it. Thread-local, so tests on other threads still run `omp`.
+/// It only covers calls on the current thread, so the test needs a current-thread runtime (the `#[tokio::test]` default).
+#[cfg(test)]
+pub(crate) mod refuse_real_omp {
+    use std::cell::Cell;
+
+    use super::{OmpConfigError, OmpConfigErrorCode, OmpExecutor};
+
+    thread_local! {
+        static REFUSED: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    pub(crate) struct Forbid;
+
+    impl Forbid {
+        pub(crate) fn new() -> Self {
+            REFUSED.with(|refused| refused.set(Some(0)));
+            Self
+        }
+
+        /// How many times the real executor was asked to start `omp` since this guard was made.
+        pub(crate) fn refused(&self) -> u32 {
+            REFUSED.with(|refused| refused.get().unwrap_or(0))
+        }
+    }
+
+    impl Drop for Forbid {
+        fn drop(&mut self) {
+            REFUSED.with(|refused| refused.set(None));
+        }
+    }
+
+    pub(super) fn refuse() -> Option<OmpConfigError> {
+        REFUSED.with(|refused| {
+            let count = refused.get()?;
+            refused.set(Some(count + 1));
+            Some(OmpConfigError::new(
+                OmpConfigErrorCode::OmpFailed,
+                "the real omp is forbidden in this test",
+            ))
+        })
+    }
+
+    #[tokio::test]
+    async fn forbid_refuses_a_real_omp_call_and_counts_it_until_dropped() {
+        let guard = Forbid::new();
+        let args = vec!["config".to_string(), "list".to_string()];
+        let result = super::RealOmpExecutor
+            .call(&args, "Could not read omp config.", &[])
+            .await;
+        let err = result.expect_err("the guard must refuse the call");
+        assert_eq!(err.code, OmpConfigErrorCode::OmpFailed);
+        assert_eq!(guard.refused(), 1);
+        drop(guard);
+        assert_eq!(Forbid::new().refused(), 0);
     }
 }
 
@@ -158,34 +288,20 @@ async fn run_omp(
     args: &[&str],
     failure_message: &str,
     strip_env_vars: &[&str],
-    cwd: &Path,
+    deadline: tokio::time::Instant,
 ) -> Result<String, OmpConfigError> {
-    let omp_path =
-        resolve_omp().map_err(|err| OmpConfigError::new(OmpConfigErrorCode::OmpNotFound, err))?;
-    let mut command = Command::new(&omp_path);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // A timed-out `omp` must not outlive the call: an orphaned process could still write late,
-        // past the lock this guard holds.
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW.0);
-    for var in strip_env_vars {
-        command.env_remove(var);
-    }
-    let mut child = command.spawn().map_err(|err| map_spawn_error(&err))?;
+    let (cwd, mut child) = tokio::time::timeout_at(deadline, spawn_omp(args, strip_env_vars))
+        .await
+        .map_err(|_| timeout_error())??;
+    let cwd = cwd.as_path();
     let stdout_pipe = child.stdout.take().expect("configured as piped above");
     let stderr_pipe = child.stderr.take().expect("configured as piped above");
 
     // Debug-logs each call. Only the first three args are logged, so a `config set` value is never logged.
     let logged_args = &args[..args.len().min(3)];
     let start = std::time::Instant::now();
-    let timeout_result = tokio::time::timeout(
-        Duration::from_millis(TIMEOUT_MS),
+    let timeout_result = tokio::time::timeout_at(
+        deadline,
         read_capped_output(&mut child, stdout_pipe, stderr_pipe, MAX_STDOUT_BYTES),
     )
     .await;
@@ -355,18 +471,34 @@ pub async fn get_config_with(
         key.to_string(),
         "--json".to_string(),
     ];
-    let stdout = call_config_locked(
-        executor,
-        &args,
-        "Could not read omp config.",
-        strip_env_vars,
-    )
-    .await?;
+    let stdout = executor
+        .call_config(&args, "Could not read omp config.", strip_env_vars)
+        .await?;
     parse_object_json(&stdout)
 }
 
 pub async fn get_config(key: &str, strip_env_vars: &[&str]) -> Result<Value, OmpConfigError> {
     get_config_with(&RealOmpExecutor, key, strip_env_vars).await
+}
+
+/// `omp config list --json`: every effective setting as `{ "<key>": { value?, type, description } }`.
+pub async fn list_config_with(
+    executor: &dyn OmpExecutor,
+    strip_env_vars: &[&str],
+) -> Result<Value, OmpConfigError> {
+    let args = vec![
+        "config".to_string(),
+        "list".to_string(),
+        "--json".to_string(),
+    ];
+    let stdout = executor
+        .call_config(&args, "Could not read omp config.", strip_env_vars)
+        .await?;
+    parse_object_json(&stdout)
+}
+
+pub async fn list_config(strip_env_vars: &[&str]) -> Result<Value, OmpConfigError> {
+    list_config_with(&RealOmpExecutor, strip_env_vars).await
 }
 
 /// `omp config set <key> --json -- <json>`. Always writes the global `config.yml`.
@@ -386,14 +518,28 @@ pub async fn set_config_with(
         "--".to_string(),
         value_arg,
     ];
-    let stdout = call_config_locked(
-        executor,
-        &args,
-        "Could not save omp config.",
-        strip_env_vars,
-    )
-    .await?;
+    let stdout = executor
+        .call_config(&args, "Could not save omp config.", strip_env_vars)
+        .await?;
     parse_object_json(&stdout)
+}
+
+/// The installed `omp` version from `omp --version`, parsed the way readiness parses it.
+pub async fn installed_version_with(
+    executor: &dyn OmpExecutor,
+) -> Result<(u32, u32, u32), OmpConfigError> {
+    let args = vec!["--version".to_string()];
+    let stdout = executor
+        .call_config(&args, "Could not read the omp version.", &[])
+        .await?;
+    find_version(&stdout)
+        .map(|(_, major, minor, patch)| (major, minor, patch))
+        .ok_or_else(|| {
+            OmpConfigError::new(
+                OmpConfigErrorCode::ParseFailed,
+                "Could not read an omp version from `omp --version`.",
+            )
+        })
 }
 
 pub async fn set_config(

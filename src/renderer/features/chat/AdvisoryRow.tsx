@@ -2,13 +2,20 @@ import * as React from 'react'
 import { EyeIcon, InfoIcon, OctagonAlertIcon, TriangleAlertIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { InlineCode } from '@/components/ui/inline-code'
+import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
+import { FocusHandoffOnUnmount } from '@/components/FocusHandoffOnUnmount'
 import { SourceTag } from '@/components/SourceTag'
 import { CopyButton } from '@/components/ui/copy-button'
 import { extractAdvisoryLocations, type AdvisoryLocation } from '@/lib/advisory-locations'
+import { focusSessionPane, isFocusStranded } from '@/lib/focus'
 import { notify, useSessionsStore } from '@/state'
 import type { TranscriptItem } from '../../../shared/model'
+import { isWakeableStop } from '../../../shared/idleStop'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
-import { COMPOSER_BUTTON_FOCUS_CLASS, COMPOSER_DISABLED_OPACITY_CLASS } from './pickerShared'
+import { Markdown } from './Markdown'
+import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
+import { COMPOSER_DISABLED_OPACITY_CLASS } from './pickerShared'
 import { CONCERN_RUN_THRESHOLD, type AdvisoryRun } from './groupAdvisoryItems'
 
 type AdvisoryItem = Extract<TranscriptItem, { kind: 'advisory' }>
@@ -31,11 +38,13 @@ const ADVISORY_WORD = {
   nit: 'Nit'
 } as const satisfies Record<AdvisoryItem['severity'], string>
 
+// The stripe is the expanded body's `::before`, not the card's, so it never crosses the header line;
+// `left-2` matches the card's left edge (the collapsible root is `-mx-2`).
 const STRIPE_CLASS = {
   blocker:
-    "relative before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-severity-error before:pointer-events-none before:forced-color-adjust-none before:content-[''] forced-colors:before:bg-[CanvasText] [&_[data-slot=collapsible-trigger]:focus-visible]:relative [&_[data-slot=collapsible-trigger]:focus-visible]:z-[1]",
+    "relative before:absolute before:inset-y-0 before:left-2 before:w-[3px] before:bg-severity-error before:pointer-events-none before:forced-color-adjust-none before:content-[''] forced-colors:before:bg-[CanvasText]",
   concern:
-    "relative before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-severity-warning before:pointer-events-none before:forced-color-adjust-none before:content-[''] forced-colors:before:bg-[CanvasText] [&_[data-slot=collapsible-trigger]:focus-visible]:relative [&_[data-slot=collapsible-trigger]:focus-visible]:z-[1]"
+    "relative before:absolute before:inset-y-0 before:left-2 before:w-[3px] before:bg-severity-warning before:pointer-events-none before:forced-color-adjust-none before:content-[''] forced-colors:before:bg-[CanvasText]"
 } as const
 
 interface AdvisoryRowProps {
@@ -48,6 +57,10 @@ function turnsAgoPhrase(turnsAgo: number): string {
   return turnsAgo === 0 ? 'this turn' : `${turnsAgo} ${turnsAgo === 1 ? 'turn' : 'turns'} ago`
 }
 
+// Advisor text arrives with single newlines the shared Markdown would fold into one line (it has no
+// breaks plugin), so the paragraphs keep them, as the ask and request cards do.
+const ADVISORY_MARKDOWN_CLASS = '[&_p]:whitespace-pre-line [overflow-wrap:anywhere]'
+
 // The advisor name lives in the SourceTag tooltip (hover only), so the trigger's accessible name
 // carries it for assistive technology; the name is omitted when unset.
 function buildTriggerLabel(item: AdvisoryItem): string {
@@ -57,7 +70,7 @@ function buildTriggerLabel(item: AdvisoryItem): string {
   return parts.join(', ')
 }
 
-function buildCopyText(item: AdvisoryItem, locations: AdvisoryLocation[]): string {
+export function buildCopyText(item: AdvisoryItem, locations: AdvisoryLocation[]): string {
   let text = `${ADVISORY_WORD[item.severity]}: ${item.text}`
   if (item.guidance) {
     text += `\n\nGuidance:\n${item.guidance}`
@@ -70,7 +83,7 @@ function buildCopyText(item: AdvisoryItem, locations: AdvisoryLocation[]): strin
 
 const MAX_ASK_AGENT_PAYLOAD_LENGTH = 8_000
 
-function buildAskAgentMessage(item: AdvisoryItem, locations: AdvisoryLocation[]): string {
+export function buildAskAgentMessage(item: AdvisoryItem, locations: AdvisoryLocation[]): string {
   let payload = item.advisor ? `Advisor: ${item.advisor}\n\n${item.text}` : item.text
   if (item.guidance) {
     payload += `\n\nGuidance: ${item.guidance}`
@@ -94,7 +107,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
   const Icon = ADVISORY_ICON[item.severity]
   const className = ADVISORY_CLASS[item.severity]
   const meta = item.turnsAgo !== undefined ? `T-${item.turnsAgo}` : undefined
-  const leading = <SourceTag icon={EyeIcon} label="Advisor" tooltip={item.advisor} />
+  const leading = <SourceTag icon={EyeIcon} label="Advisor" tooltip={item.advisor} className="text-sm" />
   const triggerAriaLabel = buildTriggerLabel(item)
   // #558 decision 9: a blocker opens by default, live or reopened from history alike -- no
   // live-vs-history branch, same rendering derived purely from the stored `severity` (matches
@@ -113,7 +126,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
   // stopped Session can still send once ("not-started": `open(sessionId, true)` runs first,
   // same as a typed composer send); any OTHER stopped reason (crashed, worktree missing,
   // start failed) cannot, and a "working"/"needs-you" turn queues the message server-side.
-  const notStarted = sessionStatus === 'stopped' && session?.stopReason === 'not-started'
+  const notStarted = sessionStatus === 'stopped' && isWakeableStop(session?.stopReason)
   const sessionUnavailable = sessionStatus === 'stopped' && !notStarted
   const [asking, setAsking] = React.useState(false)
   const askDisabled = !sessionId || sessionUnavailable || asking
@@ -161,11 +174,11 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
         meta={meta}
       >
         <div className="space-y-2">
-          <div className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.text}</div>
+          <Markdown text={item.text} id={`${item.id}-text`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
           {item.guidance && (
             <div>
               <div className="mb-1 text-xs text-muted-foreground">Guidance</div>
-              <div className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.guidance}</div>
+              <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
             </div>
           )}
         </div>
@@ -177,7 +190,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
   const askReason = !sessionId ? 'No Session to send this to.' : sessionUnavailable ? 'Start the agent to send this.' : undefined
 
   return (
-    <div data-advisory-severity={item.severity} className={cn(item.severity === 'blocker' || open ? STRIPE_CLASS[item.severity] : undefined)}>
+    <div data-advisory-severity={item.severity}>
       <CollapsedLine
         ref={innerRef}
         leading={leading}
@@ -188,22 +201,22 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
         meta={meta}
         open={open}
         onOpenChange={setOpen}
-        contentClassName={LABEL_COLUMN_CONTENT_CLASS}
+        contentClassName={cn(LABEL_COLUMN_CONTENT_CLASS, STRIPE_CLASS[item.severity])}
       >
         {/* Decision 2 order: note, guidance, locations, then the actions row. */}
-        <div className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.text}</div>
+        <Markdown text={item.text} id={`${item.id}-text`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
         {item.guidance && (
           <div>
             <div className="mb-1 text-xs text-muted-foreground">Guidance</div>
-            <div className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.guidance}</div>
+            <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
           </div>
         )}
         {locations.length > 0 && (
           <div className="space-y-1">
             <div className="text-xs text-muted-foreground">{locations.length > 1 ? 'Locations' : 'Location'}</div>
             {locations.map((location) => (
-              <div key={location.raw} className="select-text font-code text-xs [overflow-wrap:anywhere]">
-                {location.raw}
+              <div key={location.raw} className="select-text [overflow-wrap:anywhere]">
+                <InlineCode>{location.raw}</InlineCode>
               </div>
             ))}
           </div>
@@ -213,7 +226,7 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
           <Button
             ref={askButtonRef}
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             aria-disabled={askDisabled || undefined}
             aria-busy={asking || undefined}
@@ -242,18 +255,6 @@ interface AdvisoryRunRowProps {
   onQueuedAnnounce: (text: string) => void
 }
 
-function FocusHandoffOnUnmount({ onFocusLost, children }: { onFocusLost: () => void; children: React.ReactNode }) {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const onFocusLostRef = React.useRef(onFocusLost)
-  onFocusLostRef.current = onFocusLost
-  React.useLayoutEffect(() => {
-    return () => {
-      if (ref.current?.contains(document.activeElement)) onFocusLostRef.current()
-    }
-  }, [])
-  return <div ref={ref}>{children}</div>
-}
-
 export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }: AdvisoryRunRowProps) {
   const overflow = group.items.length > CONCERN_RUN_THRESHOLD
   const [showAll, setShowAll] = React.useState(false)
@@ -262,7 +263,8 @@ export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }:
   const firstRevealedRef = React.useRef<HTMLElement>(null)
   const showAllButtonRef = React.useRef<HTMLButtonElement>(null)
   const wasShowAllRef = React.useRef(false)
-  const focusLostToOverflowRef = React.useRef(false)
+  const focusLostRef = React.useRef(false)
+  const containerRef = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     if (showAll && !wasShowAllRef.current) {
       firstRevealedRef.current?.focus({ preventScroll: true })
@@ -270,23 +272,26 @@ export function AdvisoryRunRow({ group, sessionId, onReveal, onQueuedAnnounce }:
     wasShowAllRef.current = showAll
   }, [showAll])
   React.useLayoutEffect(() => {
-    if (focusLostToOverflowRef.current) {
-      focusLostToOverflowRef.current = false
-      showAllButtonRef.current?.focus({ preventScroll: true })
-    }
+    if (!focusLostRef.current) return
+    focusLostRef.current = false
+    if (!isFocusStranded(document.activeElement, containerRef.current)) return
+    // The "Show N more" button only exists while the run is truncated; otherwise the first remaining row, then the pane.
+    const target = showAllButtonRef.current ?? containerRef.current?.querySelector('button')
+    if (target) target.focus({ preventScroll: true })
+    else if (sessionId) focusSessionPane(sessionId)
   })
   const handleFocusLost = React.useCallback(() => {
-    focusLostToOverflowRef.current = true
+    focusLostRef.current = true
   }, [])
   return (
-    <div className="space-y-1">
+    <div ref={containerRef} className="space-y-1">
       {overflow && !showAll && (
         <Button
           ref={showAllButtonRef}
           type="button"
           variant="ghost"
           size="sm"
-          className="px-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-0"
+          className={cn('px-2 focus-visible:ring-0', INSET_FOCUS_OUTLINE_CLASS)}
           onClick={() => {
             onReveal?.()
             setShowAll(true)

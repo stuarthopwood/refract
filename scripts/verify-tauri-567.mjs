@@ -218,7 +218,7 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   assert(focusDiag.outlineOffset.trim().startsWith('-'), `row open button's focus ring must draw INSIDE the row (decision 15, negative outline-offset), measured ${focusDiag.outlineOffset}`);
   await cdp.screenshot(path.join(evidenceDir, '02-row-focused.png'));
 
-  const ellipsisFinder = `${rowFinder}.querySelector('button[aria-label$="actions"]')`;
+  const ellipsisFinder = `${rowFinder}.querySelector('button[aria-label^="More actions for "]')`;
   await proveTrailingSlotSwapAndHoverNone(cdp, evidenceDir, log, { rowFinder, ellipsisFinder });
 
   // Keyboard-only: clear any pointer position first so a hover-revealed "..." cannot pass.
@@ -388,7 +388,7 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   await cdp.screenshot(path.join(evidenceDir, '08-group-collapsed-waiting-marker.png'));
 
   const footerCheck = await cdp.evaluate(
-    `(() => { const footer = Array.from(document.querySelectorAll('nav div')).find((el) => el.className.includes('border-t') && el.querySelector('button')?.textContent?.includes('Add repository')); const profile = document.querySelector('[data-profile-name-button]')?.closest('div'); const fcs = footer ? getComputedStyle(footer) : null; const pcs = profile ? getComputedStyle(profile) : null; return { footerBorderWidth: fcs?.borderTopWidth, profileBorderWidth: pcs?.borderTopWidth, addRepoColor: getComputedStyle(footer.querySelector('button')).color }; })()`
+    `(() => { const footer = Array.from(document.querySelectorAll('nav div')).find((el) => el.className.includes('border-t') && el.querySelector('button')?.textContent?.includes('Add project')); const profile = document.querySelector('[data-profile-name-button]')?.closest('div'); const fcs = footer ? getComputedStyle(footer) : null; const pcs = profile ? getComputedStyle(profile) : null; return { footerBorderWidth: fcs?.borderTopWidth, profileBorderWidth: pcs?.borderTopWidth, addRepoColor: getComputedStyle(footer.querySelector('button')).color }; })()`
   );
   writeFileSync(path.join(evidenceDir, 'footer-check.json'), JSON.stringify(footerCheck, null, 2));
   log(`verify-tauri-567: footer divider check: ${JSON.stringify(footerCheck)}`);

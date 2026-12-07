@@ -1,16 +1,16 @@
 import * as React from 'react'
 import type { TranscriptItem } from '../../../shared/model'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { inferOutputBlock, mutedLinkClassName } from './Markdown'
+import { inferOutputBlock, LinkContext } from './Markdown'
 import { formatDuration, StatusIcon, toolStatusLabel } from './toolStatus'
 import { CappedCodeBlock, SectionBlock, type Section } from './ToolSectionBlock'
 import { defaultSectionView } from './toolViewRules'
+import { BashCommandSection } from './BashCommandSection'
+import { BashOutputNotes } from './BashOutputBadges'
+import { bashOutputFacts } from './bashOutputMeta'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
-
-const ARIA_LABEL_MAX_CHARS = 80
 
 function argumentSections(item: ToolItem): Section[] {
   if (item.args && typeof item.args === 'object' && !Array.isArray(item.args)) {
@@ -36,13 +36,14 @@ function argumentSections(item: ToolItem): Section[] {
 
 function ToolCallDialogBody({ item }: { item: ToolItem }) {
   const sections = React.useMemo(() => argumentSections(item), [item.tool, item.args, item.target])
+  const outputFacts = React.useMemo(() => bashOutputFacts(item), [item.tool, item.details])
   const outputBlock = React.useMemo(() => (item.output != null ? inferOutputBlock(item.output) : null), [item.output])
   const jsonText = React.useMemo(
     () => JSON.stringify({ arguments: item.args, output: item.output ?? null }, null, 2),
     [item.args, item.output]
   )
   const panelClassName =
-    'min-h-0 flex-1 overflow-auto outline-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+    'min-h-0 flex-1 overflow-auto outline-none focus-visible:outline-hidden focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset'
 
   return (
     <Tabs defaultValue="formatted" className="flex min-h-0 flex-1 flex-col gap-2">
@@ -58,9 +59,14 @@ function ToolCallDialogBody({ item }: { item: ToolItem }) {
             {item.durationMs != null ? ` · ${formatDuration(item.durationMs)}` : ''}
           </span>
         </div>
-        {sections.map((section) => (
-          <SectionBlock key={`arg:${section.label}`} section={section} />
-        ))}
+        {sections.map((section) =>
+          item.tool === 'bash' && section.label === 'command' ? (
+            <BashCommandSection key={`arg:${section.label}`} section={section} />
+          ) : (
+            <SectionBlock key={`arg:${section.label}`} section={section} />
+          )
+        )}
+        <BashOutputNotes facts={outputFacts} />
         {outputBlock != null && (
           <SectionBlock key="__output" section={{
               label: 'Output',
@@ -82,25 +88,33 @@ export interface ToolCallDialogProps {
   item: ToolItem
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The row the dialog was opened from; focus returns there on close, since the menu item that opened it is gone. */
+  returnFocusRef?: React.RefObject<HTMLElement | null>
 }
 
-export function ToolCallDialog({ item, open, onOpenChange }: ToolCallDialogProps) {
+/** The full-call dialog, opened from the tool row's overflow or context menu (View full call). */
+export function ToolCallDialog({ item, open, onOpenChange, returnFocusRef }: ToolCallDialogProps) {
   const fullName = `${item.tool} ${item.target}`
-  const ariaLabel =
-    fullName.length > ARIA_LABEL_MAX_CHARS ? `View full call: ${fullName.slice(0, ARIA_LABEL_MAX_CHARS)}…` : `View full call: ${fullName}`
+  const sessionId = React.useContext(LinkContext)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          className={`text-xs text-muted-foreground ${mutedLinkClassName}`}
-          aria-label={ariaLabel}
-        >
-          View full call
-        </button>
-      </DialogTrigger>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent
+        className="flex max-h-[85vh] flex-col sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          const row = returnFocusRef?.current
+          // FR-360: a row a streaming transcript replaced is gone, so focus the pane, never <body>.
+          const target = row?.isConnected
+            ? row
+            : sessionId
+              ? document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"]`)
+              : null
+          if (target) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
+      >
         <DialogHeader className="pr-8">
           <DialogTitle className="truncate" title={fullName}>
             {item.tool} {item.target}

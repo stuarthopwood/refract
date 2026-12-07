@@ -271,9 +271,19 @@ first if desired.
 
 ## Implementation evidence (parent, 2026-10-06, scratch profile, real CDP, Dark theme)
 
-- T011 (partly verified, unchecked): default on; the mark shows in the "Select a Session" empty state and anchors to the chat reading area's bottom-right corner directly above the composer in a single pane (100px square at 1280px); with a two-pane split open there is exactly one `.watermark-mark`, at x=1155 in the right pane; `aria-hidden="true"`, `pointer-events: none`, opacity 0.06. NOT verified: the composer growing to its 8-line maximum, window resize scaling, the Subagent panel open.
+- T011 (partly verified, unchecked): default on; the mark shows in the "Select a Session" empty state and anchors to the chat reading area's bottom-right corner directly above the composer in a single pane (100px square at 1280px); with a two-pane split open there is exactly one `.watermark-mark`, at x=1155 in the right pane; `aria-hidden="true"`, `pointer-events: none`, opacity 0.06 at the time (now 0.30, #1298; see Quality-gate remediation below). NOT verified: the composer growing to its 8-line maximum, window resize scaling, the Subagent panel open.
 - T013 (partly verified, unchecked): Settings > Appearance shows "Background watermark" with a switch and a bordered preview box with the mark; a real click turns the switch off, the live watermark count drops to 0, and the value persists across a page reload; turning it back on restores it. Default is on for a fresh profile. NOT verified: a hand-edited missing or non-boolean stored value falling back to on.
 - Forced colors and `prefers-reduced-transparency: reduce` (emulated): the mark computes `display: none` in both.
 - NOT verified: T015 (text selection and clicks through the mark; `pointer-events: none` is confirmed), T016 (drag-resize behaviours), T018 (the full quickstart pass), and the settings screen's dark high-contrast appearance.
 
 - [X] T020 Retune opacity (issue #1298): set `--watermark-opacity` and `--holiday-artwork-opacity` per theme to about 1.6:1 (0.30 Dark/Amber, 0.28 Obsidian/Nordic, 0.24 high contrast) and refresh the stale ~3:1 comments, per research decision 5
+
+## Phase 8: Convergence (#1647, holiday glyph returns, fainter marks)
+
+Written after the spec amendment (spec.md Session 2026-11-04, FR-023 to FR-026), alongside the code, per the converge route.
+
+- [X] T021 [US1] Delete `allowHoliday` from `src/renderer/features/chat/BrandWatermark.tsx` and its two call sites (`ChatPane.tsx`, `AppearanceSection.tsx`) so the holiday glyph shows in transcript panes and the preview, per FR-023, US1/AC7 (missing)
+- [X] T022 [US1] Add `src/renderer/components/brand/BrandMark.tsx` (inline SVG, per-facet `--watermark-tone-*` fills) and the 18 `--watermark-tone-*` tokens in `globals.css`; drop the `.watermark-mark` mask rule, per FR-025, US1/AC8 (missing)
+- [X] T023 [US1] Retune `--watermark-opacity` and `--holiday-artwork-opacity` in `globals.css` and the six `themes/*.css` files to about 1.3:1 per theme, with the measured ratio in each comment, per FR-024, US1/AC8 (partial: values were 1.6:1)
+- [X] T024 [US1] Add `scripts/verify-tauri-1647.mjs` asserting computed opacity, glyph and facet fills live in a dark and a light theme, plus a holiday-date state, per FR-023 to FR-026, US1/AC7-AC8 (done: 18/18 live checks)
+- [X] T025 [US1] Update the "Brand watermark" section of `docs/design/product-look-and-feel.md` and amend spec 109 FR-1 as superseded, then run `pnpm ci:local` (23/23) and the driver, per FR-023 to FR-026 (done: ci-local 23/23, driver 18/18)

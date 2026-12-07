@@ -6,8 +6,10 @@ import { SortableTable, sortRowsBy } from '@/components/SortableTable'
 import type { SortableColumn } from '@/components/SortableTable'
 import { ScreenSection } from '@/components/ScreenSection'
 import { useSessionsStore, useSplitStore, useViewStore } from '@/state'
-import type { UsageBreakdownRow, UsageTopSession } from '../../../shared/ipc-usage'
-import { formatCompact, formatInt, formatPercent, formatUsd } from './format'
+import type { UsageBreakdownRow, UsageErrorCategoryRow, UsageTopSession } from '../../../shared/ipc-usage'
+import { formatCompact, formatInt, formatUsd } from './format'
+import { ERROR_CATEGORY_COLUMNS, errorCategoryDisplayRows } from './errorCategories'
+import { TOOL_COLUMNS } from './toolColumns'
 
 type Sort = { key: string; dir: 'asc' | 'desc' }
 
@@ -36,26 +38,6 @@ const MODEL_COLUMNS: SortableColumn<UsageBreakdownRow>[] = [
   ...COMMON_COLUMNS
 ]
 
-const TOOL_COLUMNS: SortableColumn<UsageBreakdownRow>[] = [
-  { key: 'label', header: 'Tool', sortValue: (r) => r.label, render: (r) => r.label },
-  { key: 'calls', header: 'Calls', align: 'right', sortValue: (r) => r.calls, render: (r) => formatInt(r.calls) },
-  { key: 'errors', header: 'Errors', align: 'right', sortValue: (r) => r.errors ?? 0, render: (r) => formatInt(r.errors ?? 0) },
-  {
-    key: 'chars',
-    header: 'Result size (characters)',
-    align: 'right',
-    sortValue: (r) => r.resultChars ?? 0,
-    render: (r) => formatCompact(r.resultChars ?? 0)
-  },
-  {
-    key: 'share',
-    header: 'Cost share',
-    align: 'right',
-    sortValue: (r) => r.costShare ?? 0,
-    render: (r) => formatPercent(r.costShare ?? 0)
-  }
-]
-
 interface BreakdownProps {
   rows: UsageBreakdownRow[]
   loading?: boolean
@@ -69,7 +51,7 @@ function BreakdownTable({ title, columns, rows, emptyText, loading }: BreakdownP
         caption={title}
         columns={columns}
         rows={table.rows}
-        rowKey={(r) => `${r.label}\u0000${r.reasoning ?? ''}`}
+        rowKey={(r) => `${r.id ?? r.label}\u0000${r.reasoning ?? ''}`}
         sort={table.sort}
         onSortChange={table.onSortChange}
         emptyText={emptyText}
@@ -87,6 +69,25 @@ export const ModelTable = ({ rows, loading }: BreakdownProps) => (
 export const ToolTable = ({ rows, loading }: BreakdownProps) => (
   <BreakdownTable title="By tool" columns={TOOL_COLUMNS} rows={rows} loading={loading} emptyText="No tool calls in this range." />
 )
+
+/** Absent when the window has no failed tool call (FR-020). */
+export function ErrorCategoryTable({ rows, loading }: { rows: UsageErrorCategoryRow[]; loading?: boolean }) {
+  const display = errorCategoryDisplayRows(rows)
+  const table = useTable(ERROR_CATEGORY_COLUMNS, display, { key: 'count', dir: 'desc' })
+  if (display.length === 0) return null
+  return (
+    <ScreenSection title="Tool errors by category" count={display.length} loading={loading}>
+      <SortableTable
+        caption="Failed tool calls by category"
+        columns={ERROR_CATEGORY_COLUMNS}
+        rows={table.rows}
+        rowKey={(r) => r.category}
+        sort={table.sort}
+        onSortChange={table.onSortChange}
+      />
+    </ScreenSection>
+  )
+}
 
 /** Opens the Session when Refract knows it; otherwise the label is plain text (FR-014). */
 function SessionLabel({ row }: { row: UsageTopSession }) {

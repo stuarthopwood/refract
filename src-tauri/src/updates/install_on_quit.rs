@@ -1,5 +1,6 @@
 // WMI puts the installer helper outside Refract's kill-on-close job; leave the job flags alone so `omp` stays killable.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,11 +18,12 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const SIGNATURE_VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Re-verifies a `downloaded` installer before scheduling it: it must sit directly in
-/// `updates_dir`, match its `.sha256` sibling, and still pass the Authenticode check.
+/// `updates_dir`, match its `.sha256` sibling, and still pass the Authenticode check. Returns the
+/// verified digest so the helper can re-check it after the quit wait.
 pub async fn verify_installer_before_quit(
     installer_path: &Path,
     updates_dir: &Path,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if !installer_is_directly_inside(installer_path, updates_dir) {
         return Err(format!(
             "installer path {} is not directly inside {}",
@@ -29,6 +31,7 @@ pub async fn verify_installer_before_quit(
             updates_dir.display()
         ));
     }
+    reject_redirected_installer(installer_path, updates_dir).await?;
 
     let checksum_path = sha256_sibling(installer_path);
     let expected = tokio::fs::read_to_string(&checksum_path)
@@ -65,30 +68,106 @@ pub async fn verify_installer_before_quit(
         }
     }
 
+    Ok(actual)
+}
+
+#[cfg(windows)]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+// A junction or symlink in the path would let the lexical check pass for a file elsewhere.
+async fn reject_redirected_installer(
+    installer_path: &Path,
+    updates_dir: &Path,
+) -> Result<(), String> {
+    let redirected = || {
+        format!(
+            "installer path {} resolves outside {}",
+            installer_path.display(),
+            updates_dir.display()
+        )
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let dir_meta = tokio::fs::symlink_metadata(updates_dir)
+            .await
+            .map_err(|err| format!("could not inspect {}: {err}", updates_dir.display()))?;
+        if dir_meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(format!(
+                "updates directory {} is a junction or symlink",
+                updates_dir.display()
+            ));
+        }
+    }
+    let real_dir = tokio::fs::canonicalize(updates_dir)
+        .await
+        .map_err(|err| format!("could not resolve {}: {err}", updates_dir.display()))?;
+    let real_file = tokio::fs::canonicalize(installer_path)
+        .await
+        .map_err(|err| format!("could not resolve {}: {err}", installer_path.display()))?;
+    if real_file.parent() != Some(real_dir.as_path()) {
+        return Err(redirected());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let meta = tokio::fs::symlink_metadata(installer_path)
+            .await
+            .map_err(|err| err.to_string())?;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(redirected());
+        }
+    }
     Ok(())
 }
 
 /// Spawns the helper that hands the install off to a WMI-created process.
 pub async fn schedule_install_on_quit(
     installer_path: &Path,
+    verified_sha256: &str,
     refract_pid: u32,
     relaunch_path: Option<&Path>,
 ) -> Result<(), String> {
+    schedule_install_with(
+        |mut command| async move { command.output().await },
+        installer_path,
+        verified_sha256,
+        refract_pid,
+        relaunch_path,
+    )
+    .await
+}
+
+// `launch` is the process seam: tests inspect the command instead of spawning PowerShell.
+async fn schedule_install_with<F, Fut>(
+    launch: F,
+    installer_path: &Path,
+    verified_sha256: &str,
+    refract_pid: u32,
+    relaunch_path: Option<&Path>,
+) -> Result<(), String>
+where
+    F: FnOnce(Command) -> Fut,
+    Fut: Future<Output = std::io::Result<std::process::Output>>,
+{
     let pwsh = resolve_powershell();
     let pwsh_str = pwsh.to_string_lossy();
+    let log_path = install_log_path(installer_path);
+    // A fresh header means a stale result from an earlier attempt is never read as this one's.
+    let header = format!(
+        "{} scheduled: installer={} pid={refract_pid}\n",
+        unix_seconds(),
+        installer_path.display()
+    );
+    write_log_header(&log_path, &header)
+        .await
+        .map_err(|err| format!("could not write {}: {err}", log_path.display()))?;
 
-    // `$env:` names stay unexpanded so the installer path is never spliced into the script.
-    let inner_command = if relaunch_path.is_some() {
-        format!(
-            "Wait-Process -Id {refract_pid} -ErrorAction SilentlyContinue; Start-Process -FilePath $env:REFRACT_INSTALLER_PATH -ArgumentList '/S','/UPDATE' -Wait; Start-Process -FilePath $env:REFRACT_RELAUNCH_PATH"
-        )
-    } else {
-        format!(
-            "Wait-Process -Id {refract_pid} -ErrorAction SilentlyContinue; Start-Process -FilePath $env:REFRACT_INSTALLER_PATH -ArgumentList '/S','/UPDATE'"
-        )
-    };
-    let inner_command_line =
-        format!("\"{pwsh_str}\" -NoProfile -NonInteractive -WindowStyle Hidden -Command \"{inner_command}\"");
+    // The script is fixed text passed as -EncodedCommand; every path reaches it through `$env:` only.
+    let encoded = encode_powershell_command(INSTALL_HELPER_SCRIPT);
+    let inner_command_line = format!(
+        "\"{pwsh_str}\" -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}"
+    );
     let outer_script = [
         format!("$inner = '{}'", escape_single_quoted(&inner_command_line)),
         // WMI replaces the child's env rather than extending it, so forward `SystemRoot`/`PATH` too.
@@ -111,12 +190,15 @@ pub async fn schedule_install_on_quit(
         ])
         .creation_flags(CREATE_NO_WINDOW)
         .kill_on_drop(true)
-        .env("REFRACT_INSTALLER_PATH", installer_path);
+        .env("REFRACT_INSTALLER_PATH", installer_path)
+        .env("REFRACT_INSTALLER_SHA256", verified_sha256)
+        .env("REFRACT_INSTALL_LOG", &log_path)
+        .env("REFRACT_WAIT_PID", refract_pid.to_string());
     if let Some(relaunch_path) = relaunch_path {
         command.env("REFRACT_RELAUNCH_PATH", relaunch_path);
     }
 
-    let output = command.output().await.map_err(|err| err.to_string())?;
+    let output = launch(command).await.map_err(|err| err.to_string())?;
     if output.status.success() {
         return Ok(());
     }
@@ -128,12 +210,160 @@ pub async fn schedule_install_on_quit(
         .code()
         .map(|c| c.to_string())
         .unwrap_or_else(|| "unknown".to_string());
+    append_log(
+        &log_path,
+        &format!(
+            "{} hand-off failed: exit={code} stdout={:?} stderr={:?}\n",
+            unix_seconds(),
+            String::from_utf8_lossy(&output.stdout).trim(),
+            detail
+        ),
+    )
+    .await;
     if detail.is_empty() {
         Err(format!("install-on-quit hand-off failed (exit {code})."))
     } else {
         Err(format!(
             "install-on-quit hand-off failed (exit {code}). {detail}"
         ))
+    }
+}
+
+/// Fixed helper text; the PID, installer, relaunch target and log path arrive only as env vars.
+/// The installer's exit code decides success; the old build is relaunched on failure, the new one on success.
+const INSTALL_HELPER_SCRIPT: &str = r#"
+$log = $env:REFRACT_INSTALL_LOG
+function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format o) + ' ' + $m) -Encoding UTF8 }
+$code = [int]::MinValue
+try {
+  Wait-Process -Id ([int]$env:REFRACT_WAIT_PID) -ErrorAction SilentlyContinue
+  $hash = (Get-FileHash -LiteralPath $env:REFRACT_INSTALLER_PATH -Algorithm SHA256 -ErrorAction Stop).Hash
+  # -ne is case-insensitive, which is right for hex digests; do not swap it for -cne. A swap in the window before Start-Process is not closable from script.
+  if ($hash -ne $env:REFRACT_INSTALLER_SHA256) { throw 'installer changed after it was verified' }
+  Log 'installer starting'
+  $out = $log + '.out'; $err = $log + '.err'
+  $p = Start-Process -FilePath $env:REFRACT_INSTALLER_PATH -ArgumentList '/S','/UPDATE' -Wait -PassThru -ErrorAction Stop -RedirectStandardOutput $out -RedirectStandardError $err
+  $code = $p.ExitCode
+  foreach ($f in @($out, $err)) { if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f | ForEach-Object { Log ('installer output: ' + $_) }; Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue } }
+} catch { Log ('error: ' + $_.Exception.Message) }
+Log ('result: exit=' + $code)
+if ($env:REFRACT_RELAUNCH_PATH) {
+  try { Start-Process -FilePath $env:REFRACT_RELAUNCH_PATH -ErrorAction Stop; Log 'relaunched' } catch { Log ('relaunch error: ' + $_.Exception.Message) }
+}
+"#;
+
+/// `install.log` beside the installer, written by Rust and by the helper.
+fn install_log_path(installer_path: &Path) -> PathBuf {
+    installer_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("install.log")
+}
+
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// `-EncodedCommand` takes base64 of UTF-16LE, so no quoting of the script is ever needed.
+fn encode_powershell_command(script: &str) -> String {
+    use base64::Engine;
+    let bytes: Vec<u8> = script
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+// Opens the log itself rather than a link planted at its name.
+fn no_follow(options: &mut tokio::fs::OpenOptions) -> &mut tokio::fs::OpenOptions {
+    #[cfg(windows)]
+    {
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    options
+}
+
+async fn reject_linked_log(log_path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if let Ok(meta) = tokio::fs::symlink_metadata(log_path).await {
+            if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(std::io::Error::other("install.log is a link"));
+            }
+        }
+    }
+    let _ = log_path;
+    Ok(())
+}
+
+async fn write_log_header(log_path: &Path, header: &str) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    reject_linked_log(log_path).await?;
+    let mut file = no_follow(
+        tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true),
+    )
+    .open(log_path)
+    .await?;
+    file.write_all(header.as_bytes()).await?;
+    // A dropped tokio file can still have its write queued; flush so the header is on disk on return.
+    file.flush().await
+}
+
+async fn append_log(log_path: &Path, line: &str) {
+    use tokio::io::AsyncWriteExt;
+    if reject_linked_log(log_path).await.is_err() {
+        return;
+    }
+    let opened = no_follow(tokio::fs::OpenOptions::new().create(true).append(true))
+        .open(log_path)
+        .await;
+    if let Ok(mut file) = opened {
+        let _ = file.write_all(line.as_bytes()).await;
+        let _ = file.flush().await;
+    }
+}
+
+/// Logged as the exit when the helper never ran the installer (a real installer can exit -1).
+const HELPER_NOT_STARTED: i64 = i32::MIN as i64;
+
+/// The last `result: exit=N` the helper logged, if any; the marker must start the line's message.
+fn parse_helper_exit_code(log: &str) -> Option<i64> {
+    log.lines().rev().find_map(|line| {
+        let (_, message) = line.split_once(' ')?;
+        message.strip_prefix("result: exit=")?.trim().parse().ok()
+    })
+}
+
+/// Cause-bearing `lastError` for an update that never took effect, read from the helper's log.
+async fn install_failure_message(log_path: Option<&Path>) -> String {
+    let suffix = "The previous version is still running.";
+    let Some(log_path) = log_path else {
+        return format!("The update did not finish installing. {suffix}");
+    };
+    let log = tokio::fs::read_to_string(log_path).await.ok();
+    let location = format!("Details: {}", log_path.display());
+    match log.as_deref().and_then(parse_helper_exit_code) {
+        Some(0) => format!(
+            "The installer reported success (exit code 0) but the version did not change. {suffix} {location}"
+        ),
+        Some(HELPER_NOT_STARTED) => format!(
+            "The update installer could not be started. {suffix} {location}"
+        ),
+        Some(code) => format!(
+            "The update failed to install (installer exit code {code}). {suffix} {location}"
+        ),
+        None if log.is_some() => format!(
+            "The update did not finish installing and the install helper recorded no result; it may not have run. {suffix} {location}"
+        ),
+        None => format!("The update did not finish installing. {suffix}"),
     }
 }
 
@@ -166,13 +396,15 @@ pub async fn resolve_startup_state(
                     .await;
             }
 
+            let log_path = state
+                .installer_path
+                .as_deref()
+                .map(|p| install_log_path(Path::new(p)));
+            let message = install_failure_message(log_path.as_deref()).await;
             store
                 .update(|s| {
                     s.phase = UpdatePhase::Failed;
-                    s.last_error = Some(
-                        "The update did not finish installing. The previous version is still running."
-                            .to_string(),
-                    );
+                    s.last_error = Some(message);
                 })
                 .await
         }
@@ -217,11 +449,9 @@ pub async fn resolve_startup_state(
     }
 }
 
-/// Prefers `pwsh` on `PATH`, else the always-present Windows PowerShell 5.1.
+/// Windows PowerShell 5.1 from System32 only: a `pwsh` found on `PATH` is user-writable ground
+/// for the process that installs an update.
 fn resolve_powershell() -> PathBuf {
-    if let Ok(path) = which::which_global("pwsh") {
-        return path;
-    }
     let system_root = std::env::var("SystemRoot")
         .or_else(|_| std::env::var("windir"))
         .unwrap_or_else(|_| "C:\\Windows".to_string());
@@ -257,7 +487,7 @@ mod tests {
     use crate::updates::state::{UpdatePhase, UpdateStateStore};
 
     async fn store_with_phase(phase: UpdatePhase) -> (UpdateStateStore, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = crate::test_scratch::path(format!(
             "refract-tauri-installonquit-test-{}-{}",
             std::process::id(),
             uuid::Uuid::new_v4()
@@ -347,3 +577,7 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "install_on_quit_schedule.test.rs"]
+mod schedule_tests;

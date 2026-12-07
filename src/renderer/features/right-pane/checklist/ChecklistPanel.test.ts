@@ -1,0 +1,344 @@
+// The repo has no jsdom, so the panel renders to a string; the list is a pure component, so its element tree is read directly for keys.
+import { createElement, type ComponentProps } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from '@/state/checklist-store'
+import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
+import type { ChecklistView } from '../../../../shared/checklistView'
+import type * as RowModule from './ChecklistRow'
+import type * as RevealModule from './reveal'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
+import type { ChecklistItem } from '../../../../shared/checklist'
+import { makeChecklist, makeItem } from './checklist-fixtures'
+
+vi.mock('../../chat/useRepositoryUserName', () => ({ useRepositoryUserName: () => 'Stuart Hopwood' }))
+vi.mock('../../chat/useRepositoryAvatarUrl', () => ({ useRepositoryAvatarUrl: () => undefined }))
+
+const rowProps = vi.hoisted(() => [] as ComponentProps<typeof RowModule.ChecklistRow>[])
+vi.mock('./ChecklistRow', async (importOriginal) => {
+  const actual = await importOriginal<typeof RowModule>()
+  return {
+    ChecklistRow: (props: ComponentProps<typeof RowModule.ChecklistRow>) => {
+      rowProps.push(props)
+      return createElement(actual.ChecklistRow, props)
+    }
+  }
+})
+
+const revealControl = vi.hoisted(() => ({ current: null as RevealModule.RevealViewControl | null }))
+vi.mock('./reveal', async (importOriginal) => {
+  const actual = await importOriginal<typeof RevealModule>()
+  return {
+    ...actual,
+    useRevealRequest: (...args: Parameters<typeof actual.useRevealRequest>) => {
+      revealControl.current = args[2]
+      return actual.useRevealRequest(...args)
+    }
+  }
+})
+
+// Server rendering reads the store's initial snapshot, so patch that too.
+function seed(session: Partial<SessionChecklist> | null, sessionId = 's1'): void {
+  const bySession = session === null ? {} : { [sessionId]: { ...selectSessionChecklist({ bySession: {} }, sessionId), ...session } }
+  useChecklistStore.setState({ bySession })
+  Object.assign(useChecklistStore.getInitialState(), { bySession })
+}
+
+const render = (sessionId: string | null = 's1'): string => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistPanel, { sessionId })))
+const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+
+// Same reason as `seed`: server rendering never sees `setState`.
+function setView(view: ChecklistView): void {
+  const settings = { ...DEFAULT_SETTINGS, checklistView: view }
+  useSettingsStore.setState({ settings })
+  Object.assign(useSettingsStore.getInitialState(), { settings })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  seed(null)
+  setView('todo')
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('ChecklistPanel', () => {
+  it('renders_one_li_per_item_keyed_by_id', () => {
+    const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' }), makeItem({ id: 'c' })] })
+    seed({ checklist, loaded: true })
+    const html = render()
+    expect(html.match(/<ol[ >]/g)).toHaveLength(1)
+    expect(html).toContain('<ol aria-label="Ship it">')
+    expect(html.match(/<li[ >]/g)).toHaveLength(3)
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
+  })
+
+  it('list_ticks_report_the_item_id', () => {
+    const onTick = vi.fn()
+    rowProps.length = 0
+    const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick })))
+    rowProps.find((props) => props.item.id === 'b')?.onTick('b')
+    expect(onTick).toHaveBeenCalledWith('b')
+  })
+
+  describe('dependency order and parallel groups', () => {
+    // i5 waits on i3 and i4, i6 on i3 and i4: i3 and i4 can run together, so can i5 and i6; i1 and i2 are plain rows.
+    const items = [
+      makeItem({ id: 'i5', dependsOn: ['i3', 'i4'] }),
+      makeItem({ id: 'i3' }),
+      makeItem({ id: 'i6', dependsOn: ['i3', 'i4'] }),
+      makeItem({ id: 'i4' }),
+      makeItem({ id: 'i1', status: 'complete' })
+    ]
+    const renderView = (view: ChecklistView): string => {
+      seed({ checklist: makeChecklist({ items }), loaded: true })
+      setView(view)
+      return render()
+    }
+    const order = (html: string): string[] => [...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1] ?? '')
+
+    it('lists_dependencies_before_the_items_that_wait_on_them', () => {
+      expect(order(renderView('all'))).toEqual(['i3', 'i4', 'i1', 'i5', 'i6'])
+    })
+
+    it('wraps_each_run_of_parallel_steps_in_one_named_group', () => {
+      const html = renderView('all')
+      expect([...html.matchAll(/aria-label="(Can run in parallel[^"]*)"/g)].map((m) => m[1])).toEqual(['Can run in parallel: #i3, #i4, #i1', 'Can run in parallel: #i5, #i6'])
+    })
+
+    it('keeps_the_list_semantics_by_holding_a_real_ol_of_rows_inside_the_group', () => {
+      const html = renderView('all')
+      expect(html).toMatch(/<li[^>]*><div role="group" aria-label="Can run in parallel: #i5, #i6"[^>]*><p aria-hidden="true"[^>]*>.*?<\/p><ol><li data-slot="checklist-row"/)
+      expect(html).not.toMatch(/<(?:ol|ul)[^>]*role="group"/)
+      expect(html).not.toMatch(/<li[^>]*aria-hidden/)
+    })
+
+    it('hiding_a_complete_step_keeps_the_other_layers_and_groups', () => {
+      const html = renderView('todo')
+      expect(order(html)).toEqual(['i3', 'i4', 'i5', 'i6'])
+      expect(html.match(/aria-label="Can run in parallel/g)).toHaveLength(2)
+    })
+
+    it('a_checklist_with_no_dependencies_has_no_group_and_keeps_creation_order', () => {
+      seed({ checklist: makeChecklist({ items: [makeItem({ id: 'i2' }), makeItem({ id: 'i1' })] }), loaded: true })
+      const html = render()
+      expect(order(html)).toEqual(['i2', 'i1'])
+      expect(html).not.toContain('Can run in parallel')
+    })
+  })
+
+  it('rows_get_their_pending_and_refusal_state', () => {
+    seed({
+      checklist: makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] }),
+      loaded: true,
+      pending: { a: true },
+      refusals: { b: { code: 'item_changed', message: 'm', op: 'tick', status: 'blocked' } }
+    })
+    const html = render()
+    expect(html.match(/aria-busy="true"/g)).toHaveLength(1)
+    expect(html).toContain('The agent changed this item to blocked.')
+  })
+
+  it('live_region_stays_mounted', () => {
+    for (const state of [null, { loaded: true }, { toolUnavailable: true }, { loaded: true, checklist: makeChecklist() }]) {
+      seed(state)
+      expect(render()).toMatch(/<div role="status" aria-live="polite" aria-atomic="true" class="sr-only">/)
+    }
+    expect(render(null)).toContain('role="status"')
+  })
+
+  it('shows_tool_unavailable', () => {
+    seed({ toolUnavailable: true, loaded: true })
+    const html = render()
+    expect(textOf(html)).toContain('The agent can&#x27;t use checklists in this session. Restart the session to try again.')
+    expect(html).not.toContain('No checklist yet')
+  })
+
+  it('never_silently_empty', () => {
+    seed(null)
+    expect(textOf(render())).toContain('Loading checklist')
+    expect(textOf(render(null))).toContain('No Session open')
+    seed({ loaded: true })
+    expect(textOf(render())).toContain('No checklist yet')
+    seed({ loaded: true, checklist: makeChecklist({ items: [] }) })
+    expect(textOf(render())).toContain('This checklist has no items yet.')
+    expect(textOf(render())).not.toContain('0 of 0')
+  })
+
+  it('store_error_shows_user_copy_and_retry_never_the_raw_message', () => {
+    seed({ error: 'rust exploded', errorCode: 'store-failed', loaded: true })
+    const html = render()
+    expect(html).toMatch(/role="alert"[^>]*>(?:(?!<\/div>).)*Couldn&#x27;t read this session&#x27;s checklist/)
+    expect(html).toContain('Retry')
+    expect(textOf(html)).not.toContain('rust exploded')
+  })
+
+  it('unsupported_store_error_offers_no_retry', () => {
+    seed({ error: 'newer', errorCode: 'store-unsupported', loaded: true })
+    const html = render()
+    expect(textOf(html)).toContain('newer version of Refract')
+    expect(html).not.toContain('Retry')
+  })
+
+  it('only_complete_items_count_as_done', () => {
+    const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b', status: 'next' }), makeItem({ id: 'c', status: 'in_progress' }), makeItem({ id: 'd', status: 'blocked' })]
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    expect(textOf(render())).toContain('1 of 4 items complete')
+  })
+
+  it('to_do_is_the_default_and_hides_complete_items_but_not_the_count', () => {
+    const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b', status: 'next' }), makeItem({ id: 'c' })]
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['b', 'c'])
+    expect(textOf(html)).toContain('1 of 3 items complete')
+    expect(html).toContain('aria-label="Checklist view"')
+    expect(html).toMatch(/data-state="active"[^>]*>To do</)
+  })
+
+  it('all_shows_every_item_with_complete_ones_muted', () => {
+    setView('all')
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] }) })
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b'])
+    expect(html).toMatch(/class="[^"]*text-muted-foreground[^"]*">Item a</)
+  })
+
+  it('to_do_with_everything_complete_says_so', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' })] }) })
+    const html = render()
+    expect(textOf(html)).toContain('All items are complete.')
+    expect(html).not.toContain('data-checklist-item')
+  })
+
+  it('changing_the_view_persists_and_every_session_reads_it', async () => {
+    const setChecklistView = vi.fn(async (view: ChecklistView) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistView: view } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistView } } })
+    await useSettingsStore.getState().setChecklistView('all')
+    expect(setChecklistView).toHaveBeenCalledWith('all')
+    setView(useSettingsStore.getState().settings.checklistView ?? 'todo')
+    const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })]
+    for (const sessionId of ['s1', 's2']) {
+      seed({ loaded: true, checklist: makeChecklist({ items }) }, sessionId)
+      expect(render(sessionId).match(/data-checklist-item=/g)).toHaveLength(2)
+    }
+    vi.unstubAllGlobals()
+  })
+
+  it('region_is_programmatically_focusable_and_named', () => {
+    seed(null)
+    expect(render()).toMatch(/<section[^>]*aria-label="Checklist"[^>]*tabindex="-1"|<section[^>]*tabindex="-1"[^>]*aria-label="Checklist"/)
+  })
+
+  it('error_keeps_the_held_checklist_visible', () => {
+    seed({ error: 'store-failed', loaded: true, checklist: makeChecklist({ title: 'Ship it' }) })
+    expect(textOf(render())).toContain('Ship it')
+  })
+
+  it('header_counts_completed_items_in_item_wording', () => {
+    seed({
+      loaded: true,
+      checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] })
+    })
+    expect(textOf(render())).toContain('1 of 2 items complete')
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a' })] }) })
+    expect(textOf(render())).toContain('0 of 1 item complete')
+  })
+})
+
+describe('ChecklistList time headings', () => {
+  const NOW = new Date(2026, 11, 4, 12, 0).getTime()
+  const at = (hours: number, minutes = 0, day = 4): string => new Date(2026, 11, day, hours, minutes).toISOString()
+  const list = (items: ChecklistItem[]): string =>
+    renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, onTick: () => {} }))
+    )
+  const headings = (html: string): string[] => [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1] ?? '')
+
+  it('timed_steps_sit_under_text_headings_in_time_order_and_empty_groups_show_none', () => {
+    const html = list([
+      makeItem({ id: 'plain' }),
+      makeItem({ id: 'late', timeBox: { kind: 'due', at: at(9, 0, 9) } }),
+      makeItem({ id: 'past', timeBox: { kind: 'due', at: at(9, 0) } }),
+      makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } })
+    ])
+    expect(headings(html)).toEqual(['Overdue', 'Today', 'Later', 'No date'])
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['past', 'soon', 'late', 'plain'])
+    expect(html).not.toMatch(/<h4[^>]*aria-hidden/)
+  })
+
+  it('a_group_with_no_step_shows_no_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'plain' })])
+    expect(headings(html)).toEqual(['Today', 'No date'])
+  })
+
+  it('complete_steps_follow_the_groups_under_a_plain_labelled_list_without_a_heading', () => {
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'done', status: 'complete' })])
+    expect(headings(html)).toEqual(['Today'])
+    expect(html).toContain('<ol aria-label="Complete">')
+  })
+
+  it('a_list_with_no_timed_step_is_the_plain_list_with_no_heading', () => {
+    const html = list([makeItem({ id: 'a' }), makeItem({ id: 'b' })])
+    expect(headings(html)).toEqual([])
+    expect(html).toContain('<ol aria-label="Ship it">')
+  })
+})
+
+describe('ChecklistPanel Mine tab', () => {
+  const items = [makeItem({ id: 'a', owner: 'human', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })]
+
+  it('puts_Mine_between_To_do_and_All_with_Graph_last', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    expect(render()).toMatch(/>To do<.*>Mine<.*>All<.*>Graph</s)
+  })
+
+  it('keeps_the_steps_owned_by_you_or_either_of_you_whatever_their_status', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    setView('mine')
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'c'])
+    expect(html).toMatch(/data-state="active"[^>]*>Mine</)
+  })
+
+  it('says_none_of_the_steps_are_yours_when_the_agent_owns_them_all', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'b', owner: 'agent' })] }) })
+    setView('mine')
+    const html = render()
+    expect(textOf(html)).toContain('None of the steps are yours.')
+    expect(html).not.toContain('data-checklist-item')
+  })
+
+  it('counts_every_item_not_just_the_mine_ones_and_leaves_Do_it_to_the_steps_that_allow_it', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [...items, makeItem({ id: 'd', owner: 'human' })] }) })
+    setView('mine')
+    const html = render()
+    expect(textOf(html)).toContain('1 of 4 items complete')
+    // Do it shows for the either-owned step only: not for a human-owned one, an agent-owned one is not listed, and the complete one has none.
+    expect(html.match(/aria-label="Do this item: [^"]*"/g)).toEqual(['aria-label="Do this item: Item c"'])
+  })
+
+  it('a_reveal_request_for_an_agent_step_asks_for_All', async () => {
+    const setChecklistView = vi.fn(async (view: ChecklistView) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistView: view } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistView } } })
+    seed({ loaded: true, checklist: makeChecklist({ items }) })
+    setView('mine')
+    render()
+    expect(revealControl.current?.isHidden('b')).toBe(true)
+    expect(revealControl.current?.isHidden('c')).toBe(false)
+    revealControl.current?.showAll()
+    expect(setChecklistView).toHaveBeenCalledWith('all')
+  })
+
+  it('marks_Next_over_the_whole_checklist_so_a_hidden_agent_step_still_holds_it', () => {
+    rowProps.length = 0
+    const checklist = makeChecklist({ items: [makeItem({ id: 'a', owner: 'either', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })] })
+    const nextHolders = (['mine', 'all'] as const).map((view) => {
+      rowProps.length = 0
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: vi.fn() })))
+      return rowProps.filter((props) => props.isNext).map((props) => props.item.id)
+    })
+    expect(nextHolders).toEqual([[], ['b']])
+  })
+})

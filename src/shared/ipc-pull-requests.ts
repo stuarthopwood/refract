@@ -7,18 +7,22 @@ import type { Result } from './ipc';
 
 /** One row of the Pull requests view. Every text field comes from GitHub and is untrusted:
  * render it as text, never as markup. */
-export interface PullRequestAcrossItem extends PullRequestSummary {
+export interface PullRequestAcrossItem extends Omit<PullRequestSummary, 'checkState'> {
   repositoryId: string;
   repositoryName: string;
 }
 
 export interface PullRequestAcrossResult {
   items: PullRequestAcrossItem[];
-  /** True when GitHub returned as many rows as `limit`, so "Show more" can ask for more. */
+  /** True when GitHub has rows beyond `limit`, so "Show more" can ask for more. */
   hasMore: boolean;
   /** Projects that could not be listed (`no-github-remote`, `gh-unavailable`, ...). */
   skipped: IssueSkippedProject[];
   fetchedAt: string;
+}
+
+export interface StackRefsResult {
+  items: Array<{ number: number; headRef: string; baseRef: string }>;
 }
 
 export interface PullRequestsAcrossApi {
@@ -32,4 +36,6 @@ export interface PullRequestsAcrossApi {
     query: string,
     limit: number,
   ): Promise<Result<PullRequestAcrossResult>>;
+  /** Open pull requests' branch names for one Project, for stack chaining (#1867). */
+  stackRefs(repositoryId: string): Promise<Result<StackRefsResult>>;
 }

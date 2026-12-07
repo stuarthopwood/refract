@@ -1993,3 +1993,21 @@ Within Slice 1, T004 (main IPC handler), T005 (shared `ipc.ts`/preload), and T00
 (`panel-registry.ts`) touch disjoint files and could be split across two agents if this lane ever
 parallelises; this plan assumes one agent, one slice at a time, per the "one heavy build at a
 time" machine constraint already in force for this session.
+
+---
+
+## Convergence: issue #463 (End-then-Home / type-ahead focus landing, FR-010 deferral)
+
+- [X] T030 Replace the single-shot `done` / `rangeChanged` focus handoff in
+  `FileExplorerPanel.tsx` (`moveToRow`, `pendingFocusPathRef` effect, `moveGenRef`) with the pure
+  `row-focus-landing.ts` controller: a per-frame poll that focuses the target row once Virtuoso has
+  mounted it, re-claims focus until `scrollIntoView`'s `done` settles, and is cancelled by a newer
+  move, a pointer press, focus leaving the tree, or a Session change. Covers `Home`/`End`/
+  `PageUp`/`PageDown`, arrows and type-ahead, which all route through `moveToRow`.
+- [X] T031 `row-focus-landing.test.ts`: row mounting after `done` with no further range change,
+  `done` never firing, frame cap, End-then-Home supersession, re-claim after a mid-scroll unmount,
+  focus moved elsewhere, cancel.
+- [X] T032 `deleted` ghost rows (FR-010) deferred to issue #2380; spec.md Clarifications updated.
+- [X] T033 Live-verified (2026-11-28, `scripts/verify-tauri-2151-463.mjs`, 1512-file Explorer): End, Home, End each leave
+  focus on the last, first, then last row, never `<body>`, and type-ahead long jumps land focus; FR-022/FR-025/SC-006
+  are Done.

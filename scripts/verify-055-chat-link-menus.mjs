@@ -102,11 +102,10 @@ async function main() {
       `(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`,
       { timeoutMs: 60_000, label: 'Readiness green (fake omp)' }
     );
-    await cdp.click(`document.querySelector('[data-readiness-primary]')`);
-    await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
+    await cdp.openLocalFolderDialog();
     await cdp.click(`document.querySelector('[role="dialog"] input')`);
     await cdp.send('Input.insertText', { text: repoDir });
-    await cdp.clickByText('Add repository', { inDialog: true });
+    await cdp.clickByText('Add project', { inDialog: true });
     await cdp.waitFor(
       `!!Array.from(document.querySelectorAll('[aria-label]')).find((el) => el.getAttribute('aria-label').startsWith('New session from a branch in '))`,
       { timeoutMs: 30_000, label: 'Scratch repository added' }
@@ -157,7 +156,7 @@ async function main() {
 
     for (const [name, expr, label, expected] of [['web', WEB, 'Copy link', 'https://example.com/docs'], ['file', FILE, 'Copy path', 'src/app.ts']]) {
       const rest = await btnState(expr, label);
-      check(!!rest && rest.opacity === '0' && rest.pe === 'none' && rest.tab === -1, `${name}: Copy button hidden at rest, inert, tabIndex -1`, rest);
+      check(!!rest && rest.opacity === '0.5' && rest.pe === 'auto' && rest.tab === -1, `${name}: Copy button dimmed at rest, clickable, tabIndex -1`, rest);
       await move(await centre(expr));
       await cdp.waitFor(`getComputedStyle(${COPY_BTN(expr, label)}).opacity === '1'`, { timeoutMs: 5_000, label: `${name} Copy appears on hover` }).catch(() => {});
       const hov = await btnState(expr, label);

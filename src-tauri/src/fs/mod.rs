@@ -11,3 +11,4 @@ pub mod resolve;
 pub mod vscode;
 pub mod watch;
 pub mod worktree_access;
+pub mod write_file;

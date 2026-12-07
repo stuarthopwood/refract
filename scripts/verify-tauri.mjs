@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getFreePort, waitForCdpTarget, CdpSession, stopLauncher, launchViaJobObject, isTargetOwningPort } from './verify-tauri-cdp.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
+import { addRepository } from './verify-tauri-session-list-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -90,6 +91,9 @@ function worktreesDirFor(repoDir) {
   return path.join(path.dirname(repoDir), 'pinion-worktrees', path.basename(repoDir));
 }
 
+// Windows cannot spawn the `pnpm.cmd` shim without a shell, so run the repo-local Tauri CLI's JS entry with this node: fixed path, no shell, no env-derived command.
+const TAURI_CLI_ENTRY = path.join(REPO_ROOT, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+
 // `tauri build --debug --no-bundle`, never `cargo run`, so Vite's shared port 5174 is untouched (#946).
 function buildTauriDebugNoBundle() {
   // Another lane's running exe can hold `debug/refract-tauri.exe`, making cargo's rename fail with
@@ -98,7 +102,7 @@ function buildTauriDebugNoBundle() {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // The shared target dir's disk hit 100% once; CARGO_INCREMENTAL=0 keeps incremental artifacts small.
     const env = { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR, CARGO_INCREMENTAL: '0' };
-    const result = spawnSync_('cmd.exe', ['/c', 'pnpm', 'exec', 'tauri', 'build', '--debug', '--no-bundle'], {
+    const result = spawnSync_(process.execPath, [TAURI_CLI_ENTRY, 'build', '--debug', '--no-bundle'], {
       cwd: REPO_ROOT,
       env,
       timeout: 20 * 60 * 1000,
@@ -131,12 +135,16 @@ function copyBuiltExe(destDir) {
 async function launchBuiltExe(launcherExe, exePath, { port, dataDir, pathPrepend, extraEnv = {}, logFile }) {
   const webview2DataDir = path.join(path.dirname(exePath), 'webview2-data');
   mkdirSync(webview2DataDir, { recursive: true });
+  // Without this a scratch REFRACT_DATA_DIR still reaches the real ~/.omp (token guard writes skip only when it is unset).
+  const agentDir = path.join(path.dirname(exePath), 'omp-agent');
+  mkdirSync(agentDir, { recursive: true });
   const pidFile = path.join(path.dirname(exePath), 'target.pid');
   const env = {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     WEBVIEW2_USER_DATA_FOLDER: webview2DataDir,
     REFRACT_DATA_DIR: dataDir,
+    PI_CODING_AGENT_DIR: agentDir,
     ...extraEnv,
   };
   if (pathPrepend) env.PATH = `${pathPrepend};${process.env.PATH}`;
@@ -168,7 +176,7 @@ async function proveUs1(cdp, evidenceDir) {
   try {
     await cdp.waitFor(
       `(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`,
-      { timeoutMs: 60_000, label: 'US1: readiness checklist all green (Add repository enabled)' },
+      { timeoutMs: 60_000, label: 'US1: readiness checklist all green (Add project enabled)' },
     );
   } catch (err) {
     const text = await cdp.evaluate(`document.body.innerText`);
@@ -176,7 +184,7 @@ async function proveUs1(cdp, evidenceDir) {
     throw err;
   }
   await cdp.screenshot(path.join(evidenceDir, 'us1-02-readiness-green.png'));
-  console.log('US1 PASS: window painted, readiness green, Add repository enabled.');
+  console.log('US1 PASS: window painted, readiness green, Add project enabled.');
 }
 
 // Requires an earlier poll to see a proper prefix of finalToken, proving this token streamed incrementally.
@@ -213,11 +221,7 @@ async function waitForStreamedReply(cdp, { finalToken, timeoutMs = 60_000, inter
 }
 
 async function proveUs4(cdp, evidenceDir, { repoDir, message }) {
-  await cdp.click(`document.querySelector('[data-readiness-primary]')`);
-  await cdp.waitFor(`!!document.querySelector('[role="dialog"] input')`, { timeoutMs: 15_000, label: 'Add repository dialog open' });
-  await cdp.click(`document.querySelector('[role="dialog"] input')`);
-  await cdp.send('Input.insertText', { text: repoDir });
-  await cdp.clickByText('Add repository', { inDialog: true });
+  await addRepository(cdp, repoDir);
   await cdp.waitFor(`!!Array.from(document.querySelectorAll('[aria-label]')).find((el) => el.getAttribute('aria-label').startsWith('New session from a branch in '))`, {
     timeoutMs: 30_000,
     label: 'Repository added, session-list row rendered',

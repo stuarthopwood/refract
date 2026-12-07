@@ -1,1 +1,18 @@
-{}
+{
+  "src/renderer/App.tsx": {
+    "commentLines": 48,
+    "maxBlock": 19
+  },
+  "src/renderer/components/ui/dropdown-menu.tsx": {
+    "commentLines": 16,
+    "maxBlock": 15
+  },
+  "src/renderer/features/sessions/GroupHeader.tsx": {
+    "commentLines": 30,
+    "maxBlock": 9
+  },
+  "src/renderer/features/settings/ProviderSwitch.tsx": {
+    "commentLines": 15,
+    "maxBlock": 5
+  }
+}

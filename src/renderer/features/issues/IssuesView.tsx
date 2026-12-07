@@ -6,6 +6,7 @@ import { PlusIcon } from 'lucide-react'
 import { ListDetailSplit } from '@/components/ListDetailSplit'
 import { ScreenHeader } from '@/components/ScreenHeader'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { ReportIssueDialog } from '@/features/sessions/ReportIssueDialog'
 import { useDefaultRepositoryId } from '@/lib/defaultRepository'
 import { useIssuesStore, useRepositoriesStore, useViewStore } from '@/state'
@@ -20,7 +21,20 @@ export function IssuesView({ reservesWindowControls = true }: { reservesWindowCo
   const defaultRepositoryId = useDefaultRepositoryId()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const newIssueRef = useRef<HTMLButtonElement>(null)
+  const createdIssueRef = useRef(false)
   const [newIssueOpen, setNewIssueOpen] = useState(false)
+  const pendingRowFocus = useRef(false)
+  const issuesLoading = useIssuesStore((s) => s.loading)
+  const issueCount = useIssuesStore((s) => s.items.length)
+
+  // The list is inert while it reloads, so the created row takes focus once loading ends.
+  useEffect(() => {
+    if (!pendingRowFocus.current || issuesLoading) return
+    const row = document.querySelector<HTMLElement>('[data-issue-row][aria-current="true"]')
+    if (!row) return
+    pendingRowFocus.current = false
+    row.focus()
+  }, [issuesLoading, issueCount])
 
   // Lands keyboard and screen-reader users on the view instead of the nav button just activated.
   useEffect(() => {
@@ -41,15 +55,17 @@ export function IssuesView({ reservesWindowControls = true }: { reservesWindowCo
         reservesWindowControls={reservesWindowControls}
       >
         {target && (
-          <Button ref={newIssueRef} type="button" variant="outline" size="sm" onClick={() => setNewIssueOpen(true)}>
+          <Button ref={newIssueRef} type="button" variant="ghost" size="sm" onClick={() => setNewIssueOpen(true)}>
             <PlusIcon aria-hidden className="size-4" />
             New issue
           </Button>
         )}
       </ScreenHeader>
       {repositories.length === 0 ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
-          Add a project to browse its issues.
+        <div className="flex min-h-0 flex-1 p-4">
+          <Empty className="border">
+            <EmptyDescription>Add a project to browse its issues.</EmptyDescription>
+          </Empty>
         </div>
       ) : (
         <ListDetailSplit
@@ -60,8 +76,10 @@ export function IssuesView({ reservesWindowControls = true }: { reservesWindowCo
             selected ? (
               <IssueDetail key={`${selected.repositoryId}#${selected.number}`} repositoryId={selected.repositoryId} number={selected.number} />
             ) : (
-              <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
-                Select an issue to view its details.
+              <div className="flex h-full p-4">
+                <Empty className="border">
+                  <EmptyDescription>Select an issue to view its details.</EmptyDescription>
+                </Empty>
               </div>
             )
           }
@@ -72,7 +90,34 @@ export function IssuesView({ reservesWindowControls = true }: { reservesWindowCo
           repository={target}
           open={newIssueOpen}
           onOpenChange={setNewIssueOpen}
-          onCloseFocus={() => newIssueRef.current?.focus()}
+          onCloseFocus={() => {
+            // After a create, land on the new issue's row when it is listed, else the New issue button.
+            const row = createdIssueRef.current ? document.querySelector<HTMLElement>('[data-issue-row][aria-current="true"]') : null
+            pendingRowFocus.current = createdIssueRef.current && !row
+            createdIssueRef.current = false
+            ;(row ?? newIssueRef.current)?.focus()
+          }}
+          title="New issue"
+          onCreated={(issue) => {
+            const store = useIssuesStore.getState()
+            const allIds = repositories.map((repo) => repo.id)
+            createdIssueRef.current = true
+            // A new issue is open, unlabelled and in the target Project; clear filters that would hide it.
+            const hidden =
+              store.state === 'closed' ||
+              store.labels.length > 0 ||
+              store.appliedQuery.trim() !== '' ||
+              store.tab === 'assigned' ||
+              store.tab === 'mentions' ||
+              (store.repositoryIds.length > 0 && !store.repositoryIds.includes(target.id))
+            if (hidden) {
+              store.clearFilters()
+              store.setTab('all')
+            }
+            store.select({ repositoryId: target.id, number: issue.number })
+            // Cleared filters refetch through the list's effect; otherwise refetch here, submitted search only.
+            if (!hidden) void store.refresh(allIds, true)
+          }}
         />
       )}
     </div>

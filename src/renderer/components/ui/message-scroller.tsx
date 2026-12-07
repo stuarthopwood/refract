@@ -40,7 +40,7 @@ function MessageScrollerViewport({
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 overflow-y-auto overscroll-contain contain-content data-scrollbar-map:no-scrollbar data-pending-scroll:invisible",
         className
       )}
       {...props}
@@ -85,15 +85,15 @@ function MessageScrollerItem({
   )
 }
 
-/** The sanctioned look for icon buttons floating over the transcript: Previous, Next and Scroll to end. */
-const FLOATING_ICON_BUTTON_CLASS = "border-border bg-surface-1 text-foreground hover:bg-muted hover:text-foreground"
+/** The sanctioned look for icon buttons floating over the transcript: Previous, Next, Scroll to top and Scroll to end. */
+const FLOATING_ICON_BUTTON_CLASS = "border-border bg-surface-1 text-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
 
 function MessageScrollerButton({
   direction = "end",
   className,
   children,
   render,
-  variant = "secondary",
+  variant = "ghost",
   size = "icon-sm",
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &

@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { BrainIcon, Loader2Icon } from 'lucide-react'
+import { BrainIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { Markdown } from './Markdown'
 import { SpineList, SpineItem, SPINE_HOST_CONTENT_CLASS } from './SpineList'
@@ -17,9 +18,9 @@ const THINKING_PREVIEW_CHARS = 120
 
 function thoughtIcon(streaming: boolean) {
   return streaming ? (
-    <Loader2Icon className="size-4 shrink-0 animate-spin text-state-working" />
+    <Spinner className="size-4 shrink-0 text-thinking-row-active-fg" />
   ) : (
-    <BrainIcon className="size-4 shrink-0 text-muted-foreground" />
+    <BrainIcon className="size-4 shrink-0 text-thinking-row-fg" />
   )
 }
 
@@ -37,7 +38,7 @@ function ThoughtItemRow({ item, defaultOpen }: { item: ThinkingItem; defaultOpen
       defaultOpen={defaultOpen}
       contentClassName={LABEL_COLUMN_CONTENT_CLASS}
     >
-      <Markdown id={item.id} text={item.text} streaming={item.streaming} className="text-muted-foreground" />
+      <Markdown id={item.id} text={item.text} streaming={item.streaming} className="text-thinking-row-fg" />
     </CollapsedLine>
   )
 }
@@ -145,9 +146,9 @@ export function ThoughtRunRow({ group, shimmer }: ThoughtRunRowProps) {
       contentClassName={solo ? LABEL_COLUMN_CONTENT_CLASS : SPINE_HOST_CONTENT_CLASS}
     >
       {solo ? (
-        <Markdown id={soloItem.id} text={soloItem.text} streaming={soloItem.streaming} className="text-muted-foreground" />
+        <Markdown id={soloItem.id} text={soloItem.text} streaming={soloItem.streaming} className="text-thinking-row-fg" />
       ) : (
-        <SpineList gap="member">
+        <SpineList gap="member" className="mr-2">
           {group.items.map((item) => (
             <SpineItem key={item.id} isNew={isRunning && !seenIds.has(item.id)}>
               <ThoughtItemRow

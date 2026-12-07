@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 
 fn temp_dir(label: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
+    let dir = crate::test_scratch::path(format!(
         "refract-repositories-rename-test-{label}-{}",
         uuid::Uuid::new_v4()
     ));
@@ -20,6 +20,7 @@ fn temp_dir(label: &str) -> std::path::PathBuf {
 fn run_git(dir: &std::path::Path, args: &[&str]) {
     let status = std::process::Command::new("git")
         .args(args)
+        .envs(crate::test_scratch::GIT_ISOLATION_ENV)
         .current_dir(dir)
         .status()
         .expect("git must be on PATH for this test");
@@ -36,6 +37,7 @@ async fn make_state(dir: &std::path::Path) -> AppState {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     AppState {
         data_dir: dir.to_path_buf(),
+        voice: crate::voice::test_support::inert(),
         registry,
         settings,
         app_handle: app_handle_slot,
@@ -120,6 +122,9 @@ async fn repositories_rename_notifies_the_list_and_returns_the_updated_repositor
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
+        restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -169,6 +174,9 @@ async fn repositories_rename_recomputes_the_real_remote_for_a_configured_origin(
         default_branch: "main".to_string(),
         added_at: "2026-01-01T00:00:00.000Z".to_string(),
         color: None,
+        mcp_policy: None,
+        restricted_folders: Vec::new(),
+        trusted: false,
     };
     state
         .registry
@@ -221,13 +229,20 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
             default_branch: "main".to_string(),
             added_at: "2026-01-01T00:00:00.000Z".to_string(),
             color: None,
+            mcp_policy: None,
+            restricted_folders: Vec::new(),
+            trusted: false,
         })
         .await
         .expect("add_repository");
 
+    let patient = SweepBounds {
+        check: Duration::from_secs(120),
+        deadline: Duration::from_secs(120),
+    };
     let (first, second) = tokio::join!(
-        repositories_remotes(state.clone(), vec![]),
-        repositories_remotes(state.clone(), vec![])
+        remotes_single_flight(state.clone(), patient),
+        remotes_single_flight(state.clone(), patient)
     );
     let first = first.expect("first remotes sweep must succeed");
     let second = second.expect("second remotes sweep must succeed");
@@ -241,4 +256,62 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
             &serde_json::json!({ "kind": "has", "host": "github.com", "owner": "owner", "repo": "repo" })
         )
     );
+}
+
+async fn state_with_repository(dir: &std::path::Path) -> (AppState, std::path::PathBuf) {
+    let repo_dir = dir.join("app");
+    std::fs::create_dir_all(&repo_dir).expect("create repo dir");
+    let state = make_state(dir).await;
+    state
+        .registry
+        .lock()
+        .await
+        .add_repository(Repository {
+            id: "repo-1".to_string(),
+            path: repo_dir.to_string_lossy().into_owned(),
+            name: "app".to_string(),
+            default_branch: "main".to_string(),
+            added_at: "2026-01-01T00:00:00.000Z".to_string(),
+            color: None,
+            mcp_policy: None,
+            restricted_folders: Vec::new(),
+            trusted: false,
+        })
+        .await
+        .expect("add_repository");
+    (state, repo_dir)
+}
+
+#[tokio::test]
+async fn repositories_remove_also_removes_the_empty_worktrees_root() {
+    let dir = temp_dir("remove-empty-root");
+    let (state, repo_dir) = state_with_repository(&dir).await;
+    let root = crate::git::worktrees::worktrees_root(&repo_dir);
+    std::fs::create_dir_all(&root).expect("create root");
+
+    repositories_remove(state, vec![Value::String("repo-1".to_string())])
+        .await
+        .expect("remove must succeed");
+
+    assert!(!root.exists());
+}
+
+#[tokio::test]
+async fn repositories_remove_leaves_a_worktrees_root_that_still_holds_a_folder() {
+    let dir = temp_dir("remove-kept-root");
+    let (state, repo_dir) = state_with_repository(&dir).await;
+    let leftover = crate::git::worktrees::worktrees_root(&repo_dir).join("amber-otter");
+    std::fs::create_dir_all(&leftover).expect("create leftover");
+
+    repositories_remove(state.clone(), vec![Value::String("repo-1".to_string())])
+        .await
+        .expect("remove must succeed");
+
+    assert!(leftover.exists());
+    assert!(state
+        .registry
+        .lock()
+        .await
+        .get_repository("repo-1")
+        .is_none());
 }

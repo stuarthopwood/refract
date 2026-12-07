@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
-import { SELECTED_SEGMENT_CLASS, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CodeBlock, Markdown } from './Markdown'
 import { isLargeValue, type SectionView } from './toolViewRules'
 
@@ -28,7 +28,14 @@ export function CappedCodeBlock({ code, lang, hideCopy = false }: { code: string
   const visible = truncated ? lines.slice(0, OUTPUT_LINE_CAP).join('\n') : code
   return (
     <div>
-      <CodeBlock code={visible} lang={lang} copyText={code} wrap={lang === null} hideCopy={hideCopy} />
+      <CodeBlock
+        code={visible}
+        lang={lang}
+        copyText={code}
+        wrap={lang === null}
+        hideCopy={hideCopy}
+        expandable={truncated ? { expanded: false, onToggle: () => setShowAll(true) } : undefined}
+      />
       {truncated && (
         <Button variant="ghost" size="sm" className="mt-1" onClick={() => setShowAll(true)}>
           Show all ({lines.length} lines)
@@ -44,13 +51,13 @@ function isSectionView(value: string): value is SectionView {
 
 // One Copy control per section, in the header, in both views; it always copies the source text,
 // and the code block's own Copy is suppressed so it never duplicates this one.
-function SectionHeader({ section, children }: { section: Section; children?: React.ReactNode }) {
+export function SectionHeader({ section, children }: { section: Section; children?: React.ReactNode }) {
   return (
     <div className="mb-1 flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{section.label}</span>
       <div className="flex items-center gap-1">
         {section.code !== '' && (
-          <CopyButton getText={() => section.code} label={`Copy ${section.label}`} announcement="Copied" />
+          <CopyButton getText={() => section.code} label={`Copy ${section.label}`} announcement={`${section.label} copied`} />
         )}
         {children}
       </div>
@@ -85,21 +92,18 @@ function RenderableSection({ section }: { section: Section }) {
           onValueChange={(value) => {
             if (isSectionView(value) && !blocked) setView(value)
           }}
-          variant="outline"
           size="sm"
-          spacing={0}
           aria-label={`${section.label} view`}
         >
           <ToggleGroupItem
             ref={renderedRef}
             value="rendered"
-            className={SELECTED_SEGMENT_CLASS}
             aria-disabled={blocked || undefined}
             aria-describedby={blocked ? noteId : undefined}
           >
             Rendered
           </ToggleGroupItem>
-          <ToggleGroupItem value="source" className={SELECTED_SEGMENT_CLASS}>
+          <ToggleGroupItem value="source">
             Source
           </ToggleGroupItem>
         </ToggleGroup>

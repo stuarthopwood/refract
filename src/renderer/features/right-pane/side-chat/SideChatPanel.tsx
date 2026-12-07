@@ -13,16 +13,26 @@ import {
   ComposerTextarea
 } from '@/components/ComposerBox'
 import { CopyButton } from '@/components/ui/copy-button'
+import { isMotionReduced } from '@/lib/reducedMotion'
 import { Kbd } from '@/components/ui/kbd'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { LinkContext, Markdown } from '@/features/chat/Markdown'
+import { Toggle } from '@/components/ui/toggle'
+import { LinkContext } from '@/features/chat/Markdown'
 import { COMPOSER_MARKDOWN_TEXTAREA_CLASS, ComposerMarkdownMirror, useComposerMarkdownSegments } from '@/features/chat/composerMarkdownMirror'
+import { composerModeFor } from '@/features/chat/composer-mode'
 import { SIDE_CHAT_LOADING_HINT, useRightPaneStore, useSessionsStore, useSideChatStore } from '@/state'
+import { scheduleSideChatFocus } from './side-chat-focus'
+import { SideChatAnswer } from './SideChatAnswer'
+import { INJECT_ANNOUNCEMENT, injectIntoMainSession } from './injectIntoMainSession'
+import { INJECT_SHORTCUT_LABEL } from './InjectBlock'
+import { injectableBlock, injectBlockedReason, isInjectShortcut, shortcutTarget } from './injectGate'
+import { stripSteerInstruction } from '../../../../shared/side-chat-inject'
 import type { SideChatRecord } from '../../../../shared/frames'
 
 // Stable reference: a fresh `[]` per render fails zustand's equality check and loops (React #185).
 const EMPTY_RECORDS: SideChatRecord[] = []
+const EMPTY_IDS: string[] = []
 
 /** Text for the polite live region, announced once when a record settles, never per streamed token (FR-012); `null` means nothing to announce. */
 function announcementFor(status: SideChatRecord['status'], error: string | undefined): string | null {
@@ -49,7 +59,12 @@ interface SideChatPanelProps {
 
 export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   const unavailableHintId = useId()
-  const [draft, setDraft] = useState('')
+  const steerHintId = useId()
+  const draft = useSideChatStore((s) => (sessionId ? (s.draftBySession[sessionId] ?? '') : ''))
+  const setStoredDraft = useSideChatStore((s) => s.setDraft)
+  const setDraft = (text: string): void => {
+    if (sessionId) setStoredDraft(sessionId, text)
+  }
   const [announcement, setAnnouncement] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mdSegments = useComposerMarkdownSegments(draft, true) // #1170
@@ -63,17 +78,29 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
   // `seenIdsRef` lets a record that arrives already-terminal be announced, while old history rows (seeded below) are not.
   const seenIdsRef = useRef<Set<string>>(new Set())
   const seededSessionsRef = useRef<Set<string>>(new Set())
-  const satisfiedFocusRef = useRef(0)
   const records = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.records ?? EMPTY_RECORDS) : EMPTY_RECORDS))
   const running = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.running ?? false) : false))
   const loadError = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.loadError ?? false) : false))
   const loaded = useSideChatStore((s) => (sessionId ? (s.bySession[sessionId]?.loaded ?? false) : false))
   const loadHistory = useSideChatStore((s) => s.loadHistory)
   const ask = useSideChatStore((s) => s.ask)
+  const steer = useSideChatStore((s) => (sessionId ? (s.steerBySession[sessionId] ?? false) : false))
+  const injectedIds = useSideChatStore((s) => (sessionId ? (s.injectedBySession[sessionId] ?? EMPTY_IDS) : EMPTY_IDS))
+  const setSteer = useSideChatStore((s) => s.setSteer)
+  const markInjected = useSideChatStore((s) => s.markInjected)
+  const [injectingSessions, setInjectingSessions] = useState<string[]>([])
+  // Keyed by Session: a send in one Session must not block another.
+  const injectingRef = useRef(new Set<string>())
+  const sessionIdRef = useRef(sessionId)
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
   const cancel = useSideChatStore((s) => s.cancel)
   const clearDisplayedThread = useSideChatStore((s) => s.clearDisplayedThread)
   // Retries `loadHistory` when the Session status changes: a load before the agent starts throws `agent-not-running` and leaves `loaded` false.
   const sessionStatus = useSessionsStore((s) => s.sessions.find((session) => session.id === sessionId)?.status)
+  // FR-712, FR-718: a Manager takes side questions only, so nothing here may steer or send into its main chat.
+  const sideQuestionOnly = useSessionsStore((s) => composerModeFor(s.sessions.find((session) => session.id === sessionId)) === 'side-question')
   const sideChatFocusRequestId = useRightPaneStore((s) => s.sideChatFocusRequestId)
 
   // FR-004: `get_btw_history` once per Session per app run.
@@ -95,15 +122,10 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
     records.forEach((record) => seenIdsRef.current.add(record.id))
   }, [sessionId, loaded, records])
 
-  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open). Deferred with
-  // `setTimeout(0)` because child effects run before the shell's own focus effect, which would overwrite it.
+  // FR-013: focus the composer whenever the panel is named (the request id bumps on every open).
+  // The served id lives in the store, not here: arrowing onto the Side chat tab remounts this panel and must leave focus on the tab (FR-413).
   // The textarea is never disabled, so no `loaded` gate: it could defer focus indefinitely (WCAG 2.4.3/3.2.2).
-  useEffect(() => {
-    if (sideChatFocusRequestId === 0 || sideChatFocusRequestId === satisfiedFocusRef.current) return
-    satisfiedFocusRef.current = sideChatFocusRequestId
-    const timer = setTimeout(() => textareaRef.current?.focus(), 0)
-    return () => clearTimeout(timer)
-  }, [sideChatFocusRequestId])
+  useEffect(() => scheduleSideChatFocus(sideChatFocusRequestId, () => textareaRef.current?.focus()), [sideChatFocusRequestId])
 
   // Clear-first-then-set so a screen reader re-reads two identical announcements in a row (as `chatAreaAnnouncer.ts`).
   function announce(text: string): void {
@@ -155,7 +177,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
       const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
       if (distanceFromBottom > 48) return
     }
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reducedMotion = isMotionReduced()
     container.scrollTo({ top: container.scrollHeight, behavior: reducedMotion ? 'auto' : 'smooth' })
   }, [records.length, lastRecord?.status, lastRecord?.answer?.length])
 
@@ -214,6 +236,50 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
 
   const clearBlocked = running || records.length === 0
 
+  // Shown as text beside the button; `inject` runs the same checks, so the shortcut cannot bypass them.
+  function blockedReasonFor(record: SideChatRecord): string | undefined {
+    const block = injectableBlock(record)
+    if (block === undefined) return undefined
+    return injectBlockedReason(block, sessionId !== null && injectingSessions.includes(sessionId))
+  }
+
+  async function inject(record: SideChatRecord): Promise<void> {
+    const block = injectableBlock(record)
+    if (!sessionId || sideQuestionOnly || block === undefined || injectedIds.includes(record.id)) return
+    // Said aloud too, so Alt+I on a block that cannot go never fails silently.
+    const reason = injectBlockedReason(block, injectingRef.current.has(sessionId))
+    if (reason) {
+      announce(reason)
+      return
+    }
+    injectingRef.current.add(sessionId)
+    setInjectingSessions((ids) => [...ids, sessionId])
+    try {
+      const outcome = await injectIntoMainSession(sessionId, block)
+      // 'blocked' was already announced above; the module re-checks as the last line of defence.
+      if (outcome === null || outcome === 'blocked') return
+      markInjected(sessionId, record.id)
+      // The user may have moved to another Session while the send was in flight: do not speak for, or take focus into, the wrong one.
+      if (sessionIdRef.current !== sessionId) return
+      announce(INJECT_ANNOUNCEMENT[outcome])
+      // The button is replaced by "Sent"; keep focus in the Side chat rather than on `<body>`.
+      textareaRef.current?.focus()
+    } finally {
+      injectingRef.current.delete(sessionId)
+      setInjectingSessions((ids) => ids.filter((id) => id !== sessionId))
+    }
+  }
+
+  function handleInjectShortcut(event: KeyboardEvent<HTMLDivElement>): void {
+    if (sideQuestionOnly) return
+    const { altKey, ctrlKey, metaKey, shiftKey, code } = event
+    if (!isInjectShortcut({ altKey, ctrlKey, metaKey, shiftKey, code, isComposing: event.nativeEvent.isComposing })) return
+    const target = shortcutTarget(records, injectedIds)
+    if (!target) return
+    event.preventDefault()
+    void inject(target)
+  }
+
   if (!sessionId) {
     return (
       <Empty className="h-full">
@@ -230,7 +296,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
 
   return (
     <LinkContext.Provider value={sessionId}>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={handleInjectShortcut}>
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}
         </div>
@@ -251,7 +317,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                 <div key={record.id} className="flex flex-col gap-1">
                   <p className="text-right text-sm">
                     <span className="sr-only">You asked: </span>
-                    {record.question}
+                    {stripSteerInstruction(record.question)}
                   </p>
                   {record.status === 'error' ? (
                     // Visible text plus icon, not colour alone; not `role="alert"` so old history errors don't announce assertively.
@@ -266,14 +332,14 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                         variant="ghost"
                         size="sm"
                         disabled={running || !loaded}
-                        onClick={() => handleRetry(record.question)}
+                        onClick={() => handleRetry(stripSteerInstruction(record.question))}
                       >
                         Retry
                       </Button>
                     </div>
                   ) : record.status === 'running' ? (
                     record.answer ? (
-                      <Markdown id={record.id} text={record.answer} streaming />
+                      <SideChatAnswer recordId={record.id} text={record.answer} streaming sent={false} blockedReason={undefined} onInject={() => undefined} />
                     ) : (
                       <p className="text-sm text-muted-foreground">Thinking…</p>
                     )
@@ -286,7 +352,13 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <span className="sr-only">Answer: </span>
-                        <Markdown id={record.id} text={record.answer ?? ''} />
+                        <SideChatAnswer
+                          recordId={record.id}
+                          text={record.answer ?? ''}
+                          sent={injectedIds.includes(record.id)}
+                          blockedReason={sideQuestionOnly ? undefined : blockedReasonFor(record)}
+                          onInject={sideQuestionOnly ? undefined : () => void inject(record)}
+                        />
                       </div>
                       {record.answer && (
                         <CopyButton getText={() => record.answer ?? ''} label="Copy answer" announcement="Answer copied" className="shrink-0" />
@@ -328,6 +400,23 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
               </ComposerActions>
             </ComposerField>
             <ComposerFooter>
+              {!sideQuestionOnly && (
+                <>
+                  <Toggle
+                    size="sm"
+                    pressed={steer}
+                    onPressedChange={(on) => setSteer(sessionId, on)}
+                    aria-label="Steer"
+                    aria-describedby={steerHintId}
+                    title="Ask for a steering prompt you can inject into the main session"
+                  >
+                    Steer
+                  </Toggle>
+                  <span id={steerHintId} className="sr-only">
+                    Asks for a steering prompt you can inject into the main session. Press {INJECT_SHORTCUT_LABEL} to inject the newest one.
+                  </span>
+                </>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -336,7 +425,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                     size="icon-sm"
                     aria-label="Clear thread"
                     aria-disabled={clearBlocked}
-                    className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60 focus-visible:aria-disabled:opacity-100"
+                    className="aria-disabled:opacity-60 focus-visible:aria-disabled:opacity-100"
                     onClick={() => {
                       if (clearBlocked) return
                       handleClearThread()

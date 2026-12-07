@@ -201,3 +201,215 @@ fn threads_and_timeline_json_fixture_maps_through_build_timeline() {
         other => panic!("expected a Comment entry, got {other:?}"),
     }
 }
+
+/// The base detail fixture with `mergeStateStatus`, `reviewDecision` and `reviews` replaced;
+/// `None` omits `reviewDecision` the way `gh` does when no review is required.
+fn detail_with_review_state(
+    merge_state_status: &str,
+    review_decision: Option<&str>,
+    reviews: serde_json::Value,
+    review_requests: serde_json::Value,
+) -> GhPrViewDetail {
+    let mut value: serde_json::Value =
+        serde_json::from_str(&gh_pr_view_detail_json(false, "null")).expect("base fixture parses");
+    value["mergeStateStatus"] = merge_state_status.into();
+    value["reviews"] = reviews;
+    value["reviewRequests"] = review_requests;
+    if let Some(decision) = review_decision {
+        value["reviewDecision"] = decision.into();
+    }
+    serde_json::from_value(value).expect("review-state fixture parses")
+}
+
+#[test]
+fn should_offer_update_branch_from_the_base_comparison_whatever_the_merge_state() {
+    // A behind PR that is BLOCKED or DIRTY still offers Update branch (FR-261).
+    for status in ["BEHIND", "BLOCKED", "DIRTY", "CLEAN", "UNKNOWN"] {
+        assert!(
+            map_behind_base(Some(3), status),
+            "{status} with behind_by 3"
+        );
+        assert!(
+            !map_behind_base(Some(0), status),
+            "{status} with behind_by 0"
+        );
+    }
+}
+
+#[test]
+fn should_fall_back_to_a_behind_merge_state_when_the_comparison_is_unavailable() {
+    for (status, expected) in [
+        ("BEHIND", true),
+        ("behind", true),
+        ("CLEAN", false),
+        ("DIRTY", false),
+        ("BLOCKED", false),
+        ("UNKNOWN", false),
+    ] {
+        assert_eq!(map_behind_base(None, status), expected, "{status}");
+    }
+}
+
+#[test]
+fn review_decision_maps_every_value_and_reads_absent_or_empty_as_null() {
+    for (decision, expected) in [
+        (Some("APPROVED"), Some(ReviewDecision::Approved)),
+        (
+            Some("CHANGES_REQUESTED"),
+            Some(ReviewDecision::ChangesRequested),
+        ),
+        (
+            Some("REVIEW_REQUIRED"),
+            Some(ReviewDecision::ReviewRequired),
+        ),
+        (Some(""), None),
+        (Some("SOMETHING_NEW"), None),
+        (None, None),
+    ] {
+        let detail = detail_with_review_state(
+            "CLEAN",
+            decision,
+            serde_json::json!([]),
+            serde_json::json!([]),
+        );
+        assert_eq!(
+            map_review_decision(detail.review_decision.as_deref()),
+            expected,
+            "{decision:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_mergeable_state_stays_unknown_while_behind_base_is_false() {
+    let detail = detail_with_review_state(
+        "UNKNOWN",
+        None,
+        serde_json::json!([]),
+        serde_json::json!([]),
+    );
+    assert!(matches!(
+        map_mergeable_state("UNKNOWN"),
+        MergeableState::Unknown
+    ));
+    assert!(!map_behind_base(None, &detail.merge_state_status));
+}
+
+#[test]
+fn reviewer_verdicts_join_reviews_with_pending_requests() {
+    let detail = detail_with_review_state(
+        "CLEAN",
+        Some("CHANGES_REQUESTED"),
+        serde_json::json!([
+            { "author": { "login": "alice" }, "state": "APPROVED" },
+            { "author": { "login": "bob" }, "state": "CHANGES_REQUESTED" },
+            { "author": { "login": "carol" }, "state": "COMMENTED" },
+            { "author": { "login": "dave" }, "state": "DISMISSED" },
+            { "author": { "login": "erin" }, "state": "APPROVED" }
+        ]),
+        serde_json::json!([
+            { "login": "erin", "name": null },
+            { "login": "frank", "name": null },
+            { "name": "Some Team", "__typename": "Team" }
+        ]),
+    );
+    let verdicts = map_reviewer_verdicts(&detail.reviews, &detail.review_requests);
+    let rows: Vec<(&str, ReviewerVerdictKind)> = verdicts
+        .iter()
+        .map(|v| (v.reviewer.login.as_str(), v.verdict))
+        .collect();
+    // dave's dismissed review is dropped; erin was re-requested, so she reads pending.
+    assert_eq!(
+        rows,
+        vec![
+            ("alice", ReviewerVerdictKind::Approved),
+            ("bob", ReviewerVerdictKind::ChangesRequested),
+            ("carol", ReviewerVerdictKind::Commented),
+            ("erin", ReviewerVerdictKind::Pending),
+            ("frank", ReviewerVerdictKind::Pending),
+            ("unknown", ReviewerVerdictKind::Pending),
+        ]
+    );
+}
+
+fn verdict_rows(reviews: serde_json::Value) -> Vec<(String, ReviewerVerdictKind)> {
+    let detail = detail_with_review_state("CLEAN", None, reviews, serde_json::json!([]));
+    map_reviewer_verdicts(&detail.reviews, &detail.review_requests)
+        .into_iter()
+        .map(|v| (v.reviewer.login, v.verdict))
+        .collect()
+}
+
+#[test]
+fn should_keep_an_approval_when_the_same_reviewer_comments_later() {
+    let rows = verdict_rows(serde_json::json!([
+        { "author": { "login": "alice" }, "state": "APPROVED", "submittedAt": "2026-11-01T10:00:00Z" },
+        { "author": { "login": "alice" }, "state": "COMMENTED", "submittedAt": "2026-11-01T11:00:00Z" }
+    ]));
+    assert_eq!(
+        rows,
+        vec![("alice".to_string(), ReviewerVerdictKind::Approved)]
+    );
+}
+
+#[test]
+fn should_keep_a_change_request_when_the_same_reviewer_comments_later() {
+    let rows = verdict_rows(serde_json::json!([
+        { "author": { "login": "bob" }, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-01T10:00:00Z" },
+        { "author": { "login": "bob" }, "state": "COMMENTED", "submittedAt": "2026-11-01T11:00:00Z" }
+    ]));
+    assert_eq!(
+        rows,
+        vec![("bob".to_string(), ReviewerVerdictKind::ChangesRequested)]
+    );
+}
+
+#[test]
+fn should_let_a_later_approval_replace_an_earlier_change_request() {
+    let rows = verdict_rows(serde_json::json!([
+        { "author": { "login": "bob" }, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-01T10:00:00Z" },
+        { "author": { "login": "bob" }, "state": "APPROVED", "submittedAt": "2026-11-01T12:00:00Z" }
+    ]));
+    assert_eq!(
+        rows,
+        vec![("bob".to_string(), ReviewerVerdictKind::Approved)]
+    );
+}
+
+#[test]
+fn should_order_reviews_by_submission_not_by_list_position() {
+    let rows = verdict_rows(serde_json::json!([
+        { "author": { "login": "bob" }, "state": "APPROVED", "submittedAt": "2026-11-01T12:00:00Z" },
+        { "author": { "login": "bob" }, "state": "CHANGES_REQUESTED", "submittedAt": "2026-11-01T10:00:00Z" }
+    ]));
+    assert_eq!(
+        rows,
+        vec![("bob".to_string(), ReviewerVerdictKind::Approved)]
+    );
+}
+
+#[test]
+fn should_drop_a_dismissed_review_and_ignore_a_pending_one() {
+    let rows = verdict_rows(serde_json::json!([
+        { "author": { "login": "dave" }, "state": "APPROVED", "submittedAt": "2026-11-01T10:00:00Z" },
+        { "author": { "login": "dave" }, "state": "DISMISSED", "submittedAt": "2026-11-01T11:00:00Z" },
+        { "author": { "login": "erin" }, "state": "APPROVED", "submittedAt": "2026-11-01T10:00:00Z" },
+        { "author": { "login": "erin" }, "state": "PENDING", "submittedAt": null }
+    ]));
+    assert_eq!(
+        rows,
+        vec![("erin".to_string(), ReviewerVerdictKind::Approved)]
+    );
+}
+
+#[test]
+fn review_state_serialises_kebab_case_literals_the_renderer_reads() {
+    assert_eq!(
+        serde_json::to_value(ReviewDecision::ChangesRequested).unwrap(),
+        serde_json::json!("changes-requested")
+    );
+    assert_eq!(
+        serde_json::to_value(ReviewerVerdictKind::Pending).unwrap(),
+        serde_json::json!("pending")
+    );
+}

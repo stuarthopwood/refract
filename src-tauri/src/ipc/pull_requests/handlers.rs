@@ -2,21 +2,22 @@
 
 use serde_json::Value;
 
-use crate::git::worktrees::{add_worktree_from_pull_request_branch, remove_worktree};
+use crate::git::worktrees::add_worktree_from_pull_request_branch;
 use crate::github::gh_mutations::{self, MergeMethod, PinnedReview, ReviewVerdict};
-use crate::github::gh_pull_requests;
+use crate::github::{gh_pull_requests, stack_merge};
 use crate::ipc::{
-    invalid_argument, map_git_error, map_registry_error, not_found, now_iso8601, AppState,
-    HandlerFuture, IpcError,
+    invalid_argument, map_git_error, map_registry_error, not_found, now_iso8601, session_kickoff,
+    AppState, HandlerFuture, IpcError,
 };
 use crate::store::registry::Session;
+use crate::store::session_kind::SessionKind;
 
 use super::mapping::{
     self, compute_merge_disabled_reason, compute_review_disabled_reason, map_mergeable_state,
     map_pull_request_state, PullRequestListResult,
 };
 use super::{
-    build_detail, check_not_stale, forget_cache, list_pull_requests, map_gh_error,
+    build_detail, check_not_stale, forget_cache, list_pull_requests, map_gh_error, notify_changed,
     parse_filter_tab, remember_fresh, repo_path_for, stale_error, valid_pull_request_number,
     STALE_ERROR, STALE_ERROR_DIALOG, STALE_ERROR_DIALOG_MOVED,
 };
@@ -413,12 +414,29 @@ pub(super) fn pull_requests_merge(state: AppState, args: Vec<Value>) -> HandlerF
             ));
         }
         // Pinned to the dialog-open-time snapshot, not `fresh.head_sha`.
-        gh_mutations::merge_pull_request(&repo_path, number, method, expected_head_sha)
-            .await
-            .map_err(map_gh_error)?;
+        let hint_stacked = input.get("stackHint").and_then(Value::as_str) == Some("stacked");
+        let head_branch =
+            stack_merge::checked_head_branch(input.get("headBranch").and_then(Value::as_str))
+                .map_err(invalid_argument)?;
+        let setting_on = state.settings.lock().await.get().stacked_pull_requests;
+        let route =
+            stack_merge::route_for(&repo_path, number, head_branch, hint_stacked, setting_on).await;
+        stack_merge::run_route(
+            route,
+            stack_merge::merge_stacked(&repo_path, number),
+            gh_mutations::merge_pull_request(&repo_path, number, method, expected_head_sha),
+        )
+        .await
+        .map_err(map_gh_error)?;
         forget_cache(repository_id, number);
+        notify_changed(&state, repository_id, number);
         Ok(Value::Null)
     })
+}
+
+/// A fork's branch is not the Project's own code, and an unreadable view cannot rule a fork out.
+fn branch_is_untrusted(view: Option<&gh_pull_requests::GhPrViewDetail>) -> bool {
+    view.is_none_or(|v| v.is_cross_repository)
 }
 
 pub(super) fn pull_requests_new_session_from_pull_request(
@@ -445,24 +463,30 @@ pub(super) fn pull_requests_new_session_from_pull_request(
         };
         let repo_path = std::path::Path::new(&repository.path);
 
-        // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
-        let added = add_worktree_from_pull_request_branch(repo_path, number)
-            .await
-            .map_err(map_git_error)?;
+        // Read first: a fork branch's checkout must not run the Project's hooks, and an unreadable
+        // view cannot rule the fork out.
         let view = gh_pull_requests::view_pull_request_detail(repo_path, number)
             .await
             .ok();
+        let from_fork = branch_is_untrusted(view.as_ref());
+        let trust = repository.repo_trust(from_fork);
+        // The worktree name is reserved atomically inside `add_worktree_from_pull_request_branch`.
+        let added = add_worktree_from_pull_request_branch(repo_path, number, trust)
+            .await
+            .map_err(map_git_error)?;
         let now = now_iso8601();
         let session = Session {
             id: uuid::Uuid::new_v4().to_string(),
-            repository_id: repository_id.to_string(),
+            kind: SessionKind::Project,
+            repository_id: Some(repository_id.to_string()),
             name: added.branch.clone(),
-            branch: added.branch.clone(),
-            base_branch: view
-                .as_ref()
-                .map(|v| v.base_ref_name.clone())
-                .unwrap_or_else(|| added.branch.clone()),
-            worktree_path: added.worktree_path.to_string_lossy().into_owned(),
+            branch: Some(added.branch.clone()),
+            base_branch: Some(
+                view.as_ref()
+                    .map(|v| v.base_ref_name.clone())
+                    .unwrap_or_else(|| added.branch.clone()),
+            ),
+            worktree_path: Some(added.worktree_path.to_string_lossy().into_owned()),
             session_dir: None,
             current_conversation: None,
             last_message_count: None,
@@ -471,12 +495,19 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             created_at: now.clone(),
             last_activity_at: now,
             archived_at: None,
+            archived_by: None,
             hidden_at: None,
+            delete_pending: None,
+            branch_untrusted: from_fork,
+            manager: false,
+            persona: None,
             paused_held: None,
             current_turn_subagents: None,
             stopped_on_request_conversation: None,
             stopped_on_request_at_size: None,
             pinned_model: false,
+            origin_issue: None,
+            parent_session_id: None,
         };
 
         if let Err(err) = state
@@ -487,11 +518,17 @@ pub(super) fn pull_requests_new_session_from_pull_request(
             .await
         {
             // Roll back the new worktree if the Repository was removed mid-flight.
-            let _ = remove_worktree(repo_path, &added.worktree_path, &added.branch, true).await;
-            return Err(map_registry_error(err));
+            return Err(crate::ipc::sessions_lifecycle::roll_back_created_worktree(
+                repo_path,
+                &added.worktree_path,
+                &added.branch,
+                map_registry_error(err),
+            )
+            .await);
         }
         state.session_manager.notify_list_changed();
-        Ok(serde_json::to_value(session).expect("Session is always JSON-serialisable"))
+        let kickoff = session_kickoff::pull_request_kickoff(repo_path, number, view.as_ref()).await;
+        Ok(serde_json::json!({ "session": session, "kickoff": kickoff }))
     })
 }
 
@@ -518,3 +555,7 @@ mod state_filter_tests {
         assert_eq!(parse_state_filter(""), None);
     }
 }
+
+#[cfg(test)]
+#[path = "handlers_new_session.test.rs"]
+mod new_session_tests;

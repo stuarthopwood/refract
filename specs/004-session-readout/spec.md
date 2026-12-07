@@ -132,6 +132,22 @@ field whose bottom bar shows the mode, model, and agent.
   DISPLAYED percent instead (FR-003 amended): the warning must always agree with what the
   developer actually reads.
 
+### Session 2026-12-03 (issues #434 and #435, epic #2223; grilled by Skippy in Away Mode)
+
+- Q: #434: the Changes and Context usage readouts read "Not available" when they have no value.
+  Hide them instead? -> A: Yes, for these two only (FR-002, FR-003 amended). An enabled readout
+  with no value is hidden and returns when a value arrives. The row always holds the Approval
+  mode pill, so nothing jumps, and a readout appearing or disappearing is not announced. The
+  Session details card keeps its own "Not available" (spec 001 FR-039), so the reason stays
+  reachable. The low-memory notice, the model and effort readout and the Approval mode pill are
+  out of scope; the Session readout toggles (FR-012) still choose which readouts may appear.
+- Q: #435: what does the Changes readout say? -> A: `Changes 3 files +120 -40`, or `Change 1 file
+  +4 -0` for one file; zero files keeps the existing zero figure. Figures use the one shared
+  `k`/`m`/`b` formatter (`Changes 1.2k files +3k -500`). A count that stopped at the 200-file cap
+  reads `200+ files`, never an exact total (#2111). The accessible name carries the full figure
+  ("3 files changed, 120 lines added, 40 removed"), never colour alone. The details card keeps
+  `N files changed +A -D`; FR-002 no longer says the chip matches its string, only its figures.
+
 ### Session 2026-10-16 (status line type)
 
 - Q: Issue #928 (v0.3.0 feedback item 5): "Increase font size of composer status bar items" --
@@ -215,6 +231,13 @@ field whose bottom bar shows the mode, model, and agent.
   `--popover` (the Todo card's own surface) is added to the contrast gate's `READOUT_CARD_PAIRS`
   at the 4.5:1 body-text floor; `--background` (the pinned panel's own surface) was already
   gated there by #941.
+
+### Session 2026-11-05 (Todo card self-reopen, issue #1151 PR 1 of 3; grilled by Stuart)
+
+- Q: The Todo card can reopen itself after a conversation reset clears the plan mid-hover. What
+  changes? → A: FR-031 gains one condition: the Todo card's `useReadoutCard` is also disabled while
+  the session has no todo plan (`hasTodoPlan` false), alongside the existing pinned condition. The
+  issue's other findings ship as separate PRs (Agents link focus, verify scripts).
 
 ### Session 2026-10-22 (context usage gradient, issue #1082; grilled by Stuart 2026-10-20)
 
@@ -418,11 +441,11 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   come from git and GitHub rather than from the agent; Context window usage shows its last known
   reading; Turn time and Subagents are hidden, because both only mean something for a turn in
   progress.
-- The agent does not report context window usage at all: the chip is hidden, or shows "Not
-  available" if a reading was expected and never arrived.
-- The Session's Base branch no longer exists, or its worktree is missing: the Changes chip shows
-  "Not available" instead of a count or hiding, matching the Session details card (spec 001
-  FR-039).
+- The agent does not report context window usage at all, or a reading was expected and never
+  arrived: the Context window usage chip is hidden, with no "Not available" or "Context n/a" text.
+- The Session's Base branch no longer exists, its worktree is missing, or the count could not be
+  read: the Changes chip is hidden. The Session details card (spec 001 FR-039) still says "Not
+  available" there.
 - A change count (or the Context usage chip's token figures) is very large: it is shown
   abbreviated by the shared `k`/`m`/`b` formatter (FR-002, FR-003) rather than as an unbounded
   exact number -- 1,234 reads "1.2k". Rounding to one decimal can carry into the next suffix: for
@@ -554,15 +577,23 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   #564: the pill moves out of this row into the message box itself, spec 001 FR-065, and the row
   is renamed the status line.)
 - **FR-002**: The Changes chip MUST show the number of files changed and the total lines added
-  and removed for the Session's worktree against its Base branch, counting committed edits,
-  uncommitted edits, and new untracked files — the same figure the Session details card shows
-  (spec 001 FR-039); each figure MUST be abbreviated past 1,000 by the one shared formatter
-  FR-003 also uses (2026-10-15 grill, issue #437), so the two never show the same count two
-  different ways; when the Base branch no longer exists or the worktree is missing, the chip
-  MUST show "Not available".
+  and removed for the Session's worktree (the working tree against HEAD since #2111, the count the
+  Git changes panel shows). The visible text is `Changes 3 files +120 -40`, or `Change 1 file +4
+  -0` for exactly one file; a worktree with no changes keeps the existing zero figure. A count
+  that stopped at the 200-file cap MUST read `200+ files`, never a total shown as exact. Each
+  figure MUST be abbreviated past 1,000 by the one shared formatter FR-003 also uses (2026-10-15
+  grill, issue #437), so the status line and the Session details card never show the same count
+  two different ways. The accessible name MUST carry the full figure ("3 files changed, 120 lines
+  added, 40 removed"; "more than 200 files changed, at least 120 lines added, at least 40
+  removed" when capped); status never relies on colour. The Session details card keeps its own
+  wording, `N files changed +A -D` (spec 001 FR-039), with the same figures. When the chip has no
+  value (Base branch or worktree missing, count unreadable) it MUST be hidden, not show "Not
+  available" (2026-12-03 grill, issue #434).
 - **FR-003**: The Context window usage chip MUST show the tokens used, the context window size,
-  and the percentage used, for the Session's running agent; it MUST be hidden, or show "Not
-  available", when the agent does not report this; as usage nears the window's limit, the chip
+  and the percentage used, for the Session's running agent; it MUST be hidden whenever it has no
+  value (the agent does not report this, or a reading was expected and never arrived), never
+  showing "Not available" or "Context n/a" (2026-12-03 grill, issue #434); as usage nears the
+  window's limit, the chip
   MUST visibly warn using text or an icon, never color alone. The high-usage warning threshold
   (gate round 5, Flow LOW fix) is evaluated against the ROUNDED percentage actually shown, not
   the raw value underneath it -- a raw 89.5 to 89.99 rounds to the displayed "90%", and the
@@ -601,6 +632,7 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   still, which a literal reading of "quiet" above could otherwise be misread as). (Amended
   2026-10-21, issue #700 slice (b): the chip's own hover/focus card, FR-032, shows a one-line
   summary and elapsed time per running agent, built from this same count data.)
+  (Amended 2026-11-27, epic #1272: the wording above is superseded by spec 001 FR-201 (issue #1085): the chip shows only a running count, or the current turn's "N failed"/"N exited" until the next turn, never "N finished".)
 - **FR-008**: Every chip MUST update live as the underlying value changes, MUST retain its last
   known value when a live reading is momentarily unavailable but the readout is otherwise
   meaningful (FR-002, FR-003), and MUST NOT block typing into or sending from the message box.
@@ -623,20 +655,26 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   screen.
 - **FR-016**: The Settings screen MUST be fully operable by keyboard, with a visible focus
   indicator at every control.
-- **FR-017**: Activating the Subagents chip MUST open the Subagent panel: a `role="tree"` of the
-  Session's subagents (FR-024), each with its name or task and its state (running, finished,
-  failed, cancelled, or exited — issues #489, #563). **Amended by spec 013**: the panel opens
-  through the shared right pane shell (one permanent icon rail, one collapsible pane hosting
-  every right-hand panel) rather than a standalone right-hand region; this spec's own FR-018 to
-  FR-020 (the panel's content and behaviour) are unchanged.
-- **FR-018**: Selecting a subagent in that panel MUST show its live stream — what it is saying and
-  which tools it is running — inside the panel.
-- **FR-019**: The subagent panel MUST be closeable, and closing it MUST leave the chat pane
+- **FR-017**: Activating the Subagents chip MUST open the Agents panel at that Session's group.
+  The panel lists one group per live Session; each group holds that Session's agents, each with its
+  name or task and its state (running, finished, failed, cancelled, or exited — issues #489,
+  #563). **Amended 2026-11-27 by spec 001 FR-204 to FR-207 (issue #490)**: the panel is the
+  global Agents panel, not a per-Session panel. It is closed by default and no agent event opens or
+  closes it. Only the user's own action (the rail icon or the chip) does. A Session with no agents
+  has no group. **Amended by spec 013**: the panel opens through the shared right pane shell (one
+  permanent icon rail, one collapsible pane hosting every right-hand panel).
+- **FR-018**: Selecting an agent in the panel MUST select its Session and show the agent's live
+  stream, which is what it is saying and which tools it is running, inside the panel.
+  **Amended 2026-11-27 by spec 001 FR-205 (issue #490).**
+- **FR-019**: The Agents panel MUST be closeable, and closing it MUST leave the chat pane
   unchanged; closing it MUST return keyboard focus to whichever control opened it, if that
   control still exists, else to the Subagents chip (FR-027, issue #563; supersedes the earlier
   always-the-chip target now that spec 001's Subagent chain row, FR-068, can open the panel too).
-- **FR-020**: A subagent finishing while its stream is open in the panel MUST update that
-  subagent's shown state without closing the panel.
+  **Amended 2026-11-27 by spec 001 FR-204 (issue #490):** the panel never closes itself.
+- **FR-020**: An agent finishing while its stream is open in the panel MUST update that agent's
+  shown state without closing the panel. Within a group, successful finishes fold into one
+  "N finished" row. Failed, aborted, and exited agents stay as individual rows.
+  **Amended 2026-11-27 by spec 001 FR-206 (issue #490).**
 - **FR-021**: The Todo progress chip MUST show how many of the agent's current tasks are done out
   of the total (for example "Todo 2/5"), MUST be hidden when the agent has no task list, and MUST
   be readable by assistive technology as one phrase (for example "Todo: 2 of 5 tasks done"). It
@@ -729,13 +767,20 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   neither the readout nor the card itself is hovered or focused, stays open while the pointer
   moves between the readout and the card, and opens above the readout. The card MUST be hidden
   whenever its own readout is hidden (FR-021, FR-007); the Todo card MUST NOT open at all while
-  the todo list is pinned (FR-028), and the Agents card MUST NOT open at all while no subagent is
+  the todo list is pinned (FR-028) or while the session has no todo plan (issue #1151: a
+  conversation reset clears the plan, and a hover left pending then must not reopen the card when
+  a plan returns), and the Agents card MUST NOT open at all while no subagent is
   currently running, even if some finished, failed, or were cancelled this turn (FR-007's own
   quiet settled counts still read on the pill itself regardless). The Todo card's content is
   entirely non-focusable, non-announced inert text; the Agents card's own link to the Subagent
   panel (FR-032) is its one pointer-only exception -- a keyboard user's own equivalent route is
   the readout itself, already keyboard-operable (FR-017). Activating or keyboard-operating
-  either readout is unaffected by the card's own open state.
+  either readout is unaffected by the card's own open state. Amended 2026-11-09 (issue #1735):
+  while the card is open its readout MUST carry `aria-expanded="true"` and an `aria-describedby`
+  naming the card's own id, so a screen reader announces the card's content when keyboard focus
+  opens it; closed, the readout MUST carry `aria-expanded="false"` and no `aria-describedby`
+  (the card is only mounted while open, so the reference never dangles). The card MUST NOT be a
+  live region.
 - **FR-032** (new, 2026-10-21, issue #700 slice (b); amended same day, gate round 1 finding 6):
   The Agents card MUST show a "<n> running" header, then one row per currently running
   subagent (capped at six, with a quiet "and N more" line past that), each leading with a status
@@ -751,13 +796,13 @@ one and confirm its live stream shows, then close the panel and confirm the chat
   smooth OKLCH blend between four per-theme context-usage tokens: 0% (muted grey), 30% (green),
   70% (amber), 100% (red), interpolated for every percent between and clamped at 100. The gauge
   icon stays muted; the 90%+ warning icon and the word "high" stay (colour is never the only
-  signal); "Not available" stays muted; the `sr-only` phrase is unchanged. Every blended colour
+  signal); the `sr-only` phrase is unchanged. Every blended colour
   MUST meet 4.5:1 against the composer background in every built-in theme, checked by
   `check:theme-contrast` at every 10% step. In forced-colors mode the colour is dropped and the
   icon and word carry the state.
 - **FR-034** (new, 2026-10-22, issue #1082): A 2px progress bar MUST sit under the Context usage
   figures, the readout's own width, filled to P% (clamped 0-100) in the FR-033 colour on a faint
-  track; decorative (`aria-hidden`), hidden with "Not available"; its width change respects
+  track; decorative (`aria-hidden`); its width change respects
   `prefers-reduced-motion`. It is on by default and turned off by a "Show context usage bar"
   switch in Settings > Chat, beside the other readout settings (`showContextUsageBar`, persisted
   in the Rust settings store).

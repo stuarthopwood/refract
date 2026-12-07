@@ -6,7 +6,9 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::super::agent::SessionAgent;
-use super::{State, SummaryStatus};
+use super::subagents_heartbeat::{accumulate_heartbeat, step_value};
+use super::{State, SummaryEntry, SummaryStatus};
+use crate::omp::transcript::subagent_items::{classify_progress_status, ProgressOutcome};
 
 /// Coalesces `subagent:patch` on the same window as `readout`'s transcript patches.
 const PATCH_COALESCE_MS: u64 = 50;
@@ -18,21 +20,30 @@ const MAX_STREAM_ROWS: usize = 500;
 /// Maps OMP's progress status to a terminal or running `SubagentStatus`.
 /// Any terminal word settles the entry; `pending`/`running`/absent stays running.
 fn map_progress_status(status: &str) -> SummaryStatus {
-    let lower = status.to_lowercase();
-    if lower.contains("cancel") || lower.contains("abort") {
-        return SummaryStatus::Cancelled;
+    match classify_progress_status(Some(status)) {
+        ProgressOutcome::Running => SummaryStatus::Running,
+        ProgressOutcome::Finished => SummaryStatus::Finished,
+        ProgressOutcome::Failed => SummaryStatus::Failed,
+        ProgressOutcome::Cancelled => SummaryStatus::Cancelled,
     }
-    if lower.contains("fail") || lower.contains("error") {
-        return SummaryStatus::Failed;
-    }
-    if matches!(
-        lower.as_str(),
-        "pending" | "running" | "started" | "queued" | "spawned" | ""
-    ) {
-        return SummaryStatus::Running;
-    }
-    // Unrecognised terminal words count as success.
-    SummaryStatus::Finished
+}
+
+type TranscriptSettle = (String, u32, ProgressOutcome, Option<i64>);
+
+/// The transcript settle for a summary that just left `Running` (#1437); `Exited` has none.
+fn settle_of(entry: &SummaryEntry) -> Option<TranscriptSettle> {
+    let outcome = match entry.status {
+        SummaryStatus::Finished => ProgressOutcome::Finished,
+        SummaryStatus::Failed => ProgressOutcome::Failed,
+        SummaryStatus::Cancelled => ProgressOutcome::Cancelled,
+        SummaryStatus::Running | SummaryStatus::Exited => return None,
+    };
+    Some((
+        entry.tool_call_id.clone(),
+        entry.spec_index,
+        outcome,
+        entry.duration_ms,
+    ))
 }
 
 /// Applies per-index progress from a `task` call's batch, matched by id then by position.
@@ -46,7 +57,8 @@ pub(super) async fn apply_progress_to_batch(
     if progress_list.is_empty() {
         return;
     }
-    let (summaries_value, visible_ops) = agent
+    let manager = agent.tool_manager();
+    let (summaries_value, visible_ops, settles) = agent
         .with_subagents_state(|s| {
             let batch_indices: Vec<usize> = s
                 .summaries
@@ -56,9 +68,11 @@ pub(super) async fn apply_progress_to_batch(
                 .map(|(i, _)| i)
                 .collect();
             if batch_indices.is_empty() {
-                return (None, Vec::new());
+                return (None, Vec::new(), Vec::new());
             }
-            let mut changed = false;
+            let mut immediate = false;
+            let mut heartbeat = false;
+            let mut settles: Vec<TranscriptSettle> = Vec::new();
             let mut visible_ops: Vec<Value> = Vec::new();
             for (i, progress) in progress_list.iter().enumerate() {
                 let progress_id = progress.get("id").and_then(Value::as_str).unwrap_or("");
@@ -78,18 +92,23 @@ pub(super) async fn apply_progress_to_batch(
                     .and_then(Value::as_i64)
                     .filter(|d| *d > 0);
                 let entry = &mut s.summaries[target_index];
-                if entry.status != new_status {
+                let status_changed = entry.status != new_status;
+                if status_changed {
                     entry.status = new_status;
-                    changed = true;
+                    immediate = true;
                 }
                 // Duration updates are stored but do not emit a broadcast by themselves.
                 if new_duration.is_some() && entry.duration_ms != new_duration {
                     entry.duration_ms = new_duration;
                     if new_status != SummaryStatus::Running {
-                        changed = true;
+                        immediate = true;
                     }
                 }
+                heartbeat |= accumulate_heartbeat(entry, progress);
 
+                if status_changed {
+                    settles.extend(settle_of(entry));
+                }
                 let stream_id = entry.id.clone();
                 let is_visible = s.visible_id.as_deref() == Some(stream_id.as_str());
                 let new_rows = apply_subagent_progress_in_place(s, &stream_id, progress);
@@ -101,13 +120,16 @@ pub(super) async fn apply_progress_to_batch(
                     );
                 }
             }
-            let summaries_value = changed.then(|| summaries_to_value(&s.summaries));
-            (summaries_value, visible_ops)
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
+            let summaries_value = snapshot_for_emit(s, immediate, heartbeat);
+            (summaries_value, visible_ops, settles)
         })
         .await;
 
-    if let Some(value) = summaries_value {
-        emit_subagents_update(agent, value).await;
+    agent.settle_transcript_subagents(&settles).await;
+    match summaries_value {
+        Some(value) => emit_subagents_update(agent, value).await,
+        None => flush_heartbeat_emit(agent).await,
     }
     if !visible_ops.is_empty() {
         queue_patch_ops(agent, visible_ops).await;
@@ -118,9 +140,11 @@ pub(super) async fn apply_progress_to_batch(
 /// Settles a running summary with no `progress[]` entry, matched by label. A missing status
 /// on arrival counts as done.
 pub(super) async fn apply_jobs(agent: &SessionAgent, jobs: &[Value]) {
-    let summaries_value = agent
+    let manager = agent.tool_manager();
+    let (summaries_value, settles) = agent
         .with_subagents_state(|s| {
             let mut changed = false;
+            let mut settles: Vec<TranscriptSettle> = Vec::new();
             for entry in &mut s.summaries {
                 if entry.status != SummaryStatus::Running {
                     continue;
@@ -131,11 +155,11 @@ pub(super) async fn apply_jobs(agent: &SessionAgent, jobs: &[Value]) {
                     continue;
                 };
                 let status_str = job.get("status").and_then(Value::as_str);
-                if matches!(status_str, Some("pending") | Some("running")) {
-                    continue;
-                }
                 entry.status = match status_str {
-                    Some(s) => map_progress_status(s),
+                    Some(s) => match map_progress_status(s) {
+                        SummaryStatus::Running => continue,
+                        settled => settled,
+                    },
                     None => SummaryStatus::Finished,
                 };
                 changed = true;
@@ -144,10 +168,13 @@ pub(super) async fn apply_jobs(agent: &SessionAgent, jobs: &[Value]) {
                         entry.duration_ms = Some(d);
                     }
                 }
+                settles.extend(settle_of(entry));
             }
-            changed.then(|| summaries_to_value(&s.summaries))
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
+            (snapshot_for_emit(s, changed, false), settles)
         })
         .await;
+    agent.settle_transcript_subagents(&settles).await;
     if let Some(value) = summaries_value {
         emit_subagents_update(agent, value).await;
     }
@@ -182,24 +209,26 @@ pub(super) async fn apply_subagent_frame(agent: &SessionAgent, frame_type: &str,
     };
     let detached = payload.get("detached").and_then(Value::as_bool) == Some(true);
     let is_lifecycle = frame_type == "subagent_lifecycle";
-    let (summaries_value, visible_ops) = agent
+    let manager = agent.tool_manager();
+    let (summaries_value, visible_ops, settles) = agent
         .with_subagents_state(|s| {
-            let (changed, ops) = (|| {
+            let mut settles: Vec<TranscriptSettle> = Vec::new();
+            let (immediate, heartbeat, ops) = (|| {
                 let Some(target) = s
                     .summaries
                     .iter()
                     .position(|e| e.tool_call_id == parent && u64::from(e.spec_index) == index)
                 else {
-                    return (false, Vec::new());
+                    return (false, false, Vec::new());
                 };
-                let mut changed = false;
+                let mut immediate = false;
                 let entry = &mut s.summaries[target];
                 if detached && !entry.background {
                     entry.background = true;
-                    changed = true;
+                    immediate = true;
                 }
                 if entry.status != SummaryStatus::Running {
-                    return (changed, Vec::new());
+                    return (immediate, false, Vec::new());
                 }
                 if is_lifecycle {
                     let status = payload.get("status").and_then(Value::as_str).unwrap_or("");
@@ -208,18 +237,20 @@ pub(super) async fn apply_subagent_frame(agent: &SessionAgent, frame_type: &str,
                         let observed = super::now_ms() - entry.started_at;
                         entry.status = new_status;
                         entry.duration_ms = Some(entry.duration_ms.unwrap_or(0).max(observed));
-                        changed = true;
+                        settles.extend(settle_of(entry));
+                        immediate = true;
                     }
-                    return (changed, Vec::new());
+                    return (immediate, false, Vec::new());
                 }
                 let Some(progress) = payload.get("progress") else {
-                    return (changed, Vec::new());
+                    return (immediate, false, Vec::new());
                 };
                 if let Some(d) = progress.get("durationMs").and_then(Value::as_i64) {
                     if d > 0 {
                         entry.duration_ms = Some(d);
                     }
                 }
+                let heartbeat = accumulate_heartbeat(entry, progress);
                 let stream_id = entry.id.clone();
                 let is_visible = s.visible_id.as_deref() == Some(stream_id.as_str());
                 let new_rows = apply_subagent_progress_in_place(s, &stream_id, progress);
@@ -231,14 +262,17 @@ pub(super) async fn apply_subagent_frame(agent: &SessionAgent, frame_type: &str,
                 } else {
                     Vec::new()
                 };
-                (changed, ops)
+                (immediate, heartbeat, ops)
             })();
-            (changed.then(|| summaries_to_value(&s.summaries)), ops)
+            super::subagents_persona::release_settled(manager.as_deref(), &mut s.summaries);
+            (snapshot_for_emit(s, immediate, heartbeat), ops, settles)
         })
         .await;
+    agent.settle_transcript_subagents(&settles).await;
     let settled = summaries_value.is_some();
-    if let Some(value) = summaries_value {
-        emit_subagents_update(agent, value).await;
+    match summaries_value {
+        Some(value) => emit_subagents_update(agent, value).await,
+        None => flush_heartbeat_emit(agent).await,
     }
     if !visible_ops.is_empty() {
         queue_patch_ops(agent, visible_ops).await;
@@ -252,12 +286,10 @@ fn tool_item_id(subagent_id: &str, tool: &str, end_ms: i64) -> String {
     format!("subagent-tool:{subagent_id}:{end_ms}:{tool}")
 }
 
+/// The args preview, else the tool name: the call's intent is its own row field, never folded in here.
 fn tool_args_preview(entry: &Value) -> String {
-    if let Some(args) = entry.get("args").and_then(Value::as_str) {
-        return args.to_string();
-    }
     entry
-        .get("intent")
+        .get("args")
         .and_then(Value::as_str)
         .or_else(|| entry.get("tool").and_then(Value::as_str))
         .unwrap_or("")
@@ -301,7 +333,7 @@ fn apply_subagent_progress_in_place(
                 .get("isError")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let row = json!({
+            let mut row = json!({
                 "kind": "tool",
                 "id": id,
                 "toolCallId": id,
@@ -310,6 +342,9 @@ fn apply_subagent_progress_in_place(
                 "status": if is_error { "error" } else { "done" },
                 "args": entry.get("args").cloned().unwrap_or(Value::Null),
             });
+            if let Some(intent) = entry.get("intent").and_then(Value::as_str) {
+                row["intent"] = json!(intent);
+            }
             stream.push(row.clone());
             new_rows.push(row);
         }
@@ -345,6 +380,7 @@ pub(super) fn summaries_to_value(summaries: &[super::SummaryEntry]) -> Value {
                 let mut obj = json!({
                     "id": e.id,
                     "toolCallId": e.tool_call_id,
+                    "stageKey": e.stage_key,
                     "specIndex": e.spec_index,
                     "nameOrTask": e.name_or_task,
                     "status": e.status.as_wire(),
@@ -372,20 +408,99 @@ pub(super) fn summaries_to_value(summaries: &[super::SummaryEntry]) -> Value {
                         .expect("summary entry serialises to a JSON object")
                         .insert("background".to_string(), json!(true));
                 }
+                if let Some(role) = &e.role {
+                    obj["role"] = json!(role);
+                }
+                if let Some(goal) = &e.overall_goal {
+                    obj["overallGoal"] = json!(goal);
+                }
+                if let Some(summary) = &e.card_summary {
+                    obj["cardSummary"] = json!(summary);
+                }
+                if !e.files_touched.is_empty() {
+                    obj["filesTouched"] = json!(e.files_touched);
+                }
+                if !e.recent_steps.is_empty() {
+                    obj["recentSteps"] =
+                        Value::Array(e.recent_steps.iter().map(step_value).collect());
+                }
+                if let Some(held) = &e.persona {
+                    obj["persona"] =
+                        serde_json::to_value(&held.persona).expect("a persona serialises to JSON");
+                    obj["ompId"] = json!(held.omp_id);
+                }
                 obj
             })
             .collect(),
     )
 }
 
-/// A hidden Session computes its subagent list but never pushes it live.
+/// Asks the manager for the one coalesced `agents:update`, whichever Session is on screen (#490).
+pub(in crate::session) fn notify_agents_aggregate(agent: &SessionAgent) {
+    if let Some(manager) = agent.tool_manager() {
+        manager.schedule_agents_update();
+    }
+}
+
+/// A hidden Session computes its subagent list but never pushes it live as `subagents:update`;
+/// the aggregate still carries it.
 pub(super) async fn emit_subagents_update(agent: &SessionAgent, value: Value) {
+    notify_agents_aggregate(agent);
     if !agent.is_visible() {
         return;
     }
     agent
         .events()
         .emit_subagents_update(agent.session_id(), value);
+}
+
+/// Heartbeats arrive many times a second, so `subagents:update` and `agents:update` are each capped to one per window.
+pub(in crate::session) const SUMMARIES_COALESCE_MS: u64 = 200;
+
+/// The snapshot to emit now, or `None` when the change can wait for the coalescing window.
+/// A status, duration or background change is `immediate`; a heartbeat alone only marks the state dirty.
+fn snapshot_for_emit(s: &mut State, immediate: bool, heartbeat: bool) -> Option<Value> {
+    if immediate {
+        s.summaries_dirty = false;
+        return Some(summaries_to_value(&s.summaries));
+    }
+    s.summaries_dirty |= heartbeat;
+    None
+}
+
+/// Starts the one-per-window timer while heartbeats left the summaries dirty; the timer reads the
+/// latest snapshot when it fires, so every heartbeat inside the window shares one emit.
+async fn flush_heartbeat_emit(agent: &SessionAgent) {
+    notify_agents_aggregate(agent);
+    if !agent.is_visible() {
+        return;
+    }
+    let should_spawn = agent
+        .with_subagents_state(|s| {
+            if !s.summaries_dirty || s.summaries_timer_pending {
+                return false;
+            }
+            s.summaries_timer_pending = true;
+            true
+        })
+        .await;
+    if !should_spawn {
+        return;
+    }
+    let agent = agent.arc();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(SUMMARIES_COALESCE_MS)).await;
+        let value = agent
+            .with_subagents_state(|s| {
+                s.summaries_timer_pending = false;
+                // An immediate emit in the window already carried these steps.
+                std::mem::take(&mut s.summaries_dirty).then(|| summaries_to_value(&s.summaries))
+            })
+            .await;
+        if let Some(value) = value {
+            emit_subagents_update(&agent, value).await;
+        }
+    });
 }
 
 /// Coalesces subagent patch ops to one emit per `PATCH_COALESCE_MS`, and never emits for a hidden Session.
@@ -426,3 +541,7 @@ pub(super) async fn queue_patch_ops(agent: &SessionAgent, ops: Vec<Value>) {
             .emit_subagent_patch(agent.session_id(), &subagent_id, json!(ops));
     });
 }
+
+#[cfg(test)]
+#[path = "subagents_progress.test.rs"]
+mod tests;

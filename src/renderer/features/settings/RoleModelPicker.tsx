@@ -3,10 +3,12 @@
 // Reasoning-suffix handling is unchanged: picking a fresh catalog selector carries over the role's
 // existing `:level` suffix, or writes the bare selector and says so when the new model cannot
 // honour that level.
+import { RecommendedBadge } from '@/components/RecommendedBadge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 // `@/lib/providerLabels`, never `@/lib/modelRoles` -- see `ProviderSwitch.tsx`'s import comment.
 import { friendlyProviderLabel } from '@/lib/providerLabels'
-import type { ModelCatalogEntry } from '../../../shared/model'
+import { modelTier, recommendModel, tierText } from '@/lib/modelTiers'
+import type { ModelCatalogEntry, ModelRoleId } from '../../../shared/model'
 import { applyThinkingSuffixCarryOver, splitThinkingSuffix } from './modelRoleSuffix'
 import { resolveCatalogEntry } from './modelProviderFilter'
 import { isLevelCarryable } from './RoleReasoningRadios'
@@ -16,6 +18,7 @@ import { isLevelCarryable } from './RoleReasoningRadios'
 const INHERITED_VALUE = '__inherited__'
 
 interface RoleModelPickerProps {
+  role: ModelRoleId
   label: string
   selectId: string
   describedBy?: string
@@ -35,6 +38,7 @@ interface RoleModelPickerProps {
 }
 
 export function RoleModelPicker({
+  role,
   label,
   selectId,
   describedBy,
@@ -50,6 +54,12 @@ export function RoleModelPicker({
   onBusy,
   onOpenChange
 }: RoleModelPickerProps) {
+  const recommendation = recommendModel(role, displayCatalog)
+  // The list is in name order and shows about a dozen of 60+ rows at once, so the recommended
+  // row is lifted to the top; left in place it sat off-screen and the role looked to have none.
+  const recommendedEntry = recommendation ? displayCatalog.find((entry) => entry.selector === recommendation.selector) : undefined
+  const listedCatalog = recommendedEntry ? [recommendedEntry, ...displayCatalog.filter((entry) => entry !== recommendedEntry)] : displayCatalog
+  const reasonId = `${selectId}-recommended-reason`
   // A comma list, an `@alias`, a suffixed value or a model of another provider is not listed
   // verbatim: it is pinned as its own item so the picker never shows the wrong thing selected.
   const knownSelectors = new Set(displayCatalog.map((entry) => entry.selector))
@@ -108,11 +118,17 @@ export function RoleModelPicker({
             )}
           </SelectItem>
         )}
-        {displayCatalog.map((entry) => (
-          <SelectItem key={entry.selector} value={entry.selector}>
-            {isChat ? entry.name : `${entry.name} (${entry.provider})`}
-          </SelectItem>
-        ))}
+        {listedCatalog.map((entry) => {
+          const tier = modelTier(entry)
+          const recommended = recommendation?.selector === entry.selector
+          return (
+            <SelectItem key={entry.selector} value={entry.selector} aria-describedby={recommended ? reasonId : undefined}>
+              {isChat ? entry.name : `${entry.name} (${entry.provider})`}
+              {tier && <span className="ml-2 text-xs text-muted-foreground">· {tierText(tier)}</span>}
+              {recommended && <RecommendedBadge reason={recommendation.reason} reasonId={reasonId} />}
+            </SelectItem>
+          )
+        })}
       </SelectContent>
     </Select>
   )

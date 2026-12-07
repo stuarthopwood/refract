@@ -1,17 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { FileIcon, FolderIcon, Loader2Icon, OctagonXIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { FileIcon, FolderIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import type { LeftoverSummary } from '../../../shared/ipc'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
+import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
+import { useSessionsStore } from '@/state/sessions-store'
+import { useDeleteResidueStore } from '@/state/delete-residue-store'
+import { confirmedDeleteOptions, deleteConfirmDisabled } from './confirmedDeleteOptions'
+import { Button } from '@/components/ui/button'
+import { InlineStatus } from '@/components/InlineStatus'
+import { initialLeftoverListing, leftoverListingReducer } from './leftoverListing'
 
 interface DeleteCheck {
   uncommittedFiles: number
@@ -51,6 +48,7 @@ function summarizeLeftovers(summary: LeftoverSummary): string {
 
 function leftoverStatusText(
   deleting: boolean,
+  rechecking: boolean,
   loading: boolean,
   leftoverLoading: boolean,
   leftoverError: boolean,
@@ -66,9 +64,10 @@ function leftoverStatusText(
     }
     return 'Deleting…'
   }
+  if (rechecking) return 'Rechecking…'
   if (loading) return 'Checking for uncommitted or unpushed work…'
   if (leftoverLoading) return 'Checking files…'
-  if (leftoverError || leftoverSummary?.unavailable) return "Couldn't list the folder's files."
+  if (leftoverError || leftoverSummary?.unavailable) return "Couldn't list the folder's files. Delete still removes everything in it."
   if (leftoverSummary) return summarizeLeftovers(leftoverSummary)
   return ''
 }
@@ -81,6 +80,10 @@ export interface DeleteDialogProps {
   leftoverSummary?: LeftoverSummary
   onDeleted?(): void
   onCancelled?(): void
+  /** Seeds the dialog as a failed attempt (the toast's Details): message shown, confirm reads Retry. */
+  initialError?: string
+  /** With `initialError`: the confirm button stays Delete, because the worktree holds work the last confirm did not show. */
+  reconfirm?: boolean
 }
 export function DeleteDialog({
   session,
@@ -89,30 +92,38 @@ export function DeleteDialog({
   check,
   leftoverSummary: leftoverSummaryOverride,
   onDeleted,
-  onCancelled
+  onCancelled,
+  initialError,
+  reconfirm
 }: DeleteDialogProps) {
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [result, setResult] = useState<DeleteCheck | null>(check ?? null)
-  const [leftoverLoading, setLeftoverLoading] = useState(false)
-  const [leftoverSummary, setLeftoverSummary] = useState<LeftoverSummary | null>(leftoverSummaryOverride ?? null)
-  const [leftoverError, setLeftoverError] = useState(false)
+  const [listing, dispatchListing] = useReducer(leftoverListingReducer, leftoverSummaryOverride ?? null, initialLeftoverListing)
+  const { loading: leftoverLoading, error: leftoverError, summary: leftoverSummary } = listing
   const [error, setError] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   // a failed post-refusal re-check says so, instead of silently hiding the bullets.
   const [recheckFailed, setRecheckFailed] = useState(false)
   const deleteGenerationRef = useRef(0)
+  const checkGenerationRef = useRef(0)
+  const leftoverListRef = useRef<HTMLUListElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
   const deletedRef = useRef(false)
   const sessionIdRef = useRef(session.id)
   sessionIdRef.current = session.id
 
   useEffect(() => {
+    // A "Check again" still in flight from an earlier open must not write into this one.
+    checkGenerationRef.current++
     if (!open) return
+    // A refresh or delete still in flight from an earlier open must not write into this one.
+    deleteGenerationRef.current++
     deletedRef.current = false
     setDeleting(false)
-    setError(null)
-    setRefused(false)
+    setError(initialError ?? null)
+    setRefused(!!initialError && !reconfirm)
     setRefreshing(false)
     setRecheckFailed(false)
     let cancelled = false
@@ -134,36 +145,62 @@ export function DeleteDialog({
     }
 
     if (leftoverSummaryOverride) {
-      setLeftoverSummary(leftoverSummaryOverride)
-      setLeftoverError(false)
+      dispatchListing({ type: 'seed', summary: leftoverSummaryOverride })
     } else {
-      setLeftoverSummary(null)
-      setLeftoverError(false)
-      setLeftoverLoading(true)
+      dispatchListing({ type: 'seed', summary: null })
+      dispatchListing({ type: 'start' })
       void window.refract.sessions.deleteLeftoverSummary(session.id).then((response) => {
         if (cancelled) return
-        setLeftoverLoading(false)
-        if (!response.ok) {
-          setLeftoverError(true)
-          return
-        }
-        setLeftoverSummary(response.value)
+        dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
       })
     }
 
     return () => {
       cancelled = true
     }
-  }, [open, session.id, check, leftoverSummaryOverride])
+  }, [open, session.id, check, leftoverSummaryOverride, initialError, reconfirm])
+
+  function retryCheck(): void {
+    const id = session.id
+    const generation = ++checkGenerationRef.current
+    setError(null)
+    setRecheckFailed(false)
+    setLoading(true)
+    void window.refract.sessions.deleteCheck(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      setLoading(false)
+      if (!response.ok) {
+        setError(response.error.message)
+        return
+      }
+      setResult(response.value)
+    })
+    if (leftoverSummaryOverride) return
+    // Starting clears the old listing failure; only this attempt's result may show it again.
+    dispatchListing({ type: 'start' })
+    void window.refract.sessions.deleteLeftoverSummary(id).then((response) => {
+      if (sessionIdRef.current !== id || checkGenerationRef.current !== generation) return
+      dispatchListing(response.ok ? { type: 'loaded', summary: response.value } : { type: 'failed' })
+    })
+  }
 
   async function handleDelete(): Promise<void> {
+    // Delete stays inert without counts, so none is never sent: the backend would have nothing to compare.
+    if (!result) return
     const deletingId = session.id
     const myGeneration = ++deleteGenerationRef.current
     setDeleting(true)
     setError(null)
-    // cleared here too, not just on dialog open -- a NEW attempt starting must never leave a PREVIOUS attempt's "Retry" label state lying around.
-    setRefused(false)
-    const response = await window.refract.sessions.delete(deletingId, { confirmed: true })
+    // Marked before the IPC so a fast result event can't be re-added after it clears the row; cleared on refusal.
+    useSessionsStore.getState().markDeleting(deletingId)
+    // The backend refuses a worktree that now holds more than the counts this dialog showed.
+    const response = await window.refract.sessions.delete(deletingId, confirmedDeleteOptions(result))
+    if (response.ok) {
+      useSessionsStore.getState().confirmDeleting(deletingId)
+      useDeleteResidueStore.getState().deleteAccepted(deletingId)
+    } else {
+      useSessionsStore.getState().clearDeleting(deletingId)
+    }
     // If so, this stale resolution must not touch `deleting`, `deletedRef`, or close whatever is currently open.
     if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
     setDeleting(false)
@@ -181,146 +218,113 @@ export function DeleteDialog({
         })
       }
       if (!leftoverSummaryOverride) {
-        setLeftoverLoading(true)
+        // The list is replaced below; keep focus off the outline-less dialog container.
+        if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
+        dispatchListing({ type: 'start' })
         void window.refract.sessions.deleteLeftoverSummary(deletingId).then((refreshed) => {
           if (sessionIdRef.current !== deletingId || deleteGenerationRef.current !== myGeneration) return
-          setLeftoverLoading(false)
-          if (!refreshed.ok) {
-            setLeftoverError(true)
-            setLeftoverSummary(null)
-            return
-          }
-          // reset on a SUCCESSFUL refresh -- an earlier failed refresh must not leave `leftoverError` stuck true forever once a later one works.
-          setLeftoverError(false)
-          setLeftoverSummary(refreshed.value)
+          // The refreshed result may unmount the list (error or empty); move focus off it first.
+          if (leftoverListRef.current?.contains(document.activeElement)) confirmRef.current?.focus()
+          dispatchListing(refreshed.ok ? { type: 'loaded', summary: refreshed.value } : { type: 'failed' })
         })
       }
       return
     }
+    // The backend returns once its checks pass; the row stays Deleting… until the result events arrive.
     deletedRef.current = true
     onOpenChange(false)
   }
 
-  const { first: errorFirst, rest: errorRest } = error ? splitFirstSentence(error) : { first: '', rest: '' }
-  const statusText = leftoverStatusText(deleting, loading || refreshing, leftoverLoading, leftoverError, leftoverSummary)
+  const rechecking = refused && (loading || refreshing || leftoverLoading)
+  const statusBusy = deleting || loading || refreshing || leftoverLoading
+  const statusText = leftoverStatusText(deleting, rechecking, loading || refreshing, leftoverLoading, leftoverError, leftoverSummary)
   const hasLeftoverList = !!leftoverSummary && (leftoverSummary.generatedFolders.length > 0 || leftoverSummary.otherFiles.length > 0)
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent
-        size="md"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (deletedRef.current) {
-            deletedRef.current = false
-            onDeleted?.()
-          } else {
-            onCancelled?.()
-          }
-        }}
-        onEscapeKeyDown={(event) => {
-          if (deleting) event.preventDefault()
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete Session {session.name}?</AlertDialogTitle>
-          <AlertDialogDescription>This removes its worktree, its branch, and its Conversations.</AlertDialogDescription>
-        </AlertDialogHeader>
-        {result && (result.uncommittedFiles > 0 || result.unpushedCommits > 0 || !result.hasUpstream) && (
-          <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-            {result.uncommittedFiles > 0 && (
-              <li>
-                {result.uncommittedFiles} uncommitted file{result.uncommittedFiles === 1 ? '' : 's'} will be lost
-              </li>
-            )}
-            {result.unpushedCommits > 0 && (
-              <li>
-                {result.unpushedCommits} commit{result.unpushedCommits === 1 ? '' : 's'} not pushed will be lost
-              </li>
-            )}
-            {!result.hasUpstream && <li>This branch has no upstream</li>}
-          </ul>
-        )}
-        {recheckFailed && <p className="text-sm text-muted-foreground">Couldn't re-check what Delete would lose.</p>}
-        <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
-          {deleting && <Loader2Icon aria-hidden className="size-4 shrink-0 animate-spin" />}
-          {statusText}
-        </p>
-        {hasLeftoverList && leftoverSummary && (
-          <div className="min-w-0">
-            <p id="leftover-files-label" className="text-sm">
-              Files left in the worktree
-            </p>
-            <ul
-              aria-labelledby="leftover-files-label"
-              tabIndex={0}
-              className="max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground outline-none focus-visible:outline-hidden focus-visible:outline-offset-[-2px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              {leftoverSummary.generatedFolders.map((folder) => (
-                <li key={folder.name} className="flex min-w-0 items-start gap-2">
-                  <FolderIcon aria-hidden className="mt-1 size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 font-code [overflow-wrap:anywhere]">
-                    {folder.name} — <span className="tabular-nums">{folder.fileCount.toLocaleString()}</span> file
-                    {folder.fileCount === 1 ? '' : 's'}
-                  </span>
-                </li>
-              ))}
-              {leftoverSummary.otherFiles.map((filePath) => (
-                <li key={filePath} className="flex min-w-0 items-start gap-2">
-                  <FileIcon aria-hidden className="mt-1 size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 font-code [overflow-wrap:anywhere]">
-                    {leftoverSummary.rootName}/{normalizeDisplayPath(filePath)}
-                  </span>
-                </li>
-              ))}
-              {leftoverSummary.moreCount > 0 && (
-                <li className="pl-6 text-xs">and {leftoverSummary.moreCount.toLocaleString()} more files</li>
-              )}
-            </ul>
-          </div>
-        )}
-        {/* `min-h-5` keeps this box's own height constant whether or not it holds text, so the footer below never jumps as a Retry clears and re-sets `error`. */}
-        <div
-          id="delete-dialog-error"
-          role="alert"
-          className={cn('flex min-h-5 min-w-0 items-start gap-2 text-sm [overflow-wrap:anywhere]')}
-        >
-          {error && (
-            <>
-              <OctagonXIcon aria-hidden className="mt-1 size-4 shrink-0 text-destructive" />
-              <p className="min-w-0 flex-1">
-                <span className="sr-only">Error: </span>
-                <span className="text-destructive">{errorFirst}</span>
-                {errorRest && <span className="text-foreground"> {errorRest}</span>}
-              </p>
-            </>
+    <ConfirmAlertDialog
+      open={open}
+      busy={deleting}
+      confirmRef={confirmRef}
+      confirmDisabled={deleteConfirmDisabled(result, loading, refreshing)}
+      size="md"
+      tone="destructive"
+      title={`Delete Session ${session.name}?`}
+      description="This removes its worktree, its branch, and its Conversations."
+      confirmLabel={refused ? 'Retry' : 'Delete'}
+      busyLabel="Deleting…"
+      error={error}
+      onCancel={() => onOpenChange(false)}
+      onConfirm={() => void handleDelete()}
+      onCloseAutoFocus={() => {
+        if (deletedRef.current) {
+          deletedRef.current = false
+          onDeleted?.()
+        } else {
+          onCancelled?.()
+        }
+      }}
+    >
+      {result && (result.uncommittedFiles > 0 || result.unpushedCommits > 0 || !result.hasUpstream) && (
+        <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+          {result.uncommittedFiles > 0 && (
+            <li>
+              {result.uncommittedFiles} uncommitted file{result.uncommittedFiles === 1 ? '' : 's'} will be lost
+            </li>
           )}
+          {result.unpushedCommits > 0 && (
+            <li>
+              {result.unpushedCommits} commit{result.unpushedCommits === 1 ? '' : 's'} not pushed will be lost
+            </li>
+          )}
+          {!result.hasUpstream && <li>This branch has no upstream</li>}
+        </ul>
+      )}
+      {recheckFailed && <InlineStatus className="p-0">Couldn't re-check what Delete would lose.</InlineStatus>}
+      {!result && !loading && !refreshing && !deleting && (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={retryCheck}>
+            Check again
+          </Button>
         </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            aria-disabled={deleting}
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            onClick={(event) => {
-              if (deleting) event.preventDefault()
-            }}
+      )}
+      <InlineStatus tone="loading" className="flex min-h-5 items-center gap-2 p-0">
+        {statusBusy && <Spinner className="size-4 shrink-0" />}
+        {statusText}
+      </InlineStatus>
+      {hasLeftoverList && leftoverSummary && (
+        <div className="min-w-0">
+          <p id="leftover-files-label" className="text-sm">
+            Files left in the worktree
+          </p>
+          <ul
+            ref={leftoverListRef}
+            aria-labelledby="leftover-files-label"
+            tabIndex={0}
+            className="max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground outline-none focus-visible:outline-hidden focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:ring-inset"
           >
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            aria-disabled={loading || deleting}
-            aria-describedby="delete-dialog-error"
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            onClick={(event) => {
-              event.preventDefault()
-              if (loading || deleting) return
-              void handleDelete()
-            }}
-          >
-            {deleting ? 'Deleting…' : refused ? 'Retry' : 'Delete'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+            {leftoverSummary.generatedFolders.map((folder) => (
+              <li key={folder.name} className="flex min-w-0 items-start gap-2">
+                <FolderIcon aria-hidden className="mt-1 size-4 shrink-0" />
+                <span className="min-w-0 flex-1 font-code [overflow-wrap:anywhere]">
+                  {folder.name} — <span className="tabular-nums">{folder.fileCount.toLocaleString()}</span> file
+                  {folder.fileCount === 1 ? '' : 's'}
+                </span>
+              </li>
+            ))}
+            {leftoverSummary.otherFiles.map((filePath) => (
+              <li key={filePath} className="flex min-w-0 items-start gap-2">
+                <FileIcon aria-hidden className="mt-1 size-4 shrink-0" />
+                <span className="min-w-0 flex-1 font-code [overflow-wrap:anywhere]">
+                  {leftoverSummary.rootName}/{normalizeDisplayPath(filePath)}
+                </span>
+              </li>
+            ))}
+            {leftoverSummary.moreCount > 0 && (
+              <li className="pl-6 text-xs">and {leftoverSummary.moreCount.toLocaleString()} more files</li>
+            )}
+          </ul>
+        </div>
+      )}
+    </ConfirmAlertDialog>
   )
 }

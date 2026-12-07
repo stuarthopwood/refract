@@ -1,17 +1,28 @@
 // `tauri::Builder` assembly for the Tauri build of Refract.
+pub mod agent_tools;
+pub mod checklist;
 pub mod events;
 pub mod fs;
 pub mod git;
 pub mod github;
 pub mod ipc;
+pub mod mcp_policy;
 pub mod omp;
+pub mod personas;
+pub mod preinstalled;
 pub mod process;
+pub mod scratch;
 pub mod session;
 pub mod shell;
 pub mod store;
+pub mod terminal;
+#[cfg(test)]
+mod test_scratch;
 pub mod updates;
 pub mod usage;
+pub mod voice;
 
+use std::future::Future;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -130,10 +141,17 @@ struct ManagedState {
 /// The one Tauri command. Always resolves with the `Result<T>` envelope, success or failure.
 #[tauri::command]
 async fn refract_request(
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, ManagedState>,
     channel: String,
     args: Vec<Value>,
 ) -> Result<Value, ()> {
+    if let Some(refusal) = ipc::clipboard::refuse_caller(&channel, window.label()) {
+        return Ok(refusal);
+    }
+    if let Some(refusal) = terminal::guard::refuse_caller(&channel, window.label()) {
+        return Ok(refusal);
+    }
     Ok(state
         .dispatcher
         .dispatch(&channel, state.app_state.clone(), args)
@@ -147,6 +165,7 @@ pub fn run() {
     unsafe {
         std::env::set_var("NoDefaultCurrentDirectoryInExePath", "1");
     }
+    let mut startup = shell::startup_phases::StartupPhases::start();
 
     // Must run before any window exists.
     shell::app_identity::set_process_app_user_model_id();
@@ -175,12 +194,15 @@ pub fn run() {
         let registry = store::registry::RegistryStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open registry.json: {err}"));
+        // Before the first frame, so `is_deleting` is right for a marked row from the start (#657).
+        ipc::sessions_lifecycle::delete_pending::seed_marks(&registry.delete_pending_sessions());
         let settings = store::settings::SettingsStore::open(&data_dir)
             .await
             .unwrap_or_else(|err| panic!("refract-tauri: failed to open settings.json: {err}"));
         let update_state = updates::state::UpdateStateStore::open(&data_dir).await;
         (registry, settings, update_state, import_lock)
     });
+    startup.mark("stores opened");
 
     let bootstrap_typography = settings.get().typography;
     let bootstrap_theme =
@@ -203,12 +225,16 @@ pub fn run() {
     let data_dir_for_setup = data_dir.clone();
     let data_dir_for_exit = data_dir.clone();
 
+    let voice =
+        ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone(), registry.clone());
+    let voice_for_exit = voice.clone();
     let app_state = AppState {
         data_dir,
         registry,
         settings,
         app_handle: app_handle_slot,
         session_manager,
+        voice,
     };
     let mut dispatcher = Dispatcher::new();
     ipc::register_handlers(&mut dispatcher);
@@ -240,16 +266,28 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![refract_request])
         .setup(move |app| {
             let managed = app.state::<ManagedState>();
+            // Retries every launch until the global config holds the token guard set.
+            tauri::async_runtime::spawn(async {
+                crate::omp::token_guard::migrate::ensure(&crate::data_dir()).await;
+            });
             *managed
                 .app_state
                 .app_handle
                 .lock()
                 .expect("app_handle mutex poisoned") = Some(app.handle().clone());
-
+            startup.mark("setup entered");
             // Set before any renderer script runs, so the synchronous theme bootstrap can read it.
+            let (bootstrap_custom, reset_notice) =
+                tauri::async_runtime::block_on(ipc::themes::bootstrap(&managed.app_state));
+            startup.mark("theme bootstrap done");
             let init_script = format!(
                 "window.__REFRACT_THEME_BOOTSTRAP__ = {};",
-                serde_json::json!({ "theme": bootstrap_theme, "typography": bootstrap_typography })
+                serde_json::json!({
+                    "theme": bootstrap_theme,
+                    "typography": bootstrap_typography,
+                    "customTheme": bootstrap_custom,
+                    "customThemeNotice": reset_notice,
+                })
             );
 
             let window =
@@ -262,6 +300,7 @@ pub fn run() {
                     // Blocks same-window navigation to remote pages, which would replace the app UI.
                     .on_navigation(is_allowed_navigation_url)
                     .build()?;
+            startup.mark("window built");
             #[cfg(windows)]
             match window.hwnd() {
                 Ok(hwnd) => shell::app_identity::apply_to_window(hwnd),
@@ -273,18 +312,34 @@ pub fn run() {
                 shell::window_state::apply_on_startup(&data_dir_for_setup, &window),
             );
             {
+                let focus_manager = managed.app_state.session_manager.clone();
                 let tracker = window_state_tracker.clone();
                 let window_for_events = window.clone();
                 window.on_window_event(move |event| {
+                    shell::quit_guard::on_close_requested(&window_for_events, event);
+                    focus_manager.window_focus().on_window_event(event);
                     tracker.on_window_event(&window_for_events, event)
                 });
             }
+            tauri::async_runtime::block_on(shell::zoom::restore_on_startup(
+                &data_dir_for_setup,
+                &window,
+            ));
             app.manage(window_state_tracker);
             app.manage(update_state_for_setup.clone());
+            // Read by `shell::notifications` for the sound switch.
+            app.manage(managed.app_state.settings.clone());
 
             shell::notifications::init(app.handle());
+            shell::alarms::spawn(app.handle().clone(), managed.app_state.settings.clone());
+            shell::checklist_alarm::spawn(app.handle().clone(), managed.app_state.clone());
+            session::cleanup::scheduler::spawn(managed.app_state.clone());
+            session::idle_reaper::spawn(managed.app_state.session_manager.clone());
 
-            window.show()?;
+            // Non-visual setup runs after the window shows so it never delays the first frame (FR-184 (a)).
+            show_then_spawn(|| window.show(), post_show_setup(managed.app_state.clone()))?;
+            startup.mark("window shown");
+            startup.log();
 
             {
                 let update_state = update_state_for_setup.clone();
@@ -314,16 +369,33 @@ pub fn run() {
                 return;
             }
             let session_manager = session_manager_for_exit.clone();
+            let voice = voice_for_exit.clone();
             let app_handle = app_handle.clone();
             let update_state = update_state_for_exit.clone();
             let updates_dir = data_dir_for_exit.join("updates");
             tauri::async_runtime::spawn(async move {
+                // Kills the speech sidecar and any model download first, so neither outlives the app.
+                voice.shutdown();
+                // Every shell and its children end with the app (FR-015); the saved tab list stays for relaunch.
+                terminal::manager().shutdown_all();
                 let _ = tokio::time::timeout(
                     std::time::Duration::from_secs(15),
                     session_manager.stop_all(),
                 )
                 .await;
                 ipc::repositories_clone::shutdown_all().await;
+                // Bounded so a wedged lock or a slow disk cannot hold the quit open: the removal
+                // runs on the blocking pool, so the timeout can fire while it is still working.
+                if tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    scratch::remove_process_dirs(),
+                )
+                .await
+                .is_err()
+                {
+                    log::warn!("scratch: removing the process folders timed out on quit");
+                    scratch::close_after_timeout();
+                }
                 // Runs after agents stop, so install-on-quit never interrupts one.
                 updates::run_install_on_quit_hook(&update_state, &updates_dir).await;
                 // Covers quits that skip `CloseRequested`; the window may already be gone.
@@ -336,6 +408,77 @@ pub fn run() {
             });
         }
     });
+}
+
+/// Work the first frame does not need: runs after the window shows (FR-184 (a)).
+async fn post_show_setup(state: AppState) {
+    // The logger plugin is up only now; `RegistryStore::open` runs before it.
+    state.registry.lock().await.warn_duplicate_personal();
+    ipc::usage::start_at_launch(&state);
+    // Fills the Leftover worktrees list in the background, after the first frame (#657).
+    ipc::worktrees_leftover::start_at_launch(&state);
+    // After the first frame, so a slow disk never delays it.
+    scratch::sweep_stale().await;
+    store::tmp_sweep::sweep_startup(&state.data_dir).await;
+    // Resumes a delete the last run did not finish, one row at a time and without asking (#657).
+    ipc::sessions_lifecycle::delete_pending::resume_pending(state).await;
+}
+
+/// Shows the window, then spawns `deferred` without awaiting it, so it can never delay the first frame.
+fn show_then_spawn<E>(
+    show: impl FnOnce() -> Result<(), E>,
+    deferred: impl Future<Output = ()> + Send + 'static,
+) -> Result<tauri::async_runtime::JoinHandle<()>, E> {
+    show()?;
+    Ok(tauri::async_runtime::spawn(deferred))
+}
+
+#[cfg(test)]
+mod show_then_spawn_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn deferred_work_is_not_awaited_before_the_window_shows() {
+        let log = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+        let (release, gate) = tokio::sync::oneshot::channel::<()>();
+        let deferred_log = log.clone();
+        let show_log = log.clone();
+
+        let handle = show_then_spawn::<()>(
+            || {
+                show_log.lock().unwrap().push("show");
+                Ok(())
+            },
+            async move {
+                // Never resolves until released, so an awaiting caller would hang.
+                gate.await.unwrap();
+                deferred_log.lock().unwrap().push("deferred");
+            },
+        )
+        .unwrap();
+
+        // Returned while the deferred work is still blocked on `gate`.
+        assert_eq!(*log.lock().unwrap(), ["show"]);
+
+        release.send(()).unwrap();
+        tauri::async_runtime::block_on(handle).unwrap();
+        assert_eq!(*log.lock().unwrap(), ["show", "deferred"]);
+    }
+
+    #[test]
+    fn a_failed_show_never_spawns_the_deferred_work() {
+        let ran = Arc::new(Mutex::new(false));
+        let deferred_ran = ran.clone();
+
+        let result = show_then_spawn(|| Err("show failed"), async move {
+            *deferred_ran.lock().unwrap() = true;
+        });
+
+        assert!(result.is_err());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!*ran.lock().unwrap());
+    }
 }
 
 #[cfg(test)]

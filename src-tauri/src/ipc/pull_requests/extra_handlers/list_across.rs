@@ -6,18 +6,21 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::github::gh::{owner_repo_for, GhError};
+use crate::github::gh::{owner_repo_for, GhError, GhErrorCode};
 use crate::github::gh_issues::clean_search_query;
-use crate::github::gh_pr_search_across::{ensure_search_budget, search_across};
-use crate::github::gh_pull_requests::{view_check_state, SearchQualifierFlag};
+use crate::github::gh_pr_search_across::{
+    ensure_search_budget, invalidate_search_budget, search_across,
+};
+use crate::github::gh_pull_requests::SearchQualifierFlag;
+use crate::ipc::list_cache::remember_default_list;
 use crate::ipc::{invalid_argument, now_iso8601, AppState, HandlerFuture};
+use crate::store::list_cache::{self, ListKind};
 
 use super::super::mapping::{
-    map_actor, map_check_state, map_pull_request_state, PullRequestSummary,
+    map_actor, map_pull_request_state, PullRequestActor, PullRequestState,
 };
 use super::super::{
     map_gh_error, parse_filter_tab, repo_path_for, with_bounded_concurrency, FilterTab,
-    CHECK_STATE_CONCURRENCY,
 };
 
 const MAX_PROJECTS: usize = 40;
@@ -30,8 +33,12 @@ const RESOLVE_CONCURRENCY: usize = 4;
 struct AcrossItem {
     repository_id: String,
     repository_name: String,
-    #[serde(flatten)]
-    summary: PullRequestSummary,
+    number: u64,
+    title: String,
+    state: PullRequestState,
+    repository: String,
+    updated_at: String,
+    author: PullRequestActor,
 }
 
 #[derive(Serialize)]
@@ -70,6 +77,7 @@ fn skipped_for(project: &Project, err: GhError) -> SkippedProject {
 /// `pullRequests.listAcross(tab, state, repositoryIds, query, limit)`.
 pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
+        let cache_epoch = list_cache::epoch();
         const USAGE: &str =
             "pullRequests.listAcross expects (tab, state, repositoryIds, query, limit)";
         let tab = args
@@ -103,20 +111,26 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
             .and_then(Value::as_u64)
             .filter(|n| (MIN_LIMIT..=MAX_LIMIT).contains(n))
             .ok_or_else(|| invalid_argument(USAGE))? as usize;
+        let is_default_list = matches!(tab, FilterTab::All)
+            && gh_state == Some("open")
+            && query.is_none()
+            && limit == MIN_LIMIT as usize;
+        // Only the default open list is cached, so only it needs to know the account.
+        let account_lookup = is_default_list.then(crate::ipc::list_cache::start_active_account);
 
         let mut skipped: Vec<SkippedProject> = Vec::new();
         let mut projects: Vec<Project> = Vec::new();
-        for id in ids {
+        for id in &ids {
             // Removed Projects are skipped, not failed.
-            match repo_path_for(&state, &id).await {
+            match repo_path_for(&state, id).await {
                 Ok((path, name)) => projects.push(Project {
-                    repository_id: id,
+                    repository_id: id.clone(),
                     repository_name: name,
                     path,
                 }),
                 Err(_) => skipped.push(SkippedProject {
                     repository_name: id.clone(),
-                    repository_id: id,
+                    repository_id: id.clone(),
                     code: "gh-failed",
                     message: "This project is no longer available.".to_string(),
                 }),
@@ -159,43 +173,24 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
                 FilterTab::Involves => Some(SearchQualifierFlag::Involves),
                 FilterTab::ReviewRequested => Some(SearchQualifierFlag::ReviewRequested),
             };
-            let entries = search_across(&cwd, &distinct, flag, gh_state, query.as_deref(), limit)
-                .await
-                .map_err(map_gh_error)?;
-            has_more = entries.len() >= limit;
-
-            // The search has no `statusCheckRollup`; only open and draft pull requests show one.
-            let work: Vec<(PathBuf, String, u64, String, bool)> = entries
-                .iter()
-                .map(|e| {
-                    let path = owner_of
-                        .get(&e.repository.name_with_owner.to_lowercase())
-                        .map(|&i| projects[i].path.clone())
-                        .unwrap_or_else(|| cwd.clone());
-                    (
-                        path,
-                        e.repository.name_with_owner.clone(),
-                        e.number,
-                        e.updated_at.clone(),
-                        e.state.eq_ignore_ascii_case("open"),
-                    )
-                })
-                .collect();
-            let rollups = with_bounded_concurrency(
-                work,
-                CHECK_STATE_CONCURRENCY,
-                |(path, slug, number, updated_at, open)| async move {
-                    if !open {
-                        return None;
+            // One extra row tells a list cut off at `limit` from one that ends exactly there.
+            let mut entries =
+                match search_across(&cwd, &distinct, flag, gh_state, query.as_deref(), limit + 1)
+                    .await
+                {
+                    Ok(entries) => entries,
+                    Err(err) => {
+                        if err.code == GhErrorCode::RateLimited {
+                            invalidate_search_budget().await;
+                        }
+                        return Err(map_gh_error(err));
                     }
-                    view_check_state(&path, &slug, number, &updated_at)
-                        .await
-                        .unwrap_or(None)
-                },
-            )
-            .await;
+                };
+            has_more = entries.len() > limit;
+            entries.truncate(limit);
 
-            for (entry, rollup) in entries.into_iter().zip(rollups) {
+            // Rows carry search fields only; check state loads with the selected row's detail.
+            for entry in entries {
                 let Some(&index) = owner_of.get(&entry.repository.name_with_owner.to_lowercase())
                 else {
                     continue;
@@ -204,25 +199,38 @@ pub(super) fn pull_requests_list_across(state: AppState, args: Vec<Value>) -> Ha
                 items.push(AcrossItem {
                     repository_id: project.repository_id.clone(),
                     repository_name: project.repository_name.clone(),
-                    summary: PullRequestSummary {
-                        number: entry.number,
-                        title: entry.title,
-                        state: map_pull_request_state(&entry.state, entry.is_draft),
-                        check_state: map_check_state(rollup.as_deref()),
-                        repository: entry.repository.name_with_owner,
-                        updated_at: entry.updated_at,
-                        author: map_actor(Some(&entry.author)),
-                    },
+                    number: entry.number,
+                    title: entry.title,
+                    state: map_pull_request_state(&entry.state, entry.is_draft),
+                    repository: entry.repository.name_with_owner,
+                    updated_at: entry.updated_at,
+                    author: map_actor(Some(&entry.author)),
                 });
             }
         }
-
         let result = AcrossResult {
             items,
             has_more,
             skipped,
             fetched_at: now_iso8601(),
         };
-        Ok(serde_json::to_value(result).expect("list result is always JSON-serialisable"))
+        let value = serde_json::to_value(result).expect("list result is always JSON-serialisable");
+        if let Some(account_lookup) = account_lookup {
+            let cache_account = account_lookup.finish().await;
+            remember_default_list(
+                &state,
+                ListKind::PullRequests,
+                &ids,
+                &value,
+                cache_epoch,
+                cache_account,
+            )
+            .await;
+        }
+        Ok(value)
     })
 }
+
+#[cfg(test)]
+#[path = "list_across.test.rs"]
+mod tests;

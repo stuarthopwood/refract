@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { EMPTY_READOUT_ENTRY, useReadoutStore } from '@/state'
 import { openHostedPanel } from '../right-pane/hosted-panel-actions'
 import type { StageDependency } from './groupSubagentStages'
+import { agentDisplay } from '../subagents/viewModel/agentDisplay'
 import { mutedLinkClassName } from './Markdown'
 
 /** Groups `dependencies` by earlier Stage in first-seen order, so "Uses: A, B (Stage 1), C (Stage 2)" never interleaves. */
@@ -40,13 +41,14 @@ export function StageUsesLine({
         <span key={group.stageIndex}>
           {group.deps.map((dep, depIndex) => {
             const match = subagents.find((s) => s.toolCallId === dep.toolCallId && s.specIndex === dep.specIndex)
+            const label = match ? agentDisplay(match, dep.agentId).displayName : dep.agentId
             return (
               <React.Fragment key={dep.agentId}>
                 {match && sessionId ? (
                   <button
                     type="button"
                     className={mutedLinkClassName}
-                    aria-label={`${dep.agentId}, open in Subagents panel`}
+                    aria-label={`${label}, open in Subagents panel`}
                     onClick={(event) =>
                       openHostedPanel('subagents', sessionId, {
                         selectSubagentId: match.id,
@@ -56,10 +58,10 @@ export function StageUsesLine({
                       })
                     }
                   >
-                    {dep.agentId}
+                    {label}
                   </button>
                 ) : (
-                  dep.agentId
+                  label
                 )}
                 {depIndex < group.deps.length - 1 ? ', ' : ''}
               </React.Fragment>

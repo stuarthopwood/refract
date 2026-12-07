@@ -1,6 +1,8 @@
 import { initStores } from './init-stores'
-import { dismissSlashCommandRefusalToast, notify, notifyProgress } from './notify'
+import { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress } from './notify'
 import { useAdvisorStore } from './advisor-store'
+import { useAgentsStore } from './agents-store'
+import { useBinaryAnswerStore } from './binary-answer-store'
 import { useAlertDismissStore } from './alert-dismiss-store'
 import { useAccountsStore } from './accounts'
 import { useCommandsStore } from './commands-store'
@@ -14,15 +16,16 @@ import { useRepositoriesStore } from './repositories-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { useHolidayStore } from './holiday-store'
 import { useChatScrollStore } from './scroll-store'
-import { useSessionsStore } from './sessions-store'
+import { isOpening, useSessionsStore } from './sessions-store'
 import { EMPTY_TRANSCRIPT, useTranscriptStore } from './transcript-store'
 import { useViewStore } from './view-store'
 import { EMPTY_READOUT, EMPTY_READOUT_ENTRY, useReadoutStore } from './readout-store'
 import { useSubagentPanelStore } from './subagent-store'
 import { SIDE_CHAT_LOADING_HINT, useSideChatStore } from './side-chat-store'
 import { useFileExplorerStore } from './file-explorer-store'
-import { useGitChangesStore } from './git-changes-store'
-import { RIGHT_PANE_DEFAULT_WIDTH_PX, RIGHT_PANE_MAX_WIDTH_PX, RIGHT_PANE_MIN_WIDTH_PX, useRightPaneStore } from './right-pane-store'
+import { DEFAULT_GROUP_OPEN, useGitChangesStore } from './git-changes-store'
+import { usePinnedPanelsStore } from './pinned-panels-store'
+import { RIGHT_PANE_DEFAULT_WIDTH_PX, RIGHT_PANE_MIN_WIDTH_PX, useRightPaneStore } from './right-pane-store'
 import { useSplitStore } from './split-store'
 import { useSessionListStore } from './session-list-store'
 import { usePullRequestsStore } from './pull-requests-store'
@@ -36,9 +39,11 @@ import { useUpdateStore } from './update-store'
 import { EMPTY_CHAT_NAV, useChatNavStore } from './chat-nav-store'
 
 export { initStores }
-export { dismissSlashCommandRefusalToast, notify, notifyProgress }
+export { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress }
 export { useAccountsStore }
 export { useAdvisorStore }
+export { useBinaryAnswerStore }
+export type { BinaryChoice } from './binary-answer-store'
 export { useAlertDismissStore }
 export type { GithubStatus } from './accounts'
 export { useCommandsStore }
@@ -52,7 +57,7 @@ export { useRepositoriesStore }
 export { DEFAULT_SETTINGS, useSettingsStore }
 export { useHolidayStore } from './holiday-store'
 export { useChatScrollStore }
-export { useSessionsStore }
+export { isOpening, useSessionsStore }
 export { EMPTY_TRANSCRIPT, useTranscriptStore }
 export { useViewStore }
 export type { MainView, SettingsSectionId } from './view-store'
@@ -60,17 +65,20 @@ export { EMPTY_READOUT, EMPTY_READOUT_ENTRY, useReadoutStore }
 export { useSubagentPanelStore }
 export { SIDE_CHAT_LOADING_HINT, useSideChatStore }
 export { useFileExplorerStore }
-export { useGitChangesStore }
-export { RIGHT_PANE_DEFAULT_WIDTH_PX, RIGHT_PANE_MAX_WIDTH_PX, RIGHT_PANE_MIN_WIDTH_PX, useRightPaneStore }
+export { DEFAULT_GROUP_OPEN, useGitChangesStore }
+export { RIGHT_PANE_DEFAULT_WIDTH_PX, RIGHT_PANE_MIN_WIDTH_PX, useRightPaneStore }
+export { usePinnedPanelsStore } from './pinned-panels-store'
 export { useSplitStore }
 export { useSessionListStore }
 export { usePullRequestsStore }
 export { useIssuesStore }
 export type { PullRequestsActiveCount } from './pull-requests-store'
 export { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, PULL_REQUESTS_LIST_MIN_WIDTH_PX, usePullRequestsLayoutStore }
-export { useThemeStore, activeThemeId, useActiveThemeId, themeClassName, initThemeStore } from './theme-store'
+export { useThemeStore, activeThemeId, useActiveThemeId, useThemeKey, useSyntaxTheme, themeClassName, initThemeStore } from './theme-store'
 export { useChatWidthStore, activeChatWidth, useActiveChatWidth } from './chat-width-store'
 export { useUpdateStore }
+export { useAgentsStore }
+export { EMPTY_AGENT_GROUPS, NO_AGENTS_TEXT, runningAgentCount, totalRunningAgents, visibleAgentGroups } from './agents-store'
 export { useStageToggleStore }
 export { useTodoPinStore }
 export { EMPTY_CHAT_NAV, useChatNavStore }
@@ -94,11 +102,13 @@ export interface RefractDevStores {
   transcript: typeof useTranscriptStore
   view: typeof useViewStore
   readout: typeof useReadoutStore
+  agents: typeof useAgentsStore
   subagentPanel: typeof useSubagentPanelStore
   sideChat: typeof useSideChatStore
   fileExplorer: typeof useFileExplorerStore
   gitChanges: typeof useGitChangesStore
   rightPane: typeof useRightPaneStore
+  pinnedPanels: typeof usePinnedPanelsStore
   split: typeof useSplitStore
   pullRequests: typeof usePullRequestsStore
   pullRequestsLayout: typeof usePullRequestsLayoutStore
@@ -137,11 +147,13 @@ if (import.meta.env.DEV) {
     transcript: useTranscriptStore,
     view: useViewStore,
     readout: useReadoutStore,
+    agents: useAgentsStore,
     subagentPanel: useSubagentPanelStore,
     sideChat: useSideChatStore,
     fileExplorer: useFileExplorerStore,
     gitChanges: useGitChangesStore,
     rightPane: useRightPaneStore,
+    pinnedPanels: usePinnedPanelsStore,
     split: useSplitStore,
     pullRequests: usePullRequestsStore,
     pullRequestsLayout: usePullRequestsLayoutStore,

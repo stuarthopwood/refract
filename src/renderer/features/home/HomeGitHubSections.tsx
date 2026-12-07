@@ -43,13 +43,13 @@ export function MyPullRequestsSection({ hasGithubProjects }: { hasGithubProjects
       actions={
         <>
           <FilterTabs<HomePrTab> value={tab} onValueChange={setTab} tabs={PR_TABS} ariaLabel="Pull request filter" />
-          <Button type="button" variant="outline" size="sm" onClick={openPullRequests}>
+          <Button type="button" variant="ghost" size="sm" onClick={openPullRequests} aria-label="Show all pull requests">
             Show all
           </Button>
         </>
       }
     >
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
         {section.items.map((item) => (
           <li key={`${item.repositoryId}-${item.number}`}>
             <ListCardButton
@@ -91,13 +91,13 @@ export function MyIssuesSection({ hasGithubProjects }: { hasGithubProjects: bool
       actions={
         <>
           <FilterTabs<HomeIssueTab> value={tab} onValueChange={setTab} tabs={ISSUE_TABS} ariaLabel="Issue filter" />
-          <Button type="button" variant="outline" size="sm" onClick={openIssues}>
-            See all
+          <Button type="button" variant="ghost" size="sm" onClick={openIssues} aria-label="Show all issues">
+            Show all
           </Button>
         </>
       }
     >
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
         {section.items.map((item) => (
           <li key={`${item.repositoryId}-${item.number}`}>
             <ListCardButton

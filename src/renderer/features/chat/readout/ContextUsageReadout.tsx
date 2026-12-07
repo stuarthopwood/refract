@@ -1,11 +1,14 @@
-import type { CSSProperties } from 'react'
+import { useEffect, type CSSProperties } from 'react'
 import { GaugeIcon, TriangleAlertIcon } from 'lucide-react'
 import { compactNumber } from '@/lib/compactNumber'
-import { EMPTY_READOUT_ENTRY, useReadoutStore, useSettingsStore } from '@/state'
+import { findSuspectWindow, suspectWindowNote } from '@/lib/suspectContextWindow'
+import { EMPTY_READOUT_ENTRY, useModelRolesStore, useReadoutStore, useSessionsStore, useSettingsStore } from '@/state'
 import { ContextShakeMenu } from './ContextShakeMenu'
 import { ReadoutItem } from './ReadoutItem'
 
 export const FULL_NUMBER_FORMAT = new Intl.NumberFormat()
+
+let catalogRefreshed = false
 
 const STOPS = [0, 30, 70, 100] as const
 
@@ -23,16 +26,21 @@ export function contextUsageColor(percent: number): string {
 export function ContextUsageReadout({ sessionId }: { sessionId: string }) {
   const contextUsage = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.contextUsage)
   const showBar = useSettingsStore((s) => s.settings.showContextUsageBar !== false)
-  if (contextUsage === null) return null
-  if (contextUsage === 'not-available') {
-    return (
-      <ContextShakeMenu sessionId={sessionId} figure={null}>
-        <ReadoutItem icon={GaugeIcon} accessibleName="Context n/a, context usage, shake options">
-          <span aria-hidden>Context n/a</span>
-        </ReadoutItem>
-      </ContextShakeMenu>
-    )
-  }
+  const model = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.lastModel)
+  const catalog = useModelRolesStore((s) => s.catalogs.chat)
+  useEffect(() => {
+    // One forced refresh per run so a stale cached catalog cannot hide or invent a warning.
+    const force = !catalogRefreshed
+    catalogRefreshed = true
+    void useModelRolesStore.getState().loadCatalog('chat', force).then(() => {
+      // A failed first load must not spend the one forced refresh.
+      if (useModelRolesStore.getState().catalogErrors.chat) catalogRefreshed = false
+    })
+  }, [sessionId, model?.id])
+  // No reading hides the chip instead of showing "Context n/a" (spec 004 FR-003, #434).
+  if (contextUsage === null || contextUsage === 'not-available') return null
+  const suspect = findSuspectWindow(catalog, model)
+  const notice = suspect ? suspectWindowNote(suspect) : undefined
   const percent = Math.round(contextUsage.percent)
   const high = percent >= 90
   const colour: CSSProperties = { color: contextUsageColor(percent) }
@@ -41,10 +49,11 @@ export function ContextUsageReadout({ sessionId }: { sessionId: string }) {
   const usedFull = FULL_NUMBER_FORMAT.format(contextUsage.usedTokens)
   const windowFull = FULL_NUMBER_FORMAT.format(contextUsage.windowTokens)
   return (
-    <ContextShakeMenu sessionId={sessionId} figure={`${used}/${windowSize} (${percent}%)`}>
+    <ContextShakeMenu sessionId={sessionId} figure={`${used}/${windowSize} (${percent}%)`} notice={notice}>
       <ReadoutItem
         icon={high ? TriangleAlertIcon : GaugeIcon}
-        accessibleName={`${used}/${windowSize} (${percent}%)${high ? ' high' : ''}, ${usedFull} of ${windowFull} tokens used, context usage, shake options`}
+        warning={Boolean(notice)}
+        accessibleName={`${used}/${windowSize} (${percent}%)${high ? ' high' : ''}, ${usedFull} of ${windowFull} tokens used, context usage${notice ? `, warning: ${notice}` : ''}, shake options`}
       >
         <span aria-hidden data-context-usage-figures style={colour} className="relative inline-flex items-center self-stretch">
           {used}/{windowSize} ({percent}%)

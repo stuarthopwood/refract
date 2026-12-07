@@ -4,6 +4,7 @@
 // rendered by `TimelineCards.tsx`; reply/resolve controls live in `ThreadReply.tsx`.
 import type { ReactNode } from 'react'
 import type { TimelineEntry } from '../../../shared/github'
+import { InlineStatus } from '@/components/InlineStatus'
 import { CommentCard, CommitRow, ReviewCard, ThreadCard } from './TimelineCards'
 
 interface TimelineProps {
@@ -42,7 +43,7 @@ function Item({ children }: { children: ReactNode }) {
 
 export function Timeline({ repositoryId, number, entries, viewerLogin, replyDrafts, onReplyDraftChange, onChanged }: TimelineProps) {
   if (entries.length === 0) {
-    return <p className="p-4 text-sm text-muted-foreground">No activity yet.</p>
+    return <InlineStatus>No activity yet.</InlineStatus>
   }
   return (
     <div className="relative p-4">
@@ -56,7 +57,7 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
             if (commits.length === 1) {
               return (
                 <Item key={`commit-${first.sha}`}>
-                  <CommitRow entry={first} />
+                  <CommitRow repositoryId={repositoryId} entry={first} />
                 </Item>
               )
             }
@@ -66,7 +67,7 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
                 <ul>
                   {commits.map((commit) => (
                     <li key={commit.sha}>
-                      <CommitRow entry={commit} />
+                      <CommitRow repositoryId={repositoryId} entry={commit} />
                     </li>
                   ))}
                 </ul>
@@ -78,13 +79,13 @@ export function Timeline({ repositoryId, number, entries, viewerLogin, replyDraf
             case 'comment':
               return (
                 <Item key={`comment-${entry.id}`}>
-                  <CommentCard entry={entry} viewerLogin={viewerLogin} />
+                  <CommentCard repositoryId={repositoryId} entry={entry} viewerLogin={viewerLogin} />
                 </Item>
               )
             case 'review':
               return (
                 <Item key={`review-${entry.review.id}`}>
-                  <ReviewCard entry={entry} viewerLogin={viewerLogin} />
+                  <ReviewCard repositoryId={repositoryId} entry={entry} viewerLogin={viewerLogin} />
                 </Item>
               )
             case 'review-thread':

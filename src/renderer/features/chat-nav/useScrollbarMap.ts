@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useChatNavStore, EMPTY_CHAT_NAV } from '@/state/chat-nav-store'
+import { isMotionReduced } from '@/lib/reducedMotion'
 import type { NavMessage } from './messageIndex'
 import { resolveMapColors, paintMap, type MapColors } from './scrollbarMapPaint'
 import {
@@ -15,7 +16,6 @@ import {
   type ScrollMetrics
 } from './scrollbarMapMath'
 
-export const MAP_WIDTH_PX = 8
 const THROTTLE_MS = 100
 const TWEEN_MS = 160
 
@@ -44,10 +44,6 @@ function measureSources(viewport: HTMLElement, kindById: ReadonlyMap<string, Nav
     sources.push({ id, kind, top: rect.top - viewportTop + scrollTop, height: rect.height })
   }
   return sources.sort((a, b) => a.top - b.top)
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export interface ScrollbarMapHandles {
@@ -93,7 +89,7 @@ export function useScrollbarMap(sessionId: string, viewport: HTMLElement | null,
       const canvas = canvasRef.current
       const probe = probeRef.current
       const model = modelRef.current
-      if (!canvas || !probe || !model) return
+      if (!canvas || !probe || !model || canvas.clientWidth === 0) return
       const key = document.documentElement.className
       if (!colors || key !== colorsKey) {
         colors = resolveMapColors(probe)
@@ -103,9 +99,11 @@ export function useScrollbarMap(sessionId: string, viewport: HTMLElement | null,
       const marks = progress < 1 && sameMarkSet(from, model.marks) ? lerpMarks(from, model.marks, progress) : model.marks
       const metrics = { scrollTop: viewport.scrollTop, scrollHeight: viewport.scrollHeight, clientHeight: viewport.clientHeight }
       model.metrics = metrics
+      // The strip is `w-(--scrollbar-size)`, so its laid-out width is the token without a per-frame style read.
+      const cssWidth = canvas.clientWidth
       paintMap({
         canvas,
-        cssWidth: MAP_WIDTH_PX,
+        cssWidth,
         cssHeight: model.trackHeight,
         dpr: window.devicePixelRatio || 1,
         colors,
@@ -143,7 +141,7 @@ export function useScrollbarMap(sessionId: string, viewport: HTMLElement | null,
       const area = markArea(metrics.clientHeight, hasStub)
       const marks = layoutMarks(sources, metrics.scrollHeight, area)
       const previous = modelRef.current
-      const animate = previous !== null && !prefersReducedMotion() && sameMarkSet(previous.marks, marks)
+      const animate = previous !== null && !isMotionReduced() && sameMarkSet(previous.marks, marks)
       from = animate ? previous.marks : []
       tweenStart = animate ? performance.now() : 0
       modelRef.current = { marks, area, hasStub, hiddenTurnCount, trackHeight: metrics.clientHeight, metrics }

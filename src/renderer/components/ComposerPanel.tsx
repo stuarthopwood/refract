@@ -7,7 +7,7 @@ import { useId, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
 import { create } from 'zustand'
 import { Button } from '@/components/ui/button'
-import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/features/chat/pickerShared'
+import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
 import { cn } from '@/lib/utils'
 
 /** The tallest any panel or banner above the composer grows before it scrolls. */
@@ -75,5 +75,5 @@ export function ComposerPanel({ id, slot, label, toggleLabel, title, titleHint, 
 
 /** The capped, scrolling body of a `ComposerPanel`. */
 export function ComposerPanelBody({ className, ...props }: ComponentProps<'div'>) {
-  return <div {...props} className={cn('mt-1 scrollbar-thin scrollbar-gutter-stable overflow-y-auto [overflow-anchor:none]', COMPOSER_PANEL_MAX_HEIGHT_CLASS, className)} />
+  return <div {...props} className={cn('mt-1 overflow-y-auto [overflow-anchor:none]', COMPOSER_PANEL_MAX_HEIGHT_CLASS, className)} />
 }

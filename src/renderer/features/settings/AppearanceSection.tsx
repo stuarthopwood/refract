@@ -1,15 +1,12 @@
-import { useEffect, useRef } from 'react'
-import { Button } from '@/components/ui/button'
+import { useRef } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
-import { SELECTED_SEGMENT_CLASS, ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { BrandWatermark } from '@/features/chat/BrandWatermark'
-import { HOLIDAY_CONTENT } from '@/features/holidays/holidayContent'
-import { useChatWidthStore, useHolidayStore, useSettingsStore, useThemeStore } from '@/state'
+import { useSettingsStore } from '@/state'
 import { ThemePicker } from './ThemePicker'
 import { ChatWidthPicker } from './ChatWidthPicker'
 import { TextSizeGroup } from './TextSizeGroup'
@@ -17,9 +14,6 @@ import { ChatRowSpacingGroup } from './ChatRowSpacingGroup'
 import { StatusStylePicker } from './StatusStylePicker'
 
 export function AppearanceSection() {
-  const themeDirty = useThemeStore((state) => state.previewing !== null)
-  const chatWidthDirty = useChatWidthStore((state) => state.previewing !== null)
-  const isDirty = themeDirty || chatWidthDirty
   const watermarkEnabled = useSettingsStore((state) => state.settings.watermarkEnabled)
   const setWatermarkEnabled = useSettingsStore((state) => state.setWatermarkEnabled)
   const holidayTouches = useSettingsStore((state) => state.settings.holidayTouches)
@@ -28,85 +22,16 @@ export function AppearanceSection() {
   const setActivityText = useSettingsStore((state) => state.setActivityText)
   const animatedStatusText = useSettingsStore((state) => state.settings.animatedStatusText !== false)
   const setAnimatedStatusText = useSettingsStore((state) => state.setAnimatedStatusText)
-  const activeHolidayId = useHolidayStore((state) => state.activeHoliday)
-  const holidayEntry = holidayTouches !== 'off' && activeHolidayId ? HOLIDAY_CONTENT[activeHolidayId] : null
+  const reduceMotion = useSettingsStore((state) => state.settings.reduceMotion === true)
+  const setReduceMotion = useSettingsStore((state) => state.setReduceMotion)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const wasDirtyRef = useRef(false)
-  const lastDirtyGroupRef = useRef<'theme' | 'chatWidth' | null>(null)
-  const prevThemeDirtyRef = useRef(false)
-  const prevChatWidthDirtyRef = useRef(false)
-  useEffect(() => {
-    if (themeDirty && !prevThemeDirtyRef.current) lastDirtyGroupRef.current = 'theme'
-    if (chatWidthDirty && !prevChatWidthDirtyRef.current) lastDirtyGroupRef.current = 'chatWidth'
-    prevThemeDirtyRef.current = themeDirty
-    prevChatWidthDirtyRef.current = chatWidthDirty
-  }, [themeDirty, chatWidthDirty])
-  const rootRef = useRef<HTMLDivElement>(null)
 
   // SettingsPage focuses this heading (shared via headingRef) on mount, which covers every
   // section switch because SettingsScreen never keeps a section mounted-but-hidden.
 
-  useEffect(() => {
-    if (wasDirtyRef.current && !isDirty) {
-      const active = document.activeElement
-      const activeWasOutside = active !== null && active !== document.body && !rootRef.current?.contains(active)
-      if (!activeWasOutside) {
-        const activeIsCheckedRadio =
-          active instanceof HTMLElement &&
-          active.getAttribute('role') === 'radio' &&
-          active.getAttribute('aria-checked') === 'true' &&
-          (rootRef.current?.contains(active) ?? false)
-        if (!activeIsCheckedRadio) {
-          const groupLabel = lastDirtyGroupRef.current === 'chatWidth' ? 'chat-width-heading' : 'theme-heading'
-          const checkedRadio = rootRef.current?.querySelector<HTMLElement>(
-            `[role="radiogroup"][aria-labelledby="${groupLabel}"] [role="radio"][aria-checked="true"]`
-          )
-          if (checkedRadio) checkedRadio.focus()
-          else headingRef.current?.focus()
-        }
-      }
-    }
-    wasDirtyRef.current = isDirty
-  }, [isDirty])
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (event.repeat) return
-      if (document.querySelector('[role="alertdialog"], [role="dialog"][aria-modal="true"], [role="menubar"][aria-label="App menu"]')) return
-      // Issue #554: Escape cancels whichever preview(s) are actually open -- a no-op call to
-      // `cancelPreview()` when nothing is previewed is harmless (both stores' own contract).
-      if (useThemeStore.getState().previewing === null && useChatWidthStore.getState().previewing === null) return
-      event.preventDefault()
-      useThemeStore.getState().cancelPreview()
-      useChatWidthStore.getState().cancelPreview()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      useThemeStore.getState().cancelPreview()
-      useChatWidthStore.getState().cancelPreview()
-    }
-  }, [])
-
-  function handleSave() {
-    const themeState = useThemeStore.getState()
-    if (themeState.previewing !== null) void themeState.save(themeState.previewing)
-    const chatWidthState = useChatWidthStore.getState()
-    if (chatWidthState.previewing !== null) void chatWidthState.save(chatWidthState.previewing)
-  }
-
-  function handleCancel() {
-    useThemeStore.getState().cancelPreview()
-    useChatWidthStore.getState().cancelPreview()
-  }
-
   return (
-    <div ref={rootRef}>
-      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." headingRef={headingRef}>
+    <div>
+      <SettingsPage title="Appearance" intro="Choose how the app looks and reads." width="wide" headingRef={headingRef}>
         {/* Issue #554 gate round 2 (L1): each group has its own heading and hint, wired via
             aria-labelledby/aria-describedby on the picker -- the intro above is the shared lead-in
             for the whole section, not Theme's own. */}
@@ -121,36 +46,20 @@ export function AppearanceSection() {
               <ChatWidthPicker labelledBy="chat-width-heading" describedBy="chat-width-hint" />
             </div>
           </SettingsGroup>
-          <div className="flex gap-2">
-            <Button variant="default" size="sm" onClick={handleSave} disabled={!isDirty}>
-              Save
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleCancel} disabled={!isDirty}>
-              Cancel
-            </Button>
-          </div>
         </div>
         {/* Spec 036 (#842): applies live, no Save/Cancel. */}
         <TextSizeGroup />
         <ChatRowSpacingGroup />
-        {/* Spec 012 (research.md decisions 9, 14) and #1048: these apply live, no Save/Cancel --
-            the Save/Cancel row above governs only the Theme and Chat width pickers. */}
+        {/* Spec 012 (research.md decisions 9, 14) and #1048: these apply live. */}
         <SettingsGroup title="Decoration">
           <div>
-            {/* Quality-gate remediation (accessibility-auditor, Low): only the title is the label;
-                the description is wired in via `aria-describedby` so it is announced once, as a hint. */}
-            <SettingRow
+            <SettingSwitchRow
               id="watermark-toggle"
               label="Background watermark"
-              description={holidayEntry ? 'A faint mark shown in the corner of the chat area — a seasonal glyph while a holiday is active.' : 'A faint Refract mark shown in the corner of the chat area.'}
-            >
-              <Switch
-                id="watermark-toggle"
-                aria-describedby="watermark-toggle-description"
-                checked={watermarkEnabled}
-                onCheckedChange={(checked) => void setWatermarkEnabled(checked)}
-              />
-            </SettingRow>
+              description="A faint Refract mark shown in the corner of the chat area."
+              checked={watermarkEnabled}
+              onCheckedChange={(checked) => void setWatermarkEnabled(checked)}
+            />
             <div className="mb-4 flex size-28 items-center justify-center rounded-md border border-border">
               <BrandWatermark variant="preview" />
             </div>
@@ -162,7 +71,7 @@ export function AppearanceSection() {
             description="Seasonal artwork and ambient motion near a holiday."
           >
             <Select value={holidayTouches} onValueChange={(value) => void setHolidayTouches(value as typeof holidayTouches)}>
-              <SelectTrigger id="holiday-touches-select" aria-describedby="holiday-touches-description" size="sm">
+              <SelectTrigger id="holiday-touches-select" aria-describedby="holiday-touches-description">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -206,14 +115,12 @@ export function AppearanceSection() {
                 // Radix emits '' when the selected segment is clicked again; keep one selected.
                 if (value === 'plain' || value === 'playful') void setActivityText(value)
               }}
-              variant="outline"
               size="sm"
-              spacing={0}
               aria-labelledby="activity-text-label"
               aria-describedby="activity-text-description"
             >
-              <ToggleGroupItem value="plain" className={SELECTED_SEGMENT_CLASS}>Plain</ToggleGroupItem>
-              <ToggleGroupItem value="playful" className={SELECTED_SEGMENT_CLASS}>Playful</ToggleGroupItem>
+              <ToggleGroupItem value="plain">Plain</ToggleGroupItem>
+              <ToggleGroupItem value="playful">Playful</ToggleGroupItem>
             </ToggleGroup>
           </SettingRow>
           {/* Issue #1242 (FR-042): also lets the user stop the looping shimmer (WCAG 2.2.2). */}
@@ -223,6 +130,16 @@ export function AppearanceSection() {
             description="A moving highlight on the banner above the composer while the agent is working. Always still when you have reduced motion on."
             checked={animatedStatusText}
             onCheckedChange={(checked) => void setAnimatedStatusText(checked)}
+          />
+        </SettingsGroup>
+        {/* Issue #566: the user-reachable pause path (WCAG 2.2.2). Off follows the OS setting. */}
+        <SettingsGroup title="Motion">
+          <SettingSwitchRow
+            id="reduce-motion"
+            label="Reduce motion"
+            description="Stops every looping animation and shows a still icon with its words instead. When off, the app follows your system's reduced-motion setting."
+            checked={reduceMotion}
+            onCheckedChange={(checked) => void setReduceMotion(checked)}
           />
         </SettingsGroup>
       </SettingsPage>

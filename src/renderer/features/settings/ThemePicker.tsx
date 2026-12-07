@@ -1,15 +1,28 @@
-// Hand-rolled radiogroup (roving tabindex): arrows and Home/End both move focus and live-preview.
-// Not migrated to ui/radio-group.tsx, whose Home/End only move focus (#498).
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { AlertTriangleIcon, ChevronDownIcon, DownloadIcon, FileJsonIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { REVEAL_ACTION_LABEL, RevealActionIcon } from '@/components/revealAction'
+import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
+import { InlineStatus } from '@/components/InlineStatus'
+import { ROW_KEBAB_INSET_CLASS, RowKebabMenu } from '@/components/RowKebabMenu'
+import type { RowMenuEntry } from '@/components/RowKebabMenu'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { RADIO_DOT_CLASS, RADIO_RING_CLASS } from '@/components/ui/radio-group'
 import { ThemeSwatchChip } from '@/components/ui/theme-swatch-chip'
+import { checkThemeContrast, describeWarning } from '@/lib/themeContrast'
 import { cn } from '@/lib/utils'
-import { useActiveThemeId, useThemeStore } from '@/state'
-import { THEMES } from '../../../shared/themes'
-import type { ThemeId } from '../../../shared/themes'
+import { useThemeEntries } from '@/lib/useThemeEntries'
+import { groupStartOffsets, rowIndex, themeNavTarget } from '@/lib/themeGroups'
+import type { ThemeEntry } from '@/lib/themeGroups'
+import { useThemeStore } from '@/state'
+import { useThemeFileActions } from './useThemeFileActions'
+import { ThemeColumn, THEME_GRID_CLASS } from './ThemeColumn'
+import { ThemeFormatDialog } from './ThemeFormatDialog'
 
-const THEME_LIST = Object.values(THEMES)
+// Hand-rolled radiogroup (roving tabindex): arrows and Home/End both move focus and save the choice.
+// Not migrated to ui/radio-group.tsx, whose Home/End only move focus (#498).
+const ROW_CLASS = 'group/radio-item flex w-full min-w-0 items-center gap-2 rounded-md border border-transparent py-2 pl-2 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-focus-glow'
 
 interface ThemePickerProps {
   /** Ids of the heading and hint rendered in AppearanceSection. */
@@ -18,62 +31,146 @@ interface ThemePickerProps {
 }
 
 export function ThemePicker({ labelledBy, describedBy }: ThemePickerProps) {
-  const activeId = useActiveThemeId()
-  const preview = useThemeStore((state) => state.preview)
+  const { builtins, builtinGroups, customs, all, customThemes, customId, isActive, choose: chooseEntry } = useThemeEntries()
+  const rejected = useThemeStore((s) => s.rejected)
+  const actions = useThemeFileActions()
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const pendingIndex = useRef(0)
+  const [open, setOpen] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const helpRef = useRef<HTMLButtonElement>(null)
+  const refresh = useThemeStore((s) => s.refreshCustomThemes)
+  const contrast = useMemo(() => new Map(customThemes.map((t) => [t.id, checkThemeContrast(t)])), [customThemes])
+  const groupStarts = useMemo(() => groupStartOffsets(builtinGroups), [builtinGroups])
+  const columnLengths = useMemo(() => [...builtinGroups.map((g) => g.entries.length), ...(customs.length > 0 ? [customs.length] : [])], [builtinGroups, customs])
 
-  // Choosing the active entry is a no-op so `preview` doesn't round-trip over IPC for nothing.
-  function choose(id: ThemeId) {
-    if (id === activeId) return
-    preview(id)
-  }
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+  const choose = (e: ThemeEntry) => void chooseEntry(e)
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let nextIndex: number | null = null
-    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = Math.min(index + 1, THEME_LIST.length - 1)
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = Math.max(index - 1, 0)
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = THEME_LIST.length - 1
-    if (nextIndex === null) return
-    const nextTheme = THEME_LIST[nextIndex]
-    if (!nextTheme) return
+    const next = themeNavTarget(event.key, index, columnLengths)
+    const target = next === null ? undefined : all[next]
+    if (next === null || !target) return
     event.preventDefault()
-    choose(nextTheme.id)
-    buttonRefs.current[nextIndex]?.focus()
+    choose(target)
+    buttonRefs.current[next]?.focus()
   }
 
-  return (
-    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className="flex max-w-sm flex-col gap-1">
-      {THEME_LIST.map((theme, index) => {
-        const isActive = theme.id === activeId
-        return (
+  function renderRow(e: ThemeEntry, index: number) {
+    const active = isActive(e)
+    const custom = e.customId === null ? null : customThemes.find((t) => t.id === e.customId)
+    const warnings = custom ? (contrast.get(custom.id) ?? []) : []
+    const entries: RowMenuEntry[] = custom
+      ? [
+          { id: 'export', label: 'Export…', icon: DownloadIcon, onSelect: () => void actions.exportCustom(custom) },
+          { id: 'show', label: REVEAL_ACTION_LABEL, icon: RevealActionIcon, onSelect: () => void actions.showInFolder(custom.id) },
+          { id: 'remove', label: 'Remove…', icon: Trash2Icon, destructive: true, onSelect: () => { pendingIndex.current = index; actions.setPendingRemove(custom) } }
+        ]
+      : [{ id: 'export', label: 'Export a copy…', icon: DownloadIcon, onSelect: () => void actions.exportBuiltin(e.builtin ?? 'dark', e.name) }]
+    const nameId = `theme-option-${e.key}-name`
+    return (
+      <div key={e.key}>
+        <RowKebabMenu
+          entries={entries}
+          label={`More actions for ${e.name}`}
+          below={
+            warnings.length > 0 && (
+              <div className="px-2 pb-1">
+                <Badge asChild variant="warning">
+                  <button type="button" id={`${nameId}-warn`} aria-expanded={open === e.key} aria-controls={open === e.key ? `${nameId}-warn-list` : undefined} onClick={() => setOpen(open === e.key ? null : e.key)}>
+                    <AlertTriangleIcon aria-hidden />
+                    {warnings.length} contrast {warnings.length === 1 ? 'warning' : 'warnings'}
+                    <ChevronDownIcon aria-hidden className={cn('transition-transform', open === e.key && 'rotate-180')} />
+                  </button>
+                </Badge>
+                {open === e.key && (
+                  <ul id={`${nameId}-warn-list`} className="mt-1 list-disc pl-4 text-xs text-muted-foreground">
+                    {warnings.map((w) => <li key={`${w.fg}|${w.bg}`}>{describeWarning(w)}</li>)}
+                  </ul>
+                )}
+              </div>
+            )
+          }
+        >
           <button
-            key={theme.id}
             ref={(node) => {
               buttonRefs.current[index] = node
             }}
             type="button"
             role="radio"
-            aria-checked={isActive}
-            data-state={isActive ? 'checked' : 'unchecked'}
-            aria-labelledby={`theme-option-${theme.id}-name`}
-            tabIndex={isActive ? 0 : -1}
-            onClick={() => choose(theme.id)}
+            aria-checked={active}
+            data-state={active ? 'checked' : 'unchecked'}
+            aria-labelledby={nameId}
+            aria-describedby={warnings.length ? `${nameId}-warn` : undefined}
+            tabIndex={active ? 0 : -1}
+            onClick={() => choose(e)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={cn(
-              'group/radio-item flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-2 text-left text-sm outline-none',
-              'focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
-              isActive ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-            )}
+            className={cn(ROW_CLASS, ROW_KEBAB_INSET_CLASS, active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground group-hover/row:bg-row-hover-bg group-hover/row:text-foreground')}
           >
             <span aria-hidden className={RADIO_RING_CLASS}>
-              {isActive && <span className={RADIO_DOT_CLASS} />}
+              {active && <span className={RADIO_DOT_CLASS} />}
             </span>
-            <span id={`theme-option-${theme.id}-name`} className="min-w-0 flex-1 truncate">{theme.name}</span>
-            <ThemeSwatchChip swatch={theme.swatch} swatchPrimary={theme.swatchPrimary} />
+            <span id={nameId} className="min-w-0 flex-1 truncate">{e.name}</span>
+            <ThemeSwatchChip swatch={e.swatch} swatchPrimary={e.swatchPrimary} />
           </button>
-        )
-      })}
+        </RowKebabMenu>
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-3xl">
+      {/* ARIA 1.2 radiogroup owns only radios, so it cannot hold a labelled `group` per section: each column is the radiogroup and this grid is the group that carries the overall label. Arrow keys walk the columns. */}
+      <div role="group" aria-labelledby={labelledBy} aria-describedby={describedBy} className={THEME_GRID_CLASS}>
+        {builtinGroups.map((group, g) => (
+          <ThemeColumn key={group.label} headingId={`theme-group-${group.label.toLowerCase()}`} heading={group.label}>
+            {group.entries.map((e, i) => renderRow(e, rowIndex(g, i, groupStarts, builtins.length)))}
+          </ThemeColumn>
+        ))}
+        {customs.length > 0 && (
+          <ThemeColumn headingId="theme-group-custom" heading="Custom">
+            {customs.map((e, i) => renderRow(e, rowIndex(null, i, groupStarts, builtins.length)))}
+          </ThemeColumn>
+        )}
+      </div>
+      {rejected.map((r) => (
+        <InlineStatus key={r.file} tone="error" density="compact" className="mt-2">Couldn&apos;t load {r.file}: {r.error}</InlineStatus>
+      ))}
+      {actions.importError && <InlineStatus tone="error" density="compact" className="mt-2">{actions.importError}</InlineStatus>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button type="button" variant="ghost" size="sm" className="aria-disabled:opacity-50" aria-disabled={actions.importing} onClick={() => { if (!actions.importing) void actions.importTheme() }}>
+          <UploadIcon aria-hidden /> {actions.importing ? 'Importing…' : 'Import theme…'}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void actions.showInFolder()}>
+          <RevealActionIcon aria-hidden /> Show themes folder
+        </Button>
+        <Button ref={helpRef} type="button" variant="ghost" size="sm" onClick={() => setHelpOpen(true)}>
+          <FileJsonIcon aria-hidden /> Theme file format
+        </Button>
+      </div>
+      <ThemeFormatDialog open={helpOpen} onOpenChange={setHelpOpen} onCloseFocus={() => helpRef.current?.focus()} />
+      <ConfirmAlertDialog
+        open={actions.pendingRemove !== null}
+        busy={actions.busy}
+        tone="destructive"
+        title={`Remove ${actions.pendingRemove?.name ?? 'theme'}?`}
+        description={
+          actions.pendingRemove?.id === customId
+            ? 'This deletes the theme file. Refract will switch back to your built-in theme.'
+            : 'This deletes the theme file.'
+        }
+        confirmLabel="Remove"
+        busyLabel="Removing…"
+        onCancel={() => actions.setPendingRemove(null)}
+        error={actions.removeError}
+        onConfirm={() => void actions.confirmRemove()}
+        onCloseAutoFocus={() => {
+          const target = actions.removed.current ? all.findIndex(isActive) : pendingIndex.current
+          buttonRefs.current[Math.max(target, 0)]?.focus()
+        }}
+      />
     </div>
   )
 }

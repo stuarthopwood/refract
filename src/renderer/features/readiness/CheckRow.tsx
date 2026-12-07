@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
-import { CircleAlertIcon, CircleCheckIcon, CircleXIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { CircleAlertIcon, CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import type { Check } from '../../../shared/ipc'
 
 export const CHECK_ORDER = ['git', 'omp', 'ompSignedIn'] as const
 
 export const CHECK_LABELS: Record<(typeof CHECK_ORDER)[number], string> = {
   git: 'Git found',
-  omp: 'OMP found, on the supported version',
-  ompSignedIn: 'OMP signed in'
+  omp: 'Agent found, on the supported version',
+  ompSignedIn: 'Agent signed in'
 }
 
 /** The word `CheckStatusIcon`'s `sr-only` text uses for each state, shared so a visible consumer cannot drift from what a screen reader hears. */
@@ -30,7 +31,7 @@ export function CheckStatusIcon({
   if (!check) {
     return checking ? (
       <>
-        <LoaderCircleIcon aria-hidden className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground" />
+        <Spinner className="mt-1 size-4 shrink-0 text-muted-foreground" />
         {srWord && <span className="sr-only">{word}</span>}
       </>
     ) : (

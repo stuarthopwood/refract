@@ -99,8 +99,8 @@ interface ContextUsage {
 `DiffStat` is not redefined here: it is exactly spec 001 task T068's `sessions.diffStat(id)`
 return type (`{ files, additions, deletions, partial } | null`), reused as-is; this spec's
 `'not-available'` literal on `changes` maps to the `null` that call already returns when the Base
-branch or worktree is missing (spec 001 FR-039/`contracts/ipc.md`), relabelled for this spec's own
-FR-002 wording ("Not available" rather than a silently absent chip).
+branch or worktree is missing (spec 001 FR-039/`contracts/ipc.md`), distinguished from "not yet read" (`null`) only so the renderer can tell the two apart; both hide
+the chip (FR-002, 2026-12-03, issue #434).
 
 **Retention rule (FR-008, edge cases)**: `changes`, `pullRequest`, and `contextUsage` keep their
 last non-null reading when the agent is not running or a lookup momentarily fails, rather than

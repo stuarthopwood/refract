@@ -1,16 +1,21 @@
 // Owns the live `SessionAgent` map and the registry-backed session summaries.
 
+use crate::checklist::store::ChecklistStore;
 use crate::events::EventSink;
 use crate::git::worktree_validity::{
     list_registered_worktrees, registered_validity, WorktreeValidity,
 };
 use crate::session::agent::{SharedRegistry, SharedSettings};
+use crate::session::idle_reaper::focus::WindowFocus;
 use crate::session::SessionAgent;
 use crate::store::registry::Repository;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
+
+#[path = "manager_agents.rs"]
+mod manager_agents;
 
 /// Owns every live `SessionAgent` and the shared registry and settings stores.
 pub struct SessionManager {
@@ -19,10 +24,17 @@ pub struct SessionManager {
     events: EventSink,
     agents: StdMutex<HashMap<String, Arc<SessionAgent>>>,
     visible_ids: Arc<StdMutex<HashSet<String>>>,
+    /// Window focus and last-shown stamps for the idle reaper (#846).
+    focus: WindowFocus,
+    self_ref: std::sync::Weak<SessionManager>,
+    /// The one checklist store: the tool, the IPC, the delete hook and the notice take share it.
+    checklists: Arc<ChecklistStore>,
+    /// Pending-emit state for the aggregated `agents:update` (#490).
+    agents_aggregate: manager_agents::AgentsAggregate,
+    pub(super) personas: super::manager_personas::PersonaSlot,
 }
 
-/// Caps concurrent `git worktree list` calls across repositories.
-/// Unbounded concurrency would spike git and antivirus load.
+/// Caps concurrent `git worktree list` calls across repositories; unbounded would spike git load.
 const WORKTREE_LIST_CONCURRENCY: usize = 4;
 
 /// Lists each distinct repository's worktrees once, not once per Session.
@@ -60,13 +72,30 @@ async fn fetch_worktree_lists(
 
 impl SessionManager {
     pub fn new(registry: SharedRegistry, settings: SharedSettings, events: EventSink) -> Arc<Self> {
-        Arc::new(Self {
+        let checklists = Arc::new(ChecklistStore::new(
+            registry
+                .try_lock()
+                .expect("the registry is not shared yet")
+                .data_dir()
+                .join("checklists"),
+        ));
+        Arc::new_cyclic(|self_ref| Self {
             registry,
             settings,
             events,
             agents: StdMutex::new(HashMap::new()),
             visible_ids: Arc::new(StdMutex::new(HashSet::new())),
+            self_ref: self_ref.clone(),
+            checklists,
+            agents_aggregate: Default::default(),
+            personas: Default::default(),
+            focus: Default::default(),
         })
+    }
+
+    /// The shared checklist store, built once with the manager.
+    pub fn checklists(&self) -> &Arc<ChecklistStore> {
+        &self.checklists
     }
 
     pub fn get_agent(&self, session_id: &str) -> Option<Arc<SessionAgent>> {
@@ -210,12 +239,26 @@ impl SessionManager {
             self.events.clone(),
             self.visible_ids.clone(),
         );
+        agent.attach_manager(self.self_ref.clone());
         agents.insert(session_id.to_string(), agent.clone());
         agent
     }
 
     pub fn notify_list_changed(&self) {
         self.events.emit_session_list_changed();
+    }
+
+    pub fn emit_session_deleted(&self, session_id: &str) {
+        self.events.emit_session_deleted(session_id);
+    }
+
+    pub fn emit_session_delete_failed(&self, session_id: &str, code: &str, message: &str) {
+        self.events
+            .emit_session_delete_failed(session_id, code, message);
+    }
+
+    pub fn emit_session_cleanup_summary(&self, summary: &Value) {
+        self.events.emit_session_cleanup_summary(summary);
     }
 
     pub fn emit_settings_changed(&self, settings: &Value) {
@@ -235,6 +278,11 @@ impl SessionManager {
         self.events.emit_updates_state_changed(state);
     }
 
+    /// The registry's repositories and Sessions, for the Session tools.
+    pub async fn registry_snapshot(&self) -> crate::store::registry::Registry {
+        self.registry.lock().await.snapshot()
+    }
+
     /// Merges live-runtime fields over the registry row. `stopped` rows get fresh termination info.
     pub async fn summaries(&self) -> Vec<Value> {
         let snapshot = self.registry.lock().await.snapshot();
@@ -249,12 +297,20 @@ impl SessionManager {
             if self.get_agent(&session.id).is_some() {
                 continue;
             }
-            if !repos_needed.contains(&session.repository_id) {
-                repos_needed.push(session.repository_id.clone());
+            if let Some(binding) = session.project_binding() {
+                if !repos_needed.iter().any(|id| id == binding.repository_id) {
+                    repos_needed.push(binding.repository_id.to_string());
+                }
             }
         }
         let worktree_lists = fetch_worktree_lists(&repos_needed, &repositories).await;
 
+        // A Session with no agent still has a stored mode; the panel keys its shared checklist on it.
+        let stored_modes = if sessions.iter().any(|s| self.get_agent(&s.id).is_none()) {
+            crate::session::working_mode::persisted_modes().await
+        } else {
+            Default::default()
+        };
         let mut summaries = Vec::with_capacity(sessions.len());
         for session in &sessions {
             let mut summary =
@@ -275,22 +331,29 @@ impl SessionManager {
                 }
                 None => {
                     // Valid only if registered with git and its own `.git` pointer exists.
-                    let has_repository = repositories.iter().any(|r| r.id == session.repository_id);
-                    let validity = if !has_repository {
-                        WorktreeValidity::Invalid
-                    } else {
-                        let has_git_entry = tokio::fs::symlink_metadata(
-                            Path::new(&session.worktree_path).join(".git"),
-                        )
-                        .await
-                        .is_ok();
-                        if !has_git_entry {
+                    // A Personal Agent has no worktree to lose, so it is never "missing".
+                    let validity = match session.project_binding() {
+                        None => WorktreeValidity::Valid,
+                        Some(binding)
+                            if !repositories.iter().any(|r| r.id == binding.repository_id) =>
+                        {
                             WorktreeValidity::Invalid
-                        } else {
-                            let registered = worktree_lists
-                                .get(&session.repository_id)
-                                .and_then(|list| list.as_deref());
-                            registered_validity(Path::new(&session.worktree_path), registered).await
+                        }
+                        Some(binding) => {
+                            let has_git_entry = tokio::fs::symlink_metadata(
+                                Path::new(binding.worktree_path).join(".git"),
+                            )
+                            .await
+                            .is_ok();
+                            if !has_git_entry {
+                                WorktreeValidity::Invalid
+                            } else {
+                                let registered = worktree_lists
+                                    .get(binding.repository_id)
+                                    .and_then(|list| list.as_deref());
+                                registered_validity(Path::new(binding.worktree_path), registered)
+                                    .await
+                            }
                         }
                     };
                     // A timed-out check is `Unknown`, treated as valid, not as missing.
@@ -303,6 +366,15 @@ impl SessionManager {
                     object.insert("unread".to_string(), Value::Bool(false));
                     object.insert("launchedMode".to_string(), launched_mode.clone());
                     object.insert("pendingMode".to_string(), Value::Null);
+                    if let Some(mode) = stored_modes.get(&session.id) {
+                        object.insert("workingMode".to_string(), serde_json::json!(mode));
+                        object.insert(
+                            "directorTree".to_string(),
+                            Value::Bool(
+                                *mode == crate::session::working_mode::WorkingMode::Director,
+                            ),
+                        );
+                    }
                     crate::session::agent::pause::mark_stopped(object, &session.paused_held);
                 }
             }
@@ -330,12 +402,28 @@ impl SessionManager {
         summaries
     }
 
-    /// Drops the agent once its Session is deleted, so a later call cannot resurrect it.
+    /// Drops the agent once its Session is deleted, so a later call cannot resurrect it, and pushes
+    /// the aggregate without that Session's group.
     pub fn remove_agent(&self, session_id: &str) {
         self.agents
             .lock()
             .expect("agents mutex poisoned")
             .remove(session_id);
+        self.focus.forget(session_id);
+        self.schedule_agents_update();
+    }
+
+    /// Whether the Session is shown in a pane; cleanup never touches one the user is looking at.
+    pub fn is_visible(&self, session_id: &str) -> bool {
+        self.visible_ids
+            .lock()
+            .expect("visible_ids mutex poisoned")
+            .contains(session_id)
+    }
+
+    /// Window focus and last-shown stamps, read by the idle reaper (#846).
+    pub fn window_focus(&self) -> &WindowFocus {
+        &self.focus
     }
 
     /// Sets which Sessions forward patches. A newly visible Session gets a full snapshot flush.
@@ -344,6 +432,7 @@ impl SessionManager {
         let newly_visible: Vec<String> = {
             let mut guard = self.visible_ids.lock().expect("visible_ids mutex poisoned");
             let newly_visible: Vec<String> = next.difference(&guard).cloned().collect();
+            self.focus.on_visible_change(&guard, &next);
             *guard = next;
             newly_visible
         };
@@ -375,129 +464,5 @@ impl SessionManager {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::git::test_support::init_repo;
-    use crate::git::worktrees::add_worktree_with_generated_name;
-    use crate::store::registry::{RegistryStore, Session};
-    use crate::store::settings::SettingsStore;
-    use tokio::sync::Mutex as AsyncMutex;
-
-    fn temp_dir(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "refract-session-manager-test-{label}-{}",
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
-
-    fn make_session(
-        id: &str,
-        repository_id: &str,
-        worktree_path: &std::path::Path,
-        branch: &str,
-    ) -> Session {
-        Session {
-            id: id.to_string(),
-            repository_id: repository_id.to_string(),
-            name: "Test Session".to_string(),
-            branch: branch.to_string(),
-            base_branch: "main".to_string(),
-            worktree_path: worktree_path.to_string_lossy().to_string(),
-            session_dir: None,
-            current_conversation: None,
-            last_message_count: None,
-            last_model: None,
-            last_thinking_level: None,
-            created_at: "2026-01-01T00:00:00.000Z".to_string(),
-            last_activity_at: "2026-01-01T00:00:00.000Z".to_string(),
-            archived_at: None,
-            hidden_at: None,
-            paused_held: None,
-            current_turn_subagents: None,
-            stopped_on_request_conversation: None,
-            stopped_on_request_at_size: None,
-            pinned_model: false,
-        }
-    }
-
-    /// Checks that batched worktree validity still reports the right `stopReason` per Session.
-    /// Covers healthy, broken `.git`, and missing folder, all sharing one repository.
-    #[tokio::test]
-    async fn summaries_reports_the_right_stop_reason_for_every_session_sharing_one_repository() {
-        let repo = init_repo().await;
-        let healthy = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create healthy worktree");
-        let hand_emptied = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create hand-emptied worktree");
-        tokio::fs::remove_file(hand_emptied.worktree_path.join(".git"))
-            .await
-            .expect("remove .git pointer");
-        let removed_worktree_path = repo.with_file_name("removed-worktree-does-not-exist");
-
-        let dir = temp_dir("batched-validity");
-        let mut registry_store = RegistryStore::open(&dir).await.expect("open registry");
-        let repository = Repository {
-            id: "repo-1".to_string(),
-            path: repo.to_string_lossy().to_string(),
-            name: "pinion".to_string(),
-            default_branch: "main".to_string(),
-            added_at: "2026-01-01T00:00:00.000Z".to_string(),
-            color: None,
-        };
-        registry_store
-            .add_repository(repository)
-            .await
-            .expect("add repository");
-        registry_store
-            .add_session(make_session(
-                "healthy",
-                "repo-1",
-                &healthy.worktree_path,
-                "healthy-branch",
-            ))
-            .await
-            .expect("add healthy session");
-        registry_store
-            .add_session(make_session(
-                "hand-emptied",
-                "repo-1",
-                &hand_emptied.worktree_path,
-                "hand-emptied-branch",
-            ))
-            .await
-            .expect("add hand-emptied session");
-        registry_store
-            .add_session(make_session(
-                "removed",
-                "repo-1",
-                &removed_worktree_path,
-                "removed-branch",
-            ))
-            .await
-            .expect("add removed session");
-
-        let registry = Arc::new(AsyncMutex::new(registry_store));
-        let settings = Arc::new(AsyncMutex::new(
-            SettingsStore::open(&dir).await.expect("open settings"),
-        ));
-        let app_handle_slot: Arc<StdMutex<Option<tauri::AppHandle>>> =
-            Arc::new(StdMutex::new(None));
-        let events = EventSink::new(app_handle_slot, registry.clone());
-        let manager = SessionManager::new(registry, settings, events);
-
-        let summaries = manager.summaries().await;
-        let find = |id: &str| {
-            summaries
-                .iter()
-                .find(|s| s["id"] == id)
-                .unwrap_or_else(|| panic!("summary for {id} missing"))
-        };
-        assert_eq!(find("healthy")["stopReason"], "not-started");
-        assert_eq!(find("hand-emptied")["stopReason"], "worktree-missing");
-        assert_eq!(find("removed")["stopReason"], "worktree-missing");
-    }
-}
+#[path = "manager.test.rs"]
+mod tests;

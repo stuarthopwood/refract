@@ -3,23 +3,33 @@
 // (search, State, Project, plus an `extraFilters` slot), a polite results summary, a closed-by-
 // default "N projects skipped" disclosure, the error alert, the one empty state with "Clear
 // filters", optional "Show more", and the rows as `children`.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRightIcon, FunnelIcon, SearchXIcon } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronRightIcon, SearchXIcon } from 'lucide-react'
+import { FilterToggleButton } from '@/components/FilterToggleButton'
 import { FilterTabs } from '@/components/FilterTabs'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
+import { ListRowsSkeleton } from '@/components/LoadingSkeletons'
+import { LoadingOverlay } from '@/components/ui/loading-overlay'
 import { SearchField } from '@/components/SearchField'
+import { InlineStatus } from '@/components/InlineStatus'
+import { effectiveFilterQuery } from '@/components/filterQueryRule'
+import { shouldHandOffFocus } from '@/components/listFocusHandoff'
 import { Button } from '@/components/ui/button'
+import { OUTSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/features/chat/pickerShared'
+import { FILTER_PICKER_CLASS, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RefreshButton } from '@/features/pull-requests/RefreshButton'
 import { formatRelativeTime } from '@/features/sessions/sessionDisplay'
+import { useFilterBarOpen } from '@/state/filter-bar-store'
 import { cn } from '@/lib/utils'
 import type { IpcError } from '../../shared/ipc'
 import type { IssueSkippedProject } from '../../shared/ipc-issues'
 
 export type ListStateFilter = 'open' | 'closed' | 'all'
+
+const FOCUSABLE = 'button, a[href], [tabindex]:not([tabindex="-1"])'
+// A removed Project is echoed by raw id, so a long one must not blow out the disclosure.
+const SKIPPED_NAME_MAX = 80
 
 const STATE_OPTIONS: Array<{ value: ListStateFilter; label: string }> = [
   { value: 'open', label: 'Open' },
@@ -31,6 +41,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   'no-github-remote': 'This project has no GitHub remote.',
   'gh-unavailable': 'GitHub is not available: sign in with the GitHub CLI (gh auth login), or check your connection.',
   'rate-limited': 'GitHub rate limit reached. Try again in a few minutes.'
+}
+
+function withFullStop(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`
 }
 
 function plural(count: number, noun: string): string {
@@ -59,7 +73,13 @@ export interface ProjectListPaneProps<Tab extends string> {
   /** Filters this view adds beside State and Project (for example Issues' Label), and how many are set. */
   extraFilters?: ReactNode
   extraActiveCount?: number
+  /** Chips for the chosen extra filters, shown beneath the pickers (for example dismissible label pills). */
+  filterChips?: ReactNode
+  /** Blurs the rows behind a Loading card while refetching, when rows are already shown. */
+  blurWhileLoading?: boolean
   loading: boolean
+  /** The rows are the on-disk List cache's, shown until the fresh fetch lands: a quiet "refreshing" hint replaces the Loading card and the blur (FR-181 (c)). */
+  stale?: boolean
   fetchedAt: string | null
   error: IpcError | null
   skipped: IssueSkippedProject[]
@@ -72,25 +92,59 @@ export interface ProjectListPaneProps<Tab extends string> {
 
 export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<Tab>) {
   const { noun, idPrefix, state, repositoryIds, projects, skipped, error, itemCount, loading, paging } = props
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useFilterBarOpen(idPrefix)
   const [skippedOpen, setSkippedOpen] = useState(false)
+  // Show more keeps the rows live and focusable (the button hands focus to the first new row), so only a refetch that replaces them blurs.
+  const [loadingMore, setLoadingMore] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const filtersButtonRef = useRef<HTMLButtonElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const capNoteRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const askedForMore = useRef(false)
+  const askedForMore = useRef<number | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
+  // A Refresh replaces the rows, so a pending Show more focus hand-off no longer applies.
+  const refresh = () => {
+    askedForMore.current = null
+    props.onRefresh()
+  }
+
+  // Stale rows stay live and readable while the fresh fetch runs; the hint, not the blur, says they are being replaced.
+  const reloadLocksRows = Boolean(props.blurWhileLoading) && loading && !loadingMore && itemCount > 0 && !props.stale
   const showCapNote = Boolean(paging?.atCap) && !loading
-  // "Show more" keeps its focus while loading (aria-disabled). When the button then vanishes
-  // (cap reached or list exhausted), move focus to the footer note or the list so it is not lost.
+  // A filter change replaces the rows, so a pending Show more focus hand-off must not steal focus.
+  const filterKey = `${state}|${repositoryIds.join(',')}|${props.appliedQuery}`
   useEffect(() => {
+    askedForMore.current = null
+  }, [filterKey])
+  // After "Show more", focus the first newly loaded row; if none arrived, fall back to the cap
+  // note or the list so focus is not lost with the button.
+  useEffect(() => {
+    if (!loading) setLoadingMore(false)
     if (loading) return
-    const asked = askedForMore.current
-    askedForMore.current = false
-    if (!asked || paging?.hasMore) return
-    ;(capNoteRef.current ?? listRef.current)?.focus({ preventScroll: true })
-  }, [loading, paging?.hasMore, showCapNote])
+    const previousCount = askedForMore.current
+    askedForMore.current = null
+    if (previousCount === null) return
+    const row = listRef.current?.children[previousCount]
+    const target = row?.matches(FOCUSABLE) ? row : row?.querySelector<HTMLElement>(FOCUSABLE)
+    if (target instanceof HTMLElement) target.focus()
+    else if (!paging?.hasMore) (capNoteRef.current ?? listRef.current)?.focus({ preventScroll: true })
+  }, [loading, itemCount, paging?.hasMore, showCapNote])
+
+  // `inert` on the rows would drop focus to the body, and an inert element cannot take it, so the
+  // non-inert scroller holds focus for the reload and the rows get it back afterwards.
+  const handedOff = useRef(false)
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (shouldHandOffFocus(reloadLocksRows, Boolean(active && listRef.current?.contains(active)))) {
+      scrollRef.current?.focus({ preventScroll: true })
+      handedOff.current = true
+    } else if (!reloadLocksRows && handedOff.current) {
+      handedOff.current = false
+      if (document.activeElement === scrollRef.current) listRef.current?.focus({ preventScroll: true })
+    }
+  }, [reloadLocksRows])
 
   const activeFilterCount =
     (props.appliedQuery.trim() !== '' ? 1 : 0) +
@@ -112,37 +166,28 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
 
   const projectSummary =
     repositoryIds.length === 0 ? 'All projects' : `${repositoryIds.length} of ${projects.length} projects`
-  const resultsSummary = loading
-    ? 'Loading…'
-    : props.fetchedAt
-      ? `${plural(itemCount, noun.singular)} across ${plural(props.projectCount, 'project')}`
-      : ''
+  const resultsSummary = props.stale && itemCount > 0
+    ? `Saved ${plural(itemCount, noun.singular)} · refreshing…`
+    : loading
+      ? 'Loading…'
+      : props.fetchedAt
+        ? `${plural(itemCount, noun.singular)} across ${plural(props.projectCount, 'project')}`
+        : ''
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-hidden p-2">
       <div className="flex items-center gap-1">
         <FilterTabs value={props.tab} onValueChange={props.onTabChange} tabs={props.tabs} />
         <div className="flex shrink-0 items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild aria-describedby={undefined}>
-              <Button
-                ref={filtersButtonRef}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={filtersLabel}
-                aria-expanded={filtersOpen}
-                aria-controls={filtersOpen ? panelId : undefined}
-                onClick={() => setFiltersOpen((open) => !open)}
-                className={cn('relative aria-expanded:bg-muted aria-expanded:text-foreground', COMPOSER_BUTTON_FOCUS_CLASS)}
-              >
-                <FunnelIcon aria-hidden className="size-4" />
-                {activeFilterCount > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{filtersLabel}</TooltipContent>
-          </Tooltip>
-          <RefreshButton loading={loading} onClick={props.onRefresh} label={`Refresh ${noun.plural}`} />
+          <FilterToggleButton
+            ref={filtersButtonRef}
+            label={filtersLabel}
+            open={filtersOpen}
+            active={activeFilterCount > 0}
+            panelId={panelId}
+            onToggle={() => setFiltersOpen((open) => !open)}
+          />
+          <RefreshButton loading={loading} onClick={refresh} label={`Refresh ${noun.plural}`} />
         </div>
       </div>
       {filtersOpen && (
@@ -152,9 +197,9 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
             onValueChange={(value) => {
               props.onQueryChange(value)
               // Emptying a search that was applied refetches at once.
-              if (value === '' && props.appliedQuery !== '') props.onRefresh()
+              if (effectiveFilterQuery(value) === '' && props.appliedQuery !== '') refresh()
             }}
-            onSubmit={props.onRefresh}
+            onSubmit={refresh}
             label={`Search ${noun.plural}`}
             placeholder={`Search ${noun.plural}`}
             className="h-8"
@@ -162,10 +207,10 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
           />
           <div className="flex flex-wrap items-center gap-2">
             <Select value={state} onValueChange={(value) => props.onStateChange(value as ListStateFilter)}>
-              <SelectTrigger aria-label="State" className="w-28 shrink-0">
+              <SelectTrigger aria-label="State" className="shrink-0">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent position="popper">
+              <SelectContent>
                 {STATE_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
@@ -179,15 +224,16 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
               options={projects.map((project) => ({ value: project.id, label: project.name }))}
               selected={repositoryIds}
               onChange={props.onRepositoryIdsChange}
-              className="min-w-0 max-w-44 flex-1"
+              className={FILTER_PICKER_CLASS}
             />
             {props.extraFilters}
           </div>
+          {props.filterChips}
         </div>
       )}
       <div className="text-xs text-muted-foreground" role="status" aria-live="polite">
         {resultsSummary}
-        {props.fetchedAt && !loading ? ` · Last updated ${formatRelativeTime(props.fetchedAt)}` : ''}
+        {props.fetchedAt && !loading && !props.stale ? ` · Last updated ${formatRelativeTime(props.fetchedAt)}` : ''}
       </div>
       {skipped.length > 0 && !friendlyError && (
         <div className="text-xs text-muted-foreground">
@@ -195,7 +241,7 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
             type="button"
             aria-expanded={skippedOpen}
             onClick={() => setSkippedOpen((open) => !open)}
-            className="flex items-center gap-1 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            className={cn('flex items-center gap-1 rounded-sm', OUTSET_FOCUS_OUTLINE_CLASS)}
           >
             <ChevronRightIcon aria-hidden className={cn('size-3.5 transition-transform', skippedOpen && 'rotate-90')} />
             {plural(skipped.length, 'project')} skipped
@@ -204,19 +250,20 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
             <ul className="mt-1 flex flex-col gap-1 pl-4">
               {skipped.map((project) => (
                 <li key={project.repositoryId}>
-                  {project.repositoryName}: {ERROR_MESSAGES[project.code] ?? project.message}
+                  {project.repositoryName.length > SKIPPED_NAME_MAX ? `${project.repositoryName.slice(0, SKIPPED_NAME_MAX)}…` : project.repositoryName}:{' '}
+                  {ERROR_MESSAGES[project.code] ?? project.message}
                 </li>
               ))}
             </ul>
           )}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollRef} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">
         {friendlyError ? (
-          <div role="alert" className="p-4 text-sm text-destructive">
-            {friendlyError}
-          </div>
-        ) : itemCount === 0 && !loading ? (
+          <InlineStatus tone="error">{friendlyError}</InlineStatus>
+        ) : itemCount === 0 && loading ? (
+          <ListRowsSkeleton />
+        ) : itemCount === 0 ? (
           activeFilterCount > 0 ? (
             <Empty>
               <EmptyHeader>
@@ -227,7 +274,7 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
               </EmptyHeader>
               <EmptyContent>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => {
                     // The view's fetch effect refetches once the filters reset.
                     props.onClearFilters()
@@ -243,30 +290,33 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
           )
         ) : (
           <>
+            <LoadingOverlay loading={reloadLocksRows}>
             <div
               ref={listRef}
               tabIndex={-1}
-              className="flex flex-col divide-y divide-divider outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="flex flex-col divide-y divide-divider outline-none focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               {props.children}
             </div>
+            </LoadingOverlay>
             {failedLoadMore && error && (
-              <div role="alert" className="p-2 text-center text-xs text-destructive">
-                {ERROR_MESSAGES[error.code] ?? error.message} Try Show more again.
-              </div>
+              <InlineStatus tone="error" density="compact" className="p-2 text-center">
+                {withFullStop(ERROR_MESSAGES[error.code] ?? error.message)} Try Show more again.
+              </InlineStatus>
             )}
             {paging?.hasMore && (
               <div className="flex justify-center p-2">
                 <Button
                   ref={moreRef}
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   aria-disabled={loading}
-                  className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                  className="aria-disabled:opacity-50"
                   onClick={() => {
                     if (loading) return
-                    askedForMore.current = true
+                    askedForMore.current = itemCount
+                    setLoadingMore(true)
                     paging.onLoadMore()
                   }}
                 >
@@ -278,7 +328,7 @@ export function ProjectListPane<Tab extends string>(props: ProjectListPaneProps<
               <div
                 ref={capNoteRef}
                 tabIndex={-1}
-                className="p-2 text-center text-xs text-muted-foreground outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+                className="p-2 text-center text-xs text-muted-foreground outline-none focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-ring"
               >
                 Showing the first {paging?.cap}, narrow with filters.
               </div>

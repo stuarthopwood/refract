@@ -1,5 +1,5 @@
 // `gh` access for pull request management: no shell, argument arrays, and an absolute resolved
-// path (Windows would otherwise search `cwd` before PATH). `pr_lookup.rs` keeps its own plumbing.
+// path (Windows would otherwise search `cwd` before PATH).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -9,9 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::git::git::git_raw;
-
-/// Windows-only: `CREATE_NO_WINDOW` so no console flashes for the `gh` child.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::git::repo_trust::RepoTrust;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GhErrorCode {
@@ -23,6 +21,8 @@ pub enum GhErrorCode {
     GhNotFound,
     GhFailed,
     Timeout,
+    /// The pull request moved on GitHub after the caller read it (an atomic update refused it).
+    Stale,
 }
 
 impl GhErrorCode {
@@ -36,6 +36,7 @@ impl GhErrorCode {
             Self::GhNotFound => "gh-not-found",
             Self::GhFailed => "gh-failed",
             Self::Timeout => "timeout",
+            Self::Stale => "stale",
         }
     }
 }
@@ -76,6 +77,10 @@ pub struct GhRawResult {
 /// Resolves `gh`: the portable install is rechecked every call (no relaunch needed); the `PATH`
 /// fallback is cached. Shared with `updates::gh_client` (#829).
 pub(crate) fn resolve_gh() -> Result<std::path::PathBuf, ()> {
+    #[cfg(test)]
+    if super::gh_fake::is_active() {
+        return Ok(PathBuf::from("gh"));
+    }
     if let Some(dir) = dirs::data_local_dir() {
         let candidate = dir.join("refract").join("tools").join("gh").join("gh.exe");
         if candidate.is_file() {
@@ -87,7 +92,8 @@ pub(crate) fn resolve_gh() -> Result<std::path::PathBuf, ()> {
     CACHE.clone()
 }
 
-/// Runs `gh <args>` with no shell in `cwd`; fails only when `gh` is not found.
+/// Runs `gh <args>` with no shell in `cwd` as an untrusted Project: the git `gh` spawns gets the
+/// hardening of `git::repo_trust`. Fails only when `gh` is not found.
 /// `not_found_code` and `timeout` are overridable for `cli.rs` and `updates::gh_client` (#829).
 pub async fn gh_raw(
     cwd: &Path,
@@ -95,6 +101,22 @@ pub async fn gh_raw(
     not_found_code: Option<GhErrorCode>,
     timeout: Duration,
 ) -> Result<GhRawResult, GhError> {
+    gh_raw_for(RepoTrust::Untrusted, cwd, args, not_found_code, timeout).await
+}
+
+/// `gh_raw` for a Project whose trust the caller holds: a trusted Project's hooks and git config
+/// apply to the git `gh` runs, an untrusted one's do not.
+pub async fn gh_raw_for(
+    trust: RepoTrust,
+    cwd: &Path,
+    args: &[&str],
+    not_found_code: Option<GhErrorCode>,
+    timeout: Duration,
+) -> Result<GhRawResult, GhError> {
+    #[cfg(test)]
+    if let Some(result) = super::gh_fake::run(args) {
+        return Ok(result);
+    }
     let gh_path = resolve_gh().map_err(|_| {
         GhError::new(
             not_found_code.unwrap_or(GhErrorCode::GhUnavailable),
@@ -102,12 +124,7 @@ pub async fn gh_raw(
         )
     })?;
 
-    let mut command = tokio::process::Command::new(&gh_path);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .creation_flags(CREATE_NO_WINDOW);
-    command.kill_on_drop(true);
+    let mut command = super::gh_command::build(&gh_path, cwd, args, trust);
 
     let output_future = command.output();
     match tokio::time::timeout(timeout, output_future).await {
@@ -213,6 +230,38 @@ pub async fn gh_graphql<T: serde::de::DeserializeOwned>(
     query: &str,
     variables: &[(&str, GraphqlValue<'_>)],
 ) -> Result<T, GhError> {
+    let parsed = graphql_response::<T>(cwd, query, variables, false).await?;
+    if let Some(message) = joined_errors(&parsed) {
+        return Err(GhError::new(GhErrorCode::GithubFailed, message));
+    }
+    parsed.data.ok_or_else(no_graphql_data)
+}
+
+/// Like `gh_graphql`, but keeps `data` when GraphQL reports errors beside it: an aliased field that
+/// is not found fails only itself (`null` plus a `NOT_FOUND` error), not the siblings.
+pub async fn gh_graphql_partial<T: serde::de::DeserializeOwned>(
+    cwd: &Path,
+    query: &str,
+    variables: &[(&str, GraphqlValue<'_>)],
+) -> Result<T, GhError> {
+    let parsed = graphql_response::<T>(cwd, query, variables, true).await?;
+    match parsed.data {
+        Some(data) => Ok(data),
+        None => Err(match joined_errors(&parsed) {
+            Some(message) => GhError::new(GhErrorCode::GithubFailed, message),
+            None => no_graphql_data(),
+        }),
+    }
+}
+
+/// `keep_partial`: `gh api` exits non-zero whenever the response has `errors`, yet still prints the
+/// JSON, so a caller that accepts partial data reads it from a failed exit too.
+async fn graphql_response<T: serde::de::DeserializeOwned>(
+    cwd: &Path,
+    query: &str,
+    variables: &[(&str, GraphqlValue<'_>)],
+    keep_partial: bool,
+) -> Result<GraphqlResponse<T>, GhError> {
     let mut owned_args: Vec<String> = vec![
         "api".to_string(),
         "graphql".to_string(),
@@ -234,30 +283,39 @@ pub async fn gh_graphql<T: serde::de::DeserializeOwned>(
     let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
     let result = gh_raw(cwd, &args, None, Duration::from_millis(TIMEOUT_MS)).await?;
     if result.code != 0 {
-        return Err(map_gh_failure(&result.stderr, &result.stdout));
+        let partial = keep_partial
+            .then(|| serde_json::from_str::<GraphqlResponse<T>>(&result.stdout).ok())
+            .flatten()
+            .filter(|response| response.data.is_some());
+        return partial.ok_or_else(|| map_gh_failure(&result.stderr, &result.stdout));
     }
-    let parsed: GraphqlResponse<T> = serde_json::from_str(&result.stdout).map_err(|_| {
+    serde_json::from_str(&result.stdout).map_err(|_| {
         GhError::new(
             GhErrorCode::GithubFailed,
             "gh api graphql returned invalid JSON.",
         )
-    })?;
-    if let Some(errors) = &parsed.errors {
-        if !errors.is_empty() {
-            let joined = errors
-                .iter()
-                .map(|e| e.message.as_str())
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(GhError::new(GhErrorCode::GithubFailed, joined));
-        }
-    }
-    parsed.data.ok_or_else(|| {
-        GhError::new(
-            GhErrorCode::GithubFailed,
-            "gh api graphql returned no data.",
-        )
     })
+}
+
+fn joined_errors<T>(response: &GraphqlResponse<T>) -> Option<String> {
+    let errors = response
+        .errors
+        .as_ref()
+        .filter(|errors| !errors.is_empty())?;
+    Some(
+        errors
+            .iter()
+            .map(|e| e.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; "),
+    )
+}
+
+fn no_graphql_data() -> GhError {
+    GhError::new(
+        GhErrorCode::GithubFailed,
+        "gh api graphql returned no data.",
+    )
 }
 
 pub enum GraphqlValue<'a> {

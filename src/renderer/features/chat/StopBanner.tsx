@@ -1,10 +1,14 @@
 // #746: the ChatPane stop/failure banner (Terminated unexpectedly, The agent stopped, start-failed,
 // Worktree missing) on the shared `PaneBanner`. `data-pane-banner` sits on the wrapper so
 // `focusPaneContent` (lib/focus.ts) focuses the first enabled button, which is always the primary.
+import { useId } from 'react'
 import type { Ref } from 'react'
 import { PaneBanner } from '@/components/PaneBanner'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { disclosureToggleClassName } from './linkStyles'
+import type { PaneActionState } from './paneAction'
 
 type StopReason = string | undefined
 
@@ -14,7 +18,8 @@ interface StopBannerProps {
   showTerminatedTitle: boolean
   pendingToolNames?: string[]
   canResume: boolean
-  busy: { recovering: boolean; startingNew: boolean; resuming: boolean }
+  /** The pane's single action state (`paneAction.ts`): replaces the three separate busy flags. */
+  action: PaneActionState
   startFailureDetails?: string
   detailsOpen: boolean
   detailsId: string
@@ -22,11 +27,14 @@ interface StopBannerProps {
   onRecover: () => void
   onResume: () => void
   onStartNew: () => void
-  onRecreateWorktree: () => void
+  /** Absent for a Personal Agent, which has no worktree to recreate. */
+  onRecreateWorktree?: () => void
   onArchive: () => void
   onDelete: () => void
   startNewButtonRef: Ref<HTMLButtonElement>
   deleteButtonRef: Ref<HTMLButtonElement>
+  /** True while the Session is being deleted in the background: no second delete, and no recover/resume/restart against its worktree. */
+  deleting: boolean
 }
 
 function bannerText(
@@ -52,31 +60,55 @@ function bannerText(
   }
 }
 
+// The running action keeps full opacity (its spinner says it is busy); only the blocked others dim.
 const BUSY_CLASS = 'aria-disabled:opacity-50'
+const RUNNING_CLASS = 'aria-disabled:opacity-100'
 const guard = (busy: boolean, fn: () => void) => () => {
   if (!busy) fn()
 }
 
 export function StopBanner(p: StopBannerProps) {
-  const { recovering, startingNew, resuming } = p.busy
-  const busyAny = recovering || startingNew || resuming
-  const busyStart = recovering || startingNew
+  const { action } = p
+  const recovering = action === 'recovering'
+  const startingNew = action === 'starting-new'
+  const resuming = action === 'resuming'
+  // One pane action state: while any action runs or an open is in flight, every action button is disabled (FR-381, FR-387).
+  const busyAny = action !== 'idle' || p.deleting
   const text = bannerText(p.stopReason, p.stopDetail, p.showTerminatedTitle, p.pendingToolNames)
+  const titleId = useId()
   return (
-    <div data-pane-banner className="shrink-0 px-4 pt-4">
-      <PaneBanner title={text.title} detail={text.detail} detailMono={!text.prose}>
+    <div
+      data-pane-banner
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      className={cn(
+        `shrink-0 px-4 pt-4 ${INSET_FOCUS_RING_CLASS}`,
+        // Without the details block the banner has no bottom content to supply spacing.
+        !p.startFailureDetails && 'pb-2'
+      )}
+    >
+      <PaneBanner title={text.title} titleId={titleId} detail={text.detail} detailMono={!text.prose}>
         {p.canResume && (
           <>
             {p.stopReason === 'agent-exited' && (
-              <Button size="xs" variant="outline" aria-disabled={busyAny || undefined} className={BUSY_CLASS} onClick={guard(busyAny, p.onRecover)}>
-                {recovering ? 'Retrying…' : 'Recover'}
+              <Button
+                size="xs"
+                variant="ghost"
+                loading={recovering}
+                aria-disabled={busyAny || undefined}
+                className={recovering ? RUNNING_CLASS : BUSY_CLASS}
+                onClick={guard(busyAny, p.onRecover)}
+              >
+                {recovering ? 'Recovering…' : 'Recover'}
               </Button>
             )}
             <Button
               size="xs"
-              variant={p.stopReason === 'agent-exited' ? 'text' : 'outline'}
+              variant={p.stopReason === 'agent-exited' ? 'text' : 'ghost'}
+              loading={resuming}
               aria-disabled={busyAny || undefined}
-              className={BUSY_CLASS}
+              className={resuming ? RUNNING_CLASS : BUSY_CLASS}
               onClick={guard(busyAny, p.onResume)}
             >
               {resuming ? 'Resuming…' : 'Resume'}
@@ -85,23 +117,47 @@ export function StopBanner(p: StopBannerProps) {
         )}
         {p.stopReason === 'start-failed' && (
           <>
-            <Button size="xs" variant="outline" aria-disabled={busyStart || undefined} className={BUSY_CLASS} onClick={guard(busyStart, p.onRecover)}>
+            <Button
+              size="xs"
+              variant="ghost"
+              loading={recovering}
+              aria-disabled={busyAny || undefined}
+              className={recovering ? RUNNING_CLASS : BUSY_CLASS}
+              onClick={guard(busyAny, p.onRecover)}
+            >
               {recovering ? 'Retrying…' : 'Retry'}
             </Button>
-            <Button ref={p.startNewButtonRef} size="xs" variant="text" aria-disabled={busyStart || undefined} className={BUSY_CLASS} onClick={guard(busyStart, p.onStartNew)}>
+            <Button
+              ref={p.startNewButtonRef}
+              size="xs"
+              variant="text"
+              loading={startingNew}
+              aria-disabled={busyAny || undefined}
+              className={startingNew ? RUNNING_CLASS : BUSY_CLASS}
+              onClick={guard(busyAny, p.onStartNew)}
+            >
               {startingNew ? 'Starting…' : 'Start new conversation'}
             </Button>
           </>
         )}
         {p.stopReason === 'worktree-missing' && (
           <>
-            <Button size="xs" variant="outline" onClick={p.onRecreateWorktree}>
-              Recreate worktree
-            </Button>
-            <Button size="xs" variant="text" onClick={p.onArchive}>
+            {p.onRecreateWorktree && (
+              <Button size="xs" variant="ghost" aria-disabled={p.deleting || undefined} className={BUSY_CLASS} onClick={guard(p.deleting, p.onRecreateWorktree)}>
+                Recreate worktree
+              </Button>
+            )}
+            <Button size="xs" variant="text" aria-disabled={p.deleting || undefined} className={BUSY_CLASS} onClick={guard(p.deleting, p.onArchive)}>
               Archive
             </Button>
-            <Button ref={p.deleteButtonRef} size="xs" variant="text-destructive" onClick={p.onDelete}>
+            <Button
+              ref={p.deleteButtonRef}
+              size="xs"
+              variant="text-destructive"
+              aria-disabled={p.deleting || undefined}
+              className={BUSY_CLASS}
+              onClick={guard(p.deleting, p.onDelete)}
+            >
               Delete
             </Button>
           </>
@@ -126,7 +182,7 @@ export function StopBanner(p: StopBannerProps) {
             role="region"
             tabIndex={0}
             aria-label="Start failure details"
-            className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words p-1 text-xs text-muted-foreground outline-none focus-visible:outline-hidden focus-visible:outline-offset-[-2px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className={cn('mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words p-1 text-xs text-muted-foreground', INSET_FOCUS_RING_CLASS)}
           >
             {p.startFailureDetails}
           </pre>

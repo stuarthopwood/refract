@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { ColorPicker } from '@/components/ColorPicker'
 import type { ColorPickerPreset } from '@/components/ColorPicker'
-import { PROJECT_PRESETS, adjustForContrast, nearStateColor, parseHex, projectColorCss } from '@/lib/projectColor'
+import { DEFAULT_PICKER_HEX, PROJECT_PRESETS, adjustForContrast, nearStateColor, parseHex, projectColorCss } from '@/lib/projectColor'
 import { useSidebarRgb } from './useSidebarRgb'
 import type { ProjectColor, Repository } from '../../../shared/model'
 
@@ -66,7 +66,7 @@ export function ProjectColorPopover({
   const canApply = changed && !hexInvalid && !hexEmptyCustom
   const preview = projectColorCss(draft ?? undefined, background)
   const nearState = draft?.kind === 'custom' ? nearStateColor(draft.hex) : null
-  const pickerHex = draft?.kind === 'custom' ? draft.hex : parseHex(hexText) ? hexText.trim() : '#7c9cf0'
+  const pickerHex = draft?.kind === 'custom' ? draft.hex : parseHex(hexText) ? hexText.trim() : DEFAULT_PICKER_HEX
 
   function pickCustom(hex: string) {
     setHexText(hex)
@@ -132,7 +132,7 @@ export function ProjectColorPopover({
           presetValue={draft?.kind === 'preset' ? draft.id : null}
           onPresetChange={pickPreset}
           presetsAction={
-            <Button variant="outline" size="sm" aria-disabled={!draft || undefined} className="aria-disabled:opacity-50" onClick={() => draft && resetDraft()}>
+            <Button variant="ghost" size="sm" aria-disabled={!draft || undefined} className="aria-disabled:opacity-50" onClick={() => draft && resetDraft()}>
               Reset to default
             </Button>
           }
@@ -154,7 +154,7 @@ export function ProjectColorPopover({
           />
           {hexTouched && hexInvalid && (
             <p id={hexErrorId} className="text-xs text-destructive">
-              Enter a hex colour like #1a9 or #11aa99.
+              Enter a 3 or 6 digit hex colour starting with #.
             </p>
           )}
         </div>
@@ -175,7 +175,7 @@ export function ProjectColorPopover({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button

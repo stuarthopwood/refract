@@ -332,6 +332,14 @@ opening a Session's prior Conversation shows the same transcript as before the r
   (`tauri.vite.config.ts`) and HTML entry (`tauri/index.html`) without modifying any file under
   `src/renderer`. **Superseded 2026-10-13 by promotion (epic #797, R1 #784)**: `dev`/`build` are
   renamed to run Tauri, and the Electron scripts moved to `dev:electron`/`build:electron`.
+- **FR-017** (new, 2026-11-27, issues #1806 and #1807, Decided Stuart 2026-11-27): GitHub Actions
+  runs only a fast tier, on pull requests to `main` (`.github/workflows/pr-fast.yml`): `pnpm
+  typecheck`, `pnpm test`, and the `check:*` steps that need no cargo or Windows, on
+  `ubuntu-latest`, with no cargo, no Windows runner, no push trigger and no nightly run. The full
+  suite stays `pnpm ci:local`, which replays `.github/ci-local.yml` (outside `.github/workflows/`,
+  so Actions never runs it) and is the merge gate. This supersedes the "GitHub CI is disabled"
+  verification route in Clarifications and the `.github/workflows/ci.yml` reference in the
+  parity-gate carve-out above, which now lives in `.github/ci-local.yml`.
 
 ### Key Entities
 

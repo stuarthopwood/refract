@@ -4,3 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # CodeQL fails unless every github/codeql-action step runs the same version.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
+      codeql-action-security:
+        applies-to: security-updates
+        patterns:
+          - "github/codeql-action*"

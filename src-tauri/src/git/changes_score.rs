@@ -145,6 +145,7 @@ pub(super) async fn score_untracked_file(
                 FilePreviewKind::TooLarge => (0, 0, true),
                 // Binary, race, error, or image: nothing countable, so 0/0 and not partial.
                 FilePreviewKind::Binary
+                | FilePreviewKind::InvalidUtf8
                 | FilePreviewKind::Deleted
                 | FilePreviewKind::ReadError
                 | FilePreviewKind::Image => (0, 0, false),

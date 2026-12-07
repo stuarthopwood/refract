@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::notice_prefixes::HIDDEN_TOOL_NOTICE_PREFIX;
 use super::{
-    now_ms, NoticeLevel, SubagentStatus, TranscriptItem, ASYNC_RESULT_CUSTOM_TYPE,
+    now_ms, NoticeLevel, SubagentStatus, TranscriptItem, TranscriptState, ASYNC_RESULT_CUSTOM_TYPE,
     SUBAGENT_NAME_LENGTH,
 };
 
@@ -26,6 +26,7 @@ pub(super) fn hidden_tool_failure_notice(
         id: format!("{HIDDEN_TOOL_NOTICE_PREFIX}{tool_call_id}"),
         level: NoticeLevel::Error,
         text,
+        source: None,
     }
 }
 
@@ -113,6 +114,8 @@ pub(super) fn upsert_subagent_items(
                 duration_ms: None,
                 result: None,
                 job_id: None,
+                role: None,
+                overall_goal: None,
                 message_id: String::new(),
                 async_settled: false,
             })),
@@ -121,20 +124,140 @@ pub(super) fn upsert_subagent_items(
     items
 }
 
-/// `pending`/`running` are the only in-flight statuses; any other string is a completion/failure.
-/// `running` must not hit the `Done` catch-all or a live agent shows as finished.
-fn map_progress_status(status: Option<&str>) -> SubagentStatus {
-    match status {
-        Some("cancelled") | Some("aborted") => SubagentStatus::Cancelled,
-        Some("failed") | Some("error") => SubagentStatus::Error,
-        Some("pending") | Some("running") => SubagentStatus::Running,
-        None => SubagentStatus::Running,
-        Some(_) => SubagentStatus::Done,
+/// One OMP status word -> outcome, shared with the session's Agents summaries so the pill, panel
+/// and chain row never read the same word differently (#1437).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgressOutcome {
+    Running,
+    Finished,
+    Failed,
+    Cancelled,
+}
+
+/// Absent, empty and in-flight words are `Running`; any other unrecognised word counts as success.
+pub fn classify_progress_status(status: Option<&str>) -> ProgressOutcome {
+    let lower = status.unwrap_or("").trim().to_lowercase();
+    let word_starts = |stems: &[&str]| {
+        lower
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| stems.iter().any(|stem| word.starts_with(stem)))
+    };
+    if word_starts(&["cancel", "abort"]) {
+        return ProgressOutcome::Cancelled;
+    }
+    if word_starts(&["fail", "error"]) {
+        return ProgressOutcome::Failed;
+    }
+    if matches!(
+        lower.as_str(),
+        "pending" | "running" | "started" | "queued" | "spawned" | ""
+    ) {
+        return ProgressOutcome::Running;
+    }
+    ProgressOutcome::Finished
+}
+
+fn outcome_to_status(outcome: ProgressOutcome) -> SubagentStatus {
+    match outcome {
+        ProgressOutcome::Running => SubagentStatus::Running,
+        ProgressOutcome::Finished => SubagentStatus::Done,
+        ProgressOutcome::Failed => SubagentStatus::Error,
+        ProgressOutcome::Cancelled => SubagentStatus::Cancelled,
     }
 }
 
+fn map_progress_status(status: Option<&str>) -> SubagentStatus {
+    outcome_to_status(classify_progress_status(status))
+}
+
+impl TranscriptState {
+    /// Settles a still-running `subagent` item from a lifecycle, jobs or progress signal (#1437).
+    /// A settled item never moves back, so a late signal cannot rewrite a result.
+    pub fn settle_subagent(
+        &mut self,
+        tool_call_id: &str,
+        spec_index: u32,
+        outcome: ProgressOutcome,
+        duration_ms: Option<i64>,
+    ) {
+        if outcome == ProgressOutcome::Running {
+            return;
+        }
+        let Some(pos) = self.items.iter().rposition(|item| {
+            matches!(item.as_ref(), TranscriptItem::Subagent { tool_call_id: t, spec_index: s, status: SubagentStatus::Running, .. } if t == tool_call_id && *s == spec_index)
+        }) else {
+            return;
+        };
+        if let TranscriptItem::Subagent {
+            status,
+            duration_ms: item_duration,
+            started_at,
+            ..
+        } = Arc::make_mut(&mut self.items[pos])
+        {
+            *status = outcome_to_status(outcome);
+            *item_duration = duration_ms
+                .filter(|d| *d > 0)
+                .or_else(|| started_at.map(|sa| (now_ms() - sa).max(0)));
+        }
+    }
+}
+
+/// A background `task` call returns at once with one still-running `progress[]` entry per agent
+/// (`id` is the job id, `task` the brief). When no `subagent` item exists for the call (its start
+/// frame or echoed call was never seen) those entries are the only record, so build the card from them.
+fn items_from_spawn_result(
+    mut items: Vec<Arc<TranscriptItem>>,
+    tool_call_id: &str,
+    is_error: bool,
+    details: &Value,
+    live: bool,
+) -> Vec<Arc<TranscriptItem>> {
+    let Some(progress) = details.get("progress").and_then(Value::as_array) else {
+        return items;
+    };
+    let entry_id = |entry: &Value| entry.get("id").and_then(Value::as_str).map(String::from);
+    let spawned = !is_error
+        && !progress.is_empty()
+        && progress.iter().all(|entry| entry_id(entry).is_some())
+        && progress.iter().any(|entry| {
+            let status = entry.get("status").and_then(Value::as_str);
+            classify_progress_status(status) == ProgressOutcome::Running
+        });
+    if !spawned {
+        return items;
+    }
+    for (index, entry) in progress.iter().enumerate() {
+        let job_id = entry_id(entry);
+        let spec = serde_json::json!({
+            "name": job_id.clone().unwrap_or_default(),
+            "task": entry.get("task").and_then(Value::as_str).unwrap_or(""),
+        });
+        let status = map_progress_status(entry.get("status").and_then(Value::as_str));
+        items.push(Arc::new(TranscriptItem::Subagent {
+            id: format!("subagent:{tool_call_id}:{index}"),
+            tool_call_id: tool_call_id.to_string(),
+            spec_index: index as u32,
+            name: subagent_name(&spec),
+            task: task_text(&spec),
+            context: None,
+            status,
+            started_at: live.then(now_ms),
+            duration_ms: None,
+            result: None,
+            job_id,
+            role: None,
+            overall_goal: None,
+            message_id: String::new(),
+            async_settled: false,
+        }));
+    }
+    items
+}
+
 /// Applies a `task` call's live end or history `toolResult` to every `subagent` item sharing
-/// `tool_call_id`; returns `items` unchanged when none exist so callers fall back to a `tool` item.
+/// `tool_call_id`; with none, a background spawn result builds them and anything else returns `items`
+/// unchanged so callers fall back to a `tool` item.
 pub(super) fn apply_batch_task_result(
     items: Vec<Arc<TranscriptItem>>,
     tool_call_id: &str,
@@ -152,7 +275,7 @@ pub(super) fn apply_batch_task_result(
         .map(|(i, _)| i)
         .collect();
     if subagent_positions.is_empty() {
-        return items;
+        return items_from_spawn_result(items, tool_call_id, is_error, details, live);
     }
     let progress = details.get("progress").and_then(Value::as_array);
     let fallback_status = if is_error {
@@ -198,6 +321,8 @@ pub(super) fn apply_batch_task_result(
             }
             if let Some(entry) = entry {
                 let entry_status = entry.get("status").and_then(Value::as_str);
+                // An async `task` returns at spawn with entries still running; the item stays
+                // Running until a jobs or lifecycle signal settles it with a real duration (#1623).
                 *status = map_progress_status(entry_status);
                 if let Some(jid) = entry_job_id {
                     *job_id = Some(jid);
@@ -241,21 +366,20 @@ pub(super) fn apply_async_result_jobs(
     let mut claimed = vec![false; items.len()];
     for job in jobs {
         let job_status = job.get("status").and_then(Value::as_str);
-        if matches!(job_status, Some("pending") | Some("running")) {
+        // A job with a missing or empty status arrived already finished.
+        let outcome = if matches!(job_status, None | Some("")) {
+            ProgressOutcome::Finished
+        } else {
+            classify_progress_status(job_status)
+        };
+        if outcome == ProgressOutcome::Running {
             continue;
         }
         let jid = job_id_of(job);
         let label = job.get("label").and_then(Value::as_str);
-        // omp's job records use `failed`/`error` (-> error) and `cancelled`/`aborted` (-> Cancelled).
-        let is_cancelled = matches!(job_status, Some("cancelled") | Some("aborted"));
-        let failed = matches!(job_status, Some("failed") | Some("error"));
-        let new_status = if is_cancelled {
-            SubagentStatus::Cancelled
-        } else if failed {
-            SubagentStatus::Error
-        } else {
-            SubagentStatus::Done
-        };
+        let is_cancelled = outcome == ProgressOutcome::Cancelled;
+        let failed = outcome == ProgressOutcome::Failed;
+        let new_status = outcome_to_status(outcome);
         let error_text = job.get("errorText").and_then(Value::as_str);
         let result_text = job.get("resultText").and_then(Value::as_str);
         let schema_data = job.get("schema").and_then(|s| s.get("data"));
@@ -345,6 +469,28 @@ pub(super) fn apply_async_result_jobs(
     items
 }
 
+/// History has no live process, so an item still Running after replay (every later job result
+/// already applied) will never get a settle signal; settle it Done rather than spin (#1623).
+pub(super) fn settle_unsettled_history_subagents(items: &mut [Arc<TranscriptItem>]) -> bool {
+    let mut changed = false;
+    for item in items.iter_mut() {
+        if !matches!(
+            item.as_ref(),
+            TranscriptItem::Subagent {
+                status: SubagentStatus::Running,
+                ..
+            }
+        ) {
+            continue;
+        }
+        if let TranscriptItem::Subagent { status, .. } = Arc::make_mut(item) {
+            *status = SubagentStatus::Done;
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// `details.jobs[]` reader shared by `tool_execution_end`/`toolResult` for the `wait` tool.
 pub(super) fn jobs_from_details(details: &Value) -> Option<Vec<Value>> {
     details.get("jobs").and_then(Value::as_array).cloned()
@@ -398,6 +544,8 @@ pub(super) fn build_message_subagent_items(
                 duration_ms,
                 result: sub_result,
                 job_id,
+                role,
+                overall_goal,
                 async_settled,
                 ..
             }) => result.push(TranscriptItem::Subagent {
@@ -412,6 +560,8 @@ pub(super) fn build_message_subagent_items(
                 duration_ms: *duration_ms,
                 result: sub_result.clone(),
                 job_id: job_id.clone(),
+                role: role.clone(),
+                overall_goal: overall_goal.clone(),
                 message_id: message_id.to_string(),
                 async_settled: *async_settled,
             }),
@@ -427,6 +577,8 @@ pub(super) fn build_message_subagent_items(
                 duration_ms: None,
                 result: None,
                 job_id: None,
+                role: None,
+                overall_goal: None,
                 message_id: message_id.to_string(),
                 async_settled: false,
             }),
@@ -434,3 +586,7 @@ pub(super) fn build_message_subagent_items(
     }
     result
 }
+
+#[cfg(test)]
+#[path = "subagent_items_tests.rs"]
+mod tests;

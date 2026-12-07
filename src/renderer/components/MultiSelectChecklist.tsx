@@ -1,15 +1,18 @@
 // A popover checklist behind one trigger button (the Issues view's Project filter, #504). The
 // trigger shows `summary`; each option is a shared `CheckboxItem` with an optional leading adornment.
-import type { ReactNode } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { CHECKBOX_BOX_CLASS, CHECKBOX_LIST_ITEM_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { POPOVER_PANEL_MIN_WIDTH_CLASS, SELECT_CHEVRON_CLASS, SELECT_ITEM_BOX_CLASS, SELECT_TRIGGER_CLASS } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
 
 export interface ChecklistOption {
   value: string
   label: string
   leading?: ReactNode
+  /** Why the option cannot be toggled; its presence disables it and shows the text under the label. */
+  disabledReason?: string
 }
 
 interface MultiSelectChecklistProps {
@@ -20,35 +23,54 @@ interface MultiSelectChecklistProps {
   selected: string[]
   onChange: (selected: string[]) => void
   className?: string
+  triggerRef?: Ref<HTMLButtonElement>
 }
 
-export function MultiSelectChecklist({ label, summary, options, selected, onChange, className }: MultiSelectChecklistProps) {
+export function MultiSelectChecklist({ label, summary, options, selected, onChange, className, triggerRef }: MultiSelectChecklistProps) {
+  const triggerId = useId()
   const toggle = (value: string) =>
     onChange(selected.includes(value) ? selected.filter((entry) => entry !== value) : [...selected, value])
+
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" aria-label={`${label}: ${summary}`} className={className}>
+        <button ref={triggerRef} type="button" aria-label={`${label}: ${summary}`} className={cn(SELECT_TRIGGER_CLASS, className)}>
           <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
-          <ChevronDownIcon aria-hidden />
-        </Button>
+          <ChevronDownIcon aria-hidden className={SELECT_CHEVRON_CLASS} />
+        </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-72 flex-col gap-1 p-2">
+      <PopoverContent align="start" aria-label={label} className={cn(POPOVER_PANEL_MIN_WIDTH_CLASS, 'flex w-max max-w-80 flex-col gap-1 p-1')}>
         <div role="group" aria-label={label} className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-          {options.map((option) => (
-            <CheckboxItem
-              key={option.value}
-              className={CHECKBOX_LIST_ITEM_CLASS}
-              checked={selected.includes(option.value)}
-              onCheckedChange={() => toggle(option.value)}
-            >
-              <span className={CHECKBOX_BOX_CLASS}>
-                <CheckboxIndicator />
-              </span>
-              {option.leading}
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            </CheckboxItem>
-          ))}
+          {options.map((option) => {
+            const reason = option.disabledReason
+            const reasonId = `${triggerId}-reason-${option.value}`
+            return (
+              <CheckboxItem
+                key={option.value}
+                className={cn(CHECKBOX_LIST_ITEM_CLASS, SELECT_ITEM_BOX_CLASS, 'px-2', reason !== undefined && 'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground')}
+                checked={selected.includes(option.value)}
+                // `aria-disabled`, not `disabled`, so the option stays focusable and its reason can be read.
+                aria-disabled={reason !== undefined || undefined}
+                aria-describedby={reason !== undefined ? reasonId : undefined}
+                onCheckedChange={() => {
+                  if (reason === undefined) toggle(option.value)
+                }}
+              >
+                <span className={CHECKBOX_BOX_CLASS}>
+                  <CheckboxIndicator />
+                </span>
+                {option.leading}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{option.label}</span>
+                  {reason !== undefined && (
+                    <span id={reasonId} className="block text-xs text-muted-foreground">
+                      {reason}
+                    </span>
+                  )}
+                </span>
+              </CheckboxItem>
+            )
+          })}
         </div>
       </PopoverContent>
     </Popover>

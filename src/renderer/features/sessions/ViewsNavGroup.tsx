@@ -3,14 +3,15 @@
 // by a divider. A `role="group"` inside the existing Sessions `<nav>` (never a nested landmark).
 // `aria-current` gives the open view a visible AND accessible signal, never colour alone (FR-030).
 import { useEffect, type ComponentType, type ReactNode } from 'react'
-import { ChartColumnIcon, CircleDotIcon, GitPullRequestIcon, HouseIcon } from 'lucide-react'
+import { CircleDotIcon, GaugeIcon, GitPullRequestIcon, HouseIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { SIDEBAR_NAV_BUTTON_CLASS } from '@/components/sidebarNavButtonClass'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { isNeedsYouSession } from './sessionDisplay'
+import { isHomeLiveSession, isNeedsYouSession } from './sessionDisplay'
 import { useDefaultRepositoryId } from '@/lib/defaultRepository'
-import { useAccountsStore, usePullRequestsStore, useSessionsStore, useSplitStore, useViewStore } from '@/state'
+import { useAccountsStore, usePullRequestsStore, useRepositoriesStore, useSessionsStore, useSplitStore, useViewStore } from '@/state'
+import { ACTIVE_COUNT_CAP_AT } from '@/state/pull-requests-store'
 
 interface NavItemProps {
   active: boolean
@@ -32,7 +33,7 @@ function NavItem({ active, label, icon: Icon, onClick, children, text }: NavItem
       className={cn(
         'relative mx-2',
         SIDEBAR_NAV_BUTTON_CLASS,
-        'forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-[-2px]',
+        'forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-(length:--focus-ring-width) forced-colors:focus-visible:outline-offset-[-2px]',
         active && 'bg-sidebar-accent text-sidebar-accent-foreground'
       )}
       aria-label={label}
@@ -53,26 +54,32 @@ export function ViewsNavGroup() {
   const view = useViewStore((state) => state.view)
   const openHome = useViewStore((state) => state.openHome)
   const noPane = useSplitStore((state) => state.paneSessionIds.length === 0)
-  const needsYouCount = useSessionsStore((state) => state.sessions.filter(isNeedsYouSession).length)
+  const needsYouCount = useSessionsStore(
+    (state) => state.sessions.filter((session) => isHomeLiveSession(session) && isNeedsYouSession(session)).length
+  )
   const selectPullRequest = usePullRequestsStore((state) => state.select)
   // Defaults to the focused pane's Session's repository, then the first added one; the view's own
   // Project control changes it afterward (issue #569: shared, reactive hook).
   const defaultRepositoryId = useDefaultRepositoryId()
   const githubStatus = useAccountsStore((state) => state.githubStatus)
-  const activeCount = usePullRequestsStore((state) =>
-    defaultRepositoryId ? state.activeCountFor(defaultRepositoryId).count : null
-  )
+  const activeCount = usePullRequestsStore((state) => state.activeCount.count)
+  const activeCountPartial = usePullRequestsStore((state) => state.activeCount.partial)
+  const repositories = useRepositoriesStore((state) => state.repositories)
+  const repositoryIdsKey = repositories.map((repo) => repo.id).join('|')
   // `null` covers never fetched, zero and unavailable alike: all render as nothing (#569 decision 4).
+  const capped = activeCount !== null && activeCount >= ACTIVE_COUNT_CAP_AT
   const activeCountLabel =
-    githubStatus === 'ready' && activeCount !== null && activeCount > 0 ? (activeCount >= 30 ? '30+' : String(activeCount)) : null
-  // Issue #569 decision 2(a)/(b): fetches once per default repository with no cached count yet,
-  // never on a timer; focus refresh and the explicit Refresh live in `init-stores.ts` and the list.
+    githubStatus === 'ready' && activeCount !== null && activeCount > 0
+      ? capped
+        ? `${ACTIVE_COUNT_CAP_AT}+`
+        : `${activeCount}${activeCountPartial ? '+' : ''}`
+      : null
+  // Fetches when GitHub is ready and the Project set changes, never on a timer; focus refresh and the
+  // explicit Refresh live in `init-stores.ts` and the list. The count spans every Project.
   useEffect(() => {
-    if (!defaultRepositoryId) return
-    if (githubStatus !== 'ready') return
-    if (usePullRequestsStore.getState().activeCountByRepository[defaultRepositoryId]) return
-    void usePullRequestsStore.getState().refreshActiveCount(defaultRepositoryId)
-  }, [defaultRepositoryId, githubStatus])
+    if (repositoryIdsKey === '' || githubStatus !== 'ready') return
+    void usePullRequestsStore.getState().refreshActiveCount(repositoryIdsKey.split('|'))
+  }, [repositoryIdsKey, githubStatus])
 
   function handleOpenPullRequests(): void {
     if (!defaultRepositoryId) return
@@ -97,16 +104,20 @@ export function ViewsNavGroup() {
         active={view === 'pull-requests'}
         icon={GitPullRequestIcon}
         text="Pull requests"
-        label={activeCountLabel ? `Pull requests, ${activeCountLabel} active` : 'Pull requests'}
+        label={
+          activeCountLabel
+            ? `Pull requests, ${activeCountLabel} open pull ${activeCount === 1 && !activeCountPartial ? 'request' : 'requests'} across your Projects`
+            : 'Pull requests'
+        }
         onClick={handleOpenPullRequests}
       >
-        {/* A plain trailing count, never a box or brackets; folded into the aria-label above. */}
+        {/* A plain trailing count, never a box or brackets; its text is part of the aria-label above. */}
         {activeCountLabel && (
-          <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{activeCountLabel} active</span>
+          <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{activeCountLabel} open</span>
         )}
       </NavItem>
       <NavItem active={view === 'issues'} icon={CircleDotIcon} text="Issues" label="Issues" onClick={openIssues} />
-      <NavItem active={view === 'usage'} icon={ChartColumnIcon} text="Usage" label="Usage" onClick={openUsage} />
+      <NavItem active={view === 'usage'} icon={GaugeIcon} text="Usage" label="Usage" onClick={openUsage} />
       <div role="separator" className="mx-2 mt-2 border-t border-divider" />
     </div>
   )

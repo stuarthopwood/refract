@@ -1,0 +1,205 @@
+import * as React from 'react'
+import { isMotionReduced } from '@/lib/reducedMotion'
+import { useSessionsStore } from '@/state/sessions-store'
+import { useSettingsStore } from '@/state/settings-store'
+import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
+import { selectDictationError, useVoiceStore } from '@/state/voice-store'
+import { chordDisplay } from './voiceChord'
+import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
+import { MicButton } from './MicButton'
+import { createSpeechAnnouncer, speakMessageFor } from './speakMessages'
+import { SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
+import {
+  ANNOUNCE_INSERTED,
+  ANNOUNCE_LISTENING,
+  ANNOUNCE_TRANSCRIBING,
+  createAnnouncementDeduper,
+  createDownloadAnnouncer,
+  outcomeAnnouncement,
+  percentOf,
+  voiceMessageFor
+} from './voiceMessages'
+
+export interface ComposerVoiceViewProps {
+  enabled: boolean
+  chord: string[]
+  /** The phase of a recording that belongs to this Session's composer, else null. */
+  phase: 'listening' | 'transcribing' | null
+  elapsedMs: number
+  motionReduced: boolean
+  /** Set on the focused Session's composer only. */
+  errorCode: string | null
+  downloadPercent: number | null
+  onStart: () => void
+  onStop: () => void
+  onCancel: () => void
+  onErrorAction: () => void
+  /** Set on a Personal Agent composer while spoken replies are on; independent of dictation. */
+  speech?: SpeakingStatusProps
+}
+
+/** Renders nothing while voice is off, so a Session without it keeps its footer unchanged. */
+export function ComposerVoiceView(props: ComposerVoiceViewProps) {
+  const errorHandoff = React.useRef<HTMLElement | null>(null)
+  if (!props.enabled && !props.speech) return null
+  return (
+    <>
+      {props.enabled && (
+        <>
+          <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
+          {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
+          {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
+          {props.errorCode && <VoiceErrorAlert code={props.errorCode} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
+        </>
+      )}
+      {props.speech && <SpeakingStatus {...props.speech} />}
+    </>
+  )
+}
+
+// A download-side failure retries the download; every other retry starts a new recording.
+const DOWNLOAD_RETRY_CODES: Record<string, true> = { network: true, 'insufficient-space': true }
+
+/** One announcement at a time into the polite region; a repeat of the same text is not re-read. */
+function useAnnouncer(): [string, (text: string) => void, (percent: number | null) => void, (text: string) => void] {
+  const [text, setText] = React.useState('')
+  const dedupe = React.useRef(createAnnouncementDeduper())
+  const download = React.useRef(createDownloadAnnouncer(dedupe.current))
+  const flip = React.useRef(false)
+  const announce = React.useCallback((next: string) => {
+    const fresh = dedupe.current(next)
+    if (fresh !== null) setText(fresh)
+  }, [])
+  const announceDownload = React.useCallback((percent: number | null) => {
+    const fresh = download.current(percent)
+    if (fresh !== null) setText(fresh)
+  }, [])
+  // "Speaking" is heard again for every reply, so the text alternates a zero-width suffix to count as a change.
+  const announceAgain = React.useCallback((next: string) => {
+    flip.current = !flip.current
+    dedupe.current.reset()
+    setText(flip.current ? `${next}\u200b` : next)
+  }, [])
+  return [text, announce, announceDownload, announceAgain]
+}
+
+/** Mounted in each composer footer. The recording shows on the recording Session's composer; errors and download progress on the focused one. */
+export function ComposerVoice({ sessionId }: { sessionId: string }) {
+  const enabled = useSettingsStore((s) => s.settings.voiceInputEnabled === true)
+  const repliesEnabled = useSettingsStore((s) => s.settings.voiceRepliesEnabled === true)
+  const key = useSettingsStore((s) => s.settings.voicePushToTalkKey ?? '')
+  const available = useVoiceStore((s) => s.available)
+  const recording = useVoiceStore((s) => s.status?.recording ?? null)
+  const progress = useVoiceStore((s) => s.progress)
+  const lastError = useVoiceStore(selectDictationError)
+  const terminal = useVoiceStore((s) => s.terminal)
+  const speaking = useVoiceStore((s) => s.speaking)
+  const speakError = useVoiceStore((s) => s.speakError)
+  const replyCapped = useVoiceStore((s) => s.replyCapped)
+  const stopRequests = useVoiceStore((s) => s.stopRequests)
+  const personal = useSessionsStore((s) => s.sessions.find((session) => session.id === sessionId)?.kind === 'personal')
+  const focused = useSplitStore((s) => frontSessionIdOf(s) === sessionId)
+  const [announcement, announce, announceDownload, announceAgain] = useAnnouncer()
+
+  const phase = recording?.sessionId === sessionId ? recording.phase : null
+  const startedAt = recording?.sessionId === sessionId ? recording.startedAt : 0
+  const [now, setNow] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    if (phase !== 'listening') return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [phase])
+
+  // A release before the backend accepted the start must wait for it, as the chord path does.
+  const pending = React.useRef<Promise<boolean>>(Promise.resolve(false))
+  const onStart = React.useCallback(() => {
+    pending.current = useVoiceStore.getState().startRecording(sessionId)
+  }, [sessionId])
+  const onStop = React.useCallback(() => {
+    void pending.current.then((started) => { if (started) void useVoiceStore.getState().stopRecording() })
+  }, [])
+  const onCancel = React.useCallback(() => {
+    void pending.current.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
+  }, [])
+  // Keyboard toggle: the recording already exists, so there is no start to wait for.
+  const onToggle = phase === 'listening' ? () => void useVoiceStore.getState().stopRecording() : onStart
+
+  React.useEffect(() => {
+    if (phase) announce(phase === 'listening' ? ANNOUNCE_LISTENING : ANNOUNCE_TRANSCRIBING)
+  }, [phase, announce])
+
+  const seenSeq = React.useRef(terminal?.seq ?? 0)
+  React.useEffect(() => {
+    if (!terminal || terminal.seq === seenSeq.current) return
+    seenSeq.current = terminal.seq
+    if (terminal.kind === 'transcript' && terminal.payload.sessionId === sessionId) announce(ANNOUNCE_INSERTED)
+    else if (terminal.kind === 'outcome' && terminal.payload.sessionId === sessionId) announce(outcomeAnnouncement(terminal.payload.kind))
+  }, [terminal, sessionId, announce])
+
+  const downloadPercent = focused && progress ? percentOf(progress.downloadedBytes, progress.totalBytes) : null
+  React.useEffect(() => announceDownload(downloadPercent), [downloadPercent, announceDownload])
+
+  const speechOn = personal && repliesEnabled
+  const speakingHere = speechOn && speaking?.sessionId === sessionId
+  const errorHere = speechOn && speakError?.sessionId === sessionId ? speakError : null
+  const speechAnnouncer = React.useRef(createSpeechAnnouncer())
+  React.useEffect(() => {
+    if (!speechOn) return
+    const line = speechAnnouncer.current({
+      speakingReplyId: speaking?.sessionId === sessionId ? speaking.replyId : null,
+      stopRequests,
+      cappedReplyId: replyCapped?.sessionId === sessionId ? replyCapped.replyId : null
+    })
+    if (line !== null) announceAgain(line)
+  }, [speechOn, speaking, stopRequests, replyCapped, sessionId, announceAgain])
+
+  const showMic = enabled && available
+  if (!available || (!enabled && !speechOn)) return null
+  const errorCode = focused && lastError ? lastError.code : null
+  const onErrorAction = () => {
+    const store = useVoiceStore.getState()
+    const { action } = voiceMessageFor(lastError?.code ?? 'internal')
+    if (action === 'dismiss') store.clearError()
+    else if (action === 'download' || DOWNLOAD_RETRY_CODES[lastError?.code ?? '']) void store.download()
+    else onStart()
+  }
+  const onSpeechErrorAction = () => {
+    const store = useVoiceStore.getState()
+    const { action } = speakMessageFor(errorHere?.code ?? 'internal')
+    if (action === 'download') void store.download('tts').then(() => store.clearSpeakError())
+    else if (action === 'choose-clip') void store.pickReplyClip().then(() => store.clearSpeakError())
+    else store.clearSpeakError()
+  }
+  return (
+    <>
+      <ComposerVoiceView
+        enabled={showMic}
+        chord={chordDisplay(key)}
+        phase={phase}
+        elapsedMs={Math.max(0, now - startedAt)}
+        motionReduced={isMotionReduced()}
+        errorCode={errorCode}
+        downloadPercent={downloadPercent}
+        onStart={onToggle}
+        onStop={phase === 'listening' ? onToggle : onStop}
+        onCancel={onCancel}
+        onErrorAction={onErrorAction}
+        speech={
+          speechOn
+            ? {
+                speaking: speakingHere,
+                motionReduced: isMotionReduced(),
+                errorCode: errorHere?.code ?? null,
+                onStop: () => void useVoiceStore.getState().stopSpeaking(),
+                onErrorAction: onSpeechErrorAction
+              }
+            : undefined
+        }
+      />
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+    </>
+  )
+}

@@ -8,7 +8,13 @@ use std::time::Duration;
 use super::git::git;
 
 /// Timeout for the single shared `git worktree list --porcelain` call; a stalled git must not block callers.
-const REGISTRY_CHECK_TIMEOUT: Duration = Duration::from_secs(3);
+// Tests get a far longer budget: under a full parallel `cargo test` on Windows a git start stalls
+// for seconds, and a timeout here reads as "Git did not answer in time" (#2368, same cure as #476).
+const REGISTRY_CHECK_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(600)
+} else {
+    Duration::from_secs(3)
+};
 
 /// Worktree check result; `Unknown` (git timed out) must never be read as `Invalid`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,19 +51,38 @@ pub(crate) fn comparable_path(p: &str) -> String {
     result.to_string_lossy().to_lowercase()
 }
 
-/// Canonicalizes `p` (resolving junctions) then compares lexically; falls back to the raw path
-/// if it doesn't exist. Runs on the blocking pool since canonicalize is synchronous.
+/// Canonicalizes `p` (resolving junctions and 8.3 short names) then compares lexically. A path
+/// that does not exist is canonicalized through its nearest existing ancestor, so a hand-emptied
+/// worktree's missing `.git` still compares equal to git's long-form record of it (#1808).
+/// Runs on the blocking pool since canonicalize is synchronous.
 pub(crate) async fn canonical_comparable_path(p: &Path) -> String {
     let owned = p.to_path_buf();
-    let canonical = tokio::task::spawn_blocking(move || dunce::canonicalize(&owned))
+    let canonical = tokio::task::spawn_blocking(move || canonicalize_through_ancestors(&owned))
         .await
         .ok()
-        .and_then(Result::ok);
+        .flatten();
     comparable_path(
         &canonical
             .unwrap_or_else(|| p.to_path_buf())
             .to_string_lossy(),
     )
+}
+
+/// Only the existing prefix is resolved; the missing tail is re-appended unchanged, so this can
+/// alias-normalise a path but never invent one.
+fn canonicalize_through_ancestors(p: &Path) -> Option<PathBuf> {
+    let mut missing_tail: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut current = p;
+    loop {
+        if let Ok(mut resolved) = dunce::canonicalize(current) {
+            resolved.extend(missing_tail.iter().rev());
+            return Some(resolved);
+        }
+        let name = current.file_name()?;
+        let parent = current.parent().filter(|p| !p.as_os_str().is_empty())?;
+        missing_tail.push(name);
+        current = parent;
+    }
 }
 
 /// Parses `git worktree list --porcelain` output into each entry's `worktree <path>` line.
@@ -160,9 +185,13 @@ mod tests {
     #[tokio::test]
     async fn valid_for_a_registered_worktree_with_its_git_pointer() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         assert_eq!(
             worktree_is_valid(&repo, &added.worktree_path).await,
             WorktreeValidity::Valid
@@ -208,9 +237,13 @@ mod tests {
     #[tokio::test]
     async fn invalid_for_a_registered_worktree_whose_git_pointer_was_hand_deleted() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         tokio::fs::remove_file(added.worktree_path.join(".git"))
             .await
             .unwrap();
@@ -226,9 +259,13 @@ mod tests {
     #[tokio::test]
     async fn valid_through_a_junction_alias_to_the_same_registered_worktree() {
         let repo = init_repo().await;
-        let added = add_worktree_with_generated_name(&repo, "main")
-            .await
-            .expect("create worktree");
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
         let junction = added.worktree_path.with_file_name("junction-alias");
         let status = tokio::process::Command::new("cmd")
             .args([

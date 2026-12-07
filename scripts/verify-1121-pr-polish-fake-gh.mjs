@@ -40,9 +40,10 @@ export const REASON = {
 };
 
 function checksToRollup(checks) {
-  if (checks === 'passed') return [{ status: 'COMPLETED', conclusion: 'SUCCESS', state: null }];
-  if (checks === 'failed') return [{ status: 'COMPLETED', conclusion: 'FAILURE', state: null }];
-  if (checks === 'pending') return [{ status: 'IN_PROGRESS', conclusion: null, state: null }];
+  const run = { name: 'build', detailsUrl: 'https://github.com/fake-owner/fake-repo-1121/actions/runs/1' };
+  if (checks === 'passed') return [{ ...run, status: 'COMPLETED', conclusion: 'SUCCESS', state: null }, { name: 'lint (no link)', status: 'COMPLETED', conclusion: 'SUCCESS', state: null }];
+  if (checks === 'failed') return [{ ...run, status: 'COMPLETED', conclusion: 'FAILURE', state: null }];
+  if (checks === 'pending') return [{ ...run, status: 'IN_PROGRESS', conclusion: null, state: null }];
   return null;
 }
 
@@ -74,7 +75,7 @@ function toViewDetail(pr) {
     changedFiles: 1,
     files: [{ path: 'file.txt', additions: 10, deletions: 2, changeType: 'MODIFIED' }],
     headRefOid: `head-${pr.number}`,
-    body: `Description for pull request #${pr.number}.`,
+    body: `Description for pull request #${pr.number}, mentioning \`pr-chip\`.`,
     isCrossRepository: false,
     headRepositoryOwner: null
   };
@@ -104,7 +105,14 @@ function fail(message) {
   process.exit(1);
 }
 
-if (args[0] === 'pr' && args[1] === 'list') {
+if (args[0] === 'search' && args[1] === 'prs') {
+  const stateIdx = args.indexOf('--state');
+  const state = stateIdx >= 0 ? args[stateIdx + 1] : 'all';
+  let rows = PR_FIXTURES;
+  if (state === 'open') rows = PR_FIXTURES.filter((p) => p.state === 'OPEN');
+  else if (state === 'closed') rows = PR_FIXTURES.filter((p) => p.state === 'CLOSED' || p.state === 'MERGED');
+  emit(rows.map((p) => ({ ...toListEntry(p), state: p.state.toLowerCase(), url: 'https://github.com/fake-owner/fake-repo-1121/pull/' + p.number, repository: { nameWithOwner: 'fake-owner/fake-repo-1121', name: 'fake-repo-1121' } })));
+} else if (args[0] === 'pr' && args[1] === 'list') {
   const stateIdx = args.indexOf('--state');
   const state = stateIdx >= 0 ? args[stateIdx + 1] : 'open';
   let rows = PR_FIXTURES;

@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
+use super::repo_trust::{self, RepoTrust};
+
 /// Windows-only build, so `CREATE_NO_WINDOW` is applied unconditionally to stop console flashes.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -27,6 +29,10 @@ pub enum GitErrorCode {
     /// A pathspec failed containment validation before reaching git; shares the
     /// `outside-worktree` wire code with the File explorer.
     OutsideWorktree,
+    /// `git push` was refused because the remote moved on (non-fast-forward or `fetch first`).
+    PushRejected,
+    /// A bounded git call ran past its deadline.
+    Timeout,
 }
 
 impl GitErrorCode {
@@ -43,6 +49,8 @@ impl GitErrorCode {
             Self::WorktreeHeld => "worktree-held",
             Self::WorktreeBusy => "worktree-busy",
             Self::OutsideWorktree => "outside-worktree",
+            Self::PushRejected => "push-rejected",
+            Self::Timeout => "timeout",
         }
     }
 }
@@ -77,11 +85,21 @@ impl From<io::Error> for GitError {
     }
 }
 
+/// What `git_raw*` report in `stderr` when the deadline passes; `GitRawResult::timed_out` keys off it.
+const TIMED_OUT_STDERR: &str = "git command timed out";
+
 pub struct GitRawResult {
     pub stdout: String,
     pub stderr: String,
     /// Process exit code; `0` on success. A spawn failure (e.g. git missing from PATH) is `1`.
     pub code: i32,
+}
+
+impl GitRawResult {
+    /// True when the call was killed for running past its deadline rather than exiting by itself.
+    pub fn timed_out(&self) -> bool {
+        self.code == 1 && self.stderr == TIMED_OUT_STDERR
+    }
 }
 
 /// Env vars that would redirect git to a different repository than `cwd`; stripped
@@ -109,9 +127,14 @@ fn is_stripped_env_var(key: &str) -> bool {
 static GIT_PATH: LazyLock<Result<PathBuf, String>> =
     LazyLock::new(|| which::which_global("git").map_err(|err| err.to_string()));
 
-/// Builds a `git <args>` `Command` for `cwd`; the one place security setup lives. `Err` when
-/// git's path could not be resolved.
-fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult> {
+/// Builds a `git <args>` `Command` for `cwd`; the one place security setup lives. An untrusted
+/// Project's hooks and repository-local programs are switched off here, so no spawn site can skip
+/// it. `Err` when git's path could not be resolved.
+pub(super) fn build_git_command(
+    trust: RepoTrust,
+    cwd: &Path,
+    args: &[&str],
+) -> Result<Command, GitRawResult> {
     let git_path = match GIT_PATH.as_ref() {
         Ok(path) => path,
         Err(err) => {
@@ -125,6 +148,7 @@ fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult>
 
     let mut command = Command::new(git_path);
     command
+        .args(repo_trust::config_args(trust))
         .args(args)
         .current_dir(cwd)
         .creation_flags(CREATE_NO_WINDOW);
@@ -139,16 +163,43 @@ fn build_git_command(cwd: &Path, args: &[&str]) -> Result<Command, GitRawResult>
         }
         command.env(key, value);
     }
+    repo_trust::apply_env(&mut command, trust);
+    // Tests run the real git, so a developer's global config (signing, hooks, autocrlf) must not leak in (#1733).
+    #[cfg(test)]
+    command.envs(crate::test_scratch::GIT_ISOLATION_ENV);
     Ok(command)
 }
 
-/// Runs `git <args>` with no shell in `cwd`. Never fails on a non-zero exit; callers branch on
-/// `.code`.
+/// Runs `git <args>` with no shell in `cwd`, as an untrusted Project: hooks and repository-local
+/// programs are off. Never fails on a non-zero exit; callers branch on `.code`. Commands that must
+/// run a trusted Project's hooks use `repo_trust::git_raw_for`.
 pub async fn git_raw(cwd: &Path, args: &[&str], timeout: Option<Duration>) -> GitRawResult {
-    let mut command = match build_git_command(cwd, args) {
+    git_raw_env(cwd, args, &[], timeout).await
+}
+
+/// `git_raw` plus extra environment variables, for the one caller that must stop git prompting.
+pub async fn git_raw_env(
+    cwd: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+    timeout: Option<Duration>,
+) -> GitRawResult {
+    run_git(RepoTrust::Untrusted, cwd, args, envs, timeout).await
+}
+
+/// The one spawn path for buffered git; `trust` decides whether the Project's hooks apply.
+pub(super) async fn run_git(
+    trust: RepoTrust,
+    cwd: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+    timeout: Option<Duration>,
+) -> GitRawResult {
+    let mut command = match build_git_command(trust, cwd, args) {
         Ok(command) => command,
         Err(result) => return result,
     };
+    command.envs(envs.iter().copied());
 
     let output_future = command.output();
     let result = match timeout {
@@ -157,7 +208,7 @@ pub async fn git_raw(cwd: &Path, args: &[&str], timeout: Option<Duration>) -> Gi
             Err(_) => {
                 return GitRawResult {
                     stdout: String::new(),
-                    stderr: "git command timed out".to_string(),
+                    stderr: TIMED_OUT_STDERR.to_string(),
                     code: 1,
                 }
             }
@@ -179,15 +230,26 @@ pub async fn git_raw(cwd: &Path, args: &[&str], timeout: Option<Duration>) -> Gi
     }
 }
 
-/// Runs `git <args>` with `stdin_data` piped and closed. Stdin avoids argv length and quoting
-/// limits for `git commit -F -`. Never fails on non-zero exit; branch on `.code`.
+/// `git_raw` with `stdin_data` piped and closed, as an untrusted Project. Stdin avoids argv length
+/// and quoting limits for `git commit -F -`. Never fails on non-zero exit; branch on `.code`.
 pub async fn git_raw_with_stdin(
     cwd: &Path,
     args: &[&str],
     stdin_data: &[u8],
     timeout: Option<Duration>,
 ) -> GitRawResult {
-    let mut command = match build_git_command(cwd, args) {
+    run_git_with_stdin(RepoTrust::Untrusted, cwd, args, stdin_data, timeout).await
+}
+
+/// `git_raw_with_stdin` for a Project whose trust decision the caller holds.
+pub(super) async fn run_git_with_stdin(
+    trust: RepoTrust,
+    cwd: &Path,
+    args: &[&str],
+    stdin_data: &[u8],
+    timeout: Option<Duration>,
+) -> GitRawResult {
+    let mut command = match build_git_command(trust, cwd, args) {
         Ok(command) => command,
         Err(result) => return result,
     };
@@ -226,7 +288,7 @@ pub async fn git_raw_with_stdin(
             Err(_) => {
                 return GitRawResult {
                     stdout: String::new(),
-                    stderr: "git command timed out".to_string(),
+                    stderr: TIMED_OUT_STDERR.to_string(),
                     code: 1,
                 }
             }
@@ -303,5 +365,45 @@ pub fn normalize_git_path(p: &str) -> String {
         upper
     } else {
         with_platform_seps
+    }
+}
+
+/// Display-only path with `..` collapsed (Session paths carry `..`); never use it to touch the filesystem.
+pub fn shown_path(path: &Path) -> String {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    normalize_git_path(&out.to_string_lossy())
+}
+
+#[cfg(test)]
+mod isolation_tests {
+    use super::*;
+
+    #[test]
+    fn build_git_command_carries_the_test_isolation_env() {
+        let command = build_git_command(RepoTrust::Trusted, Path::new("."), &["status"])
+            .unwrap_or_else(|_| panic!("git must be on PATH for this test"));
+        let envs: Vec<_> = command.as_std().get_envs().collect();
+        for (key, value) in crate::test_scratch::GIT_ISOLATION_ENV {
+            let found = envs.iter().find(|(k, _)| *k == std::ffi::OsStr::new(key));
+            assert_eq!(
+                found.and_then(|(_, v)| *v),
+                Some(std::ffi::OsStr::new(value)),
+                "{key}"
+            );
+        }
     }
 }

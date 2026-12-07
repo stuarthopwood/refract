@@ -11,51 +11,106 @@ use serde_json::Value;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::git::git::GitError;
-use crate::store::registry::{RegistryStore, RegistryStoreError};
+use crate::git::remote::{repository_remote, RepositoryRemoteKind};
+use crate::store::registry::{RegistryStore, RegistryStoreError, Repository};
 use crate::store::settings::SettingsStore;
 
 pub mod accounts;
+pub mod advisor_roster;
+pub mod agent_tools;
+pub mod agents;
 pub mod app;
 pub mod attachments;
 pub mod chat;
 pub mod chat_pause;
+pub mod checklist;
+pub mod checklist_item;
+pub mod checklist_snooze;
 pub mod clipboard;
 pub mod conversations;
+pub mod conversations_core;
+pub mod conversations_delete;
+pub mod conversations_retention;
+pub mod conversations_size;
+pub mod conversations_tree;
 pub mod copilot_plan;
 pub mod debug;
+mod director_command;
 pub mod file_attachments;
 pub mod file_explorer;
 pub mod files;
 pub mod git_changes;
+pub mod git_changes_remote;
+pub mod github_stack;
+pub mod goal;
 pub mod home;
+pub mod image_save;
 pub mod images;
 pub mod issues;
+pub mod item_refs;
+pub mod list_cache;
+#[cfg(test)]
+pub(crate) mod list_test_support;
 pub mod model;
 pub mod model_roles;
+pub mod omp_settings;
+pub mod personal_agent;
+pub mod preinstalled;
+pub mod project_session;
 pub mod pull_requests;
 pub mod readiness;
 pub mod repositories;
 pub mod repositories_clone;
 pub mod repositories_color;
+pub mod repositories_restricted;
+pub mod repositories_trust;
+pub mod session_kickoff;
+pub mod session_logs_sweep;
 pub mod sessions_agent;
+pub mod sessions_cleanup;
+pub mod sessions_delete_residue;
 pub mod sessions_lifecycle;
+pub mod sessions_sync;
+pub mod sessions_tell_director;
 pub mod sessions_visibility;
 pub mod settings;
+pub mod settings_agent_personas;
+pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_chat_row_density;
+pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
+pub mod settings_collapse;
+pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_director_mcp_allow;
+pub mod settings_director_strict;
 pub mod settings_finished_turn_times;
+pub mod settings_idle_stop;
+pub mod settings_mcp_policy;
+pub mod settings_notification_sounds;
+pub mod settings_personal_agent_messageable;
+pub mod settings_personal_agent_orb;
+pub mod settings_reduce_motion;
 pub mod settings_scrollbar_map;
+pub mod settings_session_cleanup;
+pub mod settings_stacked_pull_requests;
 pub mod settings_status_style;
 pub mod settings_typography;
+pub mod settings_use_managers;
+pub mod settings_voice;
 pub mod side_chat;
+pub mod spellcheck;
 pub mod subagents;
 pub mod theme;
+pub mod themes;
 pub mod token_guard;
 pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
+pub mod voice;
+pub mod working_mode;
+pub mod worktrees_leftover;
 
 /// Shared state passed to every handler. Each store has its own lock, so one slow write never
 /// blocks another store. `session_manager` shares the same store instances, never copies.
@@ -66,6 +121,7 @@ pub struct AppState {
     pub settings: Arc<AsyncMutex<SettingsStore>>,
     pub app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
     pub session_manager: Arc<crate::session::SessionManager>,
+    pub voice: Arc<crate::voice::service::VoiceService>,
 }
 
 /// The `error` field of the `Result<T>` envelope, matching the renderer's `IpcError`.
@@ -144,46 +200,92 @@ impl Dispatcher {
 pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings::register(dispatcher);
     settings_animated_status_text::register(dispatcher);
+    settings_collapse::register(dispatcher);
     settings_code_ligatures::register(dispatcher);
+    settings_reduce_motion::register(dispatcher);
+    settings_conversation_retention::register(dispatcher);
+    settings_notification_sounds::register(dispatcher);
+    settings_session_cleanup::register(dispatcher);
+    settings_idle_stop::register(dispatcher);
+    settings_voice::register(dispatcher);
+    voice::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
+    settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);
+    settings_alarms::register(dispatcher);
     settings_finished_turn_times::register(dispatcher);
     settings_status_style::register(dispatcher);
+    settings_personal_agent_messageable::register(dispatcher);
+    settings_personal_agent_orb::register(dispatcher);
+    settings_mcp_policy::register(dispatcher);
+    settings_director_strict::register(dispatcher);
+    settings_use_managers::register(dispatcher);
+    sessions_tell_director::register(dispatcher);
+    settings_agent_personas::register(dispatcher);
+    settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
+    settings_checklist_view::register(dispatcher);
     debug::register(dispatcher);
     readiness::register(dispatcher);
     repositories::register(dispatcher);
     repositories_color::register(dispatcher);
+    repositories_restricted::register(dispatcher);
+    repositories_trust::register(dispatcher);
     repositories_clone::register(dispatcher);
     settings_default_clone_folder::register(dispatcher);
     sessions_lifecycle::register(dispatcher);
+    personal_agent::register(dispatcher);
     sessions_visibility::register(dispatcher);
+    sessions_cleanup::register(dispatcher);
+    sessions_delete_residue::register(dispatcher);
+    worktrees_leftover::register(dispatcher);
+    sessions_sync::register(dispatcher);
+    agents::register(dispatcher);
+    session_logs_sweep::register(dispatcher);
     home::register(dispatcher);
     issues::register(dispatcher);
+    item_refs::register(dispatcher);
+    list_cache::register(dispatcher);
     sessions_agent::register(dispatcher);
     conversations::register(dispatcher);
+    conversations_tree::register(dispatcher);
     chat::register(dispatcher);
+    goal::register(dispatcher);
     chat_pause::register(dispatcher);
     subagents::register(dispatcher);
     clipboard::register(dispatcher);
+    image_save::register(dispatcher);
+    spellcheck::register(dispatcher);
     file_explorer::register(dispatcher);
     git_changes::register(dispatcher);
+    git_changes_remote::register(dispatcher);
     images::register(dispatcher);
     files::register(dispatcher);
     pull_requests::register(dispatcher);
+    github_stack::register(dispatcher);
     accounts::register(dispatcher);
     attachments::register(dispatcher);
     file_attachments::register(dispatcher);
     side_chat::register(dispatcher);
     theme::register(dispatcher);
+    themes::register(dispatcher);
     app::register(dispatcher);
     token_guard::register(dispatcher);
+    agent_tools::register(dispatcher);
+    advisor_roster::register(dispatcher);
+    preinstalled::register(dispatcher);
+    checklist::register(dispatcher);
     copilot_plan::register(dispatcher);
     usage::register(dispatcher);
     updates::register(dispatcher);
     model_roles::register(dispatcher);
+    omp_settings::register(dispatcher);
     model::register(dispatcher);
+    working_mode::register(dispatcher);
     crate::shell::menu::register(dispatcher);
+    crate::shell::zoom::register(dispatcher);
+    crate::shell::quit_guard::register(dispatcher);
+    crate::terminal::handlers::register(dispatcher);
 }
 
 pub fn invalid_argument(message: impl Into<String>) -> IpcError {
@@ -250,6 +352,15 @@ pub fn map_agent_error(err: crate::session::AgentError) -> IpcError {
         "checkout-failed",
         "disabled",
         "session-archived",
+        "personal-agent-exists",
+        "invalid-shape",
+        "personal-agent-protected",
+        "working-folder-unavailable",
+        "no-repository",
+        "entry-not-found",
+        "tree-failed",
+        "ask-reanswer-unsupported",
+        "push-rejected",
     ];
     let code = if IPC_ERROR_CODES.contains(&err.code) {
         err.code
@@ -264,6 +375,31 @@ pub fn arg_str(args: &[Value], index: usize) -> Option<&str> {
     args.get(index).and_then(Value::as_str)
 }
 
+/// Reads a required string argument, or fails with an `invalid-argument` carrying `message`.
+pub fn required_str(args: &[Value], index: usize, message: &str) -> Result<String, IpcError> {
+    arg_str(args, index)
+        .map(str::to_string)
+        .ok_or_else(|| invalid_argument(message))
+}
+
+/// Looks up a repository by id, cloned out so the registry lock is not held.
+pub async fn find_repository(state: &AppState, id: &str) -> Result<Repository, IpcError> {
+    let registry = state.registry.lock().await;
+    registry
+        .get_repository(id)
+        .cloned()
+        .ok_or_else(|| not_found(format!("Project not found: {id}")))
+}
+
+/// Repository JSON with its remote recomputed inline; `repository_remote` caps itself at 3s and
+/// `None` falls back to `unknown`.
+pub async fn with_resolved_remote(repository: &Repository) -> Value {
+    let remote = repository_remote(std::path::Path::new(&repository.path))
+        .await
+        .unwrap_or(RepositoryRemoteKind::Unknown);
+    repositories::with_remote(repository, &remote)
+}
+
 /// UTC ISO-8601 timestamp. Uses a manual civil-date conversion, since the crate has no date dependency.
 pub fn now_iso8601() -> String {
     let now = std::time::SystemTime::now()
@@ -275,7 +411,7 @@ pub fn now_iso8601() -> String {
     format_unix_timestamp(secs, subsec_millis)
 }
 
-fn format_unix_timestamp(secs: i64, millis: u32) -> String {
+pub(crate) fn format_unix_timestamp(secs: i64, millis: u32) -> String {
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

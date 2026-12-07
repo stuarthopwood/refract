@@ -12,7 +12,6 @@ fn default_session_readout() -> SessionReadout {
         context_usage: true,
         turn_time: true,
         current_time: false,
-        pull_request: true,
         subagents: true,
         todo_progress: true,
         current_work: true,
@@ -32,7 +31,6 @@ pub(super) fn parse_session_readout(value: Option<&Value>) -> SessionReadout {
                 context_usage: flag("context-usage", true),
                 turn_time: flag("turn-time", true),
                 current_time: flag("current-time", false),
-                pull_request: flag("pull-request", true),
                 subagents: flag("subagents", true),
                 todo_progress: flag("todo-progress", true),
                 current_work: flag("current-work", true),
@@ -76,45 +74,61 @@ pub(super) fn default_session_list_collapse() -> SessionListCollapse {
         collapsed_repository_ids: Vec::new(),
         archived_open: false,
         show_hidden: false,
+        collapsed_parent_ids: Vec::new(),
+        expanded_conversation_session_ids: Vec::new(),
     }
 }
 
-/// De-dupes and caps `collapsedRepositoryIds`, shared by disk parser and IPC setter; `None` on
-/// a cap breach or non-string element.
+/// De-dupes and caps an id list (`collapsedRepositoryIds`, `collapsedParentIds`), shared by disk
+/// parser and IPC setter; `None` on a cap breach or non-string element.
 pub(crate) const SESSION_LIST_COLLAPSE_MAX_IDS: usize = 1000;
 pub(crate) const SESSION_LIST_COLLAPSE_MAX_ID_BYTES: usize = 256;
 
-pub(crate) fn sanitize_collapsed_repository_ids(ids_value: &[Value]) -> Option<Vec<String>> {
+pub(crate) fn sanitize_collapsed_ids(ids_value: &[Value]) -> Option<Vec<String>> {
     if ids_value.len() > SESSION_LIST_COLLAPSE_MAX_IDS {
         return None;
     }
     let mut seen: HashSet<&str> = HashSet::with_capacity(ids_value.len());
-    let mut collapsed_repository_ids: Vec<String> = Vec::with_capacity(ids_value.len());
+    let mut ids: Vec<String> = Vec::with_capacity(ids_value.len());
     for id in ids_value {
         let id = id.as_str()?;
         if id.len() > SESSION_LIST_COLLAPSE_MAX_ID_BYTES {
             return None;
         }
         if seen.insert(id) {
-            collapsed_repository_ids.push(id.to_string());
+            ids.push(id.to_string());
         }
     }
-    Some(collapsed_repository_ids)
+    Some(ids)
 }
 
 pub(super) fn parse_session_list_collapse(value: &Value) -> Option<SessionListCollapse> {
     let object = value.as_object()?;
     let ids_value = object.get("collapsedRepositoryIds")?.as_array()?;
-    let collapsed_repository_ids = sanitize_collapsed_repository_ids(ids_value)?;
+    let collapsed_repository_ids = sanitize_collapsed_ids(ids_value)?;
     let archived_open = object.get("archivedOpen")?.as_bool()?;
     let show_hidden = object
         .get("showHidden")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // Optional so a pre-#1862 file keeps its other collapse state; a malformed list only loses
+    // the parent state.
+    let collapsed_parent_ids = object
+        .get("collapsedParentIds")
+        .and_then(Value::as_array)
+        .and_then(|ids| sanitize_collapsed_ids(ids))
+        .unwrap_or_default();
+    let expanded_conversation_session_ids = object
+        .get("expandedConversationSessionIds")
+        .and_then(Value::as_array)
+        .and_then(|ids| sanitize_collapsed_ids(ids))
+        .unwrap_or_default();
     Some(SessionListCollapse {
         collapsed_repository_ids,
         archived_open,
         show_hidden,
+        collapsed_parent_ids,
+        expanded_conversation_session_ids,
     })
 }
 
@@ -129,4 +143,13 @@ pub(crate) fn clamp_pull_requests_list_width_px(value: i64) -> i64 {
         PULL_REQUESTS_LIST_WIDTH_PX_MIN,
         PULL_REQUESTS_LIST_WIDTH_PX_MAX,
     )
+}
+
+/// #930: one width for every Project; a missing or non-integer value is the default.
+pub(super) fn parse_pull_requests_list_width_px(object: &serde_json::Map<String, Value>) -> i64 {
+    object
+        .get("pullRequestsListWidthPx")
+        .and_then(Value::as_i64)
+        .map(clamp_pull_requests_list_width_px)
+        .unwrap_or(PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT)
 }

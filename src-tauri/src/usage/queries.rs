@@ -5,12 +5,13 @@ use rusqlite::types::Value;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::timeutil::{hour_start, iso_date, DAY_MS, HOUR_MS};
+use super::queries_session as session;
+use super::timeutil::{hour_start, iso_date, month_start_local, year_start_local, DAY_MS, HOUR_MS};
 
 /// The range names a renderer may send.
-pub const RANGES: [&str; 5] = ["today", "7d", "30d", "all", "custom"];
+pub const RANGES: [&str; 8] = ["today", "7d", "14d", "30d", "mtd", "ytd", "all", "custom"];
 /// The agent-type filter values.
-pub const AGENT_TYPES: [&str; 2] = ["main", "subagent"];
+pub const AGENT_TYPES: [&str; 3] = ["main", "subagent", "advisor"];
 /// Widest time-zone offset in minutes either way.
 pub const MAX_TZ_MINUTES: i64 = 14 * 60;
 /// Clamp for custom `from`/`to`, in ms either side of the epoch.
@@ -33,10 +34,15 @@ pub struct Filters {
     pub range: String,
     pub from: Option<i64>,
     pub to: Option<i64>,
+    /// A stable Project id (`UsageProject.id`), not a display name.
     pub project: Option<String>,
     pub model: Option<String>,
     pub reasoning: Option<String>,
     pub agent_type: Option<String>,
+    /// A Refract Session directory; matches every conversation file at or below it.
+    pub session_dir: Option<String>,
+    /// One conversation file (a `session_file` value); also matches its sibling subagent folder.
+    pub session_file: Option<String>,
 }
 
 /// The clock and time zone a query runs in.
@@ -61,49 +67,56 @@ pub(super) struct Target {
     pub model: Option<&'static str>,
     pub reasoning: Option<&'static str>,
     pub agent: Option<&'static str>,
+    pub session: Option<&'static str>,
 }
 
 pub(super) const MESSAGE_ROLLUP: Target = Target {
     time: "hour",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: Some("model"),
     reasoning: Some("reasoning"),
     agent: Some("agent_type"),
+    session: None,
 };
 pub(super) const MESSAGES: Target = Target {
     time: "ts",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: Some("model"),
     reasoning: Some("reasoning"),
     agent: Some("agent_type"),
+    session: Some("session_file"),
 };
 pub(super) const TOOL_ROLLUP: Target = Target {
     time: "hour",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: None,
     reasoning: None,
     agent: Some("agent_type"),
+    session: None,
 };
 pub(super) const TOOL_CALLS: Target = Target {
     time: "ts",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: Some("model"),
     reasoning: Some("reasoning"),
     agent: Some("agent_type"),
+    session: Some("session_file"),
 };
 pub(super) const USER_MESSAGES: Target = Target {
     time: "ts",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: None,
     reasoning: None,
     agent: None,
+    session: Some("session_file"),
 };
 pub(super) const SESSION_ROLLUP: Target = Target {
     time: "last_ts",
-    project: Some("project_label"),
+    project: Some("project_id"),
     model: None,
     reasoning: None,
     agent: None,
+    session: Some("session_file"),
 };
 
 /// Rollup table and per-call table backing its exact edges.
@@ -119,19 +132,20 @@ impl Rollup {
         match self {
             Self::Messages => (
                 "message_rollup",
-                "hour, project_label, model, reasoning, agent_type, calls, input, output, \
+                "hour, project_id, model, reasoning, agent_type, calls, input, output, \
                  cache_read, cache_write, total_tokens, cost_total, cost_input, cost_output, \
                  cost_cache_read, cost_cache_write, credits",
                 "messages",
-                "project_label, model, reasoning, agent_type, 1 AS calls, input, output, cache_read, \
+                "project_id, model, reasoning, agent_type, 1 AS calls, input, output, cache_read, \
                  cache_write, total_tokens, cost_total, cost_input, cost_output, cost_cache_read, \
                  cost_cache_write, coalesce(credits, 0) AS credits",
             ),
             Self::Tools => (
                 "tool_rollup",
-                "hour, project_label, tool, agent_type, calls, errors, result_chars, cost_share",
+                "hour, project_id, tool, agent_type, calls, errors, resolved, repaired, result_chars, cost_usd",
                 "tool_calls",
-                "project_label, tool, agent_type, 1 AS calls, coalesce(is_error, 0) AS errors, result_chars, cost_share",
+                "project_id, tool, agent_type, 1 AS calls, coalesce(is_error, 0) AS errors, \
+                 (is_error IS NOT NULL) AS resolved, repaired, result_chars, cost_usd",
             ),
         }
     }
@@ -154,6 +168,11 @@ impl Where {
     fn push(&mut self, column: &str, op: &str, value: Value) {
         let placeholder = self.bind(value);
         self.clauses.push(format!("{column} {op} {placeholder}"));
+    }
+
+    /// Adds a fixed clause that takes no value.
+    pub(super) fn require(&mut self, clause: &str) {
+        self.clauses.push(clause.to_string());
     }
 
     pub(super) fn sql(&self) -> String {
@@ -179,7 +198,11 @@ impl Filters {
                 (Some((now + off).div_euclid(DAY_MS) * DAY_MS - off), None)
             }
             "7d" => (Some(now - 7 * DAY_MS), None),
+            "14d" => (Some(now - 14 * DAY_MS), None),
             "30d" => (Some(now - 30 * DAY_MS), None),
+            // Local-midnight starts, so MTD on the 1st equals Today and YTD on 1 Jan equals Today.
+            "mtd" => (Some(month_start_local(now, ctx.offset_ms())), None),
+            "ytd" => (Some(year_start_local(now, ctx.offset_ms())), None),
             "all" => (None, None),
             "custom" => {
                 if let (Some(from), Some(to)) = (self.from, self.to) {
@@ -192,11 +215,7 @@ impl Filters {
                     self.to.map(|v| v.clamp(-MAX_CUSTOM_MS, MAX_CUSTOM_MS)),
                 )
             }
-            other => {
-                return Err(QueryError::InvalidArgument(format!(
-                    "unknown range {other:?}"
-                )))
-            }
+            _ => return Err(QueryError::InvalidArgument("unknown range".into())),
         })
     }
 
@@ -228,16 +247,35 @@ impl Filters {
                 w.push(column, "=", Value::Text(value.to_string()));
             }
         }
+        if let Some(clause) = self.session_clause(&mut w, target.session)? {
+            w.clauses.push(clause);
+        }
         Ok(w)
+    }
+
+    fn session_clause(&self, w: &mut Where, column: Option<&str>) -> QueryResult<Option<String>> {
+        let Some(column) = column else {
+            return Ok(None);
+        };
+        let mut parts = Vec::new();
+        if let Some(dir) = self.session_dir.as_deref() {
+            parts.push(session::clause(w, dir, column)?);
+        }
+        if let Some(file) = self.session_file.as_deref() {
+            parts.push(session::file_clause(w, file, column)?);
+        }
+        Ok((!parts.is_empty()).then(|| parts.join(" AND ")))
+    }
+
+    /// True when a Session directory or one conversation file narrows the query.
+    fn session_scoped(&self) -> bool {
+        self.session_dir.is_some() || self.session_file.is_some()
     }
 
     /// Checks the allowlists and that a custom range is not inverted. `ipc/usage.rs` calls it too.
     pub fn validate(&self) -> QueryResult<()> {
         if !RANGES.contains(&self.range.as_str()) {
-            return Err(QueryError::InvalidArgument(format!(
-                "unknown range {:?}",
-                self.range
-            )));
+            return Err(QueryError::InvalidArgument("unknown range".into()));
         }
         if let Some(agent) = self.agent_type.as_deref() {
             if !AGENT_TYPES.contains(&agent) {
@@ -250,6 +288,12 @@ impl Filters {
             if self.range == "custom" && from > to {
                 return Err(QueryError::InvalidArgument("from is after to".into()));
             }
+        }
+        if let Some(dir) = self.session_dir.as_deref() {
+            session::normalise(dir)?;
+        }
+        if let Some(file) = self.session_file.as_deref() {
+            session::normalise(file)?;
         }
         Ok(())
     }
@@ -283,8 +327,10 @@ impl Filters {
                 format!(" WHERE {}", c.join(" AND "))
             }
         };
-        if exact {
-            let c = bounds(w, "ts");
+        // The rollups carry no session column, so a Session or conversation filter reads the per-call rows.
+        if exact || self.session_scoped() {
+            let mut c = bounds(w, "ts");
+            c.extend(self.session_clause(w, Some("session_file"))?);
             return Ok(format!(
                 "(SELECT ts AS hour, {rest} FROM {fact}{})",
                 clause(&c)
@@ -304,13 +350,13 @@ impl Filters {
             let r_lo = from + (HOUR_MS - from.rem_euclid(HOUR_MS)) % HOUR_MS;
             let ph = w.bind(Value::Integer(r_lo));
             rollup_c.push(format!("hour >= {ph}"));
-            edge.push(format!("{hour_expr} < {ph}"));
+            edge.push(format!("ts < {ph}"));
         }
         if let Some(to) = to {
             let r_hi = hour_start(to + 1);
             let ph = w.bind(Value::Integer(r_hi));
             rollup_c.push(format!("hour < {ph}"));
-            edge.push(format!("{hour_expr} >= {ph}"));
+            edge.push(format!("ts >= {ph}"));
         }
         fact_c.push(format!("({})", edge.join(" OR ")));
         Ok(format!(
@@ -320,91 +366,29 @@ impl Filters {
         ))
     }
 
-    /// True when a model or reasoning filter forces the per-call tool table.
-    fn needs_tool_calls(&self) -> bool {
-        self.model.is_some() || self.reasoning.is_some()
+    /// True when a model, reasoning, Session or conversation filter forces the per-call tool table.
+    pub(super) fn needs_tool_calls(&self) -> bool {
+        self.model.is_some() || self.reasoning.is_some() || self.session_scoped()
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Summary {
-    pub spend_usd: f64,
-    pub credits: f64,
-    pub calls: i64,
-    pub total_tokens: i64,
-    pub cache_hit_rate: f64,
-    pub avg_context_per_call: f64,
-    pub tool_calls: i64,
-    pub tool_error_rate: f64,
+/// Day buckets in a half-hour zone need exact timestamps, not hour rollups.
+pub(super) fn exact_day_rows(ctx: &QueryCtx) -> bool {
+    ctx.offset_ms() % HOUR_MS != 0
 }
 
-fn ratio(n: f64, d: f64) -> f64 {
+/// SQL expression for the local-day bucket start of `hour`; shared so chart and averages agree.
+pub(super) fn day_bucket(w: &mut Where, ctx: &QueryCtx) -> String {
+    let off = w.bind(Value::Integer(ctx.offset_ms()));
+    format!("((hour + {off}) / 86400000) * 86400000 - {off}")
+}
+
+pub(super) fn ratio(n: f64, d: f64) -> f64 {
     if d > 0.0 {
         n / d
     } else {
         0.0
     }
-}
-
-pub fn summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<Summary> {
-    let mut w = f.build_dims(&MESSAGE_ROLLUP, ctx)?;
-    let src = f.rollup_source(&mut w, Rollup::Messages, ctx, false)?;
-    let sql = format!(
-        "SELECT coalesce(sum(calls),0), coalesce(sum(input),0), coalesce(sum(cache_read),0), \
-         coalesce(sum(cache_write),0), coalesce(sum(total_tokens),0), coalesce(sum(cost_total),0), \
-         coalesce(sum(credits),0) FROM {src}{}",
-        w.sql()
-    );
-    let v: [f64; 7] = conn.query_row(&sql, rusqlite::params_from_iter(w.params()), |r| {
-        let mut out = [0.0; 7];
-        for (i, slot) in out.iter_mut().enumerate() {
-            *slot = r.get(i)?;
-        }
-        Ok(out)
-    })?;
-    let [calls, input, cache_read, cache_write, tokens, usd, credits] = v;
-    let (tool_calls, tool_errors) = tool_totals(conn, f, ctx)?;
-    let context = input + cache_read + cache_write;
-    Ok(Summary {
-        spend_usd: usd,
-        credits,
-        calls: calls as i64,
-        total_tokens: tokens as i64,
-        cache_hit_rate: ratio(cache_read, context),
-        avg_context_per_call: ratio(context, calls),
-        tool_calls,
-        tool_error_rate: ratio(tool_errors as f64, tool_calls as f64),
-    })
-}
-
-/// `(calls, errors)` over the filtered tool calls. Errors count only calls whose result arrived.
-fn tool_totals(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<(i64, i64)> {
-    let (sql, w) = if f.needs_tool_calls() {
-        let w = f.build(&TOOL_CALLS, ctx)?;
-        (
-            format!(
-                "SELECT count(*), coalesce(sum(coalesce(is_error,0)),0) FROM tool_calls{}",
-                w.sql()
-            ),
-            w,
-        )
-    } else {
-        let mut w = f.build_dims(&TOOL_ROLLUP, ctx)?;
-        let src = f.rollup_source(&mut w, Rollup::Tools, ctx, false)?;
-        (
-            format!(
-                "SELECT coalesce(sum(calls),0), coalesce(sum(errors),0) FROM {src}{}",
-                w.sql()
-            ),
-            w,
-        )
-    };
-    Ok(
-        conn.query_row(&sql, rusqlite::params_from_iter(w.params()), |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?,
-    )
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -413,6 +397,7 @@ pub struct ModelSpend {
     pub model: String,
     pub usd: f64,
     pub credits: f64,
+    pub tokens: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -430,17 +415,16 @@ pub fn timeseries(
     ctx: &QueryCtx,
 ) -> QueryResult<Vec<TimeBucket>> {
     let mut w = f.build_dims(&MESSAGE_ROLLUP, ctx)?;
-    // Day buckets in a half-hour zone need exact timestamps.
-    let exact = !hour_buckets && ctx.offset_ms() % HOUR_MS != 0;
+    let exact = !hour_buckets && exact_day_rows(ctx);
     let src = f.rollup_source(&mut w, Rollup::Messages, ctx, exact)?;
     let bucket = if hour_buckets {
         "hour".to_string()
     } else {
-        let off = w.bind(Value::Integer(ctx.offset_ms()));
-        format!("((hour + {off}) / 86400000) * 86400000 - {off}")
+        day_bucket(&mut w, ctx)
     };
     let sql = format!(
-        "SELECT {bucket} AS b, model, sum(cost_total), sum(credits) FROM {src}{} \
+        "SELECT {bucket} AS b, model, sum(cost_total), sum(credits), \
+         coalesce(sum(total_tokens), 0) FROM {src}{} \
          GROUP BY b, model ORDER BY b, model",
         w.sql()
     );
@@ -452,6 +436,7 @@ pub fn timeseries(
                 model: r.get(1)?,
                 usd: r.get(2)?,
                 credits: r.get(3)?,
+                tokens: r.get(4)?,
             },
         ))
     })?;

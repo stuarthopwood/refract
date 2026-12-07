@@ -1,5 +1,5 @@
-import { useRightPaneStore, useSubagentPanelStore } from '@/state'
-import type { PanelId } from './panel-registry'
+import { useRightPaneStore, useSubagentPanelStore, usePinnedPanelsStore } from '@/state'
+import { isPinnedPanelId, type PanelId } from './panel-registry'
 
 
 export function openHostedPanel(
@@ -7,7 +7,12 @@ export function openHostedPanel(
   sessionId: string | null,
   options?: { selectSubagentId?: string; selectSubagentKey?: string; opener?: HTMLElement | null }
 ): void {
-  if (id === 'subagents' && sessionId) useSubagentPanelStore.getState().openPanel(sessionId, options)
+  if (id === 'subagents' && sessionId) {
+    const panel = useSubagentPanelStore.getState()
+    panel.openPanel(sessionId, options)
+    // A selected agent's row takes focus, which scrolls it into view; only a bare open asks for the Session's group.
+    if (!options?.selectSubagentId) panel.requestGroupScroll(sessionId)
+  }
   useRightPaneStore.getState().openPanel(id, { focus: !options?.selectSubagentId })
 }
 
@@ -15,6 +20,11 @@ export function openHostedPanel(
 export function closeHostedPanel(id: PanelId, options?: { skipFocusFallback?: boolean }): void {
   const panelEl = document.getElementById('right-pane-active-panel')
   const wasInside = panelEl?.contains(document.activeElement) ?? false
+  if (isPinnedPanelId(id)) {
+    useRightPaneStore.getState().closePanel(id)
+    usePinnedPanelsStore.getState().unpin(id, { restoreFocus: !options?.skipFocusFallback && wasInside })
+    return
+  }
   if (id === 'subagents') {
     useSubagentPanelStore.getState().closePanel({ restoreFocus: !options?.skipFocusFallback })
   } else {

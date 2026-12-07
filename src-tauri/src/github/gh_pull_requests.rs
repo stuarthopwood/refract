@@ -53,6 +53,36 @@ pub async fn list_pull_requests_by_state(
     .await
 }
 
+/// The three fields stack chaining needs; a slim read of the open pull requests (#1867).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GhStackRefEntry {
+    pub number: u64,
+    pub head_ref_name: String,
+    pub base_ref_name: String,
+}
+
+/// Capped at 50 open pull requests, like `list_pull_requests_by_state`.
+pub async fn list_stack_refs(repo_path: &Path) -> Result<Vec<GhStackRefEntry>, GhError> {
+    let (owner, repo) = owner_repo_for(repo_path).await?;
+    gh_json(
+        repo_path,
+        &[
+            "pr",
+            "list",
+            "--repo",
+            &format!("{owner}/{repo}"),
+            "--state",
+            "open",
+            "--limit",
+            "50",
+            "--json",
+            "number,headRefName,baseRefName",
+        ],
+    )
+    .await
+}
+
 /// `gh search prs --repo <repo> "<qualifier>" --json <SEARCH_FIELDS>`: a narrower field set than
 /// `gh pr list --json`.
 #[derive(Debug, Clone, Deserialize)]
@@ -202,6 +232,20 @@ pub struct GhCommit {
     pub message_headline: Option<String>,
 }
 
+/// One entry of `reviews`, every submitted review in submission order. `state` stays a string so a
+/// value GitHub adds later maps to "no standing verdict" instead of failing the detail load;
+/// `submittedAt` is `null` for a pending review, so it is optional here (unlike the timeline).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GhReview {
+    #[serde(default)]
+    pub author: Option<GhActor>,
+    #[serde(default)]
+    pub state: Option<String>,
+    #[serde(default)]
+    pub submitted_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GhRestFileLite {
@@ -240,9 +284,45 @@ pub struct GhPrViewDetail {
     /// True for a fork PR, whose code a "New session" would run an agent against untrusted.
     pub is_cross_repository: bool,
     pub head_repository_owner: Option<GhActor>,
+    /// `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or empty/absent when no review is required.
+    #[serde(default)]
+    pub review_decision: Option<String>,
+    #[serde(default)]
+    pub reviews: Vec<GhReview>,
 }
 
-const VIEW_FIELDS: &str = "title,number,state,author,baseRefName,headRefName,reviewRequests,assignees,labels,commits,mergeStateStatus,mergeable,additions,deletions,changedFiles,files,isDraft,statusCheckRollup,updatedAt,headRefOid,body,isCrossRepository,headRepositoryOwner";
+const VIEW_FIELDS: &str = "title,number,state,author,baseRefName,headRefName,reviewRequests,assignees,labels,commits,mergeStateStatus,mergeable,additions,deletions,changedFiles,files,isDraft,statusCheckRollup,updatedAt,headRefOid,body,isCrossRepository,headRepositoryOwner,reviewDecision,reviews";
+
+/// How many commits the base has that `head_sha` lacks, from `compare/{base}...{head}` (the
+/// `mergeStateStatus` BEHIND flag is not set while the pull request is also BLOCKED or DIRTY).
+/// `--jq` keeps the payload to the one number instead of the whole comparison.
+pub async fn view_behind_by(
+    repo_path: &Path,
+    base_ref_name: &str,
+    head_sha: &str,
+) -> Result<u64, GhError> {
+    let (owner, repo) = owner_repo_for(repo_path).await?;
+    let path = format!(
+        "repos/{owner}/{repo}/compare/{}...{head_sha}",
+        percent_encode_ref(base_ref_name)
+    );
+    gh_json(repo_path, &["api", &path, "--jq", ".behind_by"]).await
+}
+
+/// Encodes a branch name for a URL path: `/` stays (it is part of the name) and every byte that is
+/// not unreserved is escaped, so `#`, `?` or `%` in a name cannot change the request.
+fn percent_encode_ref(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for byte in name.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
 
 pub async fn view_pull_request_detail(
     repo_path: &Path,
@@ -374,5 +454,11 @@ mod tests {
         assert_eq!(wire.merge_state_status, "CLEAN");
         assert!(!wire.is_draft);
         assert_eq!(wire.state, "OPEN");
+    }
+
+    #[test]
+    fn should_percent_encode_unsafe_bytes_in_a_base_branch_name_but_keep_slashes() {
+        assert_eq!(percent_encode_ref("release/1.2_x-y~z"), "release/1.2_x-y~z");
+        assert_eq!(percent_encode_ref("a#b?c%d e"), "a%23b%3Fc%25d%20e");
     }
 }

@@ -1,4 +1,6 @@
 // Shared "always-connected" focus fallback (WCAG 2.1 AA 2.4.3 focus-visibility).
+import { SESSION_LIST_RESIZE_HANDLE_SELECTOR } from './right-pane-selectors'
+
 export function focusSessionsNav(): boolean {
   const nav = document.querySelector<HTMLElement>('nav[aria-label="Sessions"]')
   if (nav && !nav.closest('[inert]')) {
@@ -10,7 +12,7 @@ export function focusSessionsNav(): boolean {
     focusPaneContent(pane)
     return true
   }
-  const handle = document.querySelector<HTMLElement>('[aria-label="Resize session list"]')
+  const handle = document.querySelector<HTMLElement>(SESSION_LIST_RESIZE_HANDLE_SELECTOR)
   if (!handle) return false
   handle.focus()
   return true
@@ -43,14 +45,23 @@ export function focusPaneContent(container: HTMLElement | null): void {
     textarea.focus()
     return
   }
-  const bannerButton = container.querySelector<HTMLElement>(
+  if (focusStopBanner(container)) return
+  container.focus()
+}
+
+/** Focuses the banner's first enabled button, else the banner itself; false when there is no banner. */
+export function focusStopBanner(container: HTMLElement | null): boolean {
+  const bannerButton = container?.querySelector<HTMLElement>(
     '[data-pane-banner] button:not(:disabled), [data-pane-banner] [href]'
   )
   if (bannerButton) {
     bannerButton.focus()
-    return
+    return true
   }
-  container.focus()
+  const banner = container?.querySelector<HTMLElement>('[data-pane-banner][tabindex="-1"]')
+  if (!banner) return false
+  banner.focus()
+  return true
 }
 
 export function focusSessionPane(sessionId: string): boolean {
@@ -64,6 +75,17 @@ export function focusSessionRow(sessionId: string): boolean {
   const button = document.querySelector<HTMLElement>(`[data-session-open="${CSS.escape(sessionId)}"]`)
   if (!button || button.closest('[inert]')) return false
   button.focus()
+  return true
+}
+
+// A row about to unmount hands focus to the open button after it in the list, else the one before it.
+export function focusNeighbourSessionRow(sessionId: string): boolean {
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-session-open]')).filter((button) => !button.closest('[inert]'))
+  const at = buttons.findIndex((button) => button.getAttribute('data-session-open') === sessionId)
+  if (at < 0) return false
+  const neighbour = buttons[at + 1] ?? buttons[at - 1]
+  if (!neighbour) return false
+  neighbour.focus()
   return true
 }
 

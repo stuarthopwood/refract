@@ -1,9 +1,15 @@
 [package]
 name = "refract-tauri"
-version = "0.15.0"
+version = "0.79.0"
 description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the architecture spec\nsince the parity gate and cutover, issue #796). The only desktop shell: the Electron build\n(src/main, src/preload) was deleted at the cutover."
 edition = "2021"
 rust-version = "1.90"
+
+# Two members, one `Cargo.lock` in this folder: the app and its `refract-voice` sidecar (ADR 0022).
+# `default-members` keeps a bare `cargo test` / `cargo clippy` (what `ci-local` runs) covering both.
+[workspace]
+members = [".", "refract-voice"]
+default-members = [".", "refract-voice"]
 
 # See `tauri.conf.json`'s own `build` section for how `build.rs` and this manifest fit together.
 [build-dependencies]
@@ -38,6 +44,8 @@ uuid = { version = "1.28.0", features = ["v4"] }
 # (code review, 2026-10-14): this crate otherwise resolves a second copy of `base64` alongside
 # reqwest's.
 base64 = "0.23"
+# Decodes the Mermaid "Copy as image" PNG to RGBA for the clipboard (#471); already in the graph via tauri.
+png = "0.18"
 thiserror = "2.0.21"
 log = "0.4.34"
 dirs = "7.0.0"
@@ -76,11 +84,39 @@ notify = { version = "8.1.0", default-features = false }
 # Lane R11b (issue #794): SHA-256 verification of a downloaded Refract update installer against
 # its published `.sha256` asset (research.md decision 4, spec 006).
 sha2 = "0.10.8"
+# Issue #2502: the PocketTTS model ships as one `.tar.bz2`; `voice::extract` unpacks it.
+bzip2 = "0.6"
+tar = "0.4"
+
+# Away Mode (#2031): folds a fullwidth or compatibility-form option label ("Ｎｏ") to plain text
+# before the safe-answer match.
+unicode-normalization = "0.1.24"
 
 # Spec 060 (#1331, ADR 0006): Refract's own `usage.db`. `bundled` only (no `backup`, `serde_json`,
 # `chrono` or `vtab`); the ingest worker is a plain `std::thread`, so the blocking API never
 # runs on the IPC thread or the tokio pool.
 rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+
+# Spec 144 (#3, ADR 0016): the Terminal panel's ConPTY shells. `terminal/pty.rs` is the only spawn
+# site. Pinned exactly; no extra `windows` feature or Tauri plugin is needed.
+portable-pty = "=0.9.0"
+
+# Reads a Project's own settings files to find the tools it grants approval for, when the Project
+# is not trusted (`omp/project_approvals.rs`).
+serde_norway = "0.9"
+
+# Voice input (#2500): the sidecar's wire protocol and codec, shared with the backend. Without
+# default features the sidecar-only dependencies (`cpal`, `libloading`) stay out of this crate.
+refract-voice = { path = "refract-voice", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.53.2", features = ["test-util"] }
+
+# Line tables keep file and line numbers in backtraces while dropping variable-level debug info,
+# which is most of a dev build's size (shared target growth, #1736). `[profile.test]` inherits it.
+[profile.dev]
+debug = "line-tables-only"
 
 # `windows-rs`: the Windows Job Object kill-on-close replacement for the Electron build's `koffi`
 # FFI (`src/main/process/jobObject.ts`). Scoped to the Windows target only -- this crate is
@@ -130,4 +166,12 @@ windows = { version = "0.62.2", features = [
   "Win32_System_RestartManager",
   # Issue #561: `GetProcessMemoryInfo` (`session::health`) reads each agent's own working set.
   "Win32_System_ProcessStatus",
+  # Issue #1431: ISpellChecker (composer menu spelling suggestions).
+  "Win32_Globalization",
+  "Win32_System_Com",
+  # Issue #2500: `GetDiskFreeSpaceExW` gates the speech-model download on free space (`voice::download`).
+  "Win32_Storage_FileSystem",
 ] }
+# Issue #1666: the alarm toast needs the alarm scenario and a looping sound (`shell::alarm_toast`),
+# which the notification plugin's string API cannot request. Same version the plugin already uses.
+tauri-winrt-notification = "0.8.1"

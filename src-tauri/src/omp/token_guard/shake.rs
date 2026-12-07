@@ -11,9 +11,11 @@ pub const SHAKE_CONTEXT_THRESHOLD: u64 = 60_000;
 pub const SHAKE_REPLY_WINDOW_MS: u64 = 2_000;
 /// Upper bound the next user prompt waits for an in-flight shake.
 pub const SHAKE_PROMPT_WAIT_MS: u64 = 10_000;
-/// After a shake, the context must grow by this many tokens before another one is attempted, so
-/// a shake that cannot get below the threshold does not re-run on every turn.
-pub const SHAKE_REGROWTH_TOKENS: u64 = 15_000;
+/// After a shake, or after omp reports it paused automatic maintenance, the context must grow by
+/// this many tokens before another shake is attempted, so one that cannot help does not re-run.
+pub const SHAKE_REGROWTH_TOKENS: u64 = 10_000;
+/// Text omp's warning carries when compaction cannot create headroom and it stops maintenance.
+const MAINTENANCE_PAUSED_MARKER: &str = "pausing automatic maintenance";
 
 #[derive(Default)]
 pub struct ShakeState {
@@ -33,6 +35,8 @@ pub struct ShakeState {
     suppress_next: bool,
     /// `/shake` was missing from omp's command list and that was already logged.
     pub missing_logged: bool,
+    /// omp paused its automatic maintenance; a shake would only fight it.
+    paused: bool,
 }
 
 impl ShakeState {
@@ -65,18 +69,27 @@ impl ShakeState {
         self.suppress_next = false;
     }
 
-    /// A new Conversation starts without a post-shake baseline.
+    /// A new Conversation starts without a post-shake baseline or pause.
     pub fn reset_baseline(&mut self) {
         self.post_shake_tokens = None;
+        self.paused = false;
     }
 
     pub fn record_post_shake(&mut self, tokens: u64) {
         self.post_shake_tokens = Some(tokens);
+        self.paused = false;
     }
 
-    /// Above the threshold, and (after a previous shake) grown enough since it.
+    /// omp stopped automatic maintenance: no shake is attempted until a shake completes
+    /// (`record_post_shake`) or the Conversation resets. Holds no baseline.
+    pub fn set_paused(&mut self) {
+        self.paused = true;
+    }
+
+    /// Above the threshold, not paused, and (after a previous shake) grown enough since it.
     pub fn needs_shake(&self, tokens: Option<u64>) -> bool {
-        exceeds_threshold(tokens)
+        !self.paused
+            && exceeds_threshold(tokens)
             && match (tokens, self.post_shake_tokens) {
                 (Some(t), Some(post)) => t >= post.saturating_add(SHAKE_REGROWTH_TOKENS),
                 _ => true,
@@ -111,6 +124,14 @@ pub fn is_shake_reply(frame: &Value) -> bool {
         .iter()
         .find_map(|k| frame.get(*k).and_then(Value::as_str))
         .is_none_or(|name| name.trim_start_matches('/') == "shake")
+}
+
+/// Whether a `notice` frame is omp saying it paused automatic maintenance.
+pub fn is_maintenance_paused_notice(frame: &Value) -> bool {
+    frame
+        .get("message")
+        .and_then(Value::as_str)
+        .is_some_and(|m| m.contains(MAINTENANCE_PAUSED_MARKER))
 }
 
 /// Fresh context size from a `get_session_stats` response's `data` (never the possibly stale
@@ -184,6 +205,23 @@ mod tests {
         state.record_post_shake(65_000);
         assert!(!state.needs_shake(Some(70_000)));
         assert!(state.needs_shake(Some(80_000)));
+        state.reset_baseline();
+        assert!(state.needs_shake(Some(70_000)));
+    }
+
+    #[test]
+    fn pause_blocks_needs_shake_until_a_shake_is_recorded() {
+        let mut state = ShakeState::default();
+        state.set_paused();
+        assert!(!state.needs_shake(Some(200_000)));
+        state.record_post_shake(65_000);
+        assert!(state.needs_shake(Some(80_000)));
+    }
+
+    #[test]
+    fn reset_clears_the_pause() {
+        let mut state = ShakeState::default();
+        state.set_paused();
         state.reset_baseline();
         assert!(state.needs_shake(Some(70_000)));
     }

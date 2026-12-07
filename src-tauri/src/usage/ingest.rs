@@ -8,17 +8,22 @@ use std::path::Path;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
+use crate::agent_tools::repair::REPAIR_NOTICE_PREFIX;
+use crate::agent_tools::TOOL_PREFIX;
+
 use super::credits::credits_for;
+use super::error_category::classify;
+use super::fingerprint::Window;
 use super::frustration;
 use super::project_label::ProjectIndex;
 use super::rollup::{
-    record_message, record_tool_call, record_tool_result, record_user_message, MessageRow,
-    ToolCallRow, UserMessageRow,
+    record_message, record_tool_call, record_tool_result, record_user_message, upsert_project,
+    MessageRow, ToolCallRow, UserMessageRow,
 };
 use super::timeutil::parse_iso_ms;
 
 /// Lines longer than this are skipped unread.
-const MAX_LINE_BYTES: u64 = 8 * 1024 * 1024;
+pub(super) const MAX_LINE_BYTES: u64 = 8 * 1024 * 1024;
 /// One pass stops after this many bytes; the caller re-queues the file when `more` is set.
 const MAX_PASS_BYTES: u64 = 64 * 1024 * 1024;
 /// Only this many leading characters of a user message are scored.
@@ -38,39 +43,16 @@ struct FileState {
     offset: i64,
     session_id: String,
     cwd: Option<String>,
-    project_label: String,
+    project_id: String,
     cur_model: String,
     cur_reasoning: String,
-    /// Bytes of the file head covered by `head_hash` (never more than the consumed offset).
-    head_len: i64,
-    head_hash: i64,
+    /// Fingerprint of the first bytes of the file (never past the consumed offset).
+    head: Window,
+    /// Fingerprint of the bytes just before `offset`; unknown (len 0) in rows saved before it existed.
+    tail: Window,
 }
 
-/// A head longer than this is not fingerprinted further.
-const HEAD_BYTES: i64 = 256;
-
-/// FNV-1a: stable across Rust versions, unlike `DefaultHasher`.
-fn fnv1a(bytes: &[u8]) -> i64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h as i64
-}
-
-/// Hash of the first `len` bytes, or `None` when the file is now shorter than that.
-fn head_fingerprint(file: &mut File, len: i64) -> std::io::Result<Option<i64>> {
-    let mut buf = vec![0u8; len.max(0) as usize];
-    file.seek(SeekFrom::Start(0))?;
-    match file.read_exact(&mut buf) {
-        Ok(()) => Ok(Some(fnv1a(&buf))),
-        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-enum LineRead {
+pub(super) enum LineRead {
     Eof,
     /// No trailing newline yet: the writer has not finished the line.
     Partial,
@@ -78,7 +60,7 @@ enum LineRead {
     Oversize(u64),
 }
 
-fn read_line<R: BufRead>(r: &mut R, buf: &mut Vec<u8>) -> std::io::Result<LineRead> {
+pub(super) fn read_line<R: BufRead>(r: &mut R, buf: &mut Vec<u8>) -> std::io::Result<LineRead> {
     buf.clear();
     let n = r.by_ref().take(MAX_LINE_BYTES + 1).read_until(b'\n', buf)? as u64;
     if n == 0 {
@@ -108,19 +90,25 @@ fn read_line<R: BufRead>(r: &mut R, buf: &mut Vec<u8>) -> std::io::Result<LineRe
 fn load_state(conn: &Connection, key: &str) -> rusqlite::Result<FileState> {
     Ok(conn
         .prepare(
-            "SELECT offset, session_id, cwd, project_label, cur_model, cur_reasoning, head_len, head_hash \
-             FROM file_offsets WHERE session_file = ?1",
+            "SELECT offset, session_id, cwd, project_id, cur_model, cur_reasoning, \
+             head_len, head_hash, tail_len, tail_hash FROM file_offsets WHERE session_file = ?1",
         )?
         .query_row([key], |r| {
             Ok(FileState {
                 offset: r.get(0)?,
                 session_id: r.get(1)?,
                 cwd: r.get(2)?,
-                project_label: r.get(3)?,
+                project_id: r.get(3)?,
                 cur_model: r.get(4)?,
                 cur_reasoning: r.get(5)?,
-                head_len: r.get(6)?,
-                head_hash: r.get(7)?,
+                head: Window {
+                    len: r.get(6)?,
+                    hash: r.get(7)?,
+                },
+                tail: Window {
+                    len: r.get(8)?,
+                    hash: r.get(9)?,
+                },
             })
         })
         .optional()?
@@ -137,14 +125,15 @@ fn save_state(
 ) -> rusqlite::Result<()> {
     conn.prepare(
         "INSERT INTO file_offsets (session_file, offset, last_modified, file_len, session_id, cwd, \
-         agent_type, project_label, cur_model, cur_reasoning, head_len, head_hash) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) \
+         agent_type, project_id, cur_model, cur_reasoning, head_len, head_hash, tail_len, \
+         tail_hash) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) \
          ON CONFLICT(session_file) DO UPDATE SET offset = excluded.offset, \
          last_modified = excluded.last_modified, file_len = excluded.file_len, \
          session_id = excluded.session_id, cwd = excluded.cwd, agent_type = excluded.agent_type, \
-         project_label = excluded.project_label, cur_model = excluded.cur_model, \
+         project_id = excluded.project_id, cur_model = excluded.cur_model, \
          cur_reasoning = excluded.cur_reasoning, head_len = excluded.head_len, \
-         head_hash = excluded.head_hash",
+         head_hash = excluded.head_hash, tail_len = excluded.tail_len, \
+         tail_hash = excluded.tail_hash",
     )?
     .execute(params![
         key,
@@ -154,11 +143,13 @@ fn save_state(
         state.session_id,
         state.cwd,
         agent_type,
-        state.project_label,
+        state.project_id,
         state.cur_model,
         state.cur_reasoning,
-        state.head_len,
-        state.head_hash,
+        state.head.len,
+        state.head.hash,
+        state.tail.len,
+        state.tail.hash,
     ])?;
     Ok(())
 }
@@ -176,7 +167,7 @@ fn num_f64(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn text_of(v: Option<&Value>) -> Option<&str> {
+pub(super) fn text_of(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
@@ -210,6 +201,21 @@ fn text_parts(message: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|p| p.get("text").and_then(Value::as_str))
 }
 
+/// A `refract_*` result whose final text part is the repair notice (FR-022). The notice is always
+/// appended after the tool's own output, so an earlier part that merely starts the same way is
+/// the tool's output, not a notice. The part is counted as a flag only.
+fn carries_repair_notice(message: &Value) -> bool {
+    if !text_of(message.get("toolName")).is_some_and(|name| name.starts_with(TOOL_PREFIX)) {
+        return false;
+    }
+    let texts: Vec<&str> = text_parts(message).collect();
+    let [_, .., last] = texts.as_slice() else {
+        return false;
+    };
+    last.strip_prefix(REPAIR_NOTICE_PREFIX)
+        .is_some_and(|rest| rest.starts_with(' '))
+}
+
 fn usage_row(
     entry_id: &str,
     ts: i64,
@@ -232,7 +238,7 @@ fn usage_row(
         reasoning: state.cur_reasoning.clone(),
         agent_type: agent_type.to_string(),
         purpose: text_of(holder.get("purpose")).map(str::to_string),
-        project_label: state.project_label.clone(),
+        project_id: state.project_id.clone(),
         input: num_i64(usage.get("input")),
         output: num_i64(usage.get("output")),
         cache_read: num_i64(usage.get("cacheRead")),
@@ -263,10 +269,14 @@ struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    fn set_label(&mut self) {
-        self.state.project_label =
-            self.projects
-                .label(self.state.cwd.as_deref(), self.path, self.root);
+    /// Stamps the file with its stable Project id and records the name it is shown under.
+    fn set_project(&mut self) -> rusqlite::Result<()> {
+        let project = self
+            .projects
+            .project_ref(self.state.cwd.as_deref(), self.path, self.root);
+        upsert_project(self.conn, &project.id, &project.name)?;
+        self.state.project_id = project.id;
+        Ok(())
     }
 
     fn entry(&mut self, entry: &Value) -> rusqlite::Result<()> {
@@ -274,7 +284,7 @@ impl Pass<'_> {
             Some("session") => {
                 self.state.session_id = text_of(entry.get("id")).unwrap_or_default().to_string();
                 self.state.cwd = text_of(entry.get("cwd")).map(str::to_string);
-                self.set_label();
+                self.set_project()?;
             }
             Some("model_change") => {
                 if let Some(m) = text_of(entry.get("model")) {
@@ -312,8 +322,8 @@ impl Pass<'_> {
         holder: &Value,
         usage: &Value,
     ) -> rusqlite::Result<bool> {
-        if self.state.project_label.is_empty() {
-            self.set_label();
+        if self.state.project_id.is_empty() {
+            self.set_project()?;
         }
         let row = usage_row(id, ts, holder, usage, &self.state, self.agent_type);
         let fresh = record_message(self.conn, self.key, &row)?;
@@ -342,7 +352,17 @@ impl Pass<'_> {
                         .and_then(Value::as_bool)
                         .unwrap_or(false);
                     let chars: usize = text_parts(message).map(|t| t.chars().count()).sum();
-                    record_tool_result(self.conn, self.key, call_id, is_error, chars as i64)?;
+                    // Only the category is kept; the result text is dropped here.
+                    let error = is_error.then(|| classify(text_parts(message)));
+                    let repaired = !is_error && carries_repair_notice(message);
+                    record_tool_result(
+                        self.conn,
+                        self.key,
+                        call_id,
+                        error,
+                        chars as i64,
+                        repaired,
+                    )?;
                 }
             }
             Some("user") => self.user_message(id, ts, message)?,
@@ -358,8 +378,8 @@ impl Pass<'_> {
         if calls.is_empty() {
             return Ok(());
         }
-        if self.state.project_label.is_empty() {
-            self.set_label();
+        if self.state.project_id.is_empty() {
+            self.set_project()?;
         }
         let total = num_f64(
             message
@@ -367,7 +387,7 @@ impl Pass<'_> {
                 .and_then(|u| u.get("cost"))
                 .and_then(|c| c.get("total")),
         );
-        let share = total / calls.len() as f64;
+        let per_call_usd = total / calls.len() as f64;
         let (_, cur_model) = split_model(&self.state.cur_model);
         let model = text_of(message.get("model")).unwrap_or(cur_model);
         for call in calls {
@@ -383,8 +403,8 @@ impl Pass<'_> {
                     entry_id,
                     ts,
                     tool,
-                    cost_share: share,
-                    project_label: &self.state.project_label,
+                    cost_usd: per_call_usd,
+                    project_id: &self.state.project_id,
                     model,
                     reasoning: &self.state.cur_reasoning,
                     agent_type: self.agent_type,
@@ -403,8 +423,8 @@ impl Pass<'_> {
         if synthetic || foreign || ts <= 0 {
             return Ok(());
         }
-        if self.state.project_label.is_empty() {
-            self.set_label();
+        if self.state.project_id.is_empty() {
+            self.set_project()?;
         }
         let mut chars = 0usize;
         let mut scored = String::new();
@@ -427,7 +447,7 @@ impl Pass<'_> {
                 yelling: s.yelling,
                 profanity: s.profanity,
                 blame: s.blame,
-                project_label: &self.state.project_label,
+                project_id: &self.state.project_id,
             },
         )?;
         Ok(())
@@ -458,12 +478,19 @@ pub fn ingest_file(
 
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     let mut state = load_state(&tx, &key).map_err(|e| e.to_string())?;
-    // A shrunk or re-headed file was replaced: restart from byte 0. Re-read rows dedupe on (file, entry id).
-    let head_changed = state.head_len > 0
-        && head_fingerprint(&mut file, state.head_len)
+    // A shrunk file, a re-headed file, or one whose bytes before the saved offset changed was
+    // rewritten: restart from byte 0. Re-read rows dedupe on (file, entry id).
+    let offset = state.offset;
+    let rewritten = offset as u64 > len
+        || state
+            .head
+            .changed(&mut file, 0)
             .map_err(|e| format!("read {key}: {e}"))?
-            .is_none_or(|h| h != state.head_hash);
-    if state.offset as u64 > len || head_changed {
+        || state
+            .tail
+            .changed(&mut file, offset - state.tail.len)
+            .map_err(|e| format!("read {key}: {e}"))?;
+    if rewritten {
         state = FileState::default();
     }
     let mut reader = BufReader::new(file);
@@ -503,14 +530,8 @@ pub fn ingest_file(
     let mut state = pass.state;
     let new_messages = pass.new_messages;
     state.offset += consumed as i64;
-    state.head_len = state.offset.min(HEAD_BYTES);
-    state.head_hash = 0;
-    if state.head_len > 0 {
-        match head_fingerprint(reader.get_mut(), state.head_len) {
-            Ok(Some(h)) => state.head_hash = h,
-            _ => state.head_len = 0,
-        }
-    }
+    state.head = Window::head(reader.get_mut(), state.offset);
+    state.tail = Window::tail(reader.get_mut(), state.offset);
     save_state(&tx, &key, &state, agent_type, len as i64, mtime_ms).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(IngestOutcome { new_messages, more })

@@ -5,14 +5,16 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PAIRS, MARKDOWN_PAIRS, mermaidAccentRows, searchFieldContrastRows, userBubbleContrastRows, sidebarBorderContrastRows, shikiTokenContrastRows } from './theme-contrast-pairs.mjs'
+import { PAIRS, MARKDOWN_PAIRS, mermaidAccentRows, searchFieldContrastRows, menuDestructiveFocusContrastRows, userBubbleContrastRows, sidebarBorderContrastRows, shikiTokenContrastRows } from './theme-contrast-pairs.mjs'
 import { swatchMetadataDriftCheck } from './theme-swatch-drift.mjs'
 import { switchTrackContrastRows } from './switch-track-contrast.mjs'
 import { composerSelectionContrastRows, COMMAND_PILL_PAIRS } from './composer-selection-contrast.mjs'
 import { focusedBadgeContrastRows } from './focused-badge-contrast.mjs'
-import { contextUsageContrastRows } from './context-usage-contrast.mjs'; import { findNavContrastRows } from './find-nav-contrast.mjs'
+import { contextUsageContrastRows } from './context-usage-contrast.mjs'; import { findNavContrastRows } from './find-nav-contrast.mjs'; import { recommendedHoverContrastRows } from './recommended-hover-contrast.mjs'; import { optionStateContrastRows } from './option-state-contrast.mjs'
 import { contrastRatio, linearToHex, relativeLuminance, resolvedLinear } from './contrast-math.mjs'
+import { isLightThemeId } from './theme-groups.mjs'
 import { css, cssPath, repoRoot, themes, sidebarBorderAliasesDivider } from './theme-tokens.mjs'
+import { DARK_HIGH_CONTRAST_THEMES } from './theme-groups.mjs'
 
 // A ThemeId declared in themes.ts with no `.theme-<id>` block would silently drop out of the table and still
 // exit 0, so parse the union and fail loudly for any missing block. The union may wrap lines (no trailing `;`);
@@ -51,15 +53,21 @@ if (Object.keys(themeMetadata).length !== declaredThemeIds.length) {
   process.exit(2)
 }
 
-// `--watermark-opacity` is theme-independent, declared once in `:root`.
+// `--watermark-opacity` has one `:root` default; a theme scope may override it where its background needs it.
 const ROOT_BLOCK_RE = /:root\s*\{([^}]*)\}/
+const WATERMARK_OPACITY_RE = /--watermark-opacity:\s*([\d.]+)\s*;/
 const rootMatch = css.match(ROOT_BLOCK_RE)
-const watermarkOpacityMatch = rootMatch ? rootMatch[1].match(/--watermark-opacity:\s*([\d.]+)\s*;/) : null
+const watermarkOpacityMatch = rootMatch ? rootMatch[1].match(WATERMARK_OPACITY_RE) : null
 const watermarkOpacity = watermarkOpacityMatch ? Number(watermarkOpacityMatch[1]) : null
+const themeWatermarkOpacity = (themeId) => {
+  const block = css.match(new RegExp(`\\.theme-${themeId}\\s*\\{([^}]*)\\}`))
+  const override = block ? block[1].match(WATERMARK_OPACITY_RE) : null
+  return override ? Number(override[1]) : watermarkOpacity
+}
 
 // Soft decorative dividers (`--divider`, never `--border`) carry no WCAG 1.4.11 floor, so presence only --
 // except where a preset's `--sidebar-border` aliases `--divider` (a real hover fill), which a check below floors.
-// Dark (high contrast)'s stricter divider treatment is deferred to #552.
+// Dark (high contrast) is exempt: its dividers are enforced at 4.5:1 in dark-hc-contrast-pairs.mjs (#552).
 const DIVIDER_PAIRS = [
   { fg: 'divider', bg: 'background' },
   { fg: 'divider', bg: 'card' },
@@ -106,7 +114,7 @@ const READOUT_CARD_PAIRS = [
 ]
 // `COMMAND_PILL_PAIRS` lives in composer-selection-contrast.mjs; merged into the same per-theme loop.
 for (const [themeId, props] of Object.entries(themes)) {
-  for (const { fg, bg, min, onlyThemes, informationalThemes } of [...PAIRS, ...COMMAND_PILL_PAIRS, ...READOUT_CARD_PAIRS, ...MARKDOWN_PAIRS]) {
+  for (const { fg, bg, on, min, onlyThemes, informationalThemes } of [...PAIRS, ...COMMAND_PILL_PAIRS, ...READOUT_CARD_PAIRS, ...MARKDOWN_PAIRS]) {
     // `informationalThemes` pairs are computed and printed but never counted toward pass/fail (a ratio accepted below the floor on purpose).
     const scopedThemes = informationalThemes ?? onlyThemes
     if (scopedThemes && !scopedThemes.includes(themeId)) continue
@@ -120,8 +128,23 @@ for (const [themeId, props] of Object.entries(themes)) {
       rows.push({ themeId, fg, bg, min, ratio: null, pass: false, note: 'token missing' })
       continue
     }
-    const fgLinear = resolvedLinear(fgEntry, bgEntry)
-    const bgLinear = resolvedLinear(bgEntry, bgEntry)
+    // `on` names the opaque surface a translucent `bg` actually paints over; an array lists stacked translucent surfaces bottom-first
+    // (e.g. ['background', 'chat-card-bg'] for a tint over the card fill over the page), each composited onto the one below.
+    const onNames = on === undefined ? [] : Array.isArray(on) ? on : [on]
+    const missingOn = onNames.find((name) => !props[name])
+    if (missingOn !== undefined) {
+      checkedCount++
+      failCount++
+      rows.push({ themeId, fg, bg: `${bg} on ${onNames.join(' on ')}`, min, ratio: null, pass: false, note: 'token missing' })
+      continue
+    }
+    let onEntry = bgEntry
+    if (onNames.length > 0) {
+      onEntry = props[onNames[0]]
+      for (const name of onNames.slice(1)) onEntry = { raw: 'composite', alpha: 1, linear: resolvedLinear(props[name], onEntry) }
+    }
+    const bgLinear = resolvedLinear(bgEntry, onEntry)
+    const fgLinear = resolvedLinear(fgEntry, onNames.length > 0 ? { raw: 'composite', alpha: 1, linear: bgLinear } : bgEntry)
     const ratio = contrastRatio(relativeLuminance(fgLinear), relativeLuminance(bgLinear))
     const pass = ratio >= min
     if (informational) {
@@ -154,8 +177,10 @@ for (const [themeId, props] of Object.entries(themes)) {
   }
 }
 
-// Decorative-divider pairs: no floor in any theme, but still fail if the token is missing.
+// Decorative-divider pairs: no floor in any theme but Dark (high contrast), but still fail if the token is missing.
 for (const [themeId, props] of Object.entries(themes)) {
+  // Dark (high contrast) has soft dividers off: DARK_HC_PAIRS holds `--divider` to 4.5:1 instead.
+  if (DARK_HIGH_CONTRAST_THEMES.includes(themeId)) continue
   for (const { fg, bg } of DIVIDER_PAIRS) {
     const fgEntry = props[fg]
     const bgEntry = props[bg]
@@ -230,7 +255,7 @@ for (const [themeId, props] of Object.entries(themes)) {
     const lum = relativeLuminance(linear)
     if (prevName !== undefined) {
       checkedCount++
-      const pass = lum >= prevLum - 1e-9
+      const pass = isLightThemeId(themeId) ? lum <= prevLum + 1e-9 : lum >= prevLum - 1e-9
       if (!pass) failCount++
       rows.push({
         themeId,
@@ -241,7 +266,7 @@ for (const [themeId, props] of Object.entries(themes)) {
         pass,
         fgHex: linearToHex(linear),
         bgHex: linearToHex(resolvedLinear(props[prevName], props[prevName])),
-        note: pass ? undefined : `'--${name}' is darker than '--${prevName}' -- the surface ladder must not get darker`,
+        note: pass ? undefined : `'--${name}' is darker than '--${prevName}' -- the surface ladder must keep its direction (lighter for dark presets, darker for light)`,
       })
     }
     prevName = name
@@ -336,7 +361,7 @@ if (watermarkOpacity === null) {
       continue
     }
     // `--muted-foreground` is itself translucent, and CSS `opacity` multiplies with it, so the mark's alpha is the product.
-    const markEntry = { raw: 'mark', alpha: mutedFg.alpha * watermarkOpacity, linear: mutedFg.linear }
+    const markEntry = { raw: 'mark', alpha: mutedFg.alpha * themeWatermarkOpacity(themeId), linear: mutedFg.linear }
     const markBackdropLinear = resolvedLinear(markEntry, background)
     const markBackdropEntry = { raw: 'mark-on-background', alpha: 1, linear: markBackdropLinear }
     for (const fg of ['muted-foreground', 'chat-foreground']) {
@@ -367,7 +392,7 @@ if (watermarkOpacity === null) {
 }
 
 // Destructive button variant (opaque fill) and the focus rings, checked against the real composited dialog footer
-// (`bg-muted/50` over `bg-popover`), not just the flat `--background` the PAIRS loop uses (#488).
+// (`bg-surface-subtle`, muted at 50%, over `bg-popover`), not just the flat `--background` the PAIRS loop uses (#488).
 for (const [themeId, props] of Object.entries(themes)) {
   const muted = props['muted']
   const popover = props['popover']
@@ -430,14 +455,55 @@ for (const [themeId, props] of Object.entries(themes)) {
 
 // These composited checks live in theme-contrast-pairs.mjs to keep this file at its #806 size baseline; merged into one loop.
 // The OKLCH blend, composer-selection, focused-badge and context-usage rows each live in their own module, merged here too.
-for (const row of [...searchFieldContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
-  checkedCount++
-  if (!row.pass) failCount++
+for (const row of [...searchFieldContrastRows(themes), ...menuDestructiveFocusContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...recommendedHoverContrastRows(themes), ...optionStateContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
+  if (!row.informational) checkedCount++
+  if (!row.pass && !row.informational) failCount++
   rows.push(row)
 }
 
 // ---- print the table ---------------------------------------------------------------------
 
+// Reads the PAIRS tuple array out of themeContrast.ts: bracket-match the literal, then parse it as JSON (strings and numbers only).
+function readInAppPairs(src) {
+  const start = src.indexOf('[', src.indexOf('=', src.indexOf('const PAIRS')))
+  let depth = 0
+  let quote = null
+  let end = -1
+  for (let i = start; i < src.length && end < 0; i++) {
+    const c = src[i]
+    if (quote) {
+      if (c === quote) quote = null
+    } else if (c === "'" || c === '"') quote = c
+    else if (c === '/' && src[i + 1] === '/') i = src.indexOf('\n', i)
+    else if (c === '[') depth++
+    else if (c === ']' && --depth === 0) end = i
+  }
+  const literal = src
+    .slice(start, end + 1)
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/'/g, '"')
+    .replace(/,(\s*\])/g, '$1')
+  return JSON.parse(literal)
+}
+// The in-app custom-theme warnings must be a subset of this gate's pairs (same fg/bg, same or looser floor), or they drift apart.
+const inAppSrc = readFileSync(path.join(repoRoot, 'src/renderer/lib/themeContrast.ts'), 'utf-8')
+const gateKeys = new Map()
+for (const p of [...PAIRS, ...COMMAND_PILL_PAIRS, ...READOUT_CARD_PAIRS, ...MARKDOWN_PAIRS]) {
+  // The in-app warnings run on every theme, so a pair scoped to some themes does not cover them.
+  if (p.onlyThemes || p.informationalThemes) continue
+  const key = `${p.fg}|${p.bg}`
+  gateKeys.set(key, Math.min(p.min, gateKeys.get(key) ?? Infinity))
+}
+// Gated by userBubbleContrastRows rather than a plain pair.
+gateKeys.set('chat-user-bubble-fg|chat-user-bubble-bg', 4.5)
+for (const [fg, bg, min] of readInAppPairs(inAppSrc)) {
+  checkedCount++
+  const gateMin = gateKeys.get(`${fg}|${bg}`)
+  if (gateMin === undefined || gateMin < min) {
+    failCount++
+    rows.push({ themeId: 'in-app', fg, bg, min, ratio: null, pass: false, note: 'in-app pair missing from the gate or its floor is lower there' })
+  }
+}
 const header = ['theme', 'pair', 'ratio', 'min', 'result']
 const widths = [18, 38, 8, 5, 6]
 function row(cells) {

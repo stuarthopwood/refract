@@ -5,20 +5,12 @@
 // no confirmation (FR-017 names only approve, request changes, and merge).
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog'
+import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
+import { DialogError } from '@/components/DialogError'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { ReviewVerdict } from '../../../shared/github'
 
 export interface ReviewDialogProps {
@@ -129,17 +121,15 @@ export function ReviewDialog({
     onOpenChange(next)
   }
 
-  function focusTrigger(event: { preventDefault(): void }): void {
-    event.preventDefault()
-    // Security/accessibility remediation (round 4): unlike `MergeDialog.tsx`'s identical-looking
-    // `succeededRef`, a successful review submission never disables this dialog's own "Review"
-    // trigger -- `reviewDisabledReason` (FR-019) only reacts to the pull request's own
-    // draft/closed/merged state, which a review never changes. The enabled-check below is
-    // already correct for both the success and cancel paths, so no synchronous success flag is
-    // needed here.
+  function restoreTriggerFocus(): void {
     const button = restoreFocusTo.current
     if (button && !button.disabled) button.focus()
     else restoreFocusFallbackTo.current?.focus()
+  }
+
+  function focusTrigger(event: { preventDefault(): void }): void {
+    event.preventDefault()
+    restoreTriggerFocus()
   }
 
   const actionLabel = verdict === 'approve' ? 'Approve' : 'Request changes'
@@ -168,23 +158,25 @@ export function ReviewDialog({
             <DialogTitle>Review {title}</DialogTitle>
             <DialogDescription>Choose a verdict and a body ({bodyHint}).</DialogDescription>
           </DialogHeader>
-          <div className="flex gap-2" role="group" aria-label="Review verdict">
+          <ToggleGroup
+            type="single"
+            value={verdict}
+            onValueChange={(value) => {
+              // Radix emits '' when the selected verdict is clicked again; a verdict always stays selected.
+              const next = VERDICTS.find((option) => option.value === value)
+              if (!next || submitting) return
+              setVerdict(next.value)
+              setError(null)
+            }}
+            size="sm"
+            aria-label="Review verdict"
+          >
             {VERDICTS.map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                variant={verdict === option.value ? 'default' : 'outline'}
-                aria-pressed={verdict === option.value}
-                size="sm"
-                onClick={() => {
-                  setVerdict(option.value)
-                  setError(null)
-                }}
-              >
+              <ToggleGroupItem key={option.value} value={option.value} aria-disabled={submitting} className="aria-disabled:opacity-50">
                 {option.label}
-              </Button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
           <Textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -196,14 +188,12 @@ export function ReviewDialog({
             readOnly={submitting}
             aria-disabled={submitting}
           />
-          <p id={bodyErrorId} role="alert" className={cn('text-sm text-destructive', !error && 'sr-only')}>
-            {error ?? ''}
-          </p>
+          <DialogError id={bodyErrorId} message={error} />
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               aria-disabled={submitting}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="aria-disabled:opacity-50"
               onClick={(event) => {
                 if (submitting) {
                   event.preventDefault()
@@ -217,7 +207,7 @@ export function ReviewDialog({
             </Button>
             <Button
               aria-disabled={submitting}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="aria-disabled:opacity-50"
               onClick={(event) => {
                 event.preventDefault()
                 if (submitting) return
@@ -231,53 +221,21 @@ export function ReviewDialog({
       </Dialog>
       {/* FR-017: approve/request-changes each require an explicit confirmation naming the pull
           request and the exact action, before the review is submitted. */}
-      <AlertDialog
+      <ConfirmAlertDialog
         open={open && confirming}
-        onOpenChange={(next) => {
-          if (!next) setConfirming(false)
+        busy={submitting}
+        title={`${actionLabel} ${title}?`}
+        description={`This submits your review as ${verdict === 'approve' ? 'an approval' : 'a request for changes'} on ${title}.`}
+        confirmLabel={error ? 'Retry' : actionLabel}
+        busyLabel="Submitting…"
+        error={error}
+        onCancel={() => {
+          setConfirming(false)
+          setError(null)
         }}
-      >
-        <AlertDialogContent
-          onCloseAutoFocus={focusTrigger}
-          onEscapeKeyDown={(event) => {
-            if (submitting) event.preventDefault()
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {actionLabel} {title}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This submits your review as {verdict === 'approve' ? 'an approval' : 'a request for changes'} on {title}.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <p role="alert" className={cn('text-sm text-destructive', !error && 'sr-only')}>
-            {error ?? ''}
-          </p>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              aria-disabled={submitting}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              onClick={(event) => {
-                if (submitting) event.preventDefault()
-              }}
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              aria-disabled={submitting}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              onClick={(event) => {
-                event.preventDefault()
-                if (submitting) return
-                void submit()
-              }}
-            >
-              {submitting ? 'Submitting…' : actionLabel}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onConfirm={() => void submit()}
+        onCloseAutoFocus={restoreTriggerFocus}
+      />
     </>
   )
 }

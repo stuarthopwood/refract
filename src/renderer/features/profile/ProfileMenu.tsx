@@ -1,22 +1,20 @@
-import { useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { Fragment, useId, useRef, useState } from 'react'
+import { Spinner } from '@/components/ui/spinner'
 import {
   ActivityIcon,
-  DownloadIcon,
   ExternalLinkIcon,
   KeyboardIcon,
   LayersIcon,
-  LoaderCircleIcon,
   LogInIcon,
   LogOutIcon,
   PaletteIcon,
-  RefreshCwIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   TriangleAlertIcon,
   UsersIcon
 } from 'lucide-react'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { ExternalLink } from '@/components/ExternalLink'
+import { UserAvatar } from '@/components/UserAvatar'
 import { ThemeSwatchChip } from '@/components/ui/theme-swatch-chip'
 import {
   DropdownMenuContent,
@@ -29,15 +27,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { initials } from '@/lib/initials'
-import { updateUnavailableReasonText } from '@/lib/updateStatus'
-import { useAccountsStore, useActiveThemeId, useThemeStore, useUpdateStore, useViewStore } from '@/state'
+import { useThemeEntries } from '@/lib/useThemeEntries'
+import type { ThemeEntry } from '@/lib/themeGroups'
+import { useAccountsStore, useThemeStore, useViewStore } from '@/state'
 import type { GithubStatus } from '@/state'
-import { THEMES } from '../../../shared/themes'
-import type { ThemeId } from '../../../shared/themes'
 import type { GitHubAccount } from '../../../shared/accounts'
-
-const THEME_LIST = Object.values(THEMES)
+import { UpdateMenuItem } from './UpdateMenuItem'
+import { ProfileVersionItem } from './ProfileVersionItem'
 
 export interface ProfileMenuContentProps {
   account: GitHubAccount | undefined
@@ -51,21 +47,22 @@ export interface ProfileMenuContentProps {
   onKeyboardShortcuts(): void
   onHealthCheck(): void
   onWhatsNew(): void
+  onUpdateNow(): void
   onThemeApplied(label: string): void
 }
 
 function ThemeSubmenu({ onThemeApplied }: { onThemeApplied(label: string): void }) {
-  const activeId = useActiveThemeId()
+  const { builtinGroups, customs, all, isActive, choose } = useThemeEntries()
+  const activeEntry = all.find(isActive)
   const [open, setOpen] = useState(false)
   const subContentRef = useRef<HTMLDivElement>(null)
   const activeItemRef = useRef<HTMLDivElement>(null)
-
-  function chooseTheme(id: ThemeId, name: string): void {
-    if (id === activeId) return
-    void useThemeStore.getState().save(id).then((ok) => {
-      if (ok) onThemeApplied(name)
-    })
-  }
+  const renderItem = (e: ThemeEntry) => (
+    <DropdownMenuRadioItem key={e.key} value={e.key} ref={e === activeEntry ? activeItemRef : undefined}>
+      <span className="min-w-0 flex-1 truncate">{e.name}</span>
+      <ThemeSwatchChip swatch={e.swatch} swatchPrimary={e.swatchPrimary} />
+    </DropdownMenuRadioItem>
+  )
 
   return (
     <DropdownMenuSub
@@ -73,6 +70,7 @@ function ThemeSubmenu({ onThemeApplied }: { onThemeApplied(label: string): void 
       onOpenChange={(next) => {
         setOpen(next)
         if (!next) return
+        void useThemeStore.getState().refreshCustomThemes()
         requestAnimationFrame(() => {
           if (subContentRef.current?.contains(document.activeElement)) {
             activeItemRef.current?.focus()
@@ -86,26 +84,20 @@ function ThemeSubmenu({ onThemeApplied }: { onThemeApplied(label: string): void 
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent ref={subContentRef} className="max-w-64" sideOffset={4} alignOffset={-4} collisionPadding={8}>
         <DropdownMenuRadioGroup
-          value={activeId}
+          value={activeEntry?.key}
           onValueChange={(value) => {
-            const theme = THEME_LIST.find((candidate) => candidate.id === value)
-            if (theme) chooseTheme(theme.id, theme.name)
+            const entry = all.find((e) => e.key === value)
+            if (entry) void choose(entry).then((ok) => ok && onThemeApplied(entry.name))
           }}
         >
-          {THEME_LIST.map((theme) => {
-            const isActive = theme.id === activeId
-            return (
-              <DropdownMenuRadioItem
-                key={theme.id}
-                value={theme.id}
-                ref={isActive ? activeItemRef : undefined}
-              >
-                <span className="min-w-0 flex-1 truncate">{theme.name}</span>
-                {/* #1043/#1070: the shared two-colour chip (`ThemeSwatchChip`), the same one Settings > Appearance draws. */}
-                <ThemeSwatchChip swatch={theme.swatch} swatchPrimary={theme.swatchPrimary} />
-              </DropdownMenuRadioItem>
-            )
-          })}
+          {builtinGroups.map((group) => (
+            <Fragment key={group.label}>
+              <DropdownMenuLabel>{group.label} themes</DropdownMenuLabel>
+              {group.entries.map(renderItem)}
+            </Fragment>
+          ))}
+          {customs.length > 0 && <DropdownMenuLabel>Custom</DropdownMenuLabel>}
+          {customs.map(renderItem)}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => useViewStore.getState().openSettings('appearance')}>
@@ -117,82 +109,16 @@ function ThemeSubmenu({ onThemeApplied }: { onThemeApplied(label: string): void 
   )
 }
 
-function UpdateMenuItem() {
-  const updateState = useUpdateStore((state) => state.state)
-  const phase = updateState?.phase
-  const busy = phase === 'checking' || phase === 'downloading' || phase === 'installing'
-  const busyLabel = phase === 'checking' ? 'Checking for updates…' : phase === 'downloading' ? 'Downloading update…' : phase === 'installing' ? 'Installing update…' : 'Check for updates'
-
-  function handleCheckAgain(): void {
-    const id = toast.loading('Checking for updates…')
-    void window.refract.updates
-      .check()
-      .then((result) => {
-        if (!result.ok) {
-          toast.error(result.error.message, { id })
-          return
-        }
-        const next = result.value
-        if (next.phase === 'failed') {
-          toast.error(next.lastError ?? 'Update failed for an unknown reason.', { id })
-        } else if (next.phase === 'idle' && next.unavailableReason !== undefined) {
-          toast.warning(updateUnavailableReasonText(next.unavailableReason), { id })
-        } else if (next.phase === 'idle') {
-          toast.info('Refract is up to date.', { id })
-        } else if (next.phase === 'available') {
-          toast.info(`Refract v${next.availableVersion} is available. Download it from the status bar.`, { id })
-        } else if (next.phase === 'downloading') {
-          toast.info('An update is already downloading.', { id })
-        } else if (next.phase === 'downloaded') {
-          toast.info(`Refract v${next.availableVersion} is downloaded; it installs the next time you quit.`, { id })
-        } else if (next.phase === 'installing') {
-          toast.info('Refract is installing the update.', { id })
-        }
-      })
-      .catch(() => toast.error('Could not check for updates.', { id }))
-  }
-
-  if (phase === 'downloaded') {
-    return (
-      <DropdownMenuItem onSelect={() => toast.info('Refract updates automatically the next time you quit.')}>
-        <RefreshCwIcon aria-hidden />
-        <span className="flex-1">Restart to update</span>
-        {updateState?.availableVersion && (
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            <span aria-hidden> </span>
-            <span className="sr-only"> version </span>v{updateState.availableVersion}
-          </span>
-        )}
-      </DropdownMenuItem>
-    )
-  }
-
-  return (
-    <DropdownMenuItem
-      aria-disabled={busy || undefined}
-      onSelect={(event) => {
-        if (busy) {
-          event.preventDefault()
-          return
-        }
-        handleCheckAgain()
-      }}
-    >
-      {busy ? <LoaderCircleIcon aria-hidden className="animate-spin" /> : <RefreshCwIcon aria-hidden />}
-      {busyLabel}
-    </DropdownMenuItem>
-  )
-}
-
-
 function CommonMenuItems({
   onKeyboardShortcuts,
   onHealthCheck,
-  onWhatsNew
+  onWhatsNew,
+  onUpdateNow
 }: {
   onKeyboardShortcuts(): void
   onHealthCheck(): void
   onWhatsNew(): void
+  onUpdateNow(): void
 }) {
   return (
     <>
@@ -202,7 +128,7 @@ function CommonMenuItems({
       </DropdownMenuItem>
       {/* Update entry (issue #569, spec 008 FR-021, T024b): always present, fixed between
           Keyboard shortcuts and Health check per FR-018. */}
-      <UpdateMenuItem />
+      <UpdateMenuItem onUpdateNow={onUpdateNow} />
       <DropdownMenuItem onSelect={onHealthCheck}>
         <ActivityIcon aria-hidden />
         Health check
@@ -213,6 +139,7 @@ function CommonMenuItems({
         <ExternalLinkIcon aria-hidden className="size-4" />
         <span className="sr-only"> Opens in your browser</span>
       </DropdownMenuItem>
+      <ProfileVersionItem />
     </>
   )
 }
@@ -229,11 +156,13 @@ export function ProfileMenuContent({
   onKeyboardShortcuts,
   onHealthCheck,
   onWhatsNew,
+  onUpdateNow,
   onThemeApplied
 }: ProfileMenuContentProps) {
   const signedIn = githubStatus === 'ready' && account !== undefined
   const githubRefreshing = useAccountsStore((state) => state.githubRefreshing)
   const unreachable = account !== undefined && (account.problem === 'unreachable' || account.state === 'timeout')
+  const accountNameId = useId()
   return (
     <DropdownMenuContent
       side="top"
@@ -244,11 +173,8 @@ export function ProfileMenuContent({
     >
       {signedIn && account ? (
         <>
-          <DropdownMenuLabel className="flex items-center gap-2 font-normal">
-            <Avatar>
-              <AvatarImage src={account.avatarDataUrl ?? undefined} alt="" />
-              <AvatarFallback>{initials(account.displayName ?? account.login)}</AvatarFallback>
-            </Avatar>
+          <DropdownMenuLabel role="group" aria-labelledby={accountNameId} className="flex items-center gap-2 font-normal">
+            <UserAvatar name={account.displayName ?? account.login} src={account.avatarDataUrl ?? undefined} />
             <div className="flex min-w-0 flex-1 flex-col leading-tight">
               {/* UI M4 (quality-gate remediation): icon plus text, never colour alone, when the
                   ACTIVE account's own GitHub sign-in needs attention. */}
@@ -256,7 +182,7 @@ export function ProfileMenuContent({
                 {account.state !== 'success' && (
                   <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-state-needs-you" />
                 )}
-                <span className="truncate">{account.displayName ?? account.login}</span>
+                <span id={accountNameId} className="truncate" title={account.displayName ?? account.login}>{account.displayName ?? account.login}</span>
               </span>
               <span className="truncate text-xs text-muted-foreground">
                 {account.state !== 'success'
@@ -271,12 +197,7 @@ export function ProfileMenuContent({
         </>
       ) : githubStatus === 'missing-cli' ? (
         <DropdownMenuItem key="first-row" asChild>
-          <a href="https://cli.github.com" target="_blank" rel="noreferrer noopener" className="flex items-center gap-2">
-            <DownloadIcon aria-hidden />
-            <span className="flex-1">Install GitHub CLI</span>
-            <ExternalLinkIcon aria-hidden className="size-4" />
-            <span className="sr-only"> Opens in your browser</span>
-          </a>
+          <ExternalLink href="https://cli.github.com" className="w-full"><span className="flex-1">Install GitHub CLI</span></ExternalLink>
         </DropdownMenuItem>
       ) : githubStatus === 'error' ? (
         <DropdownMenuItem
@@ -292,7 +213,7 @@ export function ProfileMenuContent({
           }}
         >
           {githubRefreshing ? (
-            <LoaderCircleIcon aria-hidden className="animate-spin" />
+            <Spinner />
           ) : (
             <TriangleAlertIcon aria-hidden />
           )}
@@ -306,7 +227,7 @@ export function ProfileMenuContent({
         </DropdownMenuItem>
       ) : (
         <DropdownMenuItem key="first-row" disabled>
-          <LoaderCircleIcon aria-hidden className="animate-spin" />
+          <Spinner />
           Checking GitHub sign-in…
         </DropdownMenuItem>
       )}
@@ -337,6 +258,7 @@ export function ProfileMenuContent({
         onKeyboardShortcuts={onKeyboardShortcuts}
         onHealthCheck={onHealthCheck}
         onWhatsNew={onWhatsNew}
+        onUpdateNow={onUpdateNow}
       />
       {signedIn && (
         <>

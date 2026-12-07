@@ -13,7 +13,7 @@ use crate::omp::config::{
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
-const MODEL_ROLE_IDS: [&str; 16] = [
+const MODEL_ROLE_IDS: [&str; 19] = [
     "default",
     "smol",
     "slow",
@@ -25,6 +25,9 @@ const MODEL_ROLE_IDS: [&str; 16] = [
     "memory",
     "task",
     "advisor",
+    "director",
+    "manager",
+    "staff",
     "image",
     "web",
     "speech",
@@ -63,6 +66,13 @@ pub struct SetModelRoleResult {
     pub overridden_by: Option<String>,
 }
 
+/// OMP's per-million-token USD price for a row. The cache prices are not carried: the tier needs only these two.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct ModelCost {
+    pub input: f64,
+    pub output: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ModelCatalogEntry {
     pub provider: String,
@@ -73,6 +83,11 @@ pub struct ModelCatalogEntry {
     pub reasoning: bool,
     /// Supported reasoning levels; `None` for a non-reasoning model.
     pub thinking: Option<Vec<String>>,
+    /// OMP's reported context window; `None` when the row omits it.
+    #[serde(rename = "contextWindow")]
+    pub context_window: Option<i64>,
+    /// OMP's price; `None` when the row has no numeric `cost.input` and `cost.output`. A zero price means "unknown", which the renderer covers.
+    pub cost: Option<ModelCost>,
 }
 
 // Stripped from the merge-read and `config set` so a runtime env override never becomes the persisted baseline.
@@ -159,12 +174,19 @@ pub async fn get_model_roles() -> Result<HashMap<String, String>, OmpConfigError
 
 /// Retries once on an empty record, since an empty read can be transient. A non-empty partial read is not detected.
 pub async fn get_model_roles_reliable() -> Result<HashMap<String, String>, OmpConfigError> {
-    let first = get_model_roles().await?;
+    get_model_roles_reliable_with(&RealOmpExecutor).await
+}
+
+/// `get_model_roles_reliable` on a caller-supplied executor, so a test never reaches the real `omp`.
+pub async fn get_model_roles_reliable_with(
+    executor: &dyn OmpExecutor,
+) -> Result<HashMap<String, String>, OmpConfigError> {
+    let first = get_model_roles_with(executor).await?;
     if !first.is_empty() {
         return Ok(first);
     }
     log::debug!("get_model_roles_reliable: empty modelRoles, retrying once");
-    let retry = get_model_roles().await?;
+    let retry = get_model_roles_with(executor).await?;
     if !retry.is_empty() {
         log::debug!(
             "get_model_roles_reliable: retry recovered {} modelRoles keys",
@@ -268,6 +290,15 @@ async fn set_model_role_now_with(
     })
 }
 
+fn parse_cost(object: &Map<String, Value>) -> Option<ModelCost> {
+    let cost = object.get("cost")?.as_object()?;
+    let price = |key: &str| cost.get(key).and_then(Value::as_f64).filter(|n| *n >= 0.0);
+    Some(ModelCost {
+        input: price("input")?,
+        output: price("output")?,
+    })
+}
+
 /// Parses `omp models --json`, accepting a bare array or `{ models: [...] }`.
 pub fn parse_catalog_response(value: &Value) -> Result<Vec<ModelCatalogEntry>, OmpConfigError> {
     let rows: &Vec<Value> = if let Some(array) = value.as_array() {
@@ -321,6 +352,8 @@ pub fn parse_catalog_response(value: &Value) -> Result<Vec<ModelCatalogEntry>, O
                 name: name.to_string(),
                 reasoning,
                 thinking,
+                context_window: object.get("contextWindow").and_then(Value::as_i64),
+                cost: parse_cost(object),
             });
         }
     }
@@ -421,6 +454,16 @@ pub fn model_roles_list_catalog(_state: AppState, args: Vec<Value>) -> HandlerFu
             .map_err(|err| to_ipc_error(&err))?;
         Ok(serde_json::to_value(entries).expect("ModelCatalogEntry is always JSON-serialisable"))
     })
+}
+
+/// The role whose model Staff subagents run on: `staff` when set, otherwise `task`, so a blank
+/// Staff row follows Task. `None` when neither is set. Blank values count as unset.
+pub fn staff_model(roles: &HashMap<String, String>) -> Option<&str> {
+    ["staff", "task"]
+        .into_iter()
+        .filter_map(|role| roles.get(role))
+        .map(|selector| selector.trim())
+        .find(|selector| !selector.is_empty())
 }
 
 // Tests live in a sibling file to keep this file under the 600-line cap.

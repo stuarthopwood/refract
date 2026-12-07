@@ -178,13 +178,13 @@ async function main() {
     assertExeMatchesProcess(targetPid, exePath, exeHash);
     log(`verify-1121-pr-polish: launched, pid ${targetPid}, exe sha256 ${exeHash} (asserted against the process's own exe path)`);
 
-    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add repository' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready for Add repository' });
+    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add project' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready for Add project' });
 
     await addRepository(cdp, repoDir);
     checkPass('Added fake scratch repository as a Project');
 
     await cdp.clickByText('Pull requests');
-    await cdp.waitFor(`document.querySelector('h2') && document.querySelector('h2').textContent.trim() === 'Pull requests'`, { timeoutMs: 15_000, label: 'Pull requests view mounted' });
+    await cdp.waitFor(`document.querySelector('h1') && document.querySelector('h1').textContent.trim() === 'Pull requests'`, { timeoutMs: 15_000, label: 'Pull requests view mounted' });
     checkPass('Navigated to Pull requests view');
 
     const settled = await cdp.waitFor(`(() => {
@@ -214,9 +214,9 @@ async function main() {
         const merge = Array.from(header.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Merge');
         return {
           reasonLineText: reasonLine ? reasonLine.textContent.trim() : null,
-          reviewDisabled: review ? review.disabled : null,
+          reviewDisabled: review ? review.getAttribute('aria-disabled') === 'true' : null,
           reviewTitle: review ? review.title : null,
-          mergeDisabled: merge ? merge.disabled : null,
+          mergeDisabled: merge ? merge.getAttribute('aria-disabled') === 'true' : null,
           mergeTitle: merge ? merge.title : null
         };
       })()`);
@@ -297,16 +297,22 @@ async function main() {
     if (allNumbers) checkPass('State=All brings Closed (#6) and Merged (#7) rows into view', allNumbers);
     else checkFail('State=All brings Closed (#6) and Merged (#7) rows into view', 'rows #6/#7 never appeared');
 
-    const stateOnlyCases = [
-      [5, REASON.draft, 'draft'],
-      [6, REASON.closed, 'closed'],
-      [7, REASON.merged, 'merged']
-    ];
+    const stateOnlyCases = [[5, REASON.draft, 'draft']];
     for (const [number, reason, label] of stateOnlyCases) {
       await openDetail(number);
       const shape = await detailShape();
       const name = `#${number} (${label}): reason line hidden, pill is the reason, tooltip keeps reason`;
       const ok = shape && shape.reasonLineText === null && shape.reviewDisabled === true && shape.reviewTitle === reason && shape.mergeDisabled === true && shape.mergeTitle === reason;
+      if (ok) checkPass(name, JSON.stringify(shape));
+      else checkFail(name, JSON.stringify(shape));
+    }
+
+    // #1393: merged and closed pull requests hide Merge, Review and New session instead of disabling them.
+    for (const [number, label] of [[6, 'closed'], [7, 'merged']]) {
+      await openDetail(number);
+      const shape = await detailShape();
+      const name = `#${number} (${label}): Merge, Review and reason line are absent`;
+      const ok = shape && shape.reasonLineText === null && shape.reviewDisabled === null && shape.mergeDisabled === null;
       if (ok) checkPass(name, JSON.stringify(shape));
       else checkFail(name, JSON.stringify(shape));
     }
@@ -320,7 +326,7 @@ async function main() {
       await openDetail(number);
       const shape = await detailShape();
       const name = `#${number} (${label}): reason line visible with the exact reason text, Review stays enabled`;
-      const ok = shape && shape.reasonLineText === reason && shape.reviewDisabled === false && shape.mergeDisabled === true && shape.mergeTitle === reason;
+      const ok = shape && shape.reasonLineText === `Merge: ${reason}` && shape.reviewDisabled === false && shape.mergeDisabled === true && shape.mergeTitle === reason;
       if (ok) checkPass(name, JSON.stringify(shape));
       else checkFail(name, JSON.stringify(shape));
     }
@@ -452,7 +458,7 @@ async function main() {
     await openDetail(8);
     const hcShape = await detailShape();
     await cdp.screenshot(path.join(SHOTS_DIR, '03-theme-dark-high-contrast-conflict-reason.png'));
-    if (hcShape && hcShape.reasonLineText === REASON.conflict) {
+    if (hcShape && hcShape.reasonLineText === `Merge: ${REASON.conflict}`) {
       checkPass('Dark (high contrast): PR #8 conflict reason line visible, screenshot captured', JSON.stringify(hcShape));
     } else {
       checkFail('Dark (high contrast): PR #8 conflict reason line visible, screenshot captured', JSON.stringify(hcShape));

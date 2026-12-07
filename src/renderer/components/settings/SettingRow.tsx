@@ -19,23 +19,25 @@ interface SettingRowProps {
   controlId?: string
   /** Render the label as a plain `span` (for a control group that is labelled through `aria-labelledby`). */
   labelAsText?: boolean
-  /** Rendered inline after the label (for example a decorative colour swatch). */
-  labelAddon?: ReactNode
+  /** Wraps the label text (for example in a badge); the text stays the label's accessible name. */
+  renderLabel?: (text: string) => ReactNode
   /** `stacked` puts the control below the label at every width (for wide controls such as lists and tables). */
   layout?: 'inline' | 'stacked'
   /** Dims the label and description (the control is disabled by its own prop); the note stays at full strength. */
   disabled?: boolean
+  /** `li` makes the row an item of a surrounding list (its wrapper must be a `ul`/`ol`). */
+  as?: 'div' | 'li'
   children?: ReactNode
 }
 
-export function SettingRow({ id, label, description, note, icon: Icon, controlId, labelAsText = false, labelAddon, layout = 'inline', disabled = false, children }: SettingRowProps) {
+export function SettingRow({ id, label, description, note, icon: Icon, controlId, labelAsText = false, renderLabel, layout = 'inline', disabled = false, as: Root = 'div', children }: SettingRowProps) {
   const groupHasIconSlot = useSettingsGroupIconSlot()
   const layoutClass =
     layout === 'stacked'
       ? 'flex-col items-stretch'
       : 'flex-wrap items-center justify-between @max-md:flex-col @max-md:items-start'
   return (
-    <div className="@container">
+    <Root className="@container">
       <div className={`flex gap-x-4 gap-y-2 py-4 ${layoutClass}`}>
         <div className="flex min-w-0 flex-1 items-start gap-2">
           {(Icon || groupHasIconSlot) && (
@@ -47,14 +49,13 @@ export function SettingRow({ id, label, description, note, icon: Icon, controlId
             <div className={`flex items-center gap-2 ${disabled ? 'opacity-50' : ''}`}>
               {labelAsText ? (
                 <span id={`${id}-label`} className="text-sm">
-                  {label}
+                  {renderLabel ? renderLabel(label) : label}
                 </span>
               ) : (
                 <label id={`${id}-label`} htmlFor={controlId ?? id} className="text-sm">
-                  {label}
+                  {renderLabel ? renderLabel(label) : label}
                 </label>
               )}
-              {labelAddon}
             </div>
             {description && (
               <span id={`${id}-description`} className={`text-xs text-muted-foreground ${disabled ? 'opacity-50' : ''}`}>
@@ -66,6 +67,6 @@ export function SettingRow({ id, label, description, note, icon: Icon, controlId
         </div>
         {children}
       </div>
-    </div>
+    </Root>
   )
 }

@@ -210,6 +210,14 @@ function buildRelease(releaseDir, signtoolPath, conf) {
   };
   writeFileSync(configOverlayPath, JSON.stringify({ bundle: overlayBundle }, null, 2));
 
+  // The bundle includes the gitignored speech sidecar and its DLLs, and tauri-build refuses to run without them.
+  const voice = run(CMD_EXE, ['/c', 'pnpm', 'voice:build'], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, CARGO_TARGET_DIR: path.join(releaseDir, 'cargo-target') },
+    stdio: 'inherit',
+  });
+  if (voice.status !== 0) fail(`pnpm voice:build failed (exit ${voice.status}).`);
+
   const cargoTargetDir = path.join(releaseDir, 'cargo-target');
   const env = { ...process.env, CARGO_TARGET_DIR: cargoTargetDir };
   const result = run(

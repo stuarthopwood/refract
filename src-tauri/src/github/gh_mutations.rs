@@ -351,31 +351,56 @@ impl MergeMethod {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct AllowedMergeMethodsWire {
+struct RepositoryMergeSettingsWire {
     merge_commit_allowed: bool,
     squash_merge_allowed: bool,
     rebase_merge_allowed: bool,
+    /// `MERGE`, `SQUASH` or `REBASE`; kept as a string so a value GitHub adds later degrades to
+    /// "no default" instead of failing the whole detail load.
+    #[serde(default)]
+    viewer_default_merge_method: Option<String>,
 }
 
-/// Repository merge-method settings (`gh repo view --json`), mapped to `allowedMergeMethods`.
-pub async fn get_allowed_merge_methods(repo_path: &Path) -> Result<Vec<MergeMethod>, GhError> {
+/// Repository merge-method settings: what is allowed and which method the viewer last used (or
+/// the repository default).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryMergeSettings {
+    pub allowed: Vec<MergeMethod>,
+    pub viewer_default: Option<MergeMethod>,
+}
+
+/// Repository merge-method settings (`gh repo view --json`), mapped to `allowedMergeMethods` and
+/// `viewerDefaultMergeMethod`.
+pub async fn get_repository_merge_settings(
+    repo_path: &Path,
+) -> Result<RepositoryMergeSettings, GhError> {
     let (owner, repo) = owner_repo_for(repo_path).await?;
-    let result: AllowedMergeMethodsWire = gh_json(
+    let result: RepositoryMergeSettingsWire = gh_json(
         repo_path,
         &[
             "repo",
             "view",
             &format!("{owner}/{repo}"),
             "--json",
-            "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed",
+            "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod",
         ],
     )
     .await?;
-    Ok(allowed_merge_methods_from_wire(&result))
+    Ok(merge_settings_from_wire(&result))
+}
+
+fn merge_settings_from_wire(wire: &RepositoryMergeSettingsWire) -> RepositoryMergeSettings {
+    RepositoryMergeSettings {
+        allowed: repository_merge_settings_from_wire(wire),
+        viewer_default: wire
+            .viewer_default_merge_method
+            .as_deref()
+            .and_then(|value| MergeMethod::parse(&value.to_ascii_lowercase())),
+    }
 }
 
 /// Maps the wire booleans to `Vec<MergeMethod>`, always in merge/squash/rebase order.
-fn allowed_merge_methods_from_wire(wire: &AllowedMergeMethodsWire) -> Vec<MergeMethod> {
+fn repository_merge_settings_from_wire(wire: &RepositoryMergeSettingsWire) -> Vec<MergeMethod> {
     let mut methods = Vec::new();
     if wire.merge_commit_allowed {
         methods.push(MergeMethod::Merge);
@@ -453,6 +478,80 @@ fn classify_merge_failure(stderr: &str, stdout: &str) -> GhError {
         return GhError::new(
             GhErrorCode::NotMergeable,
             non_empty_or(stderr, stdout, "This pull request cannot be merged."),
+        );
+    }
+    map_gh_failure(stderr, stdout)
+}
+
+/// `expectedHeadOid` makes GitHub refuse the update if the head moved after the caller read it,
+/// so the head check and the update are one atomic call (FR-021); `gh pr update-branch` has no
+/// such pin. The variables are `-f` fields, never interpolated into the query.
+const UPDATE_BRANCH_MUTATION: &str = "mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $updateMethod: PullRequestBranchUpdateMethod!) { updatePullRequestBranch(input: {pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, updateMethod: $updateMethod}) { pullRequest { id } } }";
+
+/// Brings the head branch up to date with its base: a head mismatch is `Stale`, a conflict
+/// `NotMergeable`. `pull_request_id` is the GraphQL node id, not the number.
+pub async fn update_branch(
+    repo_path: &Path,
+    pull_request_id: &str,
+    expected_head_oid: &str,
+    rebase: bool,
+) -> Result<(), GhError> {
+    let owned_args = build_update_branch_argv(pull_request_id, expected_head_oid, rebase);
+    let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
+    let result = gh_raw(
+        repo_path,
+        &args,
+        None,
+        Duration::from_millis(super::gh::TIMEOUT_MS),
+    )
+    .await?;
+    if result.code != 0 {
+        return Err(classify_update_branch_failure(
+            &result.stderr,
+            &result.stdout,
+        ));
+    }
+    Ok(())
+}
+
+/// `gh api graphql` argv for the update-branch mutation; the merge method is the GraphQL enum.
+fn build_update_branch_argv(
+    pull_request_id: &str,
+    expected_head_oid: &str,
+    rebase: bool,
+) -> Vec<String> {
+    let update_method = if rebase { "REBASE" } else { "MERGE" };
+    vec![
+        "api".to_string(),
+        "graphql".to_string(),
+        "-f".to_string(),
+        format!("query={UPDATE_BRANCH_MUTATION}"),
+        "-f".to_string(),
+        format!("pullRequestId={pull_request_id}"),
+        "-f".to_string(),
+        format!("expectedHeadOid={expected_head_oid}"),
+        "-f".to_string(),
+        format!("updateMethod={update_method}"),
+    ]
+}
+
+/// A moved head is `Stale` and a conflict is a `NotMergeable` the card can explain; anything else
+/// goes through the shared `map_gh_failure` classification.
+fn classify_update_branch_failure(stderr: &str, stdout: &str) -> GhError {
+    let text = format!("{stderr}\n{stdout}").to_lowercase();
+    if text.contains("head branch was modified")
+        || text.contains("head branch is out of date")
+        || text.contains("expected head")
+    {
+        return GhError::new(
+            GhErrorCode::Stale,
+            non_empty_or(stderr, stdout, "The head branch has moved on GitHub."),
+        );
+    }
+    if text.contains("conflict") {
+        return GhError::new(
+            GhErrorCode::NotMergeable,
+            non_empty_or(stderr, stdout, "The branch has conflicts with its base."),
         );
     }
     map_gh_failure(stderr, stdout)

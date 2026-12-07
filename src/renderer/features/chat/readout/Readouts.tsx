@@ -1,19 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, RefObject } from 'react'
-import { EyeIcon, Loader2Icon, PinIcon } from 'lucide-react'
+import { EyeIcon, PinIcon } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
 import { READOUT_KIND_ICONS } from '@/components/icons/readout-icons'
-import { EMPTY_QUEUE, EMPTY_READOUT_ENTRY, notify, useAdvisorStore, useDraftStore, usePullRequestsStore, useQueueStore, useReadoutStore, useSessionsStore, useTodoPinStore, useViewStore } from '@/state'
+import { EMPTY_QUEUE, EMPTY_READOUT_ENTRY, notify, useAdvisorStore, useDraftStore, useQueueStore, useReadoutStore, useSessionsStore, useTodoPinStore } from '@/state'
 import { openHostedPanel } from '@/features/right-pane/hosted-panel-actions'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { DiffStatLine, formatDiffStatAccessible } from '@/features/sessions/sessionDisplay'
+import { DiffStatPill, formatDiffStatPillAccessible, formatDiffStatPillLabel } from '@/features/sessions/sessionDisplay'
+import { countPill } from '@/features/subagents/stageCounts'
 import { formatElapsed } from '../formatElapsed'
 import { COMPOSER_DISABLED_HOVER_RESET_CLASS, COMPOSER_DISABLED_OPACITY_CLASS } from '../pickerShared'
 import { AgentsCard } from './AgentsCard'
+import { AlarmClock } from './AlarmClock'
 import { READOUT_ITEM_BASE_CLASS, READOUT_ITEM_INTERACTIVE_ADDITIONS, ReadoutItem } from './ReadoutItem'
 import { TodoCard } from './TodoCard'
-import { deriveSubagentPhrase } from './subagentDerive'
+import { deriveSubagentPhrase, isSubagentFailurePhrase } from './subagentDerive'
 import { deriveTodoTotals, hasTodoPlan } from './todoDerive'
 import { useReadoutCard } from './useReadoutCard'
 
@@ -21,21 +24,15 @@ export function ChangesReadout({ sessionId }: { sessionId: string }) {
   const changes = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.changes)
   const onActivate = (event: MouseEvent<HTMLButtonElement>) =>
     openHostedPanel('git-changes', sessionId, { opener: event.currentTarget })
-  if (changes === null) return null
-  if (changes === 'not-available') {
-    return (
-      <ReadoutItem icon={READOUT_KIND_ICONS.changes} onActivate={onActivate} accessibleName="Open Git changes panel (Not available)">
-        <span>Not available</span>
-      </ReadoutItem>
-    )
-  }
+  // No figure (worktree or Base branch missing, count unreadable) hides the chip; the details card still says why (spec 004 FR-002, #434).
+  if (changes === null || changes === 'not-available') return null
   return (
     <ReadoutItem
       icon={READOUT_KIND_ICONS.changes}
       onActivate={onActivate}
-      accessibleName={`Open Git changes panel (${formatDiffStatAccessible(changes)})`}
+      accessibleName={`${formatDiffStatPillLabel(changes)}: ${formatDiffStatPillAccessible(changes)}. Open Git changes panel`}
     >
-      <DiffStatLine stat={changes} />
+      <DiffStatPill stat={changes} />
     </ReadoutItem>
   )
 }
@@ -78,44 +75,13 @@ export function CurrentTimeReadout({ className }: { className?: string } = {}) {
     }
   }, [])
   const formatted = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(now)
-  return (
-    <ReadoutItem icon={READOUT_KIND_ICONS['current-time']} className={className}>
-      <span className="sr-only">{`Current time: ${formatted}`}</span>
-      <span aria-hidden>{formatted}</span>
-    </ReadoutItem>
-  )
-}
-
-export function PullRequestReadout({ sessionId }: { sessionId: string }) {
-  const pullRequest = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.pullRequest)
-  const session = useSessionsStore((s) => s.sessions.find((candidate) => candidate.id === sessionId))
-  if (pullRequest === null) return null
-
-  // Opens the pull request in the in-app view, falling back to the external link if the repository cannot be resolved.
-  if (session) {
-    return (
-      <ReadoutItem
-        icon={READOUT_KIND_ICONS['pull-request']}
-        accessibleName={`Open pull request #${pullRequest.number}`}
-        onActivate={() => {
-          usePullRequestsStore.getState().openPullRequest(session.repositoryId, pullRequest.number)
-          useViewStore.getState().openPullRequests()
-        }}
-      >
-        <span aria-hidden>#{pullRequest.number}</span>
-      </ReadoutItem>
-    )
-  }
-  return (
-    <ReadoutItem icon={READOUT_KIND_ICONS['pull-request']} href={pullRequest.url} accessibleName={`Open pull request #${pullRequest.number}`}>
-      <span aria-hidden>#{pullRequest.number}</span>
-    </ReadoutItem>
-  )
+  return <AlarmClock formatted={formatted} now={now} className={className} />
 }
 
 export function SubagentsReadout({ sessionId }: { sessionId: string }) {
-  const subagentCount = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.subagentCount)
   const subagents = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents)
+  // The same counting function as the chat card header and the Agents panel, so the three never disagree.
+  const subagentCount = useMemo(() => countPill(subagents), [subagents])
   // Same `useReadoutCard` controller as the Todo pill; never a Radix `Tooltip`/`HoverCard`.
   const card = useReadoutCard({ disabled: (subagentCount?.running ?? 0) === 0 })
   const onActivate = (event: MouseEvent<HTMLButtonElement>) => {
@@ -129,6 +95,7 @@ export function SubagentsReadout({ sessionId }: { sessionId: string }) {
   }
   if (subagentCount === null) return null
   const phrase = deriveSubagentPhrase(subagentCount)
+  if (phrase === '') return null
   return (
     <Popover
       open={card.open}
@@ -139,12 +106,15 @@ export function SubagentsReadout({ sessionId }: { sessionId: string }) {
       <PopoverAnchor asChild>
         <ReadoutItem
           ref={card.anchorRef}
+          {...card.anchorAria}
           icon={READOUT_KIND_ICONS.subagents}
           onActivate={onActivate}
           accessibleName={`Open subagents panel (${phrase})`}
+          warning={isSubagentFailurePhrase(subagentCount)}
           // Flipped so the running state stands out.
           className={subagentCount.running > 0 ? 'text-foreground' : undefined}
           onPointerEnter={card.anchorHandlers.onPointerEnter}
+          onPointerMove={card.anchorHandlers.onPointerMove}
           onPointerLeave={card.anchorHandlers.onPointerLeave}
           onFocus={card.anchorHandlers.onFocus}
           onBlur={card.anchorHandlers.onBlur}
@@ -153,14 +123,18 @@ export function SubagentsReadout({ sessionId }: { sessionId: string }) {
         </ReadoutItem>
       </PopoverAnchor>
       <PopoverContent
+        id={card.cardId}
         data-slot="agents-card"
         side="top"
         align="start"
         collisionPadding={8}
+        collisionBoundary={card.collisionBoundary}
         className="w-auto p-4"
         onPointerEnter={card.contentHandlers.onPointerEnter}
         onPointerLeave={card.contentHandlers.onPointerLeave}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        // The chip's own focus event is still bubbling when the card mounts, so Radix's document focusin listener sees it as focus leaving the card and dismisses a keyboard-opened card at once; the chip's onBlur already closes it.
+        onFocusOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <AgentsCard subagents={subagents} counts={subagentCount} onOpenPanel={onOpenPanelFromCard} />
@@ -173,8 +147,9 @@ export function TodoProgressReadout({ sessionId }: { sessionId: string }) {
   const todoTree = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout.todoTree)
   const pinned = useTodoPinStore((s) => s.pinnedBySession[sessionId] ?? false)
   const togglePinned = useTodoPinStore((s) => s.togglePinned)
-  // `disabled` forces `card.open` false and ignores hover/focus, so the card never opens while pinned.
-  const card = useReadoutCard({ disabled: pinned })
+  // `disabled` forces `card.open` false and ignores hover/focus: while pinned, and while there is no plan,
+  // so a conversation reset cannot leave the card to reopen itself when the plan returns.
+  const card = useReadoutCard({ disabled: pinned || !hasTodoPlan(todoTree) })
   const onActivate = () => {
     card.close()
     togglePinned(sessionId)
@@ -192,6 +167,7 @@ export function TodoProgressReadout({ sessionId }: { sessionId: string }) {
       <PopoverAnchor asChild>
         <ReadoutItem
           ref={card.anchorRef}
+          {...card.anchorAria}
           icon={pinned ? PinIcon : READOUT_KIND_ICONS['todo-progress']}
           onActivate={onActivate}
           accessibleName={`Pin todo list (Todo ${totals.done}/${totals.total})`}
@@ -200,6 +176,7 @@ export function TodoProgressReadout({ sessionId }: { sessionId: string }) {
           pinHookId={sessionId}
           className={pinned ? 'aria-pressed:border aria-pressed:border-ring' : undefined}
           onPointerEnter={card.anchorHandlers.onPointerEnter}
+          onPointerMove={card.anchorHandlers.onPointerMove}
           onPointerLeave={card.anchorHandlers.onPointerLeave}
           onFocus={card.anchorHandlers.onFocus}
           onBlur={card.anchorHandlers.onBlur}
@@ -212,14 +189,18 @@ export function TodoProgressReadout({ sessionId }: { sessionId: string }) {
         </ReadoutItem>
       </PopoverAnchor>
       <PopoverContent
+        id={card.cardId}
         data-slot="todo-card"
         side="top"
         align="start"
         collisionPadding={8}
+        collisionBoundary={card.collisionBoundary}
         className="w-auto p-4"
         onPointerEnter={card.contentHandlers.onPointerEnter}
         onPointerLeave={card.contentHandlers.onPointerLeave}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        // The chip's own focus event is still bubbling when the card mounts, so Radix's document focusin listener sees it as focus leaving the card and dismisses a keyboard-opened card at once; the chip's onBlur already closes it.
+        onFocusOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <TodoCard todoTree={todoTree} />
@@ -349,7 +330,7 @@ function AdvisorReadoutButton({ sessionId, textareaRef }: { sessionId: string; t
           )}
         >
           {turningOff ? (
-            <Loader2Icon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+            <Spinner className="size-4" />
           ) : (
             <EyeIcon aria-hidden className="size-4" />
           )}

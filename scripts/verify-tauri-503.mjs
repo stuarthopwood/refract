@@ -63,9 +63,9 @@ async function main() {
     assertExeMatchesProcess(launched.targetPid, exePath, hash);
     log(`verify-tauri-503: launched pid ${launched.targetPid}, exe sha256 ${hash}; fake gh log ${ghLog}`);
 
-    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add repository' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready' });
+    await cdp.waitFor(`!!document.querySelector('[data-readiness-primary]:not(:disabled)') || !!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Add project' && !el.disabled)`, { timeoutMs: 45_000, label: 'app ready' });
     await addRepository(cdp, repoDir);
-    const triggerSel = `document.querySelector('[aria-label="Project actions for hello-world"]')`;
+    const triggerSel = `document.querySelector('[aria-label="More actions for hello-world"]')`;
     await cdp.waitFor(`!!${triggerSel}`, { timeoutMs: 20_000, label: 'repository actions trigger' });
     pass('Added scratch repository with a github.com origin');
 
@@ -78,10 +78,10 @@ async function main() {
     const rect = await cdp.evaluate(`(() => { const r = ${triggerSel}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
     await cdp.click(triggerSel);
-    const itemSel = `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Report an issue…')`;
-    await cdp.waitFor(`!!${itemSel}`, { timeoutMs: 10_000, label: 'Report an issue menu item' });
+    const itemSel = `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'GitHub report…')`;
+    await cdp.waitFor(`!!${itemSel}`, { timeoutMs: 10_000, label: 'GitHub report menu item' });
     await shot(cdp, '01-menu-item.png');
-    pass('Repository menu shows "Report an issue…"');
+    pass('Repository menu shows "GitHub report…"');
 
     await cdp.click(itemSel);
     await cdp.waitFor(`!!document.querySelector('[role="dialog"] #report-issue-title')`, { timeoutMs: 10_000, label: 'dialog open' });
