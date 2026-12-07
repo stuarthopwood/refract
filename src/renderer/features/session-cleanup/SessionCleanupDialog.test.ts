@@ -2,6 +2,9 @@
 // `PlanBody` and `PlanSection` are pure function components of the same file, so the walk expands them too.
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+
+// The `@/state` barrel registers dev globals on `window`, which this DOM-free test has none of.
+vi.mock('@/state', () => ({ useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [] }) }))
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
 import { InlineStatus } from '@/components/InlineStatus'
 import { RetryButton } from '@/components/RetryButton'
@@ -33,6 +36,7 @@ function view(state: CleanupDialogState, over: Partial<SessionCleanupDialogViewP
   return SessionCleanupDialogView({
     state,
     cancelRef: { current: null },
+    personalAgentName: 'My Agent',
     onToggle: () => undefined,
     onRetry: () => undefined,
     onConfirm: () => undefined,

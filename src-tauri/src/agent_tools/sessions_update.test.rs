@@ -537,3 +537,13 @@ async fn a_project_caller_nesting_under_the_personal_agent_gets_the_worktree_rea
     assert_eq!(h.asks.load(Ordering::SeqCst), 0);
     assert_eq!(parent_of(&h, "kid").await.as_deref(), Some("me"));
 }
+
+#[tokio::test]
+async fn updating_the_personal_agent_is_not_found_even_to_a_project_caller() {
+    let mut rows = tree();
+    rows.push(personal());
+    let h = Arc::new(host(rows).await);
+    let result = update_with(&h, &json!({ "id": "pa", "name": "x" })).await;
+    assert_eq!(code(result), crate::agent_tools::sessions::NOT_FOUND);
+    assert_eq!(h.asks.load(Ordering::SeqCst), 0);
+}

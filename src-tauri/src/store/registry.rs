@@ -508,7 +508,7 @@ impl RegistryStore {
                 )
             })?;
         if self.data.sessions[index].is_personal() {
-            return Err(personal_agent_protected().into());
+            return Err(personal_agent_protected(&self.data.sessions[index].name).into());
         }
         let removed = self.data.sessions.remove(index);
         let mut rerooted = Vec::new();

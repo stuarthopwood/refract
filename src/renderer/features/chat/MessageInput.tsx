@@ -76,6 +76,7 @@ import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, 
 import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
 import { askSideQuestion } from './sideQuestion'
 import { composerModeFor, composerSrHint, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
+import { ComposerPrompt } from './ComposerPrompt'
 import { ManagerComposerBar } from './ManagerComposerBar'
 
 type StopReason = SessionStatusEvent['stopReason']
@@ -869,7 +870,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
                 COMPOSER_TEXT_CLASS
               )}
             >
-              <span className="min-w-0 truncate">{sideQuestion ? SIDE_QUESTION_LABEL : enterQueuedFollowUp.applies ? 'Enter: send next queued' : 'Message the agent'}</span>
+              <ComposerPrompt sessionId={sessionId} sideQuestion={sideQuestion} enterQueuedFollowUp={enterQueuedFollowUp.applies} />
               {!sideQuestion && (
                 <>
                   <span className="flex min-w-4 shrink-[100000] items-center gap-1 overflow-hidden">

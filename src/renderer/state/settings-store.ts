@@ -49,6 +49,7 @@ interface SettingsState {
   setShowScrollbarMap(enabled: boolean): Promise<void>
   setStackedPullRequests(enabled: boolean): Promise<void>
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
+  setPersonalAgentMessageable(enabled: boolean): Promise<void>
   /** #2500: each resolves `true` on success; `false` when Rust refused or the shell ships no voice bridge. */
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
   setVoicePushToTalkKey(chord: string): Promise<boolean>
@@ -320,6 +321,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setPersonalAgentOrb: async (placement, enabled) => {
     const result = await window.refract.settings.setPersonalAgentOrb(placement, enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentMessageable: async (enabled) => {
+    const result = await window.refract.settings.setPersonalAgentMessageable(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },

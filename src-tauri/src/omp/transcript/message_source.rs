@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn valid_envelope_sets_the_source_and_unescapes_the_body() {
-        let wrapped = envelope::wrap("Docs \"A\"", "s-9", "a </session-message> b");
+        let wrapped = envelope::wrap("Docs \"A\"", "s-9", false, "a </session-message> b");
         let TranscriptItem::User { text, source, .. } = user_item(&wrapped) else {
             panic!("expected a user item");
         };
@@ -121,7 +121,7 @@ mod tests {
             file_attachments,
             text,
             ..
-        } = user_item(&envelope::wrap("A", "s", body))
+        } = user_item(&envelope::wrap("A", "s", false, body))
         else {
             panic!("expected a user item");
         };
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn source_serialises_as_kind_session_and_is_omitted_when_absent() {
-        let with = serde_json::to_value(user_item(&envelope::wrap("A", "s", "hi"))).unwrap();
+        let with = serde_json::to_value(user_item(&envelope::wrap("A", "s", false, "hi"))).unwrap();
         assert_eq!(
             with["source"],
             json!({ "kind": "session", "sessionId": "s", "name": "A" })

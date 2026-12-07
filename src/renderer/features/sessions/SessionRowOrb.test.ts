@@ -73,4 +73,9 @@ describe('SessionRow orb and line two (#2061, #2152)', () => {
     mocks.items = [{ id: 'e', kind: 'turn-error' }]
     expect(render(session({}))).toMatch(/aria-label="My Agent[^"]*, error"/)
   })
+
+  it('names the row "<name>, Personal Agent" and follows a rename', () => {
+    expect(render(session({}))).toContain('aria-label="My Agent, Personal Agent')
+    expect(render(session({ name: 'Skippy' }))).toContain('aria-label="Skippy, Personal Agent')
+  })
 })

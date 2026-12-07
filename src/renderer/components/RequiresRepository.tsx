@@ -1,10 +1,13 @@
 import { useId, type ReactNode } from 'react'
 import { FolderXIcon } from 'lucide-react'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { notLinkedToProjectText } from '@/features/personal-agent/personal-agent-wording'
+import { usePersonalAgentName } from '@/features/personal-agent/usePersonalAgentName'
 import { useSessionsStore } from '@/state'
 
 /** Shown in place of a repo-only panel for the Personal Agent, which is not linked to a Project. */
 export function NoRepositoryEmpty() {
+  const name = usePersonalAgentName()
   const titleId = useId()
   return (
     <Empty className="h-full" role="region" aria-labelledby={titleId}>
@@ -16,7 +19,7 @@ export function NoRepositoryEmpty() {
           No repository
         </EmptyTitle>
         <EmptyDescription>
-          The Personal Agent isn&apos;t linked to a Project, so there are no changes, files, or pull requests to show.
+          {notLinkedToProjectText(name)}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

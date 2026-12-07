@@ -72,7 +72,7 @@ fn parse_requires_exactly_one_envelope() {
         one.replace("rev=\"9\"", "rev=\"99999999999999999999999\""),
         one.replace("action=\"ask\"", "action=\"delete\""),
         one.replace("\">\nhi", "\"> \nhi"),
-        crate::agent_tools::envelope::wrap("Docs", "s-1", "hi"),
+        crate::agent_tools::envelope::wrap("Docs", "s-1", false, "hi"),
         "plain text".to_string(),
     ] {
         assert_eq!(parse(&text), None, "{text:?}");

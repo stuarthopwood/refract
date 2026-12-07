@@ -56,14 +56,16 @@ pub fn description(name: &str) -> &'static str {
     match name {
         LIST_SESSIONS => {
             "List the Sessions in Refract with project, branch, status and last activity. \
-Archived Sessions are left out unless include_archived is true. Your own row has self: true."
+Archived Sessions are left out unless include_archived is true. Your own row has self: true. \
+When the developer lets Sessions message their Personal Agent, its row has personal: true and no project."
         }
         GET_SESSION_STATUS => {
             "Read one Session's status (working, waiting-for-approval, idle, paused or stopped), \
 why it stopped, its branch and its pull request."
         }
         SEND_SESSION_MESSAGE => {
-            "Send a message to another running Session. It arrives as a turn labelled with your \
+            "Send a message to another running Session, or to the developer's Personal Agent when \
+refract_list_sessions shows its row with personal: true. It arrives as a turn labelled with your \
 Session's name. It is sent at once to an idle target, steered into the turn in progress when the \
 target is working or waiting for approval, or held while the target is paused. A stopped Session \
 is not started. The target acts on it under its own approval mode, \
@@ -165,7 +167,12 @@ fn row(summary: &Value, repositories: &[(String, String)], self_id: &str) -> Val
     let mut row = Map::new();
     row.insert("id".into(), id.into());
     row.insert("name".into(), text(summary, "name").into());
-    row.insert("project".into(), project_of(summary, repositories));
+    if is_personal_agent(summary) {
+        row.insert("personal".into(), true.into());
+        row.insert("project".into(), Value::Null);
+    } else {
+        row.insert("project".into(), project_of(summary, repositories));
+    }
     row.insert("branch".into(), text(summary, "branch").into());
     row.insert("status".into(), status_of(summary).0.into());
     row.insert("archived".into(), summary["archivedAt"].is_string().into());
@@ -194,13 +201,15 @@ fn matches_project(summary: &Value, repositories: &[(String, String)], wanted: &
 }
 
 /// The `refract_list_sessions` result. Rows stay newest-activity first; over the byte cap the
-/// oldest rows go, never the caller's own.
+/// oldest rows go, never the caller's own. `personal_reachable` is the messaging switch, read by
+/// the caller at call time.
 pub fn list_value(
     summaries: &[Value],
     repositories: &[(String, String)],
     self_id: &str,
     project: Option<&str>,
     include_archived: bool,
+    personal_reachable: bool,
 ) -> Result<Value, ToolError> {
     if let Some(wanted) = project {
         let known = repositories
@@ -215,7 +224,7 @@ pub fn list_value(
     }
     let mut chosen: Vec<&Value> = summaries
         .iter()
-        .filter(|s| !is_personal(s))
+        .filter(|s| is_reachable(s, self_id, personal_reachable))
         .filter(|s| include_archived || !s["archivedAt"].is_string())
         .filter(|s| project.is_none_or(|p| matches_project(s, repositories, p)))
         .collect();
@@ -234,11 +243,24 @@ pub fn list_value(
     Ok(result(&rows, total, truncated))
 }
 
-/// The Personal Agent is not a Project Session: no tool lists it or targets it, whoever calls.
-/// Fails closed: a row whose `kind` is missing or unreadable is treated as Personal, so it is
-/// hidden rather than exposed.
+/// The Personal Agent is not a Project Session: the status and lifecycle tools never reach it,
+/// whoever calls. Fails closed: a row whose `kind` is missing or unreadable is treated as
+/// Personal, so it is hidden rather than exposed.
 pub(super) fn is_personal(summary: &Value) -> bool {
     summary["kind"].as_str() != Some("project")
+}
+
+/// A row that really is the Personal Agent, unlike `is_personal`, which also catches rows whose
+/// `kind` cannot be read.
+pub(super) fn is_personal_agent(summary: &Value) -> bool {
+    summary["kind"].as_str() == Some("personal")
+}
+
+/// Whether list and send may reach `summary`: any Project Session, and the Personal Agent while
+/// the switch is on, except for the Personal Agent itself. Rows of unreadable `kind` stay hidden.
+pub(super) fn is_reachable(summary: &Value, self_id: &str, personal_reachable: bool) -> bool {
+    !is_personal(summary)
+        || (personal_reachable && is_personal_agent(summary) && text(summary, "id") != self_id)
 }
 
 fn result(rows: &[Value], total: usize, truncated: bool) -> Value {
@@ -308,13 +330,25 @@ pub async fn list(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError
     let manager = agent.tool_manager().ok_or_else(manager_gone)?;
     let repositories = repository_names(&manager.registry_snapshot().await);
     let summaries = manager.summaries().await;
+    let personal_reachable = personal_reachable(&manager).await;
     list_value(
         &summaries,
         &repositories,
         agent.tool_session_id(),
         args["project"].as_str(),
         args["include_archived"].as_bool().unwrap_or(false),
+        personal_reachable,
     )
+}
+
+/// The messaging switch, read per call so turning it off needs no restart.
+pub(super) async fn personal_reachable(manager: &crate::session::SessionManager) -> bool {
+    manager
+        .settings
+        .lock()
+        .await
+        .get()
+        .personal_agent_messageable
 }
 
 pub async fn get_status(agent: &SessionAgent, args: &Value) -> Result<Value, ToolError> {

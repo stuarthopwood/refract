@@ -7,6 +7,7 @@ use super::sessions_end::ancestors_of;
 use super::sessions_send::INVALID_TARGET;
 use super::tree_gate;
 use crate::store::registry::Session;
+use crate::store::session_kind::personal_agent_protected_message;
 
 /// How the target relates to the caller, derived from ids alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,18 +48,25 @@ pub enum TargetRefusal {
 }
 
 impl TargetRefusal {
-    /// The refusal as the calling agent reads it. Another Project's Session reads as unknown.
-    pub fn tool_error(self, target: &str) -> ToolError {
+    /// The refusal as the calling agent reads it. Another Project's Session reads as unknown; the
+    /// Personal Agent is named by its live name in `sessions`.
+    pub fn tool_error(self, sessions: &[Session], target: &str) -> ToolError {
         let not_found = || ToolError::new(NOT_FOUND, format!("no Session has id {target}"));
         match self {
             TargetRefusal::CallerGone => {
                 ToolError::new(CANCELLED, "the calling Session no longer exists")
             }
             TargetRefusal::NotFound | TargetRefusal::OtherProject => not_found(),
-            TargetRefusal::PersonalAgent => ToolError::new(
-                INVALID_TARGET,
-                "the Personal Agent cannot be changed with this tool",
-            ),
+            TargetRefusal::PersonalAgent => {
+                let name = sessions
+                    .iter()
+                    .find(|s| s.id == target)
+                    .map_or("The Personal Agent", |s| s.name.as_str());
+                ToolError::new(
+                    INVALID_TARGET,
+                    personal_agent_protected_message(name, "changed with this tool"),
+                )
+            }
             TargetRefusal::Ancestor => ToolError::new(
                 INVALID_TARGET,
                 "the target is an ancestor of the calling Session; the developer can do it by hand",
@@ -112,3 +120,7 @@ pub fn check_target<'a>(
     };
     Ok((row, relationship))
 }
+
+#[cfg(test)]
+#[path = "handoff_target.test.rs"]
+mod tests;

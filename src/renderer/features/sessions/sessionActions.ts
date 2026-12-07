@@ -18,6 +18,7 @@ import type { SessionSummary } from '../../../shared/ipc'
 import { isProjectSession } from '../../../shared/model'
 import { REVEAL_ACTION_LABEL, RevealActionIcon } from '@/components/revealAction'
 import { canTogglePause } from '../chat/pauseActions'
+import { personalAgentProtectedReason } from '../personal-agent/personal-agent-wording'
 
 /** A session row menu entry: a separator or an item. */
 export type SessionRowAction =
@@ -53,8 +54,6 @@ export interface SessionRowActionHandlers {
   prewalk?: { state: 'armed' | 'off' | 'unknown'; onToggle(): void }
 }
 
-export const PERSONAL_AGENT_PROTECTED_REASON = 'The Personal Agent cannot be archived or deleted.'
-
 /** Builds the ordered action list for a session row; a Session being deleted in the background has none. */
 export function buildSessionRowActions(
   session: SessionSummary,
@@ -64,7 +63,7 @@ export function buildSessionRowActions(
 ): SessionRowAction[] {
   if (deleting) return []
   const isArchived = !!session.archivedAt
-  const protectedSession = isProjectSession(session) ? {} : { disabled: true, reason: PERSONAL_AGENT_PROTECTED_REASON }
+  const protectedSession = isProjectSession(session) ? {} : { disabled: true, reason: personalAgentProtectedReason(session.name) }
   const visibilityAction: SessionRowAction = session.hiddenAt
     ? { kind: 'item', key: 'unhide', icon: EyeIcon, label: 'Unhide', onSelect: handlers.onUnhide }
     : { kind: 'item', key: 'hide', icon: EyeOffIcon, label: 'Hide', onSelect: handlers.onHide }
