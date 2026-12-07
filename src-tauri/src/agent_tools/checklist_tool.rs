@@ -13,6 +13,7 @@ use super::checklist_args::{offending_field, Args};
 use super::checklist_schema::CHECKLIST;
 use super::router::{ToolError, INVALID_INPUT};
 use crate::checklist::alarms::{Clock, SystemClock};
+use crate::checklist::auto_run::{run_states, RunStates};
 use crate::checklist::changes::{acknowledge, issue_seen_rev, peer_changes, user_changes};
 use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
@@ -60,6 +61,8 @@ enum Outcome {
     Done {
         value: Value,
         checklist: Box<Checklist>,
+        /// Where each scheduled step's run stands; filled in for a write, which is announced.
+        runs: RunStates,
         wrote: bool,
         opened: bool,
     },
@@ -128,8 +131,19 @@ fn done(list: &Checklist, value: Value, wrote: bool, opened: bool) -> Outcome {
     Outcome::Done {
         value,
         checklist: Box::new(list.clone()),
+        runs: Vec::new(),
         wrote,
         opened,
+    }
+}
+
+/// Reads the run states of a write's result from the file as it stands once the write is complete.
+fn settle_runs(out: &mut Outcome, file: &ChecklistFile) {
+    if let Outcome::Done {
+        checklist, runs, ..
+    } = out
+    {
+        *runs = run_states(checklist, file, now_ms());
     }
 }
 
@@ -159,8 +173,9 @@ fn do_create(
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
             let value = full_result(list, &file.timers, reader, role, false, Some(("ids", &ids)));
-            let out = done(list, value, true, true);
+            let mut out = done(list, value, true, true);
             clear_resolved(file);
+            settle_runs(&mut out, file);
             Ok(out)
         }
     }
@@ -224,11 +239,12 @@ fn do_update(
         false,
         Some(("addedIds", &applied.added_ids)),
     );
-    let out = done(&next, value, true, false);
+    let mut out = done(&next, value, true, false);
     let checklist_id = next.id.clone();
     *list = next;
     applied.reconciled.rearm_timers(file, &checklist_id);
     clear_resolved(file);
+    settle_runs(&mut out, file);
     Ok(out)
 }
 
@@ -340,12 +356,13 @@ fn announce<T: Host>(
     move |outcome| {
         if let Outcome::Done {
             checklist,
+            runs,
             wrote: true,
             opened,
             ..
         } = outcome
         {
-            emit_checklist_update(&emit, &audience, checklist, Actor::Agent, *opened);
+            emit_checklist_update(&emit, &audience, checklist, runs, Actor::Agent, *opened);
         }
     }
 }

@@ -155,7 +155,7 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
         "i1".into(),
         5,
         60_000,
-        move |list| tx.send(list.rev).unwrap(),
+        move |list, _| tx.send(list.rev).unwrap(),
     )
     .await
     .unwrap();

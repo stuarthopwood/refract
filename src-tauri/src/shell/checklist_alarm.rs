@@ -6,9 +6,14 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::checklist::alarms::{self, AlarmKind, AlarmSink, Clock, RaisedAlarm, SystemClock};
+use crate::checklist::auto_run::AutoRunState;
+use crate::checklist::model::{Actor, Checklist};
+use crate::checklist::run_sink::{RunOutcome, RunSink};
 use crate::checklist::store::LiveSession;
 use crate::checklist::time_box::iso;
-use crate::events::{emit, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
+use crate::checklist::tree_live::audience_live;
+use crate::events::checklist::emit_checklist_update;
+use crate::events::{emit, EventSink, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
 use crate::ipc::AppState;
 
 const MINUTE_MS: i64 = 60_000;
@@ -123,6 +128,42 @@ impl AlarmSink for ShellSink {
         emit(&self.app, CHECKLIST_ALARM, payload(&alarm));
         let sink = self.clone();
         tauri::async_runtime::spawn(async move { sink.show(&alarm).await });
+    }
+
+    async fn runs_changed(
+        &self,
+        session_id: &str,
+        checklist: Checklist,
+        runs: Vec<(String, AutoRunState)>,
+    ) {
+        let audience = audience_live(
+            &self.state.registry,
+            &self.state.session_manager,
+            session_id,
+        )
+        .await;
+        let events = EventSink::new(self.state.app_handle.clone(), self.state.registry.clone());
+        emit_checklist_update(
+            |payload| events.emit_checklist_update(payload),
+            &audience,
+            &checklist,
+            &runs,
+            Actor::Developer,
+            false,
+        );
+    }
+}
+
+impl RunSink for ShellSink {
+    // Until the real delivery lands (T018) a due run is Missed rather than silently dropped.
+    async fn run(
+        &self,
+        _session_id: &str,
+        _checklist_id: &str,
+        _item_id: &str,
+        _rev: u64,
+    ) -> RunOutcome {
+        RunOutcome::Failed
     }
 }
 

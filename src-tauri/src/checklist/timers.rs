@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::auto_run::{run_states, AutoRunState};
 use super::model::{Checklist, ChecklistFile, ItemStatus, TimerEntry};
 use super::ops::{find, ChecklistError, ErrorCode};
 use super::store::{ChecklistStore, LiveSession, StoreError};
@@ -190,9 +191,9 @@ pub fn snooze_step(
     Ok(until)
 }
 
-/// Runs `announce` with the checklist after a snooze, so the panel can show it. The write is
-/// detached from the caller, so a dropped call cannot leave a snooze half-saved. Returns the
-/// instant it will sound.
+/// Runs `announce` with the checklist and its steps' run states after a snooze, so the panel can
+/// show it. The write is detached from the caller, so a dropped call cannot leave a snooze
+/// half-saved. Returns the instant it will sound.
 pub async fn snooze(
     store: &Arc<ChecklistStore>,
     live: LiveSession,
@@ -200,7 +201,7 @@ pub async fn snooze(
     item_id: String,
     minutes: u32,
     now_ms: i64,
-    announce: impl FnOnce(&Checklist) + Send + 'static,
+    announce: impl FnOnce(&Checklist, &[(String, AutoRunState)]) + Send + 'static,
 ) -> Result<i64, StoreError> {
     store
         .apply_detached_then(
@@ -208,12 +209,13 @@ pub async fn snooze(
             move |file| {
                 let until = snooze_step(file, &checklist_id, &item_id, minutes, now_ms)?;
                 let list = file.active.clone().expect("snooze_step found the list");
-                Ok((until, list))
+                let runs = run_states(&list, file, now_ms);
+                Ok((until, list, runs))
             },
-            move |(_, list)| announce(list),
+            move |(_, list, runs)| announce(list, runs),
         )
         .await
-        .map(|(until, _)| until)
+        .map(|(until, _, _)| until)
 }
 
 #[cfg(test)]

@@ -2,12 +2,19 @@
 // so the scheduler, the agent's `get` and the panel's payload all read the same answer.
 
 use serde::Serialize;
+use serde_json::Value;
 
+use super::alarms::{Clock, SystemClock};
 use super::model::{
-    AutoRun, AutoRunWhen, ChecklistItem, ItemStatus, TimeBox, TimerEntry, AUTO_RUN_LATE_MS,
+    AutoRun, AutoRunWhen, Checklist, ChecklistFile, ChecklistItem, ItemStatus, TimeBox, TimerEntry,
+    AUTO_RUN_LATE_MS,
 };
 use super::time_box::due_at;
+use super::timers::find_entry;
 use crate::usage::timeutil::parse_iso_ms;
+
+/// Each scheduled step's id and where its run stands.
+pub type RunStates = Vec<(String, AutoRunState)>;
 
 /// Where a step's scheduled run stands. The wire names are the lowercase variant names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -20,10 +27,11 @@ pub enum AutoRunState {
 }
 
 /// What the scheduler does with a step on this pass.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RunPlan {
     Send,
     Miss,
+    #[default]
     None,
 }
 
@@ -74,6 +82,44 @@ pub fn state(item: &ChecklistItem, entry: Option<&TimerEntry>, now: i64) -> Auto
         return AutoRunState::Missed;
     }
     AutoRunState::Armed
+}
+
+/// Each scheduled step's state, for the panel; a step with no run is left out.
+pub fn states(file: &ChecklistFile, now: i64) -> RunStates {
+    file.active
+        .as_ref()
+        .map_or_else(Vec::new, |list| run_states(list, file, now))
+}
+
+/// The same for `list`, which may be a copy not yet stored; the stamps are the file's.
+pub fn run_states(list: &Checklist, file: &ChecklistFile, now: i64) -> RunStates {
+    list.items
+        .iter()
+        .filter(|item| item.auto_run.is_some())
+        .map(|item| {
+            let entry = find_entry(file, &list.id, &item.id);
+            (item.id.clone(), state(item, entry, now))
+        })
+        .collect()
+}
+
+/// The checklist as the renderer receives it: every step with a run also carries its `autoRunState`.
+/// Derived at send time from the file's stamps, never stored.
+pub fn checklist_json(list: &Checklist, runs: &[(String, AutoRunState)]) -> Value {
+    let mut out = serde_json::json!(list);
+    if let Some(items) = out["items"].as_array_mut() {
+        for item in items {
+            if let Some((_, state)) = runs.iter().find(|(id, _)| item["id"] == id.as_str()) {
+                item["autoRunState"] = serde_json::json!(state);
+            }
+        }
+    }
+    out
+}
+
+/// The wall clock the renderer-bound states are read at.
+pub fn now_ms() -> i64 {
+    SystemClock.now_ms()
 }
 
 /// `first_pass` is the first look at a Session since the app started: what came due while Refract

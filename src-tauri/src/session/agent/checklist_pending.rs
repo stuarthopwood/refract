@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::SessionAgent;
 use crate::agent_tools::checklist_envelope::parse;
+use crate::checklist::auto_run::{now_ms, run_states, RunStates};
 use crate::checklist::model::{Actor, Checklist, ChecklistFile, SendAction};
 use crate::checklist::ops::ChecklistError;
 use crate::checklist::records::{
@@ -177,15 +178,21 @@ impl SessionAgent {
                     change(file);
                     file.pending_complete.extend(others);
                     Ok((file.active != before)
-                        .then(|| file.active.clone())
+                        .then(|| {
+                            file.active.clone().map(|list| {
+                                let runs = run_states(&list, file, now_ms());
+                                (list, runs)
+                            })
+                        })
                         .flatten())
                 },
-                move |list: &Option<Checklist>| {
-                    if let Some(list) = list {
+                move |announce: &Option<(Checklist, RunStates)>| {
+                    if let Some((list, runs)) = announce {
                         emit_checklist_update(
                             |payload| events.emit_checklist_update(payload),
                             &audience,
                             list,
+                            runs,
                             Actor::Developer,
                             false,
                         );

@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
 use super::*;
-use crate::checklist::model::{Alarm, ItemStatus, TimeBox};
+use crate::checklist::model::{Alarm, AutoRun, AutoRunWhen, ItemStatus, TimeBox, AUTO_RUN_LATE_MS};
+use crate::checklist::run_sink::RunOutcome;
 use crate::checklist::test_support::{checklist, item};
 use crate::checklist::time_box::iso;
 use crate::checklist::timers::snooze_step;
@@ -31,6 +32,11 @@ impl Clock for FakeClock {
 #[derive(Default)]
 struct TestSink {
     raised: Mutex<Vec<RaisedAlarm>>,
+    /// Each run the scheduler started: the step and the revision it was planned from.
+    runs: Mutex<Vec<(String, u64)>>,
+    /// Each `checklist:update` the scheduler asked for: the state of every scheduled step.
+    announced: Mutex<Vec<Vec<(String, AutoRunState)>>>,
+    failing: Mutex<bool>,
 }
 
 impl TestSink {
@@ -42,6 +48,13 @@ impl TestSink {
             .map(|a| (a.item_id, a.kind))
             .collect()
     }
+    fn take_runs(&self) -> Vec<String> {
+        let runs = self.runs.lock().unwrap().drain(..).collect::<Vec<_>>();
+        runs.into_iter().map(|(id, _)| id).collect()
+    }
+    fn take_announced(&self) -> Vec<Vec<(String, AutoRunState)>> {
+        self.announced.lock().unwrap().drain(..).collect()
+    }
 }
 
 impl AlarmSink for TestSink {
@@ -50,6 +63,25 @@ impl AlarmSink for TestSink {
     }
     fn raise(&self, alarm: RaisedAlarm) {
         self.raised.lock().unwrap().push(alarm);
+    }
+    async fn runs_changed(
+        &self,
+        _session_id: &str,
+        _checklist: Checklist,
+        runs: Vec<(String, AutoRunState)>,
+    ) {
+        self.announced.lock().unwrap().push(runs);
+    }
+}
+
+impl RunSink for TestSink {
+    async fn run(&self, _session: &str, _checklist: &str, item_id: &str, rev: u64) -> RunOutcome {
+        self.runs.lock().unwrap().push((item_id.to_string(), rev));
+        if *self.failing.lock().unwrap() {
+            RunOutcome::Failed
+        } else {
+            RunOutcome::Sent
+        }
     }
 }
 
@@ -327,4 +359,176 @@ async fn a_tombstoned_session_is_skipped() {
     rig.store.discard("s1").await.unwrap();
 
     assert!(rig.at(DUE).await.is_empty());
+}
+
+fn run_step(id: &str, when: AutoRunWhen, box_: TimeBox, at: Option<i64>) -> ChecklistItem {
+    let mut step = item(id);
+    step.time_box = Some(box_);
+    step.auto_run = Some(AutoRun {
+        when,
+        at: at.map(iso),
+    });
+    step
+}
+
+fn at_step(id: &str, at: i64) -> ChecklistItem {
+    run_step(
+        id,
+        AutoRunWhen::At,
+        TimeBox::Due {
+            at: iso(at + 60 * M),
+        },
+        Some(at),
+    )
+}
+
+#[tokio::test]
+async fn a_step_due_to_run_starts_once_and_is_stamped_ran() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+
+    assert!(rig.at(DUE - 1_000).await.is_empty());
+    assert!(rig.sink.take_runs().is_empty());
+    rig.at(DUE).await;
+    assert_eq!(rig.sink.take_runs(), vec!["i1".to_string()]);
+    assert_eq!(
+        rig.sink.take_announced(),
+        vec![vec![("i1".to_string(), AutoRunState::Ran)]]
+    );
+    assert_eq!(rig.timers().await[0].run_fired_at, Some(iso(DUE)));
+
+    rig.at(DUE + M).await;
+    rig.at(DUE + 30 * M).await;
+    assert!(rig.sink.take_runs().is_empty());
+    assert!(rig.sink.take_announced().is_empty());
+}
+
+#[tokio::test]
+async fn the_run_carries_the_revision_it_was_planned_from() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+    rig.edit(|file| file.active.as_mut().unwrap().rev = 7).await;
+
+    rig.at(DUE).await;
+    assert_eq!(*rig.sink.runs.lock().unwrap(), vec![("i1".to_string(), 7)]);
+}
+
+#[tokio::test]
+async fn a_window_step_runs_at_its_start_not_its_end() {
+    let step = run_step(
+        "i1",
+        AutoRunWhen::WindowStart,
+        TimeBox::Window {
+            start: iso(DUE),
+            end: iso(DUE + 60 * M),
+        },
+        None,
+    );
+    let mut rig = Rig::new(vec![step], DUE - 10 * M).await;
+
+    rig.at(DUE).await;
+    assert_eq!(rig.sink.take_runs(), vec!["i1".to_string()]);
+    rig.at(DUE + 60 * M).await;
+    assert!(rig.sink.take_runs().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_at_the_due_instant_shares_one_write_with_the_due_alarm() {
+    let mut step = run_step("i1", AutoRunWhen::Due, TimeBox::Due { at: iso(DUE) }, None);
+    step.alarm = bell(None);
+    let mut rig = Rig::new(vec![step], DUE - 10 * M).await;
+
+    assert_eq!(rig.at(DUE).await, raised("i1", AlarmKind::Due));
+    assert_eq!(rig.sink.take_runs(), vec!["i1".to_string()]);
+    let timers = rig.timers().await;
+    assert!(timers[0].due_fired_at.is_some() && timers[0].run_fired_at.is_some());
+}
+
+#[tokio::test]
+async fn a_run_still_ahead_wakes_the_scheduler_at_its_instant() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+
+    assert_eq!(rig.pass().await, Duration::from_millis(60_000));
+    rig.clock.set(DUE - 20_000);
+    assert_eq!(rig.pass().await, Duration::from_millis(20_000));
+}
+
+#[tokio::test]
+async fn a_run_found_after_the_app_was_closed_is_missed_and_sends_nothing() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+
+    rig.seen.clear();
+    rig.at(DUE + 10_000).await;
+    assert!(rig.sink.take_runs().is_empty());
+    assert_eq!(
+        rig.sink.take_announced(),
+        vec![vec![("i1".to_string(), AutoRunState::Missed)]]
+    );
+    assert_eq!(rig.timers().await[0].run_missed_at, Some(iso(DUE + 10_000)));
+
+    rig.at(DUE + 20_000).await;
+    assert!(rig.sink.take_runs().is_empty());
+    assert!(rig.sink.take_announced().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_seen_more_than_the_late_window_after_its_instant_is_missed() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+
+    rig.at(DUE + AUTO_RUN_LATE_MS + 1).await;
+    assert!(rig.sink.take_runs().is_empty());
+    assert_eq!(
+        rig.sink.take_announced(),
+        vec![vec![("i1".to_string(), AutoRunState::Missed)]]
+    );
+}
+
+#[tokio::test]
+async fn steps_due_together_run_one_at_a_time_in_checklist_order() {
+    let mut done = at_step("i4", DUE);
+    done.status = ItemStatus::Complete;
+    let mut rig = Rig::new(
+        vec![
+            at_step("i3", DUE),
+            at_step("i1", DUE),
+            item("plain"),
+            at_step("i2", DUE),
+            done,
+        ],
+        DUE - 10 * M,
+    )
+    .await;
+
+    rig.at(DUE).await;
+    assert_eq!(
+        rig.sink.take_runs(),
+        ["i3", "i1", "i2"].map(String::from).to_vec()
+    );
+    assert_eq!(rig.sink.take_announced().len(), 1);
+}
+
+#[tokio::test]
+async fn a_run_the_sink_could_not_start_is_missed_and_never_retried() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+    *rig.sink.failing.lock().unwrap() = true;
+
+    rig.at(DUE).await;
+    assert_eq!(rig.sink.take_runs(), vec!["i1".to_string()]);
+    assert_eq!(
+        rig.sink.take_announced(),
+        vec![vec![("i1".to_string(), AutoRunState::Missed)]]
+    );
+
+    rig.at(DUE + M).await;
+    rig.at(DUE + 5 * M).await;
+    assert!(rig.sink.take_runs().is_empty());
+}
+
+#[tokio::test]
+async fn a_step_completed_before_its_instant_never_runs() {
+    let mut rig = Rig::new(vec![at_step("i1", DUE)], DUE - 10 * M).await;
+    rig.edit(|file| file.active.as_mut().unwrap().items[0].status = ItemStatus::Complete)
+        .await;
+
+    rig.at(DUE).await;
+    assert!(rig.sink.take_runs().is_empty());
+    assert!(rig.sink.take_announced().is_empty());
 }

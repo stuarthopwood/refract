@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
+use super::auto_run::{now_ms, run_states};
 use super::model::Actor;
 use super::store::LiveSession;
 use super::tree::{members, resolve, TreeCaller};
@@ -73,9 +74,13 @@ pub async fn announce_reads(
         ) else {
             continue;
         };
-        let Ok(Some(list)) = manager
+        let Ok(Some((list, runs))) = manager
             .checklists()
-            .read(&live, |file| file.active.clone())
+            .read(&live, |file| {
+                file.active
+                    .as_ref()
+                    .map(|list| (list.clone(), run_states(list, file, now_ms())))
+            })
             .await
         else {
             continue;
@@ -84,6 +89,7 @@ pub async fn announce_reads(
             &emit,
             std::slice::from_ref(id),
             &list,
+            &runs,
             Actor::Developer,
             false,
         );

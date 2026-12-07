@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use super::checklist::{live_session, refusal, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, IpcError};
 use crate::checklist::alarms::{Clock, SystemClock};
+use crate::checklist::auto_run::{self, checklist_json, run_states};
 use crate::checklist::item_message::prepare;
 use crate::checklist::model::{Actor, ChecklistFile, SendAction, TimerEntry, Trigger};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
@@ -183,14 +184,16 @@ async fn send_item(
                     }
                     before
                 });
-                Ok((out, recipient, timers_before))
+                let runs = run_states(&out.checklist, file, auto_run::now_ms());
+                Ok((out, recipient, timers_before, runs))
             },
-            move |(out, _, _)| {
+            move |(out, _, _, runs)| {
                 if out.changed {
                     emit_checklist_update(
                         &emit,
                         &audience,
                         &out.checklist,
+                        runs,
                         Actor::Developer,
                         false,
                     );
@@ -198,7 +201,7 @@ async fn send_item(
             },
         )
         .await;
-    let (prepared, target, timers_before) = match prepared {
+    let (prepared, target, timers_before, runs) = match prepared {
         Ok(prepared) => prepared,
         Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
@@ -206,7 +209,7 @@ async fn send_item(
     match host.deliver(&target, prepared.text.clone(), steer).await {
         Ok(delivery) => Ok(json!({
             "delivery": outcome_name(delivery),
-            "checklist": prepared.checklist,
+            "checklist": checklist_json(&prepared.checklist, &runs),
         })),
         Err(err) => {
             // `prompt-failed` tells the panel the value is saved; `restore-failed` says the undo itself failed, so the item may not be as it was.
@@ -263,14 +266,22 @@ async fn undo_send(
                     if let Some(before) = timers_before {
                         restore_entry(file, &checklist_id, &item_id, before);
                     }
-                    return Ok(restored.then(|| file.active.clone()).flatten());
+                    let restored = restored
+                        .then(|| {
+                            file.active.clone().map(|list| {
+                                let runs = run_states(&list, file, auto_run::now_ms());
+                                (list, runs)
+                            })
+                        })
+                        .flatten();
+                    return Ok(restored);
                 }
                 remove_send_record(file, &checklist_id, &item_id, rev, action, &text);
                 Ok(None)
             },
             move |restored| {
-                if let Some(list) = restored {
-                    emit_checklist_update(&emit, &audience, list, Actor::Developer, false);
+                if let Some((list, runs)) = restored {
+                    emit_checklist_update(&emit, &audience, list, runs, Actor::Developer, false);
                 }
             },
         )
