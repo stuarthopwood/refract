@@ -50,9 +50,10 @@ const DEMO_ITEMS = [
   { text: 'Fetch the signing key', owner: 'either', group: 'Ship' },
   { text: 'Ask legal about the licence', owner: 'either' }
 ];
-// Six states: complete #i1, awaiting you #i2, open #i3, in progress #i4, blocked #i5 and #i6 (waiting) and #i8 (set blocked). Working needs a running agent, which the idle fake omp does not give.
-const STATE_WORD = { i1: 'Complete', i2: 'Waiting on you', i3: 'Open', i4: 'In progress', i5: 'Blocked', i6: 'Blocked', i7: 'Open', i8: 'Blocked' };
-const STATE_ID = { Complete: 'complete', 'Waiting on you': 'awaiting_you', Open: 'open', 'In progress': 'in_progress', Blocked: 'blocked' };
+// Six states: complete #i1, awaiting you #i2, open #i3, agent working #i4 (in progress while the agent runs), blocked #i5 and #i6 (waiting) and #i8 (set blocked).
+// A plain in-progress node needs the agent to be idle, which this script never reaches while the session stays attached, so that case stays with the unit tests.
+const STATE_WORD = { i1: 'Complete', i2: 'Waiting on you', i3: 'Open', i4: 'Agent working', i5: 'Blocked', i6: 'Blocked', i7: 'Open', i8: 'Blocked' };
+const STATE_ID = { Complete: 'complete', 'Waiting on you': 'awaiting_you', Open: 'open', 'Agent working': 'agent_working', Blocked: 'blocked' };
 const CHAIN_I3 = ['i3', 'i5', 'i6'];
 
 async function drag(cdp, from, to) {
@@ -161,6 +162,14 @@ async function main() {
     // CDP Tab key events do not move WebView2 focus, so keyboard focus is driven with element.focus().
     const focusNode = async (id) => { await cdp.evaluate(`${nodeSel(id)}.focus()`); await sleep(250); };
     const blurAll = async () => { await cdp.evaluate(`document.activeElement?.blur()`); await moveTo({ x: 2, y: 2 }); await sleep(250); };
+    // Radix keeps a closing tooltip mounted until the next pointer move after the pointer left (its grace area), and ignores a trigger entered
+    // meanwhile; so move the pointer a second time after each jump, then wait for the old tooltip to unmount.
+    const closeTips = async () => {
+      await blurAll();
+      await moveTo({ x: 6, y: 6 });
+      await moveTo({ x: 2, y: 2 });
+      await cdp.waitFor(`!document.querySelector('[data-slot="tooltip-content"]')`, { timeoutMs: 5_000, label: 'tooltips unmounted' }).catch(() => {});
+    };
     const readGraph = () =>
       cdp.evaluate(`(() => {
         const sec = ${SECTION};
@@ -221,7 +230,7 @@ async function main() {
     // 4. Pointer leaves with focus inside: the chain falls back to the focused node, then nothing when focus leaves.
     await hoverNode('i4');
     const over = await readGraph();
-    check(over.active.includes('i4'), 'hovering #i4 while #i3 is focused makes #i4 the active node', over);
+    check(same(over.active, ['i3']) && same(sorted(over.lit), CHAIN_I3), 'hovering #i4 while #i3 is focused: focus wins, so the chain stays on #i3', over);
     await moveTo({ x: 2, y: 2 });
     await sleep(250);
     const left = await readGraph();
@@ -239,10 +248,16 @@ async function main() {
       const node = await cdp.evaluate(`(() => { const b = ${nodeSel(item.id)}; return b && { label: b.getAttribute('aria-label'), icon: b.querySelector('[data-slot="node-status-icon"]')?.getAttribute('data-state'), svg: b.querySelector('svg')?.getAttribute('aria-hidden') }; })()`);
       const nameOk = node?.label === `Open #${item.id}: ${item.text}, ${word}` || node?.label === `Open #${item.id}: ${item.text}, ${word}, next`;
       check(nameOk && node.icon === STATE_ID[word] && node.svg === 'true', `node #${item.id}: name has number, text and "${word}"; icon is ${STATE_ID[word]}`, node);
+      await closeTips();
       await hoverNode(item.id);
-      await cdp.waitFor(`!!document.querySelector('[role="tooltip"]')`, { timeoutMs: 5_000, label: `tooltip for #${item.id}` }).catch(() => {});
-      const tip = await cdp.evaluate(`Array.from(document.querySelectorAll('[role="tooltip"]')).map((t) => t.textContent.trim())`);
-      check(tip.includes(`${item.text} (${word})`), `node #${item.id}: tooltip reads "${item.text} (${word})"`, tip);
+      const centre = await nodeCentre(item.id);
+      await moveTo({ x: centre.x + 2, y: centre.y + 1 });
+      const expected = `${item.text} (${word})`;
+      const tip = await cdp
+        .waitFor(`Array.from(document.querySelectorAll('[data-slot="tooltip-content"]')).some((t) => /^(delayed|instant)-open$/.test(t.getAttribute('data-state') ?? '') && t.textContent.trim().includes(${JSON.stringify(expected)}))`, { timeoutMs: 5_000, label: `tooltip for #${item.id}` })
+        .then(() => true, () => false);
+      const shown = await cdp.evaluate(`Array.from(document.querySelectorAll('[data-slot="tooltip-content"]')).map((t) => ({ state: t.getAttribute('data-state'), text: t.textContent.trim() }))`);
+      check(tip, `node #${item.id}: tooltip reads "${expected}"`, shown);
     }
     await blurAll();
 
@@ -258,7 +273,8 @@ async function main() {
     check(same(cards.map((c) => c.heading), ['Build', 'Ship', 'Other steps']), 'cards: Build, Ship, then Other steps, in first-appearance order', cards.map((c) => c.heading));
     const card = (h) => cards.find((c) => c.heading === h)?.text ?? '';
     check(DEMO_ITEMS.slice(0, 4).every((i) => card('Build').includes(i.text)) && DEMO_ITEMS.slice(4, 7).every((i) => card('Ship').includes(i.text)) && card('Other steps').includes(DEMO_ITEMS[7].text), 'cards: every step is in its own group card and the unlabelled one is in Other steps', cards);
-    check(/Waiting on[^.]*#i3/.test(card('Ship')) && /#i4/.test(card('Ship')) && /#i7/.test(card('Ship')), 'cards: #i5 says it waits on #i3, #i4 and #i7', card('Ship'));
+    const waitsOn = card('Ship').match(/#i5 Tag the release Waits on (.*?)(?= (?:Blocked|Open|Complete|Waiting on you|Agent working) #i\d|$)/)?.[1] ?? '';
+    check(waitsOn !== '' && ['#i3', '#i4', '#i7'].every((id) => waitsOn.includes(id)), 'cards: #i5 says it waits on #i3, #i4 and #i7', waitsOn);
     check(cards.every((c) => c.tabStops === 0), 'cards add no tab stop beyond their buttons', cards.map((c) => c.tabStops));
 
     // 7. Open a row from a card id.
