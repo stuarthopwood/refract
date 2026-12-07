@@ -136,4 +136,18 @@ describe('revealMatchWhenLanded', () => {
     vi.advanceTimersByTime(4000)
     expect(onGiveUp).not.toHaveBeenCalled()
   })
+
+  it('scrolls_to_the_last_rendered_match_when_the_row_shows_fewer_than_the_ordinal', () => {
+    const onGiveUp = vi.fn()
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target({ ordinal: 3, onGiveUp }))
+    expect(viewport.scrollTop).toBe(660)
+    expect(onGiveUp).not.toHaveBeenCalled()
+  })
+
+  it('gives_up_only_when_the_row_has_no_rendered_match_at_all', () => {
+    const onGiveUp = vi.fn()
+    revealMatchWhenLanded(target({ ordinal: 3, onGiveUp }))
+    expect(onGiveUp).toHaveBeenCalledTimes(1)
+  })
 })

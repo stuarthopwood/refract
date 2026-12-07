@@ -39,3 +39,26 @@ export function commandRowText(item: ToolItem): string {
   }
   return item.target
 }
+
+// `commandRowText` sanitises bash and grep itself; any other target (a path, a pattern) is stripped of ANSI and bidi here.
+export function rowTarget(item: ToolItem): string {
+  const text = commandRowText(item)
+  return item.tool === 'bash' || item.tool === 'grep' ? text : (sanitizeLines(text)[0] ?? '')
+}
+
+/** The line count of a Write call's content, the way the expanded row counts it (a trailing newline ends the last line, not a new one). */
+export function writeLineCount(content: string): number {
+  if (content === '') return 0
+  return content.split('\n').length - (content.endsWith('\n') ? 1 : 0)
+}
+
+/** The sentence a finished Write row shows once expanded; Find indexes this exact wording. */
+export function wroteLinesText(count: number, path: string): string {
+  return `Wrote ${count} ${count === 1 ? 'line' : 'lines'} to ${path}`
+}
+
+// The row shows the brief label, so the expanded row carries the full intent when it says more.
+export function fullIntentLine(intent: string | undefined, label: string): string | undefined {
+  const full = intent?.trim()
+  return full && full !== label ? full : undefined
+}

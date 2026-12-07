@@ -213,8 +213,10 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         if (!row || budget <= 0) continue
         const ranges = renderedRanges(row, query, matchCase, budget)
         budget -= ranges.length
+        // A row whose DOM lists fewer matches than the index still marks its nearest one as current.
+        const currentOrdinal = group.id === current?.id ? Math.min(current.ordinal, ranges.length - 1) : -1
         ranges.forEach((range, ordinal) => {
-          if (group.id === current?.id && ordinal === current.ordinal) currentRange = range
+          if (ordinal === currentOrdinal) currentRange = range
           else others.push(range)
         })
       }

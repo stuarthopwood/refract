@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { TranscriptItem } from '../../../../shared/model'
-import { itemSearchText, sourceTextById } from './sourceText'
+import { agentDisplayName } from '../../chat/agentMessageDirection'
+import { ASKED_USER_TITLE } from '../../chat/askedUserLine'
+import { toolRowLabel } from '../../chat/toolDisplay'
+import { itemSearchText } from './sourceText'
 
 const items: TranscriptItem[] = [
   { kind: 'user', id: 'u1', text: 'The developer asks you to do this step yourself.\n> Run the migration', at: 1, source: { kind: 'checklist-item', checklistId: 'p1', itemId: 'i1', action: 'complete' } },
@@ -8,17 +11,11 @@ const items: TranscriptItem[] = [
   { kind: 'assistant-text', id: 'a1', text: 'done' } as TranscriptItem
 ]
 
-describe('sourceTextById', () => {
+describe('itemSearchText user and agent prose', () => {
   it('find_searches_the_complete_phrase_not_the_quoted_envelope', () => {
-    const text = sourceTextById(items)
-    expect(text.get('u1')).toBe('Asked the agent to complete this step')
-    expect(text.get('u1')).not.toContain('Run the migration')
-  })
-
-  it('keeps_ordinary_user_and_agent_text', () => {
-    const text = sourceTextById(items)
-    expect(text.get('u2')).toBe('hello')
-    expect(text.get('a1')).toBe('done')
+    const text = itemSearchText(items[0]!, { showThinking: false })?.text
+    expect(text).toBe('Asked the agent to complete this step')
+    expect(text).not.toContain('Run the migration')
   })
 })
 
@@ -61,9 +58,9 @@ describe('itemSearchText', () => {
     expect(text).not.toContain('line-201')
   })
 
-  it('does_not_repeat_a_failure_line_the_collapsed_row_already_shows', () => {
+  it('leaves_the_one_line_failure_under_the_header_out_of_the_index_because_the_row_walk_skips_it', () => {
     const text = itemSearchText(tool({ tool: 'grep', status: 'error', output: 'bad pattern' }), hide)?.text ?? ''
-    expect(text.split('bad pattern')).toHaveLength(2)
+    expect(text).not.toContain('bad pattern')
   })
 
   it('finds_the_failure_line_of_a_failed_tool', () => {
@@ -97,13 +94,50 @@ describe('itemSearchText', () => {
     expect(itemSearchText({ kind: 'request', id: 'r1', requestId: 'q' } as TranscriptItem, hide)).toBeNull()
   })
 
-  it('finds_a_skill_prompt_body_and_an_agent_message_between_agents', () => {
+  it('indexes_only_the_name_and_args_of_a_skill_prompt_because_its_body_stays_out_of_the_row_walk', () => {
     const skill = { kind: 'skill-prompt', id: 's1', name: 'diagnose', args: 'flaky', text: 'Reproduce first' } as TranscriptItem
-    expect(itemSearchText(skill, hide)?.text).toContain('Reproduce first')
-    expect(itemSearchText(skill, hide)?.text).toContain('diagnose')
+    expect(itemSearchText(skill, hide)).toEqual({ kind: 'tool', text: 'diagnose\nflaky' })
+  })
+
+  it('prefixes_an_agent_message_with_who_spoke_to_whom', () => {
     const message = { kind: 'agent-message', id: 'm1', from: 'Scout', to: 'main', text: 'found the bug', at: 1 } as TranscriptItem
-    expect(itemSearchText(message, hide)).toMatchObject({ kind: 'agent' })
-    expect(itemSearchText(message, hide)?.text).toContain('found the bug')
+    expect(itemSearchText(message, hide)).toEqual({ kind: 'agent', text: `${agentDisplayName('Scout')} to ${agentDisplayName('main')}\nfound the bug` })
+  })
+
+  it('lists_a_done_write_as_label_target_then_the_wrote_sentence', () => {
+    const write = tool({ tool: 'write', target: 'src/new.ts', write: { path: 'src/new.ts', content: 'a\nb\n' } })
+    expect(itemSearchText(write, hide)).toEqual({ kind: 'tool', text: `${toolRowLabel('write', 'src/new.ts', undefined, 'done')}\nsrc/new.ts\nWrote 2 lines to src/new.ts` })
+  })
+
+  it('lists_a_skill_read_by_its_label_then_the_skill_name_and_no_target', () => {
+    const skill = tool({ tool: 'read', target: 'skill://diagnose', skill: { name: 'diagnose' } })
+    expect(itemSearchText(skill, hide)).toEqual({ kind: 'tool', text: `${toolRowLabel('read', 'skill://diagnose', undefined, 'done')}\ndiagnose` })
+  })
+
+  it('lists_the_intent_label_once_then_the_target_then_output_in_row_order', () => {
+    const intent = 'Look for the needle across the whole repository now'
+    const call = tool({ tool: 'grep', target: 'needle', intent, output: 'three matches' })
+    expect(itemSearchText(call, hide)?.text).toBe(`${intent}\n"needle"\nthree matches`)
+  })
+
+  it('lists_an_answered_ask_with_its_note_after_the_option', () => {
+    const ask = tool({
+      tool: 'ask',
+      target: '',
+      args: { questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] },
+      details: { results: [{ id: 'q1', selectedOptions: ['Postgres'], customInput: '', notes: [{ option: 'Postgres', text: 'use v16' }] }] }
+    })
+    expect(itemSearchText(ask, hide)).toEqual({ kind: 'ask', text: `${ASKED_USER_TITLE}\nWhich database?\nPostgres use v16` })
+  })
+
+  it('lists_an_unanswered_ask_with_its_question_and_no_answer_line', () => {
+    const ask = tool({
+      tool: 'ask',
+      target: '',
+      args: { questions: [{ id: 'q1', question: 'Which database?', options: [{ label: 'Postgres' }] }] },
+      details: { results: [] }
+    })
+    expect(itemSearchText(ask, hide)).toEqual({ kind: 'ask', text: `${ASKED_USER_TITLE}\nWhich database?` })
   })
 
   it('keeps_the_checklist_complete_phrase_for_a_checklist_user_turn', () => {

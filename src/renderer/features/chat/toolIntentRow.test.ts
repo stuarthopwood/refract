@@ -18,7 +18,8 @@ vi.mock('./ToolRowMenu', () => ({
 
 import { ToolCallBody, ToolGroupRow } from './ToolRow'
 import { toolRowLabel } from './toolDisplay'
-import { fullIntentLine, toolAriaHead } from './toolRowParts'
+import { fullIntentLine } from './formatToolCommand'
+import { toolAriaHead } from './toolRowParts'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 

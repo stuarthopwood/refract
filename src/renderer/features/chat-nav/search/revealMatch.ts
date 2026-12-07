@@ -38,7 +38,9 @@ export function revealMatchWhenLanded(target: RevealTarget): () => void {
     const row = pane ? mountedRows(pane).get(target.messageId) : undefined
     const landed = row?.hasAttribute(NAV_HIGHLIGHT_ATTRIBUTE) ?? false
     if (pane && row && (landed || target.immediate)) {
-      const range = renderedRanges(row, target.query, target.matchCase)[target.ordinal]
+      const ranges = renderedRanges(row, target.query, target.matchCase)
+      // The index can list more matches in a row than the DOM shows (display settings), so the nearest rendered one stands in.
+      const range = ranges[Math.min(target.ordinal, ranges.length - 1)]
       // A just-opened body mounts a frame later, so keep polling until its text is there.
       if (range || !target.revealToggleId) {
         if (range) scrollMatchIntoView(pane, range)
