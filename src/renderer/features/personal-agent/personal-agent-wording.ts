@@ -1,5 +1,5 @@
 // Every sentence that names the Personal Agent, in one place so a rename shows the same name on every surface
-// and the refusal copy stays identical to the Rust side (specs/153-.../contracts).
+// and the refusal copy stays identical to the Rust side.
 
 /** The role said after the name in the pinned row's accessible name. */
 export const PERSONAL_AGENT_ROLE = 'Personal Agent'

@@ -226,10 +226,10 @@ async function main() {
         items.some((i) => i.label === 'Rename') &&
         ['Archive', 'Delete…'].every((l) => {
           const item = items.find((i) => i.label.startsWith(l));
-          return item && item.ariaDisabled && /Personal Agent cannot be archived or deleted/.test(item.reason ?? '');
+          return item && item.ariaDisabled && /\(your Personal Agent\) can't be archived or deleted/.test(item.reason ?? '');
         }) &&
         !items.some((i) => /worktree|Reveal|Hide|New session/i.test(i.label));
-      check(verdict(overflow) && verdict(context) && verdict(keyboard) && tooltip.some((t) => /cannot be archived or deleted/.test(t)), 'd1. overflow, right-click and menu-key menus: Rename present, Archive and Delete disabled with a readable reason (description + tooltip), no worktree actions', { overflow, context, keyboard, tooltip });
+      check(verdict(overflow) && verdict(context) && verdict(keyboard) && tooltip.some((t) => /can't be archived or deleted/.test(t)), 'd1. overflow, right-click and menu-key menus: Rename present, Archive and Delete disabled with a readable reason (description + tooltip), no worktree actions', { overflow, context, keyboard, tooltip });
 
       await rightClick(cdp, PERSONAL_OPEN);
       await cdp.waitFor(`!!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: 'context menu for rename' });

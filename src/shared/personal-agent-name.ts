@@ -1,5 +1,5 @@
-// The Personal Agent's name rule. Rust (`validate_personal_agent_name`) enforces the same rule on
-// `sessions.rename`, so both sides share one fixture table (specs/153-.../contracts).
+// The Personal Agent's name rule. Keep in sync with the Rust `validate_personal_agent_name`, which enforces the same
+// rule on `sessions.rename`; both sides share one fixture table.
 
 /** The longest name, in Unicode code points after trimming. */
 export const PERSONAL_AGENT_NAME_MAX = 40
@@ -13,10 +13,11 @@ export type PersonalAgentNameResult = { ok: true; name: string } | { ok: false; 
 
 // `\p{White_Space}` is what Rust's `str::trim` strips; JS `trim` differs at U+0085 and U+FEFF.
 const EDGE_WHITESPACE = /^\p{White_Space}+|\p{White_Space}+$/gu
-// `\p{Cc}` equals Rust's `char::is_control`.
-const CONTROL_CHARACTER = /\p{Cc}/u
+// `\p{Cc}` equals Rust's `char::is_control`; `\p{Cf}` adds invisible format characters (zero-width, bidi overrides)
+// that would let two names look identical or reorder the text around them.
+const CONTROL_CHARACTER = /[\p{Cc}\p{Cf}]/u
 
-/** Trims, then rejects an empty, over-long (by code points) or control-bearing name; checked in that order. */
+/** Trims, then rejects an empty, over-long (by code points) or control- or format-character-bearing name; checked in that order. */
 export function validatePersonalAgentName(input: string): PersonalAgentNameResult {
   const name = input.replace(EDGE_WHITESPACE, '')
   if (name.length === 0) return { ok: false, error: 'empty' }

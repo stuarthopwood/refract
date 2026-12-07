@@ -1,5 +1,5 @@
 // No jsdom: markup is checked through renderToStaticMarkup, and the commit/revert rules through the pure
-// reducer and commit plan the field is built from.
+// reducer and commit plan the field is built from. Keyboard and blur behaviour is in ValidatedTextField.interaction.test.ts.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -11,19 +11,21 @@ const nonEmpty = (draft: string): Validation<string> => {
   return value ? { ok: true, value } : { ok: false, message: 'Enter a name.' }
 }
 
-function render(props: { value: string; hint?: string; label?: string; describedBy?: string }): string {
-  return renderToStaticMarkup(createElement(ValidatedTextField, { id: 'name', validate: nonEmpty, onCommit: async () => true, ...props }))
+type Named = { label: string } | { ariaLabel: string }
+
+function render(props: { value: string; hint?: string; describedBy?: string }, named: Named = { label: 'Name' }): string {
+  return renderToStaticMarkup(createElement(ValidatedTextField, { id: 'name', validate: nonEmpty, onCommit: async () => true, ...props, ...named }))
 }
 
 const input = (html: string): string => html.match(/<input[^>]*>/)![0]
 
 describe('ValidatedTextField markup', () => {
   it('Given a label and a hint, When rendered, Then the label is visible and the input is described by the hint', () => {
-    const html = render({ value: 'Skippy', label: 'Name', hint: 'Up to 40 characters.' })
+    const html = render({ value: 'Skippy', hint: 'Up to 40 characters.' })
     expect(html).toContain('<label for="name" class="text-sm">Name</label>')
     expect(input(html)).toContain('aria-describedby="name-hint"')
     expect(input(html)).toContain('aria-invalid="false"')
-    expect(html).not.toContain('role="status"')
+    expect(html).toContain('<span id="name-error" role="status" class="text-xs text-destructive sr-only"></span>')
   })
 
   it('Given an invalid stored draft, When rendered, Then a polite status error joins the description and the input is invalid', () => {
@@ -33,9 +35,11 @@ describe('ValidatedTextField markup', () => {
     expect(input(html)).toContain('aria-invalid="true"')
   })
 
-  it('Given no visible label, When rendered with an aria-label, Then the input carries it', () => {
+  it('Given a label, When rendered, Then the input has no aria-label of its own; given only an aria-label, it carries it and no label shows', () => {
     expect(input(render({ value: 'Skippy' }))).not.toContain('aria-label')
-    expect(input(renderToStaticMarkup(createElement(ValidatedTextField, { id: 'name', value: 'x', validate: nonEmpty, onCommit: async () => true, ariaLabel: 'Agent name' })))).toContain('aria-label="Agent name"')
+    const html = render({ value: 'Skippy' }, { ariaLabel: 'Agent name' })
+    expect(input(html)).toContain('aria-label="Agent name"')
+    expect(html).not.toContain('<label')
   })
 })
 

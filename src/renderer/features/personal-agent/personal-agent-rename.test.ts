@@ -65,7 +65,7 @@ describe('Personal Agent rename across surfaces (SC-001)', () => {
   it('Given one rename, Then the row, empty state, composer prompt and Settings field all show the new name', () => {
     mocks.sessions = [personal('My Agent')]
     const before = renderSurfaces()
-    expect(before.row).toContain('aria-label="My Agent')
+    expect(before.row).toContain('aria-label="My Agent, Personal Agent')
     expect(before.empty).toContain('My Agent isn&#x27;t linked to a Project')
     expect(before.composer).toContain('Message My Agent')
     expect(before.settings).toContain('value="My Agent"')
@@ -73,7 +73,7 @@ describe('Personal Agent rename across surfaces (SC-001)', () => {
 
     mocks.sessions = [personal('Skippy')]
     const after = renderSurfaces()
-    expect(after.row).toContain('aria-label="Skippy')
+    expect(after.row).toContain('aria-label="Skippy, Personal Agent')
     expect(after.empty).toContain('Skippy isn&#x27;t linked to a Project')
     expect(after.composer).toContain('Message Skippy')
     expect(after.settings).toContain('value="Skippy"')

@@ -1,5 +1,5 @@
 // No jsdom: the group renders to a string; the field and switch props the real components receive are captured to
-// drive commit and toggle (the PersonalAgentSection.test.ts pattern). Blur/Enter/Escape are covered by ValidatedTextField.test.ts.
+// drive commit and toggle (the PersonalAgentSection.test.ts pattern). Enter, blur and Escape are covered by ValidatedTextField.interaction.test.ts.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -88,7 +88,8 @@ describe('Settings > Personal Agent > Name and messages (#2510, FR-003)', () => 
   it('disables_the_field_until_the_personal_session_exists_and_never_renames', async () => {
     const html = render([])
     expect(field().disabled).toBe(true)
-    expect(html).toContain('You can rename it once it has started.')
+    expect(html).toContain('<span id="personal-agent-name-note" class="text-xs text-muted-foreground">You can rename it once it has started.</span>')
+    expect(html).toMatch(/<input[^>]*aria-describedby="personal-agent-name-description personal-agent-name-note"/)
     await expect(field().onCommit('Pip')).resolves.toBe(false)
     expect(mocks.rename).not.toHaveBeenCalled()
   })

@@ -4,6 +4,7 @@
 // that `NumberUnitField` shares.
 import type { Ref } from 'react'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { useValidatedDraft, type Validation } from './validated-draft'
 
 interface FieldMessagesProps {
@@ -24,32 +25,31 @@ export function FieldMessages({ hint, hintId, error, errorId, errorRole = 'statu
           {hint}
         </span>
       )}
-      {error && (
-        <span id={errorId} role={errorRole} className="text-xs text-destructive">
-          {error}
-        </span>
-      )}
+      <span id={errorId} role={errorRole} className={cn('text-xs text-destructive', !error && 'sr-only')}>
+        {error}
+      </span>
     </>
   )
 }
 
-interface ValidatedTextFieldProps {
+interface ValidatedTextFieldBaseProps {
   id: string
   /** The stored value; the draft follows it when it changes elsewhere. */
   value: string
   /** Returns the value to store (for example trimmed) or the message to show. */
   validate: (draft: string) => Validation<string>
   onCommit: (value: string) => Promise<boolean>
-  /** A visible label; omit it when a surrounding row already labels the input through `htmlFor`. */
-  label?: string
   hint?: string
-  ariaLabel?: string
   /** Extra ids the input is described by, before the hint and error. */
   describedBy?: string
   disabled?: boolean
   className?: string
   inputRef?: Ref<HTMLInputElement>
 }
+
+/** The input is always named: by a visible `label`, or by `ariaLabel` when a surrounding row shows the text. */
+export type ValidatedTextFieldProps = ValidatedTextFieldBaseProps &
+  ({ label: string; ariaLabel?: undefined } | { label?: undefined; ariaLabel: string })
 
 export function ValidatedTextField({ id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className, inputRef }: ValidatedTextFieldProps) {
   const field = useValidatedDraft({ id, current: value, validate, onCommit })
@@ -68,7 +68,7 @@ export function ValidatedTextField({ id, value, validate, onCommit, label, hint,
         spellCheck={false}
         autoComplete="off"
         disabled={disabled}
-        aria-label={label ? undefined : ariaLabel}
+        aria-label={ariaLabel}
         aria-describedby={field.describedBy(describedBy, Boolean(hint))}
         aria-invalid={field.invalid}
         value={field.draft}

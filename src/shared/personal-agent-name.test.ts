@@ -10,6 +10,8 @@ const FIXTURES: [string, string, string | PersonalAgentNameError][] = [
   ['40 characters', 'a'.repeat(40), `ok:${'a'.repeat(40)}`],
   ['41 characters', 'a'.repeat(41), 'too_long'],
   ['a newline inside', 'Sk\nippy', 'control_character'],
+  ['a zero-width space inside', 'Sk\u200Bippy', 'control_character'],
+  ['a right-to-left override at the edge', 'Skippy\u202E', 'control_character'],
   ['markup characters', 'Sk"<&>ippy', 'ok:Sk"<&>ippy']
 ]
 

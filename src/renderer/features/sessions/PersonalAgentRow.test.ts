@@ -10,7 +10,7 @@ vi.mock('@/state', () => ({
   useSessionsStore: Object.assign((select: (state: object) => unknown) => select({ sessions: mocks.sessions }), { getState: () => ({}) })
 }))
 vi.mock('@/features/chat/chatAreaAnnouncer', () => ({ useChatAreaAnnouncer: { getState: () => ({ announce: () => undefined }) } }))
-vi.mock('./SessionRow', () => ({ SessionRow: () => null }))
+vi.mock('./SessionRow', () => ({ SessionRow: ({ session }: { session: { name: string } }) => createElement('li', null, session.name) }))
 
 import { PersonalAgentRow } from './PersonalAgentRow'
 
@@ -26,6 +26,8 @@ describe('PersonalAgentRow placeholder', () => {
 
   it('Given a renamed Personal Agent Session, Then the placeholder is replaced by its row, not the old default', () => {
     mocks.sessions = [{ id: 'p', kind: 'personal', name: 'Skippy' }]
-    expect(render()).not.toContain('My Agent')
+    const html = render()
+    expect(html).toContain('<li>Skippy</li>')
+    expect(html).not.toContain('My Agent')
   })
 })

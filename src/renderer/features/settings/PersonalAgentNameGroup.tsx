@@ -11,6 +11,7 @@ import { useSessionsStore, useSettingsStore } from '@/state'
 import { personalAgentNameErrorText, validatePersonalAgentName } from '../../../shared/personal-agent-name'
 
 const NAME_FIELD_ID = 'personal-agent-name'
+const NOTE_ID = `${NAME_FIELD_ID}-note`
 const MESSAGEABLE_ID = 'personal-agent-messageable'
 
 /** The Name field's validation: the trimmed name to store, or the sentence to show. */
@@ -32,13 +33,20 @@ export function PersonalAgentNameGroup() {
         id={NAME_FIELD_ID}
         label="Name"
         description="What the Personal Agent is called in the Session list, the message box, notices and its own rules. Renaming it in the Session list does the same."
-        note={sessionId === null ? <span className="text-xs text-muted-foreground">You can rename it once it has started.</span> : undefined}
+        note={
+          sessionId === null ? (
+            <span id={NOTE_ID} className="text-xs text-muted-foreground">
+              You can rename it once it has started.
+            </span>
+          ) : undefined
+        }
       >
         <ValidatedTextField
           id={NAME_FIELD_ID}
           value={name}
           validate={validateNameDraft}
-          describedBy={`${NAME_FIELD_ID}-description`}
+          ariaLabel="Name"
+          describedBy={sessionId === null ? `${NAME_FIELD_ID}-description ${NOTE_ID}` : `${NAME_FIELD_ID}-description`}
           disabled={sessionId === null}
           className="w-56"
           onCommit={(next) => (sessionId === null ? Promise.resolve(false) : rename(sessionId, next))}
