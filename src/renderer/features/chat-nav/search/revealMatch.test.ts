@@ -137,11 +137,40 @@ describe('revealMatchWhenLanded', () => {
     expect(onGiveUp).not.toHaveBeenCalled()
   })
 
-  it('scrolls_to_the_last_rendered_match_when_the_row_shows_fewer_than_the_ordinal', () => {
+  it('clamps_at_once_to_the_last_rendered_match_for_a_row_with_nothing_to_open', () => {
     const onGiveUp = vi.fn()
+    const onClamp = vi.fn()
     calls.ranges = [offscreenRange]
-    revealMatchWhenLanded(target({ ordinal: 3, onGiveUp }))
+    revealMatchWhenLanded(target({ ordinal: 3, onGiveUp, onClamp }))
     expect(viewport.scrollTop).toBe(660)
+    expect(onClamp).toHaveBeenCalledTimes(1)
+    expect(onGiveUp).not.toHaveBeenCalled()
+  })
+
+  it('keeps_polling_past_the_trigger_label_until_the_opened_body_shows_the_ordinal_match', () => {
+    const onClamp = vi.fn()
+    const nearRange = { getBoundingClientRect: () => ({ top: 100, bottom: 120 }) }
+    const farRange = { getBoundingClientRect: () => ({ top: 900, bottom: 920 }) }
+    calls.ranges = [nearRange]
+    revealMatchWhenLanded(target({ ordinal: 2, revealToggleId: 'tool:abc', onClamp }))
+    expect(viewport.scrollTop).toBe(0)
+    calls.ranges = [nearRange, nearRange, farRange]
+    vi.advanceTimersByTime(80)
+    expect(viewport.scrollTop).toBe(860)
+    expect(onClamp).not.toHaveBeenCalled()
+  })
+
+  it('clamps_at_the_deadline_when_an_opened_row_never_shows_the_ordinal_match', () => {
+    const onGiveUp = vi.fn()
+    const onClamp = vi.fn()
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target({ ordinal: 3, revealToggleId: 'tool:abc', onGiveUp, onClamp }))
+    vi.advanceTimersByTime(2900)
+    expect(viewport.scrollTop).toBe(0)
+    expect(onClamp).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1500)
+    expect(viewport.scrollTop).toBe(660)
+    expect(onClamp).toHaveBeenCalledTimes(1)
     expect(onGiveUp).not.toHaveBeenCalled()
   })
 

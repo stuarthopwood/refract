@@ -10,7 +10,8 @@ import { flattenMatches, planJump, startIndex } from './flattenMatches'
 import { messageReader, needsRecount } from './findReader'
 import { revealMatchWhenLanded } from './revealMatch'
 import { buildFindIndex } from './findIndex'
-import { FIND_KIND_LABEL, type FindKind } from './findKind'
+import { type FindKind } from './findKind'
+import { currentRenderedOrdinal, findStatusText, revealAnnouncements } from './findStatus'
 import { useSessionStageNumbers } from '../../chat/useSessionStageNumbers'
 import { useChatAreaAnnouncer } from '../../chat/chatAreaAnnouncer'
 
@@ -110,7 +111,7 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         query: latest.current.query,
         matchCase: latest.current.matchCase,
         immediate: plan.immediate,
-        onGiveUp: () => useChatAreaAnnouncer.getState().announce('Match is in hidden text'),
+        ...revealAnnouncements((text) => useChatAreaAnnouncer.getState().announce(text)),
         ...(match.revealToggleId !== undefined ? { revealToggleId: match.revealToggleId } : {}),
         ...(match.revealNestedToggleIds !== undefined ? { revealNestedToggleIds: match.revealNestedToggleIds } : {})
       })
@@ -214,7 +215,7 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         const ranges = renderedRanges(row, query, matchCase, budget)
         budget -= ranges.length
         // A row whose DOM lists fewer matches than the index still marks its nearest one as current.
-        const currentOrdinal = group.id === current?.id ? Math.min(current.ordinal, ranges.length - 1) : -1
+        const currentOrdinal = currentRenderedOrdinal(group.id === current?.id, current?.ordinal ?? 0, ranges.length)
         ranges.forEach((range, ordinal) => {
           if (ordinal === currentOrdinal) currentRange = range
           else others.push(range)
@@ -276,15 +277,13 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
     [step]
   )
 
-  let status = ''
-  let liveStatus = ''
-  if (settled && settled.query === query && settled.matchCase === matchCase) {
-    const more = settled.capped ? '+' : ''
-    if (matches.length === 0) status = 'No matches'
-    else if (cursor < 0) status = `${matches.length}${more} ${matches.length === 1 && !settled.capped ? 'match' : 'matches'}`
-    else status = `${Math.min(cursor, matches.length - 1) + 1} of ${matches.length}${more}`
-    liveStatus = current ? `${status}, ${FIND_KIND_LABEL[current.kind]}` : status
-  }
+  const { status, liveStatus } = findStatusText({
+    settled: settled !== null && settled.query === query && settled.matchCase === matchCase,
+    total: matches.length,
+    cursor,
+    capped: settled?.capped ?? false,
+    kind: current?.kind
+  })
 
   return {
     matches,

@@ -21,6 +21,8 @@ export interface RevealTarget {
   revealNestedToggleIds?: readonly string[]
   /** Called once when the poll ends without finding the match's text on screen. */
   onGiveUp?: () => void
+  /** Called once when the row shows fewer matches than the index, so the nearest rendered one stands in. */
+  onClamp?: () => void
 }
 
 /** After a jump lands (the row carries the landing flash), nudges the scroller so the current
@@ -33,23 +35,30 @@ export function revealMatchWhenLanded(target: RevealTarget): () => void {
     setManualOpen(target.sessionId, target.revealToggleId, true)
     for (const id of target.revealNestedToggleIds ?? []) setManualOpen(target.sessionId, id, true)
   }
+  function finish(pane: HTMLElement | null | undefined, ranges: readonly Range[]) {
+    const nearest = ranges[ranges.length - 1]
+    if (pane && nearest) {
+      scrollMatchIntoView(pane, nearest)
+      target.onClamp?.()
+    } else target.onGiveUp?.()
+  }
   function attempt() {
     const pane = getPane(target.sessionId)
     const row = pane ? mountedRows(pane).get(target.messageId) : undefined
     const landed = row?.hasAttribute(NAV_HIGHLIGHT_ATTRIBUTE) ?? false
+    let ranges: readonly Range[] = []
     if (pane && row && (landed || target.immediate)) {
-      const ranges = renderedRanges(row, target.query, target.matchCase)
-      // The index can list more matches in a row than the DOM shows (display settings), so the nearest rendered one stands in.
-      const range = ranges[Math.min(target.ordinal, ranges.length - 1)]
-      // A just-opened body mounts a frame later, so keep polling until its text is there.
-      if (range || !target.revealToggleId) {
-        if (range) scrollMatchIntoView(pane, range)
-        else target.onGiveUp?.()
+      ranges = renderedRanges(row, target.query, target.matchCase)
+      const exact = ranges[target.ordinal]
+      if (exact) {
+        scrollMatchIntoView(pane, exact)
         return
       }
+      // A just-opened body mounts after its trigger label, which can already match, so only a row with nothing to open settles on the nearest match now.
+      if (!target.revealToggleId) return finish(pane, ranges)
     }
     if (Date.now() - startedAt < GIVE_UP_MS) timer = window.setTimeout(attempt, POLL_MS)
-    else target.onGiveUp?.()
+    else finish(pane, ranges)
   }
   attempt()
   return () => window.clearTimeout(timer)
