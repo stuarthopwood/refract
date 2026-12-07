@@ -313,6 +313,7 @@ async fn check_omp_signed_in() -> Check {
         project_tools: Default::default(),
         stacked_prs: false,
         staff_names: false,
+        peer_notice: None,
         agent_name: None,
         pass_cwd_flag: false,
         ready_prompt_after_ms: PROBE_READY_PROMPT_AFTER_MS,

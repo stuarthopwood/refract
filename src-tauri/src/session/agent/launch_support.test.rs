@@ -736,3 +736,51 @@ async fn a_session_with_no_persona_or_with_personas_off_launches_without_a_name(
         .unwrap();
     assert_eq!(manager_agent_name(&off.agent).await, None);
 }
+
+fn kind_row(kind: &str, name: &str) -> Session {
+    serde_json::from_value(json!({
+        "id": name,
+        "kind": kind,
+        "name": name,
+        "createdAt": "2026-12-07T00:00:00.000Z",
+        "lastActivityAt": "2026-12-07T00:00:00.000Z",
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_personal_agent_carries_its_own_name_and_the_switch_state() {
+    let agent = kind_row("personal", "Skippy");
+    for messageable in [true, false] {
+        assert_eq!(
+            peer_notice_for(&agent, Some("Skippy"), messageable),
+            PeerNotice::PersonalAgent {
+                name: "Skippy".to_string(),
+                messageable
+            }
+        );
+    }
+}
+
+#[test]
+fn a_project_session_learns_the_live_name_only_while_the_switch_is_on() {
+    let project = kind_row("project", "work");
+    assert_eq!(
+        peer_notice_for(&project, Some("Jarvis"), true),
+        PeerNotice::Project {
+            personal_name: Some("Jarvis".to_string())
+        }
+    );
+    assert_eq!(
+        peer_notice_for(&project, Some("Jarvis"), false),
+        PeerNotice::Project {
+            personal_name: None
+        }
+    );
+    assert_eq!(
+        peer_notice_for(&project, None, true),
+        PeerNotice::Project {
+            personal_name: None
+        }
+    );
+}
