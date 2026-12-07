@@ -41,13 +41,15 @@ function StepRow({ row, onOpen }: { row: StepCardRow; onOpen: (id: string) => vo
   return (
     <li className="min-w-0 border-b border-divider px-2 py-1 last:border-b-0" data-state={row.state}>
       <div className="flex min-w-0 items-start gap-2 text-xs">
-        <NodeStatusIcon state={row.state} className="mt-0.5" />
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          <NodeStatusIcon state={row.state} />
+        </span>
         <span className="shrink-0 text-muted-foreground">#{row.id}</span>
         <span className={cn('min-w-0 flex-1 whitespace-pre-wrap break-words', row.state === 'complete' && 'text-muted-foreground')}>{row.text}</span>
         {row.isNext && <span className="shrink-0 font-medium">Next</span>}
       </div>
       {row.waitsOn.length > 0 && (
-        <DependencyLinks lead="Waits on" ids={row.waitsOn.map((wait) => wait.id)} details={detailsOf(row)} onOpen={onOpen} className="ps-5 break-words" />
+        <DependencyLinks lead="Waits on" ids={row.waitsOn.map((wait) => wait.id)} details={detailsOf(row)} onOpen={onOpen} className="ps-6 break-words" />
       )}
     </li>
   )
