@@ -22,7 +22,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const SCRATCH = process.env.REFRACT_2510_SCRATCH_DIR || 'C:/Users/shopwood/AppData/Local/Temp/scratch/2510-join2/live';
 const SHOTS_DIR = process.env.REFRACT_2510_SHOTS_DIR || path.join(SCRATCH, `shots-${Date.now()}`);
 const REAL_REGISTRY = process.env.APPDATA ? path.join(process.env.APPDATA, 'refract-tauri', 'registry.json') : null;
-const DEFAULT_NAME = 'Skippy';
+const DEFAULT_NAME = 'My Agent';
 const NEW_NAME = 'Atlas';
 const PROJECT_TEXT = 'Hello from the Project, are you there?';
 const REPLY_OFF = 'Reply while the switch is off.';
@@ -144,7 +144,7 @@ async function main() {
     const switchOn = () => cdp.evaluate(`${SWITCH}?.getAttribute('aria-checked') === 'true'`);
     const setSwitch = async (want) => {
       if ((await switchOn()) !== want) await cdp.click(SWITCH);
-      await cdp.waitFor(`${SWITCH}?.getAttribute('aria-checked') === ${want}`, { timeoutMs: 10_000, label: `switch ${want ? 'on' : 'off'}` });
+      await cdp.waitFor(`${SWITCH}?.getAttribute('aria-checked') === '${want}'`, { timeoutMs: 10_000, label: `switch ${want ? 'on' : 'off'}` });
     };
     const listFrom = async (pid) => {
       const res = await callTool(pid, 'refract_list_sessions', {});
@@ -191,6 +191,7 @@ async function main() {
     await cdp.send('Input.insertText', { text: NEW_NAME });
     await pressKey(cdp, 13, 'Enter', 'Enter');
     await cdp.waitFor(`window.refract.sessions.list().then((r) => r.ok && r.value.find((s) => s.kind === 'personal')?.name === ${JSON.stringify(NEW_NAME)})`, { timeoutMs: 15_000, label: 'rename stored' });
+    await cdp.waitFor(`document.body.textContent.includes(${JSON.stringify(`Let other Sessions message ${NEW_NAME}`)})`, { timeoutMs: 10_000, label: 'switch label renamed' }).catch(() => {});
     check('switch label follows the rename in Settings', await bodyHas(`Let other Sessions message ${NEW_NAME}`), 'switch label');
     await shot('02-settings-renamed.png');
     await backToChat();
@@ -203,7 +204,8 @@ async function main() {
     await cdp.click(`document.querySelector('[data-rail-button="git-changes"]')`);
     await cdp.waitFor(`document.body.textContent.includes("${NEW_NAME} isn't linked to a Project")`, { timeoutMs: 10_000, label: 'empty state names the new name' });
     check('empty state names the new name', true, `${NEW_NAME} isn't linked to a Project`);
-    const stale = await cdp.evaluate(`(() => { const html = document.documentElement.outerHTML; const i = html.indexOf(${JSON.stringify(DEFAULT_NAME)}); return i < 0 ? null : html.slice(Math.max(0, i - 80), i + 80); })()`);
+    // The screen-reader live region keeps the earlier "Starting <name>" announcement, so it is not part of the visible UI.
+    const stale = await cdp.evaluate(`(() => { const root = document.documentElement.cloneNode(true); root.querySelectorAll('[aria-live]').forEach((el) => el.remove()); const html = root.outerHTML; const i = html.indexOf(${JSON.stringify(DEFAULT_NAME)}); return i < 0 ? null : html.slice(Math.max(0, i - 80), i + 80); })()`);
     check('no stale default name anywhere in the DOM after the rename', stale === null, String(stale));
     await shot('03-renamed-chat-and-empty-state.png');
 
