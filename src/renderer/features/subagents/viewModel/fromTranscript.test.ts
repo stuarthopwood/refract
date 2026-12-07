@@ -163,7 +163,7 @@ describe('fromTranscript', () => {
     })
   })
 
-  describe('given Stages that share one context preamble (FR-833)', () => {
+  describe('given Stages that share one context preamble (FR-841)', () => {
     const preamble = 'Repo C:\\x\\worktrees\\y\n## Rules (HARD)\nNever push'
     const items = [
       subagentItem({ name: 'A', id: 'a', toolCallId: 'c1', messageId: 'm1', context: preamble, stageTitle: 'Audit the login flow' }),

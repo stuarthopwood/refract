@@ -69,7 +69,7 @@ describe('StageHeader', () => {
   })
 })
 
-describe('one Stage title on every surface (FR-833)', () => {
+describe('one Stage title on every surface (FR-841)', () => {
   const contextLine = 'Repo C:\\Repos\\x\\worktrees\\lane-1'
   const stageOf = (stageTitle?: string) => {
     const items = [

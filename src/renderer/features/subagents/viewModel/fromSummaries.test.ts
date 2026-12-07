@@ -126,7 +126,7 @@ describe('the drawer reads the same title and outcome as the chat card (#2318, F
   })
 })
 
-describe('Stage titles on the panel (FR-833)', () => {
+describe('Stage titles on the panel (FR-841)', () => {
   const preamble = 'Repo C:\\Repos\\x\\worktrees\\lane-1\n## Rules (HARD)\nNever push'
   const items = [
     subagentItem({ name: 'A', toolCallId: 'c1', id: 'c1:A', messageId: 'm1', context: preamble, stageTitle: 'Audit the login flow' }),

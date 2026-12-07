@@ -95,7 +95,7 @@ describe('deriveAgent shell step labels (FR-177)', () => {
   })
 })
 
-describe('deriveScenario Stage title (FR-833)', () => {
+describe('deriveScenario Stage title (FR-841)', () => {
   const stage = (agents: AgentInput[]) => deriveScenario([{ id: 'stage:c1', stageKey: 'c1', agentRefs: [], agents }]).stages[0]!
 
   it('takes the title from the first agent that carries one and keeps the names otherwise', () => {

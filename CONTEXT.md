@@ -200,7 +200,7 @@ The muted elapsed-time line under a **Session**'s turn in the transcript (spec 0
 _Avoid_: Turn timer (ambiguous: the banner no longer has one)
 
 **Stage**:
-The subagents started by one `task()` call, or by `task()` calls issued together within the same owning assistant message, numbered in turn order (issue #563; gate round 2 architect addendum A: keyed on that message's own id, not transcript adjacency -- reopened history carries no subagent timing to split a later serial call on a different signal). Two or more agents in a Stage are connected by a **Spine** (issue #565). Its title, after its number, is its **Stage title** ("Stage 1 · Audit both gates"), else its agent names joined with `, `; never the first line of its batch brief (issue #2557, FR-833).
+The subagents started by one `task()` call, or by `task()` calls issued together within the same owning assistant message, numbered in turn order (issue #563; gate round 2 architect addendum A: keyed on that message's own id, not transcript adjacency -- reopened history carries no subagent timing to split a later serial call on a different signal). Two or more agents in a Stage are connected by a **Spine** (issue #565). Its title, after its number, is its **Stage title** ("Stage 1 · Audit both gates"), else its agent names joined with `, `; never the first line of its batch brief (issue #2557, FR-841).
 _Avoid_: Batch (in UI text), gate, phase (a phase is a **Todo phase**)
 
 **Stage title**:
