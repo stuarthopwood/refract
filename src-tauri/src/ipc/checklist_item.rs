@@ -8,10 +8,12 @@ use serde_json::{json, Value};
 
 use super::checklist::{live_session, refusal, store_error, AppHost, Host};
 use super::{arg_str, invalid_argument, IpcError};
+use crate::checklist::alarms::{Clock, SystemClock};
 use crate::checklist::item_message::prepare;
-use crate::checklist::model::{Actor, ChecklistFile, SendAction, Trigger};
+use crate::checklist::model::{Actor, ChecklistFile, SendAction, TimerEntry, Trigger};
 use crate::checklist::records::{clear_resolved, refuse_complete, remove_send_record};
 use crate::checklist::store::StoreError;
+use crate::checklist::timers::{find_entry, rearm_run, restore_entry, stamp_run_fired};
 use crate::events::checklist::emit_checklist_update;
 use crate::session::agent::{outcome_name, MessageDelivery};
 use crate::session::AgentError;
@@ -76,6 +78,52 @@ pub async fn item_message_with(
     trigger: Option<Trigger>,
     steer: bool,
 ) -> Result<Value, IpcError> {
+    send_item(
+        host, session_id, checklist_id, item_id, base_rev, action, text, trigger, steer, None,
+    )
+    .await
+}
+
+/// `checklist.runNow`: the same "complete this step" turn the scheduler sends, started by the
+/// developer, steered into a busy turn. The step's run is re-armed and stamped as run at `now_ms`
+/// in the write that records the turn, so no scheduler pass can see it unsent and Missed no longer
+/// shows; a refused send puts the step's timers back as they were.
+pub async fn run_now_with(
+    host: &impl ItemHost,
+    session_id: &str,
+    checklist_id: &str,
+    item_id: &str,
+    base_rev: u64,
+    now_ms: i64,
+) -> Result<Value, IpcError> {
+    send_item(
+        host,
+        session_id,
+        checklist_id,
+        item_id,
+        base_rev,
+        SendAction::Complete,
+        None,
+        Some(Trigger::RunNow),
+        true,
+        Some(now_ms),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_item(
+    host: &impl ItemHost,
+    session_id: &str,
+    checklist_id: &str,
+    item_id: &str,
+    base_rev: u64,
+    action: SendAction,
+    text: Option<String>,
+    trigger: Option<Trigger>,
+    steer: bool,
+    run_now_ms: Option<i64>,
+) -> Result<Value, IpcError> {
     let home = host.home_of(session_id).await;
     let live = live_session(host, &home).await?;
     let audience = host.audience(&home).await;
@@ -115,9 +163,20 @@ pub async fn item_message_with(
                     trigger,
                 )?;
                 clear_resolved(file);
-                Ok((out, recipient))
+                let timers_before = run_now_ms.map(|now_ms| {
+                    let before = find_entry(file, &wanted, &item).cloned();
+                    rearm_run(file, &wanted, &item);
+                    let armed = file.active.as_ref().is_some_and(|l| {
+                        l.items.iter().any(|i| i.id == item && i.auto_run.is_some())
+                    });
+                    if armed {
+                        stamp_run_fired(file, &wanted, &item, now_ms);
+                    }
+                    before
+                });
+                Ok((out, recipient, timers_before))
             },
-            move |(out, _)| {
+            move |(out, _, _)| {
                 if out.changed {
                     emit_checklist_update(
                         &emit,
@@ -130,7 +189,7 @@ pub async fn item_message_with(
             },
         )
         .await;
-    let (prepared, target) = match prepared {
+    let (prepared, target, timers_before) = match prepared {
         Ok(prepared) => prepared,
         Err(StoreError::Op(e)) => return refusal(host, &home, &e).await,
         Err(other) => return Err(store_error(other, session_id)),
@@ -151,6 +210,7 @@ pub async fn item_message_with(
                 item_id,
                 action,
                 &prepared,
+                timers_before,
             )
             .await
             {
@@ -169,6 +229,7 @@ pub async fn item_message_with(
 
 /// A refused send leaves no record. A refused "complete" also gives the item its status back;
 /// a refused value keeps the value, which was the developer's own edit.
+#[allow(clippy::too_many_arguments)]
 async fn undo_send(
     host: &impl ItemHost,
     session_id: &str,
@@ -177,6 +238,7 @@ async fn undo_send(
     item_id: &str,
     action: SendAction,
     prepared: &crate::checklist::item_message::Prepared,
+    timers_before: Option<Option<TimerEntry>>,
 ) -> Result<(), IpcError> {
     let live = live_session(host, home).await?;
     let emit = host.emitter();
@@ -189,6 +251,9 @@ async fn undo_send(
             move |file| {
                 if action == SendAction::Complete {
                     let restored = refuse_complete(file, &item_id);
+                    if let Some(before) = timers_before {
+                        restore_entry(file, &checklist_id, &item_id, before);
+                    }
                     return Ok(restored.then(|| file.active.clone()).flatten());
                 }
                 remove_send_record(file, &checklist_id, &item_id, rev, action, &text);
@@ -231,6 +296,25 @@ impl ItemHost for AppHost<'_> {
 
 pub fn register(d: &mut super::Dispatcher) {
     d.register("checklist.itemMessage", checklist_item_message);
+    d.register("checklist.runNow", checklist_run_now);
+}
+
+fn checklist_run_now(state: super::AppState, args: Vec<Value>) -> super::HandlerFuture {
+    Box::pin(async move {
+        let (Some(session_id), Some(checklist_id), Some(item_id), Some(base_rev)) = (
+            arg_str(&args, 0),
+            arg_str(&args, 1),
+            arg_str(&args, 2),
+            args.get(3).and_then(Value::as_u64),
+        ) else {
+            return Err(invalid_argument(
+                "checklist.runNow expects (sessionId, checklistId, itemId, baseRev)",
+            ));
+        };
+        let host = AppHost { state: &state };
+        let now_ms = SystemClock.now_ms();
+        run_now_with(&host, session_id, checklist_id, item_id, base_rev, now_ms).await
+    })
 }
 
 fn checklist_item_message(state: super::AppState, mut args: Vec<Value>) -> super::HandlerFuture {
@@ -269,3 +353,7 @@ fn checklist_item_message(state: super::AppState, mut args: Vec<Value>) -> super
 #[cfg(test)]
 #[path = "checklist_item.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checklist_item_run_now.test.rs"]
+mod run_now_tests;

@@ -7,7 +7,8 @@ export const IPC_CHECKLIST_REQUESTS = {
   CHECKLIST_GET: 'checklist.get',
   CHECKLIST_MUTATE: 'checklist.mutate',
   CHECKLIST_ITEM_MESSAGE: 'checklist.itemMessage',
-  CHECKLIST_SNOOZE: 'checklist.snooze'
+  CHECKLIST_SNOOZE: 'checklist.snooze',
+  CHECKLIST_RUN_NOW: 'checklist.runNow'
 } as const
 
 export const IPC_CHECKLIST_EVENTS = {

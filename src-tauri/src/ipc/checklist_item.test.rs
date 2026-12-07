@@ -7,8 +7,8 @@ use crate::checklist::records::has_send_record;
 use crate::checklist::store::{ChecklistStore, LiveSession};
 use crate::checklist::test_support::{checklist, developer_item, item};
 
-struct FakeHost {
-    store: Arc<ChecklistStore>,
+pub(super) struct FakeHost {
+    pub(super) store: Arc<ChecklistStore>,
     _dir: tempfile::TempDir,
     agent: bool,
     reply: Mutex<Result<MessageDelivery, &'static str>>,
@@ -23,9 +23,9 @@ struct FakeHost {
     /// The Sessions with a live agent; `None` gives every Session one when `agent` is set.
     live_agents: Option<Vec<String>>,
     /// Every Session `deliver` was called for, in order.
-    delivered_to: Mutex<Vec<String>>,
+    pub(super) delivered_to: Mutex<Vec<String>>,
     /// The `steer` flag of every `deliver` call, in order.
-    steered: Mutex<Vec<bool>>,
+    pub(super) steered: Mutex<Vec<bool>>,
 }
 
 impl Host for FakeHost {
@@ -82,7 +82,7 @@ impl ItemHost for FakeHost {
     }
 }
 
-fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
+pub(super) fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
     let dir = tempfile::tempdir().unwrap();
     FakeHost {
         store: Arc::new(ChecklistStore::new(dir.path().to_path_buf())),
@@ -100,7 +100,7 @@ fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
     }
 }
 
-async fn seed(host: &FakeHost, list: Checklist) {
+pub(super) async fn seed(host: &FakeHost, list: Checklist) {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
         .apply(&live, |file| {
@@ -111,7 +111,7 @@ async fn seed(host: &FakeHost, list: Checklist) {
         .unwrap();
 }
 
-async fn file(host: &FakeHost) -> ChecklistFile {
+pub(super) async fn file(host: &FakeHost) -> ChecklistFile {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store.read(&live, Clone::clone).await.unwrap()
 }

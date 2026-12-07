@@ -92,6 +92,19 @@ pub fn rearm_run(file: &mut ChecklistFile, checklist_id: &str, item_id: &str) {
     file.timers.retain(|e| !is_blank(e));
 }
 
+/// Puts a step's entry back exactly as `before` read it (`None` removes it), for a send that was
+/// refused after Run now had already re-armed the run.
+pub fn restore_entry(
+    file: &mut ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    before: Option<TimerEntry>,
+) {
+    file.timers
+        .retain(|e| !(e.checklist_id == checklist_id && e.item_id == item_id));
+    file.timers.extend(before);
+}
+
 /// Forgets that the warning or the due alarm was raised, so it can sound again.
 pub fn rearm(
     file: &mut ChecklistFile,
