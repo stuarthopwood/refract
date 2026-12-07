@@ -113,6 +113,23 @@ async fn the_personal_agent_gets_no_file() {
 }
 
 #[tokio::test]
+async fn a_session_is_judged_by_its_kind_not_by_its_name() {
+    let repo = init_repo().await;
+    let data = tempfile::tempdir().unwrap();
+    let mut renamed_personal = session(SessionKind::Personal);
+    renamed_personal.name = "Skippy".into();
+    let outcome =
+        apply_for_launch(&renamed_personal, &repo, data.path(), None, &disable("a")).await;
+    assert_eq!(outcome, Outcome::Unchanged);
+    assert!(!repo.join(".omp").join("mcp.json").exists());
+
+    let mut lookalike = session(SessionKind::Project);
+    lookalike.name = "Skippy".into();
+    let outcome = apply_for_launch(&lookalike, &repo, data.path(), None, &disable("a")).await;
+    assert_ne!(outcome, Outcome::Unchanged);
+}
+
+#[tokio::test]
 async fn the_default_policy_writes_nothing_and_reads_no_user_file() {
     let repo = init_repo().await;
     let data = tempfile::tempdir().unwrap();
