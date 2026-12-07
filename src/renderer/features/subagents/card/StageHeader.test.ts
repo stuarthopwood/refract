@@ -49,8 +49,8 @@ describe('StageHeader', () => {
       expect(html.match(/text-severity-success/g)).toHaveLength(1)
     })
 
-    it('shows a single agent of the same name once: no chip repeats the Stage title', () => {
-      expect(render({})).not.toContain('data-agent-chip')
+    it('shows a single agent as a chip whatever its name, so a late title cannot add or remove it', () => {
+      expect(render({})).toContain('data-agent-chip')
     })
 
     it('lets the duration column shrink to its text, so the title keeps the free width instead of truncating beside spare space (#2318)', () => {
@@ -109,7 +109,7 @@ describe('one Stage title on every surface (FR-841)', () => {
     const stage = stageOf('Audit both gates')
     const { html, speech } = headerOf(stage)
     expect(html).toContain('Audit both gates')
-    expect(html).toMatch(/data-slot="tooltip-content"><span>Stage 1 \u00b7 Audit both gates<\/span>/)
+    expect(html).toMatch(/data-slot="tooltip-content"[^>]*><span class="font-medium">Stage 1 \u00b7 Audit both gates<\/span>/)
     expect(speech).toBe('Stage 1, Audit both gates')
     expect(stageAccessibleName(stage)).toMatch(/^Stage 1, Audit both gates, /)
     expect(stageSegmentLabels([stage])[0]).toMatch(/^Stage 1 \u00b7 Audit both gates \u00b7 /)

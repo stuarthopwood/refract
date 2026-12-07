@@ -22,6 +22,12 @@ describe('cleanTitle', () => {
       expect(cleanTitle({ names: [] })).toBeNull()
     })
 
+    it('skips blank or whitespace-only names, and is null when none are left', () => {
+      // Mutation: join the names without filtering, so a blank one leaves a stray comma.
+      expect(cleanTitle({ names: ['GateA', '', '  ', 'GateB'] })).toBe('GateA, GateB')
+      expect(cleanTitle({ names: ['', '   '] })).toBeNull()
+    })
+
     it('never shows a prefix the names share', () => {
       expect(cleanTitle({ names: ['Alpha', 'Alpine'] })).toBe('Alpha, Alpine')
     })

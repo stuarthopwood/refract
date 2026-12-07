@@ -143,7 +143,7 @@ export function deriveScenario(stages: readonly StageInput[], numbers?: StageNum
     const rollupText = stageRollupText(counts, agents.length, status === 'running')
     const { startedAt, endedAt } = stageTimeRange(agents)
     const durationMs = startedAt != null && endedAt != null ? endedAt - startedAt : undefined
-    const names = agents.map((agent) => agent.name)
+    const names = agents.map((agent) => agentDisplay(agent, agent.name).displayName)
     const overallGoal = agents.find((agent) => agent.overallGoal)?.overallGoal
     const stageTitle = agents.find((agent) => agent.stageTitle)?.stageTitle
     const triggeredBy = draft.dependencies.length > 0 ? draft.dependencies.map((d) => d.agentId).join(', ') : undefined

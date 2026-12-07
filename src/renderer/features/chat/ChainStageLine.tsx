@@ -89,7 +89,7 @@ export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessio
                   {/* The row is one button, so Show sits beside it, never inside it; it appears on hover or focus and stays out of sight otherwise. */}
                   <div className="flex items-start gap-1">
                     <div className="min-w-0 flex-1">
-                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
+                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} />
                     </div>
                     <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
                       <AgentShowButton item={item} name={agent.displayName} sessionId={sessionId} />

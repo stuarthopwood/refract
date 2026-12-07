@@ -13,7 +13,6 @@ import { FILES_TOUCHED_LABEL, type SubAgentItem } from '../subagents/viewModel'
 import { CausalBadge, causalBadgeText } from '../subagents/card/CausalBadge'
 import { Heartbeat, heartbeatText } from '../subagents/card/Heartbeat'
 import { SubStepList } from '../subagents/card/SubStepList'
-import { repeatsStageTitle } from '../subagents/card/stageRowModel'
 import type { SubagentItem } from './subagentChainStatus'
 
 /** The padding of an agent row; the Stage's list draws the divider between rows, so a row has no box of its own (#2668). */
@@ -130,18 +129,17 @@ interface SubagentCardButtonProps {
   sessionId: string | null
   /** A single-agent Stage expands flat with a left guide line. */
   flat?: boolean
-  /** The Stage title; the flat body names the agent only when its name does not just repeat it. */
-  stageTitle?: string | null
 }
 
 // One sub-card is one native button element covering the whole card: Tab, Enter, Space and click open the agent in the
 // Subagents panel. The body inside is non-interactive so no control nests in the button. With no live match to open, it is a plain block.
-export function SubagentCardButton({ item, agent, sessionId, flat = false, stageTitle }: SubagentCardButtonProps) {
+export function SubagentCardButton({ item, agent, sessionId, flat = false }: SubagentCardButtonProps) {
   const outcomeId = React.useId()
   const subagents = useReadoutStore((s) => (sessionId ? (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents : EMPTY_READOUT_ENTRY.subagents))
   const match = subagents.find((s) => s.toolCallId === item.toolCallId && s.specIndex === item.specIndex)
   const hasOutcome = !flat && agent.whatItDid != null && agent.whatItDid !== ''
-  const fallbackLabel = repeatsStageTitle(agent.displayName, stageTitle) ? undefined : agent.displayName
+  // Keyed on the agent alone, never the Stage title: a late-arriving title must change only the heading, not add a body row or a tab stop.
+  const fallbackLabel = agent.title != null ? agent.displayName : undefined
   // Nothing to draw under the Stage header: no button either, so no empty guide line or invisible tab stop remains.
   if (flat && !flatBodyHasContent(agent, fallbackLabel)) return null
   const body = <SubagentCardBody agent={agent} flat={flat} interactive={false} fallbackLabel={fallbackLabel} outcomeId={outcomeId} sessionId={sessionId} />

@@ -1,4 +1,4 @@
-// The Stage header both the chat card and the panel draw (#1927, #1930, #2318, FR-147, FR-150, FR-175): one `grid-cols-[16px_1fr_auto]` row.
+// The Stage header the chat card draws (#1927, #1930, #2318, FR-147, FR-150, FR-175): one `grid-cols-[16px_1fr_auto]` row.
 // Column 1 is the status tick, column 2 the muted Stage number, the foreground title, quiet metadata and the outcome line, column 3 the
 // tabular duration and the trailing control. The caller owns what a click does.
 import type * as React from 'react'
@@ -90,7 +90,7 @@ export function StageHeader({ stage, expanded, trailing, renderTitle, columnFocu
           </div>
         </TooltipTrigger>
         <TooltipContent className="flex-col items-start gap-1 break-words">
-          <span>{label}</span>
+          <span className="font-medium">{label}</span>
           {outcomePlain && <span>{outcomePlain}</span>}
         </TooltipContent>
       </Tooltip>

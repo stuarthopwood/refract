@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Importing the real state barrel needs `window`, and a server render reads zustand's INITIAL state (never a later `setState`),
 // so the toggle store is a plain selector over mutable state here.
 const toggles = vi.hoisted(() => ({ bySession: {} as Record<string, Record<string, boolean>> }))
+const readout = vi.hoisted(() => ({ subagents: [] as { id: string; toolCallId: string; specIndex: number }[] }))
 vi.mock('@/state', () => {
   const entry = { subagents: [] }
   const settings = { transcriptDisplay: { thinking: true, tools: true } }
   return {
     EMPTY_READOUT_ENTRY: entry,
-    useReadoutStore: (select: (s: unknown) => unknown) => select({ bySession: {} }),
+    useReadoutStore: (select: (s: unknown) => unknown) => select({ bySession: { s1: { subagents: readout.subagents } } }),
     useSettingsStore: (select: (s: unknown) => unknown) => select({ settings }),
     useSyntaxTheme: () => 'github-dark',
     useStageToggleStore: (select: (s: unknown) => unknown) => select({ bySession: toggles.bySession, setManualOpen: () => undefined })
@@ -18,8 +19,9 @@ vi.mock('@/state', () => {
 })
 vi.mock('../right-pane/hosted-panel-actions', () => ({ openHostedPanel: vi.fn() }))
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { SubagentSummary } from '../../../shared/model'
 import type { TranscriptSubagentItem } from '../subagents/viewModel/runs'
-import { subagentItem } from '../subagents/viewModel/testFixtures'
+import { subagentItem, subagentSummary } from '../subagents/viewModel/testFixtures'
 import { panelStageToggleId } from '../subagents/subagentPanelRows'
 import { ChainStageLine, shouldMoveFocusToChevron, stageOpensByDefault } from './ChainStageLine'
 import { stageToggleRowId } from './toolToggleRowId'
@@ -29,8 +31,8 @@ const setManualOpen = (sessionId: string, rowId: string, open: boolean) => {
   toggles.bySession = { ...toggles.bySession, [sessionId]: { ...toggles.bySession[sessionId], [rowId]: open } }
 }
 
-function stageOf(items: TranscriptSubagentItem[]): StageGroup {
-  const group = groupSubagentStages(items, []).find(isStageGroup)
+function stageOf(items: TranscriptSubagentItem[], summaries: SubagentSummary[] = []): StageGroup {
+  const group = groupSubagentStages(items, summaries).find(isStageGroup)
   if (!group) throw new Error('no stage group')
   return group
 }
@@ -53,6 +55,7 @@ const RUNNING_GATE = () =>
 
 beforeEach(() => {
   toggles.bySession = {}
+  readout.subagents = []
 })
 
 describe('ChainStageLine', () => {
@@ -64,8 +67,8 @@ describe('ChainStageLine', () => {
       expect(html).toMatch(/data-stage-outcome[^>]*>[\s\S]*?<p[^>]*>Fixed the flaky test<\/p>/)
     })
 
-    it('shows no agent chip when the name only repeats the Stage title, and no parallel badge', () => {
-      expect(html).not.toContain('data-agent-chip')
+    it('shows the agent chip and no parallel badge', () => {
+      expect(html).toContain('data-agent-chip')
       expect(html).not.toContain('data-parallel-badge')
     })
   })
@@ -95,6 +98,51 @@ describe('ChainStageLine', () => {
       expect(html).toContain('GateA')
       expect(html).toContain('GateB')
     })
+  })
+})
+
+// A late-arriving Stage title must change only the heading text: never add or remove the chip, the body row, a button or a tab stop.
+describe('ChainStageLine structure when the Stage title arrives late', () => {
+  const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+  // Strips text and the attributes that carry the heading (accessible names, tooltips), leaving the element tree, classes and tab stops.
+  const skeleton = (html: string) => html.replace(/>[^<]*</g, '><').replace(/ (aria-label|title)="[^"]*"/g, '')
+  const focusables = (html: string) => html.match(/<button|tabindex="0"/g) ?? []
+  const solo = (stageTitle: string | undefined, summaries: SubagentSummary[]) => {
+    const stage = stageOf([subagentItem({ name: 'Solo', result: 'Fixed the flaky test', stageTitle })], summaries)
+    setManualOpen('s1', stageToggleRowId(stage.id), true)
+    return render(stage, 's1')
+  }
+
+  describe.each([
+    ['a bare agent (no role, no files, no persona, settled)', [] as SubagentSummary[]],
+    ['an agent with a persona', [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]]
+  ])('given %s', (_label, summaries) => {
+    // Mutation: hide the chip, the body row or its button when the agent's name repeats the Stage title.
+    it('keeps the same elements and tab order, and only the heading text differs', () => {
+      readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+      const untitled = solo(undefined, summaries)
+      const titled = solo('Fix the flaky test', summaries)
+      expect(skeleton(titled)).toBe(skeleton(untitled))
+      expect(focusables(titled)).toEqual(focusables(untitled))
+      expect(titled).toContain('data-agent-chip')
+      expect(titled).toContain('Fix the flaky test')
+      expect(untitled).not.toContain('Fix the flaky test')
+    })
+  })
+
+  it('draws the persona body row, as its own button, whether or not the title has arrived', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+    const summaries = [subagentSummary({ nameOrTask: 'Solo', id: 'call1:Solo', persona })]
+    for (const stageTitle of [undefined, 'Fix the flaky test']) {
+      const html = solo(stageTitle, summaries)
+      expect(html).toContain('border-l-2')
+      expect(html).toContain('aria-label="Priya Shah, Test lead, Finished, open in Subagents panel"')
+    }
+  })
+
+  it('draws no body row for a bare agent, whether or not the title has arrived', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 'call1', specIndex: 0 }]
+    for (const stageTitle of [undefined, 'Fix the flaky test']) expect(solo(stageTitle, [])).not.toContain('border-l-2')
   })
 })
 

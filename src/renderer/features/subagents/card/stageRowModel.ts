@@ -4,7 +4,7 @@ import { plainSummary, stageHeading } from '../../chat/stageMeta'
 import { SUBAGENT_STATUS_LABEL } from '../subagentStatus'
 import type { StageItem, SubAgentItem } from '../viewModel/types'
 
-export type StageRowView = Pick<StageItem, 'agents' | 'cleanTitle' | 'outcomeSummary' | 'status'>
+export type StageRowView = Pick<StageItem, 'agents' | 'outcomeSummary' | 'status'>
 
 /** The Stage row's spoken name: heading, roll-up, "Running" while running, and the duration once settled (a ticking value is never spoken). */
 export function stageAccessibleName(stage: Pick<StageItem, 'number' | 'cleanTitle' | 'rollupText' | 'status' | 'durationMs'>): string {
@@ -14,13 +14,8 @@ export function stageAccessibleName(stage: Pick<StageItem, 'number' | 'cleanTitl
   return parts.join(', ')
 }
 
-/** True when an agent's name only repeats the Stage title (trim and case-insensitive), so a surface shows it once (#2318, rule 3). */
-export function repeatsStageTitle(name: string, title: string | null | undefined): boolean {
-  return title != null && name.trim().toLowerCase() === title.trim().toLowerCase()
-}
-
 export interface StageRowModel {
-  /** The one agent a single-agent Stage names as quiet text; null for several agents, or when its name just repeats the Stage title (FR-176). */
+  /** The one agent a single-agent Stage names as quiet text; null for several agents. Never keyed on the Stage title, so a late title changes only the heading text. */
   chipAgent: SubAgentItem | null
   /** Agents in a parallel Stage; 0 when the Stage is not parallel, so no badge is drawn. */
   parallelCount: number
@@ -34,9 +29,8 @@ export function stageRowModel(view: StageRowView): StageRowModel {
   const { agents } = view
   const outcome = view.outcomeSummary?.trim() || (view.status === 'running' ? agents.find((agent) => agent.status === 'running')?.liveDetail?.trim() : undefined)
   const solo = agents.length === 1 ? (agents[0] ?? null) : null
-  const repeatsTitle = solo != null && repeatsStageTitle(solo.displayName, view.cleanTitle)
   return {
-    chipAgent: repeatsTitle ? null : solo,
+    chipAgent: solo,
     parallelCount: agents.length > 1 ? agents.length : 0,
     outcome: outcome || undefined,
     outcomePlain: outcome ? plainSummary(outcome) : undefined,

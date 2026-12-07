@@ -192,7 +192,7 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
       const bare = agent({ whatItDid: 'Swept clean' })
       expect(render(bare, true)).toBe('')
       readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      expect(renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: bare, sessionId: 's1', flat: true, stageTitle: 'GateA11y' }))).toBe('')
+      expect(renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: bare, sessionId: 's1', flat: true }))).toBe('')
     })
 
     it('still draws it for a role, a provenance row, live sub-steps, or a fallback label', () => {
@@ -259,7 +259,7 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
 
   it('names the flat single-agent button too, and draws no card fill for it', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ role: 'Gate' }), sessionId: 's1', flat: true, stageTitle: 'Other title' }))
+    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ role: 'Gate' }), sessionId: 's1', flat: true }))
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('aria-label="GateA11y, Finished, open in Subagents panel"')
     expect(html).not.toContain('bg-surface-1')
