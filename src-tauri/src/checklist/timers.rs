@@ -78,6 +78,13 @@ pub fn stamp_run_missed(file: &mut ChecklistFile, checklist_id: &str, item_id: &
     entry_mut(file, checklist_id, item_id).run_missed_at = Some(iso(now_ms));
 }
 
+/// The send failed: the step is Missed, and a stamp that said it was sent no longer stands.
+pub fn stamp_run_failed(file: &mut ChecklistFile, checklist_id: &str, item_id: &str, now_ms: i64) {
+    let entry = entry_mut(file, checklist_id, item_id);
+    entry.run_fired_at = None;
+    entry.run_missed_at = Some(iso(now_ms));
+}
+
 /// Forgets that the run was sent or missed, so the step is armed again. Runs inside every op that
 /// changes the run or its instant, and when Run now completes.
 pub fn rearm_run(file: &mut ChecklistFile, checklist_id: &str, item_id: &str) {

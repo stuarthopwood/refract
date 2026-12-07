@@ -8,7 +8,7 @@ use tokio::sync::Notify;
 use super::super::{pause, AgentError, AgentState, SessionAgent, SessionStatus};
 
 /// The `stopReason` an idle stop records; a passive open starts the agent again.
-pub(in crate::session) const REASON: &str = "idle-timeout";
+pub(crate) const REASON: &str = "idle-timeout";
 /// `get_state` is cheap, so a slow answer means the agent is busy.
 const SETTLE_PROBE_TIMEOUT_MS: u64 = 3_000;
 /// A prompt reaches OMP before the status frame that shows it, so for this long a sent prompt keeps
