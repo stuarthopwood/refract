@@ -2,7 +2,7 @@
 // Live CDP check for the Personal Agent character (#2512, T330). A scratch copy of the debug exe runs against a scratch
 // REFRACT_DATA_DIR and the recorded-frame fake `omp` in serve mode; the real Rust avatar driver follows the Session, and the
 // poses a model would cause (thinking, tool, approval, error) are injected as OMP frames. Never %APPDATA%\refract-tauri.
-// Usage: CARGO_TARGET_DIR=<shared target dir> node scripts/verify-tauri-2512.mjs   (REFRACT_2512_DIR overrides the scratch dir)
+// Usage: CARGO_TARGET_DIR=<shared target dir> node scripts/verify-tauri-2512.mjs   (REFRACT_2512_DIR overrides the scratch dir; REFRACT_2512_EXE_DIR runs a pinned copy of the exe and its DLLs instead of the shared target's)
 import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, copyFileSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -44,7 +44,10 @@ async function main() {
   const shots = [];
   try {
     mkdirSync(EVIDENCE_DIR, { recursive: true });
-    const buildOutputDir = requireSharedCargoTarget(REPO_ROOT);
+    // Other lanes rebuild the shared target's refract-tauri.exe from their own branches, and a build without the embedded
+    // frontend loads devUrl ("localhost refused to connect"), so Readiness never goes green. REFRACT_2512_EXE_DIR pins a copy built from this checkout.
+    const sharedBuildDir = requireSharedCargoTarget(REPO_ROOT);
+    const buildOutputDir = process.env.REFRACT_2512_EXE_DIR || sharedBuildDir;
     runDir = mkdtempSync(path.join(TASK_DIR, 'run-'));
     const dirs = Object.fromEntries(['shim', 'data', 'import', 'repo', 'exe', 'launcher', 'serve'].map((n) => [n, path.join(runDir, n)]));
     for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
@@ -174,6 +177,8 @@ async function main() {
       await cornerShot('pose-waiting.png');
       const answered = await q(`window.refract.chat.answer(${JSON.stringify(pa)}, 'dlg-2512', { approve: true, option: 'Allow' }).then((r) => r.ok)`);
       check(answered === true, 'the approval was answered through the app');
+      // An unfinished tool row keeps a spinner animating on the page, which the idle-cost scenario would charge to the character.
+      inject({ type: 'tool_execution_end', toolCallId: 'call-2512', toolName: 'write', result: { content: [{ type: 'text', text: 'Successfully wrote 2 bytes to note.txt' }] }, isError: false });
       inject({ type: 'message_end', messageId: 'msg-err-2512', message: { role: 'assistant', content: [{ type: 'text', text: '' }], stopReason: 'error', errorMessage: 'The model request failed.', timestamp: 0 } });
       await waitPose('concerned');
       await cornerShot('pose-concerned.png');
@@ -194,7 +199,8 @@ async function main() {
       const focus = await q(`({ hasFocus: document.hasFocus(), visibility: document.visibilityState })`);
       check(focus.hasFocus && focus.visibility === 'visible', `the window is focused and visible: ${JSON.stringify(focus)}`);
       const animated = await count(2000);
-      check(animated.draws > 0 && animated.raf > 0, `the focused idle character animates: ${JSON.stringify(animated)}`);
+      // Calm poses draw from a 10 fps timer (539012df1), so the proof of animation is draws, not rAF requests.
+      check(animated.draws > 0, `the focused idle character animates: ${JSON.stringify(animated)}`);
       timings.animatedWithCharacter = await cpu(30_000);
       console.log(`${LOG}: idle cost with character ${JSON.stringify(timings.animatedWithCharacter)}`);
       // The same pane with the character hidden isolates what the character itself costs.
