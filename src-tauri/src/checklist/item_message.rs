@@ -164,7 +164,7 @@ fn complete(
             item_id,
             rev,
             SendAction::Complete,
-            &complete_body(&step, agent_wrote),
+            &complete_body(&step, agent_wrote, None),
         )
     })
     .ok_or_else(|| ChecklistError::item(ErrorCode::NotAgentCompletable, item_id))?;

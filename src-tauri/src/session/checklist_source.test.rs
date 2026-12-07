@@ -61,7 +61,7 @@ fn matches_all_five_fields_and_sets_body() {
 
 #[test]
 fn a_complete_turn_matches_and_its_text_is_the_whole_fixed_body() {
-    let body = complete_body("Ship <it>", true);
+    let body = complete_body("Ship <it>", true, None);
     let turn = wrap("c1", "i1", 3, SendAction::Complete, &body);
 
     let (source, text) =
