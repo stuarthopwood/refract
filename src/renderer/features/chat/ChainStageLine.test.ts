@@ -21,7 +21,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TranscriptSubagentItem } from '../subagents/viewModel/runs'
 import { subagentItem } from '../subagents/viewModel/testFixtures'
 import { panelStageToggleId } from '../subagents/subagentPanelRows'
-import { ChainStageLine, shouldMoveFocusToChevron, stageOpensByDefault, stageToggleRowId } from './ChainStageLine'
+import { ChainStageLine, shouldMoveFocusToChevron, stageOpensByDefault } from './ChainStageLine'
+import { stageToggleRowId } from './toolToggleRowId'
 import { groupSubagentStages, isStageGroup, type StageGroup } from './groupSubagentStages'
 
 const setManualOpen = (sessionId: string, rowId: string, open: boolean) => {

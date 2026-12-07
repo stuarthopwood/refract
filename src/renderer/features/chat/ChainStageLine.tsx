@@ -15,9 +15,7 @@ import { stageHeading } from './stageMeta'
 import { useStickyDisclosure } from './useStickyDisclosure'
 import type { StageGroup } from './groupSubagentStages'
 import type { SubagentRowStatus } from '../subagents/subagentStatus'
-
-/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (FR-150 d). */
-export const stageToggleRowId = (stageId: string): string => `card:${stageId}`
+import { stageToggleRowId } from './toolToggleRowId'
 
 // A labelled `role="group"` per stage: `SpineList`'s `<ol>` only gives an unlabelled "1 of 2".
 // A running Stage opens, a settled all-succeeded one collapses, and one with a failed, cancelled or exited agent stays open so a failure is never hidden;

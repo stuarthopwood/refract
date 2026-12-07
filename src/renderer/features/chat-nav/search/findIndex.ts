@@ -1,5 +1,7 @@
 import type { SubagentSummary, TranscriptDisplaySettings, TranscriptItem } from '../../../../shared/model'
-import type { AdvisoryGroupedTranscriptItem } from '../../chat/groupAdvisoryItems'
+import { isAdvisoryRun, type AdvisoryGroupedTranscriptItem } from '../../chat/groupAdvisoryItems'
+import { foldStages } from '../../chat/foldStages'
+import { isMidTurnProse } from '../../chat/groupMidTurnProse'
 import { isStageGroup, type StageGroup } from '../../chat/groupSubagentStages'
 import { groupTurnStages } from '../../chat/groupTurnStages'
 import { reuseUnchangedTurns, splitIntoTurns, type Turn } from '../../chat/splitIntoTurns'
@@ -8,8 +10,8 @@ import { rowVisibility } from '../../chat/transcriptRowVisibility'
 import { deriveHeader } from '../../subagents/viewModel/derive'
 import type { StageNumbers } from '../../subagents/viewModel/numbering'
 import type { FindKind } from './findKind'
-import { toolCallToggleRowId, toolGroupToggleRowId } from '../../chat/toolToggleRowId'
-import { isToolGroup } from '../../chat/groupToolItems'
+import { chainToggleRowId, stageToggleRowId, toolCallToggleRowId, toolGroupToggleRowId } from '../../chat/toolToggleRowId'
+import { isThoughtRun, isToolGroup } from '../../chat/groupToolItems'
 import { itemSearchText } from './sourceText'
 
 /** One searchable row of the chat: what Find matches against and where a match leads. */
@@ -47,14 +49,25 @@ interface BuiltIndex {
 
 // Both caches hold only the latest inputs: a repeated search over an unchanged transcript reuses the whole index, and a streaming
 // delta rebuilds the growing turn alone because `reuseUnchangedTurns` keeps every other turn's items array.
-const turnCache = new WeakMap<readonly TranscriptItem[], TurnRows>()
+let turnCache = new WeakMap<readonly TranscriptItem[], TurnRows>()
 let built: BuiltIndex | null = null
 
+/** Drops both caches so a test starts from a cold index. */
+export function resetFindIndexCachesForTests(): void {
+  turnCache = new WeakMap()
+  built = null
+}
+
+function rowMembers(row: AdvisoryGroupedTranscriptItem): readonly TranscriptItem[] {
+  if (isStageGroup(row)) return []
+  if (isToolGroup(row) || isThoughtRun(row) || isAdvisoryRun(row) || isMidTurnProse(row)) return row.items
+  return [row]
+}
+
 function rowSearchText(row: AdvisoryGroupedTranscriptItem, showThinking: boolean): { kind: FindKind; text: string } | null {
-  const members = 'items' in row ? (row.items as readonly TranscriptItem[]) : [row as TranscriptItem]
   let kind: FindKind | undefined
   const texts: string[] = []
-  for (const member of members) {
+  for (const member of rowMembers(row)) {
     const found = itemSearchText(member, { showThinking })
     if (!found) continue
     kind ??= found.kind
@@ -82,6 +95,13 @@ function subagentsCardText(stages: readonly StageGroup[]): string {
   return lines.filter((line): line is string => !!line).join('\n')
 }
 
+/** Every Stage card (and fold row) the Subagents card keeps shut, so a match inside a settled Stage's agents is on screen. */
+function subagentsNestedToggleIds(stages: readonly StageGroup[]): string[] {
+  return foldStages(stages).flatMap((entry) =>
+    entry.kind === 'fold' ? [entry.id, ...entry.stages.map((stage) => stageToggleRowId(stage.id))] : [stageToggleRowId(entry.stage.id)]
+  )
+}
+
 function turnRows(
   turn: Turn,
   turnIndex: number,
@@ -101,13 +121,14 @@ function turnRows(
   }
   if (stages.length > 0) {
     const first = stages[0]!.id
-    const jumpId = rows[rows.length - 1]?.rowId ?? turn.userItem?.id
+    const jumpId = rows[rows.length - 1]?.rowId ?? turn.userItem?.id ?? turn.items[0]?.id
     rows.push({
-      rowId: `chain:${first}`,
+      rowId: chainToggleRowId(first),
       kind: 'subagents',
       text: subagentsCardText(stages),
       turnIndex,
-      revealToggleId: `chain:${first}`,
+      revealToggleId: chainToggleRowId(first),
+      revealNestedToggleIds: subagentsNestedToggleIds(stages),
       ...(jumpId !== undefined ? { jumpId } : {})
     })
   }

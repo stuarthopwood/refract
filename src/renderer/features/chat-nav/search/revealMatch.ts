@@ -19,6 +19,8 @@ export interface RevealTarget {
   revealToggleId?: string
   /** Disclosures inside `revealToggleId` that also hide the match text. */
   revealNestedToggleIds?: readonly string[]
+  /** Called once when the poll ends without finding the match's text on screen. */
+  onGiveUp?: () => void
 }
 
 /** After a jump lands (the row carries the landing flash), nudges the scroller so the current
@@ -39,11 +41,13 @@ export function revealMatchWhenLanded(target: RevealTarget): () => void {
       const range = renderedRanges(row, target.query, target.matchCase)[target.ordinal]
       // A just-opened body mounts a frame later, so keep polling until its text is there.
       if (range || !target.revealToggleId) {
-        scrollMatchIntoView(pane, range)
+        if (range) scrollMatchIntoView(pane, range)
+        else target.onGiveUp?.()
         return
       }
     }
     if (Date.now() - startedAt < GIVE_UP_MS) timer = window.setTimeout(attempt, POLL_MS)
+    else target.onGiveUp?.()
   }
   attempt()
   return () => window.clearTimeout(timer)

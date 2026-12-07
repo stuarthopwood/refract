@@ -27,7 +27,8 @@ import { revealMatchWhenLanded, type RevealTarget } from './revealMatch'
 
 const viewport = { scrollTop: 0, getBoundingClientRect: () => ({ top: 0, bottom: 500 }) }
 const pane = { querySelector: () => viewport } as unknown as HTMLElement
-const row = { hasAttribute: () => true } as unknown as HTMLElement
+let landed = true
+const row = { hasAttribute: () => landed } as unknown as HTMLElement
 const offscreenRange = { getBoundingClientRect: () => ({ top: 700, bottom: 720 }) }
 
 const target = (over: Partial<RevealTarget> = {}): RevealTarget => ({
@@ -44,6 +45,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('window', { setTimeout: globalThis.setTimeout.bind(globalThis), clearTimeout: globalThis.clearTimeout.bind(globalThis) })
   calls.log = []
+  landed = true
   calls.setManualOpen.mockClear()
   calls.ranges = []
   viewport.scrollTop = 0
@@ -98,5 +100,40 @@ describe('revealMatchWhenLanded', () => {
     calls.ranges = [offscreenRange]
     vi.advanceTimersByTime(500)
     expect(viewport.scrollTop).toBe(0)
+  })
+
+  it('opens_every_nested_disclosure_after_the_row_disclosure', () => {
+    revealMatchWhenLanded(target({ revealToggleId: 'chain:a', revealNestedToggleIds: ['card:a', 'fold:b', 'card:b'] }))
+    expect(calls.setManualOpen.mock.calls.map((call) => call[1])).toEqual(['chain:a', 'card:a', 'fold:b', 'card:b'])
+    expect(calls.setManualOpen.mock.calls.every((call) => call[2] === true)).toBe(true)
+  })
+
+  it('waits_for_a_jump_to_land_before_it_looks_for_the_match', () => {
+    landed = false
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target({ immediate: false }))
+    expect(viewport.scrollTop).toBe(0)
+    vi.advanceTimersByTime(240)
+    expect(viewport.scrollTop).toBe(0)
+    landed = true
+    vi.advanceTimersByTime(80)
+    expect(viewport.scrollTop).toBe(660)
+  })
+
+  it('calls_on_give_up_once_when_the_match_never_appears_within_three_seconds', () => {
+    const onGiveUp = vi.fn()
+    revealMatchWhenLanded(target({ revealToggleId: 'tool:abc', onGiveUp }))
+    vi.advanceTimersByTime(2900)
+    expect(onGiveUp).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1500)
+    expect(onGiveUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('does_not_call_on_give_up_when_the_match_is_found', () => {
+    const onGiveUp = vi.fn()
+    calls.ranges = [offscreenRange]
+    revealMatchWhenLanded(target({ revealToggleId: 'tool:abc', onGiveUp }))
+    vi.advanceTimersByTime(4000)
+    expect(onGiveUp).not.toHaveBeenCalled()
   })
 })
