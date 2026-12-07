@@ -472,6 +472,25 @@ async fn an_unusable_reply_leaves_the_cards_unlabelled_and_is_not_retried() {
 }
 
 #[tokio::test]
+async fn a_failed_synthesis_sets_no_stage_title_and_the_cards_keep_their_agent_names() {
+    for reply in ["no json here", ""] {
+        let fx = fixture(FakeExec::new(roles_with_tiny(), reply)).await;
+
+        super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+        poll_until("the model was called", || fx.exec.model_calls() > 0).await;
+        settle().await;
+
+        let cards = summaries(&fx.agent).await;
+        assert!(
+            cards.iter().all(|c| c.get("stageTitle").is_none()),
+            "reply {reply:?} set a title"
+        );
+        assert_eq!(cards[0]["name"], "Alpha");
+        assert_eq!(cards[1]["name"], "Beta");
+    }
+}
+
+#[tokio::test]
 async fn each_tool_call_is_labelled_by_its_own_cache_entry() {
     let fx = fixture(FakeExec::new(roles_with_tiny(), GOOD_REPLY)).await;
 

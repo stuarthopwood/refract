@@ -38,6 +38,7 @@ impl<T: SynthesisLookup> SynthesisLookup for Mutex<T> {
 fn label_unlabelled(items: &mut [Arc<TranscriptItem>], lookup: &dyn SynthesisLookup) -> bool {
     let mut changed = false;
     for item in items.iter_mut() {
+        // A call's role, goal and title come from one cached synthesis, so a card with a role already has its title, if one exists.
         let TranscriptItem::Subagent {
             tool_call_id,
             spec_index,
