@@ -20,9 +20,10 @@ vi.mock('./ToolRowMenu', () => ({
 }))
 
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { countsAsText, type TextAncestor } from '../chat-nav/search/findDom'
+import { countsAsText } from '../chat-nav/search/findDom'
 import { findSpans } from '../chat-nav/search/findMatcher'
 import { itemSearchText } from '../chat-nav/search/sourceText'
+import { searchableText } from './findTextMarkupWalker'
 import { LinkContext } from './Markdown'
 import { ToolGroupRow } from './ToolRow'
 
@@ -38,32 +39,6 @@ const render = (item: ToolItem) =>
       createElement(LinkContext.Provider, { value: 's1' }, createElement(ToolGroupRow, { group: { kind: 'tool-group', id: 'g1', tool: item.tool, items: [item] } }))
     )
   )
-
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" }
-const VOID: Record<string, true> = { img: true, br: true, hr: true, input: true, path: true, circle: true, line: true, rect: true }
-
-function attributes(source: string): Map<string, string> {
-  const found = new Map<string, string>()
-  for (const [, name, value] of source.matchAll(/([a-zA-Z_:][-\w:.]*)(?:="([^"]*)")?/g)) found.set(name!, value ?? '')
-  return found
-}
-
-/** The words Find's DOM walk would read from this markup, in order. */
-function searchableText(html: string): string {
-  const stack: TextAncestor[] = []
-  let text = ''
-  for (const [, closing, tag, rawAttributes, selfClosing, data] of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>|([^<]+)/g)) {
-    if (data !== undefined) {
-      if (countsAsText(stack.toReversed())) text += data.replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity] ?? entity)
-    } else if (closing) {
-      stack.pop()
-    } else if (!selfClosing && !VOID[tag!]) {
-      const attrs = attributes(rawAttributes ?? '')
-      stack.push({ tag: tag!, attr: (name) => attrs.get(name) ?? null })
-    }
-  }
-  return text
-}
 
 const occurrences = (text: string, query: string) => findSpans(text, query, false).length
 
