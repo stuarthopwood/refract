@@ -1,5 +1,6 @@
 // Personal Agent character (spec 152): the AI Studio kit's emotion model, ported. The renderer only
 // draws what `avatar:state` says; everything that decides the pose lives here.
+pub mod driver;
 pub mod emotion;
 pub mod event;
 pub mod manifest;
