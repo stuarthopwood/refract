@@ -2,37 +2,34 @@ import { describe, expect, it } from 'vitest'
 import { cleanTitle } from './cleanTitle'
 
 describe('cleanTitle', () => {
-  describe('given a synthesised overall goal', () => {
-    it('prefers it over the context and the names', () => {
-      expect(cleanTitle({ overallGoal: ' Audit the login flow ', context: 'Goal: something else', names: ['A', 'B'] })).toBe('Audit the login flow')
+  describe('given a synthesised stage title', () => {
+    it('wins over the agent names', () => {
+      expect(cleanTitle({ stageTitle: ' Audit the login flow ', names: ['A', 'B'] })).toBe('Audit the login flow')
+    })
+
+    it('is ignored when blank, so the names show', () => {
+      expect(cleanTitle({ stageTitle: '   ', names: ['A', 'B'] })).toBe('A, B')
     })
   })
 
-  describe('given a context that opens with a worktree path', () => {
-    it('drops the path and the bare "Repo" label it leaves, then uses the next line', () => {
-      const context = 'Repo C:\\Users\\me\\worktrees\\daring-plover\nGoal: Audit the login flow'
-      expect(cleanTitle({ context, names: ['A', 'B'] })).toBe('Audit the login flow')
-    })
-
-    it('strips a posix worktree path from the middle of a line', () => {
-      expect(cleanTitle({ context: 'Review /home/me/worktrees/x/src now', names: [] })).toBe('Review now')
-    })
-  })
-
-  describe('given Rules (HARD) boilerplate', () => {
-    it('stops at the boilerplate and falls back to the shared name prefix', () => {
-      expect(cleanTitle({ context: '## Rules (HARD)\n- never push', names: ['GateA', 'GateB'] })).toBe('Gate')
-    })
-
-    it('keeps a useful first line that precedes the boilerplate', () => {
-      expect(cleanTitle({ context: 'Fix the flaky test\n\nRules (HARD)\n- x', names: ['A'] })).toBe('Fix the flaky test')
-    })
-  })
-
-  describe('given neither goal nor context', () => {
-    it('uses a single agent name, and null when nothing is shared', () => {
+  describe('given no stage title', () => {
+    it('joins the agent names with a comma, and shows one name alone', () => {
+      expect(cleanTitle({ names: ['GateA', 'GateB'] })).toBe('GateA, GateB')
       expect(cleanTitle({ names: ['Solo'] })).toBe('Solo')
-      expect(cleanTitle({ names: ['Alpha', 'Zed'] })).toBeNull()
     })
+
+    it('is null when there are no names', () => {
+      expect(cleanTitle({ names: [] })).toBeNull()
+    })
+
+    it('never shows a prefix the names share', () => {
+      expect(cleanTitle({ names: ['Alpha', 'Alpine'] })).toBe('Alpha, Alpine')
+    })
+  })
+
+  it('takes no shared context, so its first line (a path or Rules boilerplate) can never be the title', () => {
+    // Mutation: read the context's first line again as a fallback.
+    const input = { context: 'Repo C:\\Users\\me\\worktrees\\daring-plover\n## Rules (HARD)', names: ['A', 'B'] }
+    expect(cleanTitle(input)).toBe('A, B')
   })
 })

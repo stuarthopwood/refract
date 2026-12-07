@@ -15,7 +15,7 @@ describe('fromSummaries', () => {
       ['stage:c1', 1, 2],
       ['stage:c2', 2, 1]
     ])
-    expect(scenario.stages[0]).toMatchObject({ isParallel: true, cleanTitle: 'Gate' })
+    expect(scenario.stages[0]).toMatchObject({ isParallel: true, cleanTitle: 'GateA, GateB' })
     expect(scenario.stages[1]).toMatchObject({ isSingleAgent: true, status: 'running', cleanTitle: 'Solo' })
     expect(scenario.headerStats).toBe('2 stages, 3 agents, 1 running')
   })
@@ -35,14 +35,22 @@ describe('fromSummaries', () => {
     expect(without).not.toHaveProperty('outcomeSummary')
   })
 
-  it('takes the synthesised goal for the title and the summary fields for each agent', () => {
+  it('keeps the synthesised goal off the title and takes the summary fields for each agent', () => {
     const scenario = fromSummaries([
       subagentSummary({ nameOrTask: 'A', role: 'Reviewer', overallGoal: 'Ship the fix', filesTouched: ['a.ts'], status: 'running' }),
       subagentSummary({ nameOrTask: 'B', specIndex: 1, overallGoal: 'Ship the fix' })
     ])
     expect(scenario.overallGoal).toBe('Ship the fix')
-    expect(scenario.stages[0]!.cleanTitle).toBe('Ship the fix')
+    expect(scenario.stages[0]!.cleanTitle).toBe('A, B')
     expect(scenario.stages[0]!.agents[0]).toMatchObject({ role: 'Reviewer', filesTouched: ['a.ts'] })
+  })
+
+  it('titles each Stage from its own summary title, whatever the Stages share', () => {
+    const scenario = fromSummaries([
+      subagentSummary({ nameOrTask: 'A', toolCallId: 'c1', stageTitle: 'Audit the login flow' }),
+      subagentSummary({ nameOrTask: 'B', toolCallId: 'c2', stageTitle: 'Fix the flaky build' })
+    ])
+    expect(scenario.stages.map((stage) => stage.cleanTitle)).toEqual(['Audit the login flow', 'Fix the flaky build'])
   })
 
   it('records an agent:// reference in a later stage name as triggeredBy', () => {
@@ -105,7 +113,7 @@ describe('the drawer reads the same title and outcome as the chat card (#2318, F
   const summaries = items.map((item) => subagentSummary({ nameOrTask: item.name, id: item.id, toolCallId: item.toolCallId, specIndex: item.specIndex }))
   const pick = (scenario: ChatScenario) => scenario.stages.map((stage) => ({ title: stage.cleanTitle, outcome: stage.outcomeSummary, agents: stage.agents.map((agent) => agent.whatItDid) }))
 
-  it('gives every Stage the title and outcome the transcript derives, not the agent names', () => {
+  it('gives every Stage the title and outcome the transcript derives', () => {
     // Mutation: ignore `items` in fromSummaries, so the title and outcome fall back to the names the summaries carry.
     const panel = fromSummaries(summaries, items)
     expect(pick(panel)).toEqual(pick(fromTranscript([items[0]!, items[1]!, assistantText('t'), items[2]!], summaries)))
@@ -115,5 +123,25 @@ describe('the drawer reads the same title and outcome as the chat card (#2318, F
   it('still reads from the summaries alone when the transcript has no matching item', () => {
     // Mutation: drop an agent that has no item, or throw on the missing one.
     expect(fromSummaries(summaries, []).stages.map((stage) => stage.agents.length)).toEqual([2, 1])
+  })
+})
+
+describe('Stage titles on the panel (FR-833)', () => {
+  const preamble = 'Repo C:\\Repos\\x\\worktrees\\lane-1\n## Rules (HARD)\nNever push'
+  const items = [
+    subagentItem({ name: 'A', toolCallId: 'c1', id: 'c1:A', messageId: 'm1', context: preamble, stageTitle: 'Audit the login flow' }),
+    subagentItem({ name: 'B', toolCallId: 'c2', id: 'c2:B', messageId: 'm2', context: preamble, stageTitle: 'Fix the flaky build' }),
+    subagentItem({ name: 'C', toolCallId: 'c3', id: 'c3:C', messageId: 'm3', context: preamble })
+  ]
+  const summaries = items.map((item) => subagentSummary({ nameOrTask: item.name, id: item.id, toolCallId: item.toolCallId }))
+
+  it('gives Stages that share one context preamble their own titles, and the names when there is none', () => {
+    // Mutation: title from the shared context's first line.
+    expect(fromSummaries(summaries, items).stages.map((stage) => stage.cleanTitle)).toEqual(['Audit the login flow', 'Fix the flaky build', 'C'])
+  })
+
+  it('prefers the live summary title over the transcript item title', () => {
+    const live = [subagentSummary({ nameOrTask: 'A', id: 'c1:A', toolCallId: 'c1', stageTitle: 'Live title' })]
+    expect(fromSummaries(live, [items[0]!]).stages[0]!.cleanTitle).toBe('Live title')
   })
 })

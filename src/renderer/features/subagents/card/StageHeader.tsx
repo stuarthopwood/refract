@@ -42,7 +42,7 @@ export function StageHeader({ stage, expanded, trailing, renderTitle, columnFocu
   const { status, counts, durationMs, cleanTitle } = stage
   const label = stageHeading(stage.number, cleanTitle)
   const speechLabel = stageHeading(stage.number, cleanTitle, true)
-  const { chipAgent, parallelCount, outcome, outcomePlain, rawLabel } = stageRowModel(stage)
+  const { chipAgent, parallelCount, outcome, outcomePlain } = stageRowModel(stage)
   const running = status === 'running'
   // #2318 rule 2: a running title is foreground and semibold, a settled one is the 78% chat foreground, and only a failure recolours it; the tick alone is green.
   const failedClass = subagentStatusTextClass(counts)
@@ -91,7 +91,6 @@ export function StageHeader({ stage, expanded, trailing, renderTitle, columnFocu
         </TooltipTrigger>
         <TooltipContent className="flex-col items-start gap-1 break-words">
           <span>{label}</span>
-          {rawLabel && <span className="text-muted-foreground">{rawLabel}</span>}
           {outcomePlain && <span>{outcomePlain}</span>}
         </TooltipContent>
       </Tooltip>

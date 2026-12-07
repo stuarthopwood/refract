@@ -6,8 +6,12 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/state', () => ({ useSettingsStore: (select: (s: unknown) => unknown) => select({ settings: {} }) }))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { selectScenarioFromSummaries } from '../viewModel'
-import { subagentSummary } from '../viewModel/testFixtures'
+import { fromTranscript } from '../viewModel/fromTranscript'
+import type { StageItem } from '../viewModel/types'
+import { subagentItem, subagentSummary } from '../viewModel/testFixtures'
 import { StageHeader, outcomeIsClamped } from './StageHeader'
+import { stageSegmentLabels } from './SubagentsCardHeader'
+import { stageAccessibleName } from './stageRowModel'
 
 const [stage] = selectScenarioFromSummaries([subagentSummary({ nameOrTask: 'Solo', toolCallId: 'c1', specIndex: 0, id: 'a', taskSummary: 'Fixed the flaky test' })]).stages
 
@@ -62,5 +66,62 @@ describe('StageHeader', () => {
       expect(render({})).toMatch(/data-stage-outcome[^>]*>\s*<div[^>]*\[&amp;_p\]:truncate/)
       expect(render({ fullOutcome: true })).not.toMatch(/data-stage-outcome[^>]*>\s*<div[^>]*\[&amp;_p\]:truncate/)
     })
+  })
+})
+
+describe('one Stage title on every surface (FR-833)', () => {
+  const contextLine = 'Repo C:\\Repos\\x\\worktrees\\lane-1'
+  const stageOf = (stageTitle?: string) => {
+    const items = [
+      subagentItem({ name: 'GateA', id: 'a', context: `${contextLine}\nShared brief`, stageTitle }),
+      subagentItem({ name: 'GateB', id: 'b', specIndex: 1, context: `${contextLine}\nShared brief`, stageTitle })
+    ]
+    return fromTranscript(items, []).stages[0]!
+  }
+  const headerOf = (title: StageItem) => {
+    let speech = ''
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(StageHeader, {
+          stage: title,
+          expanded: false,
+          trailing: null,
+          renderTitle: (parts) => {
+            speech = parts.speechLabel
+            return parts.content
+          }
+        })
+      )
+    )
+    return { html, speech }
+  }
+
+  it('shows the same title in the header, its spoken name, the accessible name and the progress segment, and never the context line', () => {
+    // Mutation: read the context's first line (or the `rawLabel`) for any one surface.
+    const stage = stageOf('Audit both gates')
+    const { html, speech } = headerOf(stage)
+    expect(html).toContain('Audit both gates')
+    expect(speech).toBe('Stage 1, Audit both gates')
+    expect(stageAccessibleName(stage)).toMatch(/^Stage 1, Audit both gates, /)
+    expect(stageSegmentLabels([stage])[0]).toMatch(/^Stage 1 \u00b7 Audit both gates \u00b7 /)
+    for (const surface of [html, speech, stageAccessibleName(stage), stageSegmentLabels([stage])[0]!]) expect(surface).not.toContain('worktrees')
+  })
+
+  it('falls back to the agent names on every surface when there is no title', () => {
+    const stage = stageOf()
+    const { html, speech } = headerOf(stage)
+    expect(html).toContain('GateA, GateB')
+    expect(speech).toBe('Stage 1, GateA, GateB')
+    expect(stageSegmentLabels([stage])[0]).toMatch(/^Stage 1 \u00b7 GateA, GateB \u00b7 /)
+  })
+
+  it('changes only the heading text when a title arrives, adding no live region and no tab stop', () => {
+    const before = headerOf(stageOf()).html
+    const after = headerOf(stageOf('Audit both gates')).html
+    expect(after.replace('Audit both gates', 'GateA, GateB')).toBe(before)
+    expect(after).not.toContain('aria-live')
+    expect(after).not.toContain('tabindex')
   })
 })

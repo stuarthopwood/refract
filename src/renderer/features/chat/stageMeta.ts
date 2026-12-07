@@ -8,26 +8,9 @@ export interface StageDependency {
   specIndex: number
 }
 
-// Only the head of a line is scanned for setup; the cap keeps the shell-setup regex off a pasted multi-kilobyte line.
-const SHELL_SCAN_MAX_CHARS = 1000
-
 const HEADING_ONLY_GOAL_RE = /^#{1,6}\s*goal\b:?\s*$/i
 
 const HEADING_OR_GOAL_PREFIX_RE = /^(?:#{1,6}\s*)?(?:goal\b:?\s*)?/i
-
-// A line of "Rules (HARD)" boilerplate ends a label search: nothing after it describes the Stage.
-const RULES_HARD_RE = /^(?:#{1,6}\s*)?[*_]*rules\s*\(hard\)/i
-
-// Absolute paths through a `worktrees` folder; they swamp a one-line title and mean nothing to a reader.
-const WORKTREE_PATH_RE = /(?:[A-Za-z]:[\\/]|~?\/)(?:[^\s`'"]*[\\/])?worktrees[\\/][^\s`'",;)]*/gi
-
-// What is left of "Repo <path>" once the path is gone.
-const BARE_PATH_LABEL_RE = /^(?:repo(?:sitory)?|worktree|cwd|path|dir(?:ectory)?)\s*:?\s*$/i
-
-/** `text` with worktree paths removed and the whitespace they leave collapsed. */
-export function stripWorktreePaths(text: string): string {
-  return text.replace(WORKTREE_PATH_RE, ' ').replace(/\s{2,}/g, ' ').trim()
-}
 
 // A shell argument: a quoted string or a run with no separator in it.
 const SHELL_ARG = `(?:"[^"]*"|'[^']*'|[^\\s;&|]+)`
@@ -50,24 +33,16 @@ export function stripShellSetup(text: string): string {
   return rest.length > 0 ? rest : text.trim()
 }
 
-function findFirstContentLine(lines: string[], clean = false): { index: number; stripped: string } | null {
+function findFirstContentLine(lines: string[]): { index: number; stripped: string } | null {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!.trim()
     if (line.length === 0) continue
     if (HEADING_ONLY_GOAL_RE.test(line)) continue
-    if (clean && RULES_HARD_RE.test(line)) return null
-    let stripped = line.replace(HEADING_OR_GOAL_PREFIX_RE, '').trim()
-    if (clean) stripped = stripWorktreePaths(stripShellSetup(stripped.slice(0, SHELL_SCAN_MAX_CHARS)))
+    const stripped = line.replace(HEADING_OR_GOAL_PREFIX_RE, '').trim()
     if (stripped.length === 0) continue
-    if (clean && BARE_PATH_LABEL_RE.test(stripped)) continue
     return { index: i, stripped }
   }
   return null
-}
-
-/** First useful line of a batch `task()` context, heading markers and "Goal:" stripped, never shortened (CSS fits it to the row). With `clean` (the default) worktree paths and "Rules (HARD)" boilerplate are dropped first. */
-export function extractContextLabel(context: string, clean = true): string | null {
-  return findFirstContentLine(context.split('\n'), clean)?.stripped ?? null
 }
 
 const GOAL_PREVIEW_MAX_CHARS = 1500
@@ -92,29 +67,6 @@ export function extractTaskGoalPreview(task: string): string | null {
     .filter((line) => line.length > 0)
   const combined = restLines.length > 0 ? `${found.stripped}\n${restLines.join('\n')}` : found.stripped
   return truncateByCodePoint(combined, GOAL_PREVIEW_MAX_CHARS)
-}
-
-/** The longest common prefix shared by every name in a Stage with 2+ agents. */
-export function sharedNamePrefix(names: string[]): string | null {
-  if (names.length < 2) return null
-  let prefix = names[0] ?? ''
-  for (const name of names.slice(1)) {
-    let i = 0
-    while (i < prefix.length && i < name.length && prefix[i] === name[i]) i++
-    prefix = prefix.slice(0, i)
-    if (prefix.length === 0) break
-  }
-  return prefix.length >= 2 ? prefix : null
-}
-
-/** The three-tier Stage label; `clean: false` keeps the raw first line, for the view-model's `rawLabel`. */
-export function computeStageLabel(context: string | undefined, names: string[], options: { clean?: boolean } = {}): string | null {
-  if (context) {
-    const contextLabel = extractContextLabel(context, options.clean ?? true)
-    if (contextLabel) return contextLabel
-  }
-  if (names.length === 1) return names[0] ?? null
-  return sharedNamePrefix(names)
 }
 
 /** The visible "Stage N" heading, with "· label" appended when one was computed. */

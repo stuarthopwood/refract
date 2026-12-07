@@ -14,9 +14,9 @@ describe('fromTranscript', () => {
     )
     const stage = scenario.stages[0]!
 
-    it('builds one parallel stage with per-agent outcome and the shared-name title', () => {
+    it('builds one parallel stage with per-agent outcome and the agent names as the title', () => {
       expect(scenario.stages).toHaveLength(1)
-      expect(stage).toMatchObject({ id: 'stage:call1:GateA', number: 1, isParallel: true, isSingleAgent: false, cleanTitle: 'Gate' })
+      expect(stage).toMatchObject({ id: 'stage:call1:GateA', number: 1, isParallel: true, isSingleAgent: false, cleanTitle: 'GateA, GateB' })
       expect(stage.agents[0]).toMatchObject({ name: 'GateA', whatItDid: 'Passed a11y scan', status: 'finished' })
       expect(stage.agents[1]).toMatchObject({ name: 'GateB', status: 'failed' })
     })
@@ -163,10 +163,27 @@ describe('fromTranscript', () => {
     })
   })
 
-  it('cleans the stage title and keeps the raw first line', () => {
-    const stage = fromTranscript([subagentItem({ name: 'A', context: 'Repo C:\\x\\worktrees\\y\nGoal: Audit login' })], []).stages[0]!
-    expect(stage.cleanTitle).toBe('Audit login')
-    expect(stage.rawLabel).toContain('worktrees')
+  describe('given Stages that share one context preamble (FR-833)', () => {
+    const preamble = 'Repo C:\\x\\worktrees\\y\n## Rules (HARD)\nNever push'
+    const items = [
+      subagentItem({ name: 'A', id: 'a', toolCallId: 'c1', messageId: 'm1', context: preamble, stageTitle: 'Audit the login flow' }),
+      assistantText('t'),
+      subagentItem({ name: 'B', id: 'b', toolCallId: 'c2', messageId: 'm2', context: preamble, stageTitle: 'Fix the flaky build' }),
+      assistantText('u'),
+      subagentItem({ name: 'C', id: 'c', toolCallId: 'c3', messageId: 'm3', context: preamble })
+    ]
+
+    it('gives each its own title, and the agent names when an item carries none', () => {
+      // Mutation: fall back to the shared context's first line, or drop the title off the item.
+      const scenario = fromTranscript(items, [])
+      expect(scenario.stages.map((stage) => stage.cleanTitle)).toEqual(['Audit the login flow', 'Fix the flaky build', 'C'])
+      expect(scenario.stages[0]).not.toHaveProperty('rawLabel')
+    })
+
+    it('lets the live summary title win over the item title', () => {
+      const scenario = fromTranscript([items[0]!], [subagentSummary({ nameOrTask: 'A', toolCallId: 'c1', stageTitle: 'Live title' })])
+      expect(scenario.stages[0]!.cleanTitle).toBe('Live title')
+    })
   })
 
   it('returns an empty scenario for no subagent items', () => {
