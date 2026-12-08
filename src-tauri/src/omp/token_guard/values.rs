@@ -102,8 +102,8 @@ pub fn default_for(key: &str) -> Option<Value> {
         "providers.cacheRetention" => json!("long"),
         "task.maxConcurrency" => json!(6),
         "autolearn.autoContinue" => json!(false),
-        "advisor.reviewMode" => json!("agent-end"),
-        "modelRoles.advisor" => json!("github-copilot/gemini-4-argon:auto"),
+        // Refract never picks an advisor for the user (#2631): unset until one is chosen.
+        "advisor.reviewMode" | "modelRoles.advisor" => Value::Null,
         "grep.contextBefore" => json!(0),
         "grep.contextAfter" => json!(1),
         "read.defaultLimit" => json!(1000),
@@ -332,24 +332,31 @@ fn omp_error(err: OmpConfigError) -> String {
 }
 
 /// Reads every key from the global omp config with one `omp config list`.
-pub async fn load_global_with(executor: &dyn OmpExecutor) -> Result<Global, String> {
+pub async fn load_global_with(
+    executor: &dyn OmpExecutor,
+    config: Option<&Path>,
+) -> Result<Global, String> {
     let list = list_config_with(executor, &[])
         .await
         .map_err(|err| format!("Could not read token guard values: {}", err.message))?;
-    let global = Global::from_list(&list);
+    let mut global = Global::from_list(&list);
+    // The list shows omp's own `turn` for an unset review mode; only a stored one is a value.
+    if !review_mode_is_stored(config).await {
+        global.values.remove(REVIEW_MODE_KEY);
+    }
     remember(&global);
     Ok(global)
 }
 
-pub async fn load_global() -> Result<Global, String> {
-    load_global_with(&RealOmpExecutor).await
+pub async fn load_global(config: Option<&Path>) -> Result<Global, String> {
+    load_global_with(&RealOmpExecutor, config).await
 }
 
 /// The remembered snapshot, or a fresh read when there is none yet.
-async fn current(executor: &dyn OmpExecutor) -> Result<Global, String> {
+async fn current(executor: &dyn OmpExecutor, config: Option<&Path>) -> Result<Global, String> {
     match cached() {
         Some(global) => Ok(global),
-        None => load_global_with(executor).await,
+        None => load_global_with(executor, config).await,
     }
 }
 
@@ -391,6 +398,24 @@ fn is_unset(key: &str, value: &Value) -> bool {
     value.is_null() && default_for(key).is_some_and(|d| d.is_null())
 }
 
+const ADVISOR_ROLE_KEY: &str = "modelRoles.advisor";
+const REVIEW_MODE_KEY: &str = "advisor.reviewMode";
+
+/// Whether the global config file itself holds a review mode. `omp config list` cannot say: it
+/// shows omp's own `turn` for an unset key. Only a missing file, or a readable one without the key,
+/// is "not stored"; no path, an unreadable file or an unreadable shape counts as stored, so a
+/// user's choice is never dropped or overwritten.
+async fn review_mode_is_stored(config: Option<&Path>) -> bool {
+    let Some(config) = config else {
+        return true;
+    };
+    match tokio::fs::read_to_string(config).await {
+        Ok(text) => config_yaml::string_at(&text, &["advisor", "reviewMode"])
+            .map_or(true, |stored| stored.is_some()),
+        Err(err) => err.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Writes one key to the global omp config. The advisor role is read-merge-written because `omp config get modelRoles.advisor` is unsupported.
 pub async fn write_key(
     executor: &dyn OmpExecutor,
@@ -398,6 +423,13 @@ pub async fn write_key(
     value: &Value,
     config: Option<&Path>,
 ) -> Result<(), String> {
+    if key == ADVISOR_ROLE_KEY && value.is_null() {
+        // `omp config reset modelRoles.advisor` would not drop the key from the role record.
+        return set_model_role_with(executor, "advisor", None)
+            .await
+            .map(|_| ())
+            .map_err(omp_error);
+    }
     if is_unset(key, value) {
         let args = ["config", "reset", key, "--json"].map(String::from);
         return executor
@@ -407,7 +439,7 @@ pub async fn write_key(
             .map_err(omp_error);
     }
     validate(key, value)?;
-    if key == "modelRoles.advisor" {
+    if key == ADVISOR_ROLE_KEY {
         let selector = value.as_str().unwrap_or_default();
         return set_model_role_with(executor, "advisor", Some(selector))
             .await
@@ -435,12 +467,28 @@ pub async fn set(
         forget();
         return Err(err);
     }
-    let mut global = current(executor).await?;
+    // Choosing an advisor turns review on, unless the user already chose a cadence. The write lives
+    // here, not in `write_key`, so the migration's raw writes never add a review mode.
+    let turns_review_on =
+        key == ADVISOR_ROLE_KEY && !value.is_null() && !review_mode_is_stored(config).await;
+    if turns_review_on {
+        let agent_end = json!("agent-end");
+        if let Err(err) = set_config_with(executor, REVIEW_MODE_KEY, &agent_end, &[]).await {
+            forget();
+            return Err(omp_error(err));
+        }
+    }
+    let mut global = current(executor, config).await?;
     // An unset key has no value in the snapshot, as in a fresh `omp config list`.
     if value.is_null() {
         global.values.remove(key);
     } else {
         global.values.insert(key.to_string(), value);
+    }
+    if turns_review_on {
+        global
+            .values
+            .insert(REVIEW_MODE_KEY.to_string(), json!("agent-end"));
     }
     remember(&global);
     Ok(global)
@@ -457,7 +505,7 @@ pub async fn reset(
 }
 
 /// Writes Refract's default for every key that has a value to write (the "Optimise token usage"
-/// button). A cost cap is the user's budget, not a token saving, so it is left as it is.
+/// button). The cost caps and the advisor keys have no default, so they are left as they are.
 pub async fn reset_all(
     executor: &dyn OmpExecutor,
     config: Option<&Path>,
@@ -469,7 +517,8 @@ pub async fn reset_all(
             return Err(err);
         }
     }
-    let mut global = current(executor).await?;
+    let mut global = current(executor, config).await?;
+    // Keeps the cost caps and the advisor keys: their default is unset, so `defaults()` omits them.
     let caps: ValueMap = global
         .values
         .iter()

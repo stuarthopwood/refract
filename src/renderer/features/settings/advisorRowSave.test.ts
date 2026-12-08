@@ -52,8 +52,8 @@ describe('advisorSaveAnnouncement', () => {
     expect(advisorSaveAnnouncement(false, { state: 'saved' }, 'anthropic/claude-opus')).toBe('Advisor saved; applies to new Sessions')
   })
 
-  it('announces a reset to the Refract default', () => {
-    expect(advisorSaveAnnouncement(false, { state: 'saved' }, null)).toBe('Advisor reset to the Refract default')
+  it('announces that a reset clears the model and falls back to Slow when the Advisor is on', () => {
+    expect(advisorSaveAnnouncement(false, { state: 'saved' }, null)).toBe('Advisor model cleared; uses Slow when the Advisor is on')
   })
 
   it('prefers the caller-supplied announcement on success', () => {

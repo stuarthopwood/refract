@@ -147,7 +147,7 @@ mod tests {
         assert!(text.contains("  modelThresholds: {}\n"));
         assert!(text.contains("  methodOrder:\n    - \"snapcompact\"\n    - \"shake\"\n"));
         assert!(text.contains("  systemPrompt: \"none\"\n"));
-        assert!(text.contains("modelRoles:\n  advisor: \"github-copilot/gemini-4-argon:auto\"\n"));
+        assert!(!text.contains("advisor"), "{text}");
     }
 
     #[test]
