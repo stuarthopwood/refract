@@ -73,11 +73,35 @@ interface RewindRequest {
   draft: RewindDraft
 }
 
+/** What `useConversationActions` hands its consumers. */
+export interface ConversationActions {
+  /** Null when Rewind and Fork can run; otherwise the text to show as the disabled reason. */
+  reason: string | null
+  canAct: boolean
+  busy: boolean
+  working: 'rewind' | 'fork' | null
+  actionError: { entryId: string; message: string } | null
+  setActionError: (error: { entryId: string; message: string } | null) => void
+  notice: string | null
+  setNotice: (notice: string | null) => void
+  summarize: boolean
+  setSummarize: (summarize: boolean) => void
+  rewindEntry: ConversationTreeEntry | null
+  fork: (entry: ConversationTreeEntry) => Promise<void>
+  requestRewind: (entry: ConversationTreeEntry, draft: RewindDraft) => void
+  rewindToHere: (entry: ConversationTreeEntry) => void
+  editAndResend: (entry: ConversationTreeEntry) => void
+  cancelRewind: () => void
+  confirmRewind: () => Promise<void>
+  focusComposerIfPending: () => boolean
+  focusComposerAfterClose: (event: Event) => boolean
+}
+
 /**
  * Rewind, Fork, Edit and resend for one Session. `onDone` runs after a Fork or a Rewind took effect, told which (the
  * tree dialog closes itself there). A Rewind is two steps: a request opens the confirmation, `confirmRewind` runs it.
  */
-export function useConversationActions(sessionId: string, onDone?: (kind: 'fork' | 'rewind') => void) {
+export function useConversationActions(sessionId: string, onDone?: (kind: 'fork' | 'rewind') => void): ConversationActions {
   const reason = useSessionsStore((s) => refusalReason(s.sessions.find((x) => x.id === sessionId)?.status, isOpening(s, sessionId)))
   const [rewindRequest, setRewindRequest] = useState<RewindRequest | null>(null)
   const [summarize, setSummarize] = useState(false)

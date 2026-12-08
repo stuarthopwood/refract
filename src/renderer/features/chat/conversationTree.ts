@@ -4,6 +4,7 @@ import type { IpcError, Result } from '../../../shared/ipc'
 import type { ConversationTreeEntry } from '../../../shared/model'
 
 export const NOT_IDLE_TREE_REASON = 'Rewind and Fork are available only while the agent is idle.'
+export const NOT_CURRENT_TREE_REASON = 'Switch to this Conversation to rewind or fork.'
 export const NO_AGENT_TREE_MESSAGE = 'The agent is not running, so there is no Conversation tree to show. Open the Session to start it.'
 export const FILES_NOT_CHANGED = 'Files in the worktree are not changed.'
 /** Deepest indent step shown; a long chain of replies would otherwise push the text off the row. */

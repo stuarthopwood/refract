@@ -16,6 +16,8 @@ export interface ConversationTreeRowProps {
   isLeaf: boolean
   /** Rewind and Fork are refused while the agent works; `reasonId` names the text that says why. */
   actionsDisabled: boolean
+  /** Labels are written through the live process, so they are refused on a Conversation that is not the current one; `reasonId` says why. */
+  labelDisabled?: boolean
   reasonId: string | undefined
   /** The failure of this row's Rewind or Fork, shown on the action itself. */
   actionError: string | null
@@ -25,7 +27,7 @@ export interface ConversationTreeRowProps {
   onLabel(entry: ConversationTreeEntry, label: string): Promise<string | null>
 }
 
-function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reasonId, actionError, onRewind, onFork, onLabel }: ConversationTreeRowProps) {
+function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelDisabled = false, reasonId, actionError, onRewind, onFork, onLabel }: ConversationTreeRowProps) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
@@ -47,6 +49,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
   }, [editing])
 
   function startEditing() {
+    if (labelDisabled) return
     setDraft(entry.label ?? '')
     setLabelError(null)
     setEditing(true)
@@ -136,7 +139,14 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
           >
             Fork from here
           </Button>
-          <IconButton ref={editButtonRef} label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${preview.slice(0, 40)}`} onClick={startEditing}>
+          <IconButton
+            ref={editButtonRef}
+            label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${preview.slice(0, 40)}`}
+            aria-disabled={labelDisabled}
+            aria-describedby={labelDisabled ? reasonId : undefined}
+            className={cn(labelDisabled && 'opacity-50')}
+            onClick={startEditing}
+          >
             <TagIcon />
           </IconButton>
         </div>

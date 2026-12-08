@@ -290,6 +290,7 @@ const REQUEST_LANES = {
   CONVERSATIONS_OPEN: 'R1',
   CONVERSATIONS_DELETE: 'R1', // #2161, ipc/conversations_delete.rs
   CONVERSATIONS_TREE: 'R1', // #696, ipc/conversations_tree.rs
+  CONVERSATIONS_TREE_OF: 'R1', // ipc/conversations_tree.rs
   CONVERSATIONS_REWIND: 'R1',
   CONVERSATIONS_FORK: 'R1',
   CONVERSATIONS_LABEL: 'R1',

@@ -216,6 +216,7 @@ const refract: RefractApi = {
     open: (sessionId, file) => request<SessionSnapshot>(IPC_REQUESTS.CONVERSATIONS_OPEN, sessionId, file),
     delete: (sessionId, file) => request<{ bytesFreed: number }>(IPC_REQUESTS.CONVERSATIONS_DELETE, sessionId, file),
     tree: (sessionId) => request<ConversationTree>(IPC_REQUESTS.CONVERSATIONS_TREE, sessionId),
+    treeOf: (sessionId, file) => request<ConversationTree>(IPC_REQUESTS.CONVERSATIONS_TREE_OF, sessionId, file),
     rewind: (sessionId, entryId, summarize) => request<RewindResult>(IPC_REQUESTS.CONVERSATIONS_REWIND, sessionId, entryId, summarize ?? false),
     fork: (sessionId, entryId) => request<ForkResult>(IPC_REQUESTS.CONVERSATIONS_FORK, sessionId, entryId),
     label: (sessionId, entryId, label) => request<null>(IPC_REQUESTS.CONVERSATIONS_LABEL, sessionId, entryId, label),
