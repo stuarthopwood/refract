@@ -74,7 +74,7 @@ impl SessionAgent {
         }
     }
 
-    async fn running_subagent_ids(&self) -> Result<Vec<String>, String> {
+    pub(super) async fn running_subagent_ids(&self) -> Result<Vec<String>, String> {
         let command = json!({ "type": "get_subagents" });
         match self.request_rpc(command, SUBAGENT_RPC_TIMEOUT_MS).await {
             Ok(response) => listed_ids(&response),
@@ -106,6 +106,38 @@ impl SessionAgent {
         true
     }
 
+    /// Cancels `ids` concurrently, so N subagents cost one RPC timeout. Returns the sorted cancelled
+    /// and failed ids (failed ones carry their reason); `what` names the caller in the log.
+    pub(super) async fn cancel_ids(
+        &self,
+        ids: Vec<String>,
+        what: &str,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut requests = JoinSet::new();
+        for id in ids {
+            let agent = self.arc();
+            requests.spawn(async move {
+                let outcome = agent.cancel_subagent(&id).await;
+                (id, outcome)
+            });
+        }
+        let (mut cancelled, mut failed) = (Vec::new(), Vec::new());
+        while let Some(joined) = requests.join_next().await {
+            let Ok((id, outcome)) = joined else { continue };
+            match outcome {
+                Outcome::Cancelled => cancelled.push(id),
+                Outcome::NothingToCancel => {}
+                Outcome::Failed(reason) => {
+                    log::warn!("{what}: could not cancel subagent {id}: {reason}");
+                    failed.push(format!("{id} ({reason})"));
+                }
+            }
+        }
+        cancelled.sort();
+        failed.sort();
+        (cancelled, failed)
+    }
+
     /// Cancels every running subagent. A listing or cancel failure never stops the pause; it only
     /// shows as a notice. The cancels go out concurrently so N subagents cost one RPC timeout.
     pub(super) async fn cancel_running_subagents(&self) {
@@ -125,28 +157,7 @@ impl SessionAgent {
         if !self.is_gating().await {
             return;
         }
-        let mut requests = JoinSet::new();
-        for id in ids {
-            let agent = self.arc();
-            requests.spawn(async move {
-                let outcome = agent.cancel_subagent(&id).await;
-                (id, outcome)
-            });
-        }
-        let (mut cancelled, mut failed) = (Vec::new(), Vec::new());
-        while let Some(joined) = requests.join_next().await {
-            let Ok((id, outcome)) = joined else { continue };
-            match outcome {
-                Outcome::Cancelled => cancelled.push(id),
-                Outcome::NothingToCancel => {}
-                Outcome::Failed(reason) => {
-                    log::warn!("pause: could not cancel subagent {id}: {reason}");
-                    failed.push(format!("{id} ({reason})"));
-                }
-            }
-        }
-        cancelled.sort();
-        failed.sort();
+        let (cancelled, failed) = self.cancel_ids(ids, "pause").await;
         let mut notices = Vec::new();
         if !cancelled.is_empty() {
             notices.push((format!("Pause cancelled {}.", describe(&cancelled)), "info"));

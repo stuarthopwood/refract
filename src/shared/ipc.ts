@@ -2,7 +2,6 @@
 export type AgentToolName = 'refract_list_panels' | 'refract_open_panel' | 'refract_invoke_panel_action';
 export interface AgentToolCall { sessionId: string; callId: string; tool: AgentToolName; args: Record<string, unknown> }
 export type AgentToolReply = { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
-
 import type { GithubChangedPayload } from './ipc-github-changed';
 import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts';
 import type { LowMemoryWarning } from './lowMemoryWarning';
@@ -574,7 +573,8 @@ export const IPC_EVENTS = {
   UI_OPEN_SESSION: 'ui:open-session',
   MEMORY_WARNING: 'memory:warning',
   TOKEN_GUARD_LAUNCH_WARNING: 'token-guard:launch-warning',
-  TOKEN_GUARD_CALLS: 'token-guard:calls', TOKEN_GUARD_AUTO_HANDOFF: 'token-guard:auto-handoff',
+  TOKEN_GUARD_CALLS: 'token-guard:calls',
+  TOKEN_GUARD_AUTO_HANDOFF: 'token-guard:auto-handoff',
   AGENT_TOOLS_CALL: 'agent-tools:call',
   ADVISOR_ROSTER_DETECTED: 'advisor-roster:detected',
   READOUT_UPDATE: 'readout:update',

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::start_with_message::{FirstMessage, StartStage};
+use super::start_with_message::{FirstMessage, StartStage, StartThenSendError};
 use super::{AgentError, SessionAgent, SessionStatus};
 
 const SUMMARY_PROMPT: &str = "Write a handoff summary so a fresh conversation can continue this work: the goal, what is done, decisions made, files touched, open problems, and the exact next step. Reply with the summary only; do not call any tools.";
@@ -18,9 +18,36 @@ fn truncate_summary(summary: &str) -> String {
     }
 }
 
+/// Maps a failed start-and-send to the handoff error; after the new Conversation exists the old one is gone.
+pub(super) fn handoff_start_error(failed: StartThenSendError) -> AgentError {
+    match failed.stage {
+        StartStage::BeforeNew => failed.error,
+        StartStage::AfterNew => AgentError::new(
+            "handoff-send-failed",
+            format!(
+                "The new Conversation was started but the summary could not be sent: {}",
+                failed.error.message
+            ),
+        ),
+    }
+}
+
 impl SessionAgent {
     /// Only while idle with a live process. A failure before the new Conversation exists leaves the old one intact.
     pub async fn hand_off(&self) -> Result<(), AgentError> {
+        let summary = self.write_handoff_summary().await?;
+        self.start_conversation_then_send(FirstMessage {
+            text: format!("Continuing from a previous conversation. Handoff summary:\n\n{summary}"),
+            handoff_note: false,
+        })
+        .await
+        .map_err(handoff_start_error)?;
+        Ok(())
+    }
+
+    /// Asks the idle agent for the handoff summary and waits for it; shared by the manual and the
+    /// automatic handoff. Nothing is stopped or started here.
+    pub(super) async fn write_handoff_summary(&self) -> Result<String, AgentError> {
         let before = {
             let state = self.state.lock().await;
             if state.status != SessionStatus::Idle || state.process.is_none() {
@@ -48,23 +75,7 @@ impl SessionAgent {
                 "The agent returned no summary, so nothing was handed off.".to_string(),
             )
         })?;
-        let summary = truncate_summary(&summary);
-        self.start_conversation_then_send(FirstMessage {
-            text: format!("Continuing from a previous conversation. Handoff summary:\n\n{summary}"),
-            handoff_note: false,
-        })
-        .await
-        .map_err(|failed| match failed.stage {
-            StartStage::BeforeNew => failed.error,
-            StartStage::AfterNew => AgentError::new(
-                "handoff-send-failed",
-                format!(
-                    "The new Conversation was started but the summary could not be sent: {}",
-                    failed.error.message
-                ),
-            ),
-        })?;
-        Ok(())
+        Ok(truncate_summary(&summary))
     }
 
     /// Polls for a later, settled turn generation while the Session is idle.

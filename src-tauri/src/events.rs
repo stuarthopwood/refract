@@ -9,6 +9,7 @@ use crate::store::registry::RegistryStore;
 pub(crate) mod checklist;
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
+mod handoff;
 #[cfg(test)]
 pub(crate) mod list_changed;
 
@@ -41,6 +42,7 @@ pub const UI_REVEAL_CHECKLIST_ITEM: &str = "ui:reveal-checklist-item";
 pub const MEMORY_WARNING: &str = "memory:warning";
 pub const TOKEN_GUARD_LAUNCH_WARNING: &str = "token-guard:launch-warning";
 pub const TOKEN_GUARD_CALLS: &str = "token-guard:calls";
+pub const TOKEN_GUARD_AUTO_HANDOFF: &str = "token-guard:auto-handoff";
 pub const ADVISOR_ROSTER_DETECTED: &str = "advisor-roster:detected";
 pub const READOUT_UPDATE: &str = "readout:update";
 pub const ADVISOR_UPDATE: &str = "advisor:update";
