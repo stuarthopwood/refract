@@ -110,7 +110,7 @@ describe('Value set toggle', () => {
     focused: false,
     onToggle: () => {},
     onNeedsValue: () => {},
-    onDoItem: () => {},
+    onRunWithAgent: () => {},
     onTextChange: () => {},
     onSend: () => {},
     onClose: () => {},

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeItem } from './checklist-fixtures'
-import { byteLength, canDoItem, canRefocusAfterSend, deliveryLine, derivePresentation, dismissForm, doItemHint, doItemLabel, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, sendBlock, sendLabel, shouldFocusOnOpen, showsDoItem, submitAndRefocus } from './item-controls'
+import { byteLength, canRefocusAfterSend, canRunWithAgent, deliveryLine, derivePresentation, dismissForm, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, runWithAgentLabel, runWithAgentReason, sendBlock, sendLabel, shouldFocusOnOpen, showsRunWithAgent, submitAndRefocus } from './item-controls'
 
 describe('item-controls', () => {
   it('awaiting_input_when_requires_value_and_no_value', () => {
@@ -14,26 +14,33 @@ describe('item-controls', () => {
     expect(derivePresentation(makeItem({ id: 'a', status: 'in_progress', requiresValue: true }))).toBe('in_progress')
   })
 
-  it('do_item_needs_developer_value', () => {
+  it('run_with_agent_needs_developer_value', () => {
     const needs = { id: 'a', requiresValue: true }
-    expect(canDoItem(makeItem({ ...needs }))).toBe(false)
-    expect(canDoItem(makeItem({ ...needs, value: 'v', valueBy: 'agent' }))).toBe(false)
-    expect(canDoItem(makeItem({ ...needs, value: 'v', valueBy: 'developer' }))).toBe(true)
-    expect(canDoItem(makeItem({ id: 'a' }))).toBe(true)
+    expect(canRunWithAgent(makeItem({ ...needs }))).toBe(false)
+    expect(canRunWithAgent(makeItem({ ...needs, value: 'v', valueBy: 'agent' }))).toBe(false)
+    expect(canRunWithAgent(makeItem({ ...needs, value: 'v', valueBy: 'developer' }))).toBe(true)
+    expect(canRunWithAgent(makeItem({ id: 'a' }))).toBe(true)
   })
 
-  it('do_item_hidden_for_human_or_complete', () => {
-    expect(showsDoItem(makeItem({ id: 'a', owner: 'human' }))).toBe(false)
-    expect(showsDoItem(makeItem({ id: 'a', status: 'complete' }))).toBe(false)
-    expect(showsDoItem(makeItem({ id: 'a', agentCompletable: false }))).toBe(false)
-    expect(showsDoItem(makeItem({ id: 'a', owner: 'either' }))).toBe(true)
+  it('run_with_agent_shows_for_open_agent_and_shared_steps_only', () => {
+    expect(showsRunWithAgent(makeItem({ id: 'a', owner: 'agent' }))).toBe(true)
+    expect(showsRunWithAgent(makeItem({ id: 'a', owner: 'either' }))).toBe(true)
+    expect(showsRunWithAgent(makeItem({ id: 'a', owner: 'human' }))).toBe(false)
+    expect(showsRunWithAgent(makeItem({ id: 'a', owner: 'agent', status: 'complete' }))).toBe(false)
+    expect(showsRunWithAgent(makeItem({ id: 'a', owner: 'either', status: 'complete' }))).toBe(false)
+    expect(showsRunWithAgent(makeItem({ id: 'a', agentCompletable: false }))).toBe(false)
   })
 
-  it('do_item_stays_shown_but_cannot_be_sent_while_in_progress', () => {
+  it('run_with_agent_stays_shown_but_cannot_be_sent_while_in_progress', () => {
     const working = makeItem({ id: 'a', status: 'in_progress' })
-    expect(showsDoItem(working)).toBe(true)
-    expect(canDoItem(working)).toBe(false)
+    expect(showsRunWithAgent(working)).toBe(true)
+    expect(canRunWithAgent(working)).toBe(false)
   })
+
+  it('a_waiting_step_cannot_be_run', () => {
+    expect(canRunWithAgent(makeItem({ id: 'a', dependsOn: ['x'], waitingOn: ['x'] }))).toBe(false)
+  })
+
 
   it('delivery_lines_for_sent_queued_held_not_running', () => {
     expect(deliveryLine('sent')).toBeNull()
@@ -95,14 +102,26 @@ describe('item-controls', () => {
     expect(focus).toHaveBeenCalledOnce()
   })
 
-  it('do_item_label_and_hint_say_why_it_cannot_go', () => {
+  it('run_with_agent_label_says_what_the_step_is_doing', () => {
+    expect(runWithAgentLabel(makeItem({ id: 'a' }))).toBe('Run with agent')
+    expect(runWithAgentLabel(makeItem({ id: 'a', status: 'in_progress' }))).toBe('Agent is doing this item')
+  })
+
+  it('run_with_agent_reason_names_every_unfinished_dependency_without_first', () => {
+    expect(runWithAgentReason(makeItem({ id: 'a', dependsOn: ['3'], waitingOn: ['3'] }), true)).toBe('Waiting on #3')
+    expect(runWithAgentReason(makeItem({ id: 'a', dependsOn: ['3', '5'], waitingOn: ['3', '5'] }), true)).toBe('Waiting on #3, #5')
+  })
+
+  it('run_with_agent_reason_puts_a_wait_before_a_stopped_agent_and_stays_null_when_it_can_go', () => {
+    expect(runWithAgentReason(makeItem({ id: 'a', dependsOn: ['3'], waitingOn: ['3'] }), false)).toBe('Waiting on #3')
     const plain = makeItem({ id: 'a' })
-    expect(doItemLabel(plain)).toBe('Do this item')
-    expect(doItemLabel(makeItem({ id: 'a', status: 'in_progress' }))).toBe('Agent is doing this item')
-    expect(doItemHint(plain, true)).toBeNull()
-    expect(doItemHint(plain, false)).toContain('not running')
-    expect(doItemHint(makeItem({ id: 'a', requiresValue: true }), true)).toBeNull()
-    expect(doItemHint(makeItem({ id: 'a', status: 'in_progress' }), false)).toBeNull()
+    expect(runWithAgentReason(plain, true)).toBeNull()
+    expect(runWithAgentReason(plain, false)).toContain('not running')
+  })
+
+  it('run_with_agent_reason_is_null_when_the_row_already_says_why', () => {
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true }), true)).toBeNull()
+    expect(runWithAgentReason(makeItem({ id: 'a', status: 'in_progress' }), false)).toBeNull()
   })
 
   it('a_note_is_stale_once_the_revision_or_the_status_moves', () => {

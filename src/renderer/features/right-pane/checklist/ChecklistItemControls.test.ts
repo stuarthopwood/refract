@@ -1,7 +1,7 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { markupText } from '@/features/settings/markupText'
 import type * as DraftsModule from '@/state/checklist-drafts'
 import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
@@ -48,7 +48,7 @@ const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props =
   focused: false,
   onToggle: () => {},
   onNeedsValue: () => {},
-  onDoItem: () => {},
+  onRunWithAgent: () => {},
   onTextChange: () => {},
   onSend: () => {},
   onClose: () => {},
@@ -72,7 +72,31 @@ const buttonWith = (root: ReactElement, match: (props: Record<string, unknown>) 
 const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControlsView, baseProps(item, overrides))))
 const isDisclosure = (props: Record<string, unknown>): boolean => 'aria-expanded' in props
-const isDoItem = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)
+const isRunWithAgent = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)
+
+/** The text of every tooltip body in a rendered tree; the closed Radix portal is not in static markup, so the tree is read instead. */
+const tooltipTexts = (root: ReactElement): string[] => {
+  const found: string[] = []
+  const walk = (node: ReactNode): void => {
+    Children.forEach(node, (child) => {
+      if (!isValidElement<Record<string, unknown>>(child)) return
+      if (child.type === TooltipContent && typeof child.props.children === 'string') found.push(child.props.children)
+      walk(child.props.children as ReactNode)
+    })
+  }
+  walk(root)
+  return found
+}
+
+/** The text of the element an opening tag's aria-describedby points at. */
+const describedText = (markup: string, tag: string): string | null => {
+  const id = /aria-describedby="([^"]+)"/.exec(tag)?.[1]
+  if (id === undefined) return null
+  const target = new RegExp(`<p id="${id}"[^>]*>[\\s\\S]*?</p>`).exec(markup)?.[0]
+  return target === undefined ? null : markupText(target).trim()
+}
+
+const runTag = (markup: string): string => /<button[^>]*aria-label="Run with agent: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
 
 describe('ChecklistItemControls', () => {
   it('disclosure_opens_one_form', () => {
@@ -107,26 +131,28 @@ describe('ChecklistItemControls', () => {
     expect(html(makeItem({ id: 'a', requiresValue: true, value: 'v' }))).not.toContain('Needs a value')
   })
 
-  it('do_item_calls_item_message_complete', () => {
-    const onDoItem = vi.fn()
-    const button = buttonWith(view(makeItem({ id: 'a' }), { onDoItem }), isDoItem)
+  it('run_with_agent_calls_item_message_complete', () => {
+    const onRunWithAgent = vi.fn()
+    const button = buttonWith(view(makeItem({ id: 'a' }), { onRunWithAgent }), isRunWithAgent)
     expect(button?.props['aria-disabled']).toBe(false)
     ;(button?.props.onClick as () => void)()
-    expect(onDoItem).toHaveBeenCalledOnce()
-    expect(markupText(html(makeItem({ id: 'a' })))).toContain('Do this item')
+    expect(onRunWithAgent).toHaveBeenCalledOnce()
+    expect(markupText(html(makeItem({ id: 'a' })))).toContain('Run with agent')
 
     const blocked = vi.fn()
-    const needsValue = buttonWith(view(makeItem({ id: 'a', requiresValue: true }), { onDoItem: blocked }), isDoItem)
+    const needsValue = buttonWith(view(makeItem({ id: 'a', requiresValue: true }), { onRunWithAgent: blocked }), isRunWithAgent)
     ;(needsValue?.props.onClick as () => void)()
-    const stopped = buttonWith(view(makeItem({ id: 'a' }), { onDoItem: blocked, agentRunning: false }), isDoItem)
+    const stopped = buttonWith(view(makeItem({ id: 'a' }), { onRunWithAgent: blocked, agentRunning: false }), isRunWithAgent)
     ;(stopped?.props.onClick as () => void)()
-    const sending = buttonWith(view(makeItem({ id: 'a' }), { onDoItem: blocked, inFlight: true }), isDoItem)
+    const sending = buttonWith(view(makeItem({ id: 'a' }), { onRunWithAgent: blocked, inFlight: true }), isRunWithAgent)
     ;(sending?.props.onClick as () => void)()
+    const waiting = buttonWith(view(makeItem({ id: 'a', dependsOn: ['3'], waitingOn: ['3'] }), { onRunWithAgent: blocked }), isRunWithAgent)
+    ;(waiting?.props.onClick as () => void)()
     expect(blocked).not.toHaveBeenCalled()
   })
 
-  it('do_item_stays_mounted_aria_disabled_while_in_progress', () => {
-    const onDoItem = vi.fn()
+  it('run_with_agent_stays_mounted_aria_disabled_while_in_progress', () => {
+    const onRunWithAgent = vi.fn()
     const working = makeItem({ id: 'a', status: 'in_progress' })
     const markup = html(working)
     // The in-flight control is an icon-only spinner button, so its words are the aria-label.
@@ -134,15 +160,75 @@ describe('ChecklistItemControls', () => {
     expect(tagMatch).toContain('aria-disabled="true"')
     expect(tagMatch).toContain('aria-busy="true"')
     expect(tagMatch).not.toMatch(/\sdisabled=""/)
-    const button = buttonWith(view(working, { onDoItem }), isDoItem)
+    const button = buttonWith(view(working, { onRunWithAgent }), isRunWithAgent)
     ;(button?.props.onClick as () => void)()
-    expect(onDoItem).not.toHaveBeenCalled()
-    expect(markupText(markup)).not.toContain('Do this item')
+    expect(onRunWithAgent).not.toHaveBeenCalled()
+    expect(markupText(markup)).not.toContain('Run with agent')
+  })
+
+  it.each([
+    { owner: 'agent', status: 'next', shown: true },
+    { owner: 'either', status: 'next', shown: true },
+    { owner: 'human', status: 'next', shown: false },
+    { owner: 'agent', status: 'complete', shown: false },
+    { owner: 'either', status: 'complete', shown: false },
+    { owner: 'human', status: 'complete', shown: false },
+    { owner: 'agent', status: 'in_progress', shown: false },
+    { owner: 'either', status: 'in_progress', shown: false }
+  ] as const)('run_with_agent_label_for_a_$owner_step_that_is_$status_is_shown_$shown', ({ owner, status, shown }) => {
+    const markup = html(makeItem({ id: 'a', owner, status }))
+    expect(markupText(markup).includes('Run with agent')).toBe(shown)
+    expect(runTag(markup) !== '').toBe(shown)
+  })
+
+  it('a_human_step_that_is_in_progress_has_no_in_flight_indicator', () => {
+    expect(html(makeItem({ id: 'a', owner: 'human', status: 'in_progress' }))).not.toContain('Agent is doing this item')
+  })
+
+  it('run_with_agent_name_starts_with_its_visible_label', () => {
+    const markup = html(makeItem({ id: 'a', text: 'Write the spec' }))
+    expect(runTag(markup)).toContain('aria-label="Run with agent: Write the spec"')
+  })
+
+  it('the_visible_label_is_one_unbroken_text_node', () => {
+    // Mutation: insert a <br /> or a wrapper into the label and it can split mid-word at 240px.
+    const button = buttonWith(view(makeItem({ id: 'a' })), isRunWithAgent)
+    expect(button?.props.children).toBe('Run with agent')
+    expect(String(button?.props.className)).not.toMatch(/truncate|whitespace-nowrap|break-all/)
+  })
+
+  it.each([
+    { name: 'one_dependency', waitingOn: ['3'], reason: 'Waiting on #3' },
+    { name: 'several_dependencies', waitingOn: ['3', '5'], reason: 'Waiting on #3, #5' }
+  ])('a_step_waiting_on_$name_reads_the_same_reason_in_the_tooltip_and_the_description', ({ waitingOn, reason }) => {
+    const item = makeItem({ id: 'a', dependsOn: waitingOn, waitingOn })
+    const markup = html(item)
+    const tag = runTag(markup)
+    expect(tag).toContain('aria-disabled="true"')
+    expect(tag).not.toMatch(/\sdisabled=""/)
+    expect(describedText(markup, tag)).toBe(reason)
+    expect(tooltipTexts(view(item))).toContain(reason)
+  })
+
+  it('a_free_step_has_no_reason_and_no_description', () => {
+    const item = makeItem({ id: 'a' })
+    const tag = runTag(html(item))
+    expect(tag).toContain('aria-disabled="false"')
+    expect(tag).not.toContain('aria-describedby')
+    expect(tooltipTexts(view(item))).toEqual([])
+  })
+
+  it('with_no_agent_running_the_button_is_disabled_with_the_not_running_reason', () => {
+    const item = makeItem({ id: 'a' })
+    const markup = html(item, { agentRunning: false })
+    const tag = runTag(markup)
+    expect(tag).toContain('aria-disabled="true"')
+    expect(describedText(markup, tag)).toBe('The agent is not running, so it cannot do this item.')
   })
 
   it('hidden_for_human_or_complete_items', () => {
-    expect(html(makeItem({ id: 'a', owner: 'human' }))).not.toContain('Do this item')
-    expect(html(makeItem({ id: 'a', status: 'complete' }))).not.toContain('Do this item')
+    expect(html(makeItem({ id: 'a', owner: 'human' }))).not.toContain('Run with agent')
+    expect(html(makeItem({ id: 'a', status: 'complete' }))).not.toContain('Run with agent')
   })
 
   it('hint_is_text_linked_by_aria_describedby', () => {
@@ -239,19 +325,19 @@ describe('ChecklistItemControls', () => {
   })
 
   it('a_step_assigned_to_another_manager_keeps_every_control_for_the_developer', () => {
-    const onDoItem = vi.fn()
+    const onRunWithAgent = vi.fn()
     const own = makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer' })
     const theirs = makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer', assignee: 'm2' })
 
     const markup = html(theirs, { open: true })
     expect(markup).toContain('Ask or provide a value')
     expect(markup.match(/<form/g)).toHaveLength(1)
-    expect(markupText(markup)).toContain('Do this item')
-    const doItem = buttonWith(view(theirs, { onDoItem }), isDoItem)
-    expect(doItem?.props['aria-disabled']).toBe(buttonWith(view(own), isDoItem)?.props['aria-disabled'])
-    expect(doItem?.props['aria-disabled']).toBe(false)
-    ;(doItem?.props.onClick as () => void)()
-    expect(onDoItem).toHaveBeenCalledOnce()
+    expect(markupText(markup)).toContain('Run with agent')
+    const runWithAgent = buttonWith(view(theirs, { onRunWithAgent }), isRunWithAgent)
+    expect(runWithAgent?.props['aria-disabled']).toBe(buttonWith(view(own), isRunWithAgent)?.props['aria-disabled'])
+    expect(runWithAgent?.props['aria-disabled']).toBe(false)
+    ;(runWithAgent?.props.onClick as () => void)()
+    expect(onRunWithAgent).toHaveBeenCalledOnce()
 
     const needs = makeItem({ id: 'b', requiresValue: true, assignee: 'm2' })
     expect(markupText(html(needs))).toContain('Needs a value')

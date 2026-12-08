@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
 import { dependsOnLabel } from './DependsOnDisclosure'
 import { makeItem } from './checklist-fixtures'
-import { canDoItem, doItemHint, doItemLabel } from './item-controls'
+import { canRunWithAgent, runWithAgentLabel, runWithAgentReason } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { useChecklistHighlightStore } from '@/state/checklist-highlight'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -36,20 +36,20 @@ const join = makeItem({ id: 'i4', status: 'upcoming', agentCompletable: true, de
 const free = makeItem({ id: 'i1', status: 'next', agentCompletable: true })
 
 describe('ChecklistRow dependencies', () => {
-  it('names_who_it_waits_on_in_the_deps_toggle_with_the_hint_and_a_disabled_do_button_together', () => {
+  it('names_who_it_waits_on_in_the_deps_toggle_with_the_reason_and_a_disabled_run_button_together', () => {
     for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
       const html = render(item)
       expect(html).not.toContain('data-waiting-line')
       expect(html).toContain(`aria-label="${dependsOnLabel(item.dependsOn?.length ?? 0)} for ${item.text}. ${line}"`)
-      expect(canDoItem(item)).toBe(false)
-      expect(doItemHint(item, true)).toBe(`${line} first.`)
+      expect(canRunWithAgent(item)).toBe(false)
+      expect(runWithAgentReason(item, true)).toBe(line)
     }
   })
 
   it('shows_nothing_extra_on_an_item_that_waits_on_nothing', () => {
     expect(render(free)).not.toContain('data-waiting-line')
-    expect(canDoItem(free)).toBe(true)
-    expect(doItemHint(free, true)).toBeNull()
+    expect(canRunWithAgent(free)).toBe(true)
+    expect(runWithAgentReason(free, true)).toBeNull()
   })
 
   it('a_complete_item_never_shows_the_line', () => {
@@ -57,7 +57,7 @@ describe('ChecklistRow dependencies', () => {
   })
 })
 
-// The same chain and diamond as one checklist: the waiting line, the Do button, the highlight and the disclosure read one snapshot.
+// The same chain and diamond as one checklist: the waiting line, the Run with agent button, the highlight and the disclosure read one snapshot.
 describe('ChecklistRow dependencies agree for one checklist', () => {
   const i3 = makeItem({ id: 'i3', status: 'next' })
   const items = [free, chain, i3, join]
@@ -82,20 +82,20 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
       const waiting = item.waitingOn ?? []
       const count = (item.dependsOn ?? []).length
       expect(html.includes('Waiting on #'), item.id).toBe(waiting.length > 0)
-      expect(canDoItem(item), item.id).toBe(waiting.length === 0)
+      expect(canRunWithAgent(item), item.id).toBe(waiting.length === 0)
       expect(html, item.id).toContain(count === 0 ? `aria-label="Depends on for ${item.text}"` : `>${count} ${count === 1 ? 'dep' : 'deps'}</button>`)
     }
   })
 
-  it('a_waiting_row_renders_its_do_button_aria_disabled_with_the_hint_attached', () => {
+  it('a_waiting_row_renders_its_run_button_aria_disabled_with_the_reason_attached', () => {
     for (const item of [chain, join]) {
       const html = render(item)
-      const doButton = html.match(new RegExp(`<button[^>]*aria-label="${doItemLabel(item)}: ${item.text}"[^>]*>`))?.[0]
-      expect(doButton, item.id).toContain('aria-disabled="true"')
-      expect(doButton, item.id).toContain('aria-describedby=')
+      const runButton = html.match(new RegExp(`<button[^>]*aria-label="${runWithAgentLabel(item)}: ${item.text}"[^>]*>`))?.[0]
+      expect(runButton, item.id).toContain('aria-disabled="true"')
+      expect(runButton, item.id).toContain('aria-describedby=')
     }
     const unblocked = render(makeItem({ id: 'i1', status: 'next' }))
-    expect(unblocked.match(/<button[^>]*aria-label="Do this item[^>]*>/)?.[0]).toContain('aria-disabled="false"')
+    expect(unblocked.match(/<button[^>]*aria-label="Run with agent[^>]*>/)?.[0]).toContain('aria-disabled="false"')
   })
 
   it('hovering_the_join_marks_the_rows_it_waits_on_and_the_line_names_the_same_rows', () => {

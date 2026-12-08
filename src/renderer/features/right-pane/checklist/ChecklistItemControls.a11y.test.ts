@@ -29,7 +29,7 @@ const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =
         focused: false,
         onToggle: () => {},
         onNeedsValue: () => {},
-        onDoItem: () => {},
+        onRunWithAgent: () => {},
         onTextChange: () => {},
         onSend: () => {},
         onClose: () => {},
@@ -117,7 +117,7 @@ describe('ChecklistItemControls accessibility', () => {
     expect(markup.match(/aria-label="Ask or provide a value for Write the spec"/g)).toHaveLength(1)
     expect(/role="region"[^>]*aria-label="Ask or provide a value for Write the spec"|aria-label="Ask or provide a value for Write the spec"[^>]*role="region"/.test(markup)).toBe(true)
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
-    expect(markup).toContain('aria-label="Do this item: Write the spec"')
+    expect(markup).toContain('aria-label="Run with agent: Write the spec"')
     expect(markup).toContain('aria-label="Value for Write the spec"')
     expect(markup).toContain('aria-label="What to send"')
   })
@@ -128,7 +128,7 @@ describe('ChecklistItemControls accessibility', () => {
     const names = focusables(markup).map((control) => control.name)
     expect(names).toEqual([
       'Needs a value: Write the spec',
-      'Do this item: Write the spec',
+      'Run with agent: Write the spec',
       'Ask agent',
       'Provide value',
       'Value for Write the spec',
