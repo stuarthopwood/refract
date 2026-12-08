@@ -7,6 +7,8 @@ use base64::Engine;
 use super::*;
 
 const DEPTH: usize = 5_000;
+/// Frames that are only dropped need far more levels than DEPTH to overflow a recursive drop.
+const DROP_DEPTH: usize = 50_000;
 const SMALL_STACK: usize = 2 * 1024 * 1024;
 
 fn on_small_stack<F: FnOnce() + Send + 'static>(body: F) {
@@ -124,7 +126,7 @@ fn a_chunked_frame_nested_5000_messages_deep_reaches_its_waiting_request() {
 fn a_deep_frame_with_no_type_is_freed_without_overflowing_the_stack() {
     on_small_stack(|| {
         let inner = test_inner();
-        handle_line(&format!(r#"{{"x":{}}}"#, nested(DEPTH)), &inner);
+        handle_line(&format!(r#"{{"x":{}}}"#, nested(DROP_DEPTH)), &inner);
     });
 }
 
@@ -132,7 +134,7 @@ fn a_deep_frame_with_no_type_is_freed_without_overflowing_the_stack() {
 fn a_deep_response_nobody_waits_for_is_freed_without_overflowing_the_stack() {
     on_small_stack(|| {
         let inner = test_inner();
-        handle_line(&response_with("nobody", &nested(DEPTH)), &inner);
+        handle_line(&response_with("nobody", &nested(DROP_DEPTH)), &inner);
     });
 }
 
@@ -141,7 +143,7 @@ fn a_deep_response_whose_receiver_was_dropped_is_freed_without_overflowing_the_s
     on_small_stack(|| {
         let inner = test_inner();
         drop(register(&inner, "refract-1"));
-        handle_line(&response_with("refract-1", &nested(DEPTH)), &inner);
+        handle_line(&response_with("refract-1", &nested(DROP_DEPTH)), &inner);
     });
 }
 
