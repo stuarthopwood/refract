@@ -1,6 +1,5 @@
 import { Spinner } from '@/components/ui/spinner'
 import { memo, useId } from 'react'
-import { DependencyLinks } from '@/components/DependencyLinks'
 import { InlineStatus } from '@/components/InlineStatus'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
@@ -14,7 +13,6 @@ import { TimeChip } from './TimeChip'
 import { AlarmBell } from './AlarmBell'
 import { showsBell } from './time-box-input'
 import { TookLine } from './TookLine'
-import { isWaiting } from './checklist-dependencies'
 import { DependsOnPanel, DependsOnToggle, useDependsOnDisclosure } from './DependsOnDisclosure'
 import { timeLabel } from './time-box'
 import { needsValueToTick } from './checklist-tick'
@@ -120,7 +118,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {item.text}
           </span>
         </span>
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+        <span className="flex min-w-0 items-center justify-end gap-x-2">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
           {assignedHere && (
             <span id={yoursId} data-slot="assigned-to-open-session" className="text-xs font-medium text-foreground">
@@ -147,9 +145,6 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             ]}
             metaEnd={[
               tookShown && <TookLine key="took" item={item} />,
-              isWaiting(item) && (
-                <DependencyLinks key="waiting" data-waiting-line lead="Waiting on" ids={item.waitingOn ?? []} onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })} />
-              ),
               (showWord || completedBy !== undefined) && (
                 <span key="status" id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
                   <Icon aria-hidden className="size-4 shrink-0" />

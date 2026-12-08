@@ -54,12 +54,19 @@ describe('TimeChipView', () => {
     expect(render(running, start + 16 * 60_000)).toContain('title="1 minute overdue"')
   })
 
-  it('the_exact_minutes_are_the_accessible_description_and_the_name_is_not_doubled', () => {
+  it('the_exact_minutes_are_sr_only_text_after_the_words_and_the_name_is_not_doubled', () => {
     const html = render(running, start + (15 + 3381) * 60_000)
-    expect(html).toContain('aria-description="3381 minutes overdue"')
-    // A label would replace the visible words; the name stays the words alone and the minutes are only the description.
-    expect(html).not.toMatch(/aria-label|aria-labelledby/)
-    expect(html.replace(/<[^>]*>/g, '')).toBe('Overdue 2d 8h')
+    expect(html).toContain('<span class="sr-only">, 3381 minutes overdue</span>')
+    expect(html).not.toMatch(/aria-description|aria-label|aria-labelledby/)
+    // The visible words stay as they were; the minutes only follow them.
+    expect(html.replace(/<[^>]*>/g, '')).toBe('Overdue 2d 8h, 3381 minutes overdue')
+    expect(html).toContain('<span>Overdue 2d 8h</span>')
+  })
+
+  it('a_chip_that_already_says_the_exact_minutes_adds_no_sr_only_repeat', () => {
+    const html = render(running, start + 11 * 60_000)
+    expect(html).not.toContain('sr-only')
+    expect(html).toContain('title="4 minutes left"')
   })
 
   it('untimed_and_complete_steps_have_no_chip', () => {

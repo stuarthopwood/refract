@@ -1,4 +1,4 @@
-import { MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
+import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
@@ -115,18 +115,16 @@ export function ChecklistItemControlsView({
         metadata={[
           ...metaStart,
           hasValue && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              title={valueTitle}
+            <IconButton
+              size="icon-xs"
+              label={`Value set for ${item.text}`}
+              description={valueTitle}
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
-              aria-label={`Value set for ${item.text}`}
-              onClick={onNeedsValue}
+              onClick={open ? onToggle : onNeedsValue}
             >
-              Value set
-            </Button>
+              <BracesIcon aria-hidden />
+            </IconButton>
           ),
           ...metaEnd
         ]}
@@ -140,6 +138,7 @@ export function ChecklistItemControlsView({
               type="button"
               variant="outline"
               size="xs"
+              className="px-1"
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
               aria-label={`Needs a value: ${item.text}`}
@@ -160,26 +159,38 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {doItem && (
-            <Button
-              className={working ? undefined : 'aria-disabled:text-muted-foreground'}
-              type="button"
-              variant="ghost"
-              size="xs"
-              // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-              aria-disabled={doBlocked}
-              aria-busy={working || undefined}
-              aria-label={`${doItemLabel(item)}: ${item.text}`}
-              aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-              loading={inFlight && !working}
-              onClick={() => {
-                if (!doBlocked) onDoItem()
-              }}
-            >
-              {working && <Spinner />}
-              {doItemLabel(item)}
-            </Button>
-          )}
+          {doItem &&
+            (working ? (
+              <IconButton
+                size="icon-xs"
+                label={`${doItemLabel(item)}: ${item.text}`}
+                // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
+                aria-disabled={doBlocked}
+                aria-busy
+                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
+                onClick={() => {
+                  if (!doBlocked) onDoItem()
+                }}
+              >
+                <Spinner />
+              </IconButton>
+            ) : (
+              <Button
+                className="px-1 aria-disabled:text-muted-foreground"
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-disabled={doBlocked}
+                aria-label={`${doItemLabel(item)}: ${item.text}`}
+                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
+                loading={inFlight}
+                onClick={() => {
+                  if (!doBlocked) onDoItem()
+                }}
+              >
+                {doItemLabel(item)}
+              </Button>
+            ))}
         </>
       </ChecklistRail>
       {belowRail}
@@ -241,6 +252,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const note = stored !== undefined && !isNoteStale(stored.stamp, item) ? stored : undefined
   const rootRef = useRef<HTMLDivElement>(null)
   const disclosureRef = useRef<HTMLButtonElement>(null)
+  // Read at focus time: sending a value can swap "Needs a value" for the Ask control, so the clicked-from element may be gone.
+  const disclosureTarget = { focus: () => disclosureRef.current?.focus() }
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const [focused, setFocused] = useState(false)
@@ -285,7 +298,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={() => (open ? dismissForm(drafts().close, disclosureRef.current) : openForm())}
+      onToggle={() => (open ? dismissForm(drafts().close, disclosureTarget) : openForm())}
       onNeedsValue={() => {
         openForm('value')
         textareaRef.current?.focus()
@@ -293,8 +306,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
       onModeChange={(next) => drafts().setMode(key, next)}
       onTextChange={(next) => drafts().setText(key, next)}
-      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), disclosureRef.current, stillWanted)}
-      onClose={() => dismissForm(drafts().close, disclosureRef.current)}
+      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), disclosureTarget, stillWanted)}
+      onClose={() => dismissForm(drafts().close, disclosureTarget)}
     />
   )
 }

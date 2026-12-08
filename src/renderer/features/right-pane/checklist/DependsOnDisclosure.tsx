@@ -1,11 +1,10 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { WorkflowIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
-import { dependencyOptions } from './checklist-dependencies'
+import { dependencyOptions, isWaiting, waitingLabel } from './checklist-dependencies'
 
 interface DependsOnProps {
   sessionId: string
@@ -50,7 +49,7 @@ export function useDependsOnDisclosure(): DependsOnDisclosureState {
   return { open, contentId, toggleId: `${contentId}-toggle`, toggle: () => setOpen((current) => !current), close: () => setOpen(false) }
 }
 
-/** The rail's "Depends on" toggle: icon-only until the step has dependencies, then `N deps`, so the count and the editor are one control. */
+/** The rail's "Depends on" toggle: icon-only until the step has dependencies, then `N deps`; its name and tooltip also say who the step is waiting on, so the count, the editor and the wait are one control. */
 export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; disclosure: DependsOnDisclosureState }) {
   const count = item.dependsOn?.length ?? 0
   const name = `${dependsOnLabel(count)} for ${item.text}`
@@ -62,9 +61,17 @@ export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; dis
     )
   }
   return (
-    <Button id={disclosure.toggleId} type="button" variant="ghost" size="xs" aria-expanded={disclosure.open} aria-controls={disclosure.contentId} aria-label={name} onClick={disclosure.toggle}>
+    <IconButton
+      id={disclosure.toggleId}
+      size="xs"
+      className="px-1"
+      label={isWaiting(item) ? `${name}. ${waitingLabel(item.waitingOn ?? [])}` : name}
+      aria-expanded={disclosure.open}
+      aria-controls={disclosure.contentId}
+      onClick={disclosure.toggle}
+    >
       {dependsOnLabel(count)}
-    </Button>
+    </IconButton>
   )
 }
 

@@ -16,12 +16,15 @@ export function TimeChipView({ item, now }: { item: ChecklistItem; now: number }
   const label = timeLabel(item, now)
   if (label === null) return null
   const title = timeTitle(item, now) ?? undefined
+  // Only an abbreviated label ("2d 8h", "1h 35m") hides the exact figure; a plain "4 min left" already says it, so it is not read twice.
+  const exactMinutes = title !== undefined && !label.split(' ').includes(title.split(' ')[0] ?? '') ? title : undefined
   const { Icon, className } = LOOK[timeState(item, now)] ?? CALM
   return (
-    // `aria-description` carries the exact minutes as text, so they are not tooltip-only and the visible label is not read twice.
-    <span data-slot="checklist-time-chip" title={title} aria-description={title} className={cn('inline-flex items-center gap-1 text-xs tabular-nums', className)}>
+    // The exact minutes are sr-only text: `aria-description` is unreliable on a role-less span, and the tooltip alone would hide them from screen readers.
+    <span data-slot="checklist-time-chip" title={title} className={cn('inline-flex items-center gap-1 whitespace-nowrap text-xs tabular-nums', className)}>
       <Icon aria-hidden className="size-4 shrink-0" />
       <span>{label}</span>
+      {exactMinutes !== undefined && <span className="sr-only">{`, ${exactMinutes}`}</span>}
     </span>
   )
 }

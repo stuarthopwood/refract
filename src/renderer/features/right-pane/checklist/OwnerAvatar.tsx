@@ -44,7 +44,7 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
           {assigneeName !== undefined && (
             <>
               <UserAvatar size="xs" name={assigneeName} />
-              <span data-slot="assignee-name" className="min-w-0 max-w-40 truncate text-xs text-muted-foreground">
+              <span data-slot="assignee-name" className="min-w-0 max-w-24 truncate text-xs text-muted-foreground">
                 {assigneeName}
               </span>
             </>

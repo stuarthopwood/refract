@@ -8,7 +8,7 @@ export function TookLine({ item }: { item: ChecklistItem }) {
   const label = timeLabel(item, 0)
   if (label === null) return null
   return (
-    <span data-slot="checklist-took-line" className="text-xs tabular-nums text-muted-foreground">
+    <span data-slot="checklist-took-line" className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
       {label}
     </span>
   )
