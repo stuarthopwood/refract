@@ -29,7 +29,6 @@ describe('sendItemAction', () => {
   it('no_agent_value_saves_through_mutate_and_never_messages', async () => {
     const saved = makeChecklist({ rev: 4, items: [makeItem({ id: 'a', value: 'v', valueBy: 'developer' })] })
     mutate.mockResolvedValue({ ok: true, value: saved })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', false)).toBe(true)
 
@@ -64,17 +63,15 @@ describe('sendItemAction', () => {
 
   it('a_precheck_refusal_keeps_the_draft_and_says_the_value_is_still_in_the_box', async () => {
     itemMessage.mockResolvedValue({ ok: false, error: { code: 'agent-not-running', message: 'No agent.' } })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', true)).toBe(false)
 
-    expect(drafts.getState().drafts[key]).toEqual({ mode: 'value', text: 'typed' })
+    expect(drafts.getState().drafts[key]).toEqual({ text: 'typed' })
     expect(drafts.getState().notes[key]).toMatchObject({ kind: 'refusal', message: 'Not sent. Your value is still in the box. The agent is not running.' })
   })
 
   it('an_engine_refusal_says_the_value_was_not_stored', async () => {
     itemMessage.mockResolvedValue({ ok: true, value: { error: { code: 'item_changed', message: 'Changed.' }, checklist: makeChecklist({ rev: 6 }) } })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', true)).toBe(false)
 

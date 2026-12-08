@@ -386,3 +386,11 @@ describe('ChecklistRow memo comparator', () => {
     expect(compare(base, { ...base, ...change })).toBe(false)
   })
 })
+
+describe('ChecklistRow focus fallback', () => {
+  it('the_row_shows_a_visible_inset_ring_when_it_is_the_focus_target', () => {
+    const li = /<li[^>]*>/.exec(render(makeItem({ id: 'a' })))?.[0] ?? ''
+    expect(li).toContain('focus-visible:ring-inset')
+    expect(li).toContain('focus-visible:ring-ring')
+  })
+})

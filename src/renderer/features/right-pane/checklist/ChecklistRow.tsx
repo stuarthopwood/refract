@@ -2,6 +2,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { memo, useId } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
+import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
 import { clearHighlightUnlessFocusWithin, selectRowHighlight, useChecklistHighlightStore } from '@/state/checklist-highlight'
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
@@ -93,8 +94,8 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
-      // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset.
-      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
+      // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
+      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, highlight !== undefined && 'ring-2 ring-inset ring-ring')}
     >
       {highlight !== undefined && (
         <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-foreground">

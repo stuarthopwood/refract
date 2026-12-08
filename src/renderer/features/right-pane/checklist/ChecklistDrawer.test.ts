@@ -18,7 +18,7 @@ const props = (overrides: Partial<ChecklistDrawerProps> = {}): ChecklistDrawerPr
 })
 
 const shell = (overrides?: Partial<ChecklistDrawerProps>) =>
-  ChecklistDrawer(props(overrides)) as ReactElement<{ onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode }>
+  ChecklistDrawer(props(overrides)) as ReactElement<{ onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode; ref?: (element: unknown) => void }>
 
 const closeButton = (overrides?: Partial<ChecklistDrawerProps>) => {
   const found = Children.toArray(shell(overrides).props.children).find((child) => isValidElement(child) && child.type === IconButton)
@@ -104,6 +104,47 @@ describe('ChecklistDrawer', () => {
     closeButton().props.onClick({ currentTarget: standIn({}, row) } as unknown as MouseEvent<HTMLElement>)
     expect(row.setAttribute).toHaveBeenCalledWith('tabindex', '-1')
     expect(row.focus).toHaveBeenCalledOnce()
+  })
+
+  describe('focus on open', () => {
+    const mountRef = (overrides?: Partial<ChecklistDrawerProps>) => shell(overrides).props.ref
+
+    it('opening_moves_focus_to_the_first_enabled_control_inside', () => {
+      const focus = vi.fn()
+      const querySelector = vi.fn((_selector: string) => ({ focus }))
+      mountRef()?.({ querySelector })
+      expect(querySelector).toHaveBeenCalledOnce()
+      expect(querySelector.mock.calls[0]?.[0]).toContain('button:not(:disabled)')
+      expect(focus).toHaveBeenCalledOnce()
+    })
+
+    it('a_drawer_with_no_control_found_does_nothing_and_unmounting_is_ignored', () => {
+      const ref = mountRef()
+      expect(() => ref?.({ querySelector: () => null })).not.toThrow()
+      expect(() => ref?.(null)).not.toThrow()
+    })
+
+    it('the_same_ref_is_used_on_every_render_so_focus_moves_once_per_open_not_per_render', () => {
+      expect(mountRef()).toBe(mountRef({ label: 'Another label' }))
+    })
+
+    it('a_drawer_whose_content_takes_focus_itself_has_no_focus_ref', () => {
+      expect(mountRef({ focusOnOpen: false })).toBeUndefined()
+    })
+  })
+
+  it('escape_already_handled_by_an_inner_control_does_not_close_the_drawer', () => {
+    const onClose = vi.fn()
+    const preventDefault = vi.fn()
+    const stopPropagation = vi.fn()
+    shell({ onClose }).props.onKeyDown({ key: 'Escape', defaultPrevented: true, preventDefault, stopPropagation, currentTarget: standIn({ 'trigger-1': { focus: vi.fn() } }, null) } as unknown as KeyboardEvent<HTMLElement>)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(stopPropagation).not.toHaveBeenCalled()
+  })
+
+  it('the_region_is_separated_from_the_row_above_by_a_divider', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistDrawer, props())))
+    expect(/<div[^>]*role="region"[^>]*>/.exec(html)?.[0]).toMatch(/class="[^"]*\bborder-t\b[^"]*\bborder-divider\b/)
   })
 
   describe('a trigger that is gone (FR-891)', () => {

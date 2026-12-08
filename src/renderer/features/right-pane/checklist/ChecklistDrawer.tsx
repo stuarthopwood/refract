@@ -6,6 +6,8 @@ const DRAWER_SLOT = '[data-slot="checklist-drawer"]'
 const ROW = '[data-checklist-item]'
 const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
 
+const OPEN_FOCUS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+
 interface FocusableLike {
   focus: () => void
 }
@@ -47,6 +49,11 @@ export const dismissDrawer = (from: DrawerPartLike, triggerId: string, fallbackT
   onClose()
 }
 
+/** A callback ref, so it runs once when the drawer mounts and not on later renders. */
+export const focusFirstControl = (drawer: { querySelector: (selector: string) => FocusableLike | null } | null): void => {
+  drawer?.querySelector(OPEN_FOCUS)?.focus()
+}
+
 export interface ChecklistDrawerProps {
   id: string
   /** Names the region for assistive technology. */
@@ -55,20 +62,31 @@ export interface ChecklistDrawerProps {
   triggerId: string
   /** Every control that can stand for this drawer's kind, tried in order when `triggerId` is no longer mounted (the rail swaps controls after a save). */
   fallbackTriggerIds: readonly string[]
+  /** Move focus into the drawer when it opens, so Escape works without tabbing in. A drawer whose own content takes focus (the composer) sets this to false. */
+  focusOnOpen?: boolean
   onClose: () => void
   children: ReactNode
 }
 
 /** The shell every per-row drawer shares: a labelled region with a Close button and Escape, both returning focus to the trigger. */
-export function ChecklistDrawer({ id, label, triggerId, fallbackTriggerIds, onClose, children }: ChecklistDrawerProps) {
+export function ChecklistDrawer({ id, label, triggerId, fallbackTriggerIds, focusOnOpen = true, onClose, children }: ChecklistDrawerProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape') return
+    // A control inside that used Escape itself (a picker, a field) has already handled it.
+    if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
     event.stopPropagation()
     dismissDrawer(event.currentTarget, triggerId, fallbackTriggerIds, onClose)
   }
   return (
-    <div id={id} role="region" aria-label={label} data-slot="checklist-drawer" className="flex items-start gap-2" onKeyDown={onKeyDown}>
+    <div
+      id={id}
+      role="region"
+      aria-label={label}
+      data-slot="checklist-drawer"
+      ref={focusOnOpen ? focusFirstControl : undefined}
+      className="flex items-start gap-2 border-t border-divider pt-2"
+      onKeyDown={onKeyDown}
+    >
       <div className="min-w-0 flex-1">{children}</div>
       <IconButton label="Close" shortcut={['Esc']} onClick={(event) => dismissDrawer(event.currentTarget, triggerId, fallbackTriggerIds, onClose)}>
         <XIcon aria-hidden />

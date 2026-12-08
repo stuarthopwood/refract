@@ -1,10 +1,9 @@
 import { create } from 'zustand'
 import type { ChecklistItemDelivery } from '../../shared/ipc-checklist'
-import type { ItemFormMode, NoteStamp } from '../features/right-pane/checklist/item-controls'
+import type { NoteStamp } from '../features/right-pane/checklist/item-controls'
 
 /** What the developer has typed for one item, kept until a send succeeds. */
 export interface ItemDraft {
-  mode: ItemFormMode
   text: string
 }
 
@@ -42,7 +41,6 @@ interface DraftsState {
   openDrawer: (key: string, kind: DrawerKind, triggerId: string) => void
   /** Closes the row's drawer and keeps its draft. */
   closeDrawer: (key: string) => void
-  setMode: (key: string, mode: ItemFormMode) => void
   setText: (key: string, text: string) => void
   beginSend: (key: string) => void
   /** The send did not go: the draft stays and the reason is shown. */
@@ -95,8 +93,7 @@ export const useChecklistDraftsStore = create<DraftsState>((set) => ({
       return { openDrawers: { ...state.openDrawers, [key]: { kind, triggerId } }, notes }
     }),
   closeDrawer: (key) => set((state) => (key in state.openDrawers ? { openDrawers: without(state.openDrawers, key) } : state)),
-  setMode: (key, mode) => set((state) => ({ drafts: { ...state.drafts, [key]: { text: state.drafts[key]?.text ?? '', mode } } })),
-  setText: (key, text) => set((state) => ({ drafts: { ...state.drafts, [key]: { mode: state.drafts[key]?.mode ?? 'ask', text } } })),
+  setText: (key, text) => set((state) => ({ drafts: { ...state.drafts, [key]: { text } } })),
   beginSend: (key) => set((state) => ({ inFlight: { ...state.inFlight, [key]: true }, notes: without(state.notes, key) })),
   refuse: (key, message, stamp) =>
     set((state) => ({ inFlight: without(state.inFlight, key), notes: { ...state.notes, [key]: { kind: 'refusal', message, stamp } } })),

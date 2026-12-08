@@ -3,7 +3,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
-import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type DrawerKind, type ItemNote } from '@/state/checklist-drafts'
+import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { sendItemAction } from '@/state/checklist-item-send'
 import { useSessionsStore } from '@/state/sessions-store'
@@ -216,7 +216,7 @@ export function ChecklistItemControlsView({
       <ItemNoteLine note={note} />
       {drawer}
       {open && (
-        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} fallbackTriggerIds={drawerTriggerIds('askValue', item.id)} onClose={onClose}>
+        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} fallbackTriggerIds={drawerTriggerIds('askValue', item.id)} focusOnOpen={false} onClose={onClose}>
           <div className="flex flex-col gap-1">
             {hasValue && (
               <p className="whitespace-pre-wrap break-words text-xs">
@@ -274,9 +274,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const targetId = itemTargetSession(item, sessionId)
   const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
-  const openKind: DrawerKind | null = useChecklistDraftsStore((s) => selectOpenDrawer(s, key)?.kind ?? null)
-  const openTriggerId = useChecklistDraftsStore((s) => selectOpenDrawer(s, key)?.triggerId)
-  const open = openKind === 'askValue'
+  const openDrawer = useChecklistDraftsStore((s) => selectOpenDrawer(s, key))
+  const open = openDrawer?.kind === 'askValue'
   const draft = useChecklistDraftsStore((s) => s.drafts[key])
   const inFlight = useChecklistDraftsStore((s) => s.inFlight[key] === true)
   const stored = useChecklistDraftsStore((s) => s.notes[key])
@@ -313,9 +312,9 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
     })
 
   const sideDrawer =
-    openKind === 'schedule' || openKind === 'deps' ? (
-      <ChecklistDrawer id={drawerId(openKind, item.id)} label={drawerLabel(openKind, item.text)} triggerId={openTriggerId ?? ''} fallbackTriggerIds={drawerTriggerIds(openKind, item.id)} onClose={() => drafts().closeDrawer(key)}>
-        {openKind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
+    openDrawer !== undefined && openDrawer.kind !== 'askValue' ? (
+      <ChecklistDrawer id={drawerId(openDrawer.kind, item.id)} label={drawerLabel(openDrawer.kind, item.text)} triggerId={openDrawer.triggerId} fallbackTriggerIds={drawerTriggerIds(openDrawer.kind, item.id)} onClose={() => drafts().closeDrawer(key)}>
+        {openDrawer.kind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
       </ChecklistDrawer>
     ) : undefined
 
@@ -337,7 +336,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       actionsStart={actionsStart}
       belowRail={belowRail}
       drawer={sideDrawer}
-      triggerId={openTriggerId}
+      triggerId={openDrawer?.triggerId}
       onFocusWithin={() => setFocused(true)}
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)

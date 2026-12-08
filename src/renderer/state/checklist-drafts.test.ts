@@ -16,7 +16,7 @@ describe('useChecklistDraftsStore', () => {
     store.getState().setText(a, 'my question')
     store.getState().beginSend(a)
     store.getState().refuse(a, 'Not sent.', stamp)
-    expect(store.getState().drafts[a]).toEqual({ mode: 'ask', text: 'my question' })
+    expect(store.getState().drafts[a]).toEqual({ text: 'my question' })
     expect(store.getState().openDrawers[a]?.kind).toBe('askValue')
     expect(store.getState().inFlight[a]).toBeUndefined()
     expect(store.getState().notes[a]).toEqual({ kind: 'refusal', message: 'Not sent.', stamp })
@@ -102,12 +102,6 @@ describe('useChecklistDraftsStore', () => {
       draftKey({ sessionId: 's1', checklistId: 'p2', itemId: 'i1' })
     ]
     expect(new Set(keys).size).toBe(3)
-  })
-
-  it('switching_mode_keeps_the_text', () => {
-    store.getState().setText(a, 'typed')
-    store.getState().setMode(a, 'value')
-    expect(store.getState().drafts[a]).toEqual({ mode: 'value', text: 'typed' })
   })
 
   it('a_new_send_clears_the_last_note', () => {

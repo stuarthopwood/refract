@@ -344,7 +344,7 @@ describe('useChecklistStore replacing a checklist', () => {
     const old = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
     const next = draftKey({ sessionId: 's1', checklistId: 'p2', itemId: 'a' })
     update('s1', makeChecklist({ id: 'p1', rev: 1 }))
-    useChecklistDraftsStore.setState({ openDrawers: { [old]: { kind: 'askValue', triggerId: 't' } }, drafts: { [old]: { mode: 'ask', text: 'x' }, [next]: { mode: 'ask', text: 'y' } }, inFlight: {}, notes: {} })
+    useChecklistDraftsStore.setState({ openDrawers: { [old]: { kind: 'askValue', triggerId: 't' } }, drafts: { [old]: { text: 'x' }, [next]: { text: 'y' } }, inFlight: {}, notes: {} })
     update('s1', makeChecklist({ id: 'p2', rev: 1 }))
     expect(Object.keys(useChecklistDraftsStore.getState().drafts)).toEqual([next])
     expect(useChecklistDraftsStore.getState().openDrawers[old]).toBeUndefined()
