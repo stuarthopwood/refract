@@ -81,7 +81,9 @@ impl<'de> Visitor<'de> for DeepVisitor {
     }
 
     fn visit_f64<E>(self, value: f64) -> Result<DeepValue, E> {
-        Ok(DeepValue(Number::from_f64(value).map_or(Value::Null, Value::Number)))
+        Ok(DeepValue(
+            Number::from_f64(value).map_or(Value::Null, Value::Number),
+        ))
     }
 
     fn visit_str<E>(self, value: &str) -> Result<DeepValue, E> {
