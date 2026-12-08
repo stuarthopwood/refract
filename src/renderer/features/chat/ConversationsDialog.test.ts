@@ -312,6 +312,84 @@ describe('Conversations dialog rows (FR-885)', () => {
   })
 })
 
+describe('Conversations dialog keyboard (FR-881, FR-885)', () => {
+  const THIRD: ConversationInfo = { file: '/s/third.jsonl', id: 'third', createdAt: '2026-10-30T10:00:00Z', title: 'Third', preview: '', isCurrent: false, sizeBytes: 300 }
+  const focused = vi.fn<(file: string) => void>()
+
+  // Stands in for the list element: the dialog finds a row by its file and focuses its select control.
+  function attachList(view: ReturnType<typeof mount>, files: string[]) {
+    const ul = find(view.tree, 'ul' as never)[0] as AnyElement
+    ;(ul.props.ref as { current: unknown }).current = {
+      children: files.map((file) => ({ dataset: { conversationFile: file }, querySelector: () => ({ focus: () => focused(file) }) }))
+    }
+  }
+
+  async function openThree() {
+    list.mockResolvedValue({ ok: true, value: [OLDER, THIRD, CURRENT] })
+    const view = mount()
+    await view.setOpen(true)
+    attachList(view, [OLDER.file, THIRD.file, CURRENT.file])
+    return view
+  }
+
+  const step = (view: ReturnType<typeof mount>, file: string, key: 'ArrowDown' | 'ArrowUp' | 'Home' | 'End') => {
+    ;(view.rows()[0]?.props.onStep as (file: string, key: string) => void)(file, key)
+    view.render()
+  }
+
+  beforeEach(() => focused.mockReset())
+
+  it.each([
+    ['ArrowDown', OLDER.file, THIRD.file],
+    ['ArrowUp', CURRENT.file, THIRD.file],
+    ['End', OLDER.file, CURRENT.file],
+    ['Home', CURRENT.file, OLDER.file]
+  ] as const)('Given a row, When %s steps from %s, Then %s is selected, its tree is read and focus follows', async (key, from, to) => {
+    const view = await openThree()
+    step(view, from, key)
+    expect(fakes.selectedCalls.at(-1)?.file).toBe(to)
+    expect(view.rows().filter((row) => row.props.selected).map((row) => (row.props.conversation as ConversationInfo).file)).toEqual([to])
+    expect(view.pane().props.isCurrent).toBe(to === CURRENT.file)
+    expect(focused).toHaveBeenCalledExactlyOnceWith(to)
+  })
+
+  it('Given the first and last rows, When the selection is stepped past them, Then it stays on the edge row', async () => {
+    const view = await openThree()
+    step(view, OLDER.file, 'ArrowUp')
+    expect(fakes.selectedCalls.at(-1)?.file).toBe(OLDER.file)
+    step(view, CURRENT.file, 'ArrowDown')
+    expect(fakes.selectedCalls.at(-1)?.file).toBe(CURRENT.file)
+  })
+
+  it('Given the dialog, When the selection is stepped by keyboard, Then the Session does not switch and the dialog stays open', async () => {
+    const view = await openThree()
+    step(view, OLDER.file, 'ArrowDown')
+    step(view, THIRD.file, 'End')
+    expect(switchToConversation).not.toHaveBeenCalled()
+    expect(view.props.onSwitchingChange).not.toHaveBeenCalled()
+    expect(view.isOpen()).toBe(true)
+  })
+
+  it('Given a keyboard selection, When Open runs from that row, Then it is the only call that switches', async () => {
+    const view = await openThree()
+    step(view, OLDER.file, 'ArrowDown')
+    await (view.rows()[0]?.props.onOpen as (file: string) => Promise<void>)(THIRD.file)
+    expect(switchToConversation).toHaveBeenCalledExactlyOnceWith('s1', THIRD.file)
+  })
+})
+
+describe('Conversations dialog list status (R4, R10)', () => {
+  it('Given the list is loading, When the dialog has just opened, Then a loading InlineStatus says so and no row shows', async () => {
+    const view = mount()
+    const opening = (view.dialog().props.onOpenChange as (open: boolean) => Promise<void>)(true)
+    view.render()
+    const loading = find(view.tree, InlineStatus).find((status) => status.props.tone === 'loading')
+    expect(loading?.props.children).toBe('Loading…')
+    expect(view.rows()).toHaveLength(0)
+    await opening
+  })
+})
+
 describe('Conversations dialog closing and focus (FR-884)', () => {
   class FakeElement {
     constructor(private readonly insideLabelForm: boolean) {}

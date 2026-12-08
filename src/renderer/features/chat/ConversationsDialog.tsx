@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { cn } from '@/lib/utils'
 import type { ConversationInfo } from '../../../shared/model'
 import { switchToConversation } from './conversationActions'
-import { ConversationRow } from './ConversationRow'
+import { stepRowIndex } from '../chat-nav/outlineModel'
+import { ConversationRow, type RowStepKey } from './ConversationRow'
 import { conversationTitle, historySummary } from './conversationDelete'
 import { ConversationDeleteDialog } from './ConversationDeleteDialog'
 import { FILES_NOT_CHANGED } from './conversationTree'
@@ -99,6 +100,17 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
     [sessionId, onSwitchingChange]
   )
 
+  // Arrow keys move the selection like a click would, never switch; focus follows so the next key acts from the new row.
+  const handleStep = useCallback(
+    (file: string, key: RowStepKey) => {
+      const target = conversations[stepRowIndex(conversations.findIndex((c) => c.file === file), key, conversations.length)]
+      if (!target) return
+      setSelectedFile(target.file)
+      findRow(target.file)?.querySelector<HTMLElement>('[data-choice-item]')?.focus()
+    },
+    [conversations]
+  )
+
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => void handleOpenChange(next)}>
@@ -142,6 +154,7 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
                         selected={info.file === selected?.file}
                         onOpen={handleOpenConversation}
                         onSelect={setSelectedFile}
+                        onStep={handleStep}
                         onDelete={remove.ask}
                       />
                     ))}

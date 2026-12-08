@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, type AriaRole } from 'react'
+import { memo, useId, useMemo, type AriaRole, type KeyboardEvent } from 'react'
 import { Trash2Icon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +12,10 @@ import type { ConversationInfo } from '../../../shared/model'
 import { conversationTitle } from './conversationDelete'
 
 export const SWITCH_BLOCKED_REASON = 'Switching is unavailable while the agent is working.'
+export const DELETING_REASON = 'This Conversation is being deleted.'
+
+export type RowStepKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End'
+const STEP_KEYS: readonly string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End']
 
 interface ConversationRowProps {
   conversation: ConversationInfo
@@ -23,15 +27,30 @@ interface ConversationRowProps {
   /** Stable callbacks taking the row's own data, so a list update only re-renders the rows that changed. */
   onOpen(file: string): void
   onSelect(file: string): void
+  /** Moves the selection (and focus) to the row the key points at; the dialog owns the list order. */
+  onStep(file: string, key: RowStepKey): void
   onDelete(conversation: ConversationInfo): void
 }
 
-export const ConversationRow = memo(function ConversationRow({ conversation, openDisabled, deleting, selected, onOpen, onSelect, onDelete }: ConversationRowProps) {
+export const ConversationRow = memo(function ConversationRow({ conversation, openDisabled, deleting, selected, onOpen, onSelect, onStep, onDelete }: ConversationRowProps) {
   const title = conversationTitle(conversation)
   const created = useMemo(() => formatFullDateTime(conversation.createdAt), [conversation.createdAt])
   const size = formatByteSize(conversation.sizeBytes)
   const reasonId = useId()
+  const detailId = useId()
   const blocked = openDisabled || deleting
+
+  // A click only selects; Enter is the keyboard way to open, so it must not also fire the click the browser derives from it.
+  function handleKeyDown(event: KeyboardEvent) {
+    if (STEP_KEYS.includes(event.key)) {
+      event.preventDefault()
+      onStep(conversation.file, event.key as RowStepKey)
+    } else if (event.key === 'Enter' && !conversation.isCurrent) {
+      event.preventDefault()
+      if (blocked) onSelect(conversation.file)
+      else onOpen(conversation.file)
+    }
+  }
   return (
     <li data-conversation-file={conversation.file} className="relative flex min-w-0 items-center gap-1 border-b border-border last:border-b-0">
       {selected && <ActiveIndicatorBar />}
@@ -40,8 +59,11 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
           <Button
             variant="ghost"
             aria-pressed={selected}
+            aria-label={`Select ${title}`}
+            aria-describedby={detailId}
             aria-current={conversation.isCurrent}
             onClick={() => onSelect(conversation.file)}
+            onKeyDown={handleKeyDown}
             data-choice-item
             className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-0.5 rounded-none border-0 px-2 py-1.5 text-left whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]"
           >
@@ -74,7 +96,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
           <Button
             variant="ghost"
             size="xs"
-            aria-label={`Open ${title}, ${created}`}
+            aria-label={`Open ${title}`}
             aria-disabled={blocked}
             aria-describedby={blocked ? reasonId : undefined}
             className="aria-disabled:opacity-50"
@@ -87,7 +109,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
           </Button>
           {blocked && (
             <span id={reasonId} className="sr-only">
-              {SWITCH_BLOCKED_REASON}
+              {deleting ? DELETING_REASON : SWITCH_BLOCKED_REASON}
             </span>
           )}
         </>
@@ -95,6 +117,9 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
       <IconButton variant="ghost-destructive" label={`Delete ${title}, ${created}`} aria-disabled={deleting} className="aria-disabled:opacity-50" onClick={() => !deleting && onDelete(conversation)}>
         <Trash2Icon />
       </IconButton>
+      <span id={detailId} className="sr-only">
+        {[created, size, conversation.preview].filter(Boolean).join(' · ')}
+      </span>
     </li>
   )
 })

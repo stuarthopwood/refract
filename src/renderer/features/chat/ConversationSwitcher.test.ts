@@ -44,7 +44,7 @@ function conversation(over: Partial<ConversationInfo> = {}): ConversationInfo {
 }
 
 function row(info: ConversationInfo, over: { deleting?: boolean; openDisabled?: boolean; selected?: boolean } = {}): string {
-  const props = { conversation: info, openDisabled: false, deleting: false, selected: false, onOpen: () => undefined, onSelect: () => undefined, onDelete: () => undefined, ...over }
+  const props = { conversation: info, openDisabled: false, deleting: false, selected: false, onOpen: () => undefined, onSelect: () => undefined, onStep: () => undefined, onDelete: () => undefined, ...over }
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ConversationRow, props)))
 }
 

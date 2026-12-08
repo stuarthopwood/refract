@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { ConversationTreeEntry } from '../../../shared/model'
 import { MAX_TREE_INDENT, roleLabel } from './conversationTree'
+import { messageSnippet } from './messageSnippet'
 
 export interface ConversationTreeRowProps {
   entry: ConversationTreeEntry
@@ -38,6 +39,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
   const errorId = useId()
   const who = roleLabel(entry.role)
   const preview = entry.text || `(${who} message without text)`
+  const snippet = useMemo(() => messageSnippet(preview), [preview])
   const when = useMemo(() => (entry.timestamp ? new Date(entry.timestamp).toLocaleString() : null), [entry.timestamp])
   const shownError = labelError ?? actionError
   const actionDescribedBy = [actionsDisabled ? reasonId : undefined, actionError ? errorId : undefined].filter(Boolean).join(' ') || undefined
@@ -109,7 +111,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
           <Input
             autoFocus
             value={draft}
-            aria-label={`Label for ${who} message: ${preview.slice(0, 40)}`}
+            aria-label={`Label for ${who} message: ${snippet}`}
             aria-describedby={labelError ? errorId : undefined}
             aria-invalid={labelError ? true : undefined}
             placeholder="Label (empty removes it)"
@@ -129,7 +131,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}
-            aria-label={`Rewind to here: ${preview.slice(0, 40)}`}
+            aria-label={`Rewind to here: ${snippet}`}
             className={cn(actionsDisabled && 'opacity-50')}
             data-action="rewind"
             onClick={guarded(onRewind)}
@@ -141,7 +143,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}
-            aria-label={`Fork from here: ${preview.slice(0, 40)}`}
+            aria-label={`Fork from here: ${snippet}`}
             className={cn(actionsDisabled && 'opacity-50')}
             onClick={guarded(onFork)}
           >
@@ -149,7 +151,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
           </Button>
           <IconButton
             ref={editButtonRef}
-            label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${preview.slice(0, 40)}`}
+            label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${snippet}`}
             aria-disabled={labelDisabled}
             aria-describedby={labelDisabled ? reasonId : undefined}
             className={cn(labelDisabled && 'opacity-50')}
