@@ -74,6 +74,21 @@ describe('ChecklistRow assignee', () => {
     expect(classes).toContain('shrink-0')
   })
 
+  it('the_owner_cluster_wraps_so_Yours_and_Next_drop_to_a_second_line_instead_of_overlapping_the_avatar', () => {
+    // Mutation: drop flex-wrap from the cluster span and Yours and Next squeeze onto the avatar's line.
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const clusterTag = /<span[^>]*>(?=<div[^>]*data-slot="owner-avatar")/.exec(html)?.[0] ?? ''
+    expect(clusterTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(clusterTag)?.[1] ?? '').split(/\s+/)).toContain('flex-wrap')
+  })
+
+  it('the_Next_badge_refuses_to_shrink_so_it_never_overlaps_the_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const badgeTag = /<[^>]*data-slot="next-badge"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(badgeTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(badgeTag)?.[1] ?? '').split(/\s+/)).toContain('shrink-0')
+  })
+
   it('a_long_assignee_name_stays_whole_in_the_rows_accessible_name', () => {
     const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork-of-the-north-marsh' })
     expect(html).toContain('aria-label="Shared, assigned to frosty-stork-of-the-north-marsh"')

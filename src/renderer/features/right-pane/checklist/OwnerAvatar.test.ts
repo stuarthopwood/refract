@@ -131,6 +131,13 @@ describe('OwnerAvatar cluster in a narrow rail', () => {
     expect(classesOf(html, 'avatar-group')[0]).toContain('shrink-0')
   })
 
+  it('the_wrapper_may_not_shrink_below_its_min_content_so_the_avatars_and_name_floor_never_overflow_it', () => {
+    // Mutation: put min-w-0 back on the wrapper and it shrinks under its shrink-0 children, which then overflow and overlap the chip beside it.
+    const [wrapper] = classesOf(render('either', { assigneeName: 'frosty-stork' }), 'owner-avatar')
+    expect(wrapper).toBeDefined()
+    expect(wrapper).not.toContain('min-w-0')
+  })
+
   it('a_truncated_assignee_name_stays_whole_in_the_accessible_name_and_the_tooltip', () => {
     const html = render('either', { assigneeName: LONG })
     expect(html).toContain(`aria-label="Shared, assigned to ${LONG}"`)
