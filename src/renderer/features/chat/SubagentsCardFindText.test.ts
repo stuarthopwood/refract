@@ -52,7 +52,7 @@ function card(stages: Array<{ title?: string; agents: AgentSpec[] }>): { dom: st
     stage.agents.forEach((agent, specIndex) => {
       const id = `c${stageIndex}:${agent.name}`
       items.push(
-        subagentItem({ name: agent.name, id, toolCallId: `c${stageIndex}`, messageId: `m${stageIndex}`, specIndex, ...(stage.title ? { context: stage.title } : {}) })
+        subagentItem({ name: agent.name, id, toolCallId: `c${stageIndex}`, messageId: `m${stageIndex}`, specIndex, ...(stage.title ? { stageTitle: stage.title } : {}) })
       )
       summaries.push(subagentSummary({ nameOrTask: agent.name, id, toolCallId: `c${stageIndex}`, specIndex, role: agent.role, cardSummary: agent.outcome }))
     })
