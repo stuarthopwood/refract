@@ -1,8 +1,10 @@
 // The repo has no jsdom, so the toggle renders to a string and the panel's key handler runs against a stand-in document.
-import { createElement, type KeyboardEvent, type ReactElement } from 'react'
+import { Children, createElement, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DependencyLinks } from '@/components/DependencyLinks'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useChecklistStore } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { DependsOnPanel, DependsOnToggle, type DependsOnDisclosureState } from './DependsOnDisclosure'
 import { makeItem } from './checklist-fixtures'
@@ -66,5 +68,56 @@ describe('DependsOnToggle focus return', () => {
     press(closed, 'Escape', mounted)
     expect(closed.close).not.toHaveBeenCalled()
     expect(focus).not.toHaveBeenCalled()
+  })
+})
+
+const waiting = makeItem({ id: 'i4', dependsOn: ['i2', 'i3'], waitingOn: ['i2', 'i3'] })
+const unblocked = makeItem({ id: 'i4', dependsOn: ['i2', 'i3'], waitingOn: [] })
+
+// Passed as a variable so the panel's props are not excess-checked as a fresh literal.
+const panelProps = (item: ChecklistItem, open: boolean) => ({ sessionId: 's1', checklistId: 'c1', item, disclosure: disclosure(open) })
+
+/** The panel is plain elements; DependencyLinks is expanded so its buttons can be found and clicked without a DOM, and the hook-using picker is left unrendered. */
+function waitedOnButtons(node: ReactNode): ReactElement<{ onClick: () => void; 'aria-label': string }>[] {
+  const found: ReactElement<{ onClick: () => void; 'aria-label': string }>[] = []
+  const visit = (child: ReactNode): void => {
+    if (!isValidElement<{ children?: ReactNode; onClick?: () => void; 'aria-label'?: string }>(child)) return
+    if (child.type === DependencyLinks) {
+      visit((DependencyLinks as (props: never) => ReactNode)(child.props as never))
+      return
+    }
+    if (typeof child.props.onClick === 'function') found.push(child as ReactElement<{ onClick: () => void; 'aria-label': string }>)
+    Children.forEach(child.props.children, visit)
+  }
+  visit(node)
+  return found
+}
+
+describe('DependsOnPanel waited-on links', () => {
+  const pristineReveal = useChecklistStore.getState().requestReveal
+  afterEach(() => useChecklistStore.setState({ requestReveal: pristineReveal }))
+
+  it('an_open_panel_on_a_waiting_item_lists_each_waited_on_item_as_a_link_button', () => {
+    const html = renderToStaticMarkup(createElement(DependsOnPanel, panelProps(waiting, true)))
+    expect(html).toContain('Waiting on')
+    expect(html).toContain('aria-label="Go to #i2')
+    expect(html).toContain('aria-label="Go to #i3')
+    expect(html.match(/<button[^>]*aria-label="Go to /g)).toHaveLength(2)
+  })
+
+  it('clicking_a_waited_on_link_asks_the_checklist_to_reveal_that_item', () => {
+    const requestReveal = vi.fn()
+    useChecklistStore.setState({ requestReveal })
+    const buttons = waitedOnButtons(DependsOnPanel(panelProps(waiting, true)))
+    expect(buttons.map((button) => button.props['aria-label'])).toEqual([expect.stringContaining('#i2'), expect.stringContaining('#i3')])
+    buttons[1]?.props.onClick()
+    expect(requestReveal).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', checklistId: 'c1', itemId: 'i3' })
+  })
+
+  it('an_open_panel_on_an_item_that_waits_on_nothing_shows_no_waiting_links', () => {
+    const html = renderToStaticMarkup(createElement(DependsOnPanel, panelProps(unblocked, true)))
+    expect(html).not.toContain('Waiting on')
+    expect(html).not.toContain('Go to #')
+    expect(waitedOnButtons(DependsOnPanel(panelProps(unblocked, true)))).toHaveLength(0)
   })
 })
