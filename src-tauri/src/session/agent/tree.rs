@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use crate::omp::process::OmpProcess;
+use crate::omp::process::{DeepValue, OmpProcess};
 use crate::omp::transcript::TranscriptState;
 use crate::store::registry::SessionPatch;
 
@@ -73,8 +73,10 @@ impl SessionAgent {
         proc: &OmpProcess,
         cmd: Value,
         timeout_ms: u64,
-    ) -> Result<Value, AgentError> {
-        proc.request(cmd, timeout_ms).await.map_err(tree_failed)
+    ) -> Result<DeepValue, AgentError> {
+        proc.request_deep(cmd, timeout_ms)
+            .await
+            .map_err(tree_failed)
     }
 
     /// The current Conversation's message entries with their labels. Works while a turn runs.
@@ -329,3 +331,7 @@ impl SessionAgent {
         self.emit_patch_reset().await;
     }
 }
+
+#[cfg(test)]
+#[path = "tree_deep.test.rs"]
+mod deep_tests;
