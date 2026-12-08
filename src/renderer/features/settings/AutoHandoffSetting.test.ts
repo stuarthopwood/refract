@@ -1,0 +1,83 @@
+// No jsdom: the row is rendered to a string and its switch is exercised through the props the real
+// switch row receives (the PersonalAgentSection.test.ts pattern). #2670, U01.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import { AutoHandoffSetting } from './AutoHandoffSetting'
+
+const mocks = vi.hoisted(() => ({
+  settings: {} as Record<string, unknown>,
+  setAutoHandoff: vi.fn(),
+  rows: [] as { id: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }[]
+}))
+
+vi.mock('@/state', () => ({
+  useSettingsStore: (select: (state: object) => unknown) => select({ settings: mocks.settings, setAutoHandoff: mocks.setAutoHandoff })
+}))
+vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
+  const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
+  return {
+    ...actual,
+    SettingSwitchRow: (props: Parameters<typeof SettingSwitchRowComponent>[0]) => {
+      mocks.rows.push(props)
+      return actual.SettingSwitchRow(props)
+    }
+  }
+})
+
+const ID = 'auto-handoff-toggle'
+
+function render(settings: Record<string, unknown>): string {
+  mocks.settings = settings
+  mocks.rows.length = 0
+  return renderToStaticMarkup(createElement(AutoHandoffSetting))
+}
+
+const helpText = (html: string): string => html.match(new RegExp(`<span id="${ID}-description"[^>]*>(.*?)</span>`))?.[1] ?? ''
+
+describe('Settings > Automatic handoff (#2670, FR-001, FR-014)', () => {
+  beforeEach(() => mocks.setAutoHandoff.mockReset())
+
+  it('builds_exactly_one_row_from_the_shared_switch_row_labelled_Automatic_handoff', () => {
+    render({})
+    expect(mocks.rows).toHaveLength(1)
+    expect(mocks.rows[0]).toMatchObject({ id: ID, label: 'Automatic handoff' })
+  })
+
+  it('exposes_a_native_switch_named_by_its_label_and_described_by_the_help_line', () => {
+    const html = render({})
+    const button = html.match(new RegExp(`<button[^>]*id="${ID}"[^>]*>`))?.[0] ?? ''
+    expect(button).toContain('role="switch"')
+    expect(button).toContain(`aria-describedby="${ID}-description"`)
+    expect(html).toMatch(new RegExp(`<label[^>]*for="${ID}"[^>]*>Automatic handoff</label>`))
+    expect(helpText(html).length).toBeGreaterThan(0)
+  })
+
+  it('says_on_applies_from_the_next_conversation_and_off_applies_at_once', () => {
+    const help = helpText(render({})).toLowerCase()
+    expect(help).toMatch(/\bon\b[^.]*next conversation/)
+    expect(help).toMatch(/\boff\b[^.]*at once/)
+  })
+
+  it.each([
+    ['a missing field', {}, true],
+    ['an explicit true', { autoHandoff: true }, true],
+    ['an explicit false', { autoHandoff: false }, false]
+  ])('reads_%s_as_checked_%s', (_name, settings, checked) => {
+    render(settings)
+    expect(mocks.rows[0]?.checked).toBe(checked)
+  })
+
+  it('writes_false_through_setAutoHandoff_when_switched_off', () => {
+    render({})
+    mocks.rows[0]?.onCheckedChange(false)
+    expect(mocks.setAutoHandoff).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('writes_true_through_setAutoHandoff_when_switched_on', () => {
+    render({ autoHandoff: false })
+    mocks.rows[0]?.onCheckedChange(true)
+    expect(mocks.setAutoHandoff).toHaveBeenCalledExactlyOnceWith(true)
+  })
+})

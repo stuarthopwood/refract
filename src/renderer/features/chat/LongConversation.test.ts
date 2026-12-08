@@ -20,6 +20,7 @@ const state = (extra: Partial<LongConversationState> = {}): LongConversationStat
   calls: 500,
   dismissedAt: null,
   error: null,
+  autoHandoff: false,
   handOff: { disabled: false, reason: null, run: () => {} },
   reasonId: 'reason-id',
   onDismissError: () => {},
@@ -128,5 +129,68 @@ describe('longConversationEntries', () => {
     expect(onDismissError).toHaveBeenCalledOnce()
     expect(run).toHaveBeenCalledOnce()
     expect(onDismissBanner).toHaveBeenCalledOnce()
+  })
+})
+
+describe('longConversationEntries with Automatic handoff (#2670, U03, FR-013, SC-003, SC-007)', () => {
+  const markup = (detail: unknown): string => renderToStaticMarkup(createElement('div', null, detail as ReactElement))
+
+  it('says "Automatic handoff is on" and keeps Hand off now before Dismiss when the setting is on', () => {
+    const [entry, ...rest] = longConversationEntries(state({ autoHandoff: true }))
+    expect(rest).toEqual([])
+    expect(entry).toMatchObject({ id: 'long-conversation', severity: 'info', title: 'Long conversation, 500 calls', role: 'region', slot: 'long-conversation-banner' })
+    expect(markup(entry?.detail)).toContain('Automatic handoff is on')
+    expect(entry?.actions?.map((a) => [a.label, a.variant, a.ariaLabel])).toEqual([
+      ['Hand off now', 'ghost', undefined],
+      ['Dismiss', 'text', 'Dismiss long conversation notice']
+    ])
+  })
+
+  it('keeps Hand off now working like Hand off: it runs the same callback and stays aria-disabled with its reason', () => {
+    const run = vi.fn()
+    const reason = 'Available when the Session is idle'
+    const [entry] = longConversationEntries(state({ autoHandoff: true, handOff: { disabled: true, reason, run } }))
+    expect(entry?.actions?.[0]).toMatchObject({ label: 'Hand off now', ariaDisabled: true, describedBy: 'reason-id' })
+    expect(markup(entry?.detail)).toContain(`id="reason-id"> ${reason}.`)
+    entry?.actions?.[0]?.onClick()
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('shows no banner below 500 calls even with the setting on', () => {
+    expect(longConversationEntries(state({ autoHandoff: true, calls: 499 }))).toEqual([])
+  })
+
+  it('renders exactly today\'s banner text and buttons when the setting is off', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: false }))
+    expect(entry?.title).toBe('Long conversation, 500 calls')
+    expect(markup(entry?.detail)).toBe('<div>Hand off to continue in a fresh conversation with a summary. Nothing is blocked.</div>')
+    expect(entry?.actions?.map((a) => a.label)).toEqual(['Hand off', 'Dismiss'])
+  })
+
+  it('keeps today\'s reason markup when the setting is off', () => {
+    const [entry] = longConversationEntries(state({ handOff: { disabled: true, reason: 'Available when the Session is idle', run: () => {} } }))
+    expect(markup(entry?.detail)).toBe(
+      '<div>Hand off to continue in a fresh conversation with a summary. Nothing is blocked.<span id="reason-id"> Available when the Session is idle.</span></div>'
+    )
+  })
+
+  it('shows the failure error with Hand off now before Dismiss when the setting is on', () => {
+    const run = vi.fn()
+    const entries = longConversationEntries(state({ autoHandoff: true, calls: 10, error: 'The summary turn failed.', handOff: { disabled: false, reason: null, run } }))
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ id: 'handoff-error', severity: 'error', title: 'Hand off failed', detail: 'The summary turn failed.', role: 'alert', slot: 'handoff-error' })
+    expect(entries[0]?.actions?.map((a) => a.label)).toEqual(['Hand off now', 'Dismiss'])
+    entries[0]?.actions?.[0]?.onClick()
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('disables the failure banner\'s Hand off now while a hand off is running', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: true, error: 'x', handOff: { disabled: true, reason: 'Handing off…', run: () => {} } }))
+    expect(entry?.actions?.[0]).toMatchObject({ label: 'Hand off now', ariaDisabled: true, describedBy: 'reason-id' })
+  })
+
+  it('leaves the failure banner as it is today when the setting is off', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: false, error: 'It broke' }))
+    expect(entry?.actions?.map((a) => a.label)).toEqual(['Dismiss'])
   })
 })
