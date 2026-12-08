@@ -115,7 +115,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2556 | **Bug, Markdown editor (p1, child of #2222):** fenced code blocks show as raw text in the Rendered tab | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2697 (`6dfbcb5ca`); milestone `v1` |
 | p1 later | #2557 | **Bug, Subagents card (p1, child of #2222):** Stage titles repeat the brief's first line instead of a summary | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
-| p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2770 (`f21d0116f`); milestone `v1` |
 | p1 later | #2615 | **Bug, Security (p1, milestone `v1`, child of #2614):** project trust for untrusted project config | Filed 2026-12-03 (security audit); **Done**: merged via PR #2703 (`385a35f99`); milestone `v1` |
 | p1 later | #2631 | **Bug, Portable defaults (p1, child of #2630):** the Launch overlay sets a GitHub Copilot advisor model for every user | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
 | p1 later | #2632 | **Bug, Portable defaults (p1, child of #2630):** the bundled safe-delete hook does not stop git discard commands | Filed 2026-12-03 (Stuart); `todo`; milestone `v1` |
@@ -144,8 +144,10 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2717 | **Feat, Session list (p2, child of #2225):** Pull from origin in the Project title menu | Filed 2026-12-05 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2766 | **Bug, Repositories (p2, `worktree`):** `repositories_rename_recomputes_the_real_remote_for_a_configured_origin` fails in the full `cargo test` run and passes alone (shared process state suspected) | Filed 2026-12-07 (found gating PR #2765); `todo`; no milestone |
+| p2 later | #2769 | **Chore, Chat (p2, child of #2222):** Find in chat: follow-ups from #2564 review | Filed 2026-12-07 (#2564 review, PR #2770); `todo`; no milestone |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); **Done**: merged via PR #2701 (`290c5c5a6`); milestone `v1` |
 | p3 later | #2763 | **Chore, Personal Agent (p3, follow-up to #2510):** the #2510 gate's remaining Medium and Low findings: live-check registry assertion, name-rule Unicode table and small Lows | Filed 2026-12-07 (#2510 quality gate, PR #2762); `todo`; milestone `v2` |
+| p3 later | #2768 | **Bug, Subagents (p3, `security`):** strip bidi and control characters from synthesis titles, goals and roles | Filed 2026-12-07 (#2564 review, PR #2770); `todo`; no milestone |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
 
