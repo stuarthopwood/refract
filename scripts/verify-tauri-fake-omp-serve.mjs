@@ -8,6 +8,13 @@
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createTree } from './verify-tauri-fake-omp-tree.mjs';
+import { spawn } from 'node:child_process';
+
+/** A child that outlives the turn like an agent's bash job; its pid goes to `REFRACT_FAKE_OMP_JOB_LOG` as `{ompPid,jobPid}`. */
+function spawnJob(env, ompPid) {
+  const job = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', windowsHide: true });
+  if (env.REFRACT_FAKE_OMP_JOB_LOG) appendFileSync(env.REFRACT_FAKE_OMP_JOB_LOG, `${JSON.stringify({ ompPid, jobPid: job.pid })}\n`);
+}
 
 const MODEL = { provider: 'example-provider', id: 'example-model-1', name: 'Example Model One' };
 
@@ -211,6 +218,13 @@ export function createServe({ emit, writeLine, substituteText, root, cwd, pid, e
           if (PREWALK_NOTICES[key]) emit({ type: 'notice', level: 'info', source: 'prewalk', message: PREWALK_NOTICES[key] });
           if (key === 'armed') prewalkArmed = true;
         }
+        // #2670: `CALLS:<n>` makes n extra model calls (assistant message_end frames) before the turn settles, so a check crosses the
+        // threshold and the grace window without a model; `SPAWN_JOB` starts a child standing in for an agent's bash job.
+        const callsMarker = /CALLS:(\d+)/.exec(text);
+        for (let i = 0; callsMarker && i < Number(callsMarker[1]); i++) {
+          emit({ type: 'message_end', messageId: `msg-c${messageCount}-${i}`, message: { role: 'assistant', content: [{ type: 'text', text: `Step ${i + 1}.` }], timestamp: 0 } });
+        }
+        if (text.includes('SPAWN_JOB')) spawnJob(env, pid);
         const stream = /STREAM_REPLY:([a-z0-9-]+)/.exec(text);
         if (stream && streamReply(stream[1])) return;
         if (text.includes('HOLD')) held = true;
