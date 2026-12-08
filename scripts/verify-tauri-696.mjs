@@ -184,7 +184,7 @@ async function main() {
         who: li.querySelector('span:not([aria-hidden])')?.textContent ?? '',
         text: li.querySelector('p')?.textContent ?? '',
         current: li.getAttribute('aria-current') === 'true',
-        indent: li.style.marginLeft,
+        indent: li.style.paddingLeft,
         badges: Array.from(li.querySelectorAll('[data-slot="badge"]')).map((b) => b.textContent.trim()),
         rewindDisabled: li.querySelector('[aria-label^="Rewind to here"]')?.getAttribute('aria-disabled') ?? null,
         forkDisabled: li.querySelector('[aria-label^="Fork from here"]')?.getAttribute('aria-disabled') ?? null,
@@ -232,7 +232,7 @@ async function main() {
       check(!/model_change|example-model|\bStart\b.*\bStart\b/.test(dialogText), 'no model_change entry text leaks into the dialog');
       check(rows[0]?.badges.includes('Start'), `the labelled message shows its label "Start" (badges ${JSON.stringify(rows[0]?.badges)})`);
       check(rows.slice(1).every((r) => !r.badges.some((b) => b !== 'Current')), 'unlabelled messages carry no label badge');
-      check(JSON.stringify(rows.map((r) => r.indent)) === JSON.stringify(['0rem', '0.75rem', '1.5rem', '2.25rem', '3rem', '3.75rem']), `a label entry between messages does not break the nesting (indents ${JSON.stringify(rows.map((r) => r.indent))})`);
+      check(JSON.stringify(rows.map((r) => r.indent)) === JSON.stringify(['0.5rem', '1.25rem', '2rem', '2.75rem', '3.5rem', '4.25rem']), `a label entry between messages does not break the nesting (indents ${JSON.stringify(rows.map((r) => r.indent))})`);
       check(rows.at(-1)?.current === true && rows.filter((r) => r.current).length === 1, 'exactly the last message is marked Current');
       check(rows.every((r) => r.rewindDisabled !== 'true' && r.forkDisabled !== 'true'), 'Rewind and Fork are live on an idle Session');
       await shot('01-tree-messages-and-labels.png');
