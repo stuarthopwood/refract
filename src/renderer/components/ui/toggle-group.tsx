@@ -3,6 +3,7 @@ import { type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
+import { INSET_FOCUS_RING_CLASS } from "@/components/ui/focus-classes"
 import { toggleVariants } from "@/components/ui/toggle"
 
 // The Tabs look (TAB_LOOK_CLASS in tabs.tsx) keyed off the toggle's own state. The Toggle base
@@ -10,17 +11,80 @@ import { toggleVariants } from "@/components/ui/toggle"
 const OPTION_LOOK_CLASS =
   "relative shrink-0 rounded-none border border-transparent bg-transparent text-muted-foreground shadow-none transition-colors hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-pressed:text-foreground aria-pressed:hover:bg-transparent aria-checked:bg-transparent aria-checked:text-foreground aria-checked:hover:bg-transparent data-[state=on]:bg-transparent data-[state=on]:text-foreground data-[state=on]:hover:bg-transparent data-[state=on]:after:absolute data-[state=on]:after:inset-x-2 data-[state=on]:after:bottom-0 data-[state=on]:after:h-0.5 data-[state=on]:after:rounded-sm data-[state=on]:after:bg-accent-text forced-colors:data-[state=on]:border-[Highlight] forced-colors:data-[state=on]:after:hidden"
 
-const ToggleGroupContext = React.createContext<
-  VariantProps<typeof toggleVariants> & {
-    spacing?: number
-    orientation?: "horizontal" | "vertical"
-  }
->({
+// One joined row of equal segments for a single-choice setting; Radix supplies radiogroup/radio roles,
+// roving focus, wrapping and Home/End, while the group adds select-on-focus and never-empty selection.
+// `truncate` only shortens the paint: the button's text, and so its accessible name, stays whole.
+const SEGMENTED_GROUP_CLASS =
+  "flex w-full min-w-0 flex-row items-stretch divide-x divide-input overflow-hidden rounded-md border border-input"
+
+const SEGMENT_CLASS = cn(
+  "block min-h-6 min-w-0 flex-1 truncate px-2 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
+  INSET_FOCUS_RING_CLASS
+)
+
+type ToggleGroupVariant = VariantProps<typeof toggleVariants>["variant"] | "segmented"
+
+type ToggleGroupContextValue = {
+  variant?: ToggleGroupVariant
+  size?: VariantProps<typeof toggleVariants>["size"]
+  spacing?: number
+  orientation?: "horizontal" | "vertical"
+  /** Segmented groups only: the checked value and the handler a focused segment calls to select itself. */
+  value?: string
+  select?: (value: string) => void
+}
+
+const ToggleGroupContext = React.createContext<ToggleGroupContextValue>({
   size: "default",
   variant: "default",
   spacing: 1,
   orientation: "horizontal",
 })
+
+/** The value a segmented group moves to, or null when the change is ignored (an empty value is a deselect). */
+export function nextSegmentedValue(current: string | undefined, next: string): string | null {
+  return next === "" || next === current ? null : next
+}
+
+type SegmentedGroupProps = Extract<
+  React.ComponentProps<typeof ToggleGroupPrimitive.Root>,
+  { type: "single" }
+>
+
+function SegmentedToggleGroup({
+  className,
+  children,
+  value: valueProp,
+  defaultValue,
+  onValueChange,
+  ...props
+}: SegmentedGroupProps) {
+  const [uncontrolled, setUncontrolled] = React.useState(defaultValue)
+  const value = valueProp ?? uncontrolled
+  const select = React.useCallback(
+    (next: string) => {
+      if (nextSegmentedValue(value, next) === null) return
+      setUncontrolled(next)
+      onValueChange?.(next)
+    },
+    [value, onValueChange]
+  )
+
+  return (
+    <ToggleGroupPrimitive.Root
+      data-slot="toggle-group"
+      data-variant="segmented"
+      className={cn(SEGMENTED_GROUP_CLASS, className)}
+      {...props}
+      value={value ?? ""}
+      onValueChange={select}
+    >
+      <ToggleGroupContext.Provider value={{ variant: "segmented", value, select }}>
+        {children}
+      </ToggleGroupContext.Provider>
+    </ToggleGroupPrimitive.Root>
+  )
+}
 
 function ToggleGroup({
   className,
@@ -30,11 +94,19 @@ function ToggleGroup({
   orientation = "horizontal",
   children,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> &
-  VariantProps<typeof toggleVariants> & {
-    spacing?: number
-    orientation?: "horizontal" | "vertical"
-  }) {
+}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & {
+  variant?: ToggleGroupVariant
+  size?: VariantProps<typeof toggleVariants>["size"]
+  spacing?: number
+  orientation?: "horizontal" | "vertical"
+}) {
+  if (variant === "segmented") {
+    return (
+      <SegmentedToggleGroup className={className} {...(props as SegmentedGroupProps)}>
+        {children}
+      </SegmentedToggleGroup>
+    )
+  }
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
@@ -68,6 +140,24 @@ function ToggleGroupItem({
   VariantProps<typeof toggleVariants>) {
   const context = React.useContext(ToggleGroupContext)
 
+  if (context.variant === "segmented") {
+    return (
+      <ToggleGroupPrimitive.Item
+        data-slot="toggle-group-item"
+        data-variant="segmented"
+        className={cn(SEGMENT_CLASS, className)}
+        {...props}
+        // Only the checked segment is a tab stop; arrow keys then move focus and, through onFocus, the selection.
+        tabIndex={context.value === props.value ? 0 : -1}
+        onFocus={(event) => {
+          props.onFocus?.(event)
+          context.select?.(props.value)
+        }}
+      >
+        {children}
+      </ToggleGroupPrimitive.Item>
+    )
+  }
   return (
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
