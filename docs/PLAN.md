@@ -112,7 +112,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p0 next | #2559 | **UI Polish, Checklist lists (p0, child of #2226):** dependency order, step numbers and "Can run in parallel" brackets; owns the shared helper | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2689 (`108a0257b`); milestone `v1` |
 | p0 next | #2558 | **UI Polish, Checklist graph (p0, child of #2226):** highlight the dependency chain, status on nodes, tooltips, grouped cards and layer order | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2765 (`d30bcde60`); milestone `v1`; needs #2559 (landed, `108a0257b`); spec 001 amended 2026-12-07 (PR #2764): FR-815 to FR-832, SC-200 to SC-205, scenarios 94 to 97, Phase 241 (T1897 to T1914); renderer only; a card is one `group` label (FR-824, decided 2026-12-07) |
 | p1 next | #2510 | **Feat, Personal Agent (p1, `settings`):** name the Personal Agent, show the name everywhere the agent itself is meant, and let other Sessions message it by name; [ADR 0021](adr/0021-personal-agent-accepts-peer-messages.md), spec 153 | Filed 2026-12-01 (Stuart); **Done**: spec PR #2759, built in PR #2762; milestone `v1`; follow-up #2763 |
-| p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2534 | **Bug, Conversation tree (p1, child of #2225):** the Conversation tree fails on long Conversations with "recursion limit exceeded" | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2776 (`697e57287`); milestone `v1` |
 | p1 later | #2556 | **Bug, Markdown editor (p1, child of #2222):** fenced code blocks show as raw text in the Rendered tab | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2697 (`6dfbcb5ca`); milestone `v1` |
 | p1 later | #2557 | **Bug, Subagents card (p1, child of #2222):** Stage titles repeat the brief's first line instead of a summary | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2773 (`f45f68049`); milestone `v1`; follow-up #2772 |
 | p1 later | #2564 | **Bug, Chat (p1, child of #2222):** chat search misses tool calls, notices and other non-message rows | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2770 (`f21d0116f`); milestone `v1` |
@@ -301,6 +301,7 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p3 later | #2677 | **Chore, OMP transport (p3, child of #2231):** drop the `/slow` status | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2678 | **Chore, Token guard (p3, child of #2231):** token guard `maxEffortByModel` and `peerMessaging` | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2679 | **Chore, OMP transport (p3, child of #2231):** key Conversations by the OMP session id | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
+| p3 later | #2775 | **Chore, OMP transport (p3, child of #2231):** harden rpc_chunk reassembly limits | Filed 2026-12-08; `todo`; follows #2534 |
 
 | # | Issue | Work | Status | Needs | Files touched |
 |---|---|---|---|---|---|
