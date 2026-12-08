@@ -376,6 +376,19 @@ describe('refract-safe-delete hook', () => {
     expect(performance.now() - started).toBeLessThan(500)
   })
 
+  it('bounds find -exec chains: a 30-level chain is blocked fast, a 3-level one still runs', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    const chain = (levels: number, tail: string) => `${'find . -exec '.repeat(levels)}${tail}`
+    expect(handler(bash(chain(3, 'git status')))).toBeUndefined()
+    for (const tail of ['git status', 'git clean -fd']) {
+      const started = performance.now()
+      const result = handler(bash(chain(30, tail)))
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(result?.block).toBe(true)
+      expect(result?.reason.startsWith('Not run: ')).toBe(true)
+    }
+  })
+
   it('blocks input over 100 KB only when it holds a deleter word', async () => {
     const handler = (await bindHook()).get('tool_call')!
     const filler = 'a'.repeat(100_001)
@@ -623,6 +636,9 @@ const GIT_ALLOWED = [
   'xargs -I{} git restore a.ts',
   'echo x | xargs git status',
   'find . -exec git status \\;',
+  'echo $IFS',
+  'echo ${IFS}',
+  'find . -exec find . -exec git status \\; \\;',
   'find . -exec git status {} \\;',
   'find . -exec echo {} \\;',
   'git commit -m "$MSG"',
@@ -747,6 +763,12 @@ const DYNAMIC_FORMS: GitRow[] = [
   ['git$IFS$9clean$IFS$9-fd', null],
   ['git${IFS}checkout${IFS}.', null],
   ['git${IFS}reset${IFS}--hard', null],
+  ['git"clean"${IFS}-fd', null],
+  ['git$IFS"clean"$IFS-fd', null],
+  ['${G}${IFS}clean -fd', null],
+  ['$G$IFS$9clean -fd', null],
+  ['$(echo git)${IFS}clean -fd', null],
+  ['find . -exec ${G}${IFS}clean -fd \\;', null],
   ['git$clean -fd', null],
   ["find . -exec sh -c 'git clean -fd' \\;", CLEAN],
   ["find . -exec bash -c 'git clean -fd' _ {} \\;", CLEAN],

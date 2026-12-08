@@ -162,6 +162,8 @@ const EVALS = new Set(['eval', 'iex', 'invoke-expression'])
 const isCommand = (n) => DELETERS.has(n) || n === 'find' || n === 'git' || DASHED_GIT.test(n) || EVALS.has(n) || SHELLS.has(n)
 const DISCARD_WORD = /\b(?:clean|reset|checkout|restore|worktree|branch)\b/i
 const TRIGGER = new RegExp(`${DELETER_WORD.source}|\\bgit\\b|${DISCARD_WORD.source}`, 'i')
+const IFS_WORD = /\$\{?IFS/
+const GITISH = /git|clean|reset|checkout|restore|worktree|branch/i
 const normalise = (text) => text.replace(/['"\\$`{}]/g, '')
 // `${IFS}` and `$IFS$9` split a word at run time, so a variable also reads as a gap between the words around it.
 const spaced = (text) => text.replace(/['"\\`]/g, '').replace(/\$\d/g, ' ').replace(/[${}]/g, ' ')
@@ -198,6 +200,8 @@ function opaqueCommand(tokens, at, scope) {
     return blockReason(name === '-delete' ? 'find' : name, 'dynamic', word)
   }
   if (forms.some((f) => /\bgit\b/i.test(f) && DISCARD_WORD.test(f))) return gitBlock('')
+  // `${IFS}` splits a word at run time, so a word that holds it can spell `git clean` out of parts no single reading shows.
+  if (IFS_WORD.test(word.text) && [...forms, word.text].some((f) => GITISH.test(f))) return gitBlock('')
   const rest = tokens.slice(at + 1)
   return rest.some((t) => t.dynamic || GIT_SUBCOMMANDS.has(normalise(t.text))) ? gitBlock('') : null
 }
@@ -245,7 +249,9 @@ function checkFindGit(args, scope) {
     const part = args.slice(k + 1, end)
     const { at } = commandIndex(part)
     if (at < part.length && DELETERS.has(reading(part[at].text, isCommand))) continue
-    const reason = checkStatement(part, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
+    // Each level re-scans its tail, so the chain is charged to the shared budget like any other nested command.
+    if (scope.nest > MAX_NEST || (scope.work.left -= part.reduce((n, t) => n + t.text.length + 1, 0)) < 0) return guard(scope.work.raw)
+    const reason = checkStatement(part, { ...scope, nest: scope.nest + 1, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
     if (reason) return reason
   }
   return null
