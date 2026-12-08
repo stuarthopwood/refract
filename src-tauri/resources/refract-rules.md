@@ -26,6 +26,10 @@ Refract Sessions pay for every token of context on every model call, so keep con
 
 - Finish one story per conversation. When the work moves to an unrelated task, or after about 300 model calls, write a short handoff and start a new conversation.
 
+## Ask before discarding work
+
+- Never run git clean without a dry run, git reset --hard or --merge, git checkout or git restore on the whole tree, git branch -D, or git worktree remove -f unless the user approves that exact command.
+
 ## Pick the right way to delegate
 
 - A bounded report you only need back (reading, searching, reviewing): a subagent, OMP `task`.
