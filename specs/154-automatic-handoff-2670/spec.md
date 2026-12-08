@@ -87,7 +87,7 @@ Settings has **Automatic handoff**, on by default. With it on the banner says "A
 - **FR-004**: `refract_handoff` is a host tool registered only while the setting is on. Its input is `{ summary: string }`: the handoff summary the agent writes. It is refused with a reason, and changes nothing, when the count is below 500, a handoff is already in progress, the Conversation was already handed off, or the setting is off.
 - **FR-005**: An accepted `refract_handoff` runs the handoff once the current turn settles, never interrupting it, through the existing deferral slot. [VERIFIED `handoff_queue.rs:156-209`]
 - **FR-006**: If the agent has not handed off after 100 further calls from the notice, Refract hands off at the next idle. It asks the agent for the summary (the manual flow, `handoff.rs:23-70`) and records in the summary that the handoff was forced. It never interrupts a running turn.
-- **FR-007**: Before the new Conversation starts, the handoff cancels every running subagent of this Session (the Pause path, `pause_subagents.rs:69-70`) and stops this Session's background jobs. It never touches another Session's subagents or jobs. [GAP: how background jobs are listed and stopped; T-R03]
+- **FR-007**: Before the new Conversation starts, the handoff cancels every running subagent of this Session (the Pause path, `pause_subagents.rs:69-70`) and stops this Session's background jobs, so no job is left running against the old Conversation. It never touches another Session's subagents or jobs. R03 proves it by an omp job cancel/list RPC or, failing that, by the old omp process and its job children exiting at handoff; if neither holds, implementation stops and is reported.
 - **FR-008**: The new Conversation's first message is the summary plus "continue". Nothing in the flow waits for the developer: no approval card, no pause.
 - **FR-009**: The checklist, the goal, Away Mode and the Working mode of the Session are the same in the new Conversation. [GAP: goal's storage; T-R05 proves each by test]
 - **FR-010**: One handoff per Conversation. A second trigger, from the tool, the forced path, or the manual button, while one is in progress or done, is a no-op that reports "already in progress" or "already handed off".
@@ -95,10 +95,11 @@ Settings has **Automatic handoff**, on by default. With it on the banner says "A
 - **FR-012**: Rust emits the event `token-guard:auto-handoff` with `{ sessionId, conversationId, phase, forced, reason? }`, `phase` one of `notified`, `started`, `done`, `failed`. The renderer uses it for the banner and the polite status, and for the failure banner.
 - **FR-013**: With the setting on, the long-conversation banner says "Automatic handoff is on" and keeps a **Hand off now** button. With it off, the banner and Status line chip text are unchanged byte for byte.
 - **FR-014**: Settings shows the switch **Automatic handoff** with one line of help, built from the shared `SettingSwitchRow` component. [GAP: section and component name; T-U02]
-- **FR-015**: The agent's tool list, the approval overlay and the registered host tools follow the setting: turning it off removes `refract_handoff`; turning it on adds it, for running Sessions too. [GAP: whether `set_host_tools` can be re-sent to a running Session; T-R07]
+- **FR-015**: `refract_handoff` is registered at Conversation start whenever the setting is on, and refused before the threshold. Turning the setting on mid-Conversation applies from the next Conversation; turning it off stops the notice and the forced handoff at once, and the tool refuses with "Automatic handoff is off". No mid-session `set_host_tools` re-send. The approval overlay follows the registered set.
 - **FR-016**: The tool refuses input that is not exactly `{ summary }` with a non-empty string of at most 12,000 characters. It takes no Session argument and acts only on the calling Session's agent, so it cannot reach another Session.
 - **FR-017**: Every changed or new behaviour has a co-located unit test; tests that pin the tool list or overlay are updated, not re-pinned.
 - **FR-018**: No new dependency, capability, CSP change. The IPC additions are `settings.setAutoHandoff` and the event in FR-012.
+- **FR-019**: The threshold has a test-only override, `REFRACT_TEST_AUTO_HANDOFF_CALLS`, read only under `cfg(debug_assertions)`; release builds ignore it, and any renderer equivalent is compiled out of production builds.
 
 ### Key Entities
 
@@ -119,6 +120,13 @@ Each answer comes from the grill (decisions 1-5) or the Director's edge cases (1
 8. **Do subagents cancelled by a failed handoff come back?** No. Cancel happens after the summary exists and just before the new Conversation starts; if the start then fails, the agent is told which were cancelled (the Pause resume notice pattern).
 9. **Does the banner dismissal matter?** The banner keeps its dismiss-and-return-after-100 rule; the setting only changes its copy.
 10. **Does the Status line chip change?** No; it keeps its text and its **Hand off** button. Only the banner copy changes, and only with the setting on.
+11. **Background jobs (Director ruling 1, 2026-12-08)?** The AC "no job left running against the old Conversation" stands. R03 probes in order: (a) an omp RPC that cancels or lists bash jobs; (b) if none, proof that the old omp process exits at handoff and its job children exit with it (a live test starts a `sleep` job and shows its PID is gone after the handoff). If neither holds, the implementer stops and reports before implementing; a handoff that orphans jobs is never shipped.
+12. **Mid-session tool registration (ruling 2)?** `refract_handoff` is registered at Conversation start whenever the setting is on, with no mid-session `set_host_tools` re-send; before the threshold it is refused. Turning the setting on mid-Conversation takes effect on the next Conversation. Turning it off stops the notice and the forced handoff at once, and the tool then refuses with "Automatic handoff is off". Both cases are tested.
+13. **Live-check seam (ruling 3)?** A threshold override env var named `REFRACT_TEST_AUTO_HANDOFF_CALLS`, read only under `cfg(debug_assertions)`; a renderer equivalent, if needed, is compiled out of production builds. A test proves release ignores it. `security-auditor` reviews it specifically.
+
+## Assumptions
+
+- Resolved by the Director's rulings (Clarifications 11-13): background-job handling (A5), tool registration timing (A6) and the live-check seam (A7) are no longer open.
 
 ## Success Criteria *(mandatory)*
 

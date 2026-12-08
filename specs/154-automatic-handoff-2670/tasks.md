@@ -18,16 +18,18 @@ Shared contract: the table in plan.md "Contracts". `src/shared/ipc.ts` and `src/
 
 - [ ] R01 [RED] `omp/token_guard/counter.test.rs`, `session/auto_handoff.test.rs`: constants `AUTO_HANDOFF_CALLS = 500` and `AUTO_HANDOFF_GRACE = 100` equal the values read from `src/shared/tokenGuard.ts:57-59`; the pure decision `next_step(state, calls, setting)` returns `Notify` once at 500, `Wait` until 599, `Force` at 600 only after a notice, `Idle` with the setting off. (FR-002, FR-003, FR-006, SC-003, SC-004)
 - [ ] R02 [RED then GREEN] `store/auto_handoff.rs` + `settings.rs` field + IPC `settings.setAutoHandoff` + `events.rs` const `token-guard:auto-handoff`: default true, missing or non-boolean value loads true, set persists, change emits settings event. Tests beside `store/idle_stop.rs`'s. (FR-001, FR-018)
-- [ ] R03 [RED then GREEN] probe omp RPC for a background-job list/stop; if none, record the finding in the spec Assumptions; test that `cancel_this_session_work` cancels running and `background: true` subagents of this Session only, with another Session's agent untouched. New `session/auto_handoff_cancel.rs` reuses `pause_subagents.rs:69-70`. (FR-007, SC-002)
+- [ ] R03 [RED then GREEN] probe in order: (a) an omp RPC that cancels or lists bash jobs; (b) if none, a live test starts a `sleep` job and shows its PID gone after the handoff, proving the old omp process and its job children exit. **Stop condition**: if neither holds, stop and report before implementing; never ship a handoff that orphans jobs. Test that `cancel_this_session_work` cancels running and `background: true` subagents of this Session only, with another Session's agent untouched. New `session/auto_handoff_cancel.rs` reuses `pause_subagents.rs:69-70`. (FR-007, SC-002)
 - [ ] R04 [GREEN] `session/auto_handoff.rs` state + `next_step` (R01 goes green); one field in `agent/mod.rs`, reset in `on_conversation_reset` (`token_guard.rs:69-79`).
 - [ ] R05 [RED] `session/auto_handoff_carry.test.rs`: after a handoff the checklist, goal, Away/working mode are identical in the new Conversation; first message is summary plus "continue" and the Session is not paused. Then GREEN fixes in `handoff.rs` if any resets. (FR-008, FR-009, SC-001)
 - [ ] R06 [RED] `agent_tools/handoff_tool.test.rs`: refused below 500, with setting off, with handoff in progress or done, bad input (empty, over 12,000, extra property, non-object); accepted at 500 stores the summary and defers to settle. (FR-004, FR-005, FR-016, SC-005)
-- [ ] R07 [GREEN] `handoff_tool_schema.rs`, `handoff_tool.rs`, `router_native.rs` arm, `ToolAccess.auto_handoff`, `tools_for`, `overlay.rs`; update `mod.test.rs:24` and `sessions.test.rs:167` tool lists (existing assertions change with the new tool, not re-pinned); confirm mid-session `set_host_tools` re-send on setting change. (FR-004, FR-015)
+- [ ] R07 [GREEN] `handoff_tool_schema.rs`, `handoff_tool.rs`, `router_native.rs` arm, `ToolAccess.auto_handoff`, `tools_for`, `overlay.rs`; update `mod.test.rs:24` and `sessions.test.rs:167` tool lists (existing assertions change with the new tool, not re-pinned); the tool registers at Conversation start, with no mid-session re-send. (FR-004, FR-015)
 - [ ] R08 [RED] `session/auto_handoff_notice.test.rs`: notice queued once with call count and grace; not again after a failure or after a new Conversation until 500 again; setting off queues nothing and the prompt is byte-identical to today's. (FR-002, FR-003, SC-003, SC-004)
 - [ ] R09 [RED] `session/auto_handoff_forced.test.rs`: forced at notice+100 at idle only; never mid-turn (settle-only); summary marks it forced; setting turned off after the notice cancels it. (FR-006, SC-006)
 - [ ] R10 [GREEN] wire the notice (`on_frame` after `record`) and the forced check (`on_turn_settled`) to `next_step`; both through the one-per-Conversation flag shared with the manual `tokenGuard.handoff` (`ipc/token_guard.rs:48`). (FR-002, FR-006, FR-010)
 - [ ] R11 [RED then GREEN] `session/auto_handoff_fail.test.rs`: summary fails, new Conversation fails: old Conversation intact, agent notified (`notice_with`), event `failed` with the reason, no automatic retry, manual `tokenGuard.handoff` still allowed. (FR-011, SC-007)
 - [ ] R12 [GREEN] emit `token-guard:auto-handoff` for `notified`, `started`, `done`, `failed`. (FR-012)
+- [ ] R13 [RED then GREEN] `session/auto_handoff_toggle.test.rs`: setting on mid-Conversation does not register the tool until the next Conversation; setting off mid-Conversation stops the notice and the forced handoff at once and the tool refuses with "Automatic handoff is off". (FR-015)
+- [ ] R14 [RED then GREEN] `session/auto_handoff_seam.test.rs`: pure `threshold(is_debug, env_value)` returns 500 when `is_debug` is false whatever the env value, and the override when true; the env var is `REFRACT_TEST_AUTO_HANDOFF_CALLS`, read only under `cfg(debug_assertions)`. Release ignores it. (FR-019)
 
 ## Phase U: Renderer
 
@@ -37,13 +39,14 @@ Shared contract: the table in plan.md "Contracts". `src/shared/ipc.ts` and `src/
 - [ ] U04 [GREEN] banner copy in `LongConversation.tsx`, `composerBanners.ts`, `ComposerBannerSlot.tsx`; the store applies the event `failed` and `done` phases (`handoffError`, `handoffNotice`).
 - [ ] U05 [RED then GREEN] `state/token-guard.test.ts`: event phases update the store; a Conversation change clears them.
 - [ ] U06 [CHECK] `pnpm check:ui-text`, narrow-pane layout rules R1-R10 for the banner (`docs/design/layout-rules.md`), a11y: banner role and focus order.
+- [ ] U07 [RED then GREEN] if the setting row shows helper text, it states that ON applies from the next Conversation and OFF applies at once; any renderer threshold override is compiled out of production builds and a test proves it. (FR-014, FR-019)
 
 ## Phase J: Join
 
-- [ ] J01 `scripts/verify-tauri-fake-omp.mjs`: recorded-frame branch for `refract_handoff` and a low-threshold seam (test builds only). **Run full `ci:local` after this change** (shared script).
+- [ ] J01 `scripts/verify-tauri-fake-omp.mjs`: recorded-frame branch for `refract_handoff` and the `REFRACT_TEST_AUTO_HANDOFF_CALLS` seam (debug builds only). **Run full `ci:local` after this change** (shared script).
 - [ ] J02 `scripts/verify-tauri-2670.mjs`: notice shows, tool handoff, forced handoff, banner copy, setting off unchanged. (SC-008)
 - [ ] J03 `docs/PLAN.md` row for #2670 set to done with the PR numbers; `CONTEXT.md` terms **Automatic handoff** and **Forced handoff** (glossary only).
-- [ ] J04 five-reviewer gate (`code-reviewer`, `test-reviewer`, `security-auditor`; plus `accessibility-auditor` and `ui-architect-v3` for the banner and setting), final-delta check after any change.
+- [ ] J04 five-reviewer gate (`code-reviewer`, `test-reviewer`, `security-auditor` reviewing the `REFRACT_TEST_AUTO_HANDOFF_CALLS` seam specifically; plus `accessibility-auditor` and `ui-architect-v3` for the banner and setting), final-delta check after any change.
 - [ ] J05 final hold: `pnpm ci:local`, live check on a private exe copy with `gitHead` equal to HEAD, PR via `gh stack`, merge, reap.
 
 ## Dependencies

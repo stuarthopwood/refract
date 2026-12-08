@@ -28,3 +28,7 @@ Every FR and SC maps to at least one task: FR-001/018 R02; FR-002/003 R01, R08, 
 | A11 | LOW | Per-spec FR/SC/R/U/J IDs are local, like spec 153; no global range exists to collide with. | none |
 
 No CRITICAL findings.
+
+## Resolved by Director rulings (2026-12-08)
+
+A5 (background jobs: R03 probe order and stop condition), A6 (tool registered at Conversation start, no mid-session re-send; R13 tests both toggle cases) and A7 (`REFRACT_TEST_AUTO_HANDOFF_CALLS` under `cfg(debug_assertions)`; R14 and U07 test it) are resolved. See spec Clarifications 11-13 and plan "Director rulings".
