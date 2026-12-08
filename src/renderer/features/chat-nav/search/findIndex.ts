@@ -92,7 +92,7 @@ function personaText(displayName: string, title: string | undefined): string {
 }
 
 /**
- * One agent's words as `SubagentCardBody` draws them: a single-agent Stage's flat line is the role (the name is in the header chip);
+ * One agent's words as `SubagentCardBody` draws them: a single-agent Stage's flat line is the role (the name is in the Stage header, as the title or the chip);
  * a full card is name, role, then the outcome as plain text.
  */
 function agentCardRuns(agent: SubAgentItem, flat: boolean): Array<string | undefined> {

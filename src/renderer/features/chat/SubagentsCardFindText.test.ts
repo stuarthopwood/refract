@@ -102,7 +102,7 @@ describe('Subagents card Find text', () => {
     expect(occurrences(single.dom, 'Flumped')).toBe(occurrences(single.indexed, 'Flumped'))
   })
 
-  it('should_count_an_agent_name_that_only_repeats_the_stage_title_the_same_in_both', () => {
+  it('should_count_a_solo_untitled_stage_name_once_as_the_header_title_in_both', () => {
     expect(occurrences(bare.indexed, 'Orbolt')).toBeGreaterThan(0)
     expect(occurrences(bare.dom, 'Orbolt')).toBe(occurrences(bare.indexed, 'Orbolt'))
   })
@@ -119,5 +119,14 @@ describe('Subagents card Find text', () => {
     expect(stageAt).toBeGreaterThanOrEqual(0)
     expect(domLines[stageAt + 1]).toBe('Alpha, Beta')
     expect(untitled.indexed.split('\n').slice(0, 4)).toEqual(['Subagents', '1 stage, 2 agents', 'Stage 1', 'Alpha, Beta'])
+    expect(occurrences(untitled.dom, 'Alpha')).toBe(occurrences(untitled.indexed, 'Alpha'))
+  })
+
+  it('should_count_a_solo_untitled_stage_role_and_name_the_same_in_both', () => {
+    const solo = card([{ agents: [{ name: 'Xenon', role: 'Yarrow' }] }])
+    for (const query of ['Yarrow', 'Xenon']) {
+      expect(occurrences(solo.indexed, query)).toBeGreaterThan(0)
+      expect(occurrences(solo.dom, query)).toBe(occurrences(solo.indexed, query))
+    }
   })
 })
