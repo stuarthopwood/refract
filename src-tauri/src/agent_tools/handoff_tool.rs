@@ -6,13 +6,12 @@ use serde_json::{json, Value};
 
 use super::handoff_tool_schema::check_args;
 use super::router::ToolError;
-use crate::omp::token_guard::counter::AUTO_HANDOFF_CALLS;
 use crate::session::agent::SessionAgent;
-use crate::session::auto_handoff::State;
+use crate::session::auto_handoff::{effective_threshold, State};
 
 /// Why the call cannot proceed, or `None` when it may.
 pub fn refusal(state: &State, calls: u32, setting_on: bool) -> Option<String> {
-    if !setting_on {
+    if !setting_on || state.off_at_start {
         return Some("Automatic handoff is off in Settings.".to_string());
     }
     if state.in_progress {
@@ -27,19 +26,25 @@ pub fn refusal(state: &State, calls: u32, setting_on: bool) -> Option<String> {
                 .to_string(),
         );
     }
-    if calls < AUTO_HANDOFF_CALLS {
+    let threshold = effective_threshold();
+    if calls < threshold {
         return Some(format!(
-            "Not available until the Conversation reaches {AUTO_HANDOFF_CALLS} model calls (now {calls})."
+            "Not available until the Conversation reaches {threshold} model calls (now {calls})."
         ));
     }
     None
 }
 
-/// Validates the summary; the handoff itself is not wired to the agent yet, so the call answers
-/// with a refusal and changes nothing.
-pub async fn handoff(_agent: &Arc<SessionAgent>, args: &Value) -> Result<Value, ToolError> {
-    check_args(args)?;
-    Ok(json!({ "ok": false, "reason": "Automatic handoff is not available in this build yet." }))
+/// Flags the handoff to start when this turn ends, with the agent's own summary; never blocks
+/// the turn.
+pub async fn handoff(agent: &Arc<SessionAgent>, args: &Value) -> Result<Value, ToolError> {
+    let summary = check_args(args)?;
+    Ok(
+        match agent.request_handoff_by_tool(summary, refusal).await {
+            Ok(()) => json!({ "ok": true, "message": "Handoff will start when this turn ends." }),
+            Err(reason) => json!({ "ok": false, "reason": reason }),
+        },
+    )
 }
 
 #[cfg(test)]

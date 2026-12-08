@@ -1,7 +1,5 @@
 // The agent-side steps of an automatic handoff (#2670): cancel this Session's subagents without
 // pausing it, stop only this Session's own process, then launch the new Conversation.
-// Not called until the turn-settled flow and `refract_handoff` use it; drop the allow with that wiring.
-#![allow(dead_code)]
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -67,8 +65,21 @@ impl AgentHandoffSteps {
 }
 
 impl HandoffSteps for AgentHandoffSteps {
-    async fn write_summary(&self, _forced: bool) -> Result<String, AgentError> {
-        self.agent.write_handoff_summary().await
+    async fn write_summary(&self, forced: bool) -> Result<String, AgentError> {
+        let handed = if forced {
+            None
+        } else {
+            self.agent
+                .auto_handoff()
+                .lock()
+                .unwrap()
+                .handed_summary
+                .take()
+        };
+        match handed {
+            Some(summary) => Ok(summary),
+            None => self.agent.write_handoff_summary().await,
+        }
     }
 
     async fn cancel_subagents(&self) {

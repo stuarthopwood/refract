@@ -16,6 +16,7 @@ use crate::store::settings::{ApprovalMode, SettingsStore};
 
 mod ask_answers;
 mod ask_frame;
+mod auto_handoff_settle;
 mod auto_handoff_steps;
 mod chat;
 mod chat_restore;
@@ -151,7 +152,6 @@ pub struct SessionAgent {
     /// Set once by the owning `SessionManager`, so Session tools can reach other Sessions.
     manager: std::sync::OnceLock<Weak<crate::session::SessionManager>>,
     /// This Conversation's automatic-handoff bookkeeping; a std mutex because `run` borrows it and it is never held across an await.
-    #[allow(dead_code)]
     auto_handoff: StdMutex<crate::session::auto_handoff::State>,
 }
 

@@ -14,6 +14,10 @@ pub struct State {
     pub failed: bool,
     /// The setting was off when the Conversation began: turning it on later does not apply to it.
     pub off_at_start: bool,
+    /// `refract_handoff` was accepted: the handoff starts at the next settled turn, never mid-turn.
+    pub tool_requested: bool,
+    /// The summary the agent handed in with `refract_handoff`; used instead of asking for one.
+    pub handed_summary: Option<String>,
 }
 
 /// What the next settled turn should do.
@@ -89,6 +93,28 @@ pub fn next_step_at(state: &State, calls: u32, setting_on: bool, mid_turn: bool)
     }
 }
 
+/// What a settled turn does about the handoff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settle {
+    Nothing,
+    Notify,
+    Run { forced: bool },
+}
+
+/// A tool request wins over the count: the agent chose to hand off, so it is not forced. It still
+/// waits for a quiet settle and is ignored when the setting is off or a handoff already ran.
+pub fn at_settle(state: &State, calls: u32, setting_on: bool, mid_turn: bool) -> Settle {
+    let claimable = !(state.in_progress || state.done || state.failed || state.off_at_start);
+    if state.tool_requested && setting_on && claimable && !mid_turn {
+        return Settle::Run { forced: false };
+    }
+    match next_step_at(state, calls, setting_on, mid_turn) {
+        Step::Notify => Settle::Notify,
+        Step::Force => Settle::Run { forced: true },
+        Step::Idle | Step::Wait => Settle::Nothing,
+    }
+}
+
 /// The call count that triggers the notice. Only a debug build honours the override, so a shipped
 /// Refract cannot be pushed into handing off early by an environment variable.
 pub fn threshold(is_debug: bool, env_value: Option<&str>) -> u32 {
@@ -144,3 +170,7 @@ mod fail_tests;
 #[cfg(test)]
 #[path = "auto_handoff_settings.test.rs"]
 mod settings_tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_settle.test.rs"]
+mod settle_tests;

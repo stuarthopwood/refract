@@ -40,12 +40,16 @@ async fn emit_calls(agent: &SessionAgent) {
 }
 
 /// The current Conversation's id as `token-guard:calls` reports it.
-#[allow(dead_code)]
 pub(super) async fn current_conversation_id(agent: &SessionAgent) -> String {
     let conversation = agent
         .with_token_guard_state(|s| s.counter.conversation)
         .await;
     format!("c{conversation}")
+}
+
+/// Model calls made so far in the current Conversation.
+pub(super) async fn current_calls(agent: &SessionAgent) -> u32 {
+    agent.with_token_guard_state(|s| s.counter.calls).await
 }
 
 /// `agent/frame.rs` lane hook: counts one call per completed assistant message, and pauses the
@@ -84,6 +88,7 @@ pub(super) async fn on_conversation_reset(agent: &SessionAgent, history: Option<
             s.shake.clear_suppression();
         })
         .await;
+    agent.reset_auto_handoff().await;
     emit_calls(agent).await;
 }
 
