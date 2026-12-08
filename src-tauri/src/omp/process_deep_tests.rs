@@ -264,12 +264,23 @@ process.stdin.on('data', (chunk) => {
 });
 "#;
 
-async fn ask_deep_stub(deep_ok: bool) -> Result<DeepValue, ProcessError> {
-    ask_stub_at(deep_ok, DEPTH).await
+async fn ask_deep_stub() -> Result<DeepValue, ProcessError> {
+    let (process, dir) = spawn_stub(DEPTH).await;
+    let result = process.request_deep(json!({ "type": "get_tree" }), 20_000).await;
+    stop_stub(process, dir).await;
+    result
 }
 
-/// `data_levels` arrays inside the response object make the frame `data_levels + 1` deep.
-async fn ask_stub_at(deep_ok: bool, data_levels: usize) -> Result<DeepValue, ProcessError> {
+/// `data_levels` arrays inside the response object make the frame `data_levels + 1` deep; the
+/// answer goes through `request`, which only returns a frame within the event limit.
+async fn ask_stub_at(data_levels: usize) -> Result<Value, ProcessError> {
+    let (process, dir) = spawn_stub(data_levels).await;
+    let result = process.request(json!({ "type": "get_tree" }), 20_000).await;
+    stop_stub(process, dir).await;
+    result
+}
+
+async fn spawn_stub(data_levels: usize) -> (OmpProcess, std::path::PathBuf) {
     let dir = crate::test_scratch::path(format!("refract-deep-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
     let script = dir.join("stub.js");
@@ -279,19 +290,12 @@ async fn ask_stub_at(deep_ok: bool, data_levels: usize) -> Result<DeepValue, Pro
         .arg(&script)
         .arg(data_levels.to_string())
         .current_dir(&dir);
-    let process = OmpProcess::from_command(command).unwrap();
-    let cmd = json!({ "type": "get_tree" });
-    let result = if deep_ok {
-        process.request_deep(cmd, 20_000).await
-    } else {
-        process
-            .request(cmd, 20_000)
-            .await
-            .map(|_| unreachable!("a deep response must be refused"))
-    };
+    (OmpProcess::from_command(command).unwrap(), dir)
+}
+
+async fn stop_stub(process: OmpProcess, dir: std::path::PathBuf) {
     process.stop().await;
     let _ = tokio::fs::remove_dir_all(&dir).await;
-    result
 }
 
 fn on_small_stack_runtime<T: Send + 'static>(body: impl Future<Output = T> + Send + 'static) -> T {
@@ -311,13 +315,13 @@ fn on_small_stack_runtime<T: Send + 'static>(body: impl Future<Output = T> + Sen
 
 #[test]
 fn request_deep_returns_a_response_nested_past_the_event_limit() {
-    let frame = on_small_stack_runtime(ask_deep_stub(true)).expect("the deep answer arrives");
+    let frame = on_small_stack_runtime(ask_deep_stub()).expect("the deep answer arrives");
     assert!(frame.depth() > frame_json::MAX_EVENT_DEPTH);
 }
 
 #[test]
 fn request_refuses_a_response_nested_past_the_event_limit() {
-    let err = on_small_stack_runtime(ask_deep_stub(false)).expect_err("a deep answer is refused");
+    let err = on_small_stack_runtime(ask_stub_at(DEPTH)).expect_err("a deep answer is refused");
     assert!(err.to_string().contains("nested too deeply"), "{err}");
 }
 
@@ -349,13 +353,22 @@ fn a_non_response_frame_one_level_past_the_event_limit_is_dropped() {
 
 #[test]
 fn request_returns_a_response_exactly_at_the_event_limit() {
-    let frame = on_small_stack_runtime(ask_stub_at(false, AT_LIMIT_LEVELS)).expect("at the limit");
-    assert_eq!(frame.depth(), frame_json::MAX_EVENT_DEPTH);
+    let frame = on_small_stack_runtime(ask_stub_at(AT_LIMIT_LEVELS)).expect("at the limit");
+    let mut levels = 0;
+    let mut cursor = &frame["data"];
+    while let Value::Array(items) = cursor {
+        levels += 1;
+        match items.first() {
+            Some(inner) => cursor = inner,
+            None => break,
+        }
+    }
+    assert_eq!(levels, AT_LIMIT_LEVELS);
 }
 
 #[test]
 fn request_refuses_a_response_one_level_past_the_event_limit() {
-    let err = on_small_stack_runtime(ask_stub_at(false, AT_LIMIT_LEVELS + 1))
+    let err = on_small_stack_runtime(ask_stub_at(AT_LIMIT_LEVELS + 1))
         .expect_err("one past the limit is refused");
     assert!(err.to_string().contains("nested too deeply"), "{err}");
 }
