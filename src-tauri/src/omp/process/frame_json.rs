@@ -53,7 +53,9 @@ impl DeepValue {
 pub(super) fn parse_frame(text: &str) -> Result<DeepValue, serde_json::Error> {
     let mut de = serde_json::Deserializer::from_str(text);
     de.disable_recursion_limit();
-    let value = DeepValue(Value::deserialize(serde_stacker::Deserializer::new(&mut de))?);
+    let value = DeepValue(Value::deserialize(serde_stacker::Deserializer::new(
+        &mut de,
+    ))?);
     de.end()?;
     Ok(value)
 }

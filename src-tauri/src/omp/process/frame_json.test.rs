@@ -43,7 +43,10 @@ fn a_200_level_frame_parses() {
 fn plain_serde_json_still_hits_the_limit_this_parser_lifts() {
     let text = linear_tree(MESSAGES);
     let err = serde_json::from_str::<Value>(&text).unwrap_err();
-    assert!(err.to_string().contains("recursion limit exceeded"), "{err}");
+    assert!(
+        err.to_string().contains("recursion limit exceeded"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -69,7 +72,11 @@ fn a_100000_level_array_drops_without_overflowing_the_stack() {
 #[test]
 fn a_mixed_array_and_object_chain_drops_without_overflowing_the_stack() {
     on_small_stack(|| {
-        let text = format!("{}1{}", r#"{"a":[{"b":["#.repeat(20_000), "]}]}".repeat(20_000));
+        let text = format!(
+            "{}1{}",
+            r#"{"a":[{"b":["#.repeat(20_000),
+            "]}]}".repeat(20_000)
+        );
         drop(parse_frame(&text).unwrap());
     });
 }

@@ -189,7 +189,10 @@ fn a_chunked_payload_over_the_ceiling_is_still_rejected() {
         "data": "AAAA",
     });
     handle_line(&oversized.to_string(), &inner);
-    let err = rx.try_recv().expect("the pending request failed").unwrap_err();
+    let err = rx
+        .try_recv()
+        .expect("the pending request failed")
+        .unwrap_err();
     assert!(err.to_string().contains("exceeds"), "{err}");
 }
 
@@ -217,7 +220,10 @@ async fn ask_deep_stub(deep_ok: bool) -> Result<DeepValue, ProcessError> {
     let script = dir.join("stub.js");
     tokio::fs::write(&script, DEEP_STUB).await.unwrap();
     let mut command = Command::new("node");
-    command.arg(&script).arg(DEPTH.to_string()).current_dir(&dir);
+    command
+        .arg(&script)
+        .arg(DEPTH.to_string())
+        .current_dir(&dir);
     let process = OmpProcess::from_command(command).unwrap();
     let cmd = json!({ "type": "get_tree" });
     let result = if deep_ok {
@@ -253,7 +259,10 @@ fn on_small_stack_runtime<T: Send + 'static>(
 #[test]
 fn request_deep_returns_a_response_nested_past_the_event_limit() {
     let frame = on_small_stack_runtime(ask_deep_stub(true)).expect("the deep answer arrives");
-    assert!(frame_json::exceeds_depth(&frame, frame_json::MAX_EVENT_DEPTH));
+    assert!(frame_json::exceeds_depth(
+        &frame,
+        frame_json::MAX_EVENT_DEPTH
+    ));
 }
 
 #[test]
