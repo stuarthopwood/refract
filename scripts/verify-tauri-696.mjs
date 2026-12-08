@@ -5,7 +5,7 @@
 // REFRACT_OMP_SESSIONS_DIR = the fake's serve root), never the real %APPDATA%\refract-tauri or ~/.omp.
 // Usage: CARGO_TARGET_DIR=<shared target> node scripts/verify-tauri-696.mjs
 
-import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readFileSync, statSync, copyFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, existsSync, readFileSync, readdirSync, statSync, copyFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -58,7 +58,7 @@ async function main() {
   };
   const realRegistry = path.join(process.env.APPDATA ?? '', 'refract-tauri', 'registry.json');
   const realRegistryMtimeBefore = existsSync(realRegistry) ? statSync(realRegistry).mtimeMs : null;
-  let child, cdp, exeHash, runDir;
+  let child, cdp, exeHash, runDir, isolation;
   const shots = [];
   try {
     mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -531,6 +531,14 @@ async function main() {
       await shot('15-stopped-treeof-fallback.png');
       await closeDialog();
     });
+
+    // Isolation proof: the scratch data dir filled up and sessions.list holds only the Sessions this run created.
+    const listed = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
+    const created = [a, b, c, d, e].map((s) => s.id);
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((ent) => (ent.isDirectory() ? walk(path.join(dir, ent.name)) : [path.join(dir, ent.name)]));
+    const dataFiles = walk(dirs.data);
+    isolation = { dataDir: dirs.data, fileCount: dataFiles.length, bytes: dataFiles.reduce((n, f) => n + statSync(f).size, 0), files: dataFiles.map((f) => path.relative(dirs.data, f)), listedSessionIds: listed, createdSessionIds: created };
+    check(dataFiles.length > 0 && listed.length === created.length && listed.every((id) => created.includes(id)), `the scratch data dir holds ${dataFiles.length} files and sessions.list shows only the ${created.length} Sessions this run created (${JSON.stringify(listed)})`);
   } catch (err) {
     failures.push(`unhandled: ${err?.stack ?? err}`);
     console.error(`${LOG}: unhandled error:`, err?.stack ?? err);
@@ -546,7 +554,7 @@ async function main() {
         if (runDir && existsSync(from)) copyFileSync(from, path.join(EVIDENCE_DIR, name));
       }
       const dirty = spawnSync('git', ['-C', REPO_ROOT, 'status', '--porcelain'], { encoding: 'utf8', windowsHide: true }).stdout.split('\n').filter(Boolean);
-      writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), JSON.stringify({ gitHead: gitHead(REPO_ROOT), dirty, exeSha256: exeHash ?? null, realRegistryMtimeBefore, realRegistryMtimeAfter, results, failures, screenshots: shots }, null, 2));
+      writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), JSON.stringify({ gitHead: gitHead(REPO_ROOT), dirty, exeSha256: exeHash ?? null, realRegistryMtimeBefore, realRegistryMtimeAfter, isolation, results, failures, screenshots: shots }, null, 2));
     } catch (err) {
       console.warn(`${LOG}: could not write report.json: ${err.message}`);
     }
