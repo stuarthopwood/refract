@@ -1,7 +1,7 @@
 // Plain-replace setters of `SettingsStore`; child module of `settings.rs` for the size cap (#806).
 use super::{
-    clamp_pull_requests_list_width_px, ChatWidth, HolidayTouches, SessionListCollapse, Settings,
-    SettingsStore, SplitLayout, ToolTargets,
+    clamp_pull_requests_list_width_px, ApprovalMode, ChatWidth, HolidayTouches,
+    SessionListCollapse, Settings, SettingsStore, SplitLayout, ToolTargets,
 };
 
 // Nested here so `settings.rs` stays under the size cap.
@@ -9,6 +9,15 @@ use super::{
 pub(in crate::store::settings) mod personal_agent_messageable;
 
 impl SettingsStore {
+    /// Persists the whole row; returns this call's own written value, not a shared read.
+    pub async fn set_approval_mode(&mut self, mode: ApprovalMode) -> std::io::Result<Settings> {
+        let next = Settings {
+            approval_mode: mode,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
     pub async fn set_custom_theme(&mut self, id: Option<String>) -> std::io::Result<Settings> {
         let next = Settings {
             custom_theme: id,

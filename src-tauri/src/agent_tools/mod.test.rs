@@ -39,7 +39,7 @@ fn every_depth_registers_every_session_tool() {
         for tool in sessions::SESSION_TOOLS {
             assert!(names.contains(&tool), "depth {depth}: {tool}");
         }
-        assert_eq!(host_tool_defs(ToolAccess::for_depth(depth)).len(), 20);
+        assert_eq!(host_tool_defs(ToolAccess::for_depth(depth)).len(), 21);
     }
 }
 
@@ -145,6 +145,7 @@ fn child_sessions_get_no_tools() {
         role: Role::Child,
         depth: 2,
         manager: false,
+        auto_handoff: true,
     };
     assert!(tools_for(access).is_empty());
     assert!(host_tool_defs(access).is_empty());
@@ -156,6 +157,7 @@ fn child_role_gets_no_checklist_tool() {
         role: Role::Child,
         depth: 2,
         manager: false,
+        auto_handoff: true,
     };
     assert!(!tools_for(access).contains(&"refract_checklist"));
     assert!(host_tool_defs(access)
@@ -214,6 +216,7 @@ fn child_sessions_are_never_offered_the_session_tools() {
         role: Role::Child,
         depth: 2,
         manager: false,
+        auto_handoff: true,
     };
     let offered = tools_for(access);
     for tool in sessions::SESSION_TOOLS {
