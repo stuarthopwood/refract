@@ -1,4 +1,4 @@
-// #2670: at 500 model calls the agent hands off to a fresh Conversation by itself; this switch turns that off.
+// At 500 model calls the agent hands off to a fresh Conversation by itself; this switch turns that off.
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 
@@ -9,7 +9,7 @@ export function AutoHandoffSetting() {
     <SettingSwitchRow
       id="auto-handoff-toggle"
       label="Automatic handoff"
-      description="At 500 model calls the agent hands off to a fresh conversation when it is safe, carrying a summary. On applies from the next conversation; off applies at once."
+      description="At 500 model calls, the agent hands off to a fresh Conversation when it is idle and carries a summary. Running subagents are stopped. On applies from the next Conversation. Off applies at once."
       checked={autoHandoff}
       onCheckedChange={(checked) => void setAutoHandoff(checked)}
     />
