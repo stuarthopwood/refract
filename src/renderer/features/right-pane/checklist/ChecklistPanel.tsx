@@ -18,6 +18,7 @@ import { computeNextId } from './checklist-next'
 import { graphView } from './graph-cards'
 import { itemTargetSession } from './item-controls'
 import { ChecklistRow } from './ChecklistRow'
+import { ChecklistProgress } from './ChecklistProgress'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
@@ -244,11 +245,7 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
         <div className="flex shrink-0 flex-col gap-2 border-b border-divider px-2 py-2">
           <div>
             <h3 className="break-words text-sm font-medium">{checklist.title}</h3>
-            {itemCount > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {done} of {itemCount} {itemCount === 1 ? 'item' : 'items'} complete
-              </p>
-            )}
+            {itemCount > 0 && <ChecklistProgress complete={done} total={itemCount} />}
           </div>
           {itemCount > 0 && <FilterTabs ariaLabel="Checklist view" tabs={VIEW_TABS} value={view} onValueChange={(next) => void setView(next)} />}
         </div>

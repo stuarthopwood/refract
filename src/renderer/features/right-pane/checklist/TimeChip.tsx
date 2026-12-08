@@ -2,7 +2,7 @@ import { CircleAlertIcon, ClockIcon, TriangleAlertIcon, type LucideIcon } from '
 import { cn } from '@/lib/utils'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { timeLabel, timeState, type TimeState } from './time-box'
+import { timeLabel, timeState, timeTitle, type TimeState } from './time-box'
 
 const LOOK: Partial<Record<TimeState, { Icon: LucideIcon; className: string }>> = {
   warning: { Icon: TriangleAlertIcon, className: 'text-severity-warning' },
@@ -15,9 +15,10 @@ export function TimeChipView({ item, now }: { item: ChecklistItem; now: number }
   if (item.status === 'complete') return null
   const label = timeLabel(item, now)
   if (label === null) return null
+  const title = timeTitle(item, now) ?? undefined
   const { Icon, className } = LOOK[timeState(item, now)] ?? CALM
   return (
-    <span data-slot="checklist-time-chip" className={cn('inline-flex items-center gap-1 text-xs tabular-nums', className)}>
+    <span data-slot="checklist-time-chip" title={title} className={cn('inline-flex items-center gap-1 text-xs tabular-nums', className)}>
       <Icon aria-hidden className="size-4 shrink-0" />
       <span>{label}</span>
     </span>

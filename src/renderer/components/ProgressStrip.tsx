@@ -26,6 +26,8 @@ export interface ProgressStripProps {
   valueText?: string
   /** Tooltip of a merged run of done blocks, from its count; the default reads "12 done". */
   runLabel?: (count: number) => string
+  /** A 3 px borderless continuous bar for a header; ignored with `segments`. */
+  thin?: boolean
   className?: string
 }
 
@@ -74,7 +76,7 @@ export function nextAnnouncement(done: boolean, wasDone: boolean, doneText: stri
 
 const defaultRunLabel = (count: number): string => `${count} done`
 
-export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, runLabel = defaultRunLabel, className }: ProgressStripProps) {
+export function ProgressStrip({ value, max, label, doneText, state = 'ok', segments, segmentLabels, valueText, runLabel = defaultRunLabel, thin = false, className }: ProgressStripProps) {
   const labelId = useId()
   const detailId = useId()
   const hasLabels = segments != null && segmentLabels != null && segmentLabels.length > 0
@@ -98,7 +100,7 @@ export function ProgressStrip({ value, max, label, doneText, state = 'ok', segme
       aria-valuenow={Math.min(value, max)}
       aria-valuetext={valueText ?? `${percent}%`}
       // overflow-x-clip, not overflow-hidden: the block's hover target extends below the bar and must not be clipped.
-      className={segments ? 'flex h-1 min-w-0 flex-1 gap-1 overflow-x-clip' : 'h-2 w-full overflow-hidden rounded-full border border-foreground/60 bg-muted'}
+      className={segments ? 'flex h-1 min-w-0 flex-1 gap-1 overflow-x-clip' : cn('w-full overflow-hidden rounded-full bg-muted', thin ? 'h-[3px]' : 'h-2 border border-foreground/60')}
     >
       {segments ? (
         blocks.map((segment, index) => {

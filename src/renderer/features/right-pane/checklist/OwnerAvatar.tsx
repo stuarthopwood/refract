@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { UserAvatar } from '@/components/UserAvatar'
 import type { ItemOwner } from '../../../../shared/checklist'
 
-export const OWNER_LABEL: Record<ItemOwner, string> = { human: 'Yours', agent: "Agent's", either: 'Either of you' }
+export const OWNER_LABEL: Record<ItemOwner, string> = { human: 'Human', agent: 'Agent', either: 'Shared' }
 
 export interface OwnerAvatarProps {
   owner: ItemOwner
@@ -38,6 +38,9 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
               {agent}
             </AvatarGroup>
           )}
+          <span data-slot="owner-word" className="text-xs text-muted-foreground">
+            {ownerLabel}
+          </span>
           {assigneeName !== undefined && (
             <>
               <UserAvatar size="xs" name={assigneeName} />
