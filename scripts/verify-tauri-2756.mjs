@@ -23,11 +23,23 @@ const DATA_DIR = path.join(ROOT, 'data');
 const USAGE_FILES = [path.join(DATA_DIR, 'usage.db'), path.join(DATA_DIR, 'usage.db-wal'), path.join(DATA_DIR, 'usage.db-shm')];
 for (const d of ['data', 'import', 'shim', 'launcher', 'repo', 'fake', 'shots']) mkdirSync(path.join(ROOT, d), { recursive: true });
 
+// The app's process tree may still hold the usage database for a moment after the launcher exits.
+async function removeWhenReleased(file) {
+  for (let attempt = 0; attempt < 40 && existsSync(file); attempt++) {
+    try {
+      unlinkSync(file);
+    } catch (err) {
+      if (err.code !== 'EBUSY') throw err;
+      await sleep(500);
+    }
+  }
+}
+
 const results = [];
 const failures = [];
 const check = (ok, what, detail, width = null) => {
   results.push({ ok, what, width, detail });
-  console.log(`${ok ? 'PASS' : 'FAIL'}${width ? ` @${width}` : ''}: ${what}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}${width ? ` @${width}` : ''}: ${what}${ok ? '' : ` ${JSON.stringify(detail)}`}`);
   if (!ok) failures.push(`${what}${width ? ` @${width}` : ''}: ${JSON.stringify(detail)}`);
 };
 
@@ -53,13 +65,15 @@ const LEAF_PROBE = (rowId) => `(() => {
     if (el.children.length > 0 && el.tagName !== 'svg') continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0 || !el.checkVisibility({ visibilityProperty: true })) continue;
-    leaves.push({ el, r, tag: el.tagName.toLowerCase(), text: (el.textContent ?? '').trim().slice(0, 30) });
+    leaves.push({ el, r, tag: el.tagName.toLowerCase(), text: (el.textContent ?? '').trim().slice(0, 30), field: el.closest('[data-slot="number-field-root"]') });
   }
   const overlaps = [];
   for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) {
     const a = leaves[i].r, b = leaves[j].r;
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-    if (w > 1 && h > 1) overlaps.push([leaves[i].tag + ':' + leaves[i].text, leaves[j].tag + ':' + leaves[j].text]);
+    // NumberField draws its step chevrons over the input's reserved right padding on purpose.
+    const stepperOnItsInput = leaves[i].field && leaves[i].field === leaves[j].field && [leaves[i].tag, leaves[j].tag].sort().join() === 'input,svg';
+    if (w > 1 && h > 1 && !stepperOnItsInput) overlaps.push([leaves[i].tag + ':' + leaves[i].text, leaves[j].tag + ':' + leaves[j].text]);
   }
   const beyond = leaves.filter((l) => l.r.right > pr.right + 1).map((l) => l.tag + ':' + l.text + ':' + Math.round(l.r.right - pr.right));
   const scrollOver = (e) => (e ? e.scrollWidth - e.clientWidth : null);
@@ -276,8 +290,8 @@ async function main() {
         if (width === 390) {
           await shot(`drawer-${name}-w390.png`);
           if (name === 'chip') {
-            const foot = await cdp.evaluate(`(() => { const d = ${drawerOf('i3')}; const bell = d.querySelector('[role="switch"]'); const warn = d.querySelector('input[aria-label^="Warn"]'); const save = Array.from(d.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save'); const tops = [bell, warn, save].map((e) => e && Math.round(e.getBoundingClientRect().top)); return { tops, found: tops.every((t) => t !== null) }; })()`);
-            check(foot.found && Math.max(...foot.tops) - Math.min(...foot.tops) <= 4, 'Schedule footer (Bell, Warn [N] min before, Save) is one row', foot, 390);
+            const foot = await cdp.evaluate(`(() => { const d = ${drawerOf('i3')}; const bell = d.querySelector('[role="switch"]'); const warn = d.querySelector('input[aria-label^="Warn"]'); const save = Array.from(d.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save'); const centres = [bell, warn, save].map((e) => { if (!e) return null; const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }); return { centres, found: centres.every((t) => t !== null) }; })()`);
+            check(foot.found && Math.max(...foot.centres) - Math.min(...foot.centres) <= 4, 'Schedule footer (Bell, Warn [N] min before, Save) is one row (vertical centres within 4px)', foot, 390);
             await shot('schedule-footer-w390.png');
           }
         }
@@ -347,7 +361,7 @@ async function main() {
     const reveal = await cdp.evaluate(`(() => { const r = ${rowSel('i2')}; const pr = ${SECTION}.getBoundingClientRect(); const b = r.getBoundingClientRect(); return { inView: b.top >= pr.top - 1 && b.bottom <= pr.bottom + 1, changed: (r.outerHTML.length + ':' + r.className) !== ${JSON.stringify(rowBefore)}, focusedRow: r.contains(document.activeElement) }; })()`);
     check(reveal.inView && (reveal.changed || reveal.focusedRow), 'clicking the open dependency reveals its row (in view, highlighted or focused)', reveal);
     await shot('deps-jump.png');
-    await openFrom('deps', 'i3').catch(() => {});
+    if ((await drawerCount('i3')) === 0) await openFrom('deps', 'i3');
     await cdp.click(`${drawerOf('i3')}?.querySelector('button[aria-label^="Edit dependencies of"]')`);
     const picker = await cdp.waitFor(`(() => { const t = ${drawerOf('i3')}?.querySelector('[aria-label^="Dependencies of"]'); return !!t; })()`, { timeoutMs: 6000, label: 'picker trigger' }).catch(() => false);
     check(!!picker, 'Edit opens the multi-select picker', picker);
@@ -377,7 +391,7 @@ async function main() {
     console.log(`exception: ${err?.stack ?? err}`);
   } finally {
     if (app?.child) await stopLauncher(app.child).catch(() => {});
-    for (const file of USAGE_FILES) if (existsSync(file)) unlinkSync(file);
+    for (const file of USAGE_FILES) await removeWhenReleased(file);
     const verdict = failures.length ? 'FAILED' : 'PASSED';
     const perWidth = Object.fromEntries(WIDTHS.map((w) => [w, results.filter((r) => r.width === w).map((r) => ({ ok: r.ok, what: r.what }))]));
     writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, failures, perWidth, results }, null, 2));
