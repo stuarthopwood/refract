@@ -35,6 +35,12 @@ const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemR
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
+// Text a sighted user sees: screen-reader-only spans are dropped.
+const visibleTextOf = (html: string): string => textOf(html.replace(/<span class="sr-only">[^<]*<\/span>/g, ''))
+const timedRow = (status: 'in_progress' | 'blocked'): ChecklistItem => makeItem({ id: 'a', status, startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } })
+// The markup of each element the tick is described by, from its id to the next element that carries an id.
+const describedElements = (html: string): string[] =>
+  (/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []).map((id) => new RegExp(`id="${id}"[^>]*>.*?(?=id="|$)`, 's').exec(html)?.[0] ?? '')
 
 describe('ChecklistRow assignee', () => {
   it('a_step_assigned_to_the_open_session_says_Yours_in_text_the_tick_is_described_by', () => {
@@ -139,16 +145,38 @@ describe('ChecklistRow', () => {
   })
 
   it('an_in_progress_row_with_a_time_chip_drops_the_status_word_from_the_rail', () => {
-    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } }))
+    const html = render(timedRow('in_progress'))
     expect(html).toContain('data-slot="checklist-time-chip"')
-    expect(textOf(html)).not.toContain('In progress')
+    expect(visibleTextOf(html)).not.toContain('In progress')
   })
 
-  it('every_id_the_tick_is_described_by_exists_when_the_time_chip_replaces_the_status_word', () => {
-    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } }))
+  it('an_in_progress_row_with_a_time_chip_still_announces_in_progress_through_the_ticks_description', () => {
+    const html = render(timedRow('in_progress'))
+    expect(html).toMatch(/<span class="sr-only">In progress<\/span>/)
+    expect(describedElements(html).some((element) => /<svg[^>]*>.*<\/svg><span class="sr-only">In progress<\/span>/.test(element))).toBe(true)
+  })
+
+  it('a_blocked_row_with_a_time_chip_keeps_the_word_Blocked_visible_and_announced', () => {
+    const html = render(timedRow('blocked'))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('Blocked')
+    expect(describedElements(html).some((element) => element.includes('<span>Blocked</span>'))).toBe(true)
+  })
+
+  it.each(['in_progress', 'blocked'] as const)('every_id_the_tick_is_described_by_exists_when_a_%s_row_has_a_time_chip', (status) => {
+    const html = render(timedRow(status))
     const ids = /aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
     expect(ids.length).toBeGreaterThan(0)
     for (const id of ids) expect(html).toContain(`id="${id}"`)
+  })
+
+  it('an_untimed_row_shows_its_status_word_and_the_tick_is_described_by_it', () => {
+    for (const [status, word] of [['in_progress', 'In progress'], ['blocked', 'Blocked']] as const) {
+      const html = render(makeItem({ id: 'a', status }))
+      expect(visibleTextOf(html)).toContain(word)
+      expect(html).not.toContain(`<span class="sr-only">${word}</span>`)
+      expect(describedElements(html).some((element) => element.includes(`<span>${word}</span>`))).toBe(true)
+    }
   })
 
   it('completed_by_visible', () => {
