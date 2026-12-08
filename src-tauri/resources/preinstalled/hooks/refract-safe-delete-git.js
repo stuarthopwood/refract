@@ -184,6 +184,9 @@ function guard(text) {
   return forms.some((f) => /\bgit\b/i.test(f)) ? gitBlock('') : UNPARSEABLE
 }
 
+// A spent work or nesting budget means text went unread, so the verdict is a block whatever the text holds.
+const exhausted = (text) => (readings(text).some((f) => /\bgit\b/i.test(f)) ? gitBlock('') : UNPARSEABLE)
+
 // A command word the walker cannot name (a variable, glob or brace list, or a Windows path split at a space) is judged on its own text.
 function opaqueCommand(tokens, at, scope) {
   const word = tokens[at]
@@ -247,10 +250,10 @@ function checkFindGit(args, scope) {
     let end = k + 1
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)
+    // Each level re-scans its tail, so every -exec is charged to the shared budget, deleter or not.
+    if (scope.nest > MAX_NEST || (scope.work.left -= part.reduce((n, t) => n + t.text.length + 1, 0)) < 0) return exhausted(scope.work.raw)
     const { at } = commandIndex(part)
     if (at < part.length && DELETERS.has(reading(part[at].text, isCommand))) continue
-    // Each level re-scans its tail, so the chain is charged to the shared budget like any other nested command.
-    if (scope.nest > MAX_NEST || (scope.work.left -= part.reduce((n, t) => n + t.text.length + 1, 0)) < 0) return guard(scope.work.raw)
     const reason = checkStatement(part, { ...scope, nest: scope.nest + 1, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
     if (reason) return reason
   }

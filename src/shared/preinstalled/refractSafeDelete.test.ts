@@ -393,6 +393,34 @@ describe('refract-safe-delete hook', () => {
     }
   }, 5000)
 
+  // A budget or nesting cap that runs out leaves the walker unable to vouch for text it never reached, so the verdict is a block even with no git or deleter word in sight.
+  const hidden = 'echo $(A=g;A=${A}it;B=cle;B=${B}an;$A $B -fd)'
+  it.each([
+    ['a 40-level find -exec chain', `${'find . -exec '.repeat(40)}echo x \\; ; ${hidden}`],
+    ['a 40-level find -exec sh -c chain', `${'find . -exec '.repeat(40)}sh -c 'echo x' \\; ; ${hidden}`],
+    ['a 45-deep substitution nest with 30 KB of padding', `${'$('.repeat(45)}echo ${'a'.repeat(30_000)}${')'.repeat(45)}`],
+  ])('blocks unconditionally when the scan budget runs out in %s', async (_name, command) => {
+    const result = (await bindHook()).get('tool_call')!(bash(command))
+    expect(result?.block).toBe(true)
+    expect(result?.reason).toBe(UNPARSEABLE)
+  }, 5000)
+
+  it('still allows a modest find -exec chain and substitution nest', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    expect(handler(bash(`${'find . -exec '.repeat(3)}git status`))).toBeUndefined()
+    expect(handler(bash(`${'$(echo '.repeat(10)}x${')'.repeat(10)}`))).toBeUndefined()
+  })
+
+  // An unterminated -ok re-scans the whole tail at each one, so the scan is charged to the work budget even when the command is a deleter.
+  it('blocks 90 KB of unterminated find -ok rm on the work budget', async () => {
+    const command = `find . -name x${' -ok rm'.repeat(13_000)}`
+    expect(command.length).toBeGreaterThan(90_000)
+    expect(command.length).toBeLessThan(100_000)
+    const result = (await bindHook()).get('tool_call')!(bash(command))
+    expect(result?.block).toBe(true)
+    expect(result?.reason).toBe(UNPARSEABLE)
+  }, 10_000)
+
   it('blocks input over 100 KB only when it holds a deleter word', async () => {
     const handler = (await bindHook()).get('tool_call')!
     const filler = 'a'.repeat(100_001)

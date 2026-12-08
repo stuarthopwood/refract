@@ -542,7 +542,7 @@ function checkFed(statements, pipes, feeds, scope) {
 
 function findUnsafeDelete(command, scope) {
   const readings = scope.dialect === 'posix' && command.includes('\\"') ? [false, true] : [false]
-  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return guard(scope.work.raw)
+  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return exhausted(scope.work.raw)
   let allBroken = true
   const scanned = new Set()
   for (const windowsQuotes of readings) {
