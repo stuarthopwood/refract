@@ -13,7 +13,7 @@ const PREVIEW_CHARS: usize = 200;
 /// `parentId` is its nearest message ancestor, since `model_change`, `label` and `custom` nodes are dropped.
 /// `leafId` is likewise the nearest message at or above OMP's leaf. Walks with a stack because a long
 /// Conversation nests two JSON levels per entry.
-pub(super) fn project_tree(data: &Value) -> Value {
+pub(crate) fn project_tree(data: &Value) -> Value {
     let mut entries: Vec<Value> = Vec::new();
     // Every node, kept or not, to its nearest kept entry, so the leaf resolves even when it is a label.
     let mut nearest_kept: HashMap<&str, Option<&str>> = HashMap::new();

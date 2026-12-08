@@ -231,3 +231,7 @@ pub(crate) async fn tree_of_file(path: &Path) -> Result<Value, String> {
     }
     Ok(collected.into_projection())
 }
+
+#[cfg(test)]
+#[path = "conversation_tree.test.rs"]
+mod tests;

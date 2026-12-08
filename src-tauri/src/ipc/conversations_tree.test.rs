@@ -605,7 +605,9 @@ async fn tree_of_refuses_a_symlinked_file() {
             std::env::var("CI").is_err(),
             "symlink creation failed with env CI set"
         );
-        eprintln!("skipped: this environment cannot create symlinks (no Developer Mode / not elevated)");
+        eprintln!(
+            "skipped: this environment cannot create symlinks (no Developer Mode / not elevated)"
+        );
         r.finish().await;
         return;
     }
