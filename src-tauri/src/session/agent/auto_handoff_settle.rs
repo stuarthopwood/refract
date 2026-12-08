@@ -101,3 +101,7 @@ async fn run_handoff(agent: Arc<SessionAgent>, forced: bool) {
 #[cfg(test)]
 #[path = "auto_handoff_settle.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_gap.test.rs"]
+mod gap_tests;
