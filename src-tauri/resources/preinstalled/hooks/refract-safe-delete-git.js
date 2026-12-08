@@ -1,11 +1,11 @@
-// Appended to refract-safe-delete.js at bundle time (concat! in bundled.rs): the installed hook must be one
-// self-contained file, and the split keeps each source under the 600-line cap.
+// Follows refract-safe-delete.js in the one installed file (concat! in bundled.rs) and uses its bindings, so it
+// must stay after it. The split keeps each source under the 600-line cap.
 const GIT_SUBCOMMANDS = new Set(['clean', 'reset', 'checkout', 'restore', 'branch', 'worktree'])
 const GIT_ENV = /^GIT_CONFIG_(?:COUNT|KEY_|PARAMETERS)/i
 const GIT_FLAGS = new Set(['--no-optional-locks', '--no-pager', '-P', '-p', '--paginate', '--bare', '--literal-pathspecs', '--version', '--help', '--exec-path'])
 const GIT_VALUE_FLAGS = new Set(['-C', '--git-dir', '--work-tree', '--namespace'])
 const GIT_JOINED_VALUE = /^--(?:git-dir|work-tree|namespace|exec-path)=/
-const GIT_CONFIG_EXEC = /^(?:alias\.|help\.autocorrect)/i
+const GIT_CONFIG_ALIAS_KEYS = /^(?:alias\.|help\.autocorrect)/i
 const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir'])
 const GLOB = /[*?[]/
 // Closed lists: an option outside them blocks, because git's own table is larger than this hook can track.
@@ -17,8 +17,10 @@ const PATHSPEC_OPTIONS = {
 // Git accepts an unambiguous prefix of a long option, so `--forc` is `--force`; returns the full name or null.
 function longOption(text, names) {
   const name = text.split('=')[0]
+  if (name.length < 3) return null
+  if (names.includes(name.slice(2))) return name.slice(2)
   const hits = names.filter((n) => `--${n}`.startsWith(name))
-  return name.length < 3 ? null : names.includes(name.slice(2)) ? name.slice(2) : hits.length === 1 ? hits[0] : null
+  return hits.length === 1 ? hits[0] : null
 }
 
 function readOptions(a, opts) {
@@ -131,8 +133,8 @@ function subcommandAt(a) {
   while (a[i]?.text.startsWith('-')) {
     const x = a[i].text
     const key = x === '-c' ? a[i + 1] : null
-    const staticKey = key && /^([A-Za-z0-9_.-]+)=/.exec(key.text.replace(/\\/g, ''))
-    if (a[i].dynamic || (x === '-c' && (!staticKey || GIT_CONFIG_EXEC.test(staticKey[1])))) return -1
+    const staticKey = key && /^([A-Za-z0-9_.-]+)=/.exec(dropSlashes(key.text))
+    if (a[i].dynamic || (x === '-c' && (!staticKey || GIT_CONFIG_ALIAS_KEYS.test(staticKey[1])))) return -1
     if (x === '-c' || GIT_VALUE_FLAGS.has(x)) i += 2
     else if (GIT_FLAGS.has(x) || GIT_JOINED_VALUE.test(x)) i++
     else return -1
@@ -166,7 +168,7 @@ const normalise = (text) => text.replace(/['"\\$`{}]/g, '')
 function reading(text, isName) {
   const written = baseName(text)
   if (isName(written) || !text.includes('\\')) return written
-  const dropped = baseName(text.replace(/\\/g, ''))
+  const dropped = baseName(dropSlashes(text))
   return isName(dropped) ? dropped : written
 }
 
@@ -199,7 +201,7 @@ function opaqueCommand(tokens, at, scope) {
 
 // `git submodule foreach <string>` runs the string in a shell.
 function checkForeach(a, scope) {
-  const k = a.findIndex((t) => t.text.replace(/\\/g, '') === 'foreach')
+  const k = a.findIndex((t) => unslashed(t) === 'foreach')
   if (k < 0) return null
   let from = k + 1
   while (a[from]?.text.startsWith('-')) from++
@@ -213,13 +215,13 @@ function checkGit(tokens, at, scope) {
   const appended = Boolean(xargs && xargs.direct && repl.length === 1)
   const args = tokens.slice(at + 1).map((t) => (repl.some((r) => t.text.includes(r)) ? { ...t, dynamic: true } : t))
   const sub = args[subcommandAt(args)]
-  if (sub && sub.text.replace(/\\/g, '') === 'submodule') {
+  if (sub && unslashed(sub) === 'submodule') {
     const reason = checkForeach(args, scope)
     if (reason) return reason
   }
-  let label = tokens.slice(0, at).some((t) => GIT_ENV.test(t.text.replace(/\\/g, ''))) ? '' : null
+  let label = tokens.slice(0, at).some((t) => GIT_ENV.test(unslashed(t))) ? '' : null
   if (label === null) label = gitLabel(args, appended)
-  if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: t.text.replace(/\\/g, ''), raw: t.text })), appended)
+  if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: unslashed(t), raw: t.text })), appended)
   return label === null ? null : gitBlock(label)
 }
 
@@ -233,7 +235,7 @@ function dashedGit(tokens, at, cmd) {
 // find runs the command after -exec; a `{}` there is the replace token, and without one the files are appended.
 function checkFindGit(args, scope) {
   for (let k = 0; k < args.length; k++) {
-    if (!FIND_EXEC.has(args[k].text.replace(/\\/g, ''))) continue
+    if (!FIND_EXEC.has(unslashed(args[k]))) continue
     let end = k + 1
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)

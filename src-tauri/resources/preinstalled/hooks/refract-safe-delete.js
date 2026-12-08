@@ -41,7 +41,8 @@ const ESCAPABLE = '"\'\\$`;&|()<>#'
 const DQ_ESCAPABLE = '"\\$`'
 
 const endsWord = (c) => c === undefined || ' \t\r\n;&|)<>0123456789'.includes(c)
-const unslashed = (t) => t.text.replace(/\\/g, '')
+const dropSlashes = (s) => s.replace(/\\/g, '')
+const unslashed = (t) => dropSlashes(t.text)
 // Bash drops a backslash before a newline (or CRLF) as a line continuation.
 const continuation = (text, i) => (text[i + 1] === '\n' ? 1 : text[i + 1] === '\r' ? (text[i + 2] === '\n' ? 2 : 1) : 0)
 
@@ -333,7 +334,7 @@ function commandIndex(tokens) {
     const text = tokens[i].text
     const name = reading(text, (n) => WRAPPERS.has(n) || PACKAGE_MANAGERS.has(n))
     const wraps = WRAPPERS.get(name)
-    if (/^[A-Za-z_]\w*=/.test(text.replace(/\\/g, ''))) i++
+    if (/^[A-Za-z_]\w*=/.test(dropSlashes(text))) i++
     else if (name === 'if' && conditionEnd(tokens, i) >= 0) i = conditionEnd(tokens, i)
     else if (wraps) {
       const flagsEnd = skipFlags(tokens, i + 1, wraps.values)
