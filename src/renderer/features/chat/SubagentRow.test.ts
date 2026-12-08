@@ -263,6 +263,7 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
   it('leads the flat body row with the role, and no persona name, when the agent has one', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
     const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ displayName: 'Priya Shah', title: 'Test lead', role: 'Accessibility Gate' }), sessionId: 's1', flat: true }))
-    expect(html.replace(/<[^>]*>/g, '')).toBe('Accessibility Gate')
+    const text = html.split(/[<>]/).filter((_, i) => i % 2 === 0).join('')
+    expect(text).toBe('Accessibility Gate')
   })
 })
