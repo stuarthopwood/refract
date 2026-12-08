@@ -8,7 +8,7 @@ export interface ItemSend {
   sessionId: string
   itemId: string
   action: ChecklistItemAction
-  /** The textarea's text; "Do this item" has none. */
+  /** The textarea's text; "Run with agent" has none. */
   text?: string
   agentRunning: boolean
 }

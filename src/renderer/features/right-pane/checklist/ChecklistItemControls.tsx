@@ -3,6 +3,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { sendItemAction } from '@/state/checklist-item-send'
@@ -16,16 +17,16 @@ import { DependenciesDrawer } from './DependenciesDrawer'
 import { ScheduleDrawer } from './ScheduleDrawer'
 import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
-  canDoItem,
   canRefocusAfterSend,
+  canRunWithAgent,
   derivePresentation,
   dismissForm,
-  doItemHint,
-  doItemLabel,
   isNoteStale,
+  runWithAgentLabel,
+  runWithAgentReason,
   shouldFocusOnOpen,
-  showsDoItem,
-  showsDoItemHint,
+  showsRunWithAgent,
+  showsRunWithAgentReason,
   submitAndRefocus,
   itemTargetSession,
   type ItemFormMode
@@ -63,7 +64,7 @@ interface ControlsViewProps {
   onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
   onNeedsValue: (openedFrom?: 'valueSet') => void
-  onDoItem: () => void
+  onRunWithAgent: () => void
   onTextChange: (text: string) => void
   /** Sends in the segment the developer chose in the drawer. */
   onSend: (mode: ItemFormMode) => void
@@ -103,7 +104,7 @@ export function ChecklistItemControlsView({
   onBlurWithin,
   onToggle,
   onNeedsValue,
-  onDoItem,
+  onRunWithAgent,
   onTextChange,
   onSend,
   onClose
@@ -112,11 +113,11 @@ export function ChecklistItemControlsView({
   const triggerIds = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
   const hintId = `checklist-item-form-${item.id}-do-hint`
   const awaitingInput = derivePresentation(item) === 'awaiting_input'
-  const doItem = showsDoItem(item)
-  const hint = doItem ? doItemHint(item, agentRunning) : null
-  const hintShown = showsDoItemHint(hint, open, focused)
+  const runWithAgent = showsRunWithAgent(item)
+  const reason = runWithAgent ? runWithAgentReason(item, agentRunning) : null
+  const reasonShown = showsRunWithAgentReason(reason, open, focused)
   const working = item.status === 'in_progress'
-  const doBlocked = !canDoItem(item) || !agentRunning || inFlight
+  const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
@@ -173,44 +174,49 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {doItem &&
+          {runWithAgent &&
             (working ? (
               <IconButton
                 size="icon-xs"
-                label={`${doItemLabel(item)}: ${item.text}`}
+                label={`${runWithAgentLabel(item)}: ${item.text}`}
                 // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-                aria-disabled={doBlocked}
+                aria-disabled={runBlocked}
                 aria-busy
-                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
+                aria-describedby={runBlocked && reason !== null ? hintId : undefined}
                 onClick={() => {
-                  if (!doBlocked) onDoItem()
+                  if (!runBlocked) onRunWithAgent()
                 }}
               >
                 <Spinner />
               </IconButton>
             ) : (
-              <Button
-                className="aria-disabled:text-muted-foreground"
-                type="button"
-                variant="ghost"
-                size="xs-compact"
-                aria-disabled={doBlocked}
-                aria-label={`${doItemLabel(item)}: ${item.text}`}
-                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-                loading={inFlight}
-                onClick={() => {
-                  if (!doBlocked) onDoItem()
-                }}
-              >
-                {doItemLabel(item)}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    className="aria-disabled:text-muted-foreground"
+                    type="button"
+                    variant="ghost"
+                    size="xs-compact"
+                    aria-disabled={runBlocked}
+                    aria-label={`${runWithAgentLabel(item)}: ${item.text}`}
+                    aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                    loading={inFlight}
+                    onClick={() => {
+                      if (!runBlocked) onRunWithAgent()
+                    }}
+                  >
+                    {runWithAgentLabel(item)}
+                  </Button>
+                </TooltipTrigger>
+                {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+              </Tooltip>
             ))}
         </>
       </ChecklistRail>
       {belowRail}
-      {hint !== null && (
-        <p id={hintId} className={hintClassName(hintShown, open)}>
-          {hint}
+      {reason !== null && (
+        <p id={hintId} className={hintClassName(reasonShown, open)}>
+          {reason}
         </p>
       )}
       <ItemNoteLine note={note} />
@@ -346,7 +352,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
         openForm(openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
-      onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
+      onRunWithAgent={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
       onTextChange={(next) => drafts().setText(key, next)}
       onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
       onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}

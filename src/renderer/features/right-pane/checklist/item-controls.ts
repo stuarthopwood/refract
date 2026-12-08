@@ -17,32 +17,32 @@ export const derivePresentation = (item: ChecklistItem): ItemPresentation => {
 /** The Session a send-a-turn action goes to: the step's Manager when it has one, else the Session whose panel is open. Only the target changes; no control is hidden or disabled by `assignee`, because the developer's authority is never scoped by role. */
 export const itemTargetSession = (item: Pick<ChecklistItem, 'assignee'>, openSessionId: string): string => item.assignee ?? openSessionId
 
-/** Whether "Do this item" is shown at all; an item the agent is on stays shown, disabled. */
-export const showsDoItem = (item: ChecklistItem): boolean => item.agentCompletable && item.owner !== 'human' && item.status !== 'complete'
+/** Whether "Run with agent" is shown at all; an item the agent is on stays shown, as the in-flight indicator. */
+export const showsRunWithAgent = (item: ChecklistItem): boolean => item.agentCompletable && item.owner !== 'human' && item.status !== 'complete'
 
-/** Whether "Do this item" can be sent: unlike a tick, only a value the developer set counts. */
-export const canDoItem = (item: ChecklistItem): boolean => {
-  if (!showsDoItem(item) || item.status === 'in_progress' || isWaiting(item)) return false
+/** Whether "Run with agent" can be sent: unlike a tick, only a value the developer set counts. */
+export const canRunWithAgent = (item: ChecklistItem): boolean => {
+  if (!showsRunWithAgent(item) || item.status === 'in_progress' || isWaiting(item)) return false
   return !item.requiresValue || (item.value !== undefined && item.value !== '' && item.valueBy === 'developer')
 }
 
-export const DO_ITEM_LABEL = 'Do this item'
+export const RUN_WITH_AGENT_LABEL = 'Run with agent'
 export const IN_PROGRESS_LABEL = 'Agent is doing this item'
 
-/** What "Do this item" says on its face; an item the agent is on stays shown, with its state in words. */
-export const doItemLabel = (item: ChecklistItem): string => (item.status === 'in_progress' ? IN_PROGRESS_LABEL : DO_ITEM_LABEL)
+/** What the button says on its face; an item the agent is on stays shown, with its state in words. */
+export const runWithAgentLabel = (item: ChecklistItem): string => (item.status === 'in_progress' ? IN_PROGRESS_LABEL : RUN_WITH_AGENT_LABEL)
 
-/** Why "Do this item" cannot go, shown as text beside it; null when it can, or when the label or the row's own needs-value line already says so. */
-export const doItemHint = (item: ChecklistItem, agentRunning: boolean): string | null => {
+/** Why "Run with agent" cannot go: the one text the tooltip, the accessible description and the line beside the button share; null when it can, or when the label or the row's own needs-value line already says so. */
+export const runWithAgentReason = (item: ChecklistItem, agentRunning: boolean): string | null => {
   if (item.status === 'in_progress') return null
-  if (isWaiting(item)) return `${waitingLabel(item.waitingOn ?? [])} first.`
+  if (isWaiting(item)) return waitingLabel(item.waitingOn ?? [])
   if (!agentRunning) return 'The agent is not running, so it cannot do this item.'
   if (needsValueToTick(item)) return null
-  return canDoItem(item) ? null : 'Add a value first, then the agent can do this item.'
+  return canRunWithAgent(item) ? null : 'Add a value first, then the agent can do this item.'
 }
 
-/** The hint is shown only where the developer is working, so a stopped agent is not repeated on every row. */
-export const showsDoItemHint = (hint: string | null, open: boolean, focused: boolean): boolean => hint !== null && (open || focused)
+/** The reason line is shown only where the developer is working, so a stopped agent is not repeated on every row. */
+export const showsRunWithAgentReason = (reason: string | null, open: boolean, focused: boolean): boolean => reason !== null && (open || focused)
 
 const encoder = new TextEncoder()
 
