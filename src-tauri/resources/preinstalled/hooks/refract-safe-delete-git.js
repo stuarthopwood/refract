@@ -124,17 +124,24 @@ const GIT_RULES = {
   },
 }
 
-// Returns the discard command to name, '' when the command cannot be read, or null when it may run.
-function gitLabel(a, appended) {
+// Index of the subcommand after git's global options, or -1 when an option cannot be read.
+function subcommandAt(a) {
   let i = 0
   while (a[i]?.text.startsWith('-')) {
     const x = a[i].text
     const key = x === '-c' ? a[i + 1] : null
-    if (a[i].dynamic || (x === '-c' && (!key || GIT_CONFIG_EXEC.test(key.text) || (key.dynamic && key.text.split('=')[0].includes('$'))))) return ''
+    if (a[i].dynamic || (x === '-c' && (!key || GIT_CONFIG_EXEC.test(key.text) || (key.dynamic && key.text.split('=')[0].includes('$'))))) return -1
     if (x === '-c' || GIT_VALUE_FLAGS.has(x)) i += 2
     else if (GIT_FLAGS.has(x) || GIT_JOINED_VALUE.test(x)) i++
-    else return ''
+    else return -1
   }
+  return i
+}
+
+// Returns the discard command to name, '' when the command cannot be read, or null when it may run.
+function gitLabel(a, appended) {
+  const i = subcommandAt(a)
+  if (i < 0) return ''
   const sub = a[i]
   if (!sub) return appended ? '' : null
   if (sub.dynamic || sub.wild) return ''
@@ -147,12 +154,67 @@ function gitBlock(label) {
   return `Not run: ${what}. Do not retry a variant: ask the user to approve that exact command, then run it as approved.`
 }
 
+const EVALS = new Set(['eval', 'iex', 'invoke-expression'])
+const isCommand = (n) => DELETERS.has(n) || n === 'find' || n === 'git' || EVALS.has(n) || SHELLS.has(n)
+const DISCARD_WORD = /\b(?:clean|reset|checkout|restore|worktree|branch)\b/i
+const TRIGGER = new RegExp(`${DELETER_WORD.source}|\\bgit\\b|${DISCARD_WORD.source}`, 'i')
+const normalise = (text) => text.replace(/['"\\$`{}]/g, '')
+
+// A word is read as written and with backslashes dropped (`s\udo`); the first reading that names a command wins.
+function reading(text, isName) {
+  const written = baseName(text)
+  if (isName(written) || !text.includes('\\')) return written
+  const dropped = baseName(text.replace(/\\/g, ''))
+  return isName(dropped) ? dropped : written
+}
+
+// Past a work or nesting limit, or on text that never closes, the hook cannot vouch for the command, so it blocks when that mentions git or a deleter.
+function guard(text) {
+  const plain = normalise(text)
+  if (!TRIGGER.test(plain)) return null
+  return /\bgit\b/i.test(plain) ? gitBlock('') : UNPARSEABLE
+}
+
+// A command word the walker cannot name (a variable, glob or brace list, or a Windows path split at a space) is judged on its own text.
+function opaqueCommand(tokens, at, scope) {
+  const word = tokens[at]
+  if (/^[A-Za-z]:[\\/]/.test(word.text)) {
+    const k = tokens.findIndex((t, j) => j > at && /[\\/]/.test(t.text) && baseName(t.text) === 'git')
+    if (k > at) return checkGit(tokens, k, scope)
+  }
+  if (!word.dynamic && !word.wild) return null
+  // A word that opens with a substitution is judged through its own scan of that span.
+  const text = /^(?:\$\(|`)/.test(word.text) ? '' : normalise(word.text)
+  const deleter = DELETER_WORD.exec(text)
+  if (deleter) {
+    const name = deleter[0].toLowerCase()
+    return blockReason(name === '-delete' ? 'find' : name, 'dynamic', word)
+  }
+  if (/\bgit\b/i.test(text) && DISCARD_WORD.test(text)) return gitBlock('')
+  const rest = tokens.slice(at + 1)
+  return rest.some((t) => t.dynamic || GIT_SUBCOMMANDS.has(normalise(t.text))) ? gitBlock('') : null
+}
+
+// `git submodule foreach <string>` runs the string in a shell.
+function checkForeach(a, scope) {
+  const k = a.findIndex((t) => t.text.replace(/\\/g, '') === 'foreach')
+  if (k < 0) return null
+  let from = k + 1
+  while (a[from]?.text.startsWith('-')) from++
+  return from < a.length ? checkNested('sh', a.slice(from).map((t) => t.text).join(' '), scope, 'posix') : null
+}
+
 // `repl` always holds `{}` and -I adds its own token, so a single entry means xargs appends its input to the arguments.
 function checkGit(tokens, at, scope) {
   const xargs = scope.xargs
   const repl = xargs ? xargs.repl : []
   const appended = Boolean(xargs && xargs.direct && repl.length === 1)
   const args = tokens.slice(at + 1).map((t) => (repl.some((r) => t.text.includes(r)) ? { ...t, dynamic: true } : t))
+  const sub = args[subcommandAt(args)]
+  if (sub && sub.text.replace(/\\/g, '') === 'submodule') {
+    const reason = checkForeach(args, scope)
+    if (reason) return reason
+  }
   let label = tokens.slice(0, at).some((t) => GIT_ENV.test(t.text)) ? '' : null
   if (label === null) label = gitLabel(args, appended)
   if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: t.text.replace(/\\/g, '') })), appended)
@@ -160,15 +222,15 @@ function checkGit(tokens, at, scope) {
 }
 
 // find runs the command after -exec; a `{}` there is the replace token, and without one the files are appended.
-function checkFindGit(args) {
+function checkFindGit(args, scope) {
   for (let k = 0; k < args.length; k++) {
     if (!FIND_EXEC.has(args[k].text)) continue
     let end = k + 1
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)
     const { at } = commandIndex(part)
-    if (at >= part.length || baseName(part[at].text) !== 'git') continue
-    const reason = checkGit(part, at, { xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
+    if (at >= part.length || reading(part[at].text, (n) => n === 'git') !== 'git') continue
+    const reason = checkGit(part, at, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
     if (reason) return reason
   }
   return null

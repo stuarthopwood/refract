@@ -137,7 +137,7 @@ function tokenize(command, dialect, windowsQuotes) {
     const t = current()
     const ntPrefix = char === '?' && /^[\\/]{1,2}$/.test(t.text)
     t.text += char
-    if (char === '*' || (char === '?' && !ntPrefix) || (char === '[' && !quoted)) t.wild = true
+    if ((char === '*' && !quoted) || (char === '?' && !ntPrefix) || (char === '[' && !quoted)) t.wild = true
   }
   const endToken = () => {
     if (token) tokens.push(token)
@@ -251,7 +251,7 @@ function tokenize(command, dialect, windowsQuotes) {
         if (command[i - 1] !== '|') pipe++
       }
     } else if (c === '|' && token && token.redir && /[<>]$/.test(token.text)) add(c, false)
-    else if (c === ';' || c === '\n' || c === '|' || c === '(' || c === ')') {
+    else if (c === ';' || c === '\n' || c === '|' || c === '(' || c === ')' || (dialect === 'pwsh' && (c === '{' || c === '}'))) {
       endStatement()
       if (c !== '|' || next === '|' || command[i - 1] === '|') pipe++
       if (c === '\n' && pending.length > 0) i = skipHeredocs(i)
@@ -259,7 +259,8 @@ function tokenize(command, dialect, windowsQuotes) {
     else {
       if (c === '$' && dialect !== 'cmd') current().dynamic = true
       if (c === '{') current().brace = true
-      else if (c === ',' && posix && token && token.brace) token.wild = true
+      else if (c === '}' && token) token.brace = false
+      else if (posix && token && token.brace && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
       add(c, false)
     }
   }
@@ -329,7 +330,7 @@ function commandIndex(tokens) {
   let split
   while (i < tokens.length) {
     const text = tokens[i].text
-    const name = baseName(text)
+    const name = reading(text, (n) => WRAPPERS.has(n) || PACKAGE_MANAGERS.has(n))
     const wraps = WRAPPERS.get(name)
     if (/^[A-Za-z_]\w*=/.test(text)) i++
     else if (name === 'if' && conditionEnd(tokens, i) >= 0) i = conditionEnd(tokens, i)
@@ -494,21 +495,21 @@ function checkStatement(rawTokens, scope) {
   if (splitReason || at >= tokens.length) return splitReason
   // cmd allows `rd/s/q x`: the switches follow the name with no space.
   const joined = /^(rmdir|rd|del|erase)((?:\/[A-Za-z])+)$/i.exec(tokens[at].text)
-  const cmd = joined ? joined[1].toLowerCase() : baseName(tokens[at].text)
+  const cmd = joined ? joined[1].toLowerCase() : reading(tokens[at].text, isCommand)
   const switches = joined ? joined[2].match(/\/[A-Za-z]/g).map((text) => ({ ...tokens[at], text })) : []
   const args = [...switches, ...tokens.slice(at + 1)]
   if (DELETERS.has(cmd)) return checkDeleter(cmd, args, here.xargs)
-  if (cmd === 'find') return checkFind(args) || checkFindGit(args)
+  if (cmd === 'find') return checkFind(args) || checkFindGit(args, here)
   if (cmd === 'git') return checkGit(tokens, at, here)
-  if (cmd === 'eval' && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
+  if (EVALS.has(cmd) && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
   if (SHELLS.has(cmd)) return checkShell(cmd, args, here)
-  return null
+  return opaqueCommand(tokens, at, here)
 }
 
 function stdinShell(rawTokens) {
   const tokens = withoutRedirects(rawTokens)
   const { at } = commandIndex(tokens)
-  const cmd = at < tokens.length ? baseName(tokens[at].text) : ''
+  const cmd = at < tokens.length ? reading(tokens[at].text, (n) => SHELLS.has(n)) : ''
   return SHELLS.has(cmd) && commandFlagAt(cmd, tokens.slice(at + 1)) < 0 ? cmd : null
 }
 
@@ -532,9 +533,6 @@ function checkFed(statements, pipes, feeds, scope) {
   }
   return null
 }
-
-// Past a work or nesting limit, or on text that never closes, the hook cannot vouch for the command, so it blocks when that mentions a deleter.
-const guard = (text) => (DELETER_WORD.test(text) ? UNPARSEABLE : null)
 
 function findUnsafeDelete(command, scope) {
   const readings = scope.dialect === 'posix' && command.includes('\\"') ? [false, true] : [false]
@@ -570,7 +568,8 @@ function checkCommand(command) {
 function failClosed(event) {
   try {
     const command = event.input.command
-    return event.toolName === 'bash' && typeof command === 'string' && DELETER_WORD.test(command) ? { block: true, reason: UNPARSEABLE } : undefined
+    const reason = event.toolName === 'bash' && typeof command === 'string' ? guard(command) : null
+    return reason ? { block: true, reason } : undefined
   } catch {
     return undefined
   }

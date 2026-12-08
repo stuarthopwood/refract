@@ -27,6 +27,7 @@ pub const BUNDLED: &[BundledItem] = &[
         // The hook must install as one import-free file; the split keeps each source under the 600-line cap.
         content: concat!(
             include_str!("../../resources/preinstalled/hooks/refract-safe-delete.js"),
+            "\n",
             include_str!("../../resources/preinstalled/hooks/refract-safe-delete-git.js")
         ),
     },

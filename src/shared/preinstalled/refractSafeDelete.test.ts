@@ -8,7 +8,7 @@ const gitRulesPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete-git.j
 const readMain = (): string => readFileSync(mainPath, 'utf8')
 const readGit = (): string => readFileSync(gitRulesPath, 'utf8')
 // The installed hook is the main file followed by the git rules, in the order bundled.rs concatenates them.
-const hookSource = (): string => readMain() + readGit()
+const hookSource = (): string => readMain() + '\n' + readGit()
 
 type Block = { block: true; reason: string }
 type Handler = (event: unknown) => Block | undefined
@@ -790,5 +790,17 @@ describe('refract-safe-delete installed header', () => {
   it('keeps the git rules file free of a leading block comment, so the header stays first and unique', () => {
     expect(readGit().trimStart().startsWith('/*')).toBe(false)
     expect(hookSource().split('/*').length - 1).toBe(readMain().split('/*').length - 1)
+  })
+
+  // check:file-size and check:comment-density do not scan src-tauri/resources.
+  it.each([
+    ['the main file', readMain],
+    ['the git rules file', readGit],
+  ])('keeps %s within 600 lines and its comment blocks within 6 lines', (_name, read) => {
+    const source = read()
+    expect(source.split('\n').length).toBeLessThanOrEqual(600)
+    const longestLineRun = Math.max(0, ...source.split(/^(?!\s*\/\/)/m).map((run) => (run.match(/^\s*\/\//gm) ?? []).length))
+    expect(longestLineRun).toBeLessThanOrEqual(6)
+    for (const block of source.match(/\/\*[\s\S]*?\*\//g) ?? []) expect(block.split('\n').length).toBeLessThanOrEqual(6)
   })
 })
