@@ -24,8 +24,8 @@ export interface OwnerAvatarProps {
 export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigneeName, id }: OwnerAvatarProps) {
   const ownerLabel = OWNER_LABEL[owner]
   const label = assigneeName === undefined ? ownerLabel : `${ownerLabel}, assigned to ${assigneeName}`
-  const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} />
-  const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} />
+  const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} className="shrink-0" />
+  const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} className="shrink-0" />
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
@@ -33,18 +33,18 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
-            <AvatarGroup>
+            <AvatarGroup className="shrink-0">
               {you}
               {agent}
             </AvatarGroup>
           )}
-          <span data-slot="owner-word" className="text-xs text-muted-foreground">
+          <span data-slot="owner-word" className="shrink-0 text-xs text-muted-foreground">
             {ownerLabel}
           </span>
           {assigneeName !== undefined && (
             <>
-              <UserAvatar size="xs" name={assigneeName} />
-              <span data-slot="assignee-name" className="min-w-0 max-w-24 truncate text-xs text-muted-foreground">
+              <UserAvatar size="xs" name={assigneeName} className="shrink-0" />
+              <span data-slot="assignee-name" className="min-w-[3ch] max-w-24 truncate text-xs text-muted-foreground">
                 {assigneeName}
               </span>
             </>

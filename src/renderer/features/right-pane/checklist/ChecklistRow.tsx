@@ -126,7 +126,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
         <span className="flex min-w-0 items-center justify-end gap-x-2">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
           {assignedHere && (
-            <span id={yoursId} data-slot="assigned-to-open-session" className="text-xs font-medium text-foreground">
+            <span id={yoursId} data-slot="assigned-to-open-session" className="shrink-0 text-xs font-medium text-foreground">
               Yours
             </span>
           )}
