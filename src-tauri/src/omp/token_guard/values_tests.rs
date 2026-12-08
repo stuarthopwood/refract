@@ -363,6 +363,13 @@ async fn choosing_an_advisor_with_no_stored_review_mode_turns_review_on() {
             ],
             "{name}"
         );
+        assert_eq!(global.values["advisor.reviewMode"], json!("agent-end"));
+        assert_eq!(global.values["modelRoles.advisor"], json!("p/a:auto"));
+        assert_eq!(
+            omp.lists(),
+            0,
+            "{name}: the snapshot is patched, not re-read"
+        );
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
     forget();
@@ -401,6 +408,53 @@ async fn the_raw_key_write_never_adds_a_review_mode() {
     let keys: Vec<String> = omp.sets().into_iter().map(|(k, _)| k).collect();
     assert_eq!(keys, vec!["modelRoles".to_string()]);
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[tokio::test]
+async fn omps_built_in_review_mode_is_absent_unless_the_config_file_stores_one() {
+    let _serial = SERIAL.lock().await;
+    let list = json!({ "advisor.reviewMode": { "value": "turn" } });
+    for (name, text, stored) in [
+        ("none", None, false),
+        ("other", Some("advisor:\n  enabled: true\n"), false),
+        ("stored", Some("advisor:\n  reviewMode: turn\n"), true),
+    ] {
+        let file = config_file(&format!("list-{name}"), text);
+        let omp = RoleOmp::with_list(list.clone());
+        let global = load_global_with(&omp, Some(&file)).await.unwrap();
+        let expected = stored.then(|| json!("turn"));
+        assert_eq!(
+            global.values.get("advisor.reviewMode"),
+            expected.as_ref(),
+            "{name}"
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+    let omp = RoleOmp::with_list(list);
+    let global = load_global_with(&omp, None).await.unwrap();
+    assert!(!global.values.contains_key("advisor.reviewMode"));
+    forget();
+}
+
+#[tokio::test]
+async fn resetting_the_advisor_clears_the_role_and_never_issues_a_config_reset() {
+    let _serial = SERIAL.lock().await;
+    let mut values = defaults();
+    values.insert("modelRoles.advisor".to_string(), json!("p/a:auto"));
+    forget();
+    remember(&Global {
+        values,
+        default_model: None,
+    });
+    let omp = RoleOmp::new(json!({ "advisor": "p/a:auto", "default": "p/m:high" }));
+    let global = reset(&omp, "modelRoles.advisor", None).await.unwrap();
+    assert_eq!(
+        omp.sets(),
+        vec![("modelRoles".to_string(), json!({ "default": "p/m:high" }))]
+    );
+    assert!(omp.resets().is_empty());
+    assert!(!global.values.contains_key("modelRoles.advisor"));
+    forget();
 }
 
 #[tokio::test]
