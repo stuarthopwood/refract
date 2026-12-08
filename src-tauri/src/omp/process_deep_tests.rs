@@ -266,7 +266,9 @@ process.stdin.on('data', (chunk) => {
 
 async fn ask_deep_stub() -> Result<DeepValue, ProcessError> {
     let (process, dir) = spawn_stub(DEPTH).await;
-    let result = process.request_deep(json!({ "type": "get_tree" }), 20_000).await;
+    let result = process
+        .request_deep(json!({ "type": "get_tree" }), 20_000)
+        .await;
     stop_stub(process, dir).await;
     result
 }
