@@ -113,6 +113,16 @@ fn a_deep_value_then_a_syntax_error_in_an_outer_map_errors_without_overflowing()
 }
 
 #[test]
+fn a_repeated_key_replacing_a_deep_value_frees_it_without_recursion() {
+    on_small_stack(|| {
+        let levels = MAX_FRAME_DEPTH - 1;
+        let deep = format!("{}{}", "[".repeat(levels), "]".repeat(levels));
+        let frame = parse_frame(&format!(r#"{{"k":{deep},"k":1}}"#)).unwrap();
+        assert_eq!(frame["k"], 1);
+    });
+}
+
+#[test]
 fn a_shallow_frame_parses_to_exactly_what_serde_json_gives() {
     let text = r#"{"n":[0,-1,-9223372036854775808,18446744073709551615,1.5,-2.5e300,1e-7],"s":"a\"b\\c\n\u00e9\ud83d\ude00","t":true,"f":false,"z":null,"o":{"x":[],"y":{}},"a":[[1],[{"k":"v"}],[]]}"#;
     let expected: Value = serde_json::from_str(text).unwrap();
