@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
-use super::{tree_of_file, MAX_FILE_BYTES, MAX_LINES, MAX_LINE_BYTES};
+use super::{is_contained_regular_file, tree_of_file, MAX_FILE_BYTES, MAX_LINES, MAX_LINE_BYTES};
 use crate::session::agent::tree_projection::project_tree;
 
 const TS: &str = "2026-11-13T00:00:00.000Z";
@@ -257,4 +257,79 @@ async fn the_file_route_and_the_get_tree_route_project_the_same_session_identica
     let from_file = tree_of_file(&file_with(jsonl(&lines)).await).await.unwrap();
     assert_eq!(from_file, project_tree(&nested));
     assert_eq!(ids(&from_file).len(), 6);
+}
+
+const CONVERSATION_FILE: &str = "2026-11-13T00-00-00-000Z_t.jsonl";
+
+async fn scratch_dir() -> PathBuf {
+    let dir = crate::test_scratch::path(format!("conversation-contain-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn a_regular_file_inside_the_session_folder_is_contained() {
+    let dir = scratch_dir().await;
+    let file = dir.join(CONVERSATION_FILE);
+    tokio::fs::write(&file, "{}\n").await.unwrap();
+    assert!(is_contained_regular_file(&dir, &file).await);
+}
+
+#[tokio::test]
+async fn a_directory_named_like_a_conversation_file_is_refused() {
+    let dir = scratch_dir().await;
+    let impostor = dir.join("x.jsonl");
+    tokio::fs::create_dir(&impostor).await.unwrap();
+    assert!(!is_contained_regular_file(&dir, &impostor).await);
+}
+
+#[tokio::test]
+async fn a_missing_file_or_a_missing_session_folder_is_refused() {
+    let dir = scratch_dir().await;
+    assert!(!is_contained_regular_file(&dir, &dir.join(CONVERSATION_FILE)).await);
+    let file = dir.join(CONVERSATION_FILE);
+    tokio::fs::write(&file, "{}\n").await.unwrap();
+    assert!(!is_contained_regular_file(&dir.join("gone"), &file).await);
+}
+
+#[tokio::test]
+async fn a_regular_file_outside_the_session_folder_is_refused() {
+    let dir = scratch_dir().await;
+    let sessions = dir.join("sessions");
+    tokio::fs::create_dir(&sessions).await.unwrap();
+    let outside = dir.join(CONVERSATION_FILE);
+    tokio::fs::write(&outside, "{}\n").await.unwrap();
+    assert!(!is_contained_regular_file(&sessions, &outside).await);
+}
+
+// A junction needs no elevation, so this runs on every Windows machine unlike a symlink test.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_file_reached_through_a_junction_that_leaves_the_session_folder_is_refused() {
+    let dir = scratch_dir().await;
+    let sessions = dir.join("sessions");
+    let elsewhere = dir.join("elsewhere");
+    tokio::fs::create_dir(&sessions).await.unwrap();
+    tokio::fs::create_dir(&elsewhere).await.unwrap();
+    tokio::fs::write(elsewhere.join(CONVERSATION_FILE), "{}\n")
+        .await
+        .unwrap();
+    crate::test_scratch::make_junction(&sessions.join("linked"), &elsewhere);
+    let through = sessions.join("linked").join(CONVERSATION_FILE);
+    assert!(through.is_file(), "the junction path must be readable");
+    assert!(!is_contained_regular_file(&sessions, &through).await);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_session_folder_that_is_itself_a_junction_still_contains_its_files() {
+    let dir = scratch_dir().await;
+    let real = dir.join("real");
+    tokio::fs::create_dir(&real).await.unwrap();
+    tokio::fs::write(real.join(CONVERSATION_FILE), "{}\n")
+        .await
+        .unwrap();
+    let linked = dir.join("linked");
+    crate::test_scratch::make_junction(&linked, &real);
+    assert!(is_contained_regular_file(&linked, &linked.join(CONVERSATION_FILE)).await);
 }

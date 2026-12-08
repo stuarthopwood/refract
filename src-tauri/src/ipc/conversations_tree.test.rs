@@ -7,12 +7,13 @@ use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::{
-    abort_summary_core, conversations_fork, conversations_label, conversations_rewind, fork_core,
-    label_core, rewind_core, tree_core, tree_of_core,
+    abort_summary_core, conversations_fork, conversations_label, conversations_rewind,
+    conversations_tree_of, fork_core, label_core, rewind_core, tree_core, tree_of_core,
 };
 use crate::events::EventSink;
 use crate::ipc::AppState;
 use crate::omp::process::OmpProcess;
+use crate::session::conversation_tree::MAX_FILE_BYTES;
 use crate::session::{SessionManager, SessionStatus};
 use crate::store::registry::{RegistryStore, Session};
 use crate::store::settings::SettingsStore;
@@ -650,5 +651,86 @@ async fn tree_of_writes_nothing() {
     let before = snapshot().await;
     tree_of_core(&r.state, &r.id, FORK_FILE).await.unwrap();
     assert_eq!(snapshot().await, before);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_reads_the_current_conversation_by_basename_with_no_running_agent() {
+    let r = rig_without_agent().await;
+    tokio::fs::write(&r.current, TREE_BODY).await.unwrap();
+    let tree = tree_of_core(&r.state, &r.id, CURRENT_FILE).await.unwrap();
+    assert_eq!(entry_ids(&tree), ["u1", "a1"]);
+    assert_eq!(r.status().await, SessionStatus::Stopped);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_reports_tree_failed_for_a_listed_file_over_the_size_cap() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-16T00-00-00-000Z_big.jsonl";
+    let big = std::fs::File::create(r.sessions.join(name)).unwrap();
+    big.set_len(MAX_FILE_BYTES + 1).unwrap();
+    drop(big);
+    let err = tree_of_core(&r.state, &r.id, name).await.unwrap_err();
+    assert_eq!(err.code, "tree-failed");
+    assert!(err.message.contains("too large"), "{}", err.message);
+    r.finish().await;
+}
+
+/// A second Session of the same Project with its own folder holding a valid-named Conversation `name`.
+async fn add_sibling_session(r: &Rig, name: &str) -> String {
+    let id = format!("session-sibling-{}", uuid::Uuid::new_v4());
+    let folder = r.dir.join("sibling-sessions");
+    tokio::fs::create_dir_all(&folder).await.unwrap();
+    let file = folder.join(name);
+    tokio::fs::write(&file, TREE_BODY).await.unwrap();
+    let mut row = session_row(&id, &folder.to_string_lossy(), &file.to_string_lossy());
+    row.branch = Some("feat/sibling".to_string());
+    row.worktree_path = Some("C:/nowhere/sibling".to_string());
+    r.state
+        .registry
+        .lock()
+        .await
+        .add_session(row)
+        .await
+        .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_valid_named_file_that_lives_in_a_sibling_sessions_folder() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-17T00-00-00-000Z_sibling.jsonl";
+    let sibling = add_sibling_session(&r, name).await;
+    // The file is a real Conversation for its owner, so the refusal below is about ownership.
+    let own = tree_of_core(&r.state, &sibling, name).await.unwrap();
+    assert_eq!(entry_ids(&own), ["u1", "a1"]);
+    assert_tree_of_refused(&r, name).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_without_a_string_file_or_session_id_is_an_invalid_argument() {
+    let r = tree_of_rig().await;
+    let cases: [Vec<Value>; 7] = [
+        vec![],
+        vec![json!(r.id)],
+        vec![json!(r.id), Value::Null],
+        vec![json!(r.id), json!(7)],
+        vec![json!(r.id), json!([FORK_FILE])],
+        vec![json!(7), json!(FORK_FILE)],
+        vec![Value::Null, json!(FORK_FILE)],
+    ];
+    for args in cases {
+        let shown = format!("{args:?}");
+        let err = conversations_tree_of(r.state.clone(), args)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "invalid-argument", "{shown}");
+    }
+    let ok = conversations_tree_of(r.state.clone(), r.args(&[json!(FORK_FILE)]))
+        .await
+        .unwrap();
+    assert_eq!(entry_ids(&ok), ["u1", "a1"]);
     r.finish().await;
 }
