@@ -9,7 +9,8 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
-import { TimeChip } from './TimeChip'
+import { TimeChip, showsTimeChip } from './TimeChip'
+import { useChecklistClockStore } from '@/state/checklist-clock'
 import { AlarmBell } from './AlarmBell'
 import { showsBell } from './time-box-input'
 import { TookLine } from './TookLine'
@@ -58,8 +59,12 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const status = displayStatus(item, isNext ? item.id : null)
   const { Icon, className, word, showWord: glyphShowsWord } = CHECKLIST_STATUS_GLYPH[status]
   const timed = showsBell(item)
-  // The Next badge already says it, and the time chip already says a timed step is running or overdue, so the status line repeats neither.
-  const showWord = glyphShowsWord && status !== 'next' && !timed
+  // Only the chip's own state: a timed row whose chip renders nothing keeps its visible status word.
+  const chipShown = useChecklistClockStore((state) => timed && showsTimeChip(item, state.now))
+  const wordOnRail = glyphShowsWord && status !== 'next'
+  // The chip already says a step is running or overdue, so a running step hides the word but is still announced; Blocked says something the chip never does.
+  const showWord = wordOnRail && !(chipShown && status === 'in_progress')
+  const announceOnly = wordOnRail && !showWord
   const ownerId = `${id}-owner`
   const badgeId = `${id}-next`
   const yoursId = `${id}-yours`
@@ -67,7 +72,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const assignedHere = item.assignee !== undefined && item.assignee === sessionId
   const completedBy = complete ? (item.completedBy ?? item.updatedBy) : undefined
   const statusId = `${id}-status`
-  const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
+  const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || announceOnly || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
   const dependsOn = useDependsOnDisclosure()
   const depCount = item.dependsOn?.length ?? 0
@@ -145,7 +150,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             ]}
             metaEnd={[
               tookShown && <TookLine key="took" item={item} />,
-              (showWord || completedBy !== undefined) && (
+              (showWord || announceOnly || completedBy !== undefined) && (
                 <span key="status" id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
                   <Icon aria-hidden className="size-4 shrink-0" />
                   {!showWord && <span className="sr-only">{word}</span>}

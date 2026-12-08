@@ -55,7 +55,8 @@ interface ControlsViewProps {
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
   /** `returnFocusTo` names which control a close gives focus back to; the default is the Ask or Needs a value control. */
   onToggle: (returnFocusTo?: 'valueSet') => void
-  onNeedsValue: () => void
+  /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
+  onNeedsValue: (openedFrom?: 'valueSet') => void
   onDoItem: () => void
   onModeChange: (mode: ItemFormMode) => void
   onTextChange: (text: string) => void
@@ -126,7 +127,7 @@ export function ChecklistItemControlsView({
               description={valueTitle}
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
-              onClick={open ? () => onToggle('valueSet') : onNeedsValue}
+              onClick={open ? () => onToggle('valueSet') : () => onNeedsValue('valueSet')}
             >
               <BracesIcon aria-hidden />
             </IconButton>
@@ -146,7 +147,7 @@ export function ChecklistItemControlsView({
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
               aria-label={`Needs a value: ${item.text}`}
-              onClick={open ? () => onToggle() : onNeedsValue}
+              onClick={open ? () => onToggle() : () => onNeedsValue()}
             >
               <PencilLineIcon aria-hidden />
               Needs a value
@@ -260,6 +261,9 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const disclosureTarget = { focus: () => disclosureRef.current?.focus() }
   const valueSetRef = useRef<HTMLButtonElement>(null)
   const valueSetTarget = { focus: () => valueSetRef.current?.focus() }
+  // The control the open form came from; every open sets it and every close path returns focus there.
+  const openedFromValueSet = useRef(false)
+  const closeTarget = () => (openedFromValueSet.current ? valueSetTarget : disclosureTarget)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const [focused, setFocused] = useState(false)
@@ -273,7 +277,10 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
 
   const drafts = useChecklistDraftsStore.getState
   // With no agent there is nobody to ask, so the form opens on the value.
-  const openForm = (next?: ItemFormMode) => drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+  const openForm = (next?: ItemFormMode, fromValueSet = false) => {
+    openedFromValueSet.current = fromValueSet
+    drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+  }
   const stillWanted = () =>
     canRefocusAfterSend({
       openKey: drafts().openKey,
@@ -305,16 +312,16 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : disclosureTarget) : openForm())}
-      onNeedsValue={() => {
-        openForm('value')
+      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : closeTarget()) : openForm())}
+      onNeedsValue={(openedFrom) => {
+        openForm('value', openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
       onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
       onModeChange={(next) => drafts().setMode(key, next)}
       onTextChange={(next) => drafts().setText(key, next)}
-      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), disclosureTarget, stillWanted)}
-      onClose={() => dismissForm(drafts().close, disclosureTarget)}
+      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), closeTarget(), stillWanted)}
+      onClose={() => dismissForm(drafts().close, closeTarget())}
     />
   )
 }
