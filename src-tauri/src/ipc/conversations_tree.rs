@@ -110,8 +110,9 @@ fn session_id_arg(args: &[Value], usage: &str) -> Result<String, IpcError> {
         .ok_or_else(|| invalid_argument(usage.to_string()))
 }
 
-/// The tree of one of the Session's own Conversations, read from its file so it works for a stopped Session
-/// too. Every check runs before the file is opened, and every refusal is `invalid-argument`.
+/// The tree of one of the Session's own Conversations, named by its bare file name (never a path), read from its
+/// file so it works for a stopped Session too. Every check runs before the file is opened, and every refusal is
+/// `invalid-argument`.
 pub(crate) async fn tree_of_core(
     state: &AppState,
     id: &str,
@@ -122,7 +123,9 @@ pub(crate) async fn tree_of_core(
             "conversations.treeOf file must be one of this Session's own Conversations",
         )
     };
-    if parse_file_name(file).is_none() {
+    // `absolute` in `find` resolves separators and `..` lexically, so a name like `x/../listed.jsonl` would
+    // otherwise match a listed file.
+    if file.contains(['/', '\\']) || file.contains("..") || parse_file_name(file).is_none() {
         return Err(refused());
     }
     let own = own_conversations(state, id).await?;
