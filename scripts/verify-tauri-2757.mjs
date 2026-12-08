@@ -117,6 +117,8 @@ const BUTTON_PROBE = (id) => `(() => {
     ariaBusy: btn.getAttribute('aria-busy'),
     name: btn.getAttribute('aria-label'),
     buttonWidth: Math.round(br.width * 10) / 10,
+    railWidth: Math.round(rr.width * 10) / 10,
+    actionsWidth: Math.round(ar.width * 10) / 10,
     // The actions may drop to their own line, but never split: every action shares one top.
     actionsOneLine: (() => { const tops = Array.from(actions.children).map((c) => c.getBoundingClientRect().top); return tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 2; })(),
     description: (btn.getAttribute('aria-describedby') ? document.getElementById(btn.getAttribute('aria-describedby'))?.textContent?.trim() : null) ?? null
@@ -211,9 +213,9 @@ async function main() {
     check(ok(prep), 'agent completed the done step and made the last step wait on #i1 and #i2', prep.body);
     // All, so an Agent-owned step is listed (Mine and To do hide some owners).
     await cdp.evaluate(`window.refract.settings.setChecklistView('all')`);
-    await cdp.waitFor(`!!${SECTION} && ${JSON.stringify(ROW_IDS)}.every((id) => !!${rowSel(id)})`, { timeoutMs: 15_000, label: 'panel opened with every row' });
+    await cdp.waitFor(`!!${SECTION} && ${ROW_IDS.map((id) => `!!${rowSel(id)}`).join(' && ')}`, { timeoutMs: 15_000, label: 'panel opened with every row' });
     const stored = await live();
-    check(stored.items.map((i) => `${i.owner}:${i.status}`).join() === 'agent:next,either:next,human:next,agent:complete,agent:next,agent:next,either:next', 'fixture owners and statuses are as seeded', stored.items.map((i) => `${i.owner}:${i.status}`));
+    check(stored.items.map((i) => `${i.owner}:${i.status}`).join() === 'agent:upcoming,either:upcoming,human:upcoming,agent:complete,agent:upcoming,agent:upcoming,either:upcoming', 'fixture owners and statuses are as seeded', stored.items.map((i) => `${i.owner}:${i.status}`));
 
     // Pane width: right-click the resize separator for Narrow / Default, drag it for the rest.
     const paneWidth = () => cdp.evaluate(`Math.round(((${SECTION})?.closest('[data-panel]') ?? ${SECTION}).getBoundingClientRect().width)`);

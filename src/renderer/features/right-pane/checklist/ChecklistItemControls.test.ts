@@ -176,6 +176,8 @@ describe('ChecklistItemControls', () => {
     expect(tag).toContain('aria-disabled="true"')
     expect(tag).toContain('aria-busy="true"')
     expect(tag).not.toMatch(/\sdisabled=""/)
+    expect(tag).toMatch(/:size-3/)
+    expect(tag).not.toMatch(/:size-4/)
     // The name starts with the visible label (WCAG 2.5.3) and says in words that the agent has the item.
     expect(tag).toContain('aria-label="Run with agent: Write the spec (Agent is doing this item)"')
     expect(markupText(markup)).toContain('Run with agent')

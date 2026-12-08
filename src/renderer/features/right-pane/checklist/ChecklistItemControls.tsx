@@ -70,6 +70,9 @@ interface ControlsViewProps {
 /** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
 const VALUE_TITLE_MAX = 200
 
+/** A 12px spinner instead of 16px: the busy button is 4px narrower, which keeps the idle action set on one line in a 280px pane (the spinner otherwise pushes it 2px over). */
+const BUSY_SPINNER_CLASS = "[&_svg:not([class*='size-'])]:size-3"
+
 /** The per-item buttons and the one open form; a pure view so it can be tested without a DOM. */
 export function ChecklistItemControlsView({
   item,
@@ -166,7 +169,7 @@ export function ChecklistItemControlsView({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
+                  className={busy ? BUSY_SPINNER_CLASS : ARIA_DISABLED_DIM_CLASS}
                   type="button"
                   variant="ghost"
                   size="xs-compact"
