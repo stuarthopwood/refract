@@ -158,6 +158,16 @@ describe('ChecklistRow', () => {
     expect(plain).not.toContain('checklist-rail-separator')
   })
 
+  it('the_bell_follows_the_time_chip_and_precedes_the_dependency_toggle_in_the_rail', () => {
+    // Mutation: swap the time chip and the bell.
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'] }))
+    const chip = html.indexOf('Overdue')
+    const bell = html.indexOf('data-slot="checklist-alarm-bell"')
+    expect(chip).toBeGreaterThan(-1)
+    expect(bell).toBeGreaterThan(chip)
+    expect(bell).toBeLessThan(html.indexOf('2 deps'))
+  })
+
   it('empty_value_shows_no_value_line', () => {
     expect(textOf(render(makeItem({ id: 'a', requiresValue: true, value: '' })))).not.toContain('Value:')
   })
