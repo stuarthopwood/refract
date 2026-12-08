@@ -20,7 +20,8 @@ const captured = vi.hoisted(() => ({
   onSend: null as (() => void) | null,
   onClose: null as (() => void) | null,
   valueSet: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined; id: string | undefined } | null,
-  ask: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined } | null
+  ask: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined } | null,
+  needsValue: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined } | null
 }))
 
 // Server rendering builds a fresh component each time, so refs are carried from one render to the next while `active`, as a mounted component keeps them.
@@ -56,6 +57,7 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
     ...actual,
     Button: (props: Parameters<typeof ButtonModule.Button>[0] & { ref?: { current: unknown } }) => {
       if (props['aria-expanded'] !== undefined && props.ref && props['aria-label']?.startsWith('Value set for') !== true) captured.disclosureRef = props.ref
+      if (props['aria-label']?.startsWith('Needs a value') === true) captured.needsValue = { onClick: props.onClick as (event: unknown) => void, ref: props.ref }
       return actual.Button(props)
     }
   }
@@ -219,9 +221,9 @@ describe('focus after the form closes by any path', () => {
   const escape = { key: 'Escape', ctrlKey: false, metaKey: false }
 
   // One mounted controls instance: each call renders it again against the live store, keeping its refs.
-  const render = () => {
+  const render = (item: ChecklistItem = withValue) => {
     refs.cursor = 0
-    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: withValue, agentRunning: true })))
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item, agentRunning: true })))
   }
 
   const stubFocusTargets = () => {
@@ -247,6 +249,7 @@ describe('focus after the form closes by any path', () => {
     captured.disclosureRef = null
     captured.valueSet = null
     captured.ask = null
+    captured.needsValue = null
     captured.onSend = null
     captured.onClose = null
     refs.active = true
@@ -330,6 +333,28 @@ describe('focus after the form closes by any path', () => {
     const { askControl, valueSetControl } = stubFocusTargets()
     captured.onClose?.()
     expect(askControl.focus).toHaveBeenCalledOnce()
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('closing_a_form_opened_from_value_set_by_clicking_ask_returns_focus_to_ask_not_to_value_set', () => {
+    openFrom('valueSet')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.ask?.onClick({})
+    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(askControl.focus).toHaveBeenCalledOnce()
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
+  })
+
+  // The value is cleared while the form is open, so the item now shows Needs a value in place of Ask and Value set.
+  it('closing_a_form_opened_from_value_set_by_clicking_needs_a_value_returns_focus_to_needs_a_value_not_to_value_set', () => {
+    openFrom('valueSet')
+    render(makeItem({ id: 'a', text: 'Write the spec', requiresValue: true }))
+    const { valueSetControl } = stubFocusTargets()
+    const needsValueControl = { focus: vi.fn() }
+    if (captured.needsValue?.ref) captured.needsValue.ref.current = needsValueControl
+    captured.needsValue?.onClick({})
+    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(needsValueControl.focus).toHaveBeenCalledOnce()
     expect(valueSetControl.focus).not.toHaveBeenCalled()
   })
 })
