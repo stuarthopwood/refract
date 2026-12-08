@@ -102,13 +102,36 @@ describe('ToggleGroup segmented', () => {
     for (const button of buttons(html)) expect(button).toContain('grow')
   })
 
-  it('draws_each_joining_divider_as_a_segment_shadow_so_a_wrapped_row_keeps_its_dividers_and_no_negative_margin_is_needed', () => {
+  it('draws_each_joining_divider_as_the_next_segments_leading_shadow_so_a_wrapped_row_keeps_its_dividers_and_no_negative_margin_is_needed', () => {
     const html = segmented('none')
     expect(html.slice(0, html.indexOf('>') + 1)).not.toContain('divide-x')
     for (const button of buttons(html)) {
-      expect(button).toContain('shadow-[1px_0_0_0_var(--color-input),0_1px_0_0_var(--color-input)]')
+      expect(button).toContain('shadow-[-1px_0_0_0_var(--color-input),0_-1px_0_0_var(--color-input)]')
       expect(button).not.toMatch(/[\s"]-m[a-z]?-/)
     }
+  })
+
+  it('paints_the_selected_segment_quietly_with_an_accent_fill_and_an_inset_bar_that_keeps_the_dividers', () => {
+    const [none] = buttons(segmented('none'))
+    expect(none).toContain('aria-checked:bg-accent')
+    expect(none).toContain('aria-checked:text-accent-foreground')
+    expect(none).toContain('aria-checked:hover:bg-accent')
+    expect(none).toContain(
+      'aria-checked:shadow-[inset_0_-3px_0_0_var(--color-active-indicator),-1px_0_0_0_var(--color-input),0_-1px_0_0_var(--color-input)]'
+    )
+    for (const loud of ['bg-primary', 'text-primary-foreground', 'bg-primary-hover-bg']) {
+      expect(none, loud).not.toContain(loud)
+    }
+    expect(none).not.toContain('font-semibold')
+  })
+
+  it('keeps_a_visible_border_and_the_Highlight_fill_in_forced_colors_where_shadows_vanish', () => {
+    const [none] = buttons(segmented('none'))
+    expect(none).toContain('forced-colors:border-l')
+    expect(none).toContain('forced-colors:border-t')
+    expect(none).toContain('forced-colors:border-[CanvasText]')
+    expect(none).toContain('forced-colors:aria-checked:bg-[Highlight]')
+    expect(none).toContain('forced-colors:aria-checked:text-[HighlightText]')
   })
 
   it('keeps_a_24px_minimum_target', () => {

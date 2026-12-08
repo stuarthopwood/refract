@@ -12,14 +12,17 @@ const OPTION_LOOK_CLASS =
   "relative shrink-0 rounded-none border border-transparent bg-transparent text-muted-foreground shadow-none transition-colors hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-pressed:text-foreground aria-pressed:hover:bg-transparent aria-checked:bg-transparent aria-checked:text-foreground aria-checked:hover:bg-transparent data-[state=on]:bg-transparent data-[state=on]:text-foreground data-[state=on]:hover:bg-transparent data-[state=on]:after:absolute data-[state=on]:after:inset-x-2 data-[state=on]:after:bottom-0 data-[state=on]:after:h-0.5 data-[state=on]:after:rounded-sm data-[state=on]:after:bg-accent-text forced-colors:data-[state=on]:border-[Highlight] forced-colors:data-[state=on]:after:hidden"
 
 // One joined, wrapping row of segments for a single-choice setting; Radix supplies radiogroup/radio roles,
-// roving focus, wrapping and Home/End, while the group adds select-on-focus and never-empty selection.
-// A label is never split: a narrow group moves whole segments to a second line. Each segment paints its end and
-// bottom divider as an outer shadow, which the group's overflow clip trims at its edges, so dividers survive a wrap.
+// roving focus and Home/End, while the group adds select-on-focus and never-empty selection.
+// A narrow group moves whole segments to a second row. Each segment paints its leading (left, top) divider as an
+// outer shadow over the previous segment, so a later row's fill never hides an earlier divider; the clip trims the rest.
+// The selected segment is quiet (accent fill, inset bar) so a drawer's one primary action stays loudest and the
+// focus ring keeps contrast. Forced colours drop shadows, so a CanvasText border draws the dividers there.
 const SEGMENTED_GROUP_CLASS =
   "flex w-full min-w-0 flex-row flex-wrap items-stretch overflow-hidden rounded-md border border-input"
 
+// Tailwind only sees complete class literals, so the divider list is repeated rather than interpolated.
 const SEGMENT_CLASS = cn(
-  "block min-h-6 shrink-0 grow basis-auto whitespace-nowrap px-2 py-1 text-center text-compact font-medium text-muted-foreground shadow-[1px_0_0_0_var(--color-input),0_1px_0_0_var(--color-input)] transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
+  "block min-h-6 shrink-0 grow basis-auto whitespace-nowrap px-2 py-1 text-center text-compact font-medium text-muted-foreground shadow-[-1px_0_0_0_var(--color-input),0_-1px_0_0_var(--color-input)] transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-accent aria-checked:text-accent-foreground aria-checked:shadow-[inset_0_-3px_0_0_var(--color-active-indicator),-1px_0_0_0_var(--color-input),0_-1px_0_0_var(--color-input)] aria-checked:hover:bg-accent forced-colors:border-l forced-colors:border-t forced-colors:border-[CanvasText] forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
   INSET_FOCUS_RING_CLASS
 )
 
