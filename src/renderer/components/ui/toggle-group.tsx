@@ -13,12 +13,12 @@ const OPTION_LOOK_CLASS =
 
 // One joined row of equal segments for a single-choice setting; Radix supplies radiogroup/radio roles,
 // roving focus, wrapping and Home/End, while the group adds select-on-focus and never-empty selection.
-// `truncate` only shortens the paint: the button's text, and so its accessible name, stays whole.
+// Segment labels wrap rather than clip (a narrow drawer leaves ~35px per label); the row grows with the tallest label.
 const SEGMENTED_GROUP_CLASS =
   "flex w-full min-w-0 flex-row items-stretch divide-x divide-input overflow-hidden rounded-md border border-input"
 
 const SEGMENT_CLASS = cn(
-  "block min-h-6 min-w-0 flex-1 truncate px-2 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
+  "block min-h-6 min-w-0 flex-1 whitespace-normal break-words px-2 py-1 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
   INSET_FOCUS_RING_CLASS
 )
 

@@ -80,11 +80,18 @@ describe('ToggleGroup segmented', () => {
     expect(off).toContain('disabled=""')
   })
 
-  it('keeps_the_whole_label_as_the_segment_text_so_truncation_never_shortens_the_name', () => {
+  it('wraps_a_long_segment_label_instead_of_clipping_it_and_keeps_the_name_whole', () => {
     const [, duration] = buttons(segmented('none'))
     expect(duration).toContain('>Duration</button>')
-    expect(duration).toContain('truncate')
+    expect(duration).toContain('whitespace-normal')
+    expect(duration).toContain('break-words')
     expect(duration).toContain('min-w-0')
+    expect(duration).toContain('min-h-6')
+    expect(duration).toContain('text-center')
+    expect(duration).not.toMatch(/(^|[\s"])truncate([\s"]|$)/)
+    expect(duration).not.toContain('whitespace-nowrap')
+    expect(duration).not.toContain('text-ellipsis')
+    expect(duration).not.toMatch(/[\s"]h-\d/)
   })
 
   it('shares_the_row_equally_and_never_scrolls_sideways', () => {
