@@ -3,6 +3,7 @@
 // Usage: REFRACT_2757_ROOT=<%TEMP%\scratch\2757-live> REFRACT_2757_EXE=<private exe copy> node scripts/verify-tauri-2757.mjs
 // Writes shots to <ROOT>\shots and <ROOT>\report.json; the scratch usage.db files are deleted by literal path at the end.
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync, existsSync, unlinkSync } from 'node:fs';
+import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,10 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = process.env.REFRACT_2757_ROOT;
 const EXE = process.env.REFRACT_2757_EXE;
 if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2757_ROOT and REFRACT_2757_EXE');
+// Scratch only: the run writes into ROOT and deletes files under it, so it must sit inside %TEMP%\scratch.
+const sameCase = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+const scratchBase = sameCase(path.resolve(os.tmpdir(), 'scratch') + path.sep);
+if (!sameCase(path.resolve(ROOT) + path.sep).startsWith(scratchBase) || sameCase(path.resolve(ROOT) + path.sep) === scratchBase) throw new Error(`REFRACT_2757_ROOT must be a folder under ${path.resolve(os.tmpdir(), 'scratch')}`);
 const SHOTS = path.join(ROOT, 'shots');
 const DATA_DIR = path.join(ROOT, 'data');
 // Literal scratch files removed at the end (the shell's usage database and its WAL sidecars); never computed from anything but ROOT.
@@ -44,18 +49,22 @@ const check = (ok, what, detail, width = null) => {
 };
 
 const SECTION = `document.querySelector('section[aria-label="Checklist"]')`;
-const WIDTHS = [240, 320, 380, 390];
+const WIDTHS = [240, 280, 320, 380, 390];
 const LABEL = 'Run with agent';
 const ENVELOPE = /^<checklist-item checklist="([^"]+)" item="([^"]+)" rev="(\d+)" action="(ask|value|complete)">\n/;
-// i1 Agent, i2 Shared (either), i3 Human, i4 done, i5 Agent waiting on i1 and i2 (both unfinished).
+// i1 Agent, i2 Shared (either), i3 Human, i4 done, i5 Agent waiting on i1 and i2 (both unfinished), i6 Agent with a time box (rail metadata), i7 Shared that needs a value.
 const FIXTURE = [
   { text: 'Agent step: publish the signed release candidate to the staging registry', owner: 'agent' },
   { text: 'Shared step: confirm the rollback verification with the team', owner: 'either' },
   { text: 'Human step: approve the rollout', owner: 'human' },
   { text: 'Done step: tag the release', owner: 'agent' },
-  { text: 'Waiting step: announce the release', owner: 'agent' }
+  { text: 'Waiting step: announce the release', owner: 'agent' },
+  { text: 'Timed step: rotate the signing certificate', owner: 'agent' },
+  { text: 'Value step: paste the deploy token', owner: 'either', requiresValue: true }
 ];
 const WAITING_REASON = 'Waiting on #i1, #i2';
+const NEEDS_VALUE_REASON = 'Add a value first, then the agent can do this item.';
+const ROW_IDS = ['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7'];
 
 const rowSel = (id) => `document.querySelector('[data-checklist-item="${id}"]')`;
 const runBtn = (id) => `Array.from(${rowSel(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('${LABEL}:'))`;
@@ -67,6 +76,9 @@ const BUTTON_PROBE = (id) => `(() => {
   const rail = ${rowSel(id)}.querySelector('[data-slot="checklist-rail"]');
   const actions = rail.querySelector('[data-slot="checklist-rail-actions"]');
   const br = btn.getBoundingClientRect(), rr = rail.getBoundingClientRect(), ar = actions.getBoundingClientRect();
+  const meta = rail.querySelector('[data-slot="checklist-rail-metadata"]');
+  const mr = meta ? meta.getBoundingClientRect() : null;
+  const rowEl = ${rowSel(id)};
   const split = [], lineTops = new Set();
   const walker = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
   let textRight = 0;
@@ -89,6 +101,10 @@ const BUTTON_PROBE = (id) => `(() => {
     insideRail: br.left >= rr.left - 1 && br.right <= rr.right + 1 && br.top >= rr.top - 1 && br.bottom <= rr.bottom + 1,
     insideActions: br.left >= ar.left - 1 && br.right <= ar.right + 1,
     actionsRightGap: Math.round(rr.right - ar.right),
+    metaText: meta ? meta.textContent.trim() : '',
+    metaClipped: meta ? meta.scrollWidth > meta.clientWidth + 1 : false,
+    metaOverlapsActions: mr ? !(mr.right <= ar.left + 1 || ar.right <= mr.left + 1 || mr.bottom <= ar.top + 1 || ar.bottom <= mr.top + 1) : false,
+    rowOverflowsSideways: rowEl.scrollWidth > rowEl.clientWidth + 1,
     ariaDisabled: btn.getAttribute('aria-disabled'),
     description: (btn.getAttribute('aria-describedby') ? document.getElementById(btn.getAttribute('aria-describedby'))?.textContent?.trim() : null) ?? null
   };
@@ -178,13 +194,13 @@ async function main() {
 
     const created = await call({ action: 'create', requestId: 'live-2757', title: 'Run with agent 2757', items: FIXTURE }, pid);
     check(ok(created), 'agent created the fixture checklist', created.body);
-    const prep = await update([{ op: 'setStatus', id: 'i4', status: 'complete' }, { op: 'edit', id: 'i5', dependsOn: ['i1', 'i2'] }]);
+    const prep = await update([{ op: 'setStatus', id: 'i4', status: 'complete' }, { op: 'edit', id: 'i5', dependsOn: ['i1', 'i2'] }, { op: 'edit', id: 'i6', timeBox: { kind: 'duration', minutes: 30 } }]);
     check(ok(prep), 'agent completed the done step and made the last step wait on #i1 and #i2', prep.body);
     // All, so an Agent-owned step is listed (Mine and To do hide some owners).
     await cdp.evaluate(`window.refract.settings.setChecklistView('all')`);
-    await cdp.waitFor(`!!${SECTION} && ['i1', 'i2', 'i3', 'i4', 'i5'].every((id) => !!${rowSel(id)})`, { timeoutMs: 15_000, label: 'panel opened with every row' });
+    await cdp.waitFor(`!!${SECTION} && ${JSON.stringify(ROW_IDS)}.every((id) => !!${rowSel(id)})`, { timeoutMs: 15_000, label: 'panel opened with every row' });
     const stored = await live();
-    check(stored.items.map((i) => `${i.owner}:${i.status}`).join() === 'agent:next,either:next,human:next,agent:complete,agent:next' || stored.items.length === 5, 'fixture owners and statuses are as seeded', stored.items.map((i) => `${i.owner}:${i.status}`));
+    check(stored.items.map((i) => `${i.owner}:${i.status}`).join() === 'agent:next,either:next,human:next,agent:complete,agent:next,agent:next,either:next', 'fixture owners and statuses are as seeded', stored.items.map((i) => `${i.owner}:${i.status}`));
 
     // Pane width: right-click the resize separator for Narrow / Default, drag it for the rest.
     const paneWidth = () => cdp.evaluate(`Math.round(((${SECTION})?.closest('[data-panel]') ?? ${SECTION}).getBoundingClientRect().width)`);
@@ -218,20 +234,23 @@ async function main() {
       const actual = await paneWidth();
       check(Math.abs(actual - width) <= 2, `right pane is ${width}px wide`, actual, width);
       const probes = {};
-      for (const id of ['i1', 'i2', 'i3', 'i4', 'i5']) {
+      for (const id of ROW_IDS) {
         await cdp.evaluate(`${rowSel(id)}.scrollIntoView({ block: 'center' })`);
         probes[id] = await cdp.evaluate(BUTTON_PROBE(id));
       }
-      check(probes.i1.present && probes.i2.present, `"${LABEL}" is shown on the Agent step and on the Shared step`, { agent: probes.i1.present, shared: probes.i2.present }, width);
+      check(probes.i1.present && probes.i2.present && probes.i6.present && probes.i7.present, `"${LABEL}" is shown on the Agent, Shared, timed and needs-a-value steps`, { agent: probes.i1.present, shared: probes.i2.present, timed: probes.i6.present, value: probes.i7.present }, width);
       check(!probes.i3.present && !probes.i4.present, `"${LABEL}" is hidden on the Human step and on the done step`, { human: probes.i3.present, done: probes.i4.present }, width);
-      for (const id of ['i1', 'i2', 'i5']) {
+      for (const id of ['i1', 'i2', 'i5', 'i6', 'i7']) {
         const p = probes[id];
-        check(p.text === LABEL && !p.clipped && p.split.length === 0, `${id}: the label reads "${LABEL}", is not truncated and no word is split across lines`, p, width);
+        check(p.text === LABEL && p.lines === 1 && !p.clipped && p.split.length === 0, `${id}: the label reads "${LABEL}" on one line, is not truncated and no word is split`, p, width);
         check(p.insideRail && p.insideActions && p.actionsRightGap <= 2, `${id}: the button sits inside the rail with the actions right-aligned`, p, width);
+        check(!p.metaClipped && !p.metaOverlapsActions && !p.rowOverflowsSideways, `${id}: the rail metadata is not truncated, does not overlap the actions and the row does not scroll sideways`, p, width);
       }
+      check(probes.i6.metaText.length > 0, 'the timed step shows rail metadata beside the actions', probes.i6, width);
+      check(probes.i7.ariaDisabled === 'true' && probes.i7.description === NEEDS_VALUE_REASON, `the needs-a-value step is aria-disabled with "${NEEDS_VALUE_REASON}" as its accessible description`, probes.i7, width);
       check(probes.i1.ariaDisabled === 'false' && probes.i1.description === null, 'a free step is enabled and has no description', probes.i1, width);
       check(probes.i5.ariaDisabled === 'true' && probes.i5.description === WAITING_REASON, `the waiting step is aria-disabled with "${WAITING_REASON}" as its accessible description`, probes.i5, width);
-      if (width === 390 || width === 240) await shot(`rail-w${width}.png`);
+      if (width === 390 || width === 280 || width === 240) await shot(`rail-w${width}.png`);
     }
 
     // 3. The same reason is the tooltip on the disabled button.

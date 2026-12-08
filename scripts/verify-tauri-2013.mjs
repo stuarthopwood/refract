@@ -132,7 +132,7 @@ async function main() {
     const buttonNamed = (id, ...names) => `(Array.from(${row(id)}?.querySelectorAll('button') ?? []).find((b) => ${JSON.stringify(names)}.includes(b.getAttribute('aria-label'))) ?? null)`;
     // The Ask / Value trigger reads "Needs a value: ..." while the step still needs a value, else "Ask or provide a value for ...".
     const disclosure = (id) => buttonNamed(id, `Ask or provide a value for ${nameOf[id]}`, `Needs a value: ${nameOf[id]}`);
-    const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^(Run with agent|Agent is doing this item):/.test(b.getAttribute('aria-label') ?? ''))`;
+    const runBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^Run with agent:/.test(b.getAttribute('aria-label') ?? ''))`;
     const REGION = { schedule: 'Schedule and reminder for', deps: 'Dependencies for', askValue: 'Ask or provide a value for' };
     const regionName = (kind, id) => `${REGION[kind]} ${nameOf[id]}`;
     const region = (id, kind) => `(Array.from(${row(id)}?.querySelectorAll('[role="region"]') ?? []).find((r) => r.getAttribute('aria-label') === ${JSON.stringify(regionName(kind, id))}) ?? null)`;
@@ -144,7 +144,7 @@ async function main() {
     const live = async () => (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
     const liveItem = async (id) => (await live()).items.find((i) => i.id === id);
     const active = () => cdp.evaluate(`(() => { const e = document.activeElement; return { tag: e?.tagName, label: e?.getAttribute('aria-label'), expanded: e?.getAttribute('aria-expanded') }; })()`);
-    const doState = (id) => cdp.evaluate(`(() => { const b = ${doBtn(id)}; return b ? { label: b.getAttribute('aria-label'), ariaDisabled: b.getAttribute('aria-disabled'), disabled: b.disabled, text: b.textContent.trim() } : null; })()`);
+    const doState = (id) => cdp.evaluate(`(() => { const b = ${runBtn(id)}; return b ? { label: b.getAttribute('aria-label'), ariaDisabled: b.getAttribute('aria-disabled'), disabled: b.disabled, text: b.textContent.trim() } : null; })()`);
     const type = async (id, text) => {
       await cdp.waitFor(`document.activeElement === ${area(id)}`, { timeoutMs: 5000, label: `textarea of ${id} focused` });
       await cdp.send('Input.insertText', { text });
@@ -226,27 +226,27 @@ async function main() {
     const item3 = await liveItem(i3);
     check(valueMatch?.[2] === i3 && valueMatch?.[4] === 'value' && valuePrompts[1].message.includes('tok-live-2013'), 'omp received an action="value" turn for the item carrying the value', valuePrompts[1]);
     check(item3.value === 'tok-live-2013' && item3.valueBy === 'developer', 'the store holds the value, set by the developer', { value: item3.value, valueBy: item3.valueBy });
-    await cdp.waitFor(`${doBtn(i3)}?.getAttribute('aria-disabled') === 'false'`, { timeoutMs: 10_000, label: 'Run with agent enabled after a developer value' });
+    await cdp.waitFor(`${runBtn(i3)}?.getAttribute('aria-disabled') === 'false'`, { timeoutMs: 10_000, label: 'Run with agent enabled after a developer value' });
     check(true, '"Run with agent" enabled once the developer has set the value', await doState(i3));
     await waitForSessionStatus(cdp, sid, 'idle');
 
     // 4. Run with agent: omp gets action="complete"; the item is in progress, its button aria-disabled (not disabled) and inert; settling frees it.
     const promptsBeforeDo = prompts(pid).length;
-    await cdp.click(doBtn(i2));
+    await cdp.click(runBtn(i2));
     const doPrompts = await waitPrompts(pid, promptsBeforeDo + 1, 'do item');
     const doMsg = doPrompts[promptsBeforeDo].message;
     const doMatch = ENVELOPE.exec(doMsg);
     check(doMatch?.[2] === i2 && doMatch?.[4] === 'complete' && doMsg.includes('Review the diff HOLD') && doMsg.endsWith('\n</checklist-item>'), 'omp received an action="complete" turn quoting the step', doMsg);
-    await cdp.waitFor(`/^Agent is doing this item:/.test(${doBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 10_000, label: 'item in progress' });
+    await cdp.waitFor(`/^Run with agent: .*\\(Agent is doing this item\\)$/.test(${runBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 10_000, label: 'item in progress' });
     const working = await doState(i2);
     const stored2 = await liveItem(i2);
-    check(stored2.status === 'in_progress' && working.ariaDisabled === 'true' && working.disabled === false && working.label === 'Agent is doing this item: Review the diff HOLD', 'item is in_progress; its button reads "Agent is doing this item", aria-disabled=true and not disabled', { status: stored2.status, working });
-    await shot('04-do-item-in-progress.png');
-    await cdp.click(doBtn(i2));
+    check(stored2.status === 'in_progress' && working.ariaDisabled === 'true' && working.disabled === false && working.label === 'Run with agent: Review the diff HOLD (Agent is doing this item)', 'item is in_progress; its button is named "Run with agent: … (Agent is doing this item)", aria-disabled=true and not disabled', { status: stored2.status, working });
+    await shot('04-run-with-agent-in-progress.png');
+    await cdp.click(runBtn(i2));
     await sleep(700);
     check(prompts(pid).length === promptsBeforeDo + 1, 'clicking the in-progress button sends nothing more', prompts(pid).length);
-    await cdp.evaluate(`${doBtn(i2)}.focus(); 1`);
-    check((await cdp.evaluate(`document.activeElement === ${doBtn(i2)}`)) === true, 'the aria-disabled button still takes focus (it is not `disabled`)', await active());
+    await cdp.evaluate(`${runBtn(i2)}.focus(); 1`);
+    check((await cdp.evaluate(`document.activeElement === ${runBtn(i2)}`)) === true, 'the aria-disabled button still takes focus (it is not `disabled`)', await active());
 
     // 5. Queued: a send while the turn is held says so in words.
     check((await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.find((s) => s.id === ${JSON.stringify(sid)}).status)`)) === 'working', 'the Session is working while the item is held', 'working');
@@ -260,7 +260,7 @@ async function main() {
     await shot('05-queued-line.png');
     await sleep(1200);
     await waitForSessionStatus(cdp, sid, 'idle', { timeoutMs: 30_000 });
-    await cdp.waitFor(`/^Run with agent:/.test(${doBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 15_000, label: 'item settles back' });
+    await cdp.waitFor(`/^Run with agent: (?!.*\\(Agent is doing this item\\))/.test(${runBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 15_000, label: 'item settles back' });
     const settled = await liveItem(i2);
     check(settled.status !== 'in_progress' && (await doState(i2)).ariaDisabled === 'false', 'when the turn ended the item left in_progress and "Run with agent" is live again', { status: settled.status, state: await doState(i2) });
     // keep the queued note from masking later lines
@@ -304,7 +304,7 @@ async function main() {
     await waitForSessionStatus(cdp, sid, 'idle', { timeoutMs: 30_000 });
     // A refused "Run with agent": the item stays as it was.
     writeFileSync(refusalsFile, '1');
-    await cdp.click(doBtn(i5));
+    await cdp.click(runBtn(i5));
     await cdp.waitFor(`/Not sent/.test(${row(i5)}?.innerText ?? '')`, { timeoutMs: 15_000, label: 'do refusal line' });
     const doRefused = { note: await noteText(i5), status: (await liveItem(i5)).status, button: await doState(i5) };
     check(/Not sent\. The item is unchanged\./.test(doRefused.note) && doRefused.status !== 'in_progress' && doRefused.button.ariaDisabled === 'false', 'a refused "Run with agent" says the item is unchanged, and it is not in progress', doRefused);
@@ -403,7 +403,7 @@ async function main() {
     check(noAgent.checked === 'Provide value' && noAgent.askFound && noAgent.askDisabled && noAgent.reason && noAgent.button === 'Save value', 'with no agent the drawer opens on Provide value, Ask agent is disabled with its reason visible, the button reads "Save value"', noAgent);
     const doNoAgent = await doState(i3);
     // The not-running hint shows only where the developer is working, so focus the button first.
-    await cdp.evaluate(`${doBtn(i3)}.focus(); 1`);
+    await cdp.evaluate(`${runBtn(i3)}.focus(); 1`);
     await cdp.waitFor(`/The agent is not running, so it cannot do this item/.test(${row(i3)}.innerText)`, { timeoutMs: 5000, label: 'not-running hint on focus' });
     check(doNoAgent?.ariaDisabled === 'true', '"Run with agent" is aria-disabled with the not-running reason shown on focus', doNoAgent);
     await cdp.evaluate(`${form(i1)}.querySelector('textarea').focus(); 1`);
