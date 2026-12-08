@@ -1,5 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { buttonVariants } from './button'
+import { Button, buttonVariants } from './button'
 
 const SVG_SIZE = "[&_svg:not([class*='size-'])]:size-4"
 
@@ -35,5 +37,25 @@ describe('buttonVariants size', () => {
     expect(compact).not.toContain('has-data-[icon=inline-end]:pr-2')
     expect(compact).not.toContain('has-data-[icon=inline-start]:pl-2')
     expect(compact.filter((token) => !isHorizontalPadding(token))).toEqual(xs.filter((token) => !isHorizontalPadding(token)))
+  })
+})
+
+describe('Button loading', () => {
+  const classesOf = (props: { loading?: boolean }): string[] => {
+    const markup = renderToStaticMarkup(createElement(Button, props, 'Save'))
+    return (/class="([^"]*)"/.exec(markup)?.[1] ?? '').split(' ')
+  }
+
+  it('a_busy_button_dims_but_a_focused_one_returns_to_full_opacity_so_its_ring_is_not_dimmed', () => {
+    // Mutation: drop `focus-visible:opacity-100` from the loading branch.
+    const busy = classesOf({ loading: true })
+    expect(busy).toContain('opacity-50')
+    expect(busy).toContain('focus-visible:opacity-100')
+  })
+
+  it('an_idle_button_gets_neither_loading_class', () => {
+    const idle = classesOf({ loading: false })
+    expect(idle).not.toContain('focus-visible:opacity-100')
+    expect(idle).not.toContain('opacity-50')
   })
 })

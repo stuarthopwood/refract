@@ -78,7 +78,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }), loading && !asChild && "opacity-50")}
+      className={cn(buttonVariants({ variant, size, className }), loading && !asChild && "opacity-50 focus-visible:opacity-100")}
       {...(loading && !asChild ? { "aria-busy": true, "aria-disabled": true, disabled } : { disabled })}
       {...props}
       onClick={loading && !asChild ? (e) => e.preventDefault() : props.onClick}

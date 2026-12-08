@@ -124,11 +124,17 @@ describe('item-controls', () => {
     expect(runWithAgentReason(plain, false)).toContain('not running')
   })
 
-  it('run_with_agent_reason_for_a_row_that_needs_a_value_says_to_add_one_first', () => {
+  it('run_with_agent_reason_for_a_row_with_no_value_says_to_add_one_first', () => {
     const reason = 'Needs a value first. Use Needs a value to add one.'
     expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true }), true)).toBe(reason)
-    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'agent' }), true)).toBe(reason)
     expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer' }), true)).toBeNull()
+  })
+
+  it('run_with_agent_reason_for_a_value_the_agent_set_names_the_value_set_control_not_needs_a_value', () => {
+    // That row shows Value set (no Needs a value button), so the reason must not point at a control that is not there.
+    const reason = 'Needs a value you set yourself first. Use Value set to replace the current one.'
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'agent' }), true)).toBe(reason)
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v' }), true)).toBe(reason)
   })
 
   it('run_with_agent_reason_is_null_when_the_button_is_not_shown', () => {

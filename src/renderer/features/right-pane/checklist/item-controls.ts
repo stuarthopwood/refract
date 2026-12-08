@@ -30,6 +30,8 @@ export const canRunWithAgent = (item: ChecklistItem): boolean => {
 export const RUN_WITH_AGENT_LABEL = 'Run with agent'
 export const IN_PROGRESS_LABEL = 'Agent is doing this item'
 export const NEEDS_VALUE_REASON = 'Needs a value first. Use Needs a value to add one.'
+// A value the agent set leaves Value set on the row (no Needs a value button), and Run with agent counts only the developer's own.
+export const REPLACE_VALUE_REASON = 'Needs a value you set yourself first. Use Value set to replace the current one.'
 export const NOT_RUNNING_REASON = 'The agent is not running, so it cannot take this step.'
 
 /** The button's accessible name: it starts with the visible label (WCAG 2.5.3) and, while the agent has the item, says so in words. */
@@ -40,7 +42,8 @@ export const runWithAgentReason = (item: ChecklistItem, agentRunning: boolean): 
   if (!showsRunWithAgent(item) || item.status === 'in_progress') return null
   if (isWaiting(item)) return waitingLabel(item.waitingOn ?? [])
   if (!agentRunning) return NOT_RUNNING_REASON
-  return canRunWithAgent(item) ? null : NEEDS_VALUE_REASON
+  if (canRunWithAgent(item)) return null
+  return needsValueToTick(item) ? NEEDS_VALUE_REASON : REPLACE_VALUE_REASON
 }
 
 const encoder = new TextEncoder()

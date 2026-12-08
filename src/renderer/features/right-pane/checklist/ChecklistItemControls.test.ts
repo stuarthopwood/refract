@@ -312,6 +312,18 @@ describe('ChecklistItemControls', () => {
       expect(describedText(markup, tag)).toBe(reason)
       expect(tooltipTexts(view(needing))).toEqual([reason])
     })
+
+    it('a_row_whose_value_came_from_the_agent_keeps_a_disabled_run_with_agent_that_points_at_the_visible_value_set_control', () => {
+      const agentValue = makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'agent' })
+      const markup = html(agentValue)
+      const tag = runTag(markup)
+      const reason = 'Needs a value you set yourself first. Use Value set to replace the current one.'
+      expect(tag).toContain('aria-disabled="true"')
+      expect(describedText(markup, tag)).toBe(reason)
+      expect(tooltipTexts(view(agentValue))).toEqual([reason])
+      expect(markup).toContain('aria-label="Value set for Item a"')
+      expect(markup).not.toContain('aria-label="Needs a value:')
+    })
   })
 
   it('a_blocked_do_item_is_described_by_its_reason_even_before_the_hint_is_shown', () => {
