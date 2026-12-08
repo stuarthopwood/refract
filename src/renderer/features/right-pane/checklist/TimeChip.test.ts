@@ -54,6 +54,14 @@ describe('TimeChipView', () => {
     expect(render(running, start + 16 * 60_000)).toContain('title="1 minute overdue"')
   })
 
+  it('the_exact_minutes_are_the_accessible_description_and_the_name_is_not_doubled', () => {
+    const html = render(running, start + (15 + 3381) * 60_000)
+    expect(html).toContain('aria-description="3381 minutes overdue"')
+    // A label would replace the visible words; the name stays the words alone and the minutes are only the description.
+    expect(html).not.toMatch(/aria-label|aria-labelledby/)
+    expect(html.replace(/<[^>]*>/g, '')).toBe('Overdue 2d 8h')
+  })
+
   it('untimed_and_complete_steps_have_no_chip', () => {
     expect(render(makeItem({ id: 'b' }), start)).toBe('')
     expect(render({ ...running, status: 'complete' }, start)).toBe('')

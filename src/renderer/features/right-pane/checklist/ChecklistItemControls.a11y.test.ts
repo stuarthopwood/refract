@@ -136,3 +136,49 @@ describe('ChecklistItemControls accessibility', () => {
     ])
   })
 })
+
+describe('ChecklistItemControls compact rail controls', () => {
+  const attr = (tag: string, name: string): string | undefined => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]
+  const buttonNamed = (markup: string, name: string): string => new RegExp(`<button[^>]*aria-label="${name}"[^>]*>(?:(?!</button>)[\\s\\S])*</button>`).exec(markup)?.[0] ?? ''
+  const opening = (button: string): string => /^<button[^>]*>/.exec(button)?.[0] ?? ''
+
+  it('value_set_reports_whether_its_form_is_open_and_controls_that_form', () => {
+    const item = makeItem({ id: 'a', text: 'Write the spec', value: 'v' })
+    const closed = opening(buttonNamed(controls(item), 'Value set for Write the spec'))
+    expect(attr(closed, 'aria-expanded')).toBe('false')
+    expect(attr(closed, 'aria-controls')).toBeUndefined()
+
+    const openMarkup = controls(item, { open: true })
+    const open = opening(buttonNamed(openMarkup, 'Value set for Write the spec'))
+    const controlled = attr(open, 'aria-controls')
+    expect(attr(open, 'aria-expanded')).toBe('true')
+    expect(controlled).toBeTruthy()
+    expect(openMarkup).toContain(`<div id="${controlled}"`)
+  })
+
+  it('value_set_tooltip_carries_a_short_value_whole_and_truncates_a_long_one', () => {
+    const titleOf = (value: string): string | undefined => attr(opening(buttonNamed(controls(makeItem({ id: 'a', text: 'Write the spec', value })), 'Value set for Write the spec')), 'title')
+    expect(titleOf('v1.2')).toBe('Value: v1.2')
+    const long = titleOf('x'.repeat(500)) ?? ''
+    expect(long).toBe(`Value: ${'x'.repeat(200)}…`)
+  })
+
+  it('an_item_awaiting_input_shows_only_needs_a_value_and_no_ask_control', () => {
+    const markup = controls(makeItem({ id: 'a', text: 'Write the spec', requiresValue: true }))
+    const names = focusables(markup).map((control) => control.name)
+    expect(names.filter((name) => name.startsWith('Needs a value'))).toEqual(['Needs a value: Write the spec'])
+    expect(names.filter((name) => name.includes('Ask or provide'))).toEqual([])
+    expect(textOf(markup)).not.toMatch(/\bAsk\b/)
+  })
+
+  it('ask_and_zero_dependency_depends_on_are_icon_only_buttons_named_by_their_existing_labels', () => {
+    const markup = row(makeItem({ id: 'a', text: 'Write the spec' }))
+    for (const name of ['Ask or provide a value for Write the spec', 'Depends on for Write the spec']) {
+      const button = buttonNamed(markup, name)
+      expect(button, name).not.toBe('')
+      expect(attr(opening(button), 'data-size'), name).toBe('icon-xs')
+      expect(button, name).toMatch(/<svg[^>]*aria-hidden="true"/)
+      expect(textOf(button).trim(), name).toBe('')
+    }
+  })
+})

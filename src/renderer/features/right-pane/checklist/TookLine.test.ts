@@ -25,6 +25,13 @@ describe('TookLine', () => {
     expect(text(done({ timeBox: { kind: 'due', at: '2026-12-04T10:10:00Z' } }))).toBe('Took 20 min, 10 min over')
   })
 
+  it('a_multi_day_step_reads_in_days_and_hours_never_raw_minutes', () => {
+    // 3381 minutes from 10:00 on the 4th.
+    const days = { completedAt: '2026-12-06T18:21:00Z' }
+    expect(text(done(days))).toBe('Took 2d 8h')
+    expect(text(done({ ...days, timeBox: { kind: 'duration', minutes: 30 } }))).toBe('Took 2d 8h, 2d 7h over')
+  })
+
   it('a_step_that_was_never_in_progress_shows_no_line', () => {
     expect(text(makeItem({ id: 'a', status: 'complete', completedAt: '2026-12-04T10:20:00Z' }))).toBe('')
   })
