@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
+import { drawerTriggerId } from './row-drawers'
 import { dismissForm, submitAndRefocus } from './item-controls'
 
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
@@ -227,5 +228,27 @@ describe('ChecklistItemControls', () => {
 
     const needs = makeItem({ id: 'b', requiresValue: true, assignee: 'm2' })
     expect(textOf(html(needs))).toContain('Needs a value')
+  })
+
+  describe('Ask / Value default segment (FR-895)', () => {
+    const saved = makeItem({ id: 'a', value: 'v', valueBy: 'developer' })
+    const opensOnValue = (item: ChecklistItem, overrides: Partial<Props>): unknown => buttonWith(view(item, { open: true, ...overrides }), (props) => 'needsValue' in props)?.props.needsValue
+
+    it('a_saved_value_opened_from_the_ask_value_trigger_opens_on_ask_agent', () => {
+      expect(opensOnValue(saved, { triggerId: drawerTriggerId('ask', 'a') })).toBe(false)
+    })
+
+    it('a_saved_value_opened_from_the_value_set_trigger_opens_on_provide_value', () => {
+      expect(opensOnValue(saved, { triggerId: drawerTriggerId('valueSet', 'a') })).toBe(true)
+    })
+
+    it('a_step_awaiting_input_opens_on_provide_value_from_its_needs_a_value_trigger', () => {
+      const awaiting = makeItem({ id: 'b', requiresValue: true })
+      expect(opensOnValue(awaiting, { triggerId: drawerTriggerId('ask', 'b') })).toBe(true)
+    })
+
+    it('a_step_without_a_value_opens_on_ask_agent', () => {
+      expect(opensOnValue(makeItem({ id: 'c' }), { triggerId: drawerTriggerId('ask', 'c') })).toBe(false)
+    })
   })
 })

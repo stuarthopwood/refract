@@ -229,7 +229,7 @@ export function ChecklistItemControlsView({
               text={text}
               agentRunning={agentRunning}
               inFlight={inFlight}
-              needsValue={awaitingInput || hasValue}
+              needsValue={awaitingInput || triggerId === triggerIds.valueSet}
               textareaRef={textareaRef}
               onTextChange={onTextChange}
               onSend={onSend}
