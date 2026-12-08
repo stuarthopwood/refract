@@ -163,7 +163,7 @@ async fn a_malformed_middle_line_is_skipped_without_losing_its_neighbours() {
 }
 
 #[tokio::test]
-async fn a_file_over_the_size_cap_is_refused_before_it_is_read() {
+async fn a_file_over_the_size_cap_is_refused() {
     let path = file_with(b"").await;
     let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
     file.set_len(MAX_FILE_BYTES + 1).unwrap();
@@ -185,10 +185,12 @@ async fn a_file_over_the_line_cap_is_refused_and_one_at_the_cap_is_read() {
 }
 
 #[tokio::test]
-async fn a_line_over_the_line_cap_is_skipped_and_later_entries_are_kept() {
+async fn a_line_over_the_line_cap_is_skipped_even_when_it_would_parse_and_later_entries_are_kept() {
+    // Leading whitespace is valid JSON, so read whole this line would add `tail`.
     let huge = format!(
-        r#"{{"type":"message","id":"big","message":{{"role":"user","content":"{}"}}}}"#,
-        "a".repeat(MAX_LINE_BYTES + 1)
+        "{}{}",
+        " ".repeat(MAX_LINE_BYTES + 10),
+        message("tail", None, "user", json!("tail"))
     );
     let body = format!(
         "{}\n{huge}\n{}",
