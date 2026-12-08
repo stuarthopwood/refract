@@ -30,6 +30,8 @@ Shared contract: the table in plan.md "Contracts". `src/shared/ipc.ts` and `src/
 - [ ] R12 [GREEN] emit `token-guard:auto-handoff` for `notified`, `started`, `done`, `failed`. (FR-012)
 - [ ] R13 [RED then GREEN] `session/auto_handoff_toggle.test.rs`: setting on mid-Conversation does not register the tool until the next Conversation; setting off mid-Conversation stops the notice and the forced handoff at once and the tool refuses with "Automatic handoff is off". (FR-015)
 - [ ] R14 [RED then GREEN] `session/auto_handoff_seam.test.rs`: pure `threshold(is_debug, env_value)` returns 500 when `is_debug` is false whatever the env value, and the override when true; the env var is `REFRACT_TEST_AUTO_HANDOFF_CALLS`, read only under `cfg(debug_assertions)`. Release ignores it. (FR-019)
+- [ ] R15 [RED then GREEN] `session/auto_handoff_stop.test.rs`: the automatic and forced restart uses the user-stop path (`shutdown()`, `stop_requested`), then waits for `!has_process()` and `status == Stopped` before the Stopped-launch (model: `working_mode/mod.rs:451-482`). RED test that fails with a bare `proc.stop()`: running subagents settle `UserStop` (not `Crash`, `frame.rs:369-373`), status reaches `Stopped`, and the new Conversation starts through `start_with_conversation(None)` (`start_with_message.rs:45-46`), not `start_new_conversation`. A second case: the launch is not attempted while the process is gone but the status is not yet `Stopped`. (Director trap 1, plan item 5)
+- [ ] R16 [RED then GREEN] `session/auto_handoff_spawn.test.rs`: the forced handoff is `tokio::spawn`ed, never awaited inline in `on_turn_settled`. RED test: with a fake omp whose summary turn replies only after the frame loop reads the next frame, `handle_frame(session_settled)` returns promptly, the frame loop keeps reading during the forced handoff, and `hand_off` completes (an inline call blocks until the 180 s `SUMMARY_TIMEOUT_SECS`, so the test uses a short deadline). Also: when the forced handoff claims a settle, `run_shake` does not run for that settle, and the status stays `Idle` through the `hand_off` idle check (`handoff.rs:26`). (Director trap 2, plan item 4)
 
 ## Phase U: Renderer
 
@@ -51,4 +53,4 @@ Shared contract: the table in plan.md "Contracts". `src/shared/ipc.ts` and `src/
 
 ## Dependencies
 
-R01 before R04; R02 before U02 and R10; R03 before R10; R06 before R07; R08, R09, R11 before R10/R12; R05 before J02. U01 before U02, U03 before U04, U05 after U04. J needs R and U done.
+R01 before R04; R02 before U02 and R10; R03 and R15 before R10; R16 before R10; R06 before R07; R08, R09, R11 before R10/R12; R05 before J02. U01 before U02, U03 before U04, U05 after U04. J needs R and U done.
