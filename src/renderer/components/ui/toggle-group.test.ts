@@ -102,12 +102,12 @@ describe('ToggleGroup segmented', () => {
     for (const button of buttons(html)) expect(button).toContain('grow')
   })
 
-  it('draws_each_joining_border_on_the_segment_so_a_wrapped_row_keeps_its_dividers', () => {
+  it('draws_each_joining_divider_as_a_segment_shadow_so_a_wrapped_row_keeps_its_dividers_and_no_negative_margin_is_needed', () => {
     const html = segmented('none')
     expect(html.slice(0, html.indexOf('>') + 1)).not.toContain('divide-x')
     for (const button of buttons(html)) {
-      expect(button).toContain('border-e')
-      expect(button).toContain('border-b')
+      expect(button).toContain('shadow-[1px_0_0_0_var(--color-input),0_1px_0_0_var(--color-input)]')
+      expect(button).not.toMatch(/[\s"]-m[a-z]?-/)
     }
   })
 

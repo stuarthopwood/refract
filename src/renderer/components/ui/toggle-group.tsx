@@ -13,13 +13,13 @@ const OPTION_LOOK_CLASS =
 
 // One joined, wrapping row of segments for a single-choice setting; Radix supplies radiogroup/radio roles,
 // roving focus, wrapping and Home/End, while the group adds select-on-focus and never-empty selection.
-// A label is never split: a narrow group moves whole segments to a second line, and each segment draws its own
-// end and bottom border, with -me-px/-mb-px letting the group clip the outermost ones so dividers survive a wrap.
+// A label is never split: a narrow group moves whole segments to a second line. Each segment paints its end and
+// bottom divider as an outer shadow, which the group's overflow clip trims at its edges, so dividers survive a wrap.
 const SEGMENTED_GROUP_CLASS =
   "flex w-full min-w-0 flex-row flex-wrap items-stretch overflow-hidden rounded-md border border-input"
 
 const SEGMENT_CLASS = cn(
-  "block min-h-6 shrink-0 grow basis-auto -mb-px -me-px whitespace-nowrap border-b border-e border-input px-2 py-1 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
+  "block min-h-6 shrink-0 grow basis-auto whitespace-nowrap px-2 py-1 text-center text-compact font-medium text-muted-foreground shadow-[1px_0_0_0_var(--color-input),0_1px_0_0_var(--color-input)] transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
   INSET_FOCUS_RING_CLASS
 )
 
