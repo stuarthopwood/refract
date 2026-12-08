@@ -155,7 +155,7 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
           </>
         )}
         <Button type="button" size="sm" variant="outline" className="ml-auto" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
-          Save time box
+          Save
         </Button>
       </div>
     </div>

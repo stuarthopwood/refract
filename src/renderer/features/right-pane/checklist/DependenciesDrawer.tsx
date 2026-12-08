@@ -16,23 +16,31 @@ interface DependenciesDrawerProps {
 /** The Dependencies drawer content: each dependency once, with its state in words, as a button that reveals it; Edit opens the picker. */
 export function DependenciesDrawer({ sessionId, item, items, onReveal }: DependenciesDrawerProps) {
   const [editing, setEditing] = useState(false)
-  const dependencies = (item.dependsOn ?? []).flatMap((id) => items.find((entry) => entry.id === id) ?? [])
+  const dependencyIds = [...new Set(item.dependsOn ?? [])]
   return (
     <div data-slot="checklist-dependencies" className="flex flex-col gap-2">
-      {dependencies.length === 0 ? (
-        <p className="text-xs text-muted-foreground">This step does not depend on anything.</p>
+      {dependencyIds.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No dependencies yet.</p>
       ) : (
         <ul className="flex flex-col gap-1">
-          {dependencies.map((dependency) => {
+          {dependencyIds.map((id) => {
+            const dependency = items.find((entry) => entry.id === id)
+            if (!dependency) {
+              return (
+                <li key={id} className="px-2 py-1 text-xs text-muted-foreground">
+                  #{id} (not found)
+                </li>
+              )
+            }
             const done = dependency.status === 'complete'
             return (
-              <li key={dependency.id}>
+              <li key={id}>
                 <Button type="button" variant="ghost" size="sm" className="h-auto min-h-6 w-full justify-start whitespace-normal py-1 text-start" onClick={() => onReveal(dependency.id)}>
                   {done ? <CircleCheckIcon aria-hidden /> : <CircleIcon aria-hidden />}
                   <span className="min-w-0 flex-1 break-words">
                     #{dependency.id} {dependency.text}
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{done ? 'done' : 'not done'}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{done ? 'done' : 'open'}</span>
                 </Button>
               </li>
             )

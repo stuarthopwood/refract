@@ -19,6 +19,7 @@ const render = ({ draft = {}, error = null, saving = false }: RenderOptions = {}
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(TimeBoxFieldsView, { itemText: 'Write the spec', draft: { ...blank, ...draft }, error, saving, onDraftChange: vi.fn(), onSave: vi.fn() })))
 
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => textOf(match[1] ?? '').trim()).filter((label) => !['None', 'Duration', 'Due', 'Window'].includes(label))
 const labels = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)"/g)].map((match) => match[1] ?? '')
 
 describe('TimeBoxFieldsView', () => {
@@ -35,7 +36,7 @@ describe('TimeBoxFieldsView', () => {
     const html = render()
     expect(labels(html).filter((label) => !label.startsWith('Time box for'))).toEqual([])
     expect(textOf(html)).not.toContain('Warn me')
-    expect(textOf(html)).toContain('Save time box')
+    expect(buttons(html)).toEqual(['Save'])
   })
 
   it('a_duration_asks_for_minutes_up_to_the_cap_and_says_when_it_starts', () => {
