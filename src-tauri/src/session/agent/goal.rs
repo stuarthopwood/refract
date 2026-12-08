@@ -87,6 +87,23 @@ impl SessionAgent {
         }
         Ok(res.get("data").cloned().unwrap_or(Value::Null))
     }
+
+    /// Puts a goal back in the Conversation that just started. A refusal (Plan mode, omp's own text) is
+    /// logged and never fails the handoff that asked for it.
+    pub(super) async fn restore_goal(&self, carried: goal::Carried) {
+        let created = self
+            .goal_request("create", Some(&carried.objective), carried.token_budget)
+            .await;
+        if let Err(err) = created {
+            log::warn!("handoff: the goal was not carried over: {}", err.message);
+            return;
+        }
+        if carried.paused {
+            if let Err(err) = self.goal_request("pause", None, None).await {
+                log::warn!("handoff: the carried goal was not paused again: {}", err.message);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
