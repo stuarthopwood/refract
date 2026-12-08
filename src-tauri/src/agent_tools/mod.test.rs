@@ -25,7 +25,8 @@ fn root_sessions_get_the_session_tools_and_the_panel_tools() {
             "refract_switch_conversation",
             "refract_checklist",
             "refract_ask",
-            "refract_staff_names"
+            "refract_staff_names",
+            "refract_handoff"
         ]
     );
     assert!(names.iter().all(|n| n.starts_with(TOOL_PREFIX)));
