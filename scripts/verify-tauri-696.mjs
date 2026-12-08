@@ -181,16 +181,41 @@ async function main() {
     const readRows = () =>
       cdp.evaluate(`Array.from(document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-row"]')).map((li) => ({
         id: li.dataset.entryId,
-        who: li.querySelector('span')?.textContent ?? '',
+        who: li.querySelector('span:not([aria-hidden])')?.textContent ?? '',
         text: li.querySelector('p')?.textContent ?? '',
         current: li.getAttribute('aria-current') === 'true',
         indent: li.style.marginLeft,
         badges: Array.from(li.querySelectorAll('[data-slot="badge"]')).map((b) => b.textContent.trim()),
         rewindDisabled: li.querySelector('[aria-label^="Rewind to here"]')?.getAttribute('aria-disabled') ?? null,
         forkDisabled: li.querySelector('[aria-label^="Fork from here"]')?.getAttribute('aria-disabled') ?? null,
-        describedBy: li.querySelector('[aria-label^="Rewind to here"]')?.getAttribute('aria-describedby') ?? null
+        describedText: (li.querySelector('[aria-label^="Rewind to here"]')?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
       }))`);
     const rowIn = (text) => cdp.evaluate(`(() => { const li = ${rowOf(text)}; return li ? { text: li.innerText, badges: Array.from(li.querySelectorAll('[data-slot="badge"]')).map((b) => b.textContent.trim()) } : null; })()`);
+    // The row mark is ActiveIndicatorBar: an aria-hidden span carrying the shared bg-active-indicator class, a direct child of the row.
+    const selection = () =>
+      cdp.evaluate(`Array.from(document.querySelectorAll('[role="dialog"] li[data-conversation-file]')).map((li) => {
+        const select = li.querySelector('[aria-label^="Select "]');
+        return {
+          file: li.dataset.conversationFile,
+          title: (select?.getAttribute('aria-label') ?? '').slice('Select '.length),
+          pressed: select?.getAttribute('aria-pressed'),
+          current: select?.getAttribute('aria-current') === 'true',
+          bar: !!li.querySelector(':scope > span[aria-hidden="true"].bg-active-indicator'),
+          focused: document.activeElement === select
+        };
+      })`);
+    const liOf = (file) => `Array.from(document.querySelectorAll('[role="dialog"] li[data-conversation-file]')).find((li) => li.dataset.conversationFile === ${JSON.stringify(file)})`;
+    const openHistory = async (id) => {
+      await cdp.click(treeButton(id));
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] li[data-conversation-file]').length === 2`, { timeoutMs: 15_000, label: 'two Conversations listed' });
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'tree settled' });
+    };
+    const selectConversation = async (file) => {
+      await cdp.click(`(${liOf(file)}).querySelector('[aria-label^="Select "]')`);
+      await cdp.waitFor(`(${liOf(file)}).querySelector('[aria-label^="Select "]').getAttribute('aria-pressed') === 'true'`, { timeoutMs: 10_000, label: 'row selected' });
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'selected tree settled' });
+    };
+    const currentFileOf = async (id) => (await ipcConversations(id)).find((x) => x.isCurrent)?.file ?? null;
 
     await addRepository(cdp, repoDir);
 
@@ -264,6 +289,8 @@ async function main() {
       await cdp.click(`Array.from((${ALERT}).querySelectorAll('button')).find((el) => el.textContent.trim() === 'Rewind')`);
       await cdp.waitFor(`!${DIALOG} && !(${ALERT})`, { timeoutMs: 20_000, label: 'dialogs closed after Rewind' });
       await sleep(500);
+      const focusedComposer = await cdp.evaluate(`document.activeElement === ${composer(b.id)} || document.activeElement === (${treeButton(b.id)})`);
+      check(focusedComposer, `focus returns to the composer (or the history button that opened the dialog) once the Rewind dialogs close (active element: ${await cdp.evaluate(`document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName`)})`);
       const text = await cdp.evaluate(`${composer(b.id)}?.value ?? null`);
       check(text === 'Add tests for it\n\ndraft before', `composer holds the rewound message above the earlier draft (got ${JSON.stringify(text)})`);
       const tree = await ipcTree(b.id);
@@ -326,7 +353,7 @@ async function main() {
       const rows = await readRows();
       check(rows.length > 0 && rows.every((r) => r.rewindDisabled === 'true' && r.forkDisabled === 'true'), 'every row has aria-disabled Rewind and Fork');
       check((await cdp.evaluate(`${DIALOG}.innerText`)).includes(NOT_IDLE_REASON), 'the dialog shows the reason text');
-      check(rows.every((r) => r.describedBy === 'conversation-tree-reason') && (await cdp.evaluate(`document.getElementById('conversation-tree-reason')?.textContent ?? ''`)).includes(NOT_IDLE_REASON), 'the buttons point at an element that carries the reason');
+      check(rows.every((r) => r.describedText.includes(NOT_IDLE_REASON)), 'the buttons are aria-describedby an element that carries the reason');
       await shot('09-held-turn-disabled.png');
       await cdp.click(`(${rowOf('Add tests for it')}).querySelector('[aria-label^="Rewind to here"]')`);
       await cdp.click(`(${rowOf('Add tests for it')}).querySelector('[aria-label^="Fork from here"]')`);
@@ -342,40 +369,132 @@ async function main() {
       await closeDialog();
     });
 
-    // --- 6. One merged dialog; a non-current Conversation's tree comes from its file (Session C holds two after the Fork in s4). ---
+    // --- 6-9. One merged dialog on Session C, which holds two Conversations after the Fork in s4. ---
     await openSession(c.id);
-    await scenario('s6-merged-dialog-non-current', 'one dialog holds the list and the tree; a non-current Conversation loads read-only and stacks at 320 px', async () => {
+    const NOT_CURRENT_REASON = 'Switch to this Conversation to label, rewind or fork.';
+    await scenario('s6-select-does-not-switch', 'one dialog holds the list and the tree; selecting a non-current Conversation shows its tree read-only without switching', async () => {
       await cdp.click(treeButton(c.id));
-      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-conversation-file]').length === 2`, { timeoutMs: 15_000, label: 'two Conversations listed' });
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] li[data-conversation-file]').length === 2`, { timeoutMs: 15_000, label: 'two Conversations listed' });
       const dialogs = await cdp.evaluate(`document.querySelectorAll('[role="dialog"]').length`);
       const shape = await cdp.evaluate(`(() => { const d = ${DIALOG}; return { list: !!d.querySelector('[data-conversation-file]'), pane: !!d.querySelector('[data-slot="conversation-tree-pane"]') }; })()`);
       const separate = await cdp.evaluate(`Array.from(document.querySelectorAll('[role="dialog"]')).some((d) => d.getAttribute('aria-label') === 'Conversation tree' || d.querySelector('[role="heading"], h2')?.textContent?.trim() === 'Conversation tree')`);
       check(dialogs === 1 && shape.list && shape.pane, `the history button opens one dialog holding the list and the tree pane (dialogs ${dialogs}, ${JSON.stringify(shape)})`);
       check(!separate, 'no dialog is named "Conversation tree"');
+      check(!(await cdp.evaluate(`!!${DIALOG}.querySelector('[aria-label^="Show tree of"]')`)), 'the old "Show tree of" button is gone');
 
-      const nonCurrent = `${DIALOG}.querySelector('[data-conversation-file]:not(:has([aria-current="true"]))')`;
-      const file = await cdp.evaluate(`${nonCurrent}?.dataset.conversationFile ?? null`);
-      check(!!file, 'a non-current Conversation row exists');
-      await cdp.click(`(${nonCurrent}).querySelector('[aria-label^="Show tree of"]')`);
-      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'non-current tree settled' });
-      const pressed = await cdp.evaluate(`(${nonCurrent}).querySelector('[aria-label^="Show tree of"]')?.getAttribute('aria-pressed')`);
+      const currentBefore = await currentFileOf(c.id);
+      const rowFileBefore = (await sessionRow(c.id)).currentConversation;
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0`, { timeoutMs: 15_000, label: 'current tree loaded' });
+      const initial = await selection();
+      const initialPressed = initial.filter((s) => s.pressed === 'true');
+      check(initialPressed.length === 1 && initialPressed[0].current && initialPressed[0].bar, `the current Conversation is selected first, with the ActiveIndicatorBar (${JSON.stringify(initial)})`);
+      const target = initial.find((s) => !s.current);
+      check(!!target, 'a non-current Conversation row exists');
+      await selectConversation(target.file);
+
+      const after = await selection();
+      const targetRow = after.find((s) => s.file === target.file);
+      const currentRow = after.find((s) => s.file === currentBefore);
+      check(targetRow?.pressed === 'true' && currentRow?.pressed === 'false', `clicking "Select ${target.title}" moves aria-pressed to that row (${JSON.stringify(after)})`);
+      check(targetRow?.bar === true && currentRow?.bar === false, 'the ActiveIndicatorBar is on the selected row only');
       const rows = await readRows();
       const paneAlert = await cdp.evaluate(`!!${DIALOG}.querySelector('[data-slot="conversation-tree-pane"] [role="alert"]')`);
-      check(pressed === 'true' && rows.length > 0 && !paneAlert, `selecting the non-current Conversation loads its messages, not an error (rows ${rows.length}, error ${paneAlert})`);
+      check(rows.length > 0 && !paneAlert, `the selected Conversation's tree loads its messages, not an error (rows ${rows.length}, error ${paneAlert})`);
+      check(await cdp.evaluate(`!!${DIALOG}`), 'the dialog stays open after selecting');
+      check((await currentFileOf(c.id)) === currentBefore && (await sessionRow(c.id)).currentConversation === rowFileBefore, 'the active Conversation did not change');
+      await shot('10-selected-not-switched.png');
 
-      const reasonText = 'Switch to this Conversation to rewind or fork.';
-      check((await cdp.evaluate(`${DIALOG}.innerText`)).includes(reasonText), 'the reason "Switch to this Conversation to rewind or fork." is visible');
-      check(rows.length > 0 && rows.every((r) => r.rewindDisabled === 'true' && r.forkDisabled === 'true'), 'Rewind and Fork are disabled on every row of the non-current Conversation');
-      const linked = await cdp.evaluate(`Array.from(${DIALOG}.querySelectorAll('[aria-label^="Rewind to here"], [aria-label^="Fork from here"]')).every((b) => { const id = b.getAttribute('aria-describedby'); return !!id && document.getElementById(id)?.textContent.includes(${JSON.stringify(reasonText)}); })`);
-      check(linked, 'every Rewind and Fork button is aria-describedby the reason element');
-      await shot('10-non-current-tree.png');
+      check((await cdp.evaluate(`${DIALOG}.innerText`)).includes(NOT_CURRENT_REASON), `the reason "${NOT_CURRENT_REASON}" is visible`);
+      check(rows.every((r) => r.rewindDisabled === 'true' && r.forkDisabled === 'true'), 'Rewind and Fork are aria-disabled on every row of the non-current Conversation');
+      const labelsDisabled = await cdp.evaluate(`(() => { const b = Array.from(${DIALOG}.querySelectorAll('[aria-label^="Add label"], [aria-label^="Edit label"]')); return b.length > 0 && b.every((x) => x.getAttribute('aria-disabled') === 'true'); })()`);
+      check(labelsDisabled, 'the label buttons are aria-disabled on the non-current Conversation');
+      const linked = await cdp.evaluate(`(() => { const b = Array.from(${DIALOG}.querySelectorAll('[aria-label^="Rewind to here"], [aria-label^="Fork from here"], [aria-label^="Add label"], [aria-label^="Edit label"]')); return b.length > 0 && b.every((x) => (x.getAttribute('aria-describedby') ?? '').split(' ').some((id) => document.getElementById(id)?.textContent.includes(${JSON.stringify(NOT_CURRENT_REASON)}))); })()`);
+      check(linked, 'every Label, Rewind and Fork button is aria-describedby the reason element');
+      await cdp.click(`${DIALOG}.querySelector('[aria-label^="Rewind to here"]')`);
+      await sleep(400);
+      check(!(await cdp.evaluate(`!!(${ALERT})`)), 'clicking the disabled Rewind opens no confirmation');
+      await shot('11-disabled-reason.png');
 
+      // Arrow keys move the selection and focus, never the active Conversation.
+      const pressedAt = async () => (await selection()).findIndex((s) => s.pressed === 'true');
+      await cdp.evaluate(`${DIALOG}.querySelector('li[data-conversation-file] [aria-label^="Select "]').focus()`);
+      await key('Home', 36);
+      await sleep(300);
+      check((await pressedAt()) === 0, 'Home selects the first row');
+      await key('ArrowDown', 40);
+      await sleep(300);
+      const down = await selection();
+      check(down.findIndex((s) => s.pressed === 'true') === 1 && down[1].focused && down[1].bar && !down[0].bar, `ArrowDown moves aria-pressed, the bar and focus to the second row (${JSON.stringify(down)})`);
+      await key('ArrowUp', 38);
+      await sleep(300);
+      check((await pressedAt()) === 0, 'ArrowUp moves the selection back to the first row');
+      await key('End', 35);
+      await sleep(300);
+      check((await pressedAt()) === down.length - 1, 'End selects the last row');
+      check((await currentFileOf(c.id)) === currentBefore, 'moving the selection with the keyboard did not switch Conversations');
+      await closeDialog();
+    });
+
+    await scenario('s7-open-switches', 'the Open button on a non-current row, and Enter on it, switch the current Conversation and close the dialog', async () => {
+      await openHistory(c.id);
+      const before = await selection();
+      const original = before.find((s) => s.current);
+      const target = before.find((s) => !s.current);
+      await selectConversation(target.file);
+      const openLabel = await cdp.evaluate(`(${liOf(target.file)}).querySelector('[data-action="open"]')?.getAttribute('aria-label') ?? null`);
+      check(openLabel === `Open ${target.title}`, `the non-current row offers "Open ${target.title}" (got ${JSON.stringify(openLabel)})`);
+      check(await cdp.evaluate(`!(${liOf(original.file)}).querySelector('[data-action="open"]')`), 'the current row has no Open button');
+      await cdp.click(`(${liOf(target.file)}).querySelector('[data-action="open"]')`);
+      await cdp.waitFor(`!${DIALOG}`, { timeoutMs: 30_000, label: 'dialog closed after Open' });
+      await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(c.id)}).then((r) => r.ok && r.value.find((x) => x.isCurrent)?.file === ${JSON.stringify(target.file)})`, { timeoutMs: 30_000, label: 'target is the current Conversation' });
+      await waitForSessionStatus(cdp, c.id, 'idle', { timeoutMs: 30_000 });
+      const row = await sessionRow(c.id);
+      check(row.currentConversation === target.file || String(row.currentConversation).endsWith(path.basename(target.file)), `the Session's current Conversation is the opened one (${row.currentConversation})`);
+      await shot('12-open-switched.png');
+
+      // Enter on a selected non-current row opens it too; this restores the original as current.
+      await openHistory(c.id);
+      await selectConversation(original.file);
+      await key('Enter', 13);
+      await cdp.waitFor(`!${DIALOG}`, { timeoutMs: 30_000, label: 'dialog closed after Enter' });
+      await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(c.id)}).then((r) => r.ok && r.value.find((x) => x.isCurrent)?.file === ${JSON.stringify(original.file)})`, { timeoutMs: 30_000, label: 'original is current again' });
+      check(true, 'Enter on the selected non-current row switched back to it and closed the dialog');
+      await waitForSessionStatus(cdp, c.id, 'idle', { timeoutMs: 30_000 });
+    });
+
+    await scenario('s8-current-ghost-actions', 'on the current Conversation Rewind and Fork are enabled ghost buttons, and cancelling Rewind returns focus to its invoker', async () => {
+      await openHistory(c.id);
+      const info = await cdp.evaluate(`(() => {
+        const b = Array.from(${DIALOG}.querySelectorAll('[aria-label^="Rewind to here"], [aria-label^="Fork from here"]'));
+        const l = Array.from(${DIALOG}.querySelectorAll('[aria-label^="Add label"], [aria-label^="Edit label"]'));
+        return { count: b.length, enabled: b.every((x) => x.getAttribute('aria-disabled') !== 'true'), ghost: b.every((x) => x.dataset.variant === 'ghost'), labels: l.length > 0 && l.every((x) => x.getAttribute('aria-disabled') !== 'true'), text: ${DIALOG}.innerText };
+      })()`);
+      check(info.count > 0 && info.enabled && info.ghost, `Rewind and Fork are enabled ghost buttons (${JSON.stringify({ count: info.count, enabled: info.enabled, ghost: info.ghost })})`);
+      check(info.labels, 'the label buttons are enabled on the current Conversation');
+      check(!info.text.includes(NOT_CURRENT_REASON) && !info.text.includes(NOT_IDLE_REASON), 'no disabled reason is shown');
+      await shot('13-ghost-actions.png');
+
+      const entryId = (await readRows())[0].id;
+      const invoker = `${DIALOG}.querySelector('[data-entry-id="${entryId}"] [data-action="rewind"]')`;
+      await cdp.click(invoker);
+      await cdp.waitFor(`!!(${ALERT})`, { timeoutMs: 10_000, label: 'Rewind confirmation' });
+      await cdp.click(`Array.from((${ALERT}).querySelectorAll('button')).find((el) => el.textContent.trim() === 'Cancel')`);
+      await cdp.waitFor(`!(${ALERT})`, { timeoutMs: 10_000, label: 'confirmation closed' });
+      await sleep(300);
+      check(await cdp.evaluate(`document.activeElement === (${invoker})`), `cancelling Rewind returns focus to the Rewind button that opened it (active element: ${await cdp.evaluate(`document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName`)})`);
+      await closeDialog();
+    });
+
+    await scenario('s9-stacked-320', 'at 320 px the list stacks above the tree pane and nothing clips horizontally', async () => {
+      await openHistory(c.id);
+      const target = (await selection()).find((s) => !s.current);
+      await selectConversation(target.file);
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: false });
       try {
         await sleep(500);
         const layout = await cdp.evaluate(`(() => {
           const d = ${DIALOG}; const r = (el) => el.getBoundingClientRect();
-          const list = d.querySelector('[data-conversation-file]').closest('ul').getBoundingClientRect();
+          const list = d.querySelector('[data-conversation-file]').closest('ul').parentElement.getBoundingClientRect();
           const pane = r(d.querySelector('[data-slot="conversation-tree-pane"]'));
           const dr = r(d);
           const clipped = Array.from(d.querySelectorAll('[data-conversation-file], [data-slot="conversation-tree-pane"]')).some((el) => r(el).right > dr.right + 1 || r(el).left < dr.left - 1);
@@ -383,10 +502,33 @@ async function main() {
         })()`);
         check(layout.listAbove && layout.sameColumn, `at 320 px the list sits above the pane (${JSON.stringify(layout)})`);
         check(!layout.clipped && !layout.hScroll && !layout.docScroll, `at 320 px nothing is clipped horizontally (${JSON.stringify(layout)})`);
-        await shot('11-stacked-320.png');
+        await shot('14-stacked-320.png');
       } finally {
         await cdp.send('Emulation.clearDeviceMetricsOverride');
       }
+      await closeDialog();
+    });
+
+    // --- 10. A stopped Session has no live tree; its current Conversation's tree comes from the file through treeOf. ---
+    const e = await newSession('E');
+    await openSession(e.id);
+    await scenario('s10-stopped-treeof-fallback', 'a stopped Session still shows its current Conversation tree, read from the file, with Rewind and Fork refused', async () => {
+      const stopped = await cdp.evaluate(`window.refract.sessions.stopAgent(${JSON.stringify(e.id)})`);
+      if (!stopped?.ok) throw new Error(`stopAgent failed: ${JSON.stringify(stopped)}`);
+      await waitForSessionStatus(cdp, e.id, 'stopped', { timeoutMs: 20_000 });
+      const live = await cdp.evaluate(`window.refract.conversations.tree(${JSON.stringify(e.id)})`);
+      check(live.ok === false && live.error?.code === 'agent-not-running', `the live tree is unavailable on the stopped Session (${JSON.stringify(live.error ?? 'ok')}), so the dialog must fall back to treeOf`);
+      const file = await currentFileOf(e.id);
+      const fromFile = await cdp.evaluate(`window.refract.conversations.treeOf(${JSON.stringify(e.id)}, ${JSON.stringify(path.basename(file ?? ''))})`);
+      check(!!file && fromFile.ok === true && fromFile.value.entries.length > 0, `treeOf reads the current Conversation's file (${fromFile.ok ? `${fromFile.value.entries.length} entries` : JSON.stringify(fromFile.error)})`);
+      check((await sessionRow(e.id)).status === 'stopped', 'the Session is still stopped when the dialog opens');
+      await cdp.click(treeButton(e.id));
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'stopped tree settled' });
+      const rows = await readRows();
+      const paneAlert = await cdp.evaluate(`!!${DIALOG}.querySelector('[data-slot="conversation-tree-pane"] [role="alert"]')`);
+      check(!paneAlert && rows.length === fromFile.value.entries.length && rows.some((r) => r.text === 'First message of E'), `the dialog lists the Conversation's messages, not an error (rows ${rows.length}, error ${paneAlert})`);
+      check(rows.length > 0 && rows.every((r) => r.rewindDisabled === 'true' && r.forkDisabled === 'true' && r.describedText.includes(NOT_IDLE_REASON)), 'Rewind and Fork are aria-disabled on the stopped Session with the idle reason');
+      await shot('15-stopped-treeof-fallback.png');
       await closeDialog();
     });
   } catch (err) {
