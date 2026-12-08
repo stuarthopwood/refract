@@ -150,7 +150,10 @@ impl<'de> Visitor<'de> for DeepVisitor {
         let mut guard = DeepValue::shallow(Value::Object(Map::new()));
         while let Some((key, mut child)) = map.next_entry::<String, DeepValue>()? {
             if let Value::Object(entries) = &mut guard.value {
-                entries.insert(key, std::mem::take(&mut child.value));
+                // A repeated key replaces its value; the old one may be deep, so it frees on the heap.
+                if let Some(old) = entries.insert(key, std::mem::take(&mut child.value)) {
+                    drop(DeepValue::shallow(old));
+                }
             }
         }
         Ok(guard)
