@@ -84,10 +84,10 @@ describe('ChecklistItemControls accessibility', () => {
   it('in_progress_uses_text_and_icon', () => {
     const item = makeItem({ id: 'a', status: 'in_progress' })
     const markup = controls(item)
-    const button = /<button[^>]*aria-disabled="true"[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
-    expect(textOf(button)).toContain('Agent is doing this item')
+    // The in-flight control is a spinner icon button named by its aria-label; the row's status line keeps the visible words.
+    const button = /<button(?=[^>]*aria-label="Agent is doing this item: [^"]*")(?=[^>]*aria-disabled="true")[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
     expect(button).toMatch(/<svg/)
-    // The row's status line carries an aria-hidden icon and the visible word.
+    expect(textOf(button).trim()).toBe('')
     const status = /<span id="[^"]*-status"[^>]*>.*?<\/span><\/span>/.exec(row(item))?.[0] ?? ''
     expect(status).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(textOf(status)).toContain('In progress')
@@ -157,10 +157,14 @@ describe('ChecklistItemControls compact rail controls', () => {
   })
 
   it('value_set_tooltip_carries_a_short_value_whole_and_truncates_a_long_one', () => {
-    const titleOf = (value: string): string | undefined => attr(opening(buttonNamed(controls(makeItem({ id: 'a', text: 'Write the spec', value })), 'Value set for Write the spec')), 'title')
-    expect(titleOf('v1.2')).toBe('Value: v1.2')
-    const long = titleOf('x'.repeat(500)) ?? ''
-    expect(long).toBe(`Value: ${'x'.repeat(200)}…`)
+    // The tooltip text is also the button's accessible description, rendered as an sr-only span the button points at.
+    const descriptionOf = (value: string): string | undefined => {
+      const markup = controls(makeItem({ id: 'a', text: 'Write the spec', value }))
+      const id = attr(opening(buttonNamed(markup, 'Value set for Write the spec')), 'aria-describedby')
+      return new RegExp(`<span id="${id}" class="sr-only">([^<]*)</span>`).exec(markup)?.[1]
+    }
+    expect(descriptionOf('v1.2')).toBe('Value: v1.2')
+    expect(descriptionOf('x'.repeat(500))).toBe(`Value: ${'x'.repeat(200)}…`)
   })
 
   it('an_item_awaiting_input_shows_only_needs_a_value_and_no_ask_control', () => {

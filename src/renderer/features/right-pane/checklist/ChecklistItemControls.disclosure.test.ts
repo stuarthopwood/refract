@@ -85,7 +85,7 @@ describe('Value set toggle', () => {
     const onNeedsValue = vi.fn()
     const item = makeItem({ id: 'a', text: 'Write the spec', value: 'v' })
     const rail = collect(ChecklistItemControlsView(baseProps(item, { open: true, onToggle, onNeedsValue })), (props) => 'metadata' in props)[0]
-    const valueSet = collect(createElement('div', null, rail?.props.metadata as ReactNode), (props) => props['aria-label'] === 'Value set for Write the spec')[0]
+    const valueSet = collect(createElement('div', null, rail?.props.metadata as ReactNode), (props) => props.label === 'Value set for Write the spec')[0]
 
     expect(valueSet?.props['aria-expanded']).toBe(true)
     ;(valueSet?.props.onClick as () => void)()

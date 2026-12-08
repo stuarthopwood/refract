@@ -141,19 +141,18 @@ describe('ChecklistRow', () => {
 
   it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
     const html = render(makeItem({ id: 'a', requiresValue: true, value: 'line1\nline2' }))
-    expect(textOf(html)).toContain('Value set')
-    expect(textOf(html)).not.toContain('Value: ')
-    expect(html).toContain('title="Value: line1\nline2"')
+    expect(html).toContain('aria-label="Value set for Item a"')
+    expect(html).not.toContain('>Value: </span>')
   })
 
   it('the_rail_lists_only_what_applies_in_the_documented_order', () => {
     // Mutation: reorder the entries or show one that does not apply.
-    const full = textOf(render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'], value: 'x' })))
+    const full = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'], value: 'x' }))
     const at = (word: string): number => full.indexOf(word)
     expect(at('Overdue')).toBeGreaterThan(-1)
-    expect(at('Overdue')).toBeLessThan(at('2 deps'))
-    expect(at('2 deps')).toBeLessThan(at('Value set'))
-    expect(at('Value set')).toBeLessThan(at('Waiting on'))
+    expect(at('Overdue')).toBeLessThan(at('>2 deps<'))
+    expect(at('>2 deps<')).toBeLessThan(at('aria-label="Value set for'))
+    expect(full).toContain('aria-label="2 deps for Item a. Waiting on #b"')
     const plain = render(makeItem({ id: 'a' }))
     expect(plain).not.toContain('checklist-rail-metadata')
     expect(plain).not.toContain('checklist-rail-separator')

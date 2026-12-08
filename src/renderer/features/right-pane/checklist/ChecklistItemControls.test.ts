@@ -103,8 +103,10 @@ describe('ChecklistItemControls', () => {
     const onDoItem = vi.fn()
     const working = makeItem({ id: 'a', status: 'in_progress' })
     const markup = html(working)
-    const tagMatch = /<button[^>]*>(?:(?!<\/button>).)*Agent is doing this item/.exec(markup)?.[0] ?? ''
+    // The in-flight control is an icon-only spinner button, so its words are the aria-label.
+    const tagMatch = /<button[^>]*aria-label="Agent is doing this item: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
     expect(tagMatch).toContain('aria-disabled="true"')
+    expect(tagMatch).toContain('aria-busy="true"')
     expect(tagMatch).not.toMatch(/\sdisabled=""/)
     const button = buttonWith(view(working, { onDoItem }), isDoItem)
     ;(button?.props.onClick as () => void)()
@@ -164,10 +166,9 @@ describe('ChecklistItemControls', () => {
     it('metadata_before_and_after_the_value_reads_in_order_joined_by_dots', () => {
       // Mutation: put the value first, or drop the `·` between entries.
       const markup = html(makeItem({ id: 'a', value: 'x' }), { metaStart: [createElement('span', { key: 't' }, 'TIME'), false, createElement('span', { key: 'd' }, 'DEPS')], metaEnd: [createElement('span', { key: 'w' }, 'WAITING')] })
-      const text = textOf(markup)
-      expect(text.indexOf('TIME')).toBeLessThan(text.indexOf('DEPS'))
-      expect(text.indexOf('DEPS')).toBeLessThan(text.indexOf('Value set'))
-      expect(text.indexOf('Value set')).toBeLessThan(text.indexOf('WAITING'))
+      expect(markup.indexOf('TIME')).toBeLessThan(markup.indexOf('DEPS'))
+      expect(markup.indexOf('DEPS')).toBeLessThan(markup.indexOf('aria-label="Value set for Item a"'))
+      expect(markup.indexOf('aria-label="Value set for Item a"')).toBeLessThan(markup.indexOf('WAITING'))
       expect(dotsOf(markup)).toBe(3)
     })
 
@@ -179,7 +180,7 @@ describe('ChecklistItemControls', () => {
       const onNeedsValue = vi.fn()
       // The rail takes its metadata as a prop, not as children, so the walk starts from that prop.
       const rail = buttonWith(view(makeItem({ id: 'a', value: 'x' }), { onNeedsValue }), (props) => 'metadata' in props)
-      const valueSet = buttonWith(createElement('div', null, rail?.props.metadata as ReactNode), (props) => props['aria-label'] === 'Value set for Item a')
+      const valueSet = buttonWith(createElement('div', null, rail?.props.metadata as ReactNode), (props) => props.label === 'Value set for Item a')
       expect(valueSet).toBeDefined()
       ;(valueSet?.props.onClick as () => void)()
       expect(onNeedsValue).toHaveBeenCalledOnce()
