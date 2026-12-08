@@ -2,7 +2,6 @@ import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/IconButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
@@ -104,6 +103,7 @@ export function ChecklistItemControlsView({
   const reason = runWithAgent ? runWithAgentReason(item, agentRunning) : null
   const reasonVisible = reason !== null && open
   const working = item.status === 'in_progress'
+  const busy = inFlight || working
   const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
@@ -166,14 +166,14 @@ export function ChecklistItemControlsView({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  className={cn(ARIA_DISABLED_DIM_CLASS, 'aria-disabled:hover:bg-transparent aria-disabled:hover:text-foreground')}
+                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
                   type="button"
                   variant="ghost"
                   size="xs-compact"
                   aria-disabled={runBlocked}
                   aria-label={runWithAgentName(item)}
                   aria-describedby={runBlocked && reason !== null ? hintId : undefined}
-                  loading={inFlight || working}
+                  loading={busy}
                   onClick={() => {
                     if (!runBlocked) onRunWithAgent()
                   }}
@@ -320,8 +320,10 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
         textareaRef.current?.focus()
       }}
       onRunWithAgent={() => {
-        useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
-        void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })
+        // Announce only once the send went: a refusal shows its own note, and "Running" would then be false.
+        void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning }).then((sent) => {
+          if (sent) useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
+        })
       }}
       onTextChange={(next) => drafts().setText(key, next)}
       onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}

@@ -29,7 +29,8 @@ export const canRunWithAgent = (item: ChecklistItem): boolean => {
 /** The visible label on the one "Run with agent" button, whatever state the item is in. */
 export const RUN_WITH_AGENT_LABEL = 'Run with agent'
 export const IN_PROGRESS_LABEL = 'Agent is doing this item'
-export const NEEDS_VALUE_REASON = 'Add a value first, then the agent can do this item.'
+export const NEEDS_VALUE_REASON = 'Needs a value first. Use Needs a value to add one.'
+export const NOT_RUNNING_REASON = 'The agent is not running, so it cannot take this step.'
 
 /** The button's accessible name: it starts with the visible label (WCAG 2.5.3) and, while the agent has the item, says so in words. */
 export const runWithAgentName = (item: ChecklistItem): string => `${RUN_WITH_AGENT_LABEL}: ${item.text}${item.status === 'in_progress' ? ` (${IN_PROGRESS_LABEL})` : ''}`
@@ -38,7 +39,7 @@ export const runWithAgentName = (item: ChecklistItem): string => `${RUN_WITH_AGE
 export const runWithAgentReason = (item: ChecklistItem, agentRunning: boolean): string | null => {
   if (!showsRunWithAgent(item) || item.status === 'in_progress') return null
   if (isWaiting(item)) return waitingLabel(item.waitingOn ?? [])
-  if (!agentRunning) return 'The agent is not running, so it cannot do this item.'
+  if (!agentRunning) return NOT_RUNNING_REASON
   return canRunWithAgent(item) ? null : NEEDS_VALUE_REASON
 }
 

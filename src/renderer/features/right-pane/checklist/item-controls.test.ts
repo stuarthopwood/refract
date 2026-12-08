@@ -125,7 +125,7 @@ describe('item-controls', () => {
   })
 
   it('run_with_agent_reason_for_a_row_that_needs_a_value_says_to_add_one_first', () => {
-    const reason = 'Add a value first, then the agent can do this item.'
+    const reason = 'Needs a value first. Use Needs a value to add one.'
     expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true }), true)).toBe(reason)
     expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'agent' }), true)).toBe(reason)
     expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer' }), true)).toBeNull()

@@ -404,7 +404,7 @@ async function main() {
     const doNoAgent = await doState(i3);
     // The not-running hint shows only where the developer is working, so focus the button first.
     await cdp.evaluate(`${runBtn(i3)}.focus(); 1`);
-    await cdp.waitFor(`/The agent is not running, so it cannot do this item/.test(${row(i3)}.innerText)`, { timeoutMs: 5000, label: 'not-running hint on focus' });
+    await cdp.waitFor(`/The agent is not running, so it cannot take this step/.test(${row(i3)}.innerText)`, { timeoutMs: 5000, label: 'not-running hint on focus' });
     check(doNoAgent?.ariaDisabled === 'true', '"Run with agent" is aria-disabled with the not-running reason shown on focus', doNoAgent);
     await cdp.evaluate(`${form(i1)}.querySelector('textarea').focus(); 1`);
     await type(i1, 'saved-with-no-agent');

@@ -2,7 +2,7 @@
 // Live CDP check for #2757 ("Run with agent" on the checklist row). A fake omp plays the agent; the developer side is real CDP input.
 // Usage: REFRACT_2757_ROOT=<%TEMP%\scratch\2757-live> REFRACT_2757_EXE=<private exe copy> node scripts/verify-tauri-2757.mjs
 // Writes shots to <ROOT>\shots and <ROOT>\report.json; the scratch usage.db files are deleted by literal path at the end.
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync, existsSync, unlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync, existsSync, unlinkSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -18,10 +18,15 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = process.env.REFRACT_2757_ROOT;
 const EXE = process.env.REFRACT_2757_EXE;
 if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2757_ROOT and REFRACT_2757_EXE');
-// Scratch only: the run writes into ROOT and deletes files under it, so it must sit inside %TEMP%\scratch.
+// Scratch only: the run writes into ROOT and deletes files under it, so it must sit strictly inside %TEMP%\scratch.
+// A lexical check runs before anything is created; the realpath check then catches a junction or symlink pointing out.
 const sameCase = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
-const scratchBase = sameCase(path.resolve(os.tmpdir(), 'scratch') + path.sep);
-if (!sameCase(path.resolve(ROOT) + path.sep).startsWith(scratchBase) || sameCase(path.resolve(ROOT) + path.sep) === scratchBase) throw new Error(`REFRACT_2757_ROOT must be a folder under ${path.resolve(os.tmpdir(), 'scratch')}`);
+const strictlyUnder = (child, base) => child.startsWith(base) && child !== base;
+const scratchDir = path.resolve(os.tmpdir(), 'scratch');
+const refuse = () => new Error(`REFRACT_2757_ROOT must be a folder under ${scratchDir}`);
+if (!strictlyUnder(sameCase(path.resolve(ROOT) + path.sep), sameCase(scratchDir + path.sep))) throw refuse();
+mkdirSync(ROOT, { recursive: true });
+if (!strictlyUnder(sameCase(realpathSync(ROOT) + path.sep), sameCase(realpathSync(scratchDir) + path.sep))) throw refuse();
 const SHOTS = path.join(ROOT, 'shots');
 const DATA_DIR = path.join(ROOT, 'data');
 // Literal scratch files removed at the end (the shell's usage database and its WAL sidecars); never computed from anything but ROOT.
@@ -63,7 +68,7 @@ const FIXTURE = [
   { text: 'Value step: paste the deploy token', owner: 'either', requiresValue: true }
 ];
 const WAITING_REASON = 'Waiting on #i1, #i2';
-const NEEDS_VALUE_REASON = 'Add a value first, then the agent can do this item.';
+const NEEDS_VALUE_REASON = 'Needs a value first. Use Needs a value to add one.';
 const ROW_IDS = ['i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7'];
 
 const rowSel = (id) => `document.querySelector('[data-checklist-item="${id}"]')`;

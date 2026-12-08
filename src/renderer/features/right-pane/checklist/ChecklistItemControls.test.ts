@@ -142,8 +142,10 @@ describe('ChecklistItemControls', () => {
     const markup = html(needing)
     expect(markupText(markup)).toContain('Needs a value')
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
-    expect(html(makeItem({ id: 'a' }))).not.toContain('Needs a value')
-    expect(html(makeItem({ id: 'a', requiresValue: true, value: 'v' }))).not.toContain('Needs a value')
+    const isNeedsValueButton = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Needs a value')
+    expect(buttonWith(view(makeItem({ id: 'a' })), isNeedsValueButton)).toBeUndefined()
+    // A supplied value hides the button, though the Run with agent reason still names the control.
+    expect(buttonWith(view(makeItem({ id: 'a', requiresValue: true, value: 'v' })), isNeedsValueButton)).toBeUndefined()
   })
 
   it('run_with_agent_calls_item_message_complete', () => {
@@ -264,7 +266,7 @@ describe('ChecklistItemControls', () => {
     const markup = html(item, { agentRunning: false })
     const tag = runTag(markup)
     expect(tag).toContain('aria-disabled="true"')
-    expect(describedText(markup, tag)).toBe('The agent is not running, so it cannot do this item.')
+    expect(describedText(markup, tag)).toBe('The agent is not running, so it cannot take this step.')
   })
 
   it('hidden_for_human_or_complete_items', () => {
@@ -282,7 +284,7 @@ describe('ChecklistItemControls', () => {
 
   describe('hint layout', () => {
     const hintClasses = (markup: string): string => /<p id="[^"]*-do-hint" class="([^"]*)"/.exec(markup)?.[1] ?? ''
-    const stopped = 'The agent is not running, so it cannot do this item.'
+    const stopped = 'The agent is not running, so it cannot take this step.'
 
     it('a_blocked_run_with_agent_has_one_visible_reason_the_tooltip_and_the_description_stays_for_screen_readers', () => {
       // Focus on this button or on Ask or Schedule beside it must never float a second copy of the reason over what follows.
@@ -305,7 +307,7 @@ describe('ChecklistItemControls', () => {
       const needing = makeItem({ id: 'a', requiresValue: true })
       const markup = html(needing)
       const tag = runTag(markup)
-      const reason = 'Add a value first, then the agent can do this item.'
+      const reason = 'Needs a value first. Use Needs a value to add one.'
       expect(tag).toContain('aria-disabled="true"')
       expect(describedText(markup, tag)).toBe(reason)
       expect(tooltipTexts(view(needing))).toEqual([reason])
@@ -459,10 +461,14 @@ describe('ChecklistItemControls', () => {
   })
 
   describe('running with the agent from the container', () => {
+    const key = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
+
     beforeEach(() => {
       captured.onRun = null
       useChecklistStore.getState().takeAnnouncement('s1')
+      useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
       vi.mocked(sendItemAction).mockReset()
+      vi.mocked(sendItemAction).mockResolvedValue(true)
       // The tooltip trigger composes its own click handler, which clears a timer on `window`; this suite has no DOM.
       vi.stubGlobal('window', { clearTimeout, setTimeout })
     })
@@ -471,25 +477,43 @@ describe('ChecklistItemControls', () => {
       vi.unstubAllGlobals()
     })
 
-    const press = (agentRunning: boolean): void => {
+    const press = async (agentRunning: boolean): Promise<string> => {
       const item = makeItem({ id: 'a', text: 'Write the spec' })
-      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item, agentRunning })))
+      const markup = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item, agentRunning })))
       expect(captured.onRun).not.toBeNull()
       captured.onRun?.({})
+      // The announcement is chained on the send's promise, registered before this await, so it has run when this resumes.
+      await vi.mocked(sendItemAction).mock.results.at(0)?.value
+      return markup
     }
 
-    it('pressing_sends_the_complete_action_for_the_item', () => {
-      press(true)
+    it('pressing_sends_the_complete_action_for_the_item', async () => {
+      await press(true)
       expect(sendItemAction).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', itemId: 'a', action: 'complete', agentRunning: true })
     })
 
-    it('pressing_announces_the_start_in_the_checklist_live_region', () => {
-      press(true)
+    it('pressing_announces_the_start_in_the_checklist_live_region_once_the_send_went', async () => {
+      await press(true)
       expect(useChecklistStore.getState().takeAnnouncement('s1')?.message).toBe('Running with agent: Write the spec')
     })
 
-    it('a_press_on_a_blocked_button_sends_and_announces_nothing', () => {
-      press(false)
+    it('a_refused_send_announces_nothing', async () => {
+      vi.mocked(sendItemAction).mockResolvedValue(false)
+      await press(true)
+      expect(sendItemAction).toHaveBeenCalledOnce()
+      expect(useChecklistStore.getState().takeAnnouncement('s1')).toBeNull()
+    })
+
+    it('a_press_on_a_blocked_button_sends_and_announces_nothing', async () => {
+      await press(false)
+      expect(sendItemAction).not.toHaveBeenCalled()
+      expect(useChecklistStore.getState().takeAnnouncement('s1')).toBeNull()
+    })
+
+    it('a_press_while_a_send_is_in_flight_sends_and_announces_nothing_and_the_button_reads_busy', async () => {
+      useChecklistDraftsStore.setState({ inFlight: { [key]: true } })
+      const markup = await press(true)
+      expect(runTag(markup)).toContain('aria-busy="true"')
       expect(sendItemAction).not.toHaveBeenCalled()
       expect(useChecklistStore.getState().takeAnnouncement('s1')).toBeNull()
     })
