@@ -66,6 +66,17 @@ describe('ChecklistRow assignee', () => {
   it('an_assigned_step_keeps_its_tick_enabled_because_no_control_follows_assignee', () => {
     expect(tickTag(render(makeItem({ id: 'a', owner: 'human', assignee: 'm2' }), { assigneeName: 'Priya Shah' }))).toContain('aria-disabled="false"')
   })
+
+  it('the_Yours_chip_refuses_to_shrink_so_it_never_overlaps_the_assignee_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const classes = /data-slot="assigned-to-open-session"[^>]*class="([^"]*)"/.exec(html)?.[1].split(/\s+/)
+    expect(classes).toContain('shrink-0')
+  })
+
+  it('a_long_assignee_name_stays_whole_in_the_rows_accessible_name', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork-of-the-north-marsh' })
+    expect(html).toContain('aria-label="Shared, assigned to frosty-stork-of-the-north-marsh"')
+  })
 })
 
 describe('ChecklistRow', () => {

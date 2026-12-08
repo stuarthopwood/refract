@@ -107,3 +107,34 @@ describe('OwnerAvatar', () => {
     expect(html).not.toContain('assigned to')
   })
 })
+
+// The class tokens of every element carrying `data-slot="<slot>"`, in document order.
+const classesOf = (html: string, slot: string): string[][] =>
+  [...html.matchAll(new RegExp(`<[^>]*data-slot="${slot}"[^>]*>`, 'g'))].map((m) => (/class="([^"]*)"/.exec(m[0])?.[1] ?? '').split(/\s+/).filter(Boolean))
+
+describe('OwnerAvatar cluster in a narrow rail', () => {
+  const LONG = 'frosty-stork-of-the-north-marsh'
+
+  it('the_assignee_name_may_shrink_and_ellipsise_but_keeps_a_visible_floor_so_it_is_never_0px', () => {
+    // Mutation: drop the min-w floor and the name collapses to 0px when the rail is narrow.
+    const [name] = classesOf(render('either', { assigneeName: 'frosty-stork' }), 'assignee-name')
+    expect(name).toEqual(expect.arrayContaining(['truncate', 'max-w-24']))
+    expect(name?.some((c) => /^min-w-(?!0$)\S+$/.test(c))).toBe(true)
+  })
+
+  it('every_avatar_in_the_cluster_and_the_group_that_overlaps_two_of_them_refuse_to_shrink', () => {
+    // A shrinking avatar is squeezed under the chip beside it, which is the overlap seen at 346px.
+    const html = render('either', { assigneeName: 'frosty-stork' })
+    const avatars = classesOf(html, 'avatar')
+    expect(avatars).toHaveLength(3)
+    for (const classes of avatars) expect(classes).toContain('shrink-0')
+    expect(classesOf(html, 'avatar-group')[0]).toContain('shrink-0')
+  })
+
+  it('a_truncated_assignee_name_stays_whole_in_the_accessible_name_and_the_tooltip', () => {
+    const html = render('either', { assigneeName: LONG })
+    expect(html).toContain(`aria-label="Shared, assigned to ${LONG}"`)
+    expect(html).toContain(`data-slot="tooltip-content">Shared, assigned to ${LONG}<`)
+    expect(html).toMatch(new RegExp(`data-slot="assignee-name"[^>]*>${LONG}<`))
+  })
+})
