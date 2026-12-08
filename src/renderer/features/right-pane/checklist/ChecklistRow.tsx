@@ -123,7 +123,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {item.text}
           </span>
         </span>
-        <span className="flex min-w-0 items-center justify-end gap-x-2">
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
           {assignedHere && (
             <span id={yoursId} data-slot="assigned-to-open-session" className="shrink-0 text-xs font-medium text-foreground">
@@ -131,7 +131,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
           {isNext && (
-            <span id={badgeId} data-slot="next-badge" className={cn('inline-flex items-center gap-1 text-xs', CHECKLIST_STATUS_GLYPH.next.className)}>
+            <span id={badgeId} data-slot="next-badge" className={cn('inline-flex shrink-0 items-center gap-1 text-xs', CHECKLIST_STATUS_GLYPH.next.className)}>
               <CHECKLIST_STATUS_GLYPH.next.Icon aria-hidden className="size-4 shrink-0" />
               <span>{CHECKLIST_STATUS_GLYPH.next.word}</span>
             </span>

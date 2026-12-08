@@ -29,7 +29,7 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
-        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex min-w-0 max-w-full items-center gap-1">
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex max-w-full items-center gap-1">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
