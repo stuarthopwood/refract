@@ -265,6 +265,11 @@ process.stdin.on('data', (chunk) => {
 "#;
 
 async fn ask_deep_stub(deep_ok: bool) -> Result<DeepValue, ProcessError> {
+    ask_stub_at(deep_ok, DEPTH).await
+}
+
+/// `data_levels` arrays inside the response object make the frame `data_levels + 1` deep.
+async fn ask_stub_at(deep_ok: bool, data_levels: usize) -> Result<DeepValue, ProcessError> {
     let dir = crate::test_scratch::path(format!("refract-deep-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
     let script = dir.join("stub.js");
@@ -272,7 +277,7 @@ async fn ask_deep_stub(deep_ok: bool) -> Result<DeepValue, ProcessError> {
     let mut command = Command::new("node");
     command
         .arg(&script)
-        .arg(DEPTH.to_string())
+        .arg(data_levels.to_string())
         .current_dir(&dir);
     let process = OmpProcess::from_command(command).unwrap();
     let cmd = json!({ "type": "get_tree" });
@@ -313,5 +318,44 @@ fn request_deep_returns_a_response_nested_past_the_event_limit() {
 #[test]
 fn request_refuses_a_response_nested_past_the_event_limit() {
     let err = on_small_stack_runtime(ask_deep_stub(false)).expect_err("a deep answer is refused");
+    assert!(err.to_string().contains("nested too deeply"), "{err}");
+}
+
+/// An object wrapping `levels` arrays is `levels + 1` deep, so 127 lands on the limit, 128 past it.
+const AT_LIMIT_LEVELS: usize = frame_json::MAX_EVENT_DEPTH - 1;
+
+fn subscribed_frame_count(levels: usize) -> usize {
+    let inner = test_inner();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    inner.events_subs.lock().unwrap().push(tx);
+    let line = format!(r#"{{"type":"agent_event","payload":{}}}"#, nested(levels));
+    handle_line(&line, &inner);
+    let mut seen = 0;
+    while events.try_recv().is_ok() {
+        seen += 1;
+    }
+    seen
+}
+
+#[test]
+fn a_non_response_frame_exactly_at_the_event_limit_reaches_a_subscriber() {
+    assert_eq!(subscribed_frame_count(AT_LIMIT_LEVELS), 1);
+}
+
+#[test]
+fn a_non_response_frame_one_level_past_the_event_limit_is_dropped() {
+    assert_eq!(subscribed_frame_count(AT_LIMIT_LEVELS + 1), 0);
+}
+
+#[test]
+fn request_returns_a_response_exactly_at_the_event_limit() {
+    let frame = on_small_stack_runtime(ask_stub_at(false, AT_LIMIT_LEVELS)).expect("at the limit");
+    assert_eq!(frame.depth(), frame_json::MAX_EVENT_DEPTH);
+}
+
+#[test]
+fn request_refuses_a_response_one_level_past_the_event_limit() {
+    let err = on_small_stack_runtime(ask_stub_at(false, AT_LIMIT_LEVELS + 1))
+        .expect_err("one past the limit is refused");
     assert!(err.to_string().contains("nested too deeply"), "{err}");
 }
