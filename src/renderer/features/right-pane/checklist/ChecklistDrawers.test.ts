@@ -8,7 +8,7 @@ import { draftKey, selectOpenDrawer, useChecklistDraftsStore } from '@/state/che
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
 import { makeItem } from './checklist-fixtures'
-import { drawerId, drawerLabel, drawerTriggerId } from './row-drawers'
+import { drawerId, drawerLabel, drawerTrigger, drawerTriggerId } from './row-drawers'
 
 type DraftsState = Parameters<Parameters<typeof useChecklistDraftsStore>[0]>[0]
 
@@ -128,5 +128,18 @@ describe('Checklist row drawers', () => {
     expect(opening(html, drawerTriggerId('bell', 'a'))).toContain('aria-label="Bell on, schedule for Write the spec"')
     expect(html).toContain('schedule for Write the spec</span>')
     expect(opening(html, drawerTriggerId('deps', 'a'))).toContain('aria-label="1 dep for Write the spec')
+  })
+
+  it.each([
+    ['schedule', 'chip'],
+    ['schedule', 'bell'],
+    ['schedule', 'schedule'],
+    ['deps', 'deps'],
+    ['askValue', 'ask'],
+    ['askValue', 'valueSet']
+  ] as const)('pressing_the_%s_drawer_%s_trigger_opens_its_kind_and_hands_the_store_its_own_id', (kind, name) => {
+    const open = vi.fn()
+    drawerTrigger({ kind, name, itemId: 'a', openKind: null, open }).onOpen()
+    expect(open).toHaveBeenCalledExactlyOnceWith(kind, drawerTriggerId(name, 'a'))
   })
 })
