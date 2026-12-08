@@ -114,6 +114,15 @@ async function main() {
     };
 
     await addRepository(cdp, repoDir);
+    // An untrusted Project raises a "Trust this Project?" dialog on the first Session start, which blocks the create.
+    const repoId = await cdp.evaluate(`window.refract.repositories.list().then((r) => r.value.find((x) => x.path === ${JSON.stringify(repoDir)} || x.name === ${JSON.stringify(repoName)})?.id)`);
+    if (!repoId) throw new Error(`${LOG}: added repository ${repoName} not found in repositories.list`);
+    const trusted = await cdp.evaluate(`window.refract.repositories.setTrusted(${JSON.stringify(repoId)}, true)`);
+    if (!trusted?.ok) throw new Error(`${LOG}: setTrusted failed: ${JSON.stringify(trusted)}`);
+    // The IPC call bypasses the renderer's repositories store, so reload to re-read the trust state.
+    await cdp.send('Page.reload', {});
+    await sleep(1500);
+    await cdp.waitFor(`document.body.innerText.includes(${JSON.stringify(repoName)}) && !document.body.innerText.includes('Not trusted')`, { timeoutMs: 30_000, label: 'Project shows as trusted after reload' });
     const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
     await createSessionViaQuickCreate(cdp, repoName);
     const found = await latestSessionIdAndName(cdp, repoName, before);
@@ -143,6 +152,9 @@ async function main() {
 
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    // Escape does not reach a dialog that opened without focus inside it, so the Close button is the fallback (as in verify-tauri-696).
+    await sleep(500);
+    if (await cdp.evaluate(`!!document.querySelector('[role="dialog"]')`)) await cdp.click(`document.querySelector('[role="dialog"] [data-slot="dialog-close"], [role="dialog"] button:has(svg.lucide-x)')`);
     await cdp.waitFor(`!document.querySelector('[role="dialog"]')`, { timeoutMs: 15_000, label: 'tree dialog closed' });
     await sleep(1500);
     check(alive(targetPid), `the app process ${targetPid} is still alive after the tree closes`);
