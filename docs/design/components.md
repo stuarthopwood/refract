@@ -99,7 +99,7 @@ Decided (Stuart, 2026-10-21, #1144): one rule for the space between a control's 
 | `xs-compact` text buttons in a dense rail (for example the checklist row rail) | 4 px |
 | Text buttons 32 px and taller (`default`, `lg`) | 8 px (10 px before #1252 moved the app to the 8px grid) |
 
-- The side next to a leading or trailing icon uses the same padding (8 px) since #1252, except `xs-compact`: the 2 px tightening through `has-data-[icon=inline-start]` and `has-data-[icon=inline-end]` no longer applies, because 6 px is off the 8px grid.
+- The side next to a leading or trailing icon uses the same padding (8 px) since #1252, except `xs-compact`: the `has-data-[icon=inline-start]` and `has-data-[icon=inline-end]` icon-slot padding tokens are dropped because they would put 8 px of padding back on a 4 px-padded button, so the icon side stays 4 px.
 - Use the primitive's own padding. A call-site `px-*`, `pl-*` or `pr-*` that breaks this table is a defect.
 - Composer text tokens sit in a mirror layer under the masked textarea, so their padding is drawn with `box-shadow`, never real `padding` (real padding would move the caret off the text).
 - Exceptions: icon-only buttons stay square (their padding comes from their fixed size), and inline code in prose keeps 4 px.

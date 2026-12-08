@@ -53,8 +53,8 @@ interface ControlsViewProps {
   belowRail?: ReactNode
   onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  /** `returnFocusTo` names which control a close gives focus back to; the default is the Ask or Needs a value control. */
-  onToggle: (returnFocusTo?: 'valueSet') => void
+  /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
+  onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
   onNeedsValue: (openedFrom?: 'valueSet') => void
   onDoItem: () => void
@@ -147,7 +147,7 @@ export function ChecklistItemControlsView({
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
               aria-label={`Needs a value: ${item.text}`}
-              onClick={open ? () => onToggle() : () => onNeedsValue()}
+              onClick={open ? () => onToggle('disclosure') : () => onNeedsValue()}
             >
               <PencilLineIcon aria-hidden />
               Needs a value
@@ -159,7 +159,7 @@ export function ChecklistItemControlsView({
               label={`Ask or provide a value for ${item.text}`}
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
-              onClick={() => onToggle()}
+              onClick={() => onToggle('disclosure')}
             >
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
@@ -312,7 +312,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : closeTarget()) : openForm())}
+      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
       onNeedsValue={(openedFrom) => {
         openForm('value', openedFrom === 'valueSet')
         textareaRef.current?.focus()
