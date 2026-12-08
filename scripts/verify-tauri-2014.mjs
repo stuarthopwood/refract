@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrust } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -88,7 +88,7 @@ async function main() {
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge mounted' });
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
     await addRepository(cdp, repoDir);
-    await createSessionViaQuickCreate(cdp, repoName);
+    await createSessionDecliningTrust(cdp, repoName);
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
     const sid = session.id;
