@@ -38,7 +38,7 @@ struct Check {
 /// The fixed hint shown whenever the sign-in probe cannot confirm OMP's default model is usable.
 const SIGNED_IN_HINT: &str = "Run omp, complete /login, then Re-check.";
 
-/// The lowest supported OMP; anything from here up to the reviewed line passes, newer lines warn.
+/// The OMP floor (MAJOR/MINOR/PATCH below); that version up to the reviewed line passes, newer lines warn.
 const OMP_MINIMUM_MAJOR: u32 = 18;
 const OMP_MINIMUM_MINOR: u32 = 6;
 const OMP_MINIMUM_PATCH: u32 = 3;
