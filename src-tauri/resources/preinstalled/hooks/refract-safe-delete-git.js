@@ -1,3 +1,175 @@
 // Appended to refract-safe-delete.js at bundle time (concat! in bundled.rs): the installed hook must be one
 // self-contained file, and the split keeps each source under the 600-line cap.
-function checkGit(tokens, at, scope) { return null }
+const GIT_SUBCOMMANDS = new Set(['clean', 'reset', 'checkout', 'restore', 'branch', 'worktree'])
+const GIT_ENV = /^GIT_CONFIG_(?:COUNT|KEY_|PARAMETERS)/i
+const GIT_FLAGS = new Set(['--no-optional-locks', '--no-pager', '-P', '-p', '--paginate', '--bare', '--literal-pathspecs', '--version', '--help', '--exec-path'])
+const GIT_VALUE_FLAGS = new Set(['-C', '--git-dir', '--work-tree', '--namespace'])
+const GIT_JOINED_VALUE = /^--(?:git-dir|work-tree|namespace|exec-path)=/
+const GIT_CONFIG_EXEC = /^(?:alias\.|help\.autocorrect)/i
+const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir'])
+const GLOB = /[*?[]/
+// Closed lists: an option outside them blocks, because git's own table is larger than this hook can track.
+const PATHSPEC_OPTIONS = {
+  checkout: { short: 'qbBtm', valueShort: 'bB', long: ['quiet', 'orphan', 'track', 'no-track', 'detach', 'recurse-submodules', 'no-recurse-submodules', 'progress', 'no-progress', 'merge', 'ours', 'theirs', 'conflict'], valueLong: ['orphan', 'conflict'] },
+  restore: { short: 'sSWqm', valueShort: 's', long: ['source', 'staged', 'worktree', 'quiet', 'ours', 'theirs', 'merge', 'conflict', 'ignore-unmerged', 'overlay', 'no-overlay', 'recurse-submodules', 'no-recurse-submodules', 'progress', 'no-progress'], valueLong: ['source', 'conflict'] },
+}
+
+// Git accepts an unambiguous prefix of a long option, so `--forc` is `--force`; returns the full name or null.
+function longOption(text, names) {
+  const name = text.split('=')[0]
+  const hits = names.filter((n) => `--${n}`.startsWith(name))
+  return name.length < 3 ? null : names.includes(name.slice(2)) ? name.slice(2) : hits.length === 1 ? hits[0] : null
+}
+
+function readOptions(a, opts) {
+  const seen = new Set()
+  const positionals = []
+  for (let j = 0; j < a.length; j++) {
+    const x = a[j].text
+    if (x === '--') {
+      positionals.push(...a.slice(j + 1))
+      break
+    }
+    if (x.startsWith('--')) {
+      const name = longOption(x, opts.long)
+      if (!name) return null
+      seen.add(name)
+      if (opts.valueLong.includes(name) && !x.includes('=')) j++
+    } else if (x.length > 1 && x.startsWith('-')) {
+      for (let k = 1; k < x.length; k++) {
+        if (!opts.short.includes(x[k])) return null
+        seen.add(x[k])
+        if (opts.valueShort.includes(x[k])) {
+          if (k === x.length - 1) j++
+          break
+        }
+      }
+    } else positionals.push(a[j])
+  }
+  return { seen, positionals }
+}
+
+// A name git reads as one file, folder or ref: not a glob, magic, a variable, or a spelling of the whole tree.
+const plainName = (t) => !t.dynamic && !t.wild && !GLOB.test(t.text) && !t.text.startsWith(':') && !pointsAtFolderOrRoot(t.text)
+
+function pathspecRule(name) {
+  const label = `git ${name}`
+  return (a) => {
+    const read = readOptions(a, PATHSPEC_OPTIONS[name])
+    if (!read) return label
+    const { seen, positionals } = read
+    // Only the index is touched without a worktree flag; a variable could still stand for one.
+    if (name === 'restore' && (seen.has('S') || seen.has('staged')) && !seen.has('W') && !seen.has('worktree')) return positionals.some((t) => t.dynamic) ? label : null
+    if (name === 'restore' && positionals.length === 0) return label
+    return positionals.every(plainName) ? null : label
+  }
+}
+
+const GIT_RULES = {
+  checkout: pathspecRule('checkout'),
+  restore: pathspecRule('restore'),
+  clean(a) {
+    let dry = false
+    for (let j = 0; j < a.length; j++) {
+      const x = a[j].text
+      if (x === '--') break
+      if (a[j].dynamic) return 'git clean'
+      if (x === '--dry-run') dry = true
+      else if (x === '--no-dry-run') dry = false
+      else if (x.startsWith('--')) return 'git clean'
+      else if (x.length > 1 && x.startsWith('-')) {
+        for (let k = 1; k < x.length; k++) {
+          if (x[k] === 'n') dry = true
+          else if (x[k] === 'e') {
+            if (k === x.length - 1) j++
+            break
+          }
+        }
+      }
+    }
+    return dry ? null : 'git clean'
+  },
+  reset(a) {
+    const hit = a.map((t) => t.text.startsWith('--') && longOption(t.text, ['hard', 'merge', 'keep', 'soft', 'mixed'])).find((n) => n === 'hard' || n === 'merge')
+    return hit ? `git reset --${hit}` : a.some((t) => t.dynamic || t.wild) ? 'git reset' : null
+  },
+  branch(a) {
+    let del = false
+    let force = false
+    for (const x of a.map((t) => t.text)) {
+      if (x === '--') break
+      if (x.startsWith('--')) {
+        const name = longOption(x, ['delete', 'force'])
+        del ||= name === 'delete'
+        force ||= name === 'force'
+      } else if (x.startsWith('-')) {
+        for (const c of x.slice(1)) {
+          del ||= c === 'd' || c === 'D'
+          force ||= c === 'f' || c === 'D'
+        }
+      }
+    }
+    return del && force ? 'git branch -D' : a.some((t) => t.dynamic) ? 'git branch' : null
+  },
+  worktree(a) {
+    const action = a[0]
+    const remove = action !== undefined && !action.dynamic && action.text !== '' && 'remove'.startsWith(action.text)
+    if (remove) {
+      for (const x of a.slice(1).map((t) => t.text)) {
+        if (x === '--') break
+        if (x.startsWith('--') ? longOption(x, ['force']) : x.startsWith('-') && x.includes('f')) return 'git worktree remove -f'
+      }
+    }
+    return (remove || action?.dynamic) && a.some((t) => t.dynamic) ? 'git worktree' : null
+  },
+}
+
+// Returns the discard command to name, '' when the command cannot be read, or null when it may run.
+function gitLabel(a, appended) {
+  let i = 0
+  while (a[i]?.text.startsWith('-')) {
+    const x = a[i].text
+    const key = x === '-c' ? a[i + 1] : null
+    if (a[i].dynamic || (x === '-c' && (!key || GIT_CONFIG_EXEC.test(key.text) || (key.dynamic && key.text.split('=')[0].includes('$'))))) return ''
+    if (x === '-c' || GIT_VALUE_FLAGS.has(x)) i += 2
+    else if (GIT_FLAGS.has(x) || GIT_JOINED_VALUE.test(x)) i++
+    else return ''
+  }
+  const sub = a[i]
+  if (!sub) return appended ? '' : null
+  if (sub.dynamic || sub.wild) return ''
+  if (!GIT_SUBCOMMANDS.has(sub.text)) return null
+  return GIT_RULES[sub.text](a.slice(i + 1)) ?? (appended ? `git ${sub.text}` : null)
+}
+
+function gitBlock(label) {
+  const what = label ? `\`${label}\` can discard uncommitted work or history` : 'this git command cannot be read safely (an unknown option, a variable, a config alias or appended input)'
+  return `Not run: ${what}. Do not retry a variant: ask the user to approve that exact command, then run it as approved.`
+}
+
+// `repl` always holds `{}` and -I adds its own token, so a single entry means xargs appends its input to the arguments.
+function checkGit(tokens, at, scope) {
+  const xargs = scope.xargs
+  const repl = xargs ? xargs.repl : []
+  const appended = Boolean(xargs && xargs.direct && repl.length === 1)
+  const args = tokens.slice(at + 1).map((t) => (repl.some((r) => t.text.includes(r)) ? { ...t, dynamic: true } : t))
+  let label = tokens.slice(0, at).some((t) => GIT_ENV.test(t.text)) ? '' : null
+  if (label === null) label = gitLabel(args, appended)
+  if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: t.text.replace(/\\/g, '') })), appended)
+  return label === null ? null : gitBlock(label)
+}
+
+// find runs the command after -exec; a `{}` there is the replace token, and without one the files are appended.
+function checkFindGit(args) {
+  for (let k = 0; k < args.length; k++) {
+    if (!FIND_EXEC.has(args[k].text)) continue
+    let end = k + 1
+    while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
+    const part = args.slice(k + 1, end)
+    const { at } = commandIndex(part)
+    if (at >= part.length || baseName(part[at].text) !== 'git') continue
+    const reason = checkGit(part, at, { xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
+    if (reason) return reason
+  }
+  return null
+}

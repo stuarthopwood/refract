@@ -20,7 +20,8 @@ const WRAPPERS = new Map([
   ['nice', wrapper(['-n', '--adjustment'])],
   ['xargs', wrapper(['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a', '--max-procs', '--max-args', '--max-lines', '--max-chars', '--delimiter', '--eof', '--arg-file'])],
   ['npx', wrapper(['-c', '--call', '-p', '--package'])],
-  ...['command', 'exec', 'time', 'nohup', 'bunx', 'pnpx', 'if', 'while', 'until', 'then', 'do', 'else', 'elif', '!', '{'].map((name) => [name, wrapper()]),
+  ['exec', wrapper(['-a'])],
+  ...['command', 'time', 'nohup', 'bunx', 'pnpx', 'if', 'while', 'until', 'then', 'do', 'else', 'elif', '!', '{'].map((name) => [name, wrapper()]),
 ])
 const PATH_FLAGS = new Set(['-path', '-literalpath'])
 const VALUE_FLAGS = new Set(['-include', '-exclude', '-filter', '-stream', '-erroraction', '-errorvariable', '-credential', '-outvariable'])
@@ -497,7 +498,8 @@ function checkStatement(rawTokens, scope) {
   const switches = joined ? joined[2].match(/\/[A-Za-z]/g).map((text) => ({ ...tokens[at], text })) : []
   const args = [...switches, ...tokens.slice(at + 1)]
   if (DELETERS.has(cmd)) return checkDeleter(cmd, args, here.xargs)
-  if (cmd === 'find') return checkFind(args)
+  if (cmd === 'find') return checkFind(args) || checkFindGit(args)
+  if (cmd === 'git') return checkGit(tokens, at, here)
   if (cmd === 'eval' && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
   if (SHELLS.has(cmd)) return checkShell(cmd, args, here)
   return null
