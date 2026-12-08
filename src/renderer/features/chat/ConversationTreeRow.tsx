@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CheckIcon, TagIcon, XIcon } from 'lucide-react'
+import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
@@ -77,7 +78,14 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
   }
 
   return (
-    <li data-slot="conversation-tree-row" data-entry-id={entry.id} aria-current={isLeaf ? 'true' : undefined} className="flex min-w-0 flex-col gap-1 rounded-md bg-muted px-2 py-2" style={{ marginLeft: `${Math.min(depth, MAX_TREE_INDENT) * 0.75}rem` }}>
+    <li
+      data-slot="conversation-tree-row"
+      data-entry-id={entry.id}
+      aria-current={isLeaf ? 'true' : undefined}
+      className="relative flex min-w-0 flex-col gap-1 border-b border-border py-2 pr-2 last:border-b-0"
+      style={{ paddingLeft: `${0.5 + Math.min(depth, MAX_TREE_INDENT) * 0.75}rem` }}
+    >
+      {isLeaf && <ActiveIndicatorBar />}
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">{who}</span>
         {when && <span>{when}</span>}
@@ -117,7 +125,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
       ) : (
         <div className="flex flex-wrap items-center gap-1">
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}
@@ -129,7 +137,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
             Rewind to here
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}

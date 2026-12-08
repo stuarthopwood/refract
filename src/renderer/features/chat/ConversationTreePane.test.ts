@@ -16,7 +16,7 @@ const E2: ConversationTreeEntry = { id: 'e2', parentId: 'e1', role: 'assistant',
 const TREE: ConversationTree = { leafId: 'e2', entries: [E1, E2] }
 
 function selection(over: Partial<SelectedConversationTree> = {}): SelectedConversationTree {
-  return { tree: TREE, loading: false, error: null, setTree: vi.fn(), reload: vi.fn(), ...over }
+  return { tree: TREE, loading: false, error: null, setTree: vi.fn(), ...over }
 }
 
 function actions(over: Partial<ConversationActions> = {}): ConversationActions {
@@ -24,7 +24,7 @@ function actions(over: Partial<ConversationActions> = {}): ConversationActions {
 }
 
 function paneProps(over: Partial<ConversationTreePaneProps> = {}): ConversationTreePaneProps {
-  return { sessionId: 's1', selected: selection(), isCurrent: true, conversation: actions(), rewindInvokerId: { current: null }, ...over }
+  return { sessionId: 's1', title: 'Fix the build', selected: selection(), isCurrent: true, conversation: actions(), rewindInvokerId: { current: null }, ...over }
 }
 
 function markup(props: ConversationTreePaneProps): string {
@@ -140,6 +140,24 @@ describe('Conversation tree pane gating (FR-883, FR-884, SC-232)', () => {
     const html = markup(paneProps({ isCurrent: false, conversation: actions({ reason: NOT_IDLE_TREE_REASON }) }))
     expect(html).toContain(NOT_CURRENT_TREE_REASON)
     expect(html).not.toContain(NOT_IDLE_TREE_REASON)
+  })
+
+  it('Given another Conversation, When the pane renders, Then the reason is pinned above the scrolling tree, not inside it', () => {
+    const html = markup(paneProps({ isCurrent: false }))
+    const scroller = html.indexOf('overflow-y-auto')
+    expect(scroller).toBeGreaterThan(-1)
+    expect(html.indexOf(NOT_CURRENT_TREE_REASON)).toBeLessThan(scroller)
+    expect(html.lastIndexOf(NOT_CURRENT_TREE_REASON)).toBeLessThan(scroller)
+  })
+
+  it('Given nothing is selected, When the pane renders, Then there is no header and no reason', () => {
+    const html = markup(paneProps({ title: null, isCurrent: false, selected: selection({ tree: null }) }))
+    expect(html).not.toContain(NOT_CURRENT_TREE_REASON)
+    expect(html).not.toContain('Fix the build')
+  })
+
+  it('Given a selected Conversation, When the pane renders, Then a header names it', () => {
+    expect(markup(paneProps({ title: 'Plan the release' }))).toContain('Plan the release')
   })
 
   it('Given a Rewind or Fork in flight, When the pane renders, Then both are disabled without a stale reason', () => {

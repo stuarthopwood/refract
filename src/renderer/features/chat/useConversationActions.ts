@@ -1,4 +1,4 @@
-// Rewind and Fork on one Conversation entry, shared by the tree dialog and the chat log's message actions.
+// Rewind and Fork on one Conversation entry, shared by the Conversations dialog and the chat log's message actions.
 // The IPC round trips live in plain async functions so they test without a DOM; the hook adds the state around them.
 import { useCallback, useRef, useState } from 'react'
 import { isOpening, useSessionsStore } from '@/state/sessions-store'
@@ -99,7 +99,7 @@ export interface ConversationActions {
 
 /**
  * Rewind, Fork, Edit and resend for one Session. `onDone` runs after a Fork or a Rewind took effect, told which (the
- * tree dialog closes itself there). A Rewind is two steps: a request opens the confirmation, `confirmRewind` runs it.
+ * Conversations dialog closes itself there). A Rewind is two steps: a request opens the confirmation, `confirmRewind` runs it.
  */
 export function useConversationActions(sessionId: string, onDone?: (kind: 'fork' | 'rewind') => void): ConversationActions {
   const reason = useSessionsStore((s) => refusalReason(s.sessions.find((x) => x.id === sessionId)?.status, isOpening(s, sessionId)))

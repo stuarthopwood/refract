@@ -57,8 +57,8 @@ describe('Conversation tree row (FR-197)', () => {
   })
 
   it('Given a deeper entry, When its row renders, Then it is indented and capped', () => {
-    expect(row({ depth: 2 })).toContain('margin-left:1.5rem')
-    expect(row({ depth: 50 })).toContain('margin-left:4.5rem')
+    expect(row({ depth: 2 })).toContain('padding-left:2rem')
+    expect(row({ depth: 50 })).toContain('padding-left:5rem')
   })
 
   it('Given an entry, When its row renders, Then the label button names the message it tags', () => {

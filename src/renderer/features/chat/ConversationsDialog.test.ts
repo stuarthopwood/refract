@@ -1,8 +1,10 @@
 // The repo has no jsdom, so the dialog is mounted on a tiny hook runtime (state, refs and effects that survive a
 // re-render) and its returned element tree is read and driven through the props it gave each child.
-import type { ReactElement, ReactNode } from 'react'
+import type { MutableRefObject, ReactElement, ReactNode } from 'react'
 import { Children, isValidElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DialogError } from '@/components/DialogError'
+import { InlineStatus } from '@/components/InlineStatus'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { IconButton } from '@/components/IconButton'
 import type { ConversationInfo } from '../../../shared/model'
@@ -86,7 +88,7 @@ vi.mock('./useSelectedConversationTree', () => ({
   }
 }))
 vi.mock('./conversationActions', () => ({ switchToConversation: vi.fn() }))
-vi.mock('@/state', () => ({ notify: vi.fn() }))
+vi.mock('@/features/sessions/sessionDisplay', () => ({ formatRelativeTime: () => 'just now' }))
 
 type AnyElement = ReactElement<Record<string, unknown>>
 type DialogProps = Parameters<typeof ConversationsDialog>[0]
@@ -142,6 +144,7 @@ function mount(over: Partial<DialogProps> = {}) {
 }
 
 const selectedFlags = (rows: AnyElement[]) => rows.map((row) => row.props.selected)
+const focusComposerAfterClose = vi.fn<(event: unknown) => boolean>()
 
 beforeEach(() => {
   runtime.state.cells = []
@@ -152,10 +155,11 @@ beforeEach(() => {
     busy: false,
     setActionError: vi.fn(),
     setNotice: vi.fn(),
-    focusComposerAfterClose: vi.fn().mockReturnValue(false)
+    focusComposerAfterClose
   }
   fakes.remove = { deleting: new Set<string>(), status: '', failure: '', ask: vi.fn(), clearNotice: vi.fn() }
-  fakes.tree = { tree: null, loading: false, error: null, setTree: vi.fn(), reload: vi.fn() }
+  fakes.tree = { tree: null, loading: false, error: null, setTree: vi.fn() }
+  focusComposerAfterClose.mockReset().mockReturnValue(false)
   list.mockReset().mockResolvedValue({ ok: true, value: [OLDER, CURRENT] })
   vi.mocked(switchToConversation).mockReset().mockResolvedValue(true)
   vi.stubGlobal('window', { refract: { conversations: { list } } })
@@ -190,6 +194,7 @@ describe('Conversations dialog selection (FR-881, FR-883, FR-885, Scenario 105)'
     expect(selectedFlags(view.rows())).toEqual([false, true])
     expect(fakes.selectedCalls.at(-1)?.file).toBe(CURRENT.file)
     expect(view.pane().props.isCurrent).toBe(true)
+    expect(view.pane().props.title).toBe('Current one')
   })
 
   it('Given the list is still loading, When the dialog has just opened, Then no tree is read yet', async () => {
@@ -238,12 +243,33 @@ describe('Conversations dialog selection (FR-881, FR-883, FR-885, Scenario 105)'
     expect(fakes.actions.setNotice).toHaveBeenCalledWith(null)
   })
 
-  it('Given a history with no earlier Conversation to list, When the read fails, Then nothing is listed and no tree is read', async () => {
+  it('Given a history, When the list read fails, Then the failure is shown as an error, not as an empty history, and no tree is read', async () => {
     list.mockResolvedValue({ ok: false, error: { code: 'internal', message: 'No history.' } })
     const view = mount()
     await view.setOpen(true)
     expect(view.rows()).toHaveLength(0)
     expect(fakes.selectedCalls.at(-1)).toBeNull()
+    expect(find(view.tree, DialogError).map((error) => error.props.message)).toContain('No history.')
+    const texts = find(view.tree, InlineStatus).map((status) => status.props.children)
+    expect(texts).not.toContain('No earlier Conversations.')
+  })
+
+  it('Given a read that failed, When the dialog is reopened and the read succeeds, Then the failure is gone', async () => {
+    list.mockResolvedValueOnce({ ok: false, error: { code: 'internal', message: 'No history.' } })
+    const view = mount()
+    await view.setOpen(true)
+    await view.setOpen(false)
+    await view.setOpen(true)
+    expect(find(view.tree, DialogError).map((error) => error.props.message)).not.toContain('No history.')
+    expect(view.rows()).toHaveLength(2)
+  })
+
+  it('Given a history with nothing to list, When the dialog opens, Then it says so and shows no error', async () => {
+    list.mockResolvedValue({ ok: true, value: [] })
+    const view = mount()
+    await view.setOpen(true)
+    expect(find(view.tree, InlineStatus).map((status) => status.props.children)).toContain('No earlier Conversations.')
+    expect(find(view.tree, DialogError).map((error) => error.props.message)).not.toContain('No history.')
   })
 })
 
@@ -271,8 +297,8 @@ describe('Conversations dialog rows (FR-885)', () => {
   it.each([
     ['the Session cannot switch', { canSwitch: false }, [true, true]],
     ['a switch is running', { switching: true }, [true, true]],
-    ['it can switch', {}, [false, true]]
-  ] as const)('Given %s, When rows render, Then opening is blocked as expected and the current row is never openable', async (_name, over, expected) => {
+    ['it can switch', {}, [false, false]]
+  ] as const)('Given %s, When rows render, Then opening is blocked as expected for every row, current included (the row hides Open itself)', async (_name, over, expected) => {
     const view = mount(over)
     await view.setOpen(true)
     expect(view.rows().map((row) => row.props.openDisabled)).toEqual(expected)
@@ -344,7 +370,7 @@ describe('Conversations dialog closing and focus (FR-884)', () => {
     await view.setOpen(true)
     const event = { preventDefault: vi.fn() }
     ;(view.content().props.onCloseAutoFocus as (event: unknown) => void)(event)
-    expect(fakes.actions.focusComposerAfterClose).toHaveBeenCalledExactlyOnceWith(event)
+    expect(focusComposerAfterClose).toHaveBeenCalledExactlyOnceWith(event)
   })
 
   it('Given a Rewind confirmation closes, When focus is restored, Then the invoking message\u2019s Rewind button takes it', async () => {
@@ -354,12 +380,26 @@ describe('Conversations dialog closing and focus (FR-884)', () => {
     vi.stubGlobal('CSS', { escape: (value: string) => value })
     const view = mount()
     await view.setOpen(true)
-    ;(view.pane().props.rewindInvokerId as { current: string | null }).current = 'e2'
+    const invoker = view.pane().props.rewindInvokerId as MutableRefObject<string | null>
+    invoker.current = 'e2'
     const confirm = find(view.tree, RewindConfirmDialog)[0] as AnyElement
-    expect((confirm.props.onCloseAutoFocus as () => boolean)()).toBe(true)
+    expect((confirm.props.onCloseAutoFocus as (event: unknown) => boolean)({ preventDefault: vi.fn() })).toBe(true)
     expect(querySelector).toHaveBeenCalledWith('[data-entry-id="e2"] [data-action="rewind"]')
     expect(focus).toHaveBeenCalledOnce()
     expect(confirm.props.actions).toBe(fakes.actions)
+  })
+
+  it('Given the composer takes focus after the Rewind confirmation closes, When focus is restored, Then the invoking button is not consulted', async () => {
+    // No `document` is stubbed: reaching for the invoking button would throw.
+    focusComposerAfterClose.mockReturnValue(true)
+    const view = mount()
+    await view.setOpen(true)
+    const invoker = view.pane().props.rewindInvokerId as MutableRefObject<string | null>
+    invoker.current = 'e2'
+    const confirm = find(view.tree, RewindConfirmDialog)[0] as AnyElement
+    const event = { preventDefault: vi.fn() }
+    expect((confirm.props.onCloseAutoFocus as (event: unknown) => boolean)(event)).toBe(true)
+    expect(focusComposerAfterClose).toHaveBeenCalledExactlyOnceWith(event)
   })
 
   it('Given the invoking message is gone, When focus is restored, Then Radix is told nothing moved', async () => {
@@ -368,6 +408,6 @@ describe('Conversations dialog closing and focus (FR-884)', () => {
     const view = mount()
     await view.setOpen(true)
     const confirm = find(view.tree, RewindConfirmDialog)[0] as AnyElement
-    expect((confirm.props.onCloseAutoFocus as () => boolean)()).toBe(false)
+    expect((confirm.props.onCloseAutoFocus as (event: unknown) => boolean)({ preventDefault: vi.fn() })).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { ConversationInfo, ConversationTree } from '../../../shared/model'
 import type { Result } from '../../../shared/ipc'
 import { treeActionMessage } from './conversationTree'
@@ -10,7 +10,6 @@ export interface SelectedConversationTree {
   error: string | null
   /** For updates that follow a successful write, such as a saved label. */
   setTree: Dispatch<SetStateAction<ConversationTree | null>>
-  reload(): Promise<void>
 }
 
 // A stopped Session has no live tree (`agent-not-running`), but its current Conversation's file is still readable.
@@ -33,7 +32,7 @@ export function useSelectedConversationTree(sessionId: string, selected: Convers
   const file = selected?.file ?? null
   const isCurrent = selected?.isCurrent ?? false
 
-  const reload = useCallback(async () => {
+  useEffect(() => {
     const mine = ++generation.current
     setTree(null)
     setError(null)
@@ -42,20 +41,17 @@ export function useSelectedConversationTree(sessionId: string, selected: Convers
       return
     }
     setLoading(true)
-    const result = await readTree(sessionId, file, isCurrent)
-    if (mine !== generation.current) return
-    setLoading(false)
-    if (result.ok) setTree(result.value)
-    else setError(treeActionMessage(result.error))
-  }, [sessionId, file, isCurrent])
-
-  useEffect(() => {
-    void reload()
+    void readTree(sessionId, file, isCurrent).then((result) => {
+      if (mine !== generation.current) return
+      setLoading(false)
+      if (result.ok) setTree(result.value)
+      else setError(treeActionMessage(result.error))
+    })
     // Invalidates a read still in flight when the selection changes or the dialog unmounts.
     return () => {
       generation.current++
     }
-  }, [reload])
+  }, [sessionId, file, isCurrent])
 
-  return { tree, loading, error, setTree, reload }
+  return { tree, loading, error, setTree }
 }

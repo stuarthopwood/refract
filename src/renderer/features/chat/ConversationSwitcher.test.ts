@@ -1,6 +1,7 @@
 // The repo has no jsdom, so the history list is checked as the markup its rows render and through the pure
 // helpers the switcher and its delete flow share (sizes, total, refusals, freed-space message).
 import { createElement } from 'react'
+import { formatFullDateTime } from '@/components/relative-time'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -26,7 +27,7 @@ vi.mock('./useConversationDelete', () => ({
   }
 }))
 vi.mock('./useSelectedConversationTree', () => ({
-  useSelectedConversationTree: () => ({ tree: null, loading: false, error: null, setTree: vi.fn(), reload: vi.fn() })
+  useSelectedConversationTree: () => ({ tree: null, loading: false, error: null, setTree: vi.fn() })
 }))
 
 import {
@@ -61,7 +62,7 @@ describe('Conversation size and total (SC-032)', () => {
   it('Given a Conversation, When its row renders, Then the size shows and a delete button is named for it', () => {
     const html = row(conversation())
     expect(html).toContain('2.0 KB')
-    expect(html).toContain(`aria-label="Delete Fix the build, ${new Date('2026-11-01T10:00:00Z').toLocaleString()}"`)
+    expect(html).toContain(`aria-label="Delete Fix the build, ${formatFullDateTime('2026-11-01T10:00:00Z')}"`)
   })
 
   it('Given a Conversation with no title, When its row renders, Then the fallback title is used', () => {

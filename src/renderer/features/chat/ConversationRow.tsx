@@ -1,17 +1,21 @@
-import { memo, useMemo, type AriaRole } from 'react'
-import { GitBranchIcon, Trash2Icon } from 'lucide-react'
+import { memo, useId, useMemo, type AriaRole } from 'react'
+import { Trash2Icon } from 'lucide-react'
+import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
+import { RelativeTime, formatFullDateTime } from '@/components/relative-time'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatByteSize } from '@/lib/formatBytes'
 import { cn } from '@/lib/utils'
 import type { ConversationInfo } from '../../../shared/model'
 import { conversationTitle } from './conversationDelete'
 
+export const SWITCH_BLOCKED_REASON = 'Switching is unavailable while the agent is working.'
+
 interface ConversationRowProps {
   conversation: ConversationInfo
-  /** Opening is blocked (the agent is working, a switch is running, or this is the current one). */
+  /** Switching is blocked (the agent is working or a switch is running). The current Conversation has no Open button at all. */
   openDisabled: boolean
   deleting: boolean
   /** The Conversation whose tree the dialog shows; independent of which one is current. */
@@ -22,37 +26,34 @@ interface ConversationRowProps {
   onDelete(conversation: ConversationInfo): void
 }
 
-// A pressed select button takes the muted fill; forced-colors swaps the fill for a border.
-const SELECT_BUTTON_CLASS = 'aria-pressed:bg-muted aria-pressed:text-accent-text forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]'
-
 export const ConversationRow = memo(function ConversationRow({ conversation, openDisabled, deleting, selected, onOpen, onSelect, onDelete }: ConversationRowProps) {
   const title = conversationTitle(conversation)
-  const created = useMemo(() => new Date(conversation.createdAt).toLocaleString(), [conversation.createdAt])
+  const created = useMemo(() => formatFullDateTime(conversation.createdAt), [conversation.createdAt])
   const size = formatByteSize(conversation.sizeBytes)
+  const reasonId = useId()
   const blocked = openDisabled || deleting
   return (
-    <li data-conversation-file={conversation.file} className="flex min-w-0 items-center gap-1">
+    <li data-conversation-file={conversation.file} className="relative flex min-w-0 items-center gap-1 border-b border-border last:border-b-0">
+      {selected && <ActiveIndicatorBar />}
       <Tooltip>
         <TooltipTrigger asChild aria-describedby={undefined}>
           <Button
             variant="ghost"
-            aria-disabled={blocked}
+            aria-pressed={selected}
             aria-current={conversation.isCurrent}
-            data-selected={selected ? '' : undefined}
-            onClick={() => {
-              if (!blocked) onOpen(conversation.file)
-            }}
+            onClick={() => onSelect(conversation.file)}
             data-choice-item
-            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l-2 border-transparent px-2 py-2 text-left whitespace-normal focus-visible:border-ring aria-disabled:opacity-50 aria-[current=true]:opacity-100 data-selected:border-l-active-indicator data-selected:bg-muted data-selected:font-semibold"
+            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-0.5 rounded-none border-0 px-2 py-1.5 text-left whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]"
           >
-            <span className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 truncate">{title}</span>
+            <span className="flex items-baseline gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+              <RelativeTime value={conversation.createdAt} focusable={false} className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" />
+            </span>
+            <span className="flex min-w-0 items-center gap-2 text-xs font-normal text-muted-foreground">
               {conversation.isCurrent && <Badge variant="secondary">Current</Badge>}
+              <span className="shrink-0 tabular-nums">{deleting ? 'Deleting…' : size}</span>
+              {conversation.preview && <span className="min-w-0 truncate">{conversation.preview}</span>}
             </span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              {created} · {deleting ? 'Deleting…' : size}
-            </span>
-            {conversation.preview && <span className="truncate text-xs text-muted-foreground">{conversation.preview}</span>}
           </Button>
         </TooltipTrigger>
         <TooltipContent
@@ -62,16 +63,36 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
           className="flex-col items-start [overflow-wrap:anywhere] max-w-[min(20rem,var(--radix-tooltip-content-available-width))]"
         >
           <p>{title}</p>
-          <p className="text-muted-foreground">
+          <p className="tabular-nums text-muted-foreground">
             {created} · {size}
           </p>
           {conversation.preview && <p className="text-muted-foreground">{conversation.preview}</p>}
         </TooltipContent>
       </Tooltip>
-      <IconButton label={`Show tree of ${title}, ${created}`} aria-pressed={selected} className={SELECT_BUTTON_CLASS} onClick={() => onSelect(conversation.file)}>
-        <GitBranchIcon />
-      </IconButton>
-      <IconButton label={`Delete ${title}, ${created}`} aria-disabled={deleting} className="aria-disabled:opacity-50" onClick={() => !deleting && onDelete(conversation)}>
+      {!conversation.isCurrent && (
+        <>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={`Open ${title}, ${created}`}
+            aria-disabled={blocked}
+            aria-describedby={blocked ? reasonId : undefined}
+            className="aria-disabled:opacity-50"
+            data-action="open"
+            onClick={() => {
+              if (!blocked) onOpen(conversation.file)
+            }}
+          >
+            Open
+          </Button>
+          {blocked && (
+            <span id={reasonId} className="sr-only">
+              {SWITCH_BLOCKED_REASON}
+            </span>
+          )}
+        </>
+      )}
+      <IconButton variant="ghost-destructive" label={`Delete ${title}, ${created}`} aria-disabled={deleting} className="aria-disabled:opacity-50" onClick={() => !deleting && onDelete(conversation)}>
         <Trash2Icon />
       </IconButton>
     </li>

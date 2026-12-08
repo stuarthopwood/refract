@@ -5,11 +5,10 @@ import { IconButton } from '@/components/IconButton'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { notify } from '@/state'
 import type { ConversationInfo } from '../../../shared/model'
 import { switchToConversation } from './conversationActions'
 import { ConversationRow } from './ConversationRow'
-import { historySummary } from './conversationDelete'
+import { conversationTitle, historySummary } from './conversationDelete'
 import { ConversationDeleteDialog } from './ConversationDeleteDialog'
 import { FILES_NOT_CHANGED } from './conversationTree'
 import { ConversationTreePane, focusRewindInvoker } from './ConversationTreePane'
@@ -34,6 +33,7 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
   const [open, setOpen] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [conversations, setConversations] = useState<ConversationInfo[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const rewindInvokerId = useRef<string | null>(null)
   // Where focus goes once a deleted row has left the list: a neighbouring row's file, or null for the heading.
@@ -75,11 +75,13 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
     setActionError(null)
     setNotice(null)
     setSelectedFile(null)
+    setLoadError(null)
     setLoadingHistory(true)
     const result = await window.refract.conversations.list(sessionId)
     setLoadingHistory(false)
     if (!result.ok) {
-      notify(result.error)
+      setConversations([])
+      setLoadError(result.error.message)
       return
     }
     setConversations(result.value)
@@ -121,21 +123,21 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
               Select a Conversation to see its messages. Rewind continues the current Conversation from a message. Fork copies it up to a message into a new one. {FILES_NOT_CHANGED}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex min-h-0 flex-col gap-4 sm:flex-row">
-            <div className="flex min-h-0 min-w-0 shrink flex-col gap-2 overflow-x-hidden overflow-y-auto sm:w-2/5 sm:shrink-0">
+          <div className="flex min-h-0 flex-col gap-3 sm:flex-row sm:gap-4">
+            <div className="flex max-h-[40%] min-h-0 min-w-0 shrink-0 flex-col gap-2 overflow-x-hidden overflow-y-auto border-b border-border pb-3 sm:max-h-none sm:w-2/5 sm:border-b-0 sm:pb-0">
               {loadingHistory ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
-              ) : conversations.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No earlier Conversations.</p>
+                <InlineStatus tone="loading" density="compact">Loading…</InlineStatus>
+              ) : loadError ? null : conversations.length === 0 ? (
+                <InlineStatus density="compact">No earlier Conversations.</InlineStatus>
               ) : (
                 <>
                   <p className="text-xs text-muted-foreground">{historySummary(conversations)}</p>
-                  <ul ref={listRef} className="flex min-w-0 flex-col gap-1">
+                  <ul ref={listRef} className="flex min-w-0 flex-col">
                     {conversations.map((info) => (
                       <ConversationRow
                         key={info.file}
                         conversation={info}
-                        openDisabled={!canSwitch || switching || info.isCurrent}
+                        openDisabled={!canSwitch || switching}
                         deleting={remove.deleting.has(info.file)}
                         selected={info.file === selected?.file}
                         onOpen={handleOpenConversation}
@@ -149,17 +151,17 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
               <InlineStatus tone="notice" density="compact" className={cn('p-0', !remove.status && 'sr-only')}>
                 {remove.status}
               </InlineStatus>
+              <DialogError message={loadError} />
               <DialogError message={remove.failure} />
             </div>
-            <div className="flex min-h-0 min-w-0 shrink flex-col overflow-x-hidden overflow-y-auto sm:flex-1">
-              <ConversationTreePane
-                sessionId={sessionId}
-                selected={selectedTree}
-                isCurrent={selected?.isCurrent ?? false}
-                conversation={conversation}
-                rewindInvokerId={rewindInvokerId}
-              />
-            </div>
+            <ConversationTreePane
+              sessionId={sessionId}
+              selected={selectedTree}
+              title={selected ? conversationTitle(selected) : null}
+              isCurrent={selected?.isCurrent ?? false}
+              conversation={conversation}
+              rewindInvokerId={rewindInvokerId}
+            />
           </div>
         </DialogContent>
       </Dialog>
@@ -167,7 +169,10 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
         sessionId={sessionId}
         actions={conversation}
         // The Rewind button that opened the confirmation is the one place focus can return to; when the dialog has already closed it is gone.
-        onCloseAutoFocus={() => focusRewindInvoker(rewindInvokerId.current)}
+        onCloseAutoFocus={(event) => {
+          if (focusComposerAfterClose(event)) return true
+          return focusRewindInvoker(rewindInvokerId.current)
+        }}
       />
       <ConversationDeleteDialog remove={remove} />
     </>
