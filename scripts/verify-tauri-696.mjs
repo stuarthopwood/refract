@@ -341,6 +341,54 @@ async function main() {
       check(!(await cdp.evaluate(`${DIALOG}.innerText`)).includes(NOT_IDLE_REASON), 'the reason goes away once the Session is idle');
       await closeDialog();
     });
+
+    // --- 6. One merged dialog; a non-current Conversation's tree comes from its file (Session C holds two after the Fork in s4). ---
+    await openSession(c.id);
+    await scenario('s6-merged-dialog-non-current', 'one dialog holds the list and the tree; a non-current Conversation loads read-only and stacks at 320 px', async () => {
+      await cdp.click(treeButton(c.id));
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-conversation-file]').length === 2`, { timeoutMs: 15_000, label: 'two Conversations listed' });
+      const dialogs = await cdp.evaluate(`document.querySelectorAll('[role="dialog"]').length`);
+      const shape = await cdp.evaluate(`(() => { const d = ${DIALOG}; return { list: !!d.querySelector('[data-conversation-file]'), pane: !!d.querySelector('[data-slot="conversation-tree-pane"]') }; })()`);
+      const separate = await cdp.evaluate(`Array.from(document.querySelectorAll('[role="dialog"]')).some((d) => d.getAttribute('aria-label') === 'Conversation tree' || d.querySelector('[role="heading"], h2')?.textContent?.trim() === 'Conversation tree')`);
+      check(dialogs === 1 && shape.list && shape.pane, `the history button opens one dialog holding the list and the tree pane (dialogs ${dialogs}, ${JSON.stringify(shape)})`);
+      check(!separate, 'no dialog is named "Conversation tree"');
+
+      const nonCurrent = `${DIALOG}.querySelector('[data-conversation-file]:not(:has([aria-current="true"]))')`;
+      const file = await cdp.evaluate(`${nonCurrent}?.dataset.conversationFile ?? null`);
+      check(!!file, 'a non-current Conversation row exists');
+      await cdp.click(`(${nonCurrent}).querySelector('[aria-label^="Show tree of"]')`);
+      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'non-current tree settled' });
+      const pressed = await cdp.evaluate(`(${nonCurrent}).querySelector('[aria-label^="Show tree of"]')?.getAttribute('aria-pressed')`);
+      const rows = await readRows();
+      const paneAlert = await cdp.evaluate(`!!${DIALOG}.querySelector('[data-slot="conversation-tree-pane"] [role="alert"]')`);
+      check(pressed === 'true' && rows.length > 0 && !paneAlert, `selecting the non-current Conversation loads its messages, not an error (rows ${rows.length}, error ${paneAlert})`);
+
+      const reasonText = 'Switch to this Conversation to rewind or fork.';
+      check((await cdp.evaluate(`${DIALOG}.innerText`)).includes(reasonText), 'the reason "Switch to this Conversation to rewind or fork." is visible');
+      check(rows.length > 0 && rows.every((r) => r.rewindDisabled === 'true' && r.forkDisabled === 'true'), 'Rewind and Fork are disabled on every row of the non-current Conversation');
+      const linked = await cdp.evaluate(`Array.from(${DIALOG}.querySelectorAll('[aria-label^="Rewind to here"], [aria-label^="Fork from here"]')).every((b) => { const id = b.getAttribute('aria-describedby'); return !!id && document.getElementById(id)?.textContent.includes(${JSON.stringify(reasonText)}); })`);
+      check(linked, 'every Rewind and Fork button is aria-describedby the reason element');
+      await shot('10-non-current-tree.png');
+
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: false });
+      try {
+        await sleep(500);
+        const layout = await cdp.evaluate(`(() => {
+          const d = ${DIALOG}; const r = (el) => el.getBoundingClientRect();
+          const list = d.querySelector('[data-conversation-file]').closest('ul').getBoundingClientRect();
+          const pane = r(d.querySelector('[data-slot="conversation-tree-pane"]'));
+          const dr = r(d);
+          const clipped = Array.from(d.querySelectorAll('[data-conversation-file], [data-slot="conversation-tree-pane"]')).some((el) => r(el).right > dr.right + 1 || r(el).left < dr.left - 1);
+          return { listAbove: list.bottom <= pane.top + 1, sameColumn: Math.abs(list.left - pane.left) < 4, clipped, hScroll: d.scrollWidth > d.clientWidth + 1, docScroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
+        })()`);
+        check(layout.listAbove && layout.sameColumn, `at 320 px the list sits above the pane (${JSON.stringify(layout)})`);
+        check(!layout.clipped && !layout.hScroll && !layout.docScroll, `at 320 px nothing is clipped horizontally (${JSON.stringify(layout)})`);
+        await shot('11-stacked-320.png');
+      } finally {
+        await cdp.send('Emulation.clearDeviceMetricsOverride');
+      }
+      await closeDialog();
+    });
   } catch (err) {
     failures.push(`unhandled: ${err?.stack ?? err}`);
     console.error(`${LOG}: unhandled error:`, err?.stack ?? err);
