@@ -14,7 +14,7 @@ import { ChecklistDrawer } from './ChecklistDrawer'
 import { ChecklistRail } from './ChecklistRail'
 import { DependenciesDrawer } from './DependenciesDrawer'
 import { ScheduleDrawer } from './ScheduleDrawer'
-import { drawerId, drawerLabel, drawerTriggerId } from './row-drawers'
+import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
   canDoItem,
   canRefocusAfterSend,
@@ -216,7 +216,7 @@ export function ChecklistItemControlsView({
       <ItemNoteLine note={note} />
       {drawer}
       {open && (
-        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} onClose={onClose}>
+        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} fallbackTriggerIds={drawerTriggerIds('askValue', item.id)} onClose={onClose}>
           <div className="flex flex-col gap-1">
             {hasValue && (
               <p className="whitespace-pre-wrap break-words text-xs">
@@ -314,7 +314,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
 
   const sideDrawer =
     openKind === 'schedule' || openKind === 'deps' ? (
-      <ChecklistDrawer id={drawerId(openKind, item.id)} label={drawerLabel(openKind, item.text)} triggerId={openTriggerId ?? ''} onClose={() => drafts().closeDrawer(key)}>
+      <ChecklistDrawer id={drawerId(openKind, item.id)} label={drawerLabel(openKind, item.text)} triggerId={openTriggerId ?? ''} fallbackTriggerIds={drawerTriggerIds(openKind, item.id)} onClose={() => drafts().closeDrawer(key)}>
         {openKind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
       </ChecklistDrawer>
     ) : undefined

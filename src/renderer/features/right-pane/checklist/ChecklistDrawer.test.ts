@@ -5,12 +5,14 @@ import { describe, expect, it, vi, type Mock } from 'vitest'
 import { IconButton } from '@/components/IconButton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChecklistDrawer, type ChecklistDrawerProps } from './ChecklistDrawer'
+import { drawerTriggerId, drawerTriggerIds } from './row-drawers'
 
 const props = (overrides: Partial<ChecklistDrawerProps> = {}): ChecklistDrawerProps => ({
   id: 'drawer-1',
   label: 'Schedule and reminder',
   triggerId: 'trigger-1',
   onClose: () => {},
+  fallbackTriggerIds: [],
   children: createElement('p', null, 'body'),
   ...overrides
 })
@@ -102,5 +104,57 @@ describe('ChecklistDrawer', () => {
     closeButton().props.onClick({ currentTarget: standIn({}, row) } as unknown as MouseEvent<HTMLElement>)
     expect(row.setAttribute).toHaveBeenCalledWith('tabindex', '-1')
     expect(row.focus).toHaveBeenCalledOnce()
+  })
+
+  describe('a trigger that is gone (FR-891)', () => {
+    const close = (kind: Parameters<typeof drawerTriggerIds>[0], openedFrom: string, mounted: Record<string, { focus: () => void }>, row: Row) =>
+      closeButton({ triggerId: openedFrom, fallbackTriggerIds: drawerTriggerIds(kind, 'a') }).props.onClick({ currentTarget: standIn(mounted, row) } as unknown as MouseEvent<HTMLElement>)
+
+    it('a_schedule_saved_from_none_to_duration_returns_focus_to_the_bell_the_upcoming_step_mounts', () => {
+      const bell = { focus: vi.fn() }
+      const tick = { focus: vi.fn() }
+      close('schedule', drawerTriggerId('schedule', 'a'), { [drawerTriggerId('bell', 'a')]: bell }, makeRow([tick]))
+      expect(bell.focus).toHaveBeenCalledOnce()
+      expect(tick.focus).not.toHaveBeenCalled()
+    })
+
+    it('a_schedule_saved_from_the_chip_to_none_returns_focus_to_the_schedule_button', () => {
+      const schedule = { focus: vi.fn() }
+      const tick = { focus: vi.fn() }
+      close('schedule', drawerTriggerId('chip', 'a'), { [drawerTriggerId('schedule', 'a')]: schedule }, makeRow([tick]))
+      expect(schedule.focus).toHaveBeenCalledOnce()
+      expect(tick.focus).not.toHaveBeenCalled()
+    })
+
+    it('the_chip_comes_before_the_bell_when_both_stand_for_the_drawer', () => {
+      const chip = { focus: vi.fn() }
+      const bell = { focus: vi.fn() }
+      close('schedule', drawerTriggerId('schedule', 'a'), { [drawerTriggerId('chip', 'a')]: chip, [drawerTriggerId('bell', 'a')]: bell }, makeRow([]))
+      expect(chip.focus).toHaveBeenCalledOnce()
+      expect(bell.focus).not.toHaveBeenCalled()
+    })
+
+    it('with_no_stand_in_mounted_focus_still_falls_back_to_the_row', () => {
+      const tick = { focus: vi.fn() }
+      close('schedule', drawerTriggerId('chip', 'a'), {}, makeRow([tick]))
+      expect(tick.focus).toHaveBeenCalledOnce()
+    })
+
+    it('escape_follows_the_same_search', () => {
+      const bell = { focus: vi.fn() }
+      shell({ triggerId: drawerTriggerId('schedule', 'a'), fallbackTriggerIds: drawerTriggerIds('schedule', 'a') }).props.onKeyDown({
+        key: 'Escape',
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        currentTarget: standIn({ [drawerTriggerId('bell', 'a')]: bell }, makeRow([{ focus: vi.fn() }]))
+      } as unknown as KeyboardEvent<HTMLElement>)
+      expect(bell.focus).toHaveBeenCalledOnce()
+    })
+
+    it('each_kind_lists_only_the_controls_that_exist_for_it_in_search_order', () => {
+      expect(drawerTriggerIds('schedule', 'a')).toEqual([drawerTriggerId('chip', 'a'), drawerTriggerId('bell', 'a'), drawerTriggerId('schedule', 'a')])
+      expect(drawerTriggerIds('askValue', 'a')).toEqual([drawerTriggerId('ask', 'a'), drawerTriggerId('valueSet', 'a')])
+      expect(drawerTriggerIds('deps', 'a')).toEqual([drawerTriggerId('deps', 'a')])
+    })
   })
 })

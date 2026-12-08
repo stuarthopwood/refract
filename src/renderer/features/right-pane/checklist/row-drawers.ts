@@ -8,6 +8,16 @@ export const drawerId = (kind: DrawerKind, itemId: string): string => `checklist
 
 export const drawerTriggerId = (name: DrawerTriggerName, itemId: string): string => `checklist-item-${name}-${itemId}`
 
+// Ask / Value's "Needs a value" call to action reuses the `ask` control's DOM id, and Dependencies' "Waiting on" is part of the one `deps` control.
+const KIND_TRIGGERS: Record<DrawerKind, readonly DrawerTriggerName[]> = {
+  schedule: ['chip', 'bell', 'schedule'],
+  askValue: ['ask', 'valueSet'],
+  deps: ['deps']
+}
+
+/** Every control that can stand for a drawer kind on a row, in the order focus looks for one when the opening control is gone. */
+export const drawerTriggerIds = (kind: DrawerKind, itemId: string): readonly string[] => KIND_TRIGGERS[kind].map((name) => drawerTriggerId(name, itemId))
+
 const LABELS: Record<DrawerKind, string> = {
   schedule: 'Schedule and reminder for',
   deps: 'Dependencies for',

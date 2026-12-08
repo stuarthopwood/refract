@@ -250,5 +250,10 @@ describe('ChecklistItemControls', () => {
     it('a_step_without_a_value_opens_on_ask_agent', () => {
       expect(opensOnValue(makeItem({ id: 'c' }), { triggerId: drawerTriggerId('ask', 'c') })).toBe(false)
     })
+
+    it('the_ask_value_drawer_lets_focus_fall_back_to_the_other_control_that_stands_for_it', () => {
+      const drawer = buttonWith(view(saved, { open: true, triggerId: drawerTriggerId('valueSet', 'a') }), (props) => 'fallbackTriggerIds' in props)
+      expect(drawer?.props.fallbackTriggerIds).toEqual([drawerTriggerId('ask', 'a'), drawerTriggerId('valueSet', 'a')])
+    })
   })
 })

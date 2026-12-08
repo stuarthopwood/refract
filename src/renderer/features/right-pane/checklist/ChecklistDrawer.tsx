@@ -21,10 +21,11 @@ interface RowLike extends FocusableLike {
   setAttribute: (name: string, value: string) => void
 }
 
-/** Focus goes to the control that opened the drawer; if it is gone, to the first other control in the row, then the row itself, so it never lands on `<body>`. */
-export const returnFocusFromDrawer = (from: DrawerPartLike, triggerId: string): void => {
-  const trigger = from.ownerDocument.getElementById(triggerId)
-  if (trigger !== null) {
+/** Focus goes to the control that opened the drawer; if it is gone, to the control now standing for the same drawer, then the first other control in the row, then the row itself, so it never lands on `<body>`. */
+export const returnFocusFromDrawer = (from: DrawerPartLike, triggerId: string, fallbackTriggerIds: readonly string[]): void => {
+  for (const id of [triggerId, ...fallbackTriggerIds]) {
+    const trigger = from.ownerDocument.getElementById(id)
+    if (trigger === null) continue
     trigger.focus()
     return
   }
@@ -41,8 +42,8 @@ export const returnFocusFromDrawer = (from: DrawerPartLike, triggerId: string): 
 }
 
 /** Closes the drawer after moving focus out of it, because it unmounts and focus would otherwise fall to `<body>`. */
-export const dismissDrawer = (from: DrawerPartLike, triggerId: string, onClose: () => void): void => {
-  returnFocusFromDrawer(from, triggerId)
+export const dismissDrawer = (from: DrawerPartLike, triggerId: string, fallbackTriggerIds: readonly string[], onClose: () => void): void => {
+  returnFocusFromDrawer(from, triggerId, fallbackTriggerIds)
   onClose()
 }
 
@@ -52,22 +53,24 @@ export interface ChecklistDrawerProps {
   label: string
   /** The DOM id of the control that opened the drawer, which gets focus back on close. */
   triggerId: string
+  /** Every control that can stand for this drawer's kind, tried in order when `triggerId` is no longer mounted (the rail swaps controls after a save). */
+  fallbackTriggerIds: readonly string[]
   onClose: () => void
   children: ReactNode
 }
 
 /** The shell every per-row drawer shares: a labelled region with a Close button and Escape, both returning focus to the trigger. */
-export function ChecklistDrawer({ id, label, triggerId, onClose, children }: ChecklistDrawerProps) {
+export function ChecklistDrawer({ id, label, triggerId, fallbackTriggerIds, onClose, children }: ChecklistDrawerProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()
-    dismissDrawer(event.currentTarget, triggerId, onClose)
+    dismissDrawer(event.currentTarget, triggerId, fallbackTriggerIds, onClose)
   }
   return (
     <div id={id} role="region" aria-label={label} data-slot="checklist-drawer" className="flex items-start gap-2" onKeyDown={onKeyDown}>
       <div className="min-w-0 flex-1">{children}</div>
-      <IconButton label="Close" shortcut={['Esc']} onClick={(event) => dismissDrawer(event.currentTarget, triggerId, onClose)}>
+      <IconButton label="Close" shortcut={['Esc']} onClick={(event) => dismissDrawer(event.currentTarget, triggerId, fallbackTriggerIds, onClose)}>
         <XIcon aria-hidden />
       </IconButton>
     </div>
