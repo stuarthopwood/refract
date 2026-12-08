@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { TimeChipView } from './TimeChip'
+import { markupText } from '../../settings/markupText'
 import { makeItem } from './checklist-fixtures'
 
 const start = Date.parse('2026-12-04T10:00:00Z')
@@ -59,7 +60,7 @@ describe('TimeChipView', () => {
     expect(html).toContain('<span class="sr-only">, 3381 minutes overdue</span>')
     expect(html).not.toMatch(/aria-description|aria-label|aria-labelledby/)
     // The visible words stay as they were; the minutes only follow them.
-    expect(html.replace(/<[^>]*>/g, '')).toBe('Overdue 2d 8h, 3381 minutes overdue')
+    expect(markupText(html)).toBe('Overdue 2d 8h, 3381 minutes overdue')
     expect(html).toContain('<span>Overdue 2d 8h</span>')
   })
 
