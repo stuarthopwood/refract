@@ -242,7 +242,11 @@ async function main() {
         cursor++;
         const root = process.env.REFRACT_FAKE_OMP_SERVE_ROOT;
         if (!root) throw new Error('__serve__ needs REFRACT_FAKE_OMP_SERVE_ROOT');
-        serve = createServe({ emit, root, cwd: process.cwd(), pid: process.pid, env: process.env });
+        const writeLine = (text) => {
+          debugLog(`pid=${process.pid} WRITE ${text.slice(0, 120)} (${text.length} chars)`);
+          process.stdout.write(text + '\n');
+        };
+        serve = createServe({ emit, writeLine, root, cwd: process.cwd(), pid: process.pid, env: process.env });
         waitingFor = null;
         return;
       }

@@ -2,7 +2,8 @@
 // Files go in `<REFRACT_FAKE_OMP_SERVE_ROOT>/<cwd basename>/`; `serve-procs.jsonl` maps pid to dir. A `prompt` containing `HOLD`
 // stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued`.
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
-// `REFRACT_FAKE_OMP_TREE_SEED` (fake-omp-tree.mjs) seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals.
+// `REFRACT_FAKE_OMP_TREE_SEED` (fake-omp-tree.mjs) seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals;
+// `..._TREE_CHUNK_BYTES`: N sends the get_tree response as `rpc_chunk` lines of N bytes, as omp does for a large frame (#2534).
 // `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs`.
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -24,7 +25,15 @@ const PREWALK_NOTICES = {
 /** `2026-11-19T10:15:30.123Z` as omp names files: `:` and `.` become `-`. */
 export const fileStamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
-export function createServe({ emit, root, cwd, pid, env }) {
+export const chunkLines = (text, part, chunkId) => {
+  const bytes = Buffer.from(text, 'utf8');
+  const count = Math.ceil(bytes.length / part);
+  return Array.from({ length: count }, (_, index) =>
+    JSON.stringify({ type: 'rpc_chunk', chunkId, index, count, byteLength: bytes.length, data: bytes.subarray(index * part, (index + 1) * part).toString('base64') })
+  );
+};
+
+export function createServe({ emit, writeLine, root, cwd, pid, env }) {
   const dir = path.join(root, path.basename(cwd));
   let prewalkArmed = false;
   mkdirSync(dir, { recursive: true });
@@ -138,8 +147,14 @@ export function createServe({ emit, root, cwd, pid, env }) {
       case 'get_messages':
         if (tree) return reply({ data: { messages: tree.messages(), totalMessages: tree.messages().length } });
         return reply({ data: { messages: [], totalMessages: 0 } });
-      case 'get_tree':
-        return tree ? reply({ data: tree.getTree() }) : reply();
+      case 'get_tree': {
+        if (!tree) return reply();
+        const text = tree.getTreeFrame(cmd.id);
+        const part = Number(env.REFRACT_FAKE_OMP_TREE_CHUNK_BYTES) || 0;
+        if (part > 0) for (const line of chunkLines(text, part, `tree-${cmd.id}`)) writeLine(line);
+        else writeLine(text);
+        return;
+      }
       case 'navigate_tree':
         return tree ? treeReply(tree.navigate(cmd.entryId)) : reply();
       case 'fork': {
