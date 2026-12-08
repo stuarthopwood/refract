@@ -67,7 +67,7 @@ A vertical stack of radio buttons wastes height in a narrow pane.
 
 - Lay a row out on grid tracks, for example `grid-cols-[18px_1fr_auto]`, with `min-w-0` on the middle track. Right-aligned times, durations and counts then form one straight column down the list.
 - Apply `tabular-nums` to every time, duration, ratio, byte counter and count. Use `font-code` only for identifiers such as a branch.
-- Sizes come from the type scale (`text-readout`, `text-xs`, `text-micro`), never a bare `text-[13px]`. See [Typography and spacing](foundations-typography-spacing.md).
+- Sizes come from each surface's documented type ladder, never a bare `text-[13px]`. The session list uses only `text-sm` and `text-xs`, with no 10px or 11px text, so `text-micro` is out. `text-readout` belongs to the status line (`ReadoutItem.tsx`) alone. See [Typography and spacing](foundations-typography-spacing.md).
 
 ### R8. One-row headers, one reveal rule, grouped menus
 
