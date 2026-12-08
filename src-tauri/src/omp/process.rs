@@ -4,6 +4,7 @@
 mod chunk_base64;
 pub(crate) mod frame_json;
 mod latency;
+mod line_splitter;
 pub use frame_json::DeepValue;
 pub use latency::RpcSample;
 
@@ -370,7 +371,7 @@ impl OmpProcess {
     /// the returned `Value` is always safe to drop recursively.
     pub async fn request(&self, cmd: Value, timeout_ms: u64) -> Result<Value, ProcessError> {
         let res = self.request_deep(cmd, timeout_ms).await?;
-        if frame_json::exceeds_depth(&res, frame_json::MAX_EVENT_DEPTH) {
+        if res.depth() > frame_json::MAX_EVENT_DEPTH {
             return Err(ProcessError::new(
                 "OmpProcess: response is nested too deeply for this command",
             ));
@@ -533,10 +534,8 @@ async fn exit_wait_task(mut child: Child, inner: Arc<Inner>) {
 }
 
 async fn stdout_reader_task(mut stdout: ChildStdout, inner: Arc<Inner>) {
-    let mut buf: Vec<u8> = Vec::new();
+    let mut lines = line_splitter::LineSplitter::new(MAX_REASSEMBLED_BYTES);
     let mut read_buf = [0u8; 8192];
-    // Bytes before this index are known newline-free, so a long line is not rescanned per read.
-    let mut scanned = 0usize;
     loop {
         let n = match stdout.read(&mut read_buf).await {
             Ok(0) => break,
@@ -546,24 +545,7 @@ async fn stdout_reader_task(mut stdout: ChildStdout, inner: Arc<Inner>) {
                 break;
             }
         };
-        buf.extend_from_slice(&read_buf[..n]);
-        while let Some(rel) = buf[scanned..].iter().position(|&b| b == b'\n') {
-            let pos = scanned + rel;
-            let line = String::from_utf8_lossy(&buf[..pos]).into_owned();
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                handle_line(trimmed, &inner);
-            }
-            // Positions shift after this drain, so the next search restarts from the front.
-            buf.drain(..=pos);
-            scanned = 0;
-        }
-        scanned = buf.len();
-        if buf.len() as u64 > MAX_REASSEMBLED_BYTES {
-            log::error!("OmpProcess: stdout buffered {} bytes with no newline (ceiling {MAX_REASSEMBLED_BYTES}); dropping", buf.len());
-            buf.clear();
-            scanned = 0;
-        }
+        lines.push(&read_buf[..n], |line| handle_line(line, &inner));
     }
 }
 
@@ -631,7 +613,7 @@ fn dispatch_frame(frame_type: &str, frame: DeepValue, raw_len: usize, inner: &Ar
         return;
     }
     // Only a response may be deep: every other frame is cloned and fanned out to subscribers.
-    if frame_json::exceeds_depth(&frame, frame_json::MAX_EVENT_DEPTH) {
+    if frame.depth() > frame_json::MAX_EVENT_DEPTH {
         log::error!(
             "OmpProcess: dropping a {frame_type} frame nested too deeply, length {raw_len} bytes"
         );

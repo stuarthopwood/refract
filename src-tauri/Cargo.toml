@@ -38,7 +38,7 @@ tauri-plugin-notification = "2.6.0"
 tauri-plugin-single-instance = "2.5.3"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 # `unbounded_depth` + `serde_stacker` parse a `get_tree` answer for a long Conversation, which nests
-# two JSON levels per message, past serde_json's 128-level limit (issue #2534).
+# two JSON levels per message, past serde_json's 128-level limit.
 serde_json = { version = "1.0.154", features = ["unbounded_depth"] }
 serde_stacker = "0.1"
 tokio = { version = "1.53.2", features = ["full"] }

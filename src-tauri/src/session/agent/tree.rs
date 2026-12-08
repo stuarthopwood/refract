@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use crate::omp::process::{DeepValue, OmpProcess};
+use crate::omp::process::OmpProcess;
 use crate::omp::transcript::TranscriptState;
 use crate::store::registry::SessionPatch;
 
@@ -73,10 +73,8 @@ impl SessionAgent {
         proc: &OmpProcess,
         cmd: Value,
         timeout_ms: u64,
-    ) -> Result<DeepValue, AgentError> {
-        proc.request_deep(cmd, timeout_ms)
-            .await
-            .map_err(tree_failed)
+    ) -> Result<Value, AgentError> {
+        proc.request(cmd, timeout_ms).await.map_err(tree_failed)
     }
 
     /// The current Conversation's message entries with their labels. Works while a turn runs.
@@ -84,13 +82,11 @@ impl SessionAgent {
         let proc = self
             .tree_process("read the Conversation tree", false)
             .await?;
-        let res = self
-            .tree_request(
-                &proc,
-                json!({ "type": "get_tree" }),
-                DEFAULT_REQUEST_TIMEOUT_MS,
-            )
-            .await?;
+        // Only `get_tree` may answer deeper than 128 levels; every other command stays depth-guarded.
+        let res = proc
+            .request_deep(json!({ "type": "get_tree" }), DEFAULT_REQUEST_TIMEOUT_MS)
+            .await
+            .map_err(tree_failed)?;
         Ok(project_tree(data_of(&res)?))
     }
 
