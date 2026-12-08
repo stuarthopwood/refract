@@ -2,8 +2,7 @@
 // Files go in `<REFRACT_FAKE_OMP_SERVE_ROOT>/<cwd basename>/`; `serve-procs.jsonl` maps pid to dir. A `prompt` containing `HOLD`
 // stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued`.
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
-// `REFRACT_FAKE_OMP_TREE_SEED` (fake-omp-tree.mjs) seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals;
-// `..._TREE_CHUNK_BYTES`: N sends the get_tree response as `rpc_chunk` lines of N bytes, as omp does for a large frame (#2534).
+// `REFRACT_FAKE_OMP_TREE_SEED` seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals; `..._TREE_CHUNK_BYTES`: N chunks get_tree (#2534).
 // `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs`.
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
