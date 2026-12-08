@@ -6,7 +6,10 @@ const DRAWER_SLOT = '[data-slot="checklist-drawer"]'
 const ROW = '[data-checklist-item]'
 const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
 
-const OPEN_FOCUS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+const NOT_ROVING = ':not([tabindex="-1"])'
+// A roving-tabindex radio that is not checked is excluded: focusing it would select it (WCAG 3.2.1).
+const OPEN_FOCUS = ['button:not(:disabled)', 'input:not(:disabled)', 'select:not(:disabled)', 'textarea:not(:disabled)', 'a[href]', '[tabindex]'].map((part) => `${part}${NOT_ROVING}`).join(', ')
+const CHECKED_RADIO = '[role="radio"][aria-checked="true"]'
 
 interface FocusableLike {
   focus: () => void
@@ -51,7 +54,8 @@ export const dismissDrawer = (from: DrawerPartLike, triggerId: string, fallbackT
 
 /** A callback ref, so it runs once when the drawer mounts and not on later renders. */
 export const focusFirstControl = (drawer: { querySelector: (selector: string) => FocusableLike | null } | null): void => {
-  drawer?.querySelector(OPEN_FOCUS)?.focus()
+  const target = drawer?.querySelector(CHECKED_RADIO) ?? drawer?.querySelector(OPEN_FOCUS)
+  target?.focus()
 }
 
 export interface ChecklistDrawerProps {

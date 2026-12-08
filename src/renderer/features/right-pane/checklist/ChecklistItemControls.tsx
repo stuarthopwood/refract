@@ -313,7 +313,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
 
   const sideDrawer =
     openDrawer !== undefined && openDrawer.kind !== 'askValue' ? (
-      <ChecklistDrawer id={drawerId(openDrawer.kind, item.id)} label={drawerLabel(openDrawer.kind, item.text)} triggerId={openDrawer.triggerId} fallbackTriggerIds={drawerTriggerIds(openDrawer.kind, item.id)} onClose={() => drafts().closeDrawer(key)}>
+      <ChecklistDrawer key={openDrawer.kind} id={drawerId(openDrawer.kind, item.id)} label={drawerLabel(openDrawer.kind, item.text)} triggerId={openDrawer.triggerId} fallbackTriggerIds={drawerTriggerIds(openDrawer.kind, item.id)} onClose={() => drafts().closeDrawer(key)}>
         {openDrawer.kind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
       </ChecklistDrawer>
     ) : undefined

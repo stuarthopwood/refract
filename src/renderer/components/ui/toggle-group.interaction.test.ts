@@ -77,25 +77,44 @@ describe('segmented ToggleGroup selection', () => {
     expect(onValueChange).toHaveBeenCalledWith('b')
   })
 
-  it('selects_a_segment_when_arrow_keys_move_focus_onto_it', () => {
+  // A stand-in focus event: `group.contains` answers whether the previously focused element sits inside the group.
+  const focusEvent = (from: 'sibling' | 'outside' | 'nowhere') => {
+    const sibling = { name: 'sibling' }
+    const group = { contains: (other: unknown) => other === sibling }
+    return {
+      currentTarget: { closest: () => group },
+      relatedTarget: from === 'sibling' ? sibling : from === 'outside' ? { name: 'outside' } : null
+    }
+  }
+
+  it('selects_a_segment_when_arrow_keys_move_focus_onto_it_from_a_sibling_segment', () => {
     const onValueChange = vi.fn()
     const { context } = segmentedGroup({ value: 'a', onValueChange })
     const onFocus = (segment(context, { value: 'b' }).props as Props).onFocus
-    onFocus({})
+    onFocus(focusEvent('sibling'))
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('b')
+  })
+
+  it('does_not_select_a_segment_when_focus_arrives_from_outside_the_group', () => {
+    const onValueChange = vi.fn()
+    const { context } = segmentedGroup({ value: 'a', onValueChange })
+    const onFocus = (segment(context, { value: 'b' }).props as Props).onFocus
+    onFocus(focusEvent('outside'))
+    onFocus(focusEvent('nowhere'))
+    expect(onValueChange).not.toHaveBeenCalled()
   })
 
   it('does_not_reselect_when_focus_lands_on_the_checked_segment', () => {
     const onValueChange = vi.fn()
     const { context } = segmentedGroup({ value: 'a', onValueChange })
-    ;(segment(context, { value: 'a' }).props as Props).onFocus({})
+    ;(segment(context, { value: 'a' }).props as Props).onFocus(focusEvent('sibling'))
     expect(onValueChange).not.toHaveBeenCalled()
   })
 
   it('still_runs_a_focus_handler_the_caller_passes', () => {
     const onFocus = vi.fn()
     const { context } = segmentedGroup({ value: 'a' })
-    ;(segment(context, { value: 'b', onFocus }).props as Props).onFocus({})
+    ;(segment(context, { value: 'b', onFocus }).props as Props).onFocus(focusEvent('outside'))
     expect(onFocus).toHaveBeenCalledOnce()
   })
 

@@ -152,9 +152,12 @@ function ToggleGroupItem({
         className={cn(SEGMENT_CLASS, className)}
         {...props}
         // Only the checked segment is a tab stop; arrow keys then move focus and, through onFocus, the selection.
+        // Focus that arrives from outside the group (a drawer opening, a click elsewhere) never changes the value.
         tabIndex={context.value === props.value ? 0 : -1}
         onFocus={(event) => {
           props.onFocus?.(event)
+          const group = event.currentTarget.closest('[data-slot="toggle-group"]')
+          if (event.relatedTarget === null || !group?.contains(event.relatedTarget)) return
           context.select?.(props.value)
         }}
       >

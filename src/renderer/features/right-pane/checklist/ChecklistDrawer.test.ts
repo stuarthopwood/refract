@@ -109,13 +109,42 @@ describe('ChecklistDrawer', () => {
   describe('focus on open', () => {
     const mountRef = (overrides?: Partial<ChecklistDrawerProps>) => shell(overrides).props.ref
 
+    // There is no jsdom, so a fake drawer answers each selector from a fixed list, in the order `querySelector` would match.
+    const fakeDrawer = (matches: Record<string, { focus: Mock; id: string } | null>) => ({
+      querySelector: vi.fn((selector: string) => {
+        for (const [part, control] of Object.entries(matches)) if (selector.includes(part)) return control
+        return null
+      })
+    })
+
     it('opening_moves_focus_to_the_first_enabled_control_inside', () => {
       const focus = vi.fn()
-      const querySelector = vi.fn((_selector: string) => ({ focus }))
+      const querySelector = vi.fn((selector: string) => (selector.includes('aria-checked') ? null : { focus }))
       mountRef()?.({ querySelector })
-      expect(querySelector).toHaveBeenCalledOnce()
-      expect(querySelector.mock.calls[0]?.[0]).toContain('button:not(:disabled)')
+      expect(querySelector.mock.calls.at(-1)?.[0]).toContain('button:not(:disabled)')
       expect(focus).toHaveBeenCalledOnce()
+    })
+
+    it('a_checked_radio_wins_over_an_earlier_unselected_one_so_opening_never_changes_the_selection', () => {
+      const checked = { focus: vi.fn(), id: 'checked' }
+      const unselected = { focus: vi.fn(), id: 'unselected' }
+      mountRef()?.(fakeDrawer({ '[role="radio"][aria-checked="true"]': checked, 'button:not(:disabled)': unselected }))
+      expect(checked.focus).toHaveBeenCalledOnce()
+      expect(unselected.focus).not.toHaveBeenCalled()
+    })
+
+    it('without_a_checked_radio_the_first_enabled_control_is_focused', () => {
+      const first = { focus: vi.fn(), id: 'first' }
+      mountRef()?.(fakeDrawer({ 'button:not(:disabled)': first }))
+      expect(first.focus).toHaveBeenCalledOnce()
+    })
+
+    it('every_part_of_the_fallback_selector_skips_tab_index_minus_one_elements', () => {
+      const drawer = fakeDrawer({ 'button:not(:disabled)': { focus: vi.fn(), id: 'x' } })
+      mountRef()?.(drawer)
+      const parts = (drawer.querySelector.mock.calls.at(-1)?.[0] ?? '').split(', ')
+      expect(parts.length).toBeGreaterThan(1)
+      for (const part of parts) expect(part, part).toContain(':not([tabindex="-1"])')
     })
 
     it('a_drawer_with_no_control_found_does_nothing_and_unmounting_is_ignored', () => {
@@ -144,7 +173,10 @@ describe('ChecklistDrawer', () => {
 
   it('the_region_is_separated_from_the_row_above_by_a_divider', () => {
     const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistDrawer, props())))
-    expect(/<div[^>]*role="region"[^>]*>/.exec(html)?.[0]).toMatch(/class="[^"]*\bborder-t\b[^"]*\bborder-divider\b/)
+    const tag = /<div[^>]*role="region"[^>]*>/.exec(html)?.[0] ?? ''
+    const classes = (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/)
+    expect(classes).toContain('border-t')
+    expect(classes).toContain('border-divider')
   })
 
   describe('a trigger that is gone (FR-891)', () => {
