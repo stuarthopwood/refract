@@ -21,6 +21,20 @@ impl Deref for DeepValue {
     }
 }
 
+impl Drop for DeepValue {
+    // Value's own drop recurses once per level; this walks the tree on the heap instead.
+    fn drop(&mut self) {
+        let mut stack = vec![std::mem::take(&mut self.0)];
+        while let Some(value) = stack.pop() {
+            match value {
+                Value::Array(items) => stack.extend(items),
+                Value::Object(map) => stack.extend(map.into_iter().map(|(_, child)| child)),
+                _ => {}
+            }
+        }
+    }
+}
+
 impl fmt::Debug for DeepValue {
     // Value's own Debug recurses, so a failed assertion on a deep frame would overflow the stack.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -45,7 +59,26 @@ pub(super) fn parse_frame(text: &str) -> Result<DeepValue, serde_json::Error> {
 }
 
 /// Whether `value` nests containers deeper than `limit`, measured without recursion.
-pub(super) fn exceeds_depth(_value: &Value, _limit: usize) -> bool {
+pub(super) fn exceeds_depth(value: &Value, limit: usize) -> bool {
+    let mut stack = vec![(value, 0usize)];
+    while let Some((value, depth)) = stack.pop() {
+        let depth = depth + 1;
+        match value {
+            Value::Array(items) => {
+                if depth > limit {
+                    return true;
+                }
+                stack.extend(items.iter().map(|child| (child, depth)));
+            }
+            Value::Object(map) => {
+                if depth > limit {
+                    return true;
+                }
+                stack.extend(map.values().map(|child| (child, depth)));
+            }
+            _ => {}
+        }
+    }
     false
 }
 
