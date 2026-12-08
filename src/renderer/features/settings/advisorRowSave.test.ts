@@ -52,8 +52,8 @@ describe('advisorSaveAnnouncement', () => {
     expect(advisorSaveAnnouncement(false, { state: 'saved' }, 'anthropic/claude-opus')).toBe('Advisor saved; applies to new Sessions')
   })
 
-  it('announces that a reset turns the advisor off', () => {
-    expect(advisorSaveAnnouncement(false, { state: 'saved' }, null)).toBe('Advisor turned off')
+  it('announces that a reset clears the model and leaves the advisor off by default', () => {
+    expect(advisorSaveAnnouncement(false, { state: 'saved' }, null)).toBe('Advisor model cleared; off by default')
   })
 
   it('prefers the caller-supplied announcement on success', () => {

@@ -32,5 +32,5 @@ export function deriveRowSave(loaded: boolean, save: KeySave | undefined): Advis
  */
 export function advisorSaveAnnouncement(rejected: boolean, outcome: KeySave | undefined, next: string | null, announcement?: string): string | null {
   if (rejected || outcome?.state === 'error') return null
-  return announcement ?? (next === null ? 'Advisor turned off' : 'Advisor saved; applies to new Sessions')
+  return announcement ?? (next === null ? 'Advisor model cleared; off by default' : 'Advisor saved; applies to new Sessions')
 }

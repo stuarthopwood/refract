@@ -43,7 +43,7 @@ export const CHAT_ROLE_DESCRIPTORS: RoleDescriptor[] = [
   { role: 'widget', label: 'Widget', description: 'Designs background job charts; uses Smol until set.' },
   { role: 'memory', label: 'Memory', description: 'Recall and memory work; falls back to Tiny.' },
   { role: 'task', label: 'Task', description: 'Subagents started by the task tool.' },
-  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on). Off until you choose a model." },
+  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on). Off by default; with no model chosen it uses Slow. Choosing a model here turns review on." },
   { role: 'director', label: 'Director', description: 'The Session in Director mode: plans and delegates, never edits.' },
   { role: 'manager', label: 'Manager', description: 'Manager Sessions that own one goal or lane (used by Managers).' },
   { role: 'staff', label: 'Staff', description: 'Subagents the Director and Managers start; falls back to Task.' }
@@ -74,7 +74,7 @@ export const ROLE_FALLBACK_LABEL: Partial<Record<ModelRoleId, string>> = {
   advisor: 'Slow'
 }
 
-// Display order; Advisor's row reads Refract's launch value.
+// Advisor falls back to Slow until a model is chosen.
 export const ROLE_GROUPS: ReadonlyArray<{ title: string; roles: readonly ModelRoleId[] }> = [
   { title: 'Main', roles: ['default', 'task', 'advisor', 'plan', 'slow'] },
   { title: 'Director mode', roles: ['director', 'manager', 'staff'] },
@@ -235,7 +235,7 @@ export function ModelRolesSection() {
       return (
         <AdvisorModelRow
           key={role}
-          description="Reviews a Session's turns while the Advisor is on (/advisor on). Off until you choose a model; a change applies to new Sessions."
+          description="Reviews a Session's turns while the Advisor is on (/advisor on). Off by default; with no model chosen it uses Slow. Choosing a model here turns review on; a change applies to new Sessions."
           roles={roles}
           catalog={common.catalog}
           catalogError={common.catalogError}
