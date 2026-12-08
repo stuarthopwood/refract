@@ -7,7 +7,7 @@ import { TOKEN_GUARD_KEYS } from '../../../../shared/tokenGuard'
 import type { TokenGuardKeyInfo } from '../../../../shared/tokenGuard'
 import type { KeySave } from '@/state/token-guard-store'
 import { markupText } from '../markupText'
-import { AdvancedRow } from './AdvancedRow'
+import { AdvancedRow, focusCheckedOrFirstControl } from './AdvancedRow'
 
 // The real `@/state` wires stores to `window` at import time, which this node-environment suite lacks;
 // only the per-model table reads it, and no row here renders that.
@@ -140,5 +140,64 @@ describe('AdvancedRow spend limit rows (#2523)', () => {
     const resetTag = (html: string): string => html.match(/<button[^>]*data-reset[^>]*>/)?.[0] ?? ''
     expect(isDisabled(resetTag(usdRow(undefined)))).toBe(true)
     expect(isDisabled(resetTag(usdRow(5)))).toBe(false)
+  })
+})
+
+// #2631: after Save or Reset, focus returns to the checked radio, not option 0. There is no jsdom, so a minimal
+// selector matcher over a flat list stands in for the row's DOM; it implements document order across a comma list.
+interface FakeControl {
+  tag: string
+  attrs: Record<string, string>
+  disabled?: boolean
+  focus: () => void
+}
+
+function matchesSimple(el: FakeControl, simple: string): boolean {
+  const tag = /^[a-z]+/.exec(simple)?.[0]
+  if (tag !== undefined && tag !== el.tag) return false
+  for (const [, name, value] of simple.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+    if (name === undefined || el.attrs[name] === undefined || (value !== undefined && el.attrs[name] !== value)) return false
+  }
+  return !simple.includes(':disabled') || el.disabled === true
+}
+
+function matchesPart(el: FakeControl, part: string): boolean {
+  const negated = [...part.matchAll(/:not\(([^)]*)\)/g)].map((m) => m[1] ?? '')
+  return matchesSimple(el, part.replace(/:not\([^)]*\)/g, '')) && !negated.some((n) => matchesSimple(el, n))
+}
+
+function fakeRow(controls: FakeControl[]): ParentNode {
+  return { querySelector: (selector: string) => controls.find((el) => selector.split(',').some((part) => matchesPart(el, part.trim()))) ?? null } as unknown as ParentNode
+}
+
+function radio(checked: boolean, focus: () => void): FakeControl {
+  return { tag: 'button', attrs: { role: 'radio', 'aria-checked': String(checked) }, focus }
+}
+
+describe('focusCheckedOrFirstControl (#2631)', () => {
+  const resetButton = (focus: () => void): FakeControl => ({ tag: 'button', attrs: { 'data-reset': '' }, focus })
+
+  it('focuses the checked radio when it is not the first option', () => {
+    const focused: number[] = []
+    const radios = [0, 1, 2].map((i) => radio(i === 1, () => focused.push(i)))
+    focusCheckedOrFirstControl(fakeRow([...radios, resetButton(() => focused.push(-1))]))
+    expect(focused).toEqual([1])
+  })
+
+  it('falls back to the first option when no radio is checked, never the Reset button', () => {
+    const focused: number[] = []
+    const radios = [0, 1].map((i) => radio(false, () => focused.push(i)))
+    focusCheckedOrFirstControl(fakeRow([...radios, resetButton(() => focused.push(-1))]))
+    expect(focused).toEqual([0])
+  })
+
+  it('focuses a switch row control', () => {
+    const focus = vi.fn()
+    focusCheckedOrFirstControl(fakeRow([{ tag: 'button', attrs: { role: 'switch' }, focus }, resetButton(vi.fn())]))
+    expect(focus).toHaveBeenCalledOnce()
+  })
+
+  it('does nothing without a row', () => {
+    expect(() => focusCheckedOrFirstControl(null)).not.toThrow()
   })
 })

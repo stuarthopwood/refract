@@ -7737,13 +7737,13 @@ Assessment: written before the build. `token_guard/values.rs` defaults `advisor.
 
 ### Group A: Rust
 
-- [ ] T1971 [US1] #2631: RED Rust tests: with no advisor, defaults, overlay and migration write no `modelRoles.advisor` or `advisor.reviewMode`; choosing an advisor writes the role and `reviewMode` `agent-end`; a stored `turn` review mode is kept; advisor Reset clears the role, per FR-848
-- [ ] T1972 [US1] #2631: Rust fix in `src-tauri/src/omp/token_guard/values.rs` (Null defaults at 105-106; `write_key` writes `reviewMode` when unset; reset via `set_model_role_with(.., None)`); update only the old-default assertion at `overlay.rs:150`, per FR-848
+- [x] T1971 [US1] #2631: RED Rust tests: with no advisor, defaults, overlay and migration write no `modelRoles.advisor` or `advisor.reviewMode`; choosing an advisor writes the role and `reviewMode` `agent-end`; a stored `turn` review mode is kept; advisor Reset clears the role, per FR-848
+- [x] T1972 [US1] #2631: Rust fix in `src-tauri/src/omp/token_guard/values.rs` (Null defaults at 105-106; `write_key` writes `reviewMode` when unset; reset via `set_model_role_with(.., None)`); update only the old-default assertion at `overlay.rs:150`, per FR-848
 
 ### Group B: renderer
 
-- [ ] T1973 [US1] #2631: RED renderer tests: `AdvisorModelRow` shows Off when unset; the `advisorRowSave.ts` announcement no longer says "Refract default"; `advanced/changedRows.ts` skips keys with no default; Reset on the `reviewMode` row keeps focus on a radio in the group, per FR-848, SC-212, scenario 101
-- [ ] T1974 [US1] #2631: renderer fixes for T1973, including `AdvancedRow.tsx:44` `FIRST_CONTROL` gaining `[role="radio"]:not([aria-disabled="true"])` after the checked-radio part, per FR-848
+- [x] T1973 [US1] #2631: RED renderer tests: `AdvisorModelRow` shows Off when unset; the `advisorRowSave.ts` announcement says "Advisor turned off"; `advanced/changedRows.ts` skips keys with no default (a chosen advisor and `advisor.reviewMode` are not listed); `focusCheckedOrFirstControl` focuses a non-first checked radio (the RED, after Save or Reset) and falls back to option 0 when none is checked, per FR-848, SC-212, scenario 101
+- [x] T1974 [US1] #2631: renderer fixes for T1973: `AdvancedRow.tsx` drops the checked-radio part from `FIRST_CONTROL` and `focusCheckedOrFirstControl` looks up `[role="radio"][aria-checked="true"]:not(:disabled)` first, then `FIRST_CONTROL`, at both the Save and Reset sites; the old-default announcement assertion in `advisorRowSave.test.ts` is updated, per FR-848
 
 ### Group C: gate
 

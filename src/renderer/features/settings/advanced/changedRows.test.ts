@@ -19,3 +19,16 @@ describe('changedRows for Auto-prewalk', () => {
     ])
   })
 })
+
+// #2631 (FR-848): the advisor has no default, so Optimise token usage never offers to clear a chosen one.
+describe('changedRows for the advisor, which has no default', () => {
+  it('does not list a chosen advisor model or a stored review mode', () => {
+    expect(changedRows({ 'modelRoles.advisor': 'anthropic/opus', 'advisor.reviewMode': 'agent-end' }, {}, null)).toEqual([])
+  })
+
+  it('still lists a key that differs from a default it does have', () => {
+    expect(changedRows({ 'modelRoles.advisor': 'anthropic/opus', 'prewalk.auto': 'off' }, { 'prewalk.auto': 'on' }, null)).toEqual([
+      { key: 'prewalk.auto', label: 'Auto-prewalk', from: 'Off', to: 'On' }
+    ])
+  })
+})
