@@ -7730,3 +7730,21 @@ Assessment: written before the build. `src-tauri/src/omp/process.rs` parses an u
 - [X] T1961 [US1] #2534: `/speckit.analyze` pass after the build (every FR-842 to FR-847 has a task and every task cites an FR; AC100 has a test and a live-check step; record the result here) and GATE (last): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` for `omp::process` and `session::agent::tree`, then `pnpm ci:local` under the build slot, `check:file-size` (nothing added to `scripts/file-size-baseline.json`), `check:comment-density`; the five-reviewer gate (code, test, security, performance, accessibility) must PASS and the PR leaves draft only when T1960 is done, per FR-842 to FR-847, SC-210, SC-211 (missing)
 
 Coverage (manual analyze, 2026-12-08): FR-842 T1949, T1951, T1954, T1955, T1956, T1959, T1960, T1961, T1963; FR-843 T1950, T1951, T1953, T1955, T1956, T1957, T1958, T1959, T1960, T1961, T1963, T1964, T1966, T1969; FR-844 T1952, T1956, T1959, T1961, T1965, T1967; FR-845 T1948, T1954, T1955, T1956, T1961; FR-846 T1949, T1953, T1955, T1959, T1961, T1962, T1965; FR-847 T1964, T1965, T1966, T1967, T1968, T1969. SC-210 T1960, T1961, T1968; SC-211 T1948, T1950, T1951, T1952, T1953, T1961, T1962, T1963, T1964, T1965, T1966, T1967, T1968, T1969. AC100 T1949, T1951, T1952, T1953, T1956, T1957, T1958, T1960, T1963, T1964, T1965, T1966, T1969. T1970 onward is left free.
+
+## Phase 245: Convergence (2026-12-08, issue #2631, Advisor off until chosen, FR-848, SC-212, scenario 101; Rust token_guard plus RENDERER)
+
+Assessment: written before the build. `token_guard/values.rs` defaults `advisor.reviewMode` and `modelRoles.advisor` to a value (Null defaults at 105-106 are the target); `write_key` (~394-413) must write `reviewMode` when unset; reset goes through `set_model_role_with(.., None)`.
+
+### Group A: Rust
+
+- [ ] T1971 [US1] #2631: RED Rust tests: with no advisor, defaults, overlay and migration write no `modelRoles.advisor` or `advisor.reviewMode`; choosing an advisor writes the role and `reviewMode` `agent-end`; a stored `turn` review mode is kept; advisor Reset clears the role, per FR-848
+- [ ] T1972 [US1] #2631: Rust fix in `src-tauri/src/omp/token_guard/values.rs` (Null defaults at 105-106; `write_key` writes `reviewMode` when unset; reset via `set_model_role_with(.., None)`); update only the old-default assertion at `overlay.rs:150`, per FR-848
+
+### Group B: renderer
+
+- [ ] T1973 [US1] #2631: RED renderer tests: `AdvisorModelRow` shows Off when unset; the `advisorRowSave.ts` announcement no longer says "Refract default"; `advanced/changedRows.ts` skips keys with no default; Reset on the `reviewMode` row keeps focus on a radio in the group, per FR-848, SC-212, scenario 101
+- [ ] T1974 [US1] #2631: renderer fixes for T1973, including `AdvancedRow.tsx:44` `FIRST_CONTROL` gaining `[role="radio"]:not([aria-disabled="true"])` after the checked-radio part, per FR-848
+
+### Group C: gate
+
+- [ ] T1975 [US1] #2631: GATE (last): `pnpm ci:local` and the live check under the build slot, per FR-848, SC-212, scenario 101
