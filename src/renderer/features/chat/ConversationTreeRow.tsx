@@ -80,6 +80,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
   }
 
   return (
+    // drag-regions-allow: a list row inside the Conversations dialog, never under App.tsx's drag strip despite the `border-b` shape.
     <li
       data-slot="conversation-tree-row"
       data-entry-id={entry.id}

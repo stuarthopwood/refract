@@ -52,6 +52,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
     }
   }
   return (
+    // drag-regions-allow: a list row inside the Conversations dialog, never under App.tsx's drag strip despite the `border-b` shape.
     <li data-conversation-file={conversation.file} className="relative flex min-w-0 items-center gap-1 border-b border-divider last:border-b-0">
       {selected && <ActiveIndicatorBar />}
       <Tooltip>
@@ -65,7 +66,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
             onClick={() => onSelect(conversation.file)}
             onKeyDown={handleKeyDown}
             data-choice-item
-            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-0.5 rounded-none border-0 px-2 py-1.5 text-left whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]"
+            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-0 rounded-none border-0 px-2 py-2 text-left whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]"
           >
             <span className="flex items-baseline gap-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{title}</span>
