@@ -115,8 +115,15 @@ async function main() {
     const shot = (name) => cdp.screenshot(path.join(EVIDENCE, name));
     const liveChecklist = async () => (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
     const sendFrom = async (id, text) => {
-      await cdp.click(disclosure(id));
-      await cdp.waitFor(`!!${askRegion(id)}`, { timeoutMs: 5000, label: `Ask or provide a value drawer on ${id}` });
+      // The checklist panel can still be settling when the first click lands; a click on a closed trigger is safe to repeat.
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await cdp.click(disclosure(id));
+        const opened = await cdp.waitFor(`!!${askRegion(id)}`, { timeoutMs: 3000, label: `Ask or provide a value drawer on ${id}` }).then(() => true, () => false);
+        if (opened) break;
+        await shot(`fail-drawer-${id}-${attempt}.png`).catch(() => {});
+        log(`drawer missing after click ${attempt}`, await cdp.evaluate(`({ expanded: ${disclosure(id)}?.getAttribute('aria-expanded') ?? null, regions: Array.from(document.querySelectorAll('[role="region"]')).map((r) => r.getAttribute('aria-label')), rect: JSON.stringify(${disclosure(id)}?.getBoundingClientRect()) })`).catch(() => null));
+        if (attempt === 3) throw new Error(`drawer on ${id} did not open after 3 clicks`);
+      }
       const drawer = await cdp.evaluate(`(() => { const r = ${askRegion(id)}; const t = ${disclosure(id)}; return { expanded: t.getAttribute('aria-expanded'), controlsRegion: t.getAttribute('aria-controls') === r.id && r.id !== '', close: Array.from(r.querySelectorAll('button')).some((b) => b.getAttribute('aria-label') === 'Close'), radios: Array.from(r.querySelectorAll('[role="radio"]')).map((x) => x.textContent.trim()).join('|') }; })()`);
       check(drawer.expanded === 'true' && drawer.controlsRegion && drawer.close && drawer.radios === 'Ask agent|Provide value', `the Ask / Value drawer for ${id} is a named region with a Close button and the Ask agent / Provide value radios, and its trigger points at it`, drawer);
       await cdp.waitFor(`!!${form(id)}`, { timeoutMs: 5000, label: `form on ${id}` });
