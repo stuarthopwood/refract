@@ -46,6 +46,7 @@ export interface ItemFormProps {
 /** The composer for one mode: the text, the byte count, the plain-text warning and the send button. */
 export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textareaRef, modeControl, onTextChange, onSend, onClose }: ItemFormProps) {
   const id = useId()
+  const noteId = `${id}-note`
   const counterId = `${id}-counter`
   const blockId = `${id}-block`
   const bytes = byteLength(text)
@@ -70,17 +71,14 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
       <Textarea
         ref={textareaRef}
         aria-label={`${mode === 'ask' ? 'Question' : 'Value'} for ${itemText}`}
-        aria-describedby={counterId}
+        aria-describedby={`${noteId} ${counterId}`}
         aria-invalid={tooLong || undefined}
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
         className="min-h-16 text-sm"
       />
-      <p id={counterId} className="text-xs text-muted-foreground">
-        Plain text, stored in the checklist and sent to the agent. Do not put secrets here.{' '}
-        <span className={tooLong ? 'text-destructive' : undefined}>
-          {bytes} of {cap} bytes
-        </span>
+      <p id={noteId} className="text-xs text-muted-foreground">
+        Plain text, stored in the checklist and sent to the agent. Do not put secrets here.
       </p>
       <span role="status" className="sr-only">
         {tooLong ? 'Too long to send.' : ''}
@@ -90,7 +88,10 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
           {block}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div data-slot="checklist-item-form-footer" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p id={counterId} className={`text-xs ${tooLong ? 'text-destructive' : 'text-muted-foreground'}`}>
+          {bytes} of {cap} bytes
+        </p>
         <Button
           type="submit"
           size="sm"

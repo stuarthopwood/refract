@@ -16,6 +16,7 @@ interface DependenciesDrawerProps {
 /** The Dependencies drawer content: each dependency once, with its state in words, as a button that reveals it; Edit opens the picker. */
 export function DependenciesDrawer({ sessionId, item, items, onReveal }: DependenciesDrawerProps) {
   const [editing, setEditing] = useState(false)
+  const pickerId = `checklist-deps-picker-${item.id}`
   const dependencyIds = [...new Set(item.dependsOn ?? [])]
   return (
     <div data-slot="checklist-dependencies" className="flex flex-col gap-2">
@@ -35,7 +36,7 @@ export function DependenciesDrawer({ sessionId, item, items, onReveal }: Depende
             const done = dependency.status === 'complete'
             return (
               <li key={id}>
-                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-6 w-full justify-start whitespace-normal py-1 text-start" onClick={() => onReveal(dependency.id)}>
+                <Button type="button" variant="ghost" size="sm" className="h-auto min-h-6 w-full items-start justify-start whitespace-normal py-1 text-start" onClick={() => onReveal(dependency.id)}>
                   {done ? <CircleCheckIcon aria-hidden /> : <CircleIcon aria-hidden />}
                   <span className="min-w-0 flex-1 break-words">
                     #{dependency.id} {dependency.text}
@@ -48,11 +49,23 @@ export function DependenciesDrawer({ sessionId, item, items, onReveal }: Depende
         </ul>
       )}
       <div>
-        <Button type="button" size="sm" variant="outline" aria-expanded={editing} onClick={() => setEditing((current) => !current)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={`Edit dependencies of ${item.text}`}
+          aria-expanded={editing}
+          aria-controls={editing ? pickerId : undefined}
+          onClick={() => setEditing((current) => !current)}
+        >
           Edit
         </Button>
       </div>
-      {editing && <DependsOnPicker sessionId={sessionId} item={item} />}
+      {editing && (
+        <div id={pickerId}>
+          <DependsOnPicker sessionId={sessionId} item={item} />
+        </div>
+      )}
     </div>
   )
 }

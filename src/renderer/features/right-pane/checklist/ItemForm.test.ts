@@ -85,14 +85,24 @@ describe('ItemForm', () => {
     expect(over).toContain('aria-invalid="true"')
   })
 
-  it('counter_line_carries_the_plain_text_warning_and_describes_the_textarea', () => {
+  it('the_plain_text_warning_and_the_byte_counter_both_describe_the_textarea', () => {
     const html = render()
-    const describedBy = /<textarea[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? ''
-    expect(describedBy).not.toBe('')
-    const line = new RegExp(`<p id="${describedBy}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? ''
-    expect(textOf(line)).toContain('Do not put secrets here')
-    expect(textOf(line)).toContain('0 of 4096 bytes')
-    expect(describedBy.split(' ')).toHaveLength(1)
+    const ids = (/<textarea[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? '').split(' ')
+    expect(ids).toHaveLength(2)
+    const text = (id: string): string => textOf(new RegExp(`<p id="${id}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? '')
+    expect(text(ids[0] ?? '')).toContain('Do not put secrets here')
+    expect(text(ids[1] ?? '')).toContain('0 of 4096 bytes')
+  })
+
+  it('the_byte_counter_sits_left_of_send_on_one_wrapping_footer_line', () => {
+    // Mutation: Send before the counter, or the two in separate blocks, or no flex-wrap.
+    const html = render({ text: 'abc' })
+    const footer = /<div[^>]*data-slot="checklist-item-form-footer"[^>]*class="([^"]*)"[^>]*>([\s\S]*?<\/button>)/.exec(html)
+    expect(footer).not.toBeNull()
+    expect((footer?.[1] ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'justify-between']))
+    const inner = footer?.[2] ?? ''
+    expect(inner.indexOf('3 of 4096 bytes')).toBeGreaterThan(-1)
+    expect(inner.indexOf('3 of 4096 bytes')).toBeLessThan(inner.indexOf('type="submit"'))
   })
 
   it('textarea_is_labelled_by_mode_and_item', () => {

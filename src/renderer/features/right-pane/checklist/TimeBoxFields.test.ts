@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { CHECKLIST_CAPS } from '../../../../shared/checklist'
+import { markupText } from '@/features/settings/markupText'
 import { savesOnEnter, TimeBoxFieldsView } from './TimeBoxFields'
 import type { TimeBoxDraft } from './time-box-input'
 
@@ -21,6 +22,11 @@ const render = ({ draft = {}, error = null, saving = false }: RenderOptions = {}
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => textOf(match[1] ?? '').trim()).filter((label) => !['None', 'Duration', 'Due', 'Window'].includes(label))
 const labels = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)"/g)].map((match) => match[1] ?? '')
+const classesOf = (html: string, slot: string): string[] => {
+  const tag = new RegExp(`<[^>]*data-slot="${slot}"[^>]*>`).exec(html)?.[0] ?? ''
+  expect(tag).not.toBe('')
+  return (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/)
+}
 
 describe('TimeBoxFieldsView', () => {
   it('offers_the_four_kinds_as_one_labelled_segmented_choice_with_the_current_one_pressed', () => {
@@ -78,6 +84,36 @@ describe('TimeBoxFieldsView', () => {
     const button = /<button[^>]*aria-busy="true"[^>]*>/.exec(render({ saving: true }))?.[0] ?? ''
     expect(button).toContain('aria-busy="true"')
     expect(button).not.toMatch(/\sdisabled=""/)
+  })
+
+  it('the_warn_group_wraps_inside_the_drawer_instead_of_forcing_a_sideways_scroll', () => {
+    // Mutation: drop flex-wrap or min-w-0 and the 171px group overflows a 166px drawer.
+    const classes = classesOf(render({ draft: { kind: 'due' } }), 'checklist-time-box-warn')
+    expect(classes).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'min-w-0', 'max-w-full']))
+  })
+
+  it('the_footer_reads_bell_then_warn_then_save_and_save_is_the_one_primary_action', () => {
+    // Mutation: Save as an outline button, or moved ahead of the Warn group.
+    const html = render({ draft: { kind: 'due' } })
+    const bell = html.indexOf('Bell for Write the spec')
+    const warn = html.indexOf('checklist-time-box-warn')
+    const save = html.indexOf('>Save<')
+    expect(bell).toBeGreaterThan(-1)
+    expect(bell).toBeLessThan(warn)
+    expect(warn).toBeLessThan(save)
+    const saveTag = /<button[^>]*>(?=\s*Save\s*<)/.exec(html)?.[0] ?? ''
+    expect(saveTag).toContain('bg-primary')
+    expect(saveTag).not.toContain('bg-background')
+    expect(saveTag).toMatch(/class="[^"]*\bml-auto\b/)
+  })
+
+  it('the_bell_switch_has_a_24px_hit_area_and_the_footer_text_stays_on_the_compact_scale', () => {
+    // Mutation: drop the hit-area outset, or return the units to text-sm.
+    const html = render({ draft: { kind: 'due' } })
+    const switchTag = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(switchTag).toContain('after:-inset-y-1')
+    expect(markupText(html.slice(html.indexOf('checklist-time-box-warn')))).toContain('min before')
+    expect(/<span class="text-xs">min before<\/span>/.test(html)).toBe(true)
   })
 })
 

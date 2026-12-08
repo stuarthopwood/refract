@@ -26,7 +26,7 @@ export function ChecklistRail({ metadata = [], children }: ChecklistRailProps) {
           ))}
         </div>
       )}
-      <div data-slot="checklist-rail-actions" className="ms-auto flex shrink-0 items-center justify-end gap-1">
+      <div data-slot="checklist-rail-actions" className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1">
         {children}
       </div>
     </div>

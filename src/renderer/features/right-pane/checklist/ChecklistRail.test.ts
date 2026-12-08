@@ -60,6 +60,12 @@ describe('ChecklistRail narrow widths', () => {
     expect(classes.some((name) => name === 'ml-auto' || name === 'ms-auto')).toBe(true)
   })
 
+  it('the_actions_wrap_inside_the_rail_when_they_are_wider_than_the_pane', () => {
+    // Mutation: drop flex-wrap or max-w-full and Schedule + deps + Needs a value + Do this item scroll sideways at 240px.
+    const classes = classesOf(render(['time']), 'checklist-rail-actions')
+    expect(classes).toEqual(expect.arrayContaining(['flex-wrap', 'max-w-full', 'justify-end']))
+  })
+
   it('the_metadata_cannot_shrink_below_its_widest_unbreakable_entry', () => {
     // Mutation: min-w-0 lets the metadata shrink under that entry, so it never forces the actions to wrap.
     const classes = classesOf(render(['time', 'deps']), 'checklist-rail-metadata')

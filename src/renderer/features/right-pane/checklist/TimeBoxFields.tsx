@@ -134,12 +134,23 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
       <div className="flex flex-wrap items-center gap-2">
         {timed && (
           <>
-            <div className="flex items-center gap-2">
-              <Switch id={`${id}-bell`} size="sm" checked={draft.bell} aria-label={`Bell for ${itemText}`} onCheckedChange={(bell) => onDraftChange({ bell })} />
-              <FieldLabel htmlFor={`${id}-bell`}>Bell</FieldLabel>
+            <div className="flex min-h-6 items-center gap-2">
+              <Switch
+                id={`${id}-bell`}
+                size="sm"
+                className='relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]'
+                checked={draft.bell}
+                aria-label={`Bell for ${itemText}`}
+                onCheckedChange={(bell) => onDraftChange({ bell })}
+              />
+              <FieldLabel htmlFor={`${id}-bell`} className="text-xs">
+                Bell
+              </FieldLabel>
             </div>
-            <div className="flex items-center gap-1">
-              <FieldLabel htmlFor={`${id}-warn`}>Warn</FieldLabel>
+            <div data-slot="checklist-time-box-warn" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+              <FieldLabel htmlFor={`${id}-warn`} className="text-xs">
+                Warn
+              </FieldLabel>
               <NumberField
                 id={`${id}-warn`}
                 aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
@@ -150,11 +161,11 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
                 value={draft.warn}
                 onChange={(event) => onDraftChange({ warn: event.target.value })}
               />
-              <span className="text-sm">min before</span>
+              <span className="text-xs">min before</span>
             </div>
           </>
         )}
-        <Button type="button" size="sm" variant="outline" className="ml-auto" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
+        <Button type="button" size="sm" className="ml-auto" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
           Save
         </Button>
       </div>
