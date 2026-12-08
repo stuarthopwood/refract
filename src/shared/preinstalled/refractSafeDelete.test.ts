@@ -3,10 +3,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const hooksDir = '../../../src-tauri/resources/preinstalled/hooks/'
-const hookPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete.js`, import.meta.url))
+const mainPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete.js`, import.meta.url))
 const gitRulesPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete-git.js`, import.meta.url))
-// The installed hook is the main file followed by the git rules, as bundled.rs concatenates them.
-const installedSource = readFileSync(hookPath, 'utf8') + readFileSync(gitRulesPath, 'utf8')
+const readMain = (): string => readFileSync(mainPath, 'utf8')
+const readGit = (): string => readFileSync(gitRulesPath, 'utf8')
+// The installed hook is the main file followed by the git rules, in the order bundled.rs concatenates them.
+const hookSource = (): string => readMain() + readGit()
 
 type Block = { block: true; reason: string }
 type Handler = (event: unknown) => Block | undefined
@@ -14,7 +16,7 @@ type Pi = { on: (name: string, handler: Handler) => void }
 
 async function bindHook(): Promise<Map<string, Handler>> {
   // The hook ships as a bundled resource outside src, so it is loaded as the single installed file omp loads.
-  const url = `data:text/javascript;base64,${Buffer.from(installedSource).toString('base64')}`
+  const url = `data:text/javascript;base64,${Buffer.from(hookSource()).toString('base64')}`
   const mod = (await import(/* @vite-ignore */ url)) as { default: (pi: Pi) => void }
   const bound = new Map<string, Handler>()
   mod.default({ on: (name, handler) => bound.set(name, handler) })
@@ -387,32 +389,406 @@ describe('refract-safe-delete hook', () => {
   })
 })
 
-describe('refract-safe-delete source', () => {
-  const source = installedSource
+const APPROVAL = 'ask the user to approve that exact command'
+const SPLIT_TEXT = 'split it into simpler commands'
 
+// [command, text the reason must name, or null when the command word cannot be read]
+type GitRow = [command: string, name: string | null]
+
+async function verdict(command: string): Promise<Block | undefined> {
+  return (await bindHook()).get('tool_call')!(bash(command))
+}
+
+function expectApprovalRoute(result: Block | undefined, name: string | null): void {
+  expect(result?.block).toBe(true)
+  expect(result?.reason.startsWith('Not run: ')).toBe(true)
+  expect(result?.reason).toContain(APPROVAL)
+  expect(result?.reason).not.toContain(SPLIT_TEXT)
+  if (name !== null) expect(result?.reason).toContain(name)
+}
+
+const CLEAN = 'git clean'
+const RESET_HARD = 'git reset --hard'
+const RESET_MERGE = 'git reset --merge'
+const CHECKOUT = 'git checkout'
+const RESTORE = 'git restore'
+const BRANCH_D = 'git branch -D'
+const WORKTREE_F = 'git worktree remove -f'
+
+// T1976, T1978 and the G4 cluster and abbreviation forms.
+const GIT_BLOCKED: GitRow[] = [
+  ['git clean -fd', CLEAN],
+  ['git clean -f', CLEAN],
+  ['git clean --force', CLEAN],
+  ['git clean -xdf', CLEAN],
+  ['git clean -fdx', CLEAN],
+  ['git clean', CLEAN],
+  ['git -c clean.requireForce=false clean', CLEAN],
+  ['git clean -fen', CLEAN],
+  ['git clean -f -e -n', CLEAN],
+  ['git clean -fd --dry-run --no-dry-run', CLEAN],
+  ['git clean --dry -f', CLEAN],
+  ['git clean -f -n --no-dry', CLEAN],
+  ['git clean -f --foo', CLEAN],
+  ['git reset --hard', RESET_HARD],
+  ['git reset --hard HEAD~1', RESET_HARD],
+  ['git reset HEAD~1 --hard', RESET_HARD],
+  ['git reset --hard=x', RESET_HARD],
+  ['git reset --har', RESET_HARD],
+  ['git reset --mer', RESET_MERGE],
+  ['git reset --merge', RESET_MERGE],
+  ['git reset --merge HEAD~1', RESET_MERGE],
+  ['git reset $(echo --hard)', 'git reset'],
+  ['git checkout .', CHECKOUT],
+  ['git checkout ./', CHECKOUT],
+  ['git checkout ..', CHECKOUT],
+  ['git checkout -- .', CHECKOUT],
+  ['git checkout -- ..\\', CHECKOUT],
+  ['git checkout main -- .', CHECKOUT],
+  ['git checkout HEAD -- .', CHECKOUT],
+  ['git checkout HEAD .', CHECKOUT],
+  ['git checkout main :/', CHECKOUT],
+  ['git checkout :/', CHECKOUT],
+  ["git checkout ':(top)'", CHECKOUT],
+  ["git checkout '*'", CHECKOUT],
+  ['git checkout $X', CHECKOUT],
+  ['git checkout "$BR"', CHECKOUT],
+  ['git checkout -f', CHECKOUT],
+  ['git checkout -qf main', CHECKOUT],
+  ['git checkout --forc main', CHECKOUT],
+  ['git checkout --foo main', CHECKOUT],
+  ['git checkout -p', CHECKOUT],
+  ['git checkout -- src/..', CHECKOUT],
+  ['git restore .', RESTORE],
+  ['git restore .\\', RESTORE],
+  ['git restore', RESTORE],
+  ['git restore :/', RESTORE],
+  ['git restore :(glob)x', RESTORE],
+  ['git restore src/..', RESTORE],
+  ['git restore src\\..', RESTORE],
+  ['git restore sub/.', RESTORE],
+  ['git restore sub/./', RESTORE],
+  ['git restore src/$X', RESTORE],
+  ['git restore -p', RESTORE],
+  ['git restore --patch', RESTORE],
+  ['git restore --staged -p .', RESTORE],
+  ['git restore --source=HEAD~1 .', RESTORE],
+  ['git restore --source=HEAD~1', RESTORE],
+  ['git restore --worktree .', RESTORE],
+  ['git restore -W .', RESTORE],
+  ['git restore --staged --worktree .', RESTORE],
+  ['git restore -S -W .', RESTORE],
+  ['git restore -SW .', RESTORE],
+  ['git restore -WS .', RESTORE],
+  ['git restore --staged --w .', RESTORE],
+  ['git restore --staged -x .', RESTORE],
+  ["git restore 'src/*'", RESTORE],
+  ['git restore --pathspec-from-file=list.txt', RESTORE],
+  ['git worktree remove -f x', WORKTREE_F],
+  ['git worktree remove --force x', WORKTREE_F],
+  ['git worktree remove --forc x', WORKTREE_F],
+  ['git worktree remove -ff x', WORKTREE_F],
+  ['git worktree remove -qf x', WORKTREE_F],
+  ['git worktree rem -f x', 'git worktree'],
+  ['git worktree remove $X', 'git worktree'],
+  ['git branch -D x', BRANCH_D],
+  ['git branch -df x', BRANCH_D],
+  ['git branch -fd x', BRANCH_D],
+  ['git branch -Df x', BRANCH_D],
+  ['git branch --delete --force x', BRANCH_D],
+  ['git branch --delet --forc x', BRANCH_D],
+  ['git branch -d -f x', BRANCH_D],
+  ['git branch $F x', 'git branch'],
+  // T1978: global options are skipped, with their values, before the subcommand is read.
+  ['git -C sub clean -fd', CLEAN],
+  ['git -c core.x=1 reset --hard', RESET_HARD],
+  ['git --git-dir=d --work-tree=w checkout .', CHECKOUT],
+  ['git --git-dir d --work-tree w checkout .', CHECKOUT],
+  ['git --namespace n --no-optional-locks --literal-pathspecs reset --hard', RESET_HARD],
+  ['git --no-pager -P restore .', RESTORE],
+  ['git -p reset --hard', RESET_HARD],
+  ['git --paginate reset --hard', RESET_HARD],
+  ['git --exec-path=p reset --hard', RESET_HARD],
+  ['git --bare reset --hard', RESET_HARD],
+]
+
+const GIT_ALLOWED = [
+  'git clean -n',
+  'git clean -fdn',
+  'git clean -nd',
+  'git clean --dry-run -fd',
+  'git reset',
+  'git reset --soft HEAD~1',
+  'git reset --mixed',
+  'git reset --keep x',
+  'git reset src/a.ts',
+  'git checkout',
+  'git checkout -q',
+  'git checkout main',
+  'git checkout HEAD~1',
+  'git checkout origin/main',
+  'git checkout -',
+  'git checkout @{-1}',
+  'git checkout -b x',
+  'git checkout -b "feature/$ID"',
+  'git checkout -- a.ts',
+  'git checkout -- src/a.ts',
+  'git checkout -- src/',
+  'git restore a.ts',
+  'git restore src/a.ts',
+  'git restore src',
+  'git restore -W a.ts',
+  'git restore -W src/a.ts',
+  'git restore --worktree src/a.ts',
+  'git restore --staged x',
+  'git restore --staged .',
+  'git restore -S .',
+  'git branch -d x',
+  "git branch --list 'feat/*'",
+  'git worktree remove x',
+  'git worktree add ../wt-$N b',
+  'git status',
+  'git diff',
+  'git log --oneline',
+  'git commit -m "git clean -fd"',
+  'echo "git reset --hard"',
+  'echo git reset --hard',
+  'cat <<EOF\ngit clean -fd\nEOF',
+  'git push',
+  '$G status',
+  'git -C sub status',
+  'git --version',
+  'git --help',
+  'xargs -I{} git restore a.ts',
+  'echo x | xargs git status',
+  'find . -exec git status \\;',
+]
+
+// Fail closed: the command word or an option cannot be read, so no command name can be shown.
+const GIT_UNREADABLE: GitRow[] = [
+  ["git -c alias.x='!rm -rf .' x", null],
+  ['git -c ALIAS.x=y x', null],
+  ['git -c help.autocorrect=1 x', null],
+  ['GIT_CONFIG_COUNT=1 git status', null],
+  ['GIT_CONFIG_KEY_0=alias.x git status', null],
+  ['GIT_CONFIG_PARAMETERS=x git status', null],
+  ['git --unknown-option status', null],
+  ['git $SUB status', null],
+  ['git $(echo reset) --hard', null],
+  ['$G reset --hard', null],
+  ['$G $S --hard', null],
+  ['{git,clean,-fd}', null],
+  ['{git,clean} -fd', null],
+  ['g{i,}t clean -fd', null],
+  ['gi*t clean -fd', null],
+  ['C:\\Program Files\\Git\\cmd\\git.exe clean -fd', CLEAN],
+  ['g\\it clean -fd', CLEAN],
+  ['git $x "unclosed', null],
+  ['git -c alias.x=y x "unclosed', null],
+  [`echo ${'a'.repeat(100_001)}; gi''t clean -fd`, null],
+]
+
+// T1989 (N11 to N13, G1 to G4): every token read as written and with backslashes dropped, brace tokens dynamic.
+const ROUND3: GitRow[] = [
+  ['git c\\lean -fd', CLEAN],
+  ['git re\\set --hard', 'git reset'],
+  ['git check\\out .', CHECKOUT],
+  ['git reset --ha\\rd', 'git reset'],
+  ['s\\udo git clean -fd', CLEAN],
+  ["b\\ash -c 'git clean -fd'", CLEAN],
+  ['git branch {-D,x} y', 'git branch'],
+  ['git branch {-D,-d} x', 'git branch'],
+  ['git worktree {remove,x} -f p', 'git worktree'],
+  ['git reset --har{d..d}', 'git reset'],
+  ['git branch --delet{e..e} --forc{e..e} x', 'git branch'],
+  ['git worktree remove --forc{e..e} x', 'git worktree'],
+  ['git branch -$F x', 'git branch'],
+  ['git branch -d$F x', 'git branch'],
+]
+
+// T1979 and T1989 (G5, G6): under xargs or find -exec without a replace token the input is appended.
+const APPENDED_INPUT: GitRow[] = [
+  ['git ls-files -m | xargs git checkout --', CHECKOUT],
+  ['echo . | xargs git restore', RESTORE],
+  ['echo . | xargs git restore a.ts', RESTORE],
+  ['xargs -I{} git restore {}', RESTORE],
+  ['echo --hard | xargs git reset', 'git reset'],
+  ['echo -D | xargs git branch x', 'git branch'],
+  ['echo -f | xargs git worktree remove x', 'git worktree'],
+  ['find . -exec git clean -fd \\;', CLEAN],
+  ['find . -exec git reset \\;', 'git reset'],
+  ['echo "clean -fd" | xargs git', null],
+  ["printf 'reset\\n--hard\\n' | xargs git", null],
+  ['echo clean -fd | xargs git -C .', null],
+  ['echo clean -fd | xargs env git', null],
+  ['find . -exec git \\;', null],
+]
+
+// One discard per command the spec lists, then placed behind every wrapper the walker unwraps.
+const DISCARDS: GitRow[] = [
+  ['git clean -fd', CLEAN],
+  ['git reset --hard', RESET_HARD],
+  ['git checkout .', CHECKOUT],
+  ['git branch -D x', BRANCH_D],
+  ['git worktree remove -f x', WORKTREE_F],
+]
+
+const WRAPPERS: Array<[string, (command: string) => string]> = [
+  ['sudo', (c) => `sudo ${c}`],
+  ['env', (c) => `env X=1 ${c}`],
+  ['an assignment prefix', (c) => `X=1 ${c}`],
+  ['timeout', (c) => `timeout 5 ${c}`],
+  ['command', (c) => `command ${c}`],
+  ['nohup', (c) => `nohup ${c}`],
+  ['exec -a x', (c) => `exec -a x ${c}`],
+  ['xargs', (c) => `echo x | xargs ${c}`],
+  ['&&', (c) => `echo a && ${c}`],
+  [';', (c) => `echo a; ${c}`],
+  ['a pipe', (c) => `echo a | ${c}`],
+  ['git -C', (c) => c.replace(/^git /, 'git -C sub ')],
+  ['git -c', (c) => c.replace(/^git /, 'git -c core.x=1 ')],
+  ['bash -c', (c) => `bash -c '${c}'`],
+  ['sh -c', (c) => `sh -c '${c}'`],
+  ['pwsh -Command', (c) => `pwsh -Command "${c}"`],
+  ['pwsh braces', (c) => `pwsh -Command "{ ${c} }"`],
+  ['iex', (c) => `iex "${c}"`],
+  ['Invoke-Expression', (c) => `Invoke-Expression "${c}"`],
+  ['cmd /c', (c) => `cmd /c ${c}`],
+  ['eval', (c) => `eval ${c}`],
+  ['eval quoted', (c) => `eval "${c}"`],
+  ['git submodule foreach', (c) => `git submodule foreach '${c}'`],
+  ['find -exec', (c) => `find . -exec ${c} {} \\;`],
+  ['find -execdir', (c) => `find . -execdir ${c} {} \\;`],
+  ['find -ok', (c) => `find . -ok ${c} {} \\;`],
+  ['find -okdir', (c) => `find . -okdir ${c} {} \\;`],
+  ['find -name -exec', (c) => `find . -name x.ts -exec ${c} {} \\;`],
+  ['a $() span', (c) => `echo $(${c})`],
+  ['a backtick span', (c) => `echo \`${c}\``],
+  ['a heredoc fed to bash', (c) => `bash <<'EOF'\n${c}\nEOF`],
+  ['three nested shells', (c) => nest(c, 3)],
+]
+
+const ROUND3_WRAPPERS: Array<[string, (command: string) => string]> = [
+  ['nothing', (c) => c],
+  ['sudo', (c) => `sudo ${c}`],
+  ['bash -c', (c) => `bash -c '${c.replace(/'/g, "'\\''")}'`],
+  ['xargs', (c) => `echo x | xargs ${c}`],
+]
+
+// [command, name the reason must show, target the reason must show]
+const DELETERS: Array<[string, string, string | null]> = [
+  ['r\\m -rf .', 'rm', 'target "."'],
+  ['{rm,-rf,.}', 'rm', null],
+  ['exec -a x rm -rf /x', 'rm', 'target "/x"'],
+  ['iex "rm -rf ."', 'rm', 'target "."'],
+  ['Invoke-Expression "rm -rf ."', 'rm', 'target "."'],
+]
+
+describe('refract-safe-delete git rules', () => {
+  it.each(GIT_BLOCKED)('blocks %j with the approval route', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
+  it.each(GIT_ALLOWED)('allows %j', async (command) => {
+    expect(await verdict(command)).toBeUndefined()
+  })
+
+  it.each(GIT_UNREADABLE)('fails closed on %j with the approval route', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
+  it.each(ROUND3)('blocks the round 3 form %j', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
+  it.each(ROUND3.flatMap(([c, name]) => ROUND3_WRAPPERS.map(([w, wrap]) => [w, wrap(c), name] as const)))(
+    'blocks the round 3 form behind %s: %j',
+    async (_wrapper, command, name) => {
+      expectApprovalRoute(await verdict(command), name)
+    },
+  )
+
+  it.each(APPENDED_INPUT)('blocks %j because the appended input can be an option or a pathspec', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
+  it.each(DISCARDS.flatMap(([c, name]) => WRAPPERS.map(([w, wrap]) => [w, wrap(c), name] as const)))(
+    'blocks a discard behind %s: %j',
+    async (_wrapper, command, name) => {
+      expectApprovalRoute(await verdict(command), name)
+    },
+  )
+
+  it.each(DELETERS)('blocks the deleter %j', async (command, name, target) => {
+    const result = await verdict(command)
+    expect(result?.block).toBe(true)
+    expect(result?.reason.startsWith('Not run: ')).toBe(true)
+    expect(result?.reason).toContain(`\`${name}\``)
+    if (target !== null) expect(result?.reason).toContain(target)
+  })
+
+  it('blocks a git discard when the check itself throws, and still lets plain text through', async () => {
+    const handler = (await bindHook()).get('tool_call')!
+    const flaky = (command: string): unknown => {
+      let reads = 0
+      return {
+        toolName: 'bash',
+        input: {
+          get command(): string {
+            if (reads++ === 0) throw new Error('boom')
+            return command
+          },
+        },
+      }
+    }
+    expectApprovalRoute(handler(flaky('git clean -fd')) as Block | undefined, null)
+    expectApprovalRoute(handler(flaky('git reset --hard')) as Block | undefined, null)
+    expect(handler(flaky('ls'))).toBeUndefined()
+  })
+
+  it('blocks input over 100 KB that holds a git discard word and lets the same size of plain text run', async () => {
+    const filler = 'a'.repeat(100_001)
+    expectApprovalRoute(await verdict(`echo ${filler}; git clean -fd`), null)
+    expect(await verdict(`echo ${filler}`)).toBeUndefined()
+  })
+})
+
+describe.each([
+  ['the installed hook', hookSource],
+  ['the main file', readMain],
+  ['the git rules file', readGit],
+])('refract-safe-delete source: %s', (_name, load) => {
   it.each(['fetch', 'import', 'require', 'child_process', 'fs', 'setTimeout', 'setInterval', 'Deno', 'globalThis', 'WebSocket'])('never mentions %s', (word) => {
-    expect(new RegExp(`\\b${word}\\b`).test(source)).toBe(false)
+    expect(new RegExp(`\\b${word}\\b`).test(load())).toBe(false)
   })
 
   // The hook names the eval command as text it scans, so only a call or a dynamic-code constructor is forbidden.
   it.each([/\beval\s*\(/, /\bFunction\s*\(/, /\bBun\./])('never calls dynamic code or a runtime API: %s', (pattern) => {
-    expect(source).not.toMatch(pattern)
+    expect(load()).not.toMatch(pattern)
   })
 
   it('never touches process', () => {
-    expect(source).not.toMatch(/\bprocess\./)
+    expect(load()).not.toMatch(/\bprocess\./)
   })
+})
 
+describe('refract-safe-delete installed header', () => {
   it('opens with a header comment before the first statement', () => {
-    const main = readFileSync(hookPath, 'utf8')
-    expect(main.startsWith('/*')).toBe(true)
-    expect(main.indexOf('*/')).toBeLessThan(main.indexOf('const '))
+    const source = hookSource()
+    expect(source.startsWith('/*')).toBe(true)
+    expect(source.indexOf('*/')).toBeLessThan(source.indexOf('const '))
   })
 
   it('states its scope in the header, which becomes the Settings description', () => {
+    const source = hookSource()
     const header = source.slice(0, source.indexOf('*/'))
     expect(header).toContain('find -delete')
     expect(header).toContain('not a sandbox')
     expect(header.length).toBeLessThan(600)
+  })
+
+  it('keeps the git rules file free of a leading block comment, so the header stays first and unique', () => {
+    expect(readGit().trimStart().startsWith('/*')).toBe(false)
+    expect(hookSource().split('/*').length - 1).toBe(readMain().split('/*').length - 1)
   })
 })
