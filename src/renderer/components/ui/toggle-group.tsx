@@ -11,14 +11,15 @@ import { toggleVariants } from "@/components/ui/toggle"
 const OPTION_LOOK_CLASS =
   "relative shrink-0 rounded-none border border-transparent bg-transparent text-muted-foreground shadow-none transition-colors hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-pressed:text-foreground aria-pressed:hover:bg-transparent aria-checked:bg-transparent aria-checked:text-foreground aria-checked:hover:bg-transparent data-[state=on]:bg-transparent data-[state=on]:text-foreground data-[state=on]:hover:bg-transparent data-[state=on]:after:absolute data-[state=on]:after:inset-x-2 data-[state=on]:after:bottom-0 data-[state=on]:after:h-0.5 data-[state=on]:after:rounded-sm data-[state=on]:after:bg-accent-text forced-colors:data-[state=on]:border-[Highlight] forced-colors:data-[state=on]:after:hidden"
 
-// One joined row of equal segments for a single-choice setting; Radix supplies radiogroup/radio roles,
+// One joined, wrapping row of segments for a single-choice setting; Radix supplies radiogroup/radio roles,
 // roving focus, wrapping and Home/End, while the group adds select-on-focus and never-empty selection.
-// Segment labels wrap rather than clip (a narrow drawer leaves ~35px per label); the row grows with the tallest label.
+// A label is never split: a narrow group moves whole segments to a second line, and each segment draws its own
+// end and bottom border, with -me-px/-mb-px letting the group clip the outermost ones so dividers survive a wrap.
 const SEGMENTED_GROUP_CLASS =
-  "flex w-full min-w-0 flex-row items-stretch divide-x divide-input overflow-hidden rounded-md border border-input"
+  "flex w-full min-w-0 flex-row flex-wrap items-stretch overflow-hidden rounded-md border border-input"
 
 const SEGMENT_CLASS = cn(
-  "block min-h-6 min-w-0 flex-1 whitespace-normal break-words px-2 py-1 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
+  "block min-h-6 shrink-0 grow basis-auto -mb-px -me-px whitespace-nowrap border-b border-e border-input px-2 py-1 text-center text-compact font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:hover:bg-primary-hover-bg forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText]",
   INSET_FOCUS_RING_CLASS
 )
 

@@ -80,26 +80,35 @@ describe('ToggleGroup segmented', () => {
     expect(off).toContain('disabled=""')
   })
 
-  it('wraps_a_long_segment_label_instead_of_clipping_it_and_keeps_the_name_whole', () => {
+  it('keeps_every_label_whole_so_a_narrow_group_wraps_segments_and_never_splits_a_word', () => {
     const [, duration] = buttons(segmented('none'))
     expect(duration).toContain('>Duration</button>')
-    expect(duration).toContain('whitespace-normal')
-    expect(duration).toContain('break-words')
-    expect(duration).toContain('min-w-0')
+    expect(duration).toContain('whitespace-nowrap')
+    expect(duration).toContain('shrink-0')
     expect(duration).toContain('min-h-6')
     expect(duration).toContain('text-center')
-    expect(duration).not.toMatch(/(^|[\s"])truncate([\s"]|$)/)
-    expect(duration).not.toContain('whitespace-nowrap')
-    expect(duration).not.toContain('text-ellipsis')
+    for (const banned of ['break-words', 'break-all', 'truncate', 'text-ellipsis', 'whitespace-normal', 'min-w-0']) {
+      expect(duration, banned).not.toMatch(new RegExp(`(^|[\\s"])${banned}([\\s"]|$)`))
+    }
     expect(duration).not.toMatch(/[\s"]h-\d/)
   })
 
-  it('shares_the_row_equally_and_never_scrolls_sideways', () => {
+  it('wraps_whole_segments_onto_a_second_line_and_never_scrolls_sideways', () => {
     const html = segmented('none')
     const root = html.slice(0, html.indexOf('>') + 1)
+    expect(root).toContain('flex-wrap')
     expect(root).toContain('overflow-hidden')
     expect(root).toContain('w-full')
-    expect(buttons(html)[0]).toContain('flex-1')
+    for (const button of buttons(html)) expect(button).toContain('grow')
+  })
+
+  it('draws_each_joining_border_on_the_segment_so_a_wrapped_row_keeps_its_dividers', () => {
+    const html = segmented('none')
+    expect(html.slice(0, html.indexOf('>') + 1)).not.toContain('divide-x')
+    for (const button of buttons(html)) {
+      expect(button).toContain('border-e')
+      expect(button).toContain('border-b')
+    }
   })
 
   it('keeps_a_24px_minimum_target', () => {
