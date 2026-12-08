@@ -122,7 +122,7 @@ describe('buildFindIndex', () => {
     it('lists_the_header_stats_stage_heading_and_each_agent_name_one_per_line', () => {
       const items = [user('u1', 'go'), ...stageOf(0, ['Alpha', 'Beta'])]
       const card = buildFindIndex(items, display, summariesOf(0, ['Alpha', 'Beta'])).find((row) => row.kind === 'subagents')
-      expect(card?.text.split('\n')).toEqual(['Subagents', '1 stage, 2 agents', 'Stage 1', 'Alpha', 'Beta'])
+      expect(card?.text.split('\n')).toEqual(['Subagents', '1 stage, 2 agents', 'Stage 1', 'Alpha, Beta', 'Alpha', 'Beta'])
     })
 
     it('is_the_only_row_that_names_a_stage_and_opens_every_settled_collapsed_stage', () => {

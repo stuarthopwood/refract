@@ -111,4 +111,13 @@ describe('Subagents card Find text', () => {
     expect(multi.indexed.split('\n')).toEqual(expect.arrayContaining(['Stage 1', 'Wibble the widgets']))
     expect(occurrences(multi.dom, 'Stage 1')).toBe(occurrences(multi.indexed, 'Stage 1'))
   })
+
+  it('should_show_an_untitled_multi_agent_stage_as_stage_number_then_the_agent_names_in_both', () => {
+    const untitled = card([{ agents: [{ name: 'Alpha' }, { name: 'Beta' }] }])
+    const domLines = untitled.dom.split('\n')
+    const stageAt = domLines.indexOf('Stage 1')
+    expect(stageAt).toBeGreaterThanOrEqual(0)
+    expect(domLines[stageAt + 1]).toBe('Alpha, Beta')
+    expect(untitled.indexed.split('\n').slice(0, 4)).toEqual(['Subagents', '1 stage, 2 agents', 'Stage 1', 'Alpha, Beta'])
+  })
 })
