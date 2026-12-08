@@ -17,6 +17,7 @@ This page indexes Refract's UI design system: what each page covers, how the rul
 | [Accessibility](accessibility.md) | WCAG 2.2 AA rules and the Spec Kit plan-gate checklist |
 | [Product look and feel](product-look-and-feel.md) | Theme, density, fonts, state colour roles, scrollbars, chat text colour, and other old `docs/DESIGN.md` "Look and feel" rules, reproduced verbatim |
 | [Product layout](product-layout.md) | The three-region window layout, session list, panes, and the profile item |
+| [Layout rules](layout-rules.md) | Narrow-pane rules R1-R10, the session list, Checklist and Subagents card blueprints, and the pre-merge layout gate |
 | [Product chat](product-chat.md) | Chat transcript, message box, and composer behaviour |
 | [Product first run and settings](product-first-run-and-settings.md) | Readiness checklist, first-run empty states, Settings, and feedback channels |
 | [Implementation notes](implementation-notes.md) | Confirmed implementation behaviour and a record of superseded `docs/DESIGN.md` text |

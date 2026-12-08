@@ -1,0 +1,147 @@
+# Layout rules for narrow panes
+
+Decided by Stuart, 2026-12-08, from an external UI layout kit corrected against Refract's own design docs.
+
+This page covers the rules for every sidebar, drawer, list row, checklist and chat card: the session list, the Checklist panel, the Subagents card and the right pane panels. Each is narrow, sits beside code, diffs or a transcript, and loses scannability when stories add one more badge, bell or toggle. The ten rules below cap how much a row, header or drawer may hold. The three blueprints apply them to the surfaces that drift most, and the gate at the end is what a reviewer checks.
+
+This page does not restate tokens, colours or components. For those, see [Tokens and theming](foundations-tokens-theming.md), [Typography and spacing](foundations-typography-spacing.md) and [Components](components.md). It is separate from the Spec Kit constitution in `.specify/memory/constitution.md`.
+
+## Rules
+
+### R1. A collapsed row has two lines
+
+A collapsed row in a sidebar list (a Session, a Checklist item, a Stage) takes at most two lines.
+
+- **Line 1** is identity: the status icon or checkbox, the full title, and one right-aligned value (a relative time or an owner word).
+- **Line 2** is a quiet metadata rail: one line of secondary context joined by ` · `.
+- Never stack an avatar, a status, a dependency count, a parent name and a chevron on four or five separate lines.
+
+The Session row is a 44px two-line row (#567, [Product layout](product-layout.md)). A new row type fits the same budget; it never grows to a third line to make room for a new badge.
+
+### R2. The title line belongs to the title
+
+In a pane narrower than 420px, line 1 holds the title, its leading status glyph and one trailing value, nothing else.
+
+- The title keeps at least 65% of the row's content width.
+- Persona names, roles, subagent counts, lane counts, worktree names and a Hidden marker go on line 2.
+
+```text
+Line 1: [icon] chore: Deploy alert manifest and patched versions        3h
+Line 2: Reviewer, Manager · 1 subagent · 2 lanes
+```
+
+### R3. Each concern has its own trigger
+
+Never bury unrelated controls inside one catch-all toggle, such as Schedule settings inside "Ask or provide a value". Each concern opens from the metadata that shows it:
+
+- Schedule, overdue time and the bell open only the Schedule drawer.
+- Dependencies and "Waiting on" open only the Dependencies drawer.
+- Ask and Value open only the Ask or Value drawer.
+
+Opening one drawer on a row closes its siblings, so the row stays under 220px tall. #2756 owns the Checklist drawers.
+
+### R4. Indentation replaces wrapper rows and parent labels
+
+When a list already shows hierarchy by indentation:
+
+1. A child under a parent never prints a separate "from {parent}" line.
+2. Never render a permanent wrapper row, such as "Conversations", under every Session. It costs the row height times the number of Sessions and hides which ones have extra content.
+3. Show the extra content through a trigger on the row that appears only when the content exists. Refract uses a History icon that opens a popover, placed before the row's ellipsis menu (#2483). Do not expand conversations inline.
+
+### R5. Two to four options use one segmented row
+
+A vertical stack of radio buttons wastes height in a narrow pane.
+
+- Use a single-row segmented control (`ToggleGroup`, [Components](components.md)) for two to four exclusive options.
+- Show only the fields the active segment needs. For a Schedule, None shows no inputs, Duration shows minutes, Due shows a date and time, and Window shows a start and an end.
+- Put the binary toggle, the short numeric input and the primary button on one footer line.
+
+### R6. Quiet structure: dividers, unboxed metadata, no card in a card
+
+- **Name tokens, never values.** Use `border-divider` and `divide-divider` for structural lines between rows, headers and sections. Use `border` (the control edge) only on controls. A theme can change both values, so no rule, test or screenshot may depend on a particular hex or alpha. See "Surface ladder and edge classes" in [Tokens and theming](foundations-tokens-theming.md).
+- **Metadata is plain text.** Show tags, worktree names, counts and times as unboxed text joined by ` · `. Reserve `bg-command-pill-bg text-command-pill-fg` for command and file tokens and for values a user supplied.
+- **One box per card.** An expansion inside a card or drawer separates itself with a `border-t border-divider` and indentation. It never sits in a second bordered box.
+- **No coloured accent stripes on rows.** The neutral `border-divider` Spine that hangs Stage members in the Subagents card is allowed. The persistent selected-item bar is the one accent bar ([Product look and feel](product-look-and-feel.md)).
+
+### R7. Fixed columns and tabular numerals
+
+- Lay a row out on grid tracks, for example `grid-cols-[18px_1fr_auto]`, with `min-w-0` on the middle track. Right-aligned times, durations and counts then form one straight column down the list.
+- Apply `tabular-nums` to every time, duration, ratio, byte counter and count. Use `font-code` only for identifiers such as a branch.
+- Sizes come from the type scale (`text-readout`, `text-xs`, `text-micro`), never a bare `text-[13px]`. See [Typography and spacing](foundations-typography-spacing.md).
+
+### R8. One-row headers, one reveal rule, grouped menus
+
+- **One-row section headers.** The title sits on the left and the icon controls sit on the right, in the same row. Never put the title on one row and its toolbar on a second.
+- **One reveal rule.** At rest a row shows its quiet time or count. Hover, focus inside the row or an open menu swaps in the quick actions (the row's `⋮` menu, a project's `+`) in the same slot (#567 decision 12). Under a touch pointer both show.
+- **Grouped menus.** A menu with more than five items groups them in this order, with a separator between groups: Lifecycle, Workspace, Visibility, Destructive. Destructive items come last and use the destructive colour.
+
+### R9. Calm colour
+
+Colour marks attention and state, and nothing else.
+
+- **State** uses the state roles through the shared `StateIcon`: working, idle, needs you, stopped and unread response. Every state also has its own icon, so colour is never the only signal. See "State colour roles" in [Product look and feel](product-look-and-feel.md).
+- **Selected** uses the persistent selected indicator, the 2px square `--active-indicator` bar, never an `--accent-text` colour on the title. `--accent-text` is for links and primary fills, never a state ([Tokens and theming](foundations-tokens-theming.md)).
+- **Error and overdue** use `text-severity-error`.
+- **Text weight** steps down: `text-foreground` for the primary title, `text-chat-foreground` for chat prose, and `text-muted-foreground` for times, branches and separators. A finished row is quiet, not struck through.
+
+### R10. Readable units, explicit ownership, quiet empties
+
+- **Durations read as people say them.** Show 3381 minutes as `2d 8h` and keep the exact minutes in the `title` tooltip. Show "Task 1 of 10" as `1/10` in a narrow rail.
+- **Ownership is explicit.** Where a surface mixes human and agent work, show Human, Shared or Agent as a word beside the avatar, and give an unblocked Shared or Agent item a one-click **Run with agent** (#2755, #2757).
+- **Empty states stay quiet.** An empty, collapsed group shows `0` beside its name. It does not add a permanent "No sessions yet" row.
+
+## Blueprints
+
+Each blueprint applies the rules to one surface. A bullet that names an issue is owned by that issue.
+
+### A. Session list (280px to 360px)
+
+- **Personal Agent row.** Stays on the 44px row. It does not shrink to a shorter special row.
+- **Projects header (R8).** One row: the Projects label and total count on the left, the icon controls on the right.
+- **Project group row.** Chevron, project icon, name and the group's own count, including `0`, on the left. Hover or focus reveals `+` and `⋮` in their fixed slot. An empty group stays collapsed and shows `0` (R10).
+- **Session row (R1, R2, R4, R7).** Line 1 is the status icon, the title (`min-w-0 truncate`) and a relative time that the `⋮` button replaces on hover. Line 2 is one slot, first match wins, as [Product layout](product-layout.md) defines it. Persona and role, subagent count and lane count join by ` · ` on line 2; they never appear on line 1. A task ratio waits for a data source.
+- **Conversations (R4).** A History icon opens a popover before the ellipsis (#2483). There is no wrapper row and no inline "2 threads" expansion.
+- **Session menu (R8).** Lifecycle, Workspace, Visibility, Destructive, once "New conversation" replaces "New session from main" (#2484). A Project menu's Pull item keeps its slot (#2717).
+- **Sort.** A control for recent, name and status order.
+
+### B. Checklist panel (300px to 420px)
+
+Panel and row layout: #2755. Drawers: #2756. Row action: #2757.
+
+- **Header.** The title, one summary line (`26/29 · 90%`), a thin progress bar and the filter control.
+- **Collapsed row (R1, R3, R10).**
+  - Line 1: checkbox, `#id` and the full title, and the owner word.
+  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps ready` or "Waiting on #i23", a supplied value).
+  - Line 2, right: Ask or Value and **Run with agent**, which show only on an unblocked Shared or Agent item.
+- **Drawers (R3, R5).** Schedule, Dependencies and Ask or Value open one at a time.
+  - Ask or Value: a two-way segmented control, a compact text field, and the byte counter (`0/4096 B`, `tabular-nums`) beside Send on one footer line.
+  - Schedule: a four-way segmented control and the fields for the chosen mode, with the bell toggle, the warning lead time and Save on one footer line.
+  - Dependencies: the prerequisite items with live status icons and a jump control.
+
+### C. Subagents card (480px to 720px)
+
+Shipped by #2318; the Spine and green-done rules come from [Product chat](product-chat.md) (#941, #1436).
+
+- **Card (R6).** The card is the recorded exception to "no boxes" (#1436). Rows inside it separate with `divide-divider`.
+- **Stage header (R7).** Three columns, `grid-cols-[18px_1fr_auto]`: the status icon, `Stage N · name` with an unboxed agent id (omitted when it repeats the name) or a parallel count, and a right-aligned `tabular-nums` duration with the chevron. No duplicate checkmark and no bordered agent pill (R6).
+- **Finished stages (R9).** One row each, with no "3 done" sub-line. A finished Stage keeps the green check the Subagents rules define.
+- **Expansion (R6).** A single-agent Stage hangs its live checklist from the neutral Spine, with no second card.
+- **Telemetry (R10).** Show the human action, not shell boilerplate. Deduplicate file chips by file name, and make an expanded sub-card clickable as a whole instead of adding a "See input and output" link.
+
+## Pre-merge layout gate
+
+Check every item before you merge a UI change to a sidebar, drawer, list row, checklist or chat card. `.github/pull_request_template.md` carries a short version of this list.
+
+- [ ] **Two lines.** Every collapsed row stays within two lines at pane widths from 280px to 390px (R1).
+- [ ] **Title width.** The title keeps at least 65% of the row width (R2).
+- [ ] **Direct triggers.** Each concern opens from its own trigger, one drawer at a time (R3).
+- [ ] **No dead rows.** No permanent wrapper row, empty-state row or "N done" sub-line (R4, R10).
+- [ ] **No parent echo.** An indented child never repeats its parent's name (R4).
+- [ ] **Segmented controls.** Two to four options sit in one horizontal row (R5).
+- [ ] **Quiet structure.** Structural lines use `border-divider`, metadata is unboxed, and no card sits inside a card (R6).
+- [ ] **Straight columns.** Times, durations and counts align on grid tracks and use `tabular-nums` (R7).
+- [ ] **One-row headers.** A section title and its toolbar share one row (R8).
+- [ ] **Grouped menus.** A menu with more than five items follows Lifecycle, Workspace, Visibility, Destructive (R8).
+- [ ] **Calm colour.** State uses the state roles, selection uses the selected indicator, and `--accent-text` marks no state (R9).
+- [ ] **Readable units.** Durations read as `2d 8h`, owners are named, and an empty group shows `0` (R10).
+- [ ] **Shared components.** Every control comes from `src/renderer/components/` ([Reusable components first](components.md#reusable-components-first)).
