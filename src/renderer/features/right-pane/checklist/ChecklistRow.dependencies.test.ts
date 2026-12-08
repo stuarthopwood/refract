@@ -86,7 +86,7 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
       const count = (item.dependsOn ?? []).length
       expect(html.includes('data-waiting-line'), item.id).toBe(waiting.length > 0)
       expect(canDoItem(item), item.id).toBe(waiting.length === 0)
-      expect(html, item.id).toContain(count === 0 ? '>Depends on</span>' : `>Depends on (${count})</span>`)
+      expect(html, item.id).toContain(count === 0 ? '>Depends on</button>' : `>${count} ${count === 1 ? 'dep' : 'deps'}</button>`)
     }
   })
 

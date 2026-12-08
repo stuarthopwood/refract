@@ -139,9 +139,23 @@ describe('ChecklistRow', () => {
     expect(textOf(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
   })
 
-  it('value_shown_as_plain_text', () => {
+  it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
     const html = render(makeItem({ id: 'a', requiresValue: true, value: 'line1\nline2' }))
-    expect(html).toMatch(/whitespace-pre-wrap break-words[^>]*><span[^>]*>Value: <\/span>line1\nline2/)
+    expect(textOf(html)).toContain('Value set')
+    expect(html).not.toContain('Value: ')
+  })
+
+  it('the_rail_lists_only_what_applies_in_the_documented_order', () => {
+    // Mutation: reorder the entries or show one that does not apply.
+    const full = textOf(render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'], value: 'x' })))
+    const at = (word: string): number => full.indexOf(word)
+    expect(at('Overdue')).toBeGreaterThan(-1)
+    expect(at('Overdue')).toBeLessThan(at('2 deps'))
+    expect(at('2 deps')).toBeLessThan(at('Value set'))
+    expect(at('Value set')).toBeLessThan(at('Waiting on'))
+    const plain = render(makeItem({ id: 'a' }))
+    expect(plain).not.toContain('checklist-rail-metadata')
+    expect(plain).not.toContain('checklist-rail-separator')
   })
 
   it('empty_value_shows_no_value_line', () => {
@@ -248,7 +262,7 @@ describe('ChecklistRow controls', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
     // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
     expect(out.match(/aria-controls=/g)).toHaveLength(2)
-    expect(out.match(/<span class="truncate">Depends on/g)).toHaveLength(2)
+    expect(out.match(/>Depends on<\/button>/g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })
