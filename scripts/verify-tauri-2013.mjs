@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrust } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -106,7 +106,7 @@ async function main() {
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge mounted' });
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
     await addRepository(cdp, repoDir);
-    await createSessionViaQuickCreate(cdp, repoName);
+    await createSessionDecliningTrust(cdp, repoName);
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
     const pid = await (async () => {
@@ -127,9 +127,17 @@ async function main() {
     const bridgeCalls = () => cdp.evaluate(`window.__calls.slice()`);
 
     const row = (id) => `document.querySelector('[data-checklist-item=${JSON.stringify(id)}]')`;
-    const disclosure = (id) => `${row(id)}?.querySelector('[data-slot="checklist-item-controls"] button[aria-expanded]')`;
+    // Item texts by id, filled once the agent has created the checklist; every drawer and trigger is matched by its exact accessible name.
+    const nameOf = {};
+    const buttonNamed = (id, ...names) => `(Array.from(${row(id)}?.querySelectorAll('button') ?? []).find((b) => ${JSON.stringify(names)}.includes(b.getAttribute('aria-label'))) ?? null)`;
+    // The Ask / Value trigger reads "Needs a value: ..." while the step still needs a value, else "Ask or provide a value for ...".
+    const disclosure = (id) => buttonNamed(id, `Ask or provide a value for ${nameOf[id]}`, `Needs a value: ${nameOf[id]}`);
     const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^(Do this item|Agent is doing this item):/.test(b.getAttribute('aria-label') ?? ''))`;
-    const form = (id) => `${row(id)}?.querySelector('form[data-slot="checklist-item-form"]')`;
+    const REGION = { schedule: 'Schedule and reminder for', deps: 'Dependencies for', askValue: 'Ask or provide a value for' };
+    const regionName = (kind, id) => `${REGION[kind]} ${nameOf[id]}`;
+    const region = (id, kind) => `(Array.from(${row(id)}?.querySelectorAll('[role="region"]') ?? []).find((r) => r.getAttribute('aria-label') === ${JSON.stringify(regionName(kind, id))}) ?? null)`;
+    const form = (id) => `(${region(id, 'askValue')}?.querySelector('form[data-slot="checklist-item-form"]') ?? null)`;
+    const regionNames = (scope) => cdp.evaluate(`Array.from(${scope}.querySelectorAll('[role="region"][data-slot="checklist-drawer"]')).map((r) => r.getAttribute('aria-label'))`);
     const area = (id) => `${form(id)}?.querySelector('textarea')`;
     const sendBtn = (id) => `${form(id)}?.querySelector('button[type="submit"]')`;
     const noteText = (id) => cdp.evaluate(`${row(id)}?.querySelector('[data-slot="checklist-item-note"]')?.innerText.trim() ?? null`);
@@ -167,17 +175,20 @@ async function main() {
     const ids = created.body.addedIds ?? created.body.createdIds ?? created.body.ids;
     check(!created.isError && Array.isArray(ids) && ids.length === 5, 'agent create returned 5 ids', created.body);
     const [i1, i2, i3, i4, i5] = ids;
+    ids.forEach((id, n) => {
+      nameOf[id] = ['Write the migration', 'Review the diff HOLD', 'Paste the deploy token', 'Approve the rollout', 'Tag the release'][n];
+    });
     const checklistId = created.body.checklistId;
     await cdp.waitFor(`!!${disclosure(i5)}`, { timeoutMs: 20_000, label: 'every row has its per-item controls' });
 
     // 1. Opening the controls: closed rows show the disclosure, a human item has no Do button, open shows the ask form.
-    const closed = await cdp.evaluate(`({ expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length })`);
-    check(closed.expanded === 'false' && closed.forms === 0, 'before any click no form is open and the disclosure says aria-expanded=false', closed);
+    const closed = await cdp.evaluate(`({ expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), controls: ${disclosure(i1)}.getAttribute('aria-controls'), regions: document.querySelectorAll('[role="region"][data-slot="checklist-drawer"]').length, forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length })`);
+    check(closed.expanded === 'false' && closed.controls === null && closed.regions === 0 && closed.forms === 0, 'before any click no drawer is open and the Ask / Value trigger says aria-expanded=false with no aria-controls', closed);
     check((await doState(i4)) === null && (await doState(i1)) !== null, 'a human-owned item has no "Do this item"; an either-owned one does', { human: await doState(i4), either: await doState(i1) });
     await cdp.click(disclosure(i1));
     await cdp.waitFor(`!!${form(i1)}`, { timeoutMs: 5000, label: 'form open' });
-    const open = await cdp.evaluate(`(() => { const f = ${form(i1)}; const checked = f.querySelector('[role="radio"][aria-checked="true"]'); return { expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), controls: ${disclosure(i1)}.getAttribute('aria-controls'), formWrapper: f.parentElement.id, radio: checked?.textContent.trim(), radios: Array.from(f.querySelectorAll('[role="radio"]')).map((r) => r.textContent.trim()), focusTextarea: document.activeElement === f.querySelector('textarea'), warning: /Do not put secrets here/.test(f.innerText), counter: /0 of 4096 bytes/.test(f.innerText), forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length }; })()`);
-    check(open.expanded === 'true' && open.controls === open.formWrapper && open.radio === 'Ask the agent' && open.radios.join('|') === 'Ask the agent|Provide a value' && open.focusTextarea && open.warning && open.counter && open.forms === 1, 'opening shows one form: Ask the agent selected, textarea focused, plain-text warning, byte counter, aria-controls wired', open);
+    const open = await cdp.evaluate(`(() => { const f = ${form(i1)}; const r = ${region(i1, 'askValue')}; const checked = f.querySelector('[role="radio"][aria-checked="true"]'); return { expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), controls: ${disclosure(i1)}.getAttribute('aria-controls'), regionId: r.id, regionName: r.getAttribute('aria-label'), closeButton: Array.from(r.querySelectorAll('button')).some((b) => b.getAttribute('aria-label') === 'Close'), group: r.querySelector('[aria-label="What to send"]')?.querySelectorAll('[role="radio"]').length ?? 0, radio: checked?.textContent.trim(), radios: Array.from(f.querySelectorAll('[role="radio"]')).map((x) => x.textContent.trim()), focusTextarea: document.activeElement === f.querySelector('textarea'), warning: /Do not put secrets here/.test(f.innerText), counter: /0 of 4096 bytes/.test(f.innerText), regions: document.querySelectorAll('[role="region"][data-slot="checklist-drawer"]').length, forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length }; })()`);
+    check(open.expanded === 'true' && open.controls === open.regionId && open.regionId !== '' && open.regionName === regionName('askValue', i1) && open.closeButton && open.group === 2 && open.radio === 'Ask agent' && open.radios.join('|') === 'Ask agent|Provide value' && open.focusTextarea && open.warning && open.counter && open.regions === 1 && open.forms === 1, 'opening shows one region "Ask or provide a value for <text>" with a Close button and the What to send radios: Ask agent selected, textarea focused, plain-text warning, byte counter, aria-controls wired to the region', open);
     await shot('01-form-open.png');
     const sendBlocked = await cdp.evaluate(`${sendBtn(i1)}.getAttribute('aria-disabled')`);
     check(sendBlocked === 'true', 'Send is aria-disabled while the box is empty', sendBlocked);
@@ -202,10 +213,10 @@ async function main() {
 
     // 3. A value from "Needs a value", with an agent: saved on the item AND sent as action="value".
     check((await bridgeCalls()).length >= 1, 'the spy saw the page bridge call for the ask', await bridgeCalls());
-    await cdp.click(`Array.from(${row(i3)}.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Needs a value')`);
+    await cdp.click(buttonNamed(i3, `Needs a value: ${nameOf[i3]}`));
     await cdp.waitFor(`!!${form(i3)}`, { timeoutMs: 5000, label: 'value form open from Needs a value' });
     const valueMode = await cdp.evaluate(`${form(i3)}.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim()`);
-    check(valueMode === 'Provide a value', '"Needs a value" opens the form on Provide a value', valueMode);
+    check(valueMode === 'Provide value', '"Needs a value: <text>" opens the drawer on Provide value', valueMode);
     const doBefore = await doState(i3);
     check(doBefore?.ariaDisabled === 'true' && /needs a value before it can be ticked/i.test(await cdp.evaluate(`${row(i3)}.innerText`)), 'before a value "Do this item" is aria-disabled with the row\'s own needs-a-value line beside it', doBefore);
     await type(i3, 'tok-live-2013');
@@ -310,9 +321,40 @@ async function main() {
     await cdp.click(disclosure(i4));
     await cdp.waitFor(`!!${form(i4)}`, { timeoutMs: 5000, label: 'form reopened' });
     check((await cdp.evaluate(`${area(i4)}.value`)) === 'half-typed', 'reopening restores the half-typed draft', await cdp.evaluate(`${area(i4)}.value`));
-    check((await cdp.evaluate(`document.querySelectorAll('form[data-slot="checklist-item-form"]').length`)) === 1, 'only one form is ever open', 1);
+    // Per-row drawers: at most one per row (another kind replaces it), and other rows keep theirs.
+    await cdp.click(disclosure(i1));
+    await cdp.waitFor(`!!${form(i1)}`, { timeoutMs: 5000, label: 'Ask / Value drawer on i1 beside the one on i4' });
+    const both = await regionNames('document');
+    check(both.length === 2 && both.includes(regionName('askValue', i1)) && both.includes(regionName('askValue', i4)), 'two rows can each hold an Ask / Value drawer at once', both);
+    for (const [kind, trigger] of [['schedule', `Schedule for ${nameOf[i4]}`], ['deps', `Depends on for ${nameOf[i4]}`]]) {
+      await cdp.click(buttonNamed(i4, trigger));
+      await cdp.waitFor(`!!${region(i4, kind)}`, { timeoutMs: 5000, label: `${kind} drawer on i4` });
+      const mine = await regionNames(row(i4));
+      const other = await regionNames(row(i1));
+      const trig = await cdp.evaluate(`(() => { const b = ${buttonNamed(i4, trigger)}; return { expanded: b.getAttribute('aria-expanded'), controls: b.getAttribute('aria-controls'), regionId: ${region(i4, kind)}.id, askExpanded: ${disclosure(i4)}.getAttribute('aria-expanded') }; })()`);
+      check(mine.length === 1 && mine[0] === regionName(kind, i4), `opening ${kind} on a row that had Ask / Value replaced it: that row holds only "${regionName(kind, i4)}"`, mine);
+      check(other.length === 1 && other[0] === regionName('askValue', i1) && (await cdp.evaluate(`!!${form(i1)}`)) === true, 'the other row kept its Ask / Value drawer untouched', other);
+      check(trig.expanded === 'true' && trig.controls === trig.regionId && trig.regionId !== '' && trig.askExpanded === 'false', `the ${kind} trigger is aria-expanded with aria-controls on its region, and the Ask / Value trigger reads collapsed`, trig);
+    }
+    // Escape with focus on the Close button first dismisses that button's own tooltip (Radix consumes the key), so the drawer assertion uses a plain control and the Close-button behaviour is logged as an observation.
+    const closeFocused = `Array.from(${region(i4, 'deps')}.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Close').focus(); 1`;
+    await cdp.evaluate(closeFocused);
+    await sleep(600);
+    const tooltipBefore = await cdp.evaluate(`!!document.querySelector('[data-slot="tooltip-content"], [role="tooltip"]')`);
     await press(cdp, 'Escape', 'Escape', 27);
-    await cdp.waitFor(`!${form(i4)}`, { timeoutMs: 5000, label: 'closed again' });
+    await sleep(400);
+    const afterCloseEsc = await cdp.evaluate(`({ drawerOpen: !!${region(i4, 'deps')}, tooltipOpen: !!document.querySelector('[data-slot="tooltip-content"], [role="tooltip"]') })`);
+    log('observation: Escape with focus on the Close button', { tooltipBefore, ...afterCloseEsc });
+    if (afterCloseEsc.drawerOpen) {
+      await cdp.evaluate(`(() => { const b = Array.from(${region(i4, 'deps')}.querySelectorAll('button')).find((x) => x.getAttribute('aria-label') !== 'Close'); (b ?? ${region(i4, 'deps')}.querySelector('button')).focus(); return 1; })()`);
+      await press(cdp, 'Escape', 'Escape', 27);
+    }
+    await cdp.waitFor(`!${region(i4, 'deps')}`, { timeoutMs: 5000, label: 'Escape closed the Dependencies drawer' });
+    check((await cdp.evaluate(`document.activeElement === ${buttonNamed(i4, `Depends on for ${nameOf[i4]}`)}`)) === true && (await regionNames(row(i1))).length === 1, 'Escape closed that row\'s drawer, returned focus to the Dependencies trigger, and left the other row open', await active());
+    await cdp.evaluate(`${area(i1)}.focus(); 1`);
+    await press(cdp, 'Escape', 'Escape', 27);
+    await cdp.waitFor(`!${form(i1)}`, { timeoutMs: 5000, label: 'Escape closed the Ask / Value drawer on i1' });
+    check((await cdp.evaluate(disclosureFocused(i1))) === true && (await regionNames('document')).length === 0, 'Escape in the last open drawer closed it, focus is on its Ask / Value trigger, and no drawer remains', await active());
 
     // 9. Keyboard only: Tab to the disclosure, Enter opens, type, Ctrl+Enter sends, Tab to Do this item, Space does it.
     await cdp.evaluate(`(() => { const sel = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'; const all = Array.from(document.querySelectorAll(sel)).filter((e) => e.getClientRects().length); const i = all.findIndex((e) => e.closest('[data-checklist-item]')); all[i - 1].focus(); return 1; })()`);
@@ -357,8 +399,8 @@ async function main() {
     const callsStopped = (await bridgeCalls()).length;
     await cdp.click(disclosure(i1));
     await cdp.waitFor(`!!${form(i1)}`, { timeoutMs: 5000, label: 'form with no agent' });
-    const noAgent = await cdp.evaluate(`(() => { const f = ${form(i1)}; const radios = Array.from(f.querySelectorAll('[role="radio"]')); return { checked: f.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim(), askDisabled: radios.find((r) => r.textContent.trim() === 'Ask the agent').disabled || radios.find((r) => r.textContent.trim() === 'Ask the agent').getAttribute('aria-disabled'), reason: /The agent is not running, so it cannot be asked/.test(f.innerText), button: f.querySelector('button[type="submit"]').textContent.trim() }; })()`);
-    check(noAgent.checked === 'Provide a value' && noAgent.askDisabled && noAgent.reason && noAgent.button === 'Save value', 'with no agent the form opens on Provide a value, Ask is off with its reason beside it, the button reads "Save value"', noAgent);
+    const noAgent = await cdp.evaluate(`(() => { const f = ${form(i1)}; const radios = Array.from(f.querySelectorAll('[role="radio"]')); const ask = radios.find((r) => r.textContent.trim() === 'Ask agent'); return { checked: f.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim(), askFound: !!ask, askDisabled: !!ask && (ask.disabled === true || ask.getAttribute('aria-disabled') === 'true'), reason: /The agent is not running, so it cannot be asked/.test(f.innerText), button: f.querySelector('button[type="submit"]').textContent.trim() }; })()`);
+    check(noAgent.checked === 'Provide value' && noAgent.askFound && noAgent.askDisabled && noAgent.reason && noAgent.button === 'Save value', 'with no agent the drawer opens on Provide value, Ask agent is disabled with its reason visible, the button reads "Save value"', noAgent);
     const doNoAgent = await doState(i3);
     // The not-running hint shows only where the developer is working, so focus the button first.
     await cdp.evaluate(`${doBtn(i3)}.focus(); 1`);

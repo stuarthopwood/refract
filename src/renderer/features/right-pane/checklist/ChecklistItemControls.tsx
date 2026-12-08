@@ -3,13 +3,18 @@ import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
-import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
+import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
+import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { sendItemAction } from '@/state/checklist-item-send'
 import { useSessionsStore } from '@/state/sessions-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { ItemForm, ItemNoteLine } from './ItemForm'
+import { ItemNoteLine } from './ItemForm'
+import { AskValueDrawer } from './AskValueDrawer'
+import { ChecklistDrawer } from './ChecklistDrawer'
 import { ChecklistRail } from './ChecklistRail'
-import { TimeBoxFields } from './TimeBoxFields'
+import { DependenciesDrawer } from './DependenciesDrawer'
+import { ScheduleDrawer } from './ScheduleDrawer'
+import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
   canDoItem,
   canRefocusAfterSend,
@@ -17,7 +22,6 @@ import {
   dismissForm,
   doItemHint,
   doItemLabel,
-  effectiveMode,
   isNoteStale,
   shouldFocusOnOpen,
   showsDoItem,
@@ -30,7 +34,6 @@ import {
 interface ControlsViewProps {
   item: ChecklistItem
   open: boolean
-  mode: ItemFormMode
   text: string
   agentRunning: boolean
   inFlight: boolean
@@ -42,15 +45,18 @@ interface ControlsViewProps {
   /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
   valueSetRef?: Ref<HTMLButtonElement>
   textareaRef?: Ref<HTMLTextAreaElement>
-  timeFields?: ReactNode
   /** Rail metadata before the value item (time, bell, deps), in display order; falsy entries are skipped. */
   metaStart?: readonly ReactNode[]
   /** Rail metadata after the value item (took, waiting-on, status). */
   metaEnd?: readonly ReactNode[]
   /** An action placed before Ask or provide a value. */
   actionsStart?: ReactNode
-  /** Full-width lines directly under the rail: the needs-a-value reason, a refusal, the depends-on picker. */
+  /** Full-width lines directly under the rail: the needs-a-value reason and a refusal. */
   belowRail?: ReactNode
+  /** The Schedule or Dependencies drawer when it is the row's open one; the Ask / Value drawer is this view's own. */
+  drawer?: ReactNode
+  /** The DOM id of the control that opened the Ask / Value drawer, which a close returns focus to. */
+  triggerId?: string
   onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
   /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
@@ -58,9 +64,9 @@ interface ControlsViewProps {
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
   onNeedsValue: (openedFrom?: 'valueSet') => void
   onDoItem: () => void
-  onModeChange: (mode: ItemFormMode) => void
   onTextChange: (text: string) => void
-  onSend: () => void
+  /** Sends in the segment the developer chose in the drawer. */
+  onSend: (mode: ItemFormMode) => void
   onClose: () => void
 }
 
@@ -78,7 +84,6 @@ function hintClassName(shown: boolean, open: boolean): string {
 export function ChecklistItemControlsView({
   item,
   open,
-  mode,
   text,
   agentRunning,
   inFlight,
@@ -88,23 +93,24 @@ export function ChecklistItemControlsView({
   disclosureRef,
   valueSetRef,
   textareaRef,
-  timeFields,
   metaStart = [],
   metaEnd = [],
   actionsStart,
   belowRail,
+  drawer,
+  triggerId,
   onFocusWithin,
   onBlurWithin,
   onToggle,
   onNeedsValue,
   onDoItem,
-  onModeChange,
   onTextChange,
   onSend,
   onClose
 }: ControlsViewProps) {
-  const formId = `checklist-item-form-${item.id}`
-  const hintId = `${formId}-do-hint`
+  const askDrawerId = drawerId('askValue', item.id)
+  const triggerIds = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
+  const hintId = `checklist-item-form-${item.id}-do-hint`
   const awaitingInput = derivePresentation(item) === 'awaiting_input'
   const doItem = showsDoItem(item)
   const hint = doItem ? doItemHint(item, agentRunning) : null
@@ -122,11 +128,12 @@ export function ChecklistItemControlsView({
           hasValue && (
             <IconButton
               ref={valueSetRef}
+              id={triggerIds.valueSet}
               size="icon-xs"
               label={`Value set for ${item.text}`}
               description={valueTitle}
               aria-expanded={open}
-              aria-controls={open ? formId : undefined}
+              aria-controls={open ? askDrawerId : undefined}
               onClick={open ? () => onToggle('valueSet') : () => onNeedsValue('valueSet')}
             >
               <BracesIcon aria-hidden />
@@ -141,11 +148,12 @@ export function ChecklistItemControlsView({
             // One control, not two: the Needs a value call to action is also the form's toggle and focus-return target.
             <Button
               ref={disclosureRef}
+              id={triggerIds.ask}
               type="button"
               variant="outline"
               size="xs-compact"
               aria-expanded={open}
-              aria-controls={open ? formId : undefined}
+              aria-controls={open ? askDrawerId : undefined}
               aria-label={`Needs a value: ${item.text}`}
               onClick={open ? () => onToggle('disclosure') : () => onNeedsValue()}
             >
@@ -155,10 +163,11 @@ export function ChecklistItemControlsView({
           ) : (
             <IconButton
               ref={disclosureRef}
+              id={triggerIds.ask}
               size="icon-xs"
               label={`Ask or provide a value for ${item.text}`}
               aria-expanded={open}
-              aria-controls={open ? formId : undefined}
+              aria-controls={open ? askDrawerId : undefined}
               onClick={() => onToggle('disclosure')}
             >
               <MessageSquareTextIcon aria-hidden />
@@ -205,30 +214,45 @@ export function ChecklistItemControlsView({
         </p>
       )}
       <ItemNoteLine note={note} />
+      {drawer}
       {open && (
-        <div id={formId} className="flex flex-col gap-1">
-          {hasValue && (
-            <p className="whitespace-pre-wrap break-words text-xs">
-              <span className="text-muted-foreground">Value: </span>
-              {item.value}
-            </p>
-          )}
-          <ItemForm
-            itemText={item.text}
-            mode={mode}
-            text={text}
-            agentRunning={agentRunning}
-            inFlight={inFlight}
-            textareaRef={textareaRef}
-            timeFields={timeFields}
-            onModeChange={onModeChange}
-            onTextChange={onTextChange}
-            onSend={onSend}
-            onClose={onClose}
-          />
-        </div>
+        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} fallbackTriggerIds={drawerTriggerIds('askValue', item.id)} focusOnOpen={false} onClose={onClose}>
+          <div className="flex flex-col gap-1">
+            {hasValue && (
+              <p className="whitespace-pre-wrap break-words text-xs">
+                <span className="text-muted-foreground">Value: </span>
+                {item.value}
+              </p>
+            )}
+            <AskValueDrawer
+              itemText={item.text}
+              text={text}
+              agentRunning={agentRunning}
+              inFlight={inFlight}
+              needsValue={awaitingInput || triggerId === triggerIds.valueSet}
+              textareaRef={textareaRef}
+              onTextChange={onTextChange}
+              onSend={onSend}
+              onClose={onClose}
+            />
+          </div>
+        </ChecklistDrawer>
       )}
     </div>
+  )
+}
+
+/** The Dependencies drawer's body, read from the store only while the drawer is open so a closed row does not follow every other item's change. */
+function DependenciesDrawerBody({ sessionId, checklistId, item }: { sessionId: string; checklistId: string; item: ChecklistItem }) {
+  const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
+  return (
+    <DependenciesDrawer
+      sessionId={sessionId}
+      checklistId={checklistId}
+      item={item}
+      items={items ?? []}
+      onReveal={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })}
+    />
   )
 }
 
@@ -250,7 +274,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const targetId = itemTargetSession(item, sessionId)
   const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
-  const open = useChecklistDraftsStore((s) => s.openKey === key)
+  const openDrawer = useChecklistDraftsStore((s) => selectOpenDrawer(s, key))
+  const open = openDrawer?.kind === 'askValue'
   const draft = useChecklistDraftsStore((s) => s.drafts[key])
   const inFlight = useChecklistDraftsStore((s) => s.inFlight[key] === true)
   const stored = useChecklistDraftsStore((s) => s.notes[key])
@@ -267,7 +292,6 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const [focused, setFocused] = useState(false)
-  const mode = effectiveMode(draft?.mode ?? 'ask', agentRunning)
   const text = draft?.text ?? ''
 
   useEffect(() => {
@@ -276,24 +300,28 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   }, [open])
 
   const drafts = useChecklistDraftsStore.getState
-  // With no agent there is nobody to ask, so the form opens on the value.
-  const openForm = (next?: ItemFormMode, fromValueSet = false) => {
+  const openForm = (fromValueSet = false) => {
     openedFromValueSet.current = fromValueSet
-    drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+    const ids = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
+    drafts().openDrawer(key, 'askValue', fromValueSet ? ids.valueSet : ids.ask)
   }
   const stillWanted = () =>
     canRefocusAfterSend({
-      openKey: drafts().openKey,
-      key,
       focusInsideItem: rootRef.current?.contains(document.activeElement) === true,
       focusOnBody: document.activeElement === document.body
     })
+
+  const sideDrawer =
+    openDrawer !== undefined && openDrawer.kind !== 'askValue' ? (
+      <ChecklistDrawer key={openDrawer.kind} id={drawerId(openDrawer.kind, item.id)} label={drawerLabel(openDrawer.kind, item.text)} triggerId={openDrawer.triggerId} fallbackTriggerIds={drawerTriggerIds(openDrawer.kind, item.id)} onClose={() => drafts().closeDrawer(key)}>
+        {openDrawer.kind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
+      </ChecklistDrawer>
+    ) : undefined
 
   return (
     <ChecklistItemControlsView
       item={item}
       open={open}
-      mode={mode}
       text={text}
       agentRunning={agentRunning}
       inFlight={inFlight}
@@ -303,25 +331,25 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       disclosureRef={disclosureRef}
       valueSetRef={valueSetRef}
       textareaRef={textareaRef}
-      timeFields={<TimeBoxFields sessionId={sessionId} item={item} />}
       metaStart={metaStart}
       metaEnd={metaEnd}
       actionsStart={actionsStart}
       belowRail={belowRail}
+      drawer={sideDrawer}
+      triggerId={openDrawer?.triggerId}
       onFocusWithin={() => setFocused(true)}
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
+      onToggle={(returnFocusTo) => (open ? dismissForm(() => drafts().closeDrawer(key), returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
       onNeedsValue={(openedFrom) => {
-        openForm('value', openedFrom === 'valueSet')
+        openForm(openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
       onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
-      onModeChange={(next) => drafts().setMode(key, next)}
       onTextChange={(next) => drafts().setText(key, next)}
-      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), closeTarget(), stillWanted)}
-      onClose={() => dismissForm(drafts().close, closeTarget())}
+      onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
+      onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}
     />
   )
 }

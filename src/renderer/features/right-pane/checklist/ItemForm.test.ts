@@ -1,8 +1,10 @@
 // The repo has no jsdom, so the form renders to a string and its key handling is tested as a pure helper.
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ItemNote } from '@/state/checklist-drafts'
+import { markupText } from '@/features/settings/markupText'
+import { AskValueDrawer } from './AskValueDrawer'
 import { ItemForm, ItemNoteLine } from './ItemForm'
 import { ASK_UNAVAILABLE_REASON, handleFormKey, type ItemFormMode } from './item-controls'
 
@@ -11,10 +13,9 @@ interface RenderOptions {
   text?: string
   agentRunning?: boolean
   inFlight?: boolean
-  timeFields?: ReactNode
 }
 
-const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false, timeFields }: RenderOptions = {}): string =>
+const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false }: RenderOptions = {}): string =>
   renderToStaticMarkup(
     createElement(ItemForm, {
       itemText: 'Write the spec',
@@ -22,18 +23,20 @@ const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false
       text,
       agentRunning,
       inFlight,
-      timeFields,
-      onModeChange: () => {},
       onTextChange: () => {},
       onSend: () => {},
       onClose: () => {}
     })
   )
 
+const renderAskValue = ({ agentRunning = true, needsValue = false }: { agentRunning?: boolean; needsValue?: boolean }): string =>
+  renderToStaticMarkup(
+    createElement(AskValueDrawer, { itemText: 'Write the spec', text: '', agentRunning, inFlight: false, needsValue, onTextChange: () => {}, onSend: () => {}, onClose: () => {} })
+  )
+
 const tag = (html: string, pattern: RegExp): string => pattern.exec(html)?.[0] ?? ''
 const submitTag = (html: string): string => tag(html, /<button[^>]*type="submit"[^>]*>/)
-const askRadioTag = (html: string): string => tag(html, /<button[^>]*role="radio"[^>]*value="ask"[^>]*>/)
-const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+const askRadioTag = (html: string): string => tag(html, /<button[^>]*role="radio"[^>]*>(?=\s*Ask agent)/)
 
 describe('ItemForm', () => {
   it('ctrl_enter_sends', () => {
@@ -74,22 +77,38 @@ describe('ItemForm', () => {
   })
 
   it('counter_shows_bytes', () => {
-    expect(textOf(render({ mode: 'ask', text: 'abc' }))).toContain('3 of 4096 bytes')
-    expect(textOf(render({ mode: 'value', text: 'ééé' }))).toContain('6 of 1024 bytes')
+    expect(markupText(render({ mode: 'ask', text: 'abc' }))).toContain('3 of 4096 bytes')
+    expect(markupText(render({ mode: 'value', text: 'ééé' }))).toContain('6 of 1024 bytes')
     const over = render({ mode: 'value', text: 'x'.repeat(1025) })
-    expect(textOf(over)).toContain('1025 of 1024 bytes')
-    expect(textOf(over.replace(/<span role="status"[^>]*>[^<]*<\/span>/, '')).match(/too long/gi)).toHaveLength(1)
+    expect(markupText(over)).toContain('1025 of 1024 bytes')
+    // The sr-only status span repeats "Too long to send." for assistive tech; it is removed by its exact markup so only the visible line counts.
+    expect(markupText(over.replace('<span role="status" class="sr-only">Too long to send.</span>', '')).match(/too long/gi)).toHaveLength(1)
     expect(over).toContain('aria-invalid="true"')
   })
 
-  it('counter_line_carries_the_plain_text_warning_and_describes_the_textarea', () => {
+  it('the_plain_text_warning_and_the_byte_counter_both_describe_the_textarea', () => {
     const html = render()
-    const describedBy = /<textarea[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? ''
-    expect(describedBy).not.toBe('')
-    const line = new RegExp(`<p id="${describedBy}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? ''
-    expect(textOf(line)).toContain('Do not put secrets here')
-    expect(textOf(line)).toContain('0 of 4096 bytes')
-    expect(describedBy.split(' ')).toHaveLength(1)
+    const ids = (/<textarea[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? '').split(' ')
+    expect(ids).toHaveLength(2)
+    const text = (id: string): string => markupText(new RegExp(`<p id="${id}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? '')
+    expect(text(ids[0] ?? '')).toContain('Do not put secrets here')
+    expect(text(ids[1] ?? '')).toContain('0 of 4096 bytes')
+  })
+
+  it('the_byte_counter_sits_left_of_send_on_one_wrapping_footer_line', () => {
+    // Mutation: Send before the counter, or the two in separate blocks, or no flex-wrap.
+    const html = render({ text: 'abc' })
+    const footer = /<div[^>]*data-slot="checklist-item-form-footer"[^>]*class="([^"]*)"[^>]*>([\s\S]*?<\/button>)/.exec(html)
+    expect(footer).not.toBeNull()
+    expect((footer?.[1] ?? '').split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'justify-between']))
+    const inner = footer?.[2] ?? ''
+    expect(inner.indexOf('3 of 4096 bytes')).toBeGreaterThan(-1)
+    expect(inner.indexOf('3 of 4096 bytes')).toBeLessThan(inner.indexOf('type="submit"'))
+  })
+
+  it('send_stays_right_aligned_when_the_footer_wraps', () => {
+    // Mutation: drop ml-auto and a wrapped Send sits at the left edge at 240px.
+    expect(submitTag(render({ text: 'abc' }))).toMatch(/class="[^"]*\bml-auto\b/)
   })
 
   it('textarea_is_labelled_by_mode_and_item', () => {
@@ -101,51 +120,31 @@ describe('ItemForm', () => {
     const note: ItemNote = { kind: 'refusal', message: 'Not sent. Your question is still in the box.' }
     const line = renderToStaticMarkup(createElement(ItemNoteLine, { note }))
     expect(line).toContain('role="alert"')
-    expect(textOf(line)).toContain('Not sent. Your question is still in the box.')
+    expect(markupText(line)).toContain('Not sent. Your question is still in the box.')
     expect(render({ text: 'my question' })).toContain('>my question</textarea>')
   })
 
   it('delivery_line_is_a_status_not_an_alert', () => {
     const line = renderToStaticMarkup(createElement(ItemNoteLine, { note: { kind: 'delivery', delivery: 'queued' } }))
-    expect(textOf(line)).toContain('Queued after the current turn')
+    expect(markupText(line)).toContain('Queued after the current turn')
     expect(line).not.toContain('role="alert"')
   })
 
   it('no_agent_value_mode_reads_save_value', () => {
     expect(submitTag(render({ mode: 'value', agentRunning: false, text: 'v' }))).toBeTruthy()
-    expect(textOf(render({ mode: 'value', agentRunning: false, text: 'v' }))).toContain('Save value')
-    expect(textOf(render({ mode: 'value', agentRunning: true, text: 'v' }))).not.toContain('Save value')
+    expect(markupText(render({ mode: 'value', agentRunning: false, text: 'v' }))).toContain('Save value')
+    expect(markupText(render({ mode: 'value', agentRunning: true, text: 'v' }))).not.toContain('Save value')
   })
 
   it('no_agent_ask_is_disabled_with_visible_reason', () => {
-    const html = render({ mode: 'value', agentRunning: false })
+    const html = renderAskValue({ agentRunning: false })
     expect(askRadioTag(html)).toMatch(/\sdisabled=""/)
-    expect(textOf(html)).toContain(ASK_UNAVAILABLE_REASON)
+    expect(markupText(html)).toContain(ASK_UNAVAILABLE_REASON)
     const reasonId = /aria-describedby="([^"]+)"/.exec(askRadioTag(html))?.[1] ?? ''
     expect(html).toContain(`<p id="${reasonId}"`)
-    const running = render({ mode: 'ask', agentRunning: true })
+    const running = renderAskValue({ agentRunning: true })
     expect(askRadioTag(running)).not.toMatch(/\sdisabled=""/)
-    expect(textOf(running)).not.toContain(ASK_UNAVAILABLE_REASON)
-  })
-})
-
-describe('ItemForm time box slot', () => {
-  const slot = createElement('fieldset', { 'data-slot': 'checklist-time-box' }, 'Time box fields')
-
-  it('mounts_the_time_box_fields_inside_the_form_after_the_send_button', () => {
-    const html = render({ timeFields: slot })
-    expect(html).toContain('data-slot="checklist-time-box"')
-    expect(html.indexOf('data-slot="checklist-time-box"')).toBeGreaterThan(html.indexOf('type="submit"'))
-    expect(html.indexOf('data-slot="checklist-time-box"')).toBeLessThan(html.lastIndexOf('</form>'))
-  })
-
-  it('renders_nothing_extra_when_no_fields_are_given', () => {
-    expect(render()).not.toContain('checklist-time-box')
-  })
-
-  it('the_send_counter_and_label_are_unchanged_by_the_slot', () => {
-    expect(textOf(render({ text: 'abc', timeFields: slot }))).toContain('3 of 4096 bytes')
-    expect(render({ timeFields: slot })).toContain('aria-label="Question for Write the spec"')
+    expect(markupText(running)).not.toContain(ASK_UNAVAILABLE_REASON)
   })
 })
 

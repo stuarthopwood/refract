@@ -143,6 +143,20 @@ export async function createSessionViaQuickCreate(cdp, repoName) {
   );
 }
 
+/** Like `createSessionViaQuickCreate`, for a Repository that is not yet trusted: declines the trust prompt ("Start without trusting") before waiting for the new row and enabled composer. */
+export async function createSessionDecliningTrust(cdp, repoName) {
+  const rowSelector = `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelectorAll('li').length ?? 0`;
+  const before = await cdp.evaluate(rowSelector);
+  await clickQuickCreate(cdp, repoName);
+  const decline = `Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent.trim() === 'Start without trusting')`;
+  await cdp.waitFor(`!!${decline}`, { timeoutMs: 15_000, label: 'trust prompt shown' });
+  await cdp.click(decline);
+  await cdp.waitFor(
+    `(() => { const count = ${rowSelector}; const msg = document.querySelector('[aria-label="Message"]'); return count > ${before} && !!msg && !msg.disabled; })()`,
+    { timeoutMs: 60_000, label: `Session created in ${repoName} (row count ${before} -> ${before + 1}), composer enabled` }
+  );
+}
+
 /** Finder for the first (most recent) Session row's "..." trigger in the named Project's group. */
 export function firstRowActionsFinder(repoName) {
   return `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('li button[aria-label^="More actions for "]')`;

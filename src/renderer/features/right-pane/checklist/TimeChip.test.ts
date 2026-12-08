@@ -4,11 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { TimeChipView } from './TimeChip'
+import type { DrawerTrigger } from './row-drawers'
 import { markupText } from '../../settings/markupText'
 import { makeItem } from './checklist-fixtures'
 
 const start = Date.parse('2026-12-04T10:00:00Z')
-const render = (item: ChecklistItem, now: number): string => renderToStaticMarkup(createElement(TimeChipView, { item, now }))
+const trigger: DrawerTrigger = { id: 'chip-a', expanded: false, controls: undefined, onOpen: () => {} }
+const render = (item: ChecklistItem, now: number): string => renderToStaticMarkup(createElement(TimeChipView, { item, now, trigger }))
 const running = makeItem({
   id: 'a',
   status: 'in_progress',
@@ -55,19 +57,30 @@ describe('TimeChipView', () => {
     expect(render(running, start + 16 * 60_000)).toContain('title="1 minute overdue"')
   })
 
-  it('the_exact_minutes_are_sr_only_text_after_the_words_and_the_name_is_not_doubled', () => {
+  it('the_exact_minutes_and_the_schedule_target_are_sr_only_text_after_the_words', () => {
     const html = render(running, start + (15 + 3381) * 60_000)
     expect(html).toContain('<span class="sr-only">, 3381 minutes overdue</span>')
     expect(html).not.toMatch(/aria-description|aria-label|aria-labelledby/)
-    // The visible words stay as they were; the minutes only follow them.
-    expect(markupText(html)).toBe('Overdue 2d 8h, 3381 minutes overdue')
+    // The visible words stay as they were; the minutes and the schedule target only follow them.
+    expect(markupText(html)).toBe('Overdue 2d 8h, 3381 minutes overdue, schedule for Item a')
     expect(html).toContain('<span>Overdue 2d 8h</span>')
   })
 
-  it('a_chip_that_already_says_the_exact_minutes_adds_no_sr_only_repeat', () => {
+  it('a_chip_that_already_says_the_exact_minutes_adds_no_repeat_but_still_names_the_schedule', () => {
     const html = render(running, start + 11 * 60_000)
-    expect(html).not.toContain('sr-only')
+    expect(html).not.toContain('minutes left</span>')
+    expect(markupText(html)).toBe('4 min left, schedule for Item a')
     expect(html).toContain('title="4 minutes left"')
+  })
+
+  it('the_chip_is_the_schedule_drawers_trigger_with_its_own_id_and_expanded_state', () => {
+    const closed = render(running, start)
+    expect(closed).toContain('id="chip-a"')
+    expect(closed).toContain('aria-expanded="false"')
+    expect(closed).not.toContain('aria-controls')
+    const open = renderToStaticMarkup(createElement(TimeChipView, { item: running, now: start, trigger: { ...trigger, expanded: true, controls: 'checklist-drawer-schedule-a' } }))
+    expect(open).toContain('aria-expanded="true"')
+    expect(open).toContain('aria-controls="checklist-drawer-schedule-a"')
   })
 
   it('untimed_and_complete_steps_have_no_chip', () => {

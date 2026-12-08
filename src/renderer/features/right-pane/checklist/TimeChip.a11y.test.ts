@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
@@ -24,35 +25,40 @@ const row = (item: ChecklistItem): string =>
     )
   )
 
-const chip = (html: string): string => /<span data-slot="checklist-time-chip"[\s\S]*?<\/span><\/span>/.exec(html)?.[0] ?? ''
-const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+const chip = (html: string): string => /<button[^>]*data-slot="checklist-time-chip"[\s\S]*?<\/button>/.exec(html)?.[0] ?? ''
+// The chip's visible words are its plain span; the trailing sr-only spans complete its name, so they are checked as markup.
 
 describe('TimeChip accessibility', () => {
   it('the_chip_says_its_state_in_words_and_its_name_is_that_text', () => {
     const markup = chip(row(running(11)))
-    expect(textOf(markup)).toBe('4 min left')
+    expect(markup).toContain('<span>4 min left</span>')
+    expect(markup).toContain('<span class="sr-only">, schedule for Write the spec</span>')
+    expect(markupText(markup)).toBe('4 min left, schedule for Write the spec')
     expect(markup).not.toMatch(/aria-label|aria-labelledby/)
   })
 
   it('the_icon_is_hidden_so_colour_and_glyph_never_carry_the_state_alone', () => {
     const markup = chip(row(running(11)))
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
-    expect(markup.replace(/<svg[\s\S]*?<\/svg>/, '')).not.toContain('<svg')
+    expect(markup.split('<svg')).toHaveLength(2)
   })
 
   it('warning_and_overdue_use_theme_tokens_never_a_literal_colour', () => {
     expect(chip(row(running(11)))).toContain('text-severity-warning')
     const overdue = chip(row(running(20)))
     expect(overdue).toContain('text-severity-error')
-    expect(textOf(overdue)).toBe('Overdue 5 min')
+    expect(overdue).toContain('<span>Overdue 5 min</span>')
     expect(overdue).not.toMatch(/#[0-9a-f]{3,8}|rgb\(|oklch\(/i)
   })
 
-  it('the_chip_adds_no_tab_stop_so_a_timed_row_has_only_the_bells_one', () => {
+  it('a_timed_row_has_the_chip_and_the_bell_as_schedule_stops_and_an_untimed_one_a_single_schedule_button', () => {
     const withChip = row(running(11))
     const without = row(makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress' }))
     const stops = (markup: string): number => (markup.match(/<(button|input|textarea|a)\b/g) ?? []).length
     expect(stops(withChip)).toBe(stops(without) + 1)
+    expect(withChip).toContain('data-slot="checklist-alarm-bell"')
+    expect(without).toContain('aria-label="Schedule for Write the spec"')
+    expect(without).not.toContain('data-slot="checklist-alarm-bell"')
     expect(chip(withChip)).not.toContain('tabindex')
   })
 })

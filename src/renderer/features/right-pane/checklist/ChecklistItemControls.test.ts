@@ -1,18 +1,46 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
+import type * as DraftsModule from '@/state/checklist-drafts'
+import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
+import { sendItemAction } from '@/state/checklist-item-send'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { ChecklistItemControlsView } from './ChecklistItemControls'
+import type * as AskValueDrawerModule from './AskValueDrawer'
+import { ChecklistItemControls, ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
-import { dismissForm, submitAndRefocus } from './item-controls'
+import { drawerTriggerId } from './row-drawers'
+import { dismissForm, submitAndRefocus, type ItemFormMode } from './item-controls'
+
+const captured = vi.hoisted(() => ({ onSend: null as ((mode: 'ask' | 'value') => void) | null }))
+
+vi.mock('@/state/checklist-item-send', () => ({ sendItemAction: vi.fn() }))
+
+// zustand's server snapshot is the initial state, so SSR would never see the open drawer; read the live state instead.
+vi.mock('@/state/checklist-drafts', async (importOriginal) => {
+  const actual = await importOriginal<typeof DraftsModule>()
+  const useLive = Object.assign((selector: Parameters<typeof actual.useChecklistDraftsStore>[0]) => selector(actual.useChecklistDraftsStore.getState()), actual.useChecklistDraftsStore)
+  return { ...actual, useChecklistDraftsStore: useLive }
+})
+
+// Records the drawer's send handler and still renders the real drawer.
+vi.mock('./AskValueDrawer', async (importOriginal) => {
+  const actual = await importOriginal<typeof AskValueDrawerModule>()
+  return {
+    ...actual,
+    AskValueDrawer: (props: Parameters<typeof actual.AskValueDrawer>[0]) => {
+      captured.onSend = props.onSend
+      return actual.AskValueDrawer(props)
+    }
+  }
+})
 
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
 
 const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props => ({
   item,
   open: false,
-  mode: 'ask',
   text: '',
   agentRunning: true,
   inFlight: false,
@@ -21,7 +49,6 @@ const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props =
   onToggle: () => {},
   onNeedsValue: () => {},
   onDoItem: () => {},
-  onModeChange: () => {},
   onTextChange: () => {},
   onSend: () => {},
   onClose: () => {},
@@ -44,7 +71,6 @@ const buttonWith = (root: ReactElement, match: (props: Record<string, unknown>) 
 
 const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControlsView, baseProps(item, overrides))))
-const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const isDisclosure = (props: Record<string, unknown>): boolean => 'aria-expanded' in props
 const isDoItem = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)
 
@@ -62,8 +88,8 @@ describe('ChecklistItemControls', () => {
     const open = html(makeItem({ id: 'a' }), { open: true })
     expect(open.match(/<form/g)).toHaveLength(1)
     expect(open).toContain('aria-expanded="true"')
-    expect(open).toContain('id="checklist-item-form-a"')
-    expect(open).toContain('aria-controls="checklist-item-form-a"')
+    expect(open).toContain('id="checklist-drawer-askValue-a"')
+    expect(open).toContain('aria-controls="checklist-drawer-askValue-a"')
   })
 
   it('needs_value_button_opens_value_mode', () => {
@@ -75,7 +101,7 @@ describe('ChecklistItemControls', () => {
     expect(onNeedsValue).toHaveBeenCalledOnce()
 
     const markup = html(needing)
-    expect(textOf(markup)).toContain('Needs a value')
+    expect(markupText(markup)).toContain('Needs a value')
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(html(makeItem({ id: 'a' }))).not.toContain('Needs a value')
     expect(html(makeItem({ id: 'a', requiresValue: true, value: 'v' }))).not.toContain('Needs a value')
@@ -87,7 +113,7 @@ describe('ChecklistItemControls', () => {
     expect(button?.props['aria-disabled']).toBe(false)
     ;(button?.props.onClick as () => void)()
     expect(onDoItem).toHaveBeenCalledOnce()
-    expect(textOf(html(makeItem({ id: 'a' })))).toContain('Do this item')
+    expect(markupText(html(makeItem({ id: 'a' })))).toContain('Do this item')
 
     const blocked = vi.fn()
     const needsValue = buttonWith(view(makeItem({ id: 'a', requiresValue: true }), { onDoItem: blocked }), isDoItem)
@@ -111,7 +137,7 @@ describe('ChecklistItemControls', () => {
     const button = buttonWith(view(working, { onDoItem }), isDoItem)
     ;(button?.props.onClick as () => void)()
     expect(onDoItem).not.toHaveBeenCalled()
-    expect(textOf(markup)).not.toContain('Do this item')
+    expect(markupText(markup)).not.toContain('Do this item')
   })
 
   it('hidden_for_human_or_complete_items', () => {
@@ -124,7 +150,7 @@ describe('ChecklistItemControls', () => {
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
     expect(markup).toMatch(new RegExp(`<p id="${describedBy}" class="(?![^"]*sr-only)[^"]*text-xs`))
-    expect(textOf(markup)).toContain('The agent is not running')
+    expect(markupText(markup)).toContain('The agent is not running')
   })
 
   // Focus leaving this item's controls (a click elsewhere) hides the hint between that click's mousedown and mouseup; an in-flow hint would slide a control below it out from under the pointer, so the click lands on nothing (#2226).
@@ -220,7 +246,7 @@ describe('ChecklistItemControls', () => {
     const markup = html(theirs, { open: true })
     expect(markup).toContain('Ask or provide a value')
     expect(markup.match(/<form/g)).toHaveLength(1)
-    expect(textOf(markup)).toContain('Do this item')
+    expect(markupText(markup)).toContain('Do this item')
     const doItem = buttonWith(view(theirs, { onDoItem }), isDoItem)
     expect(doItem?.props['aria-disabled']).toBe(buttonWith(view(own), isDoItem)?.props['aria-disabled'])
     expect(doItem?.props['aria-disabled']).toBe(false)
@@ -228,6 +254,65 @@ describe('ChecklistItemControls', () => {
     expect(onDoItem).toHaveBeenCalledOnce()
 
     const needs = makeItem({ id: 'b', requiresValue: true, assignee: 'm2' })
-    expect(textOf(html(needs))).toContain('Needs a value')
+    expect(markupText(html(needs))).toContain('Needs a value')
+  })
+
+  describe('Ask / Value default segment (FR-895)', () => {
+    const saved = makeItem({ id: 'a', value: 'v', valueBy: 'developer' })
+    const opensOnValue = (item: ChecklistItem, overrides: Partial<Props>): unknown => buttonWith(view(item, { open: true, ...overrides }), (props) => 'needsValue' in props)?.props.needsValue
+
+    it('a_saved_value_opened_from_the_ask_value_trigger_opens_on_ask_agent', () => {
+      expect(opensOnValue(saved, { triggerId: drawerTriggerId('ask', 'a') })).toBe(false)
+    })
+
+    it('a_saved_value_opened_from_the_value_set_trigger_opens_on_provide_value', () => {
+      expect(opensOnValue(saved, { triggerId: drawerTriggerId('valueSet', 'a') })).toBe(true)
+    })
+
+    it('a_step_awaiting_input_opens_on_provide_value_from_its_needs_a_value_trigger', () => {
+      const awaiting = makeItem({ id: 'b', requiresValue: true })
+      expect(opensOnValue(awaiting, { triggerId: drawerTriggerId('ask', 'b') })).toBe(true)
+    })
+
+    it('a_step_without_a_value_opens_on_ask_agent', () => {
+      expect(opensOnValue(makeItem({ id: 'c' }), { triggerId: drawerTriggerId('ask', 'c') })).toBe(false)
+    })
+
+    it('the_ask_value_drawer_lets_focus_fall_back_to_the_other_control_that_stands_for_it', () => {
+      const drawer = buttonWith(view(saved, { open: true, triggerId: drawerTriggerId('valueSet', 'a') }), (props) => 'fallbackTriggerIds' in props)
+      expect(drawer?.props.fallbackTriggerIds).toEqual([drawerTriggerId('ask', 'a'), drawerTriggerId('valueSet', 'a')])
+    })
+  })
+
+  describe('sending from the Ask / Value drawer', () => {
+    const key = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
+    // The text is sent as typed: no trimming, line breaks and non-ASCII kept.
+    const typed = '  What is the\n  naïve cost? 💸 '
+
+    beforeEach(() => {
+      captured.onSend = null
+      useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
+      vi.mocked(sendItemAction).mockReset()
+      // A refused send never reaches the focus return, which needs a DOM this suite does not have.
+      vi.mocked(sendItemAction).mockResolvedValue(false)
+    })
+
+    const sendFrom = (agentRunning: boolean, mode: ItemFormMode): void => {
+      const drafts = useChecklistDraftsStore.getState()
+      drafts.openDrawer(key, 'askValue', drawerTriggerId('ask', 'a'))
+      drafts.setText(key, typed)
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: makeItem({ id: 'a' }), agentRunning })))
+      expect(captured.onSend).not.toBeNull()
+      captured.onSend?.(mode)
+    }
+
+    it.each([
+      { name: 'an ask to a running agent', mode: 'ask', agentRunning: true },
+      { name: 'a value to a running agent', mode: 'value', agentRunning: true },
+      { name: 'a value with no agent running', mode: 'value', agentRunning: false }
+    ] as const)('$name reaches the send path as the chosen action with the typed text unchanged', ({ mode, agentRunning }) => {
+      sendFrom(agentRunning, mode)
+      expect(sendItemAction).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', itemId: 'a', action: mode, text: typed, agentRunning })
+    })
   })
 })

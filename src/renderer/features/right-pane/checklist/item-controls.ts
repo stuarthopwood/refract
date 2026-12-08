@@ -140,15 +140,12 @@ export const dismissForm = (close: () => void, target: FocusTarget | null): void
 }
 
 export interface RefocusState {
-  openKey: string | null
-  key: string
   focusInsideItem: boolean
   focusOnBody: boolean
 }
 
-/** After a send, focus goes back to the disclosure only if the developer has not moved on to another item or control meanwhile. */
-export const canRefocusAfterSend = ({ openKey, key, focusInsideItem, focusOnBody }: RefocusState): boolean =>
-  (openKey === key || openKey === null) && (focusInsideItem || focusOnBody)
+/** After a send, focus goes back to the trigger only if the developer has not moved on to another control meanwhile. */
+export const canRefocusAfterSend = ({ focusInsideItem, focusOnBody }: RefocusState): boolean => focusInsideItem || focusOnBody
 
 /** Runs the send; focus returns to the disclosure only when it went and `stillWanted` agrees, since a refused send keeps the form open. */
 export const submitAndRefocus = async (send: () => Promise<boolean>, target: FocusTarget | null, stillWanted: () => boolean = () => true): Promise<void> => {

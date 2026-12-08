@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrust } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -88,7 +88,7 @@ async function main() {
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge mounted' });
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
     await addRepository(cdp, repoDir);
-    await createSessionViaQuickCreate(cdp, repoName);
+    await createSessionDecliningTrust(cdp, repoName);
     const session = await latestSessionIdAndName(cdp, repoName, []);
     await waitForSessionStatus(cdp, session.id, 'idle');
     const sid = session.id;
@@ -105,13 +105,27 @@ async function main() {
     check(sessions.length === 1 && sessions[0] === sid, 'scratch data dir holds only the Session this run created', sessions);
 
     const row = (id) => `document.querySelector('[data-checklist-item=${JSON.stringify(id)}]')`;
-    const disclosure = (id) => `${row(id)}?.querySelector('[data-slot="checklist-item-controls"] button[aria-expanded]')`;
+    // Item texts by id, set once the checklist exists; triggers and drawers are matched by their exact accessible names.
+    const nameOf = {};
+    const buttonNamed = (id, ...names) => `(Array.from(${row(id)}?.querySelectorAll('button') ?? []).find((b) => ${JSON.stringify(names)}.includes(b.getAttribute('aria-label'))) ?? null)`;
+    const disclosure = (id) => buttonNamed(id, `Ask or provide a value for ${nameOf[id]}`, `Needs a value: ${nameOf[id]}`);
+    const askRegion = (id) => `(Array.from(${row(id)}?.querySelectorAll('[role="region"]') ?? []).find((r) => r.getAttribute('aria-label') === ${JSON.stringify(`Ask or provide a value for ${nameOf[id]}`)}) ?? null)`;
     const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^Do this item:/.test(b.getAttribute('aria-label') ?? ''))`;
-    const form = (id) => `${row(id)}?.querySelector('form[data-slot="checklist-item-form"]')`;
+    const form = (id) => `(${askRegion(id)}?.querySelector('form[data-slot="checklist-item-form"]') ?? null)`;
     const shot = (name) => cdp.screenshot(path.join(EVIDENCE, name));
     const liveChecklist = async () => (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
     const sendFrom = async (id, text) => {
-      await cdp.click(disclosure(id));
+      // The checklist panel can still be settling when the first click lands; a click on a closed trigger is safe to repeat.
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await cdp.click(disclosure(id));
+        const opened = await cdp.waitFor(`!!${askRegion(id)}`, { timeoutMs: 3000, label: `Ask or provide a value drawer on ${id}` }).then(() => true, () => false);
+        if (opened) break;
+        await shot(`fail-drawer-${id}-${attempt}.png`).catch(() => {});
+        log(`drawer missing after click ${attempt}`, await cdp.evaluate(`({ expanded: ${disclosure(id)}?.getAttribute('aria-expanded') ?? null, regions: Array.from(document.querySelectorAll('[role="region"]')).map((r) => r.getAttribute('aria-label')), rect: JSON.stringify(${disclosure(id)}?.getBoundingClientRect()) })`).catch(() => null));
+        if (attempt === 3) throw new Error(`drawer on ${id} did not open after 3 clicks`);
+      }
+      const drawer = await cdp.evaluate(`(() => { const r = ${askRegion(id)}; const t = ${disclosure(id)}; return { expanded: t.getAttribute('aria-expanded'), controlsRegion: t.getAttribute('aria-controls') === r.id && r.id !== '', close: Array.from(r.querySelectorAll('button')).some((b) => b.getAttribute('aria-label') === 'Close'), radios: Array.from(r.querySelectorAll('[role="radio"]')).map((x) => x.textContent.trim()).join('|') }; })()`);
+      check(drawer.expanded === 'true' && drawer.controlsRegion && drawer.close && drawer.radios === 'Ask agent|Provide value', `the Ask / Value drawer for ${id} is a named region with a Close button and the Ask agent / Provide value radios, and its trigger points at it`, drawer);
       await cdp.waitFor(`!!${form(id)}`, { timeoutMs: 5000, label: `form on ${id}` });
       await cdp.waitFor(`document.activeElement === ${form(id)}?.querySelector('textarea')`, { timeoutMs: 5000, label: 'textarea focused' });
       await cdp.send('Input.insertText', { text });
@@ -151,12 +165,17 @@ async function main() {
     const ids = created.body.addedIds ?? created.body.createdIds ?? created.body.ids;
     check(!created.isError && ids?.length === 7, 'agent create returned 7 ids', created.body);
     const [i1, i2, i3, i4, i5, i6, i7] = ids;
+    ids.forEach((id, n) => {
+      nameOf[id] = ['Write the migration', LONG, 'Paste the deploy token', 'Remove me soon', 'Tag the release', 'Announce it', 'Archive the notes'][n];
+    });
     await cdp.waitFor(`!!${disclosure(i7)}`, { timeoutMs: 20_000, label: 'rows have controls' });
 
     // 1. ask, value, complete turns.
     await sendFrom(i1, 'Which branch do I use?');
-    await cdp.click(`Array.from(${row(i3)}.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Needs a value')`);
+    await cdp.click(buttonNamed(i3, `Needs a value: ${nameOf[i3]}`));
     await cdp.waitFor(`!!${form(i3)}`, { timeoutMs: 5000, label: 'value form' });
+    const valueDefault = await cdp.evaluate(`${form(i3)}.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim()`);
+    check(valueDefault === 'Provide value', 'Needs a value opens the Ask / Value drawer on Provide value', valueDefault);
     await cdp.waitFor(`document.activeElement === ${form(i3)}.querySelector('textarea')`, { timeoutMs: 5000, label: 'value textarea focused' });
     await cdp.send('Input.insertText', { text: 'tok-live-2014' });
     await key(cdp, 'rawKeyDown', 'Enter', 'Enter', 13, { modifiers: CTRL });

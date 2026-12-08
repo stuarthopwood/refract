@@ -4,14 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { AlarmBellView } from './AlarmBell'
+import { AlarmBell } from './AlarmBell'
 import { ChecklistRow } from './ChecklistRow'
 import { makeItem } from './checklist-fixtures'
 
 const timed = makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress', timeBox: { kind: 'duration', minutes: 15 }, alarm: { on: true, warnMinutes: 5 } })
 
-const bell = (item: ChecklistItem, pending = false): string =>
-  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(AlarmBellView, { item, pending, onToggle: () => {} })))
+const bell = (item: ChecklistItem): string =>
+  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(AlarmBell, { item, trigger: { id: 'bell-a', expanded: false, controls: undefined, onOpen: () => {} } })))
 
 const row = (item: ChecklistItem): string =>
   renderToStaticMarkup(
@@ -22,30 +22,33 @@ const row = (item: ChecklistItem): string =>
     )
   )
 
-describe('AlarmBellView', () => {
-  it('a_bell_that_is_on_is_a_pressed_button_named_for_its_step', () => {
+describe('AlarmBell', () => {
+  it('a_bell_that_is_on_is_a_schedule_trigger_named_for_its_state_and_step', () => {
     const html = bell(timed)
-    expect(html).toContain('aria-pressed="true"')
-    expect(html).toContain('aria-label="Bell for Write the spec"')
+    expect(html).toContain('aria-label="Bell on, schedule for Write the spec"')
+    expect(html).not.toContain('aria-pressed')
   })
 
-  it('a_bell_that_is_off_is_not_pressed_and_swaps_the_glyph_so_colour_is_not_the_only_cue', () => {
+  it('a_bell_that_is_off_says_so_in_its_name_and_swaps_the_glyph_so_colour_is_not_the_only_cue', () => {
     const off = bell({ ...timed, alarm: { on: false, warnMinutes: 5 } })
-    expect(off).toContain('aria-pressed="false"')
+    expect(off).toContain('aria-label="Bell off, schedule for Write the spec"')
     expect(off).toContain('lucide-bell-off')
     expect(bell(timed)).not.toContain('lucide-bell-off')
   })
 
   it('a_step_with_no_stored_bell_shows_what_the_form_would_on_for_the_developer_off_for_the_agent', () => {
     const { alarm: _alarm, ...unset } = timed
-    expect(bell({ ...unset, createdBy: 'developer' })).toContain('aria-pressed="true"')
-    expect(bell({ ...unset, createdBy: 'agent' })).toContain('aria-pressed="false"')
+    expect(bell({ ...unset, createdBy: 'developer' })).toContain('aria-label="Bell on,')
+    expect(bell({ ...unset, createdBy: 'agent' })).toContain('aria-label="Bell off,')
   })
 
-  it('a_save_in_flight_keeps_the_button_focusable_but_marks_it_unavailable', () => {
-    const html = bell(timed, true)
-    expect(html).toContain('aria-disabled="true"')
-    expect(html).not.toMatch(/\sdisabled(=|\s|>)/)
+  it('the_bell_carries_its_own_id_and_the_drawer_state_it_was_given', () => {
+    const html = renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement(AlarmBell, { item: timed, trigger: { id: 'bell-a', expanded: true, controls: 'checklist-drawer-schedule-a', onOpen: () => {} } }))
+    )
+    expect(html).toContain('id="bell-a"')
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('aria-controls="checklist-drawer-schedule-a"')
   })
 })
 

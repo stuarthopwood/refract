@@ -1,20 +1,19 @@
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, type KeyboardEvent } from 'react'
 import { FieldLabel } from '@/components/FieldLabel'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NumberField } from '@/components/ui/NumberField'
-import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { TimeField } from '@/components/ui/TimeField'
-import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
-import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
-import { draftFromItem, resolveTimeBox, type TimeBoxDraft, type TimeBoxKind } from './time-box-input'
+import { CHECKLIST_CAPS } from '../../../../shared/checklist'
+import type { TimeBoxDraft, TimeBoxKind } from './time-box-input'
 
 const KINDS: readonly { value: TimeBoxKind; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'duration', label: 'Duration' },
-  { value: 'due', label: 'Due time' },
+  { value: 'due', label: 'Due' },
   { value: 'window', label: 'Window' }
 ]
 
@@ -72,32 +71,37 @@ function DateTimeRow({ label, itemText, date, time, onDate, onTime }: DateTimeRo
   )
 }
 
-/** The time box choices and inputs for one step, as a pure view so it renders without a DOM. */
+/** The time box choice and only the chosen kind's inputs, as a pure view so it renders without a DOM. */
 export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChange, onSave }: TimeBoxFieldsViewProps) {
   const id = useId()
   const errorId = `${id}-error`
   const timed = draft.kind !== 'none'
   return (
-    <fieldset
+    <div
       data-slot="checklist-time-box"
-      className="flex flex-col gap-2 border-0 p-0"
+      className="flex flex-col gap-2"
       onKeyDown={(event: KeyboardEvent) => {
         if (!savesOnEnter(event)) return
         event.preventDefault()
         onSave()
       }}
     >
-      <legend className="text-sm font-medium">Time box</legend>
-      <RadioGroup aria-label={`Time box for ${itemText}`} value={draft.kind} onValueChange={(value) => onDraftChange({ kind: value as TimeBoxKind })} className="gap-1">
+      <ToggleGroup
+        type="single"
+        variant="segmented"
+        aria-label={`Time box for ${itemText}`}
+        value={draft.kind}
+        onValueChange={(value) => {
+          if (value !== '') onDraftChange({ kind: value as TimeBoxKind })
+        }}
+        className="w-full flex-wrap"
+      >
         {KINDS.map(({ value, label }) => (
-          <RadioGroupItem key={value} value={value} variant="bare">
-            <span aria-hidden className={RADIO_RING_CLASS}>
-              <RadioGroupIndicator />
-            </span>
+          <ToggleGroupItem key={value} value={value}>
             {label}
-          </RadioGroupItem>
+          </ToggleGroupItem>
         ))}
-      </RadioGroup>
+      </ToggleGroup>
       {draft.kind === 'duration' && (
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={`${id}-minutes`}>Minutes</FieldLabel>
@@ -122,71 +126,49 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
           <DateTimeRow label="End" itemText={itemText} date={draft.endDate} time={draft.endTime} onDate={(endDate) => onDraftChange({ endDate })} onTime={(endTime) => onDraftChange({ endTime })} />
         </>
       )}
-      {timed && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex items-center gap-2">
-            <Switch id={`${id}-bell`} size="sm" checked={draft.bell} aria-label={`Bell for ${itemText}`} onCheckedChange={(bell) => onDraftChange({ bell })} />
-            <FieldLabel htmlFor={`${id}-bell`}>Bell</FieldLabel>
-          </div>
-          <div className="flex flex-col gap-1">
-            <FieldLabel htmlFor={`${id}-warn`}>Warn me (minutes before, 0 for off)</FieldLabel>
-            <NumberField
-              id={`${id}-warn`}
-              aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
-              min={0}
-              max={CHECKLIST_CAPS.maxWarnMinutes}
-              className="w-28"
-              value={draft.warn}
-              onChange={(event) => onDraftChange({ warn: event.target.value })}
-            />
-          </div>
-        </div>
-      )}
       {error !== null && (
         <InlineStatus id={errorId} tone="error" density="compact" className="px-0">
           {error}
         </InlineStatus>
       )}
-      <div>
-        <Button type="button" size="sm" variant="outline" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
-          Save time box
+      <div className="flex flex-wrap items-center gap-2">
+        {timed && (
+          <>
+            <div className="flex min-h-6 items-center gap-2">
+              <Switch
+                id={`${id}-bell`}
+                size="sm"
+                className='relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-[""]'
+                checked={draft.bell}
+                aria-label={`Bell for ${itemText}`}
+                onCheckedChange={(bell) => onDraftChange({ bell })}
+              />
+              <FieldLabel htmlFor={`${id}-bell`} className="text-xs">
+                Bell
+              </FieldLabel>
+            </div>
+            <div data-slot="checklist-time-box-warn" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+              <FieldLabel htmlFor={`${id}-warn`} className="text-xs">
+                Warn
+              </FieldLabel>
+              <NumberField
+                id={`${id}-warn`}
+                aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
+                title="Minutes before; 0 for off"
+                min={0}
+                max={CHECKLIST_CAPS.maxWarnMinutes}
+                className="w-16"
+                value={draft.warn}
+                onChange={(event) => onDraftChange({ warn: event.target.value })}
+              />
+              <span className="text-xs">min before</span>
+            </div>
+          </>
+        )}
+        <Button type="button" size="sm" className="ml-auto" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
+          Save
         </Button>
       </div>
-    </fieldset>
-  )
-}
-
-interface TimeBoxFieldsProps {
-  sessionId: string
-  item: ChecklistItem
-}
-
-/** The time box form for one step: validates locally, so an invalid entry changes nothing, then saves through the store. */
-export function TimeBoxFields({ sessionId, item }: TimeBoxFieldsProps) {
-  const [draft, setDraft] = useState(() => draftFromItem(item))
-  const [error, setError] = useState<string | null>(null)
-  const saving = useChecklistStore((state) => selectSessionChecklist(state, sessionId).pending[item.id] === true)
-  const save = (): void => {
-    if (saving) return
-    const resolved = resolveTimeBox(draft, Date.now())
-    if (!resolved.ok) {
-      setError(resolved.message)
-      return
-    }
-    setError(null)
-    void useChecklistStore.getState().setTimeBox(sessionId, item.id, resolved.change)
-  }
-  return (
-    <TimeBoxFieldsView
-      itemText={item.text}
-      draft={draft}
-      error={error}
-      saving={saving}
-      onDraftChange={(change) => {
-        setDraft((current) => ({ ...current, ...change }))
-        setError(null)
-      }}
-      onSave={save}
-    />
+    </div>
   )
 }

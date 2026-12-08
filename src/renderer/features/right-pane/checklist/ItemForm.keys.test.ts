@@ -15,7 +15,6 @@ describe('ItemForm keys', () => {
       text: '',
       agentRunning: true,
       inFlight: false,
-      onModeChange: () => {},
       onTextChange: () => {},
       onSend: () => {},
       onClose
