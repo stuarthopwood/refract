@@ -324,7 +324,7 @@ async function main() {
     items = await liveItems();
     check(ok(alarmCleared) && byText(items, 'S4 later').alarm?.on !== true, 'agent cleared the bell (S4)', byText(items, 'S4 later').alarm ?? null);
 
-    await checkRowBell({ cdp, check, shot, call, pid, rowSel, itemId: idS('S4 later'), liveItems });
+    await checkRowBell({ cdp, check, shot, call, pid, rowSel, itemId: idS('S4 later'), itemText: 'S4 later', liveItems });
     await checkGroupsAndRail('phase A, boxes cleared (Today, Later and No date remain)');
 
     // ---- Phase B: live ticking, alarms, snooze ------------------------------------------------------------------------
