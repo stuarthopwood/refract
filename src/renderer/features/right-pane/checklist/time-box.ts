@@ -73,14 +73,14 @@ function takenLabel(item: ChecklistItem): string | null {
   const taken = Math.round(seconds / 60)
   const box = item.timeBox
   if (box?.kind === 'duration') {
-    return taken <= box.minutes ? `Took ${taken} min of ${box.minutes} min` : `Took ${taken} min, ${taken - box.minutes} min over`
+    return taken <= box.minutes ? `Took ${formatDuration(taken)} of ${formatDuration(box.minutes)}` : `Took ${formatDuration(taken)}, ${formatDuration(taken - box.minutes)} over`
   }
   const due = dueAt(item)
   const completed = instant(item.completedAt)
   if (due !== null && completed !== null && completed > due) {
-    return `Took ${taken} min, ${minutesPast(completed - due)} min over`
+    return `Took ${formatDuration(taken)}, ${formatDuration(minutesPast(completed - due))} over`
   }
-  return `Took ${taken} min`
+  return `Took ${formatDuration(taken)}`
 }
 
 interface TimeFigure {

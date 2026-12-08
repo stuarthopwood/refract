@@ -1,6 +1,7 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
@@ -41,7 +42,8 @@ const collect = (node: ReactNode, match: (props: Record<string, unknown>) => boo
 const buttonWith = (root: ReactElement, match: (props: Record<string, unknown>) => boolean): ReactElement<Record<string, unknown>> | undefined =>
   collect(root, match)[0]
 
-const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string => renderToStaticMarkup(createElement(ChecklistItemControlsView, baseProps(item, overrides)))
+const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
+  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControlsView, baseProps(item, overrides))))
 const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const isDisclosure = (props: Record<string, unknown>): boolean => 'aria-expanded' in props
 const isDoItem = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)

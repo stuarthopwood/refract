@@ -97,7 +97,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
           {highlight.relation === 'blocks' ? 'Blocks' : 'Depends on'} #{highlight.of}
         </span>
       )}
-      <div className="grid grid-cols-[18px_1fr_auto] items-start gap-x-2">
+      <div className="grid grid-cols-[18px_minmax(0,1fr)_fit-content(45%)] items-start gap-x-2 gap-y-1">
         <span className="grid size-[18px] place-items-center">
           <CheckboxItem
             checked={complete}
@@ -120,7 +120,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             {item.text}
           </span>
         </span>
-        <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
           {assignedHere && (
             <span id={yoursId} data-slot="assigned-to-open-session" className="text-xs font-medium text-foreground">
@@ -134,49 +134,49 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
         </span>
-      </div>
-      <div className="ps-[26px]">
-        <ChecklistItemControls
-          sessionId={sessionId}
-          checklistId={checklistId}
-          item={item}
-          agentRunning={agentRunning}
-          metaStart={[
-            timed && <TimeChip key="time" item={item} />,
-            timed && <AlarmBell key="bell" sessionId={sessionId} item={item} />,
-            showDeps && depCount > 0 && <DependsOnToggle key="deps" item={item} disclosure={dependsOn} />
-          ]}
-          metaEnd={[
-            tookShown && <TookLine key="took" item={item} />,
-            isWaiting(item) && (
-              <DependencyLinks key="waiting" data-waiting-line lead="Waiting on" ids={item.waitingOn ?? []} onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })} />
-            ),
-            (showWord || completedBy !== undefined) && (
-              <span key="status" id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
-                <Icon aria-hidden className="size-4 shrink-0" />
-                {!showWord && <span className="sr-only">{word}</span>}
-                {showWord && <span>{word}</span>}
-                {completedBy !== undefined && <span className="text-muted-foreground">Completed by {completedBy === 'agent' ? 'the agent' : 'you'}</span>}
-              </span>
-            )
-          ]}
-          actionsStart={showDeps && depCount === 0 ? <DependsOnToggle item={item} disclosure={dependsOn} /> : undefined}
-          belowRail={
-            <>
-              {needsValue && (
-                <p id={reasonId} className="text-xs text-muted-foreground">
-                  This item needs a value before it can be ticked.
-                </p>
-              )}
-              {refusal !== undefined && (
-                <InlineStatus tone={refusalTone(refusal)} density="compact" className={cn('p-0', PLAIN_TEXT)}>
-                  {refusalMessage(refusal)}
-                </InlineStatus>
-              )}
-              {showDeps && <DependsOnPanel sessionId={sessionId} item={item} disclosure={dependsOn} />}
-            </>
-          }
-        />
+        <div className="col-span-2 col-start-2 min-w-0">
+          <ChecklistItemControls
+            sessionId={sessionId}
+            checklistId={checklistId}
+            item={item}
+            agentRunning={agentRunning}
+            metaStart={[
+              timed && <TimeChip key="time" item={item} />,
+              timed && <AlarmBell key="bell" sessionId={sessionId} item={item} />,
+              showDeps && depCount > 0 && <DependsOnToggle key="deps" item={item} disclosure={dependsOn} />
+            ]}
+            metaEnd={[
+              tookShown && <TookLine key="took" item={item} />,
+              isWaiting(item) && (
+                <DependencyLinks key="waiting" data-waiting-line lead="Waiting on" ids={item.waitingOn ?? []} onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })} />
+              ),
+              (showWord || completedBy !== undefined) && (
+                <span key="status" id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
+                  <Icon aria-hidden className="size-4 shrink-0" />
+                  {!showWord && <span className="sr-only">{word}</span>}
+                  {showWord && <span>{word}</span>}
+                  {completedBy !== undefined && <span className="text-muted-foreground">Completed by {completedBy === 'agent' ? 'the agent' : 'you'}</span>}
+                </span>
+              )
+            ]}
+            actionsStart={showDeps && depCount === 0 ? <DependsOnToggle item={item} disclosure={dependsOn} /> : undefined}
+            belowRail={
+              <>
+                {needsValue && (
+                  <p id={reasonId} className="text-xs text-muted-foreground">
+                    This item needs a value before it can be ticked.
+                  </p>
+                )}
+                {refusal !== undefined && (
+                  <InlineStatus tone={refusalTone(refusal)} density="compact" className={cn('p-0', PLAIN_TEXT)}>
+                    {refusalMessage(refusal)}
+                  </InlineStatus>
+                )}
+                {showDeps && <DependsOnPanel sessionId={sessionId} item={item} disclosure={dependsOn} />}
+              </>
+            }
+          />
+        </div>
       </div>
     </li>
   )

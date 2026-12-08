@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { ChecklistRail } from './ChecklistRail'
 
 const span = (text: string) => createElement('span', { key: text }, text)
-const render = (metadata: readonly (string | false | null)[] | undefined, actions = 'ACTIONS'): string =>
-  renderToStaticMarkup(createElement(ChecklistRail, { metadata: metadata?.map((entry) => (typeof entry === 'string' ? span(entry) : entry)) }, span(actions)))
+const render = (metadata: readonly (string | boolean | null)[] | undefined, actions = 'ACTIONS'): string =>
+  renderToStaticMarkup(createElement(ChecklistRail, { metadata: metadata?.map((entry) => (typeof entry === 'string' ? span(entry) : entry)), children: span(actions) }))
 const separators = (html: string): number => html.match(/data-slot="checklist-rail-separator"/g)?.length ?? 0
 
 describe('ChecklistRail', () => {

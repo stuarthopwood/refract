@@ -1,5 +1,7 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
+import { WorkflowIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
@@ -35,34 +37,33 @@ export function dependsOnLabel(count: number): string {
 export interface DependsOnDisclosureState {
   open: boolean
   contentId: string
-  buttonRef: React.RefObject<HTMLButtonElement | null>
+  /** The toggle's DOM id: it moves between the actions and the metadata when the count passes 0, so focus is returned by id, never by a ref to one mount. */
+  toggleId: string
   toggle: () => void
   close: () => void
 }
 
-/** The open flag, content id and toggle focus target one row shares between its rail button and the picker under the rail. */
+/** The open flag, ids and toggle one row shares between its rail button and the picker under the rail. */
 export function useDependsOnDisclosure(): DependsOnDisclosureState {
   const [open, setOpen] = useState(false)
   const contentId = useId()
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  return { open, contentId, buttonRef, toggle: () => setOpen((current) => !current), close: () => setOpen(false) }
+  return { open, contentId, toggleId: `${contentId}-toggle`, toggle: () => setOpen((current) => !current), close: () => setOpen(false) }
 }
 
-/** The rail's "Depends on" toggle: `N deps` while the step has dependencies, so the count and the editor are one control. */
+/** The rail's "Depends on" toggle: icon-only until the step has dependencies, then `N deps`, so the count and the editor are one control. */
 export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; disclosure: DependsOnDisclosureState }) {
-  const label = dependsOnLabel(item.dependsOn?.length ?? 0)
+  const count = item.dependsOn?.length ?? 0
+  const name = `${dependsOnLabel(count)} for ${item.text}`
+  if (count === 0) {
+    return (
+      <IconButton id={disclosure.toggleId} size="icon-xs" label={name} aria-expanded={disclosure.open} aria-controls={disclosure.contentId} onClick={disclosure.toggle}>
+        <WorkflowIcon aria-hidden />
+      </IconButton>
+    )
+  }
   return (
-    <Button
-      ref={disclosure.buttonRef}
-      type="button"
-      variant="ghost"
-      size="xs"
-      aria-expanded={disclosure.open}
-      aria-controls={disclosure.contentId}
-      aria-label={`${label} for ${item.text}`}
-      onClick={disclosure.toggle}
-    >
-      {label}
+    <Button id={disclosure.toggleId} type="button" variant="ghost" size="xs" aria-expanded={disclosure.open} aria-controls={disclosure.contentId} aria-label={name} onClick={disclosure.toggle}>
+      {dependsOnLabel(count)}
     </Button>
   )
 }
@@ -73,7 +74,7 @@ export function DependsOnPanel({ sessionId, item, disclosure }: DependsOnProps &
     if (event.key !== 'Escape' || event.defaultPrevented || !disclosure.open) return
     event.stopPropagation()
     disclosure.close()
-    disclosure.buttonRef.current?.focus()
+    event.currentTarget.ownerDocument.getElementById(disclosure.toggleId)?.focus()
   }
   return (
     <div id={disclosure.contentId} hidden={!disclosure.open} className="space-y-2" onKeyDown={disclosure.open ? handleKeyDown : undefined}>

@@ -142,7 +142,8 @@ describe('ChecklistRow', () => {
   it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
     const html = render(makeItem({ id: 'a', requiresValue: true, value: 'line1\nline2' }))
     expect(textOf(html)).toContain('Value set')
-    expect(html).not.toContain('Value: ')
+    expect(textOf(html)).not.toContain('Value: ')
+    expect(html).toContain('title="Value: line1\nline2"')
   })
 
   it('the_rail_lists_only_what_applies_in_the_documented_order', () => {
@@ -272,7 +273,7 @@ describe('ChecklistRow controls', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
     // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
     expect(out.match(/aria-controls=/g)).toHaveLength(2)
-    expect(out.match(/>Depends on<\/button>/g)).toHaveLength(2)
+    expect(out.match(/aria-label="Depends on for /g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })

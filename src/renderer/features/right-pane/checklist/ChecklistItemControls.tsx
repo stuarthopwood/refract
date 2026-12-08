@@ -1,7 +1,8 @@
-import { ChevronDownIcon, ChevronRightIcon, PencilLineIcon } from 'lucide-react'
+import { MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
 import { useSessionsStore } from '@/state/sessions-store'
@@ -59,6 +60,9 @@ interface ControlsViewProps {
   onClose: () => void
 }
 
+/** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
+const VALUE_TITLE_MAX = 200
+
 /** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
 function hintClassName(shown: boolean, open: boolean): string {
   if (!shown) return 'sr-only'
@@ -103,7 +107,7 @@ export function ChecklistItemControlsView({
   const working = item.status === 'in_progress'
   const doBlocked = !canDoItem(item) || !agentRunning || inFlight
   const hasValue = item.value !== undefined && item.value !== ''
-  const Chevron = open ? ChevronDownIcon : ChevronRightIcon
+  const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
   return (
     <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
@@ -111,7 +115,16 @@ export function ChecklistItemControlsView({
         metadata={[
           ...metaStart,
           hasValue && (
-            <Button type="button" variant="ghost" size="xs" aria-label={`Value set for ${item.text}`} onClick={onNeedsValue}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              title={valueTitle}
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              aria-label={`Value set for ${item.text}`}
+              onClick={onNeedsValue}
+            >
               Value set
             </Button>
           ),
@@ -120,24 +133,32 @@ export function ChecklistItemControlsView({
       >
         <>
           {actionsStart}
-          <Button
-            ref={disclosureRef}
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-expanded={open}
-            aria-controls={open ? formId : undefined}
-            aria-label={`Ask or provide a value for ${item.text}`}
-            onClick={onToggle}
-          >
-            <Chevron aria-hidden />
-            Ask or provide a value
-          </Button>
-          {awaitingInput && (
-            <Button type="button" variant="outline" size="xs" aria-label={`Needs a value: ${item.text}`} onClick={onNeedsValue}>
+          {awaitingInput ? (
+            // One control, not two: the Needs a value call to action is also the form's toggle and focus-return target.
+            <Button
+              ref={disclosureRef}
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              aria-label={`Needs a value: ${item.text}`}
+              onClick={open ? onToggle : onNeedsValue}
+            >
               <PencilLineIcon aria-hidden />
               Needs a value
             </Button>
+          ) : (
+            <IconButton
+              ref={disclosureRef}
+              size="icon-xs"
+              label={`Ask or provide a value for ${item.text}`}
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              onClick={onToggle}
+            >
+              <MessageSquareTextIcon aria-hidden />
+            </IconButton>
           )}
           {doItem && (
             <Button

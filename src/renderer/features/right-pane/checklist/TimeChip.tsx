@@ -18,7 +18,8 @@ export function TimeChipView({ item, now }: { item: ChecklistItem; now: number }
   const title = timeTitle(item, now) ?? undefined
   const { Icon, className } = LOOK[timeState(item, now)] ?? CALM
   return (
-    <span data-slot="checklist-time-chip" title={title} className={cn('inline-flex items-center gap-1 text-xs tabular-nums', className)}>
+    // `aria-description` carries the exact minutes as text, so they are not tooltip-only and the visible label is not read twice.
+    <span data-slot="checklist-time-chip" title={title} aria-description={title} className={cn('inline-flex items-center gap-1 text-xs tabular-nums', className)}>
       <Icon aria-hidden className="size-4 shrink-0" />
       <span>{label}</span>
     </span>

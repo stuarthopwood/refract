@@ -15,24 +15,28 @@ type Props = Parameters<typeof ChecklistItemControlsView>[0]
 
 const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
   renderToStaticMarkup(
-    createElement(ChecklistItemControlsView, {
-      item,
-      open: false,
-      mode: 'ask',
-      text: '',
-      agentRunning: true,
-      inFlight: false,
-      note: undefined,
-      focused: false,
-      onToggle: () => {},
-      onNeedsValue: () => {},
-      onDoItem: () => {},
-      onModeChange: () => {},
-      onTextChange: () => {},
-      onSend: () => {},
-      onClose: () => {},
-      ...overrides
-    })
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ChecklistItemControlsView, {
+        item,
+        open: false,
+        mode: 'ask',
+        text: '',
+        agentRunning: true,
+        inFlight: false,
+        note: undefined,
+        focused: false,
+        onToggle: () => {},
+        onNeedsValue: () => {},
+        onDoItem: () => {},
+        onModeChange: () => {},
+        onTextChange: () => {},
+        onSend: () => {},
+        onClose: () => {},
+        ...overrides
+      })
+    )
   )
 
 const row = (item: ChecklistItem): string =>
@@ -111,7 +115,7 @@ describe('ChecklistItemControls accessibility', () => {
     const controlsFound = focusables(markup)
     expect(controlsFound.length).toBeGreaterThanOrEqual(6)
     for (const control of controlsFound) expect(control.name, `${control.tag} has no accessible name`).not.toBe('')
-    expect(markup).toContain('aria-label="Ask or provide a value for Write the spec"')
+    expect(markup).not.toContain('aria-label="Ask or provide a value for Write the spec"')
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
     expect(markup).toContain('aria-label="Do this item: Write the spec"')
     expect(markup).toContain('aria-label="Question for Write the spec"')
@@ -123,7 +127,6 @@ describe('ChecklistItemControls accessibility', () => {
     expect(markup).not.toMatch(/tabindex="[1-9]/)
     const names = focusables(markup).map((control) => control.name)
     expect(names).toEqual([
-      'Ask or provide a value for Write the spec',
       'Needs a value: Write the spec',
       'Do this item: Write the spec',
       'Ask the agent',

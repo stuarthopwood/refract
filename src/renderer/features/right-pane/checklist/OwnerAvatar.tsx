@@ -29,7 +29,7 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
-        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex min-w-0 shrink-0 items-center gap-1">
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex min-w-0 max-w-full items-center gap-1">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
@@ -44,7 +44,7 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
           {assigneeName !== undefined && (
             <>
               <UserAvatar size="xs" name={assigneeName} />
-              <span data-slot="assignee-name" className="max-w-40 truncate text-xs text-muted-foreground">
+              <span data-slot="assignee-name" className="min-w-0 max-w-40 truncate text-xs text-muted-foreground">
                 {assigneeName}
               </span>
             </>
