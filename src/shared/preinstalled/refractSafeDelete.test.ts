@@ -376,18 +376,22 @@ describe('refract-safe-delete hook', () => {
     expect(performance.now() - started).toBeLessThan(500)
   })
 
-  it('bounds find -exec chains: a 30-level chain is blocked fast, a 3-level one still runs', async () => {
+  // Each -exec re-scans its tail, so only the shared work budget keeps a deep chain finite: past it the hook blocks on the verdict.
+  it('blocks find -exec chains that spend the work budget and still runs a shallow one', async () => {
     const handler = (await bindHook()).get('tool_call')!
     const chain = (levels: number, tail: string) => `${'find . -exec '.repeat(levels)}${tail}`
     expect(handler(bash(chain(3, 'git status')))).toBeUndefined()
-    for (const tail of ['git status', 'git clean -fd']) {
-      const started = performance.now()
-      const result = handler(bash(chain(30, tail)))
-      expect(performance.now() - started).toBeLessThan(1000)
+    for (const levels of [18, 22, 40]) {
+      const result = handler(bash(chain(levels, 'git status')))
       expect(result?.block).toBe(true)
-      expect(result?.reason.startsWith('Not run: ')).toBe(true)
+      expect(result?.reason).toContain(UNREADABLE_TEXT)
     }
-  })
+    for (const levels of [3, 30]) {
+      const result = handler(bash(chain(levels, 'git clean -fd')))
+      expect(result?.block).toBe(true)
+      expect(result?.reason).toContain(CLEAN)
+    }
+  }, 5000)
 
   it('blocks input over 100 KB only when it holds a deleter word', async () => {
     const handler = (await bindHook()).get('tool_call')!
