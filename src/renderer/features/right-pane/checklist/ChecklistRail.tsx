@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react'
+import { Children, isValidElement, type ReactNode } from 'react'
 
 interface ChecklistRailProps {
   /** Only the metadata that applies, in display order; null and false entries are skipped along with their separators. */
@@ -15,7 +15,7 @@ export function ChecklistRail({ metadata = [], children }: ChecklistRailProps) {
       {shown.length > 0 && (
         <div data-slot="checklist-rail-metadata" className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs tabular-nums text-muted-foreground">
           {shown.map((entry, index) => (
-            <div key={index} className="inline-flex min-w-0 items-center gap-1">
+            <div key={isValidElement(entry) && entry.key != null ? entry.key : index} className="inline-flex min-w-0 items-center gap-1">
               {index > 0 && (
                 <span aria-hidden data-slot="checklist-rail-separator">
                   ·
