@@ -2,6 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::*;
+use crate::omp::config::OmpConfigErrorCode;
 use crate::omp::curated::SERIAL;
 
 #[test]
@@ -257,10 +258,12 @@ fn no_advisor_key_has_a_refract_default() {
     assert!(!none.contains_key("advisor.reviewMode"));
 }
 
-/// Serves `modelRoles` from `roles` and `config list` from `list`, and records every call's argv.
+/// Serves `modelRoles` from `roles` and `config list` from `list`, records every call's argv, and
+/// fails the `config set` of `fail_set` when given.
 struct RoleOmp {
     roles: Value,
     list: Value,
+    fail_set: Option<&'static str>,
     calls: std::sync::Mutex<Vec<Vec<String>>>,
 }
 
@@ -269,6 +272,7 @@ impl RoleOmp {
         Self {
             roles,
             list: json!({}),
+            fail_set: None,
             calls: std::sync::Mutex::new(Vec::new()),
         }
     }
@@ -276,6 +280,13 @@ impl RoleOmp {
     fn with_list(list: Value) -> Self {
         Self {
             list,
+            ..Self::new(json!({}))
+        }
+    }
+
+    fn failing_set(key: &'static str) -> Self {
+        Self {
+            fail_set: Some(key),
             ..Self::new(json!({}))
         }
     }
@@ -315,6 +326,9 @@ impl OmpExecutor for RoleOmp {
     ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
         Box::pin(async move {
             self.calls.lock().unwrap().push(args.to_vec());
+            if args[1] == "set" && Some(args[2].as_str()) == self.fail_set {
+                return Err(OmpConfigError::new(OmpConfigErrorCode::OmpFailed, "boom"));
+            }
             match args[1].as_str() {
                 "get" => Ok(json!({ "value": self.roles }).to_string()),
                 "list" => Ok(self.list.to_string()),
@@ -413,7 +427,10 @@ async fn the_raw_key_write_never_adds_a_review_mode() {
 #[tokio::test]
 async fn omps_built_in_review_mode_is_absent_unless_the_config_file_stores_one() {
     let _serial = SERIAL.lock().await;
-    let list = json!({ "advisor.reviewMode": { "value": "turn" } });
+    let list = json!({
+        "advisor.reviewMode": { "value": "turn" },
+        "task.maxConcurrency": { "value": 3 }
+    });
     for (name, text, stored) in [
         ("none", None, false),
         ("other", Some("advisor:\n  enabled: true\n"), false),
@@ -428,12 +445,82 @@ async fn omps_built_in_review_mode_is_absent_unless_the_config_file_stores_one()
             expected.as_ref(),
             "{name}"
         );
+        assert_eq!(global.values["task.maxConcurrency"], json!(3), "{name}");
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
-    let omp = RoleOmp::with_list(list);
-    let global = load_global_with(&omp, None).await.unwrap();
-    assert!(!global.values.contains_key("advisor.reviewMode"));
     forget();
+}
+
+/// The `config set` keys one advisor choice issues, against a fresh snapshot.
+async fn keys_set_by_choosing_an_advisor(config: Option<&std::path::Path>) -> Vec<String> {
+    forget();
+    remember(&Global {
+        values: defaults(),
+        default_model: None,
+    });
+    let omp = RoleOmp::new(json!({}));
+    set(&omp, "modelRoles.advisor", json!("p/a:auto"), config)
+        .await
+        .unwrap();
+    forget();
+    omp.sets().into_iter().map(|(k, _)| k).collect()
+}
+
+#[tokio::test]
+async fn a_review_mode_that_cannot_be_read_counts_as_stored() {
+    let _serial = SERIAL.lock().await;
+    let list = json!({
+        "advisor.reviewMode": { "value": "turn" },
+        "task.maxConcurrency": { "value": 3 }
+    });
+    let odd = [
+        "advisor:\n  reviewMode: [a]\n",
+        "advisor: {reviewMode: turn}\n",
+        "advisor:\n  reviewMode: 5\n",
+    ];
+    for (i, text) in odd.iter().enumerate() {
+        let file = config_file(&format!("odd-{i}"), Some(text));
+        forget();
+        let global = load_global_with(&RoleOmp::with_list(list.clone()), Some(&file))
+            .await
+            .unwrap();
+        assert_eq!(global.values["advisor.reviewMode"], json!("turn"), "{text}");
+        assert_eq!(global.values["task.maxConcurrency"], json!(3), "{text}");
+        let keys = keys_set_by_choosing_an_advisor(Some(&file)).await;
+        assert_eq!(keys, vec!["modelRoles".to_string()], "{text}");
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+    // A config path that is a directory cannot be read, and no path at all says nothing either.
+    let file = config_file("unreadable", None);
+    for config in [Some(file.parent().unwrap()), None] {
+        forget();
+        let global = load_global_with(&RoleOmp::with_list(list.clone()), config)
+            .await
+            .unwrap();
+        assert_eq!(global.values["advisor.reviewMode"], json!("turn"));
+        let keys = keys_set_by_choosing_an_advisor(config).await;
+        assert_eq!(keys, vec!["modelRoles".to_string()]);
+    }
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    forget();
+}
+
+#[tokio::test]
+async fn a_failed_review_mode_write_reports_the_error_and_forgets_the_snapshot() {
+    let _serial = SERIAL.lock().await;
+    let file = config_file("review-write-fails", None);
+    remember(&Global {
+        values: defaults(),
+        default_model: None,
+    });
+    let omp = RoleOmp::failing_set("advisor.reviewMode");
+    let err = set(&omp, "modelRoles.advisor", json!("p/a:auto"), Some(&file))
+        .await
+        .err()
+        .expect("the review mode write fails");
+    assert!(err.contains("boom"), "{err}");
+    assert!(cached().is_none());
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
 
 #[tokio::test]

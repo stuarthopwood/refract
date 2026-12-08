@@ -402,11 +402,12 @@ const ADVISOR_ROLE_KEY: &str = "modelRoles.advisor";
 const REVIEW_MODE_KEY: &str = "advisor.reviewMode";
 
 /// Whether the global config file itself holds a review mode. `omp config list` cannot say: it
-/// shows omp's own `turn` for an unset key. A file or shape this cannot read counts as stored, so
-/// a choice is never overwritten.
+/// shows omp's own `turn` for an unset key. Only a missing file, or a readable one without the key,
+/// is "not stored"; no path, an unreadable file or an unreadable shape counts as stored, so a
+/// user's choice is never dropped or overwritten.
 async fn review_mode_is_stored(config: Option<&Path>) -> bool {
     let Some(config) = config else {
-        return false;
+        return true;
     };
     match tokio::fs::read_to_string(config).await {
         Ok(text) => config_yaml::string_at(&text, &["advisor", "reviewMode"])
@@ -504,7 +505,7 @@ pub async fn reset(
 }
 
 /// Writes Refract's default for every key that has a value to write (the "Optimise token usage"
-/// button). A cost cap is the user's budget, not a token saving, so it is left as it is.
+/// button). The cost caps and the advisor keys have no default, so they are left as they are.
 pub async fn reset_all(
     executor: &dyn OmpExecutor,
     config: Option<&Path>,
@@ -517,6 +518,7 @@ pub async fn reset_all(
         }
     }
     let mut global = current(executor, config).await?;
+    // Keeps the cost caps and the advisor keys: their default is unset, so `defaults()` omits them.
     let caps: ValueMap = global
         .values
         .iter()
