@@ -49,6 +49,11 @@ describe('segmented ToggleGroup selection', () => {
     expect(onValueChange).not.toHaveBeenCalled()
   })
 
+  it('stays_controlled_with_an_empty_value_while_nothing_is_selected', () => {
+    const { rootProps } = segmentedGroup({})
+    expect(rootProps.value).toBe('')
+  })
+
   it('reports_a_newly_chosen_segment_once', () => {
     const onValueChange = vi.fn()
     const { rootProps } = segmentedGroup({ value: 'a', onValueChange })
