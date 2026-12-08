@@ -197,7 +197,7 @@ function tokenize(command, dialect, windowsQuotes) {
   for (let i = 0; i < command.length; i++) {
     const c = command[i]
     const next = command[i + 1]
-    // Bash reads `\}` as a literal brace, so it must not close a brace list; a `\\` pair is consumed by the escape branch.
+    // Bash reads `\{` and `\}` as literal braces, so neither changes the depth; a `\\` pair is consumed by the escape branch.
     const afterBackslash = escaped
     escaped = false
     const skip = posix && c === '\\' ? continuation(command, i) : 0
@@ -263,7 +263,7 @@ function tokenize(command, dialect, windowsQuotes) {
     } else if (c === ' ' || c === '\t' || c === '\r') endToken()
     else {
       if (c === '$' && dialect !== 'cmd') current().dynamic = true
-      if (c === '{') current().brace++
+      if (c === '{' && !afterBackslash) current().brace++
       else if (c === '}' && token && token.brace > 0 && !afterBackslash) token.brace--
       else if (posix && token && token.brace > 0 && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
       add(c, false)

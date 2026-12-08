@@ -230,6 +230,7 @@ const BLOCKED: Array<[string, string, string]> = [
 
 const ALLOWED = [
   'rm -rf node_modules',
+  'rm -rf \\{a,b\\}',
   'Remove-Item -Recurse .\\build',
   'rimraf dist',
   'echo rm -rf *',
