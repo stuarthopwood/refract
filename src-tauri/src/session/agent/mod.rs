@@ -46,7 +46,7 @@ mod sync_from_state;
 mod tool_host;
 mod transcript_labels;
 mod tree;
-mod tree_projection;
+pub(crate) mod tree_projection;
 mod types;
 pub use chat::{outcome_name, MessageDelivery};
 pub use command_wait::COMMANDS_WAIT;

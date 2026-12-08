@@ -67,8 +67,8 @@ export function ConfirmAlertDialog({
   onCancel(): void
   onSecondary?(): void
   onConfirm?(): void
-  /** Return `false` to let Radix restore focus itself; any other result means the caller moved it. */
-  onCloseAutoFocus(): boolean | void
+  /** Return `false` to let Radix restore focus itself; any other result means the caller moved it. The close event lets a caller cancel Radix's own restore. */
+  onCloseAutoFocus(event: Event): boolean | void
   /** destructive fills the confirm button with the destructive colour (a close, a delete). */
   tone?: 'default' | 'destructive'
 }) {
@@ -80,7 +80,7 @@ export function ConfirmAlertDialog({
           if (busy) event.preventDefault()
         }}
         onCloseAutoFocus={(event) => {
-          if (onCloseAutoFocus() !== false) event.preventDefault()
+          if (onCloseAutoFocus(event) !== false) event.preventDefault()
         }}
       >
         <AlertDialogHeader>

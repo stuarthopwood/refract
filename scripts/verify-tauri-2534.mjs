@@ -140,9 +140,9 @@ async function main() {
     check(entries.length >= DEPTH, `the tree holds all ${DEPTH} seeded messages and the live turn (${entries.length} entries)`);
     check(!ERROR_TEXT.test(JSON.stringify(ipc).slice(0, 4000)), 'the IPC answer carries no recursion-limit error');
 
-    const treeButton = `document.querySelector('[data-session-pane="${found.id}"] [aria-label="Conversation tree"]') ?? document.querySelector('[aria-label="Conversation tree"]')`;
+    const treeButton = `document.querySelector('[data-session-pane="${found.id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`;
     await cdp.click(treeButton);
-    await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-row"]').length > 0`, { timeoutMs: 60_000, label: 'tree dialog rows' });
+    await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0`, { timeoutMs: 60_000, label: 'tree pane rows' });
     await sleep(500);
     const rows = await cdp.evaluate(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-row"]').length`);
     const dialogText = await cdp.evaluate(`document.querySelector('[role="dialog"]')?.innerText ?? ''`);

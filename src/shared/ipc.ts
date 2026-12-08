@@ -365,6 +365,7 @@ export const IPC_REQUESTS = {
   CONVERSATIONS_OPEN: 'conversations.open',
   CONVERSATIONS_DELETE: 'conversations.delete',
   CONVERSATIONS_TREE: 'conversations.tree',
+  CONVERSATIONS_TREE_OF: 'conversations.treeOf',
   CONVERSATIONS_REWIND: 'conversations.rewind',
   CONVERSATIONS_FORK: 'conversations.fork',
   CONVERSATIONS_LABEL: 'conversations.label',
@@ -667,6 +668,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     open(sessionId: string, file: string): Promise<Result<SessionSnapshot>>;
     delete(sessionId: string, file: string): Promise<Result<{ bytesFreed: number }>>;
     tree(sessionId: string): Promise<Result<ConversationTree>>; // #696: message entries of the current Conversation with labels; works while a turn runs.
+    treeOf(sessionId: string, file: string): Promise<Result<ConversationTree>>; // read-only: any one of the Session's Conversations, by file name, without the live process.
     rewind(sessionId: string, entryId: string, summarize?: boolean): Promise<Result<RewindResult>>; // #696: idle only (`not-idle`); files in the worktree are not changed.
     fork(sessionId: string, entryId: string): Promise<Result<ForkResult>>; // #696: idle only; creates a new Conversation file and makes it current.
     label(sessionId: string, entryId: string, label: string): Promise<Result<null>>; // #696: empty string clears.

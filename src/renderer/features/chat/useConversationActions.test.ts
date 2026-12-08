@@ -8,7 +8,7 @@ import { notifyInfo } from '@/state/notify'
 import { applySnapshot } from './applySnapshot'
 import { subscribeConversationsChanged } from './conversationChanges'
 import { NOT_IDLE_TREE_REASON } from './conversationTree'
-import { FORKED_NOTICE, refusalReason, runFork, runRewind } from './useConversationActions'
+import { FORKED_NOTICE, composerFocusHandoff, refusalReason, runFork, runRewind } from './useConversationActions'
 
 vi.mock('./applySnapshot', () => ({ applySnapshot: vi.fn() }))
 vi.mock('@/state/notify', () => ({ notifyInfo: vi.fn() }))
@@ -135,5 +135,30 @@ describe('Fork from here', () => {
     expect(changed).not.toHaveBeenCalled()
     expect(useChatScrollStore.getState().bySession.s1).toEqual({ atEnd: false, scrollTop: 120 })
     expect(useChatScrollStore.getState().inFlight.s1).toBeUndefined()
+  })
+})
+
+describe('Composer focus after a Rewind', () => {
+  // Radix fires each closing dialog's onCloseAutoFocus, in either order; a claim that fails lets Radix send focus to a trigger.
+  it('Given a Rewind that took effect, When the confirmation and the Conversations dialog both close, Then both keep focus on the composer whichever closes first', () => {
+    const handoff = composerFocusHandoff()
+    const composer = vi.fn()
+    handoff.arm()
+    expect(handoff.claim(composer)).toBe(true)
+    expect(handoff.claim(composer)).toBe(true)
+    expect(composer).toHaveBeenCalledTimes(2)
+  })
+
+  it('Given no Rewind took effect, When a dialog closes, Then focus is left to Radix', () => {
+    const composer = vi.fn()
+    expect(composerFocusHandoff().claim(composer)).toBe(false)
+    expect(composer).not.toHaveBeenCalled()
+  })
+
+  it('Given an earlier Rewind, When the handoff is reset, Then a later close leaves focus to Radix', () => {
+    const handoff = composerFocusHandoff()
+    handoff.arm()
+    handoff.reset()
+    expect(handoff.claim(vi.fn())).toBe(false)
   })
 })
