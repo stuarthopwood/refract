@@ -122,7 +122,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p1 later | #2676 | **Bug, OMP transport (p1, child of #2231):** the readiness gate is pinned to 18.17 | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2794 (`94d9fd135`) 2026-12-08; milestone `v1` |
 | p1 later | #2668 | **UI Polish, Subagents card (p1, child of #2222):** one style, and the strip and list scale to 100+ Stages | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2698 (`d9a86d7be`); milestone `v1` |
 | p1 later | #2670 | **Feat, Chat (p1, child of #2223):** automatic handoff for long conversations | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
-| p1 later | #2755 | **UI Polish, Checklist (p1, child of #2226):** two-line rows, Human, Shared and Agent owner words, readable overdue time and a progress bar | Filed 2026-12-07 (Stuart); `todo`; milestone `v1` |
+| p1 later | #2755 | **UI Polish, Checklist (p1, child of #2226):** two-line rows, Human, Shared and Agent owner words, readable overdue time and a progress bar | Filed 2026-12-07 (Stuart); **Done**: merged via PR #2801 (`a7f4beea4`); milestone `v1` |
 | p1 later | #2756 | **UI Polish, Checklist (p1, child of #2226):** separate Schedule, Dependencies and Ask or Value drawers with segmented controls | Filed 2026-12-07 (Stuart); `todo`; milestone `v1`; needs #2755 |
 | p1 later | #2757 | **UI Polish, Checklist (p1, child of #2226):** rename "Do this item" to "Run with agent" on the row for Agent and Shared items | Filed 2026-12-07 (Stuart); `todo`; milestone `v1`; needs #2755 |
 | p2 later | #2760 | **Bug, Chat (p2, child of #2231):** extra "Turn stopped." notices when queued messages are removed or restored (OMP 19.4.8) | Filed 2026-12-07 (OMP 19.4.8 review); `todo`; milestone `v1` |
