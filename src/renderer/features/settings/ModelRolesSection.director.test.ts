@@ -39,6 +39,11 @@ describe('Director mode roles in Settings > Models (FR-689)', () => {
     for (const role of DIRECTOR_ROLES) expect(ROLE_ICON[role]).toBeDefined()
   })
 
+  it('points the Advisor help at where it is turned on', () => {
+    const advisor = CHAT_ROLE_DESCRIPTORS.find((entry) => entry.role === 'advisor')
+    expect(advisor?.description).toContain('Settings > Agent > Second opinion')
+  })
+
   it('Given a blank Staff row, Then it says it follows Task', () => {
     expect(unsetLabelFor('staff')).toBe('Follows Task')
     expect(unsetLabelFor('director')).toBe('The agent picks one automatically')
