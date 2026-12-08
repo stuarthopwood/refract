@@ -1,13 +1,15 @@
 // The repo has no jsdom: the wired controls render once to a string, and their handlers then run against stand-in focus targets.
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ButtonModule from '@/components/ui/button'
+import type * as ReactModule from 'react'
 import type * as IconButtonModule from '@/components/IconButton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
 import type { ChecklistItem } from '../../../../shared/checklist'
+import { handleFormKey } from './item-controls'
 import { ChecklistItemControls, ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
 import type * as DraftsModule from '@/state/checklist-drafts'
@@ -16,8 +18,27 @@ import type * as ItemFormModule from './ItemForm'
 const captured = vi.hoisted(() => ({
   disclosureRef: null as { current: unknown } | null,
   onSend: null as (() => void) | null,
-  valueSet: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined; id: string | undefined } | null
+  onClose: null as (() => void) | null,
+  valueSet: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined; id: string | undefined } | null,
+  ask: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined } | null
 }))
+
+// Server rendering builds a fresh component each time, so refs are carried from one render to the next while `active`, as a mounted component keeps them.
+const refs = vi.hoisted(() => ({ active: false, cursor: 0, slots: [] as { current: unknown }[] }))
+
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>()
+  return {
+    ...actual,
+    useRef: (initial: unknown) => {
+      const fresh = (actual.useRef as (value: unknown) => { current: unknown })(initial)
+      if (!refs.active) return fresh
+      const index = refs.cursor++
+      refs.slots[index] ??= fresh
+      return refs.slots[index]
+    }
+  }
+})
 
 vi.mock('@/state/checklist-item-send', () => ({ sendItemAction: vi.fn() }))
 
@@ -47,6 +68,7 @@ vi.mock('@/components/IconButton', async (importOriginal) => {
     ...actual,
     IconButton: (props: Parameters<typeof IconButtonModule.IconButton>[0] & { ref?: { current: unknown } }) => {
       if (props.label.startsWith('Value set for')) captured.valueSet = { onClick: props.onClick as (event: unknown) => void, ref: props.ref, id: props.id }
+      if (props.label.startsWith('Ask or provide a value for')) captured.ask = { onClick: props.onClick as (event: unknown) => void, ref: props.ref }
       return actual.IconButton(props)
     }
   }
@@ -56,8 +78,9 @@ vi.mock('./ItemForm', async (importOriginal) => {
   const actual = await importOriginal<typeof ItemFormModule>()
   return {
     ...actual,
-    ItemForm: (props: { onSend: () => void }) => {
+    ItemForm: (props: { onSend: () => void; onClose: () => void }) => {
       captured.onSend = props.onSend
+      captured.onClose = props.onClose
       return null
     }
   }
@@ -187,5 +210,126 @@ describe('focus after the Value set control closes its form', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('focus after the form closes by any path', () => {
+  const key = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
+  const withValue = makeItem({ id: 'a', text: 'Write the spec', value: '1.2.3' })
+  const escape = { key: 'Escape', ctrlKey: false, metaKey: false }
+
+  // One mounted controls instance: each call renders it again against the live store, keeping its refs.
+  const render = () => {
+    refs.cursor = 0
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: withValue, agentRunning: true })))
+  }
+
+  const stubFocusTargets = () => {
+    const askControl = { focus: vi.fn() }
+    const valueSetControl = { focus: vi.fn() }
+    const body = {}
+    // The Ask control is read from the IconButton props: the tooltip trigger swaps the ref the Button itself receives.
+    if (captured.ask?.ref) captured.ask.ref.current = askControl
+    if (captured.valueSet?.ref) captured.valueSet.ref.current = valueSetControl
+    vi.stubGlobal('document', { body, activeElement: body, getElementById: () => null })
+    return { askControl, valueSetControl }
+  }
+
+  const openFrom = (opener: 'valueSet' | 'ask') => {
+    render()
+    const control = opener === 'valueSet' ? captured.valueSet : captured.ask
+    control?.onClick({})
+    expect(useChecklistDraftsStore.getState().openKey).toBe(key)
+    render()
+  }
+
+  beforeEach(() => {
+    captured.disclosureRef = null
+    captured.valueSet = null
+    captured.ask = null
+    captured.onSend = null
+    captured.onClose = null
+    refs.active = true
+    refs.slots = []
+    useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+    vi.mocked(sendItemAction).mockReset()
+    vi.mocked(sendItemAction).mockResolvedValue(true)
+  })
+
+  afterEach(() => {
+    refs.active = false
+    vi.unstubAllGlobals()
+  })
+
+  it('closing_a_form_opened_from_value_set_with_the_value_set_toggle_returns_focus_to_value_set', () => {
+    openFrom('valueSet')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.valueSet?.onClick({})
+    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(valueSetControl.focus).toHaveBeenCalledOnce()
+    expect(askControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('the_Close_button_on_a_form_opened_from_value_set_returns_focus_to_value_set', () => {
+    openFrom('valueSet')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.onClose?.()
+    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(valueSetControl.focus).toHaveBeenCalledOnce()
+    expect(askControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('escape_on_a_form_opened_from_value_set_returns_focus_to_value_set', () => {
+    openFrom('valueSet')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    handleFormKey(escape, { send: () => captured.onSend?.(), close: () => captured.onClose?.() })
+    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(valueSetControl.focus).toHaveBeenCalledOnce()
+    expect(askControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('a_successful_send_from_a_form_opened_from_value_set_returns_focus_to_value_set', async () => {
+    openFrom('valueSet')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.onSend?.()
+    await vi.waitFor(() => expect(sendItemAction).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(valueSetControl.focus).toHaveBeenCalledOnce())
+    expect(askControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('the_Close_button_on_a_form_opened_from_ask_still_returns_focus_to_ask', () => {
+    openFrom('ask')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.onClose?.()
+    expect(askControl.focus).toHaveBeenCalledOnce()
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('escape_on_a_form_opened_from_ask_still_returns_focus_to_ask', () => {
+    openFrom('ask')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    handleFormKey(escape, { send: () => captured.onSend?.(), close: () => captured.onClose?.() })
+    expect(askControl.focus).toHaveBeenCalledOnce()
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('a_successful_send_from_a_form_opened_from_ask_still_returns_focus_to_ask', async () => {
+    openFrom('ask')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.onSend?.()
+    await vi.waitFor(() => expect(askControl.focus).toHaveBeenCalledOnce())
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
+  })
+
+  it('a_form_reopened_from_ask_after_a_value_set_close_returns_focus_to_ask_not_to_the_earlier_opener', () => {
+    openFrom('valueSet')
+    stubFocusTargets()
+    captured.onClose?.()
+    vi.unstubAllGlobals()
+    openFrom('ask')
+    const { askControl, valueSetControl } = stubFocusTargets()
+    captured.onClose?.()
+    expect(askControl.focus).toHaveBeenCalledOnce()
+    expect(valueSetControl.focus).not.toHaveBeenCalled()
   })
 })

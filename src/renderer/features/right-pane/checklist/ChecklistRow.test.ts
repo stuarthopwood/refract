@@ -156,6 +156,17 @@ describe('ChecklistRow', () => {
     expect(describedElements(html).some((element) => /<svg[^>]*>.*<\/svg><span class="sr-only">In progress<\/span>/.test(element))).toBe(true)
   })
 
+  // A box that cannot produce a due instant says nothing about time, so no chip renders and the word must stay visible.
+  it.each<[string, ChecklistItem['timeBox']]>([
+    ['a_window_box_whose_end_is_not_a_date', { kind: 'window', start: '2026-12-04T10:00:00Z', end: 'not a date' }],
+    ['a_due_box_whose_time_is_not_a_date', { kind: 'due', at: 'not a date' }]
+  ])('an_in_progress_row_with_%s_renders_no_chip_so_the_word_In_progress_stays_visible', (_name, timeBox) => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('In progress')
+    expect(describedElements(html).some((element) => element.includes('<span>In progress</span>'))).toBe(true)
+  })
+
   it('a_blocked_row_with_a_time_chip_keeps_the_word_Blocked_visible_and_announced', () => {
     const html = render(timedRow('blocked'))
     expect(html).toContain('data-slot="checklist-time-chip"')
