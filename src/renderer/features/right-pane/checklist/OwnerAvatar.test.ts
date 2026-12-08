@@ -144,4 +144,19 @@ describe('OwnerAvatar cluster in a narrow rail', () => {
     expect(html).toContain(`data-slot="tooltip-content">Shared, assigned to ${LONG}<`)
     expect(html).toMatch(new RegExp(`data-slot="assignee-name"[^>]*>${LONG}<`))
   })
+
+  it('the_wrapper_wraps_so_a_narrow_cell_drops_the_assignee_to_a_second_line_instead_of_overhanging_the_row', () => {
+    // Mutation: drop flex-wrap and the summed min-content overhangs the 45% owner column, scrolling the pane sideways at 240px.
+    const [wrapper] = classesOf(render('either', { assigneeName: 'frosty-stork' }), 'owner-avatar')
+    expect(wrapper).toContain('flex-wrap')
+  })
+
+  it('the_assignee_avatar_and_name_wrap_as_one_unit_so_the_avatar_is_never_stranded_from_its_name', () => {
+    // Mutation: flatten the group back into the wrapper and a wrap can leave the avatar alone on one line and the name on the next.
+    const html = render('either', { assigneeName: 'Priya Shah' })
+    expect(html).toMatch(/data-slot="owner-avatar-assignee"[^>]*>.*?data-glyph="PS".*?data-slot="assignee-name"[^>]*>Priya Shah<\/span><\/span><\/div>/)
+    const [group] = classesOf(html, 'owner-avatar-assignee')
+    expect(group).toContain('inline-flex')
+    expect(group).toContain('items-center')
+  })
 })
