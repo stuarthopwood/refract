@@ -355,8 +355,8 @@ describe('ChecklistRow controls', () => {
     expect(selectItemDraft(useChecklistDraftsStore.getState(), b)).toBeUndefined()
     expect(useChecklistDraftsStore.getState().inFlight[b]).toBeUndefined()
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
-    // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
-    expect(out.match(/aria-controls=/g)).toHaveLength(2)
+    // No drawer is open, so no trigger controls anything; each row still has its own dependencies trigger.
+    expect(out).not.toContain('aria-controls=')
     expect(out.match(/aria-label="Depends on for /g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })

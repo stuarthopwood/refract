@@ -9,12 +9,13 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
-import { TimeChip, showsTimeChip } from './TimeChip'
+import { ScheduleButton, TimeChip, showsTimeChip } from './TimeChip'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import { AlarmBell } from './AlarmBell'
 import { showsBell } from './time-box-input'
 import { TookLine } from './TookLine'
-import { DependsOnPanel, DependsOnToggle, useDependsOnDisclosure } from './DependsOnDisclosure'
+import { DependenciesTrigger } from './DependsOnDisclosure'
+import { useRowDrawerTriggers } from './row-drawers'
 import { timeLabel } from './time-box'
 import { needsValueToTick } from './checklist-tick'
 import { displayStatus } from './checklist-next'
@@ -74,7 +75,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const statusId = `${id}-status`
   const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || announceOnly || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
-  const dependsOn = useDependsOnDisclosure()
+  const triggerFor = useRowDrawerTriggers(sessionId, checklistId, item.id)
   const depCount = item.dependsOn?.length ?? 0
   const showDeps = !complete
   const tookShown = complete && timeLabel(item, 0) !== null
@@ -144,9 +145,9 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             item={item}
             agentRunning={agentRunning}
             metaStart={[
-              timed && <TimeChip key="time" item={item} />,
-              timed && <AlarmBell key="bell" sessionId={sessionId} item={item} />,
-              showDeps && depCount > 0 && <DependsOnToggle key="deps" item={item} disclosure={dependsOn} />
+              timed && <TimeChip key="time" item={item} trigger={triggerFor('schedule', 'chip')} />,
+              timed && <AlarmBell key="bell" item={item} trigger={triggerFor('schedule', 'bell')} />,
+              showDeps && depCount > 0 && <DependenciesTrigger key="deps" item={item} trigger={triggerFor('deps', 'deps')} />
             ]}
             metaEnd={[
               tookShown && <TookLine key="took" item={item} />,
@@ -159,7 +160,12 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
                 </span>
               )
             ]}
-            actionsStart={showDeps && depCount === 0 ? <DependsOnToggle item={item} disclosure={dependsOn} /> : undefined}
+            actionsStart={
+              <>
+                {!timed && !complete && <ScheduleButton item={item} trigger={triggerFor('schedule', 'schedule')} />}
+                {showDeps && depCount === 0 && <DependenciesTrigger item={item} trigger={triggerFor('deps', 'deps')} />}
+              </>
+            }
             belowRail={
               <>
                 {needsValue && (
@@ -172,7 +178,6 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
                     {refusalMessage(refusal)}
                   </InlineStatus>
                 )}
-                {showDeps && <DependsOnPanel sessionId={sessionId} checklistId={checklistId} item={item} disclosure={dependsOn} />}
               </>
             }
           />

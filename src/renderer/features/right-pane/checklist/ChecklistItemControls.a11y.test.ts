@@ -113,7 +113,9 @@ describe('ChecklistItemControls accessibility', () => {
     const controlsFound = focusables(markup)
     expect(controlsFound.length).toBeGreaterThanOrEqual(6)
     for (const control of controlsFound) expect(control.name, `${control.tag} has no accessible name`).not.toBe('')
-    expect(markup).not.toContain('aria-label="Ask or provide a value for Write the spec"')
+    // The name now belongs to the drawer region and its trigger only, never to a second control.
+    expect(markup.match(/aria-label="Ask or provide a value for Write the spec"/g)).toHaveLength(1)
+    expect(/role="region"[^>]*aria-label="Ask or provide a value for Write the spec"|aria-label="Ask or provide a value for Write the spec"[^>]*role="region"/.test(markup)).toBe(true)
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
     expect(markup).toContain('aria-label="Do this item: Write the spec"')
     expect(markup).toContain('aria-label="Value for Write the spec"')
@@ -130,7 +132,8 @@ describe('ChecklistItemControls accessibility', () => {
       'Ask agent',
       'Provide value',
       'Value for Write the spec',
-      'Send'
+      'Send',
+      'Close'
     ])
   })
 })

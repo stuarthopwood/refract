@@ -1,13 +1,12 @@
-import { useId, useState, type KeyboardEvent } from 'react'
 import { WorkflowIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DependencyLinks } from '@/components/DependencyLinks'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
 import { dependencyOptions, isWaiting, waitingLabel } from './checklist-dependencies'
+import type { DrawerTrigger } from './row-drawers'
 
 interface DependsOnProps {
   sessionId: string
@@ -31,34 +30,18 @@ export function DependsOnPicker({ sessionId, item }: DependsOnProps) {
   )
 }
 
-/** What the rail's toggle says: the count (`4 deps`) once the step depends on something, else the plain action. */
+/** What the rail's trigger says: the count (`4 deps`) once the step depends on something, else the plain action. */
 export function dependsOnLabel(count: number): string {
   return count === 0 ? 'Depends on' : `${count} ${count === 1 ? 'dep' : 'deps'}`
 }
 
-export interface DependsOnDisclosureState {
-  open: boolean
-  contentId: string
-  /** The toggle's DOM id: it moves between the actions and the metadata when the count passes 0, so focus is returned by id, never by a ref to one mount. */
-  toggleId: string
-  toggle: () => void
-  close: () => void
-}
-
-/** The open flag, ids and toggle one row shares between its rail button and the picker under the rail. */
-export function useDependsOnDisclosure(): DependsOnDisclosureState {
-  const [open, setOpen] = useState(false)
-  const contentId = useId()
-  return { open, contentId, toggleId: `${contentId}-toggle`, toggle: () => setOpen((current) => !current), close: () => setOpen(false) }
-}
-
-/** The rail's "Depends on" toggle: icon-only until the step has dependencies, then `N deps`; its name and tooltip also say who the step is waiting on, so the count, the editor and the wait are one control. */
-export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; disclosure: DependsOnDisclosureState }) {
+/** The rail's Dependencies trigger: icon-only until the step has dependencies, then `N deps`; its name and tooltip also say who the step is waiting on, so the count and the wait are one control. */
+export function DependenciesTrigger({ item, trigger }: { item: ChecklistItem; trigger: DrawerTrigger }) {
   const count = item.dependsOn?.length ?? 0
   const name = `${dependsOnLabel(count)} for ${item.text}`
   if (count === 0) {
     return (
-      <IconButton id={disclosure.toggleId} size="icon-xs" label={name} aria-expanded={disclosure.open} aria-controls={disclosure.contentId} onClick={disclosure.toggle}>
+      <IconButton id={trigger.id} size="icon-xs" label={name} aria-expanded={trigger.expanded} aria-controls={trigger.controls} onClick={trigger.onOpen}>
         <WorkflowIcon aria-hidden />
       </IconButton>
     )
@@ -68,42 +51,11 @@ export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; dis
     <Tooltip>
       {/* The accessible name already says all the tooltip does, so it is not also the description. */}
       <TooltipTrigger asChild aria-describedby={undefined}>
-        <Button
-          id={disclosure.toggleId}
-          type="button"
-          variant="ghost"
-          size="xs-compact"
-          aria-label={label}
-          aria-expanded={disclosure.open}
-          aria-controls={disclosure.contentId}
-          onClick={disclosure.toggle}
-        >
+        <Button id={trigger.id} type="button" variant="ghost" size="xs-compact" aria-label={label} aria-expanded={trigger.expanded} aria-controls={trigger.controls} onClick={trigger.onOpen}>
           {dependsOnLabel(count)}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  )
-}
-
-/** The picker under the rail; Escape inside it closes it and returns focus to the toggle. */
-export function DependsOnPanel({ sessionId, checklistId, item, disclosure }: DependsOnProps & { checklistId: string; disclosure: DependsOnDisclosureState }) {
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || !disclosure.open) return
-    event.stopPropagation()
-    disclosure.close()
-    event.currentTarget.ownerDocument.getElementById(disclosure.toggleId)?.focus()
-  }
-  return (
-    <div id={disclosure.contentId} hidden={!disclosure.open} className="space-y-2" onKeyDown={disclosure.open ? handleKeyDown : undefined}>
-      {disclosure.open && isWaiting(item) && (
-        <DependencyLinks
-          lead="Waiting on"
-          ids={item.waitingOn ?? []}
-          onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })}
-        />
-      )}
-      {disclosure.open && <DependsOnPicker sessionId={sessionId} item={item} />}
-    </div>
   )
 }

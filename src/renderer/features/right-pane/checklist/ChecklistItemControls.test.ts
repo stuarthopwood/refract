@@ -60,8 +60,8 @@ describe('ChecklistItemControls', () => {
     const open = html(makeItem({ id: 'a' }), { open: true })
     expect(open.match(/<form/g)).toHaveLength(1)
     expect(open).toContain('aria-expanded="true"')
-    expect(open).toContain('id="checklist-item-form-a"')
-    expect(open).toContain('aria-controls="checklist-item-form-a"')
+    expect(open).toContain('id="checklist-drawer-askValue-a"')
+    expect(open).toContain('aria-controls="checklist-drawer-askValue-a"')
   })
 
   it('needs_value_button_opens_value_mode', () => {
