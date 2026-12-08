@@ -167,7 +167,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
                     {refusalMessage(refusal)}
                   </InlineStatus>
                 )}
-                {showDeps && <DependsOnPanel sessionId={sessionId} item={item} disclosure={dependsOn} />}
+                {showDeps && <DependsOnPanel sessionId={sessionId} checklistId={checklistId} item={item} disclosure={dependsOn} />}
               </>
             }
           />

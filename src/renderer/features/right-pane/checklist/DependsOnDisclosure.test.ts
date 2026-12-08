@@ -20,7 +20,7 @@ type KeyHandler = (event: KeyboardEvent<HTMLDivElement>) => void
 
 /** Presses a key inside the open or closed panel; `document` holds only the elements that are mounted right now. */
 function press(state: DependsOnDisclosureState, key: string, mounted: Record<string, { focus: () => void }>, defaultPrevented = false) {
-  const panel = DependsOnPanel({ sessionId: 's1', item: makeItem({ id: 'a' }), disclosure: state }) as ReactElement<{ onKeyDown?: KeyHandler }>
+  const panel = DependsOnPanel({ sessionId: 's1', checklistId: 'c1', item: makeItem({ id: 'a' }), disclosure: state }) as ReactElement<{ onKeyDown?: KeyHandler }>
   const stopPropagation = vi.fn()
   const event = { key, defaultPrevented, stopPropagation, currentTarget: { ownerDocument: { getElementById: (id: string) => mounted[id] ?? null } } }
   panel.props.onKeyDown?.(event as unknown as KeyboardEvent<HTMLDivElement>)

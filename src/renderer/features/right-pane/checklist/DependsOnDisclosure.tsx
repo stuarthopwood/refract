@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { WorkflowIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
+import { DependencyLinks } from '@/components/DependencyLinks'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
@@ -76,7 +77,7 @@ export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; dis
 }
 
 /** The picker under the rail; Escape inside it closes it and returns focus to the toggle. */
-export function DependsOnPanel({ sessionId, item, disclosure }: DependsOnProps & { disclosure: DependsOnDisclosureState }) {
+export function DependsOnPanel({ sessionId, checklistId, item, disclosure }: DependsOnProps & { checklistId: string; disclosure: DependsOnDisclosureState }) {
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !disclosure.open) return
     event.stopPropagation()
@@ -85,6 +86,13 @@ export function DependsOnPanel({ sessionId, item, disclosure }: DependsOnProps &
   }
   return (
     <div id={disclosure.contentId} hidden={!disclosure.open} className="space-y-2" onKeyDown={disclosure.open ? handleKeyDown : undefined}>
+      {disclosure.open && isWaiting(item) && (
+        <DependencyLinks
+          lead="Waiting on"
+          ids={item.waitingOn ?? []}
+          onOpen={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })}
+        />
+      )}
       {disclosure.open && <DependsOnPicker sessionId={sessionId} item={item} />}
     </div>
   )
