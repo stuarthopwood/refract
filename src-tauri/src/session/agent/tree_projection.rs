@@ -24,14 +24,14 @@ pub(super) fn project_tree(data: &Value) -> Value {
         let id = entry.and_then(|e| e.get("id")).and_then(Value::as_str);
         let kept = match (entry, id) {
             (Some(entry), Some(id)) if is_message(entry) => {
-                entries.push(json!({
-                    "id": id,
-                    "parentId": kept_parent,
-                    "role": role_of(entry),
-                    "text": preview_of(entry),
-                    "timestamp": entry.get("timestamp").and_then(Value::as_str),
-                    "label": node.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()),
-                }));
+                entries.push(message_entry(
+                    id,
+                    kept_parent,
+                    role_of(entry),
+                    preview_of(entry),
+                    entry.get("timestamp").and_then(Value::as_str),
+                    node.get("label").and_then(Value::as_str),
+                ));
                 Some(id)
             }
             _ => kept_parent,
@@ -50,6 +50,26 @@ pub(super) fn project_tree(data: &Value) -> Value {
     json!({ "leafId": leaf, "entries": entries })
 }
 
+/// The wire shape of one kept message. The live `get_tree` projection and the saved-file reader both build
+/// it here, so the two routes cannot drift apart.
+pub(crate) fn message_entry(
+    id: &str,
+    parent_id: Option<&str>,
+    role: &str,
+    text: String,
+    timestamp: Option<&str>,
+    label: Option<&str>,
+) -> Value {
+    json!({
+        "id": id,
+        "parentId": parent_id,
+        "role": role,
+        "text": text,
+        "timestamp": timestamp,
+        "label": label.filter(|l| !l.is_empty()),
+    })
+}
+
 fn roots(data: &Value) -> &[Value] {
     data.get("tree")
         .and_then(Value::as_array)
@@ -60,7 +80,8 @@ fn is_message(entry: &Value) -> bool {
     entry.get("type").and_then(Value::as_str) == Some("message")
 }
 
-fn role_of(entry: &Value) -> &str {
+/// The `message.role` of a raw message entry, `unknown` when absent.
+pub(crate) fn role_of(entry: &Value) -> &str {
     entry
         .get("message")
         .and_then(|m| m.get("role"))
@@ -70,7 +91,7 @@ fn role_of(entry: &Value) -> &str {
 
 /// The first `PREVIEW_CHARS` characters of the message's text, whitespace collapsed. Words are pulled lazily, so a
 /// huge message costs only what the preview keeps.
-fn preview_of(entry: &Value) -> String {
+pub(crate) fn preview_of(entry: &Value) -> String {
     let content = entry.get("message").and_then(|m| m.get("content"));
     let texts: Box<dyn Iterator<Item = &str> + '_> = match content {
         Some(Value::String(s)) => Box::new(std::iter::once(s.as_str())),

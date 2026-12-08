@@ -39,7 +39,7 @@ const SEED_ENTRIES = [
 const DIALOG = `document.querySelector('[role="dialog"]')`;
 const ALERT = `document.querySelector('[data-slot="alert-dialog-content"]')`;
 const rowOf = (text) => `Array.from(document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-row"]')).find((li) => li.querySelector('p')?.textContent === ${JSON.stringify(text)})`;
-const treeButton = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Conversation tree"]') ?? document.querySelector('[aria-label="Conversation tree"]')`;
+const treeButton = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`;
 const composer = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Message"]')`;
 const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')?.closest('li')`;
 const chevron = (id) => `(${sessionLi(id)})?.querySelector('[data-testid="session-conversations"] button[aria-expanded]')`;
@@ -168,7 +168,7 @@ async function main() {
     };
     const openTree = async (id) => {
       await cdp.click(treeButton(id));
-      await cdp.waitFor(`${DIALOG}?.textContent.includes('Conversation tree') && document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-row"]').length > 0`, { timeoutMs: 15_000, label: 'tree dialog rows' });
+      await cdp.waitFor(`${DIALOG}?.textContent.includes('Conversations') && document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0`, { timeoutMs: 15_000, label: 'tree pane rows' });
       await sleep(300);
     };
     const closeDialog = async () => {

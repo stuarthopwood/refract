@@ -1,5 +1,5 @@
 import { memo, useMemo, type AriaRole } from 'react'
-import { Trash2Icon } from 'lucide-react'
+import { GitBranchIcon, Trash2Icon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
 import { Button } from '@/components/ui/button'
@@ -14,12 +14,18 @@ interface ConversationRowProps {
   /** Opening is blocked (the agent is working, a switch is running, or this is the current one). */
   openDisabled: boolean
   deleting: boolean
+  /** The Conversation whose tree the dialog shows; independent of which one is current. */
+  selected: boolean
   /** Stable callbacks taking the row's own data, so a list update only re-renders the rows that changed. */
   onOpen(file: string): void
+  onSelect(file: string): void
   onDelete(conversation: ConversationInfo): void
 }
 
-export const ConversationRow = memo(function ConversationRow({ conversation, openDisabled, deleting, onOpen, onDelete }: ConversationRowProps) {
+// A pressed select button takes the muted fill; forced-colors swaps the fill for a border.
+const SELECT_BUTTON_CLASS = 'aria-pressed:bg-muted aria-pressed:text-accent-text forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]'
+
+export const ConversationRow = memo(function ConversationRow({ conversation, openDisabled, deleting, selected, onOpen, onSelect, onDelete }: ConversationRowProps) {
   const title = conversationTitle(conversation)
   const created = useMemo(() => new Date(conversation.createdAt).toLocaleString(), [conversation.createdAt])
   const size = formatByteSize(conversation.sizeBytes)
@@ -32,11 +38,12 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
             variant="ghost"
             aria-disabled={blocked}
             aria-current={conversation.isCurrent}
+            data-selected={selected ? '' : undefined}
             onClick={() => {
               if (!blocked) onOpen(conversation.file)
             }}
             data-choice-item
-            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l-2 border-transparent px-2 py-2 text-left whitespace-normal focus-visible:border-ring aria-disabled:opacity-50 aria-[current=true]:border-l-active-indicator aria-[current=true]:bg-muted aria-[current=true]:opacity-100"
+            className="h-auto min-w-0 flex-1 flex-col items-stretch justify-start gap-1 rounded-none border-0 border-l-2 border-transparent px-2 py-2 text-left whitespace-normal focus-visible:border-ring aria-disabled:opacity-50 aria-[current=true]:opacity-100 data-selected:border-l-active-indicator data-selected:bg-muted data-selected:font-semibold"
           >
             <span className="flex items-center gap-2 text-sm">
               <span className="min-w-0 truncate">{title}</span>
@@ -61,6 +68,9 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
           {conversation.preview && <p className="text-muted-foreground">{conversation.preview}</p>}
         </TooltipContent>
       </Tooltip>
+      <IconButton label={`Show tree of ${title}, ${created}`} aria-pressed={selected} className={SELECT_BUTTON_CLASS} onClick={() => onSelect(conversation.file)}>
+        <GitBranchIcon />
+      </IconButton>
       <IconButton label={`Delete ${title}, ${created}`} aria-disabled={deleting} className="aria-disabled:opacity-50" onClick={() => !deleting && onDelete(conversation)}>
         <Trash2Icon />
       </IconButton>

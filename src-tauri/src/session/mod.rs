@@ -5,6 +5,7 @@ pub mod agent;
 mod ai_credits;
 pub(crate) mod checklist_source;
 pub mod cleanup;
+pub(crate) mod conversation_tree;
 pub(crate) mod github_writes;
 pub mod goal;
 mod handoff_note;

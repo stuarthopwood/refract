@@ -19,8 +19,8 @@ function conversation(over: Partial<ConversationInfo> = {}): ConversationInfo {
   return { file: 'a.jsonl', id: 'a', createdAt: '2026-11-01T10:00:00Z', title: 'Fix the build', preview: '', isCurrent: false, sizeBytes: 2048, ...over }
 }
 
-function row(info: ConversationInfo, over: { deleting?: boolean; openDisabled?: boolean } = {}): string {
-  const props = { conversation: info, openDisabled: false, deleting: false, onOpen: () => undefined, onDelete: () => undefined, ...over }
+function row(info: ConversationInfo, over: { deleting?: boolean; openDisabled?: boolean; selected?: boolean } = {}): string {
+  const props = { conversation: info, openDisabled: false, deleting: false, selected: false, onOpen: () => undefined, onSelect: () => undefined, onDelete: () => undefined, ...over }
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ConversationRow, props)))
 }
 
