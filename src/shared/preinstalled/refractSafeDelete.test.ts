@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const hookPath = fileURLToPath(new URL('../../../src-tauri/resources/preinstalled/hooks/refract-safe-delete.js', import.meta.url))
+const hooksDir = '../../../src-tauri/resources/preinstalled/hooks/'
+const hookPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete.js`, import.meta.url))
+const gitRulesPath = fileURLToPath(new URL(`${hooksDir}refract-safe-delete-git.js`, import.meta.url))
+// The installed hook is the main file followed by the git rules, as bundled.rs concatenates them.
+const installedSource = readFileSync(hookPath, 'utf8') + readFileSync(gitRulesPath, 'utf8')
 
 type Block = { block: true; reason: string }
 type Handler = (event: unknown) => Block | undefined
 type Pi = { on: (name: string, handler: Handler) => void }
 
 async function bindHook(): Promise<Map<string, Handler>> {
-  // The hook ships as a bundled resource outside src, so it is loaded by path, as omp loads it.
-  const mod = (await import(/* @vite-ignore */ hookPath)) as { default: (pi: Pi) => void }
+  // The hook ships as a bundled resource outside src, so it is loaded as the single installed file omp loads.
+  const url = `data:text/javascript;base64,${Buffer.from(installedSource).toString('base64')}`
+  const mod = (await import(/* @vite-ignore */ url)) as { default: (pi: Pi) => void }
   const bound = new Map<string, Handler>()
   mod.default({ on: (name, handler) => bound.set(name, handler) })
   return bound
@@ -383,7 +388,7 @@ describe('refract-safe-delete hook', () => {
 })
 
 describe('refract-safe-delete source', () => {
-  const source = readFileSync(hookPath, 'utf8')
+  const source = installedSource
 
   it.each(['fetch', 'import', 'require', 'child_process', 'fs', 'setTimeout', 'setInterval', 'Deno', 'globalThis', 'WebSocket'])('never mentions %s', (word) => {
     expect(new RegExp(`\\b${word}\\b`).test(source)).toBe(false)
@@ -399,8 +404,9 @@ describe('refract-safe-delete source', () => {
   })
 
   it('opens with a header comment before the first statement', () => {
-    expect(source.startsWith('/*')).toBe(true)
-    expect(source.indexOf('*/')).toBeLessThan(source.indexOf('const '))
+    const main = readFileSync(hookPath, 'utf8')
+    expect(main.startsWith('/*')).toBe(true)
+    expect(main.indexOf('*/')).toBeLessThan(main.indexOf('const '))
   })
 
   it('states its scope in the header, which becomes the Settings description', () => {
