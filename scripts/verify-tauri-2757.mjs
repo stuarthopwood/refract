@@ -56,6 +56,9 @@ const check = (ok, what, detail, width = null) => {
 const SECTION = `document.querySelector('section[aria-label="Checklist"]')`;
 const WIDTHS = [240, 280, 320, 380, 390];
 const LABEL = 'Run with agent';
+const BUSY_WIDTHS = [280, 320, 390];
+// Idle and busy button widths per pane width, written to report.json.
+const busyRail = {};
 const ENVELOPE = /^<checklist-item checklist="([^"]+)" item="([^"]+)" rev="(\d+)" action="(ask|value|complete)">\n/;
 // i1 Agent, i2 Shared (either), i3 Human, i4 done, i5 Agent waiting on i1 and i2 (both unfinished), i6 Agent with a time box (rail metadata), i7 Shared that needs a value.
 const FIXTURE = [
@@ -111,6 +114,11 @@ const BUTTON_PROBE = (id) => `(() => {
     metaOverlapsActions: mr ? !(mr.right <= ar.left + 1 || ar.right <= mr.left + 1 || mr.bottom <= ar.top + 1 || ar.bottom <= mr.top + 1) : false,
     rowOverflowsSideways: rowEl.scrollWidth > rowEl.clientWidth + 1,
     ariaDisabled: btn.getAttribute('aria-disabled'),
+    ariaBusy: btn.getAttribute('aria-busy'),
+    name: btn.getAttribute('aria-label'),
+    buttonWidth: Math.round(br.width * 10) / 10,
+    // The actions may drop to their own line, but never split: every action shares one top.
+    actionsOneLine: (() => { const tops = Array.from(actions.children).map((c) => c.getBoundingClientRect().top); return tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 2; })(),
     description: (btn.getAttribute('aria-describedby') ? document.getElementById(btn.getAttribute('aria-describedby'))?.textContent?.trim() : null) ?? null
   };
 })()`;
@@ -255,6 +263,24 @@ async function main() {
       check(probes.i7.ariaDisabled === 'true' && probes.i7.description === NEEDS_VALUE_REASON, `the needs-a-value step is aria-disabled with "${NEEDS_VALUE_REASON}" as its accessible description`, probes.i7, width);
       check(probes.i1.ariaDisabled === 'false' && probes.i1.description === null, 'a free step is enabled and has no description', probes.i1, width);
       check(probes.i5.ariaDisabled === 'true' && probes.i5.description === WAITING_REASON, `the waiting step is aria-disabled with "${WAITING_REASON}" as its accessible description`, probes.i5, width);
+      if (BUSY_WIDTHS.includes(width)) {
+        // The agent takes #i1: the button gains a spinner and must still obey the same rail rules (FR-869, FR-903).
+        const idle = probes.i1;
+        const taken = await update([{ op: 'setStatus', id: 'i1', status: 'in_progress' }]);
+        check(ok(taken), 'agent set #i1 in progress for the busy measurement', taken.body, width);
+        await cdp.evaluate(`${rowSel('i1')}.scrollIntoView({ block: 'center' })`);
+        const busy = await cdp.waitFor(`(() => { const p = ${BUTTON_PROBE('i1')}; return p.present && p.ariaBusy === 'true' ? p : false; })()`, { timeoutMs: 15_000, label: `busy Run with agent at ${width}` });
+        check(busy.text === LABEL && busy.lines === 1 && !busy.clipped && busy.split.length === 0, `busy: the label reads "${LABEL}" on one line, is not truncated and no word is split`, busy, width);
+        check(busy.ariaDisabled === 'true' && busy.name.startsWith(`${LABEL}:`), 'busy: the button stays one aria-disabled "Run with agent" control', busy, width);
+        check(busy.insideRail && busy.insideActions && busy.actionsRightGap <= 2, 'busy: the button sits inside the rail with the actions right-aligned', busy, width);
+        check(busy.actionsOneLine, 'busy: the actions wrap only as a unit (no action drops to a line of its own)', busy, width);
+        check(!busy.metaClipped && !busy.metaOverlapsActions && !busy.rowOverflowsSideways, 'busy: the rail metadata is not truncated, does not overlap the actions and the row does not scroll sideways', busy, width);
+        busyRail[width] = { idleButtonWidth: idle.buttonWidth, busyButtonWidth: busy.buttonWidth };
+        if (width !== 320) await shot(`rail-busy-w${width}.png`);
+        const released = await update([{ op: 'setStatus', id: 'i1', status: 'next' }]);
+        check(ok(released), 'agent put #i1 back to next after the busy measurement', released.body, width);
+        await cdp.waitFor(`(() => { const p = ${BUTTON_PROBE('i1')}; return p.present && p.ariaBusy !== 'true' && p.ariaDisabled === 'false'; })()`, { timeoutMs: 15_000, label: `idle Run with agent at ${width}` });
+      }
       if (width === 390 || width === 280 || width === 240) await shot(`rail-w${width}.png`);
     }
 
@@ -299,7 +325,7 @@ async function main() {
     for (const file of USAGE_FILES) await removeWhenReleased(file);
     const verdict = failures.length ? 'FAILED' : 'PASSED';
     const perWidth = Object.fromEntries(WIDTHS.map((w) => [w, results.filter((r) => r.width === w).map((r) => ({ ok: r.ok, what: r.what }))]));
-    writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, failures, perWidth, results }, null, 2));
+    writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, failures, perWidth, busyRail, results }, null, 2));
     console.log(`\nverify-2757: ${verdict}`);
     process.exitCode = failures.length ? 1 : 0;
   }
