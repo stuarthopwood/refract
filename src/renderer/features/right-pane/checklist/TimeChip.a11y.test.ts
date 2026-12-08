@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
@@ -25,15 +26,14 @@ const row = (item: ChecklistItem): string =>
   )
 
 const chip = (html: string): string => /<button[^>]*data-slot="checklist-time-chip"[\s\S]*?<\/button>/.exec(html)?.[0] ?? ''
-// The chip's trailing sr-only schedule target is part of its name; the visible words come before it.
-const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-const visible = (markup: string): string => textOf(markup.replace(/<span class="sr-only">[\s\S]*?<\/span>/g, ''))
+// The chip's visible words are its plain span; the trailing sr-only spans complete its name, so they are checked as markup.
 
 describe('TimeChip accessibility', () => {
   it('the_chip_says_its_state_in_words_and_its_name_is_that_text', () => {
     const markup = chip(row(running(11)))
-    expect(visible(markup)).toBe('4 min left')
-    expect(textOf(markup)).toBe('4 min left , schedule for Write the spec')
+    expect(markup).toContain('<span>4 min left</span>')
+    expect(markup).toContain('<span class="sr-only">, schedule for Write the spec</span>')
+    expect(markupText(markup)).toBe('4 min left, schedule for Write the spec')
     expect(markup).not.toMatch(/aria-label|aria-labelledby/)
   })
 
@@ -47,7 +47,7 @@ describe('TimeChip accessibility', () => {
     expect(chip(row(running(11)))).toContain('text-severity-warning')
     const overdue = chip(row(running(20)))
     expect(overdue).toContain('text-severity-error')
-    expect(visible(overdue)).toBe('Overdue 5 min')
+    expect(overdue).toContain('<span>Overdue 5 min</span>')
     expect(overdue).not.toMatch(/#[0-9a-f]{3,8}|rgb\(|oklch\(/i)
   })
 

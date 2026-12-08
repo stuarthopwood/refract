@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as DraftsModule from '@/state/checklist-drafts'
-import { draftKey, selectOpenDrawer, useChecklistDraftsStore } from '@/state/checklist-drafts'
+import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type DrawerKind } from '@/state/checklist-drafts'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
 import { makeItem } from './checklist-fixtures'
-import { drawerId, drawerLabel, drawerTrigger, drawerTriggerId } from './row-drawers'
+import { drawerId, drawerLabel, drawerTrigger, drawerTriggerId, type DrawerTriggerName } from './row-drawers'
 
 type DraftsState = Parameters<Parameters<typeof useChecklistDraftsStore>[0]>[0]
 
@@ -20,6 +20,7 @@ vi.mock('@/state/checklist-drafts', async (importOriginal) => {
 
 const timed = makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress', timeBox: { kind: 'duration', minutes: 15 }, alarm: { on: true, warnMinutes: 5 }, dependsOn: ['b'], waitingOn: ['b'] })
 const untimed = makeItem({ id: 'c', text: 'Plain step' })
+const valued = makeItem({ id: 'v', text: 'Valued step', status: 'in_progress', value: 'x', timeBox: { kind: 'duration', minutes: 15 }, alarm: { on: true, warnMinutes: 5 }, dependsOn: ['b'] })
 const other = makeItem({ id: 'b', text: 'Other step', dependsOn: ['a'] })
 
 const keyOf = (itemId: string): string => draftKey({ sessionId: 's1', checklistId: 'p1', itemId })
@@ -42,14 +43,24 @@ const open = (itemId: string, kind: 'schedule' | 'deps' | 'askValue', trigger: s
 describe('Checklist row drawers', () => {
   beforeEach(() => useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} }))
 
+  // Between them the three rows show every control that opens a drawer: the untimed one the Schedule button, the valued one the Value set control.
+  const rows = [
+    { item: timed, triggers: ['chip', 'bell', 'deps', 'ask'] },
+    { item: untimed, triggers: ['schedule', 'ask'] },
+    { item: valued, triggers: ['chip', 'bell', 'deps', 'ask', 'valueSet'] }
+  ] as const
+  const kindOf: Record<DrawerTriggerName, DrawerKind> = { chip: 'schedule', bell: 'schedule', schedule: 'schedule', deps: 'deps', ask: 'askValue', valueSet: 'askValue' }
+
   it('a_row_with_nothing_open_renders_no_drawer_and_every_trigger_reports_collapsed', () => {
-    const html = render(timed)
-    expect(regions(html)).toEqual([])
-    for (const name of ['chip', 'bell', 'deps'] as const) {
-      const trigger = opening(html, drawerTriggerId(name, 'a'))
-      expect(trigger, name).not.toBe('')
-      expect(attr(trigger, 'aria-expanded'), name).toBe('false')
-      expect(attr(trigger, 'aria-controls'), name).toBeUndefined()
+    for (const { item, triggers } of rows) {
+      const html = render(item)
+      expect(regions(html)).toEqual([])
+      for (const name of triggers) {
+        const trigger = opening(html, drawerTriggerId(name, item.id))
+        expect(trigger, name).not.toBe('')
+        expect(attr(trigger, 'aria-expanded'), name).toBe('false')
+        expect(attr(trigger, 'aria-controls'), name).toBeUndefined()
+      }
     }
   })
 
@@ -82,19 +93,25 @@ describe('Checklist row drawers', () => {
     expect(ids).toEqual([drawerId('schedule', 'a'), drawerId('deps', 'b')])
   })
 
-  it.each([
-    ['chip', 'schedule'],
-    ['bell', 'schedule']
-  ] as const)('the_open_%s_trigger_is_expanded_and_controls_an_existing_drawer_while_the_others_are_not', (name, kind) => {
-    open('a', kind, drawerTriggerId(name, 'a'))
-    const html = render(timed)
-    const trigger = opening(html, drawerTriggerId(name, 'a'))
-    expect(attr(trigger, 'aria-expanded')).toBe('true')
-    const controlled = attr(trigger, 'aria-controls')
-    expect(controlled).toBe(drawerId(kind, 'a'))
-    expect(html).toContain(`id="${controlled}"`)
-    for (const rest of ['deps']) {
-      expect(attr(opening(html, drawerTriggerId(rest as 'deps', 'a')), 'aria-expanded')).toBe('false')
+  it.each(['schedule', 'deps', 'askValue'] as const)('with_%s_open_every_trigger_of_that_kind_is_expanded_and_controls_the_existing_drawer_and_no_other_is', (kind) => {
+    for (const { item, triggers } of rows) {
+      const opener = triggers.find((name) => kindOf[name] === kind)
+      if (opener === undefined) continue
+      useChecklistDraftsStore.setState({ openDrawers: {} })
+      open(item.id, kind, drawerTriggerId(opener, item.id))
+      const html = render(item)
+      for (const name of triggers) {
+        const trigger = opening(html, drawerTriggerId(name, item.id))
+        const label = `${item.id} ${name}`
+        if (kindOf[name] !== kind) {
+          expect(attr(trigger, 'aria-expanded'), label).toBe('false')
+          expect(attr(trigger, 'aria-controls'), label).toBeUndefined()
+          continue
+        }
+        expect(attr(trigger, 'aria-expanded'), label).toBe('true')
+        expect(attr(trigger, 'aria-controls'), label).toBe(drawerId(kind, item.id))
+      }
+      expect(html, item.id).toContain(`id="${drawerId(kind, item.id)}"`)
     }
   })
 

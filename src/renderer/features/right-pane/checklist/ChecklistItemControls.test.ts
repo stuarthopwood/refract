@@ -1,12 +1,39 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type * as DraftsModule from '@/state/checklist-drafts'
+import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
+import { sendItemAction } from '@/state/checklist-item-send'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { ChecklistItemControlsView } from './ChecklistItemControls'
+import type * as AskValueDrawerModule from './AskValueDrawer'
+import { ChecklistItemControls, ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
 import { drawerTriggerId } from './row-drawers'
-import { dismissForm, submitAndRefocus } from './item-controls'
+import { dismissForm, submitAndRefocus, type ItemFormMode } from './item-controls'
+
+const captured = vi.hoisted(() => ({ onSend: null as ((mode: 'ask' | 'value') => void) | null }))
+
+vi.mock('@/state/checklist-item-send', () => ({ sendItemAction: vi.fn() }))
+
+// zustand's server snapshot is the initial state, so SSR would never see the open drawer; read the live state instead.
+vi.mock('@/state/checklist-drafts', async (importOriginal) => {
+  const actual = await importOriginal<typeof DraftsModule>()
+  const useLive = Object.assign((selector: Parameters<typeof actual.useChecklistDraftsStore>[0]) => selector(actual.useChecklistDraftsStore.getState()), actual.useChecklistDraftsStore)
+  return { ...actual, useChecklistDraftsStore: useLive }
+})
+
+// Records the drawer's send handler and still renders the real drawer.
+vi.mock('./AskValueDrawer', async (importOriginal) => {
+  const actual = await importOriginal<typeof AskValueDrawerModule>()
+  return {
+    ...actual,
+    AskValueDrawer: (props: Parameters<typeof actual.AskValueDrawer>[0]) => {
+      captured.onSend = props.onSend
+      return actual.AskValueDrawer(props)
+    }
+  }
+})
 
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
 
@@ -254,6 +281,38 @@ describe('ChecklistItemControls', () => {
     it('the_ask_value_drawer_lets_focus_fall_back_to_the_other_control_that_stands_for_it', () => {
       const drawer = buttonWith(view(saved, { open: true, triggerId: drawerTriggerId('valueSet', 'a') }), (props) => 'fallbackTriggerIds' in props)
       expect(drawer?.props.fallbackTriggerIds).toEqual([drawerTriggerId('ask', 'a'), drawerTriggerId('valueSet', 'a')])
+    })
+  })
+
+  describe('sending from the Ask / Value drawer', () => {
+    const key = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
+    // The text is sent as typed: no trimming, line breaks and non-ASCII kept.
+    const typed = '  What is the\n  naïve cost? 💸 '
+
+    beforeEach(() => {
+      captured.onSend = null
+      useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
+      vi.mocked(sendItemAction).mockReset()
+      // A refused send never reaches the focus return, which needs a DOM this suite does not have.
+      vi.mocked(sendItemAction).mockResolvedValue(false)
+    })
+
+    const sendFrom = (agentRunning: boolean, mode: ItemFormMode): void => {
+      const drafts = useChecklistDraftsStore.getState()
+      drafts.openDrawer(key, 'askValue', drawerTriggerId('ask', 'a'))
+      drafts.setText(key, typed)
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: makeItem({ id: 'a' }), agentRunning })))
+      expect(captured.onSend).not.toBeNull()
+      captured.onSend?.(mode)
+    }
+
+    it.each([
+      { name: 'an ask to a running agent', mode: 'ask', agentRunning: true },
+      { name: 'a value to a running agent', mode: 'value', agentRunning: true },
+      { name: 'a value with no agent running', mode: 'value', agentRunning: false }
+    ] as const)('$name reaches the send path as the chosen action with the typed text unchanged', ({ mode, agentRunning }) => {
+      sendFrom(agentRunning, mode)
+      expect(sendItemAction).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', itemId: 'a', action: mode, text: typed, agentRunning })
     })
   })
 })
