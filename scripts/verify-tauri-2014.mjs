@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live CDP check for #2014 (Checklist item source line in chat, T016). A serve-mode fake omp (the Session) echoes each
-// `prompt` as a user turn; the developer side is real CDP input (the #2013 per-item forms and "Do this item", then the
+// `prompt` as a user turn; the developer side is real CDP input (the #2013 per-item forms and "Run with agent", then the
 // line's "Show in checklist"). The agent's side (create / remove / replace) is a replayed `refract_checklist` host_tool_call.
 // Covers: ask / value / complete lines, 2-line clamp, "(removed)", "(replaced checklist)", reload survival, forged text, reveal by mouse and keyboard.
 // Usage: REFRACT_2014_ROOT=<task folder> REFRACT_2014_EXE=<private exe copy> node scripts/verify-tauri-2014.mjs
@@ -110,7 +110,7 @@ async function main() {
     const buttonNamed = (id, ...names) => `(Array.from(${row(id)}?.querySelectorAll('button') ?? []).find((b) => ${JSON.stringify(names)}.includes(b.getAttribute('aria-label'))) ?? null)`;
     const disclosure = (id) => buttonNamed(id, `Ask or provide a value for ${nameOf[id]}`, `Needs a value: ${nameOf[id]}`);
     const askRegion = (id) => `(Array.from(${row(id)}?.querySelectorAll('[role="region"]') ?? []).find((r) => r.getAttribute('aria-label') === ${JSON.stringify(`Ask or provide a value for ${nameOf[id]}`)}) ?? null)`;
-    const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^Do this item:/.test(b.getAttribute('aria-label') ?? ''))`;
+    const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^Run with agent:/.test(b.getAttribute('aria-label') ?? ''))`;
     const form = (id) => `(${askRegion(id)}?.querySelector('form[data-slot="checklist-item-form"]') ?? null)`;
     const shot = (name) => cdp.screenshot(path.join(EVIDENCE, name));
     const liveChecklist = async () => (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
