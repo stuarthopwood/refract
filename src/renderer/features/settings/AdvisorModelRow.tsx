@@ -79,7 +79,7 @@ export function AdvisorModelRow({ description, roles, catalog, catalogError, sel
       saveError={rowSave.error}
       warning={roster ? `${describeAdvisorRoster(roster)}. File: ${roster.path}` : undefined}
       selectedProvider={selectedProvider}
-      unsetLabel="Off (Slow if turned on)"
+      unsetLabel="Uses Slow when on"
       onCommit={(next, announcement) => void commit(next, announcement)}
       onBusy={() => announcePolite('Advisor is still saving')}
       announcePolite={announcePolite}

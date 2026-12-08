@@ -332,24 +332,31 @@ fn omp_error(err: OmpConfigError) -> String {
 }
 
 /// Reads every key from the global omp config with one `omp config list`.
-pub async fn load_global_with(executor: &dyn OmpExecutor) -> Result<Global, String> {
+pub async fn load_global_with(
+    executor: &dyn OmpExecutor,
+    config: Option<&Path>,
+) -> Result<Global, String> {
     let list = list_config_with(executor, &[])
         .await
         .map_err(|err| format!("Could not read token guard values: {}", err.message))?;
-    let global = Global::from_list(&list);
+    let mut global = Global::from_list(&list);
+    // The list shows omp's own `turn` for an unset review mode; only a stored one is a value.
+    if !review_mode_is_stored(config).await {
+        global.values.remove(REVIEW_MODE_KEY);
+    }
     remember(&global);
     Ok(global)
 }
 
-pub async fn load_global() -> Result<Global, String> {
-    load_global_with(&RealOmpExecutor).await
+pub async fn load_global(config: Option<&Path>) -> Result<Global, String> {
+    load_global_with(&RealOmpExecutor, config).await
 }
 
 /// The remembered snapshot, or a fresh read when there is none yet.
-async fn current(executor: &dyn OmpExecutor) -> Result<Global, String> {
+async fn current(executor: &dyn OmpExecutor, config: Option<&Path>) -> Result<Global, String> {
     match cached() {
         Some(global) => Ok(global),
-        None => load_global_with(executor).await,
+        None => load_global_with(executor, config).await,
     }
 }
 
@@ -433,16 +440,10 @@ pub async fn write_key(
     validate(key, value)?;
     if key == ADVISOR_ROLE_KEY {
         let selector = value.as_str().unwrap_or_default();
-        set_model_role_with(executor, "advisor", Some(selector))
+        return set_model_role_with(executor, "advisor", Some(selector))
             .await
-            .map_err(omp_error)?;
-        // Choosing an advisor turns review on as before, unless the user already chose a cadence.
-        if !review_mode_is_stored(config).await {
-            set_config_with(executor, REVIEW_MODE_KEY, &json!("agent-end"), &[])
-                .await
-                .map_err(omp_error)?;
-        }
-        return Ok(());
+            .map(|_| ())
+            .map_err(omp_error);
     }
     if key == RARE_TOOLS_KEY {
         return write_rare_tools(executor, value, config).await;
@@ -465,16 +466,28 @@ pub async fn set(
         forget();
         return Err(err);
     }
-    // Choosing an advisor may also have written its review mode, which the snapshot lacks.
-    if key == ADVISOR_ROLE_KEY && !value.is_null() {
-        forget();
+    // Choosing an advisor turns review on, unless the user already chose a cadence. The write lives
+    // here, not in `write_key`, so the migration's raw writes never add a review mode.
+    let turns_review_on =
+        key == ADVISOR_ROLE_KEY && !value.is_null() && !review_mode_is_stored(config).await;
+    if turns_review_on {
+        let agent_end = json!("agent-end");
+        if let Err(err) = set_config_with(executor, REVIEW_MODE_KEY, &agent_end, &[]).await {
+            forget();
+            return Err(omp_error(err));
+        }
     }
-    let mut global = current(executor).await?;
+    let mut global = current(executor, config).await?;
     // An unset key has no value in the snapshot, as in a fresh `omp config list`.
     if value.is_null() {
         global.values.remove(key);
     } else {
         global.values.insert(key.to_string(), value);
+    }
+    if turns_review_on {
+        global
+            .values
+            .insert(REVIEW_MODE_KEY.to_string(), json!("agent-end"));
     }
     remember(&global);
     Ok(global)
@@ -503,7 +516,7 @@ pub async fn reset_all(
             return Err(err);
         }
     }
-    let mut global = current(executor).await?;
+    let mut global = current(executor, config).await?;
     let caps: ValueMap = global
         .values
         .iter()

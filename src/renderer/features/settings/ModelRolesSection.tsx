@@ -43,7 +43,7 @@ export const CHAT_ROLE_DESCRIPTORS: RoleDescriptor[] = [
   { role: 'widget', label: 'Widget', description: 'Designs background job charts; uses Smol until set.' },
   { role: 'memory', label: 'Memory', description: 'Recall and memory work; falls back to Tiny.' },
   { role: 'task', label: 'Task', description: 'Subagents started by the task tool.' },
-  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns while the Advisor is on (/advisor on). Off by default; with no model chosen it uses Slow. Choosing a model here turns review on." },
+  { role: 'advisor', label: 'Advisor', description: "Reviews a Session's turns once the Advisor is on. Off in every Session until you run /advisor on. With no model chosen it uses Slow." },
   { role: 'director', label: 'Director', description: 'The Session in Director mode: plans and delegates, never edits.' },
   { role: 'manager', label: 'Manager', description: 'Manager Sessions that own one goal or lane (used by Managers).' },
   { role: 'staff', label: 'Staff', description: 'Subagents the Director and Managers start; falls back to Task.' }
@@ -235,7 +235,7 @@ export function ModelRolesSection() {
       return (
         <AdvisorModelRow
           key={role}
-          description="Reviews a Session's turns while the Advisor is on (/advisor on). Off by default; with no model chosen it uses Slow. Choosing a model here turns review on; a change applies to new Sessions."
+          description="Reviews a Session's turns once the Advisor is on. Off in every Session until you run /advisor on. With no model chosen it uses Slow. A change applies to new Sessions."
           roles={roles}
           catalog={common.catalog}
           catalogError={common.catalogError}

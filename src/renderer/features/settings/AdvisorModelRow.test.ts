@@ -18,9 +18,9 @@ function renderRow(state: { values?: Record<string, unknown>; defaults?: Record<
 }
 
 describe('AdvisorModelRow when no advisor is chosen (#2631)', () => {
-  it('says Off, not a Refract default, when nothing is stored and the backend has no default', () => {
+  it('says it uses Slow when on, not a Refract default, when nothing is stored and the backend has no default', () => {
     const text = markupText(renderRow({}))
-    expect(text).toContain('Off (Slow if turned on)')
+    expect(text).toContain('Uses Slow when on')
     expect(text).not.toContain("Refract's default")
   })
 
