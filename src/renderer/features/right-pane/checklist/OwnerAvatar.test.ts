@@ -25,15 +25,36 @@ const render = (owner: ItemOwner, extra: { userName?: string; userAvatarUrl?: st
 
 describe('OwnerAvatar', () => {
   it.each([
-    ['human', 'Yours'],
-    ['agent', "Agent's"],
-    ['either', 'Either of you']
+    ['human', 'Human'],
+    ['agent', 'Agent'],
+    ['either', 'Shared']
   ] as const)('%s_is_one_image_named_%s', (owner, name) => {
     const html = render(owner)
     expect(OWNER_LABEL[owner]).toBe(name)
-    expect(html).toContain(`data-slot="tooltip-content">${name.replaceAll("'", '&#x27;')}<`)
+    expect(html).toContain(`data-slot="tooltip-content">${name}<`)
     expect(html.match(/role="img"/g)).toHaveLength(1)
-    expect(html).toContain(`aria-label="${name.replaceAll("'", '&#x27;')}"`)
+    expect(html).toContain(`aria-label="${name}"`)
+  })
+
+  it.each([
+    ['human', 'Human'],
+    ['agent', 'Agent'],
+    ['either', 'Shared']
+  ] as const)('%s_shows_the_word_%s_as_visible_text_beside_the_avatar', (owner, word) => {
+    // The slice stops before the (inlined) tooltip content, so the word must be visible beside the avatar and not just in the tooltip.
+    // Mutation: drop the visible word and leave the tooltip and aria-label alone.
+    const html = render(owner)
+    const wrapper = html.slice(html.indexOf('data-slot="owner-avatar"'), html.indexOf('data-slot="tooltip-content"'))
+    expect(wrapper.replace(/<[^>]*>/g, ' ')).toContain(word)
+  })
+
+  it('no_owner_still_reads_the_old_wording', () => {
+    for (const owner of ['human', 'agent', 'either'] as const) {
+      const html = render(owner)
+      expect(html).not.toContain('Yours')
+      expect(html).not.toContain('Either of you')
+      expect(html).not.toMatch(/Agent(?:'|&#x27;)s/)
+    }
   })
 
   it('the_wrapper_is_not_a_tab_stop', () => {
@@ -64,7 +85,7 @@ describe('OwnerAvatar', () => {
   })
 
   it('a_missing_user_name_still_names_the_wrapper_without_throwing', () => {
-    expect(render('human', { userName: undefined })).toContain('aria-label="Yours"')
+    expect(render('human', { userName: undefined })).toContain('aria-label="Human"')
   })
 
   it('an_assignee_shows_its_avatar_and_name_beside_the_owner_in_the_one_named_image', () => {
@@ -73,7 +94,7 @@ describe('OwnerAvatar', () => {
     expect(html).toContain('data-glyph="PS"')
     expect(html).toContain('lucide-bot')
     expect(html.match(/role="img"/g)).toHaveLength(1)
-    expect(html).toContain('aria-label="Agent&#x27;s, assigned to Priya Shah"')
+    expect(html).toContain('aria-label="Agent, assigned to Priya Shah"')
   })
 
   it('an_ended_manager_is_named_in_text', () => {

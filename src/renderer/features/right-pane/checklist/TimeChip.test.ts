@@ -39,6 +39,21 @@ describe('TimeChipView', () => {
     expect(render(running, start)).toContain('aria-hidden="true"')
   })
 
+  it('an_hours_long_chip_keeps_its_words_and_puts_the_exact_minutes_in_the_tooltip', () => {
+    // Mutation: drop the title, or show the exact minutes as the visible text.
+    const overdue = render(running, start + (15 + 3381) * 60_000)
+    expect(overdue).toContain('Overdue 2d 8h')
+    expect(overdue).toContain('title="3381 minutes overdue"')
+    const left = render({ ...running, timeBox: { kind: 'duration', minutes: 120 } }, start + 25 * 60_000)
+    expect(left).toContain('1h 35m left')
+    expect(left).toContain('title="95 minutes left"')
+  })
+
+  it('the_tooltip_says_minute_in_the_singular_for_one', () => {
+    expect(render(running, start + 14 * 60_000)).toContain('title="1 minute left"')
+    expect(render(running, start + 16 * 60_000)).toContain('title="1 minute overdue"')
+  })
+
   it('untimed_and_complete_steps_have_no_chip', () => {
     expect(render(makeItem({ id: 'b' }), start)).toBe('')
     expect(render({ ...running, status: 'complete' }, start)).toBe('')

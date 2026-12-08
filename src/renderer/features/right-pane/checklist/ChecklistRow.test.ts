@@ -120,11 +120,10 @@ describe('ChecklistRow', () => {
   })
 
   it('every_row_names_its_owner_to_assistive_tech_in_the_ticks_description', () => {
-    for (const [owner, label] of [['human', 'Yours'], ['agent', "Agent's"], ['either', 'Either of you']] as const) {
+    for (const [owner, label] of [['human', 'Human'], ['agent', 'Agent'], ['either', 'Shared']] as const) {
       const html = render(makeItem({ id: 'a', owner }))
       const ownerId = /aria-describedby="([^"\s]+)/.exec(tickTag(html))?.[1] ?? ''
-      const escaped = label.replaceAll("'", '&#x27;')
-      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${escaped}"`))
+      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${label}"`))
     }
   })
 
