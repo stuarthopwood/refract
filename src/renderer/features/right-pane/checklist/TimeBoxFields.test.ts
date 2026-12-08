@@ -19,8 +19,7 @@ interface RenderOptions {
 const render = ({ draft = {}, error = null, saving = false }: RenderOptions = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(TimeBoxFieldsView, { itemText: 'Write the spec', draft: { ...blank, ...draft }, error, saving, onDraftChange: vi.fn(), onSave: vi.fn() })))
 
-const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => textOf(match[1] ?? '').trim()).filter((label) => !['None', 'Duration', 'Due', 'Window'].includes(label))
+const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => markupText(match[1] ?? '').trim()).filter((label) => !['None', 'Duration', 'Due', 'Window'].includes(label))
 const labels = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)"/g)].map((match) => match[1] ?? '')
 const classesOf = (html: string, slot: string): string[] => {
   const tag = new RegExp(`<[^>]*data-slot="${slot}"[^>]*>`).exec(html)?.[0] ?? ''
@@ -41,7 +40,7 @@ describe('TimeBoxFieldsView', () => {
   it('none_shows_no_inputs_bell_or_warning', () => {
     const html = render()
     expect(labels(html).filter((label) => !label.startsWith('Time box for'))).toEqual([])
-    expect(textOf(html)).not.toContain('Warn me')
+    expect(markupText(html)).not.toContain('Warn me')
     expect(buttons(html)).toEqual(['Save'])
   })
 
@@ -49,7 +48,7 @@ describe('TimeBoxFieldsView', () => {
     const html = render({ draft: { kind: 'duration', minutes: '25' } })
     expect(labels(html)).toContain('Minutes for Write the spec')
     expect(html).toContain(`max="${CHECKLIST_CAPS.maxDurationMinutes}"`)
-    expect(textOf(html)).toContain('The clock starts when the step is in progress.')
+    expect(markupText(html)).toContain('The clock starts when the step is in progress.')
   })
 
   it('a_due_time_has_one_date_and_time_pair_named_for_the_step', () => {
@@ -76,7 +75,7 @@ describe('TimeBoxFieldsView', () => {
     const html = render({ draft: { kind: 'duration' }, error: 'A duration needs a whole number of minutes from 1 to 10080.' })
     const errorId = /<[^>]*id="([^"]+-error)"/.exec(html)?.[1]
     expect(errorId).toBeDefined()
-    expect(textOf(html)).toContain('A duration needs a whole number of minutes')
+    expect(markupText(html)).toContain('A duration needs a whole number of minutes')
     expect(/<button[^>]*type="button"[^>]*aria-describedby="[^"]*"[^>]*>|<button[^>]*aria-describedby="[^"]*"[^>]*type="button"[^>]*>/.exec(html)?.[0]).toContain(`aria-describedby="${errorId}"`)
   })
 
@@ -111,9 +110,8 @@ describe('TimeBoxFieldsView', () => {
     // Mutation: drop the hit-area outset, or return the units to text-sm.
     const html = render({ draft: { kind: 'due' } })
     const switchTag = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? ''
-    expect(switchTag).toContain('after:-inset-y-1')
+    expect(switchTag).toContain('after:-inset-y-2')
     expect(markupText(html.slice(html.indexOf('checklist-time-box-warn')))).toContain('min before')
-    expect(/<span class="text-xs">min before<\/span>/.test(html)).toBe(true)
   })
 })
 

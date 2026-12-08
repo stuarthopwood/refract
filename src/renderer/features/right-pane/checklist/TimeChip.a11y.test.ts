@@ -40,7 +40,7 @@ describe('TimeChip accessibility', () => {
   it('the_icon_is_hidden_so_colour_and_glyph_never_carry_the_state_alone', () => {
     const markup = chip(row(running(11)))
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
-    expect(markup.replace(/<svg[\s\S]*?<\/svg>/, '')).not.toContain('<svg')
+    expect(markup.split('<svg')).toHaveLength(2)
   })
 
   it('warning_and_overdue_use_theme_tokens_never_a_literal_colour', () => {

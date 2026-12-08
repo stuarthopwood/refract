@@ -7,6 +7,7 @@ import type { ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { makeItem } from './checklist-fixtures'
 
 const ROW_DEFAULTS = { sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract' }
@@ -34,9 +35,11 @@ const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemR
   )
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
-const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
-// Text a sighted user sees: screen-reader-only spans are dropped.
-const visibleTextOf = (html: string): string => textOf(html.replace(/<span class="sr-only">[^<]*<\/span>/g, ''))
+// Text a sighted user sees: each screen-reader-only span is cut out by its exact markup, not by a tag pattern.
+const visibleTextOf = (html: string): string => {
+  const [head = '', ...rest] = html.split('<span class="sr-only">')
+  return markupText([head, ...rest.map((part) => part.slice(part.indexOf('</span>') + '</span>'.length))].join(''))
+}
 const timedRow = (status: 'in_progress' | 'blocked'): ChecklistItem => makeItem({ id: 'a', status, startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } })
 // The markup of each element the tick is described by, from its id to the next element that carries an id.
 const describedElements = (html: string): string[] =>
@@ -47,7 +50,7 @@ describe('ChecklistRow assignee', () => {
     const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 's1' }), { assigneeName: 'Priya Shah' })
     const yoursId = /id="([^"]+)" data-slot="assigned-to-open-session"/.exec(html)?.[1]
     expect(yoursId).toBeDefined()
-    expect(textOf(html)).toContain('Yours')
+    expect(markupText(html)).toContain('Yours')
     expect(tickTag(html)).toContain(yoursId ?? 'missing')
   })
 
@@ -144,11 +147,11 @@ describe('ChecklistRow', () => {
   it('the_computed_next_row_has_aria_current_step_and_a_text_badge_a_stored_next_alone_does_not', () => {
     const holder = render(makeItem({ id: 'a', status: 'upcoming' }), { isNext: true })
     expect(holder).toMatch(/<li[^>]*aria-current="step"/)
-    expect(textOf(holder)).toContain('Next')
+    expect(markupText(holder)).toContain('Next')
     expect(holder).toMatch(/data-slot="next-badge"[^>]*><svg[^>]*lucide-circle-arrow-right/)
     const storedOnly = render(makeItem({ id: 'a', status: 'next' }))
     expect(storedOnly).not.toContain('aria-current')
-    expect(textOf(storedOnly)).not.toContain('Next')
+    expect(markupText(storedOnly)).not.toContain('Next')
     expect(storedOnly).not.toContain('lucide-circle-arrow-right')
   })
 
@@ -218,10 +221,10 @@ describe('ChecklistRow', () => {
   })
 
   it('completed_by_visible', () => {
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' })))).toContain('Completed by the agent')
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))).toContain('Completed by you')
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', updatedBy: 'developer' })))).toContain('Completed by you')
-    expect(textOf(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' })))).toContain('Completed by the agent')
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))).toContain('Completed by you')
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', updatedBy: 'developer' })))).toContain('Completed by you')
+    expect(markupText(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
   })
 
   it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
@@ -254,7 +257,7 @@ describe('ChecklistRow', () => {
   })
 
   it('empty_value_shows_no_value_line', () => {
-    expect(textOf(render(makeItem({ id: 'a', requiresValue: true, value: '' })))).not.toContain('Value:')
+    expect(markupText(render(makeItem({ id: 'a', requiresValue: true, value: '' })))).not.toContain('Value:')
   })
 
   it('requires_value_tick_aria_disabled_with_reason', () => {
@@ -276,7 +279,7 @@ describe('ChecklistRow', () => {
 
   it('upcoming_row_renders_no_status_line', () => {
     const html = render(makeItem({ id: 'a', status: 'upcoming' }))
-    expect(textOf(html)).not.toContain('Upcoming')
+    expect(markupText(html)).not.toContain('Upcoming')
     expect(/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ')).toHaveLength(1)
   })
 
@@ -293,13 +296,13 @@ describe('ChecklistRow', () => {
 
   it('item_changed_to_complete_does_not_ask_for_another_tick', () => {
     const html = render(makeItem({ id: 'a' }), { refusal: { code: 'item_changed', message: 'raw', op: 'tick', status: 'complete' } })
-    expect(textOf(html)).toContain('The agent already marked this item complete.')
-    expect(textOf(html)).not.toContain('Tick again')
+    expect(markupText(html)).toContain('The agent already marked this item complete.')
+    expect(markupText(html)).not.toContain('Tick again')
   })
 
   it('other_refusal_shows_its_message_as_an_error', () => {
     expect(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } })).toMatch(/data-tone="error"[^>]*role="alert"[^>]*>/)
-    expect(textOf(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } }))).toContain('Not allowed')
+    expect(markupText(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } }))).toContain('Not allowed')
   })
 
   it('no_alert_without_a_refusal', () => {
@@ -319,7 +322,7 @@ describe('ChecklistRow', () => {
       render(makeItem({ id: 'a', requiresValue: true }), { refusal: { code: 'item_changed', message: 'm', op: 'tick', status: 'next' } }),
       render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent', value: 'v' }), { pending: true })
     ]
-    for (const html of states) expect(textOf(html)).not.toMatch(/\bsteps?\b/i)
+    for (const html of states) expect(markupText(html)).not.toMatch(/\bsteps?\b/i)
   })
 })
 

@@ -9,6 +9,7 @@ import { ChecklistRow } from './ChecklistRow'
 import { describeAgentChange } from './checklist-announcements'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { ItemNoteLine } from './ItemForm'
 
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
@@ -46,7 +47,6 @@ const row = (item: ChecklistItem): string =>
     )
   )
 
-const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const note = (n: ItemNote): string => renderToStaticMarkup(createElement(ItemNoteLine, { note: n }))
 
 interface Focusable {
@@ -62,7 +62,7 @@ const focusables = (markup: string): Focusable[] => {
     const attrs = match[2] ?? ''
     if (/\baria-hidden="true"/.test(attrs) && /tabindex="-1"/.test(attrs)) continue
     const label = /aria-label="([^"]*)"/.exec(attrs)?.[1]
-    const inner = textOf((match[3] ?? '').split(/<\/button>|<\/textarea>/)[0] ?? '').trim()
+    const inner = markupText((match[3] ?? '').split(/<\/button>|<\/textarea>/)[0] ?? '').trim()
     found.push({ tag: match[1] ?? '', name: label ?? inner })
   }
   return found
@@ -74,9 +74,9 @@ describe('ChecklistItemControls accessibility', () => {
     const markup = controls(item)
     const button = /<button[^>]*aria-label="Needs a value: [^"]*"[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
     expect(button).toMatch(/<svg[^>]*aria-hidden="true"/)
-    expect(textOf(button).trim()).toBe('Needs a value')
+    expect(markupText(button).trim()).toBe('Needs a value')
     // In the row the same state is also said in words next to the tick, not by colour.
-    expect(textOf(row(item))).toContain('This item needs a value before it can be ticked.')
+    expect(markupText(row(item))).toContain('This item needs a value before it can be ticked.')
   })
 
   it('in_progress_uses_text_and_icon', () => {
@@ -85,10 +85,10 @@ describe('ChecklistItemControls accessibility', () => {
     // The in-flight control is a spinner icon button named by its aria-label; the row's status line keeps the visible words.
     const button = /<button(?=[^>]*aria-label="Agent is doing this item: [^"]*")(?=[^>]*aria-disabled="true")[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
     expect(button).toMatch(/<svg/)
-    expect(textOf(button).trim()).toBe('')
+    expect(markupText(button).trim()).toBe('')
     const status = /<span id="[^"]*-status"[^>]*>.*?<\/span><\/span>/.exec(row(item))?.[0] ?? ''
     expect(status).toMatch(/<svg[^>]*aria-hidden="true"/)
-    expect(textOf(status)).toContain('In progress')
+    expect(markupText(status)).toContain('In progress')
   })
 
   it('live_regions_announce_outcomes_and_stay_mounted', () => {
@@ -173,7 +173,7 @@ describe('ChecklistItemControls compact rail controls', () => {
     const names = focusables(markup).map((control) => control.name)
     expect(names.filter((name) => name.startsWith('Needs a value'))).toEqual(['Needs a value: Write the spec'])
     expect(names.filter((name) => name.includes('Ask or provide'))).toEqual([])
-    expect(textOf(markup)).not.toMatch(/\bAsk\b/)
+    expect(markupText(markup)).not.toMatch(/\bAsk\b/)
   })
 
   it('ask_and_zero_dependency_depends_on_are_icon_only_buttons_named_by_their_existing_labels', () => {
@@ -183,7 +183,7 @@ describe('ChecklistItemControls compact rail controls', () => {
       expect(button, name).not.toBe('')
       expect(attr(opening(button), 'data-size'), name).toBe('icon-xs')
       expect(button, name).toMatch(/<svg[^>]*aria-hidden="true"/)
-      expect(textOf(button).trim(), name).toBe('')
+      expect(markupText(button).trim(), name).toBe('')
     }
   })
 })

@@ -2,6 +2,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import type * as DraftsModule from '@/state/checklist-drafts'
 import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
@@ -70,7 +71,6 @@ const buttonWith = (root: ReactElement, match: (props: Record<string, unknown>) 
 
 const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
   renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControlsView, baseProps(item, overrides))))
-const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const isDisclosure = (props: Record<string, unknown>): boolean => 'aria-expanded' in props
 const isDoItem = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)
 
@@ -101,7 +101,7 @@ describe('ChecklistItemControls', () => {
     expect(onNeedsValue).toHaveBeenCalledOnce()
 
     const markup = html(needing)
-    expect(textOf(markup)).toContain('Needs a value')
+    expect(markupText(markup)).toContain('Needs a value')
     expect(markup).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(html(makeItem({ id: 'a' }))).not.toContain('Needs a value')
     expect(html(makeItem({ id: 'a', requiresValue: true, value: 'v' }))).not.toContain('Needs a value')
@@ -113,7 +113,7 @@ describe('ChecklistItemControls', () => {
     expect(button?.props['aria-disabled']).toBe(false)
     ;(button?.props.onClick as () => void)()
     expect(onDoItem).toHaveBeenCalledOnce()
-    expect(textOf(html(makeItem({ id: 'a' })))).toContain('Do this item')
+    expect(markupText(html(makeItem({ id: 'a' })))).toContain('Do this item')
 
     const blocked = vi.fn()
     const needsValue = buttonWith(view(makeItem({ id: 'a', requiresValue: true }), { onDoItem: blocked }), isDoItem)
@@ -137,7 +137,7 @@ describe('ChecklistItemControls', () => {
     const button = buttonWith(view(working, { onDoItem }), isDoItem)
     ;(button?.props.onClick as () => void)()
     expect(onDoItem).not.toHaveBeenCalled()
-    expect(textOf(markup)).not.toContain('Do this item')
+    expect(markupText(markup)).not.toContain('Do this item')
   })
 
   it('hidden_for_human_or_complete_items', () => {
@@ -150,7 +150,7 @@ describe('ChecklistItemControls', () => {
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
     expect(markup).toMatch(new RegExp(`<p id="${describedBy}" class="(?![^"]*sr-only)[^"]*text-xs`))
-    expect(textOf(markup)).toContain('The agent is not running')
+    expect(markupText(markup)).toContain('The agent is not running')
   })
 
   // Focus leaving this item's controls (a click elsewhere) hides the hint between that click's mousedown and mouseup; an in-flow hint would slide a control below it out from under the pointer, so the click lands on nothing (#2226).
@@ -246,7 +246,7 @@ describe('ChecklistItemControls', () => {
     const markup = html(theirs, { open: true })
     expect(markup).toContain('Ask or provide a value')
     expect(markup.match(/<form/g)).toHaveLength(1)
-    expect(textOf(markup)).toContain('Do this item')
+    expect(markupText(markup)).toContain('Do this item')
     const doItem = buttonWith(view(theirs, { onDoItem }), isDoItem)
     expect(doItem?.props['aria-disabled']).toBe(buttonWith(view(own), isDoItem)?.props['aria-disabled'])
     expect(doItem?.props['aria-disabled']).toBe(false)
@@ -254,7 +254,7 @@ describe('ChecklistItemControls', () => {
     expect(onDoItem).toHaveBeenCalledOnce()
 
     const needs = makeItem({ id: 'b', requiresValue: true, assignee: 'm2' })
-    expect(textOf(html(needs))).toContain('Needs a value')
+    expect(markupText(html(needs))).toContain('Needs a value')
   })
 
   describe('Ask / Value default segment (FR-895)', () => {

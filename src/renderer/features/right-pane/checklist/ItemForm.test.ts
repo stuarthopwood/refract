@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ItemNote } from '@/state/checklist-drafts'
+import { markupText } from '@/features/settings/markupText'
 import { AskValueDrawer } from './AskValueDrawer'
 import { ItemForm, ItemNoteLine } from './ItemForm'
 import { ASK_UNAVAILABLE_REASON, handleFormKey, type ItemFormMode } from './item-controls'
@@ -36,7 +37,6 @@ const renderAskValue = ({ agentRunning = true, needsValue = false }: { agentRunn
 const tag = (html: string, pattern: RegExp): string => pattern.exec(html)?.[0] ?? ''
 const submitTag = (html: string): string => tag(html, /<button[^>]*type="submit"[^>]*>/)
 const askRadioTag = (html: string): string => tag(html, /<button[^>]*role="radio"[^>]*>(?=\s*Ask agent)/)
-const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
 describe('ItemForm', () => {
   it('ctrl_enter_sends', () => {
@@ -77,11 +77,12 @@ describe('ItemForm', () => {
   })
 
   it('counter_shows_bytes', () => {
-    expect(textOf(render({ mode: 'ask', text: 'abc' }))).toContain('3 of 4096 bytes')
-    expect(textOf(render({ mode: 'value', text: 'ééé' }))).toContain('6 of 1024 bytes')
+    expect(markupText(render({ mode: 'ask', text: 'abc' }))).toContain('3 of 4096 bytes')
+    expect(markupText(render({ mode: 'value', text: 'ééé' }))).toContain('6 of 1024 bytes')
     const over = render({ mode: 'value', text: 'x'.repeat(1025) })
-    expect(textOf(over)).toContain('1025 of 1024 bytes')
-    expect(textOf(over.replace(/<span role="status"[^>]*>[^<]*<\/span>/, '')).match(/too long/gi)).toHaveLength(1)
+    expect(markupText(over)).toContain('1025 of 1024 bytes')
+    // The sr-only status span repeats "Too long to send." for assistive tech; it is removed by its exact markup so only the visible line counts.
+    expect(markupText(over.replace('<span role="status" class="sr-only">Too long to send.</span>', '')).match(/too long/gi)).toHaveLength(1)
     expect(over).toContain('aria-invalid="true"')
   })
 
@@ -89,7 +90,7 @@ describe('ItemForm', () => {
     const html = render()
     const ids = (/<textarea[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? '').split(' ')
     expect(ids).toHaveLength(2)
-    const text = (id: string): string => textOf(new RegExp(`<p id="${id}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? '')
+    const text = (id: string): string => markupText(new RegExp(`<p id="${id}"[^>]*>([\\s\\S]*?)</p>`).exec(html)?.[1] ?? '')
     expect(text(ids[0] ?? '')).toContain('Do not put secrets here')
     expect(text(ids[1] ?? '')).toContain('0 of 4096 bytes')
   })
@@ -105,6 +106,11 @@ describe('ItemForm', () => {
     expect(inner.indexOf('3 of 4096 bytes')).toBeLessThan(inner.indexOf('type="submit"'))
   })
 
+  it('send_stays_right_aligned_when_the_footer_wraps', () => {
+    // Mutation: drop ml-auto and a wrapped Send sits at the left edge at 240px.
+    expect(submitTag(render({ text: 'abc' }))).toMatch(/class="[^"]*\bml-auto\b/)
+  })
+
   it('textarea_is_labelled_by_mode_and_item', () => {
     expect(render({ mode: 'ask' })).toContain('aria-label="Question for Write the spec"')
     expect(render({ mode: 'value' })).toContain('aria-label="Value for Write the spec"')
@@ -114,31 +120,31 @@ describe('ItemForm', () => {
     const note: ItemNote = { kind: 'refusal', message: 'Not sent. Your question is still in the box.' }
     const line = renderToStaticMarkup(createElement(ItemNoteLine, { note }))
     expect(line).toContain('role="alert"')
-    expect(textOf(line)).toContain('Not sent. Your question is still in the box.')
+    expect(markupText(line)).toContain('Not sent. Your question is still in the box.')
     expect(render({ text: 'my question' })).toContain('>my question</textarea>')
   })
 
   it('delivery_line_is_a_status_not_an_alert', () => {
     const line = renderToStaticMarkup(createElement(ItemNoteLine, { note: { kind: 'delivery', delivery: 'queued' } }))
-    expect(textOf(line)).toContain('Queued after the current turn')
+    expect(markupText(line)).toContain('Queued after the current turn')
     expect(line).not.toContain('role="alert"')
   })
 
   it('no_agent_value_mode_reads_save_value', () => {
     expect(submitTag(render({ mode: 'value', agentRunning: false, text: 'v' }))).toBeTruthy()
-    expect(textOf(render({ mode: 'value', agentRunning: false, text: 'v' }))).toContain('Save value')
-    expect(textOf(render({ mode: 'value', agentRunning: true, text: 'v' }))).not.toContain('Save value')
+    expect(markupText(render({ mode: 'value', agentRunning: false, text: 'v' }))).toContain('Save value')
+    expect(markupText(render({ mode: 'value', agentRunning: true, text: 'v' }))).not.toContain('Save value')
   })
 
   it('no_agent_ask_is_disabled_with_visible_reason', () => {
     const html = renderAskValue({ agentRunning: false })
     expect(askRadioTag(html)).toMatch(/\sdisabled=""/)
-    expect(textOf(html)).toContain(ASK_UNAVAILABLE_REASON)
+    expect(markupText(html)).toContain(ASK_UNAVAILABLE_REASON)
     const reasonId = /aria-describedby="([^"]+)"/.exec(askRadioTag(html))?.[1] ?? ''
     expect(html).toContain(`<p id="${reasonId}"`)
     const running = renderAskValue({ agentRunning: true })
     expect(askRadioTag(running)).not.toMatch(/\sdisabled=""/)
-    expect(textOf(running)).not.toContain(ASK_UNAVAILABLE_REASON)
+    expect(markupText(running)).not.toContain(ASK_UNAVAILABLE_REASON)
   })
 })
 

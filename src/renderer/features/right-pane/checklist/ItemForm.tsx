@@ -95,6 +95,7 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
         <Button
           type="submit"
           size="sm"
+          className="ml-auto"
           loading={inFlight}
           aria-disabled={block !== null || inFlight || undefined}
           aria-describedby={block === null ? undefined : blockId}

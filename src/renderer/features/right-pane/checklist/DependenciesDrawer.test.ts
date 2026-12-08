@@ -11,6 +11,7 @@ import { DependsOnPicker } from './DependsOnDisclosure'
 
 const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], live: false }))
 
+// This slot-by-call-order stand-in only works while the drawer keeps its state in `useState` alone; another stateful hook needs its own stand-in.
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>()
   return {
@@ -122,9 +123,8 @@ describe('DependenciesDrawer', () => {
     const a = makeItem('1', 'Write the spec', 'complete')
     const item = makeItem('3', 'Ship', 'upcoming', ['1', '9'])
     const root = tree(item, [a, item])
-    const missing = find(root, (element) => element.type === 'li' && Children.toArray(element.props.children as ReactNode).join('').includes('(not found)'))
+    const missing = find(root, (element) => element.type === 'li' && markupText(renderToStaticMarkup(element)).includes('(not found)'))
     expect(missing).toHaveLength(1)
-    expect(missing[0]?.props.onClick).toBeUndefined()
     expect(find(missing[0], (element) => typeof element.props.onClick === 'function')).toEqual([])
     expect(find(root, isReveal)).toHaveLength(1)
   })

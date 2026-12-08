@@ -138,7 +138,7 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
               <Switch
                 id={`${id}-bell`}
                 size="sm"
-                className='relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-[""]'
+                className='relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-[""]'
                 checked={draft.bell}
                 aria-label={`Bell for ${itemText}`}
                 onCheckedChange={(bell) => onDraftChange({ bell })}
