@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { ConversationInfo, ConversationTree } from '../../../shared/model'
+import type { Result } from '../../../shared/ipc'
 import { treeActionMessage } from './conversationTree'
+import { conversationFileName } from './conversationFileName'
 
 export interface SelectedConversationTree {
   tree: ConversationTree | null
@@ -9,6 +11,14 @@ export interface SelectedConversationTree {
   /** For updates that follow a successful write, such as a saved label. */
   setTree: Dispatch<SetStateAction<ConversationTree | null>>
   reload(): Promise<void>
+}
+
+// A stopped Session has no live tree (`agent-not-running`), but its current Conversation's file is still readable.
+function readTree(sessionId: string, file: string, isCurrent: boolean): Promise<Result<ConversationTree>> {
+  const { conversations } = window.refract
+  const fromFile = () => conversations.treeOf(sessionId, conversationFileName(file))
+  if (!isCurrent) return fromFile()
+  return conversations.tree(sessionId).then((live) => (!live.ok && live.error.code === 'agent-not-running' ? fromFile() : live))
 }
 
 /**
@@ -32,7 +42,7 @@ export function useSelectedConversationTree(sessionId: string, selected: Convers
       return
     }
     setLoading(true)
-    const result = await (isCurrent ? window.refract.conversations.tree(sessionId) : window.refract.conversations.treeOf(sessionId, file))
+    const result = await readTree(sessionId, file, isCurrent)
     if (mine !== generation.current) return
     setLoading(false)
     if (result.ok) setTree(result.value)
