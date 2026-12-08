@@ -50,6 +50,15 @@ export interface TokenGuardCalls {
   calls: number;
 }
 
+/** `token-guard:auto-handoff` (#2670): the automatic handoff's progress; `reason` rides `failed`. */
+export interface TokenGuardAutoHandoff {
+  sessionId: string;
+  conversationId: string;
+  phase: 'notified' | 'started' | 'done' | 'failed';
+  forced: boolean;
+  reason?: string;
+}
+
 export type TokenGuardHandoffResult = { ok: true } | { ok: false; reason: string };
 
 /** Calls at which the Status line offers a Hand off, and the pane banner repeats it. */

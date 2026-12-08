@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useChatScrollStore } from './scroll-store'
+import type { TokenGuardAutoHandoff } from '../../shared/ipc'
 import type { TokenGuardCalls } from '../../shared/tokenGuard'
 
 // #1212: model calls in each Session's current Conversation (`token-guard:calls`), the pane
@@ -19,6 +20,8 @@ interface CallsState {
   /** Polite status text for the Hand off flow (empty until one starts). */
   handoffNotice: Record<string, string>
   setCalls(payload: TokenGuardCalls): void
+  /** Applies the backend's `token-guard:auto-handoff` phases (#2670). */
+  applyAutoHandoff(payload: TokenGuardAutoHandoff): void
   dismissBanner(sessionId: string): void
   dismissHandoffError(sessionId: string): void
   /** Resolves true when the Hand off succeeded. */
@@ -39,7 +42,26 @@ export const useTokenGuardCallsStore = create<CallsState>((set, get) => ({
         bySession: {
           ...s.bySession,
           [sessionId]: { conversationId, calls, bannerDismissedAt: sameConversation ? previous.bannerDismissedAt : null }
+        },
+        // A failure belongs to the Conversation it happened in; a new one starts clean.
+        handoffError: previous && !sameConversation ? { ...s.handoffError, [sessionId]: null } : s.handoffError
+      }
+    }),
+  applyAutoHandoff: ({ sessionId, phase, reason }) =>
+    set((s) => {
+      if (phase === 'notified') return { handoffNotice: { ...s.handoffNotice, [sessionId]: 'Automatic handoff is due' } }
+      if (phase === 'started') {
+        return {
+          handingOff: { ...s.handingOff, [sessionId]: true },
+          handoffError: { ...s.handoffError, [sessionId]: null },
+          handoffNotice: { ...s.handoffNotice, [sessionId]: 'Handing off…' }
         }
+      }
+      const failed = phase === 'failed'
+      return {
+        handingOff: { ...s.handingOff, [sessionId]: false },
+        handoffError: { ...s.handoffError, [sessionId]: failed ? (reason ?? 'Hand off failed.') : null },
+        handoffNotice: { ...s.handoffNotice, [sessionId]: failed ? '' : 'Handed off to a new conversation' }
       }
     }),
   dismissBanner: (sessionId) =>

@@ -36,6 +36,8 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves `true` on success; ON applies from the next Conversation, OFF at once. */
+  setAutoHandoff(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; changes only what a Director may create from then on. */
   setUseManagers(enabled: boolean): Promise<boolean>
   setAgentPersonas(enabled: boolean): Promise<boolean>
@@ -272,6 +274,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setDirectorStrict: async (enabled) => {
     const result = await window.refract.settings.setDirectorStrict(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setAutoHandoff: async (enabled) => {
+    const result = await window.refract.settings.setAutoHandoff(enabled)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok

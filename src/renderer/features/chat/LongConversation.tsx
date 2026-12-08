@@ -9,7 +9,7 @@ import type { ComposerBanner } from './composerBanners'
 import { Button } from '@/components/ui/button'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { focusSessionPane } from '@/lib/focus'
-import { useSessionsStore } from '@/state'
+import { useSessionsStore, useSettingsStore } from '@/state'
 import { useTokenGuardCallsStore } from '@/state/token-guard-calls-store'
 import {
   LONG_CONVERSATION_BANNER_CALLS,
@@ -114,11 +114,15 @@ export interface LongConversationState {
   calls: number
   dismissedAt: number | null
   error: string | null
+  /** The Settings switch Automatic handoff (#2670); off keeps today's copy and buttons. */
+  autoHandoff: boolean
   handOff: { disabled: boolean; reason: string | null; run: () => void }
   reasonId: string
   onDismissError: () => void
   onDismissBanner: () => void
 }
+
+const reasonText = (reason: string): string => ` ${reason}${reason.endsWith('…') ? '' : '.'}`
 
 /** The banner returns once the count has grown `LONG_CONVERSATION_BANNER_REPEAT` calls past the count it was dismissed at. */
 export function showsLongConversationBanner(calls: number, dismissedAt: number | null): boolean {
@@ -127,42 +131,58 @@ export function showsLongConversationBanner(calls: number, dismissedAt: number |
 
 /** The "Hand off failed" error and the Long conversation info entries for the composer banner slot (#2169). */
 export function longConversationEntries(state: LongConversationState): ComposerBanner[] {
-  const { calls, dismissedAt, error, handOff, reasonId } = state
+  const { calls, dismissedAt, error, autoHandoff, handOff, reasonId } = state
   const banners: ComposerBanner[] = []
+  const showsBanner = showsLongConversationBanner(calls, dismissedAt)
+  const handOffAction = (label: string): NonNullable<ComposerBanner['actions']>[number] => ({
+    label,
+    variant: 'ghost',
+    ariaDisabled: handOff.disabled,
+    describedBy: handOff.reason ? reasonId : undefined,
+    className: ARIA_DISABLED_DIM_CLASS,
+    onClick: handOff.run
+  })
   if (error) {
+    // One element carries the reason id: the long-conversation banner's detail when it shows, else this one.
+    const ownsReason = autoHandoff && handOff.reason !== null && !showsBanner
     banners.push({
       id: 'handoff-error',
       severity: 'error',
       title: 'Hand off failed',
-      detail: error,
+      detail: ownsReason ? (
+        <>
+          {error}
+          <span id={reasonId}>{reasonText(handOff.reason ?? '')}</span>
+        </>
+      ) : (
+        error
+      ),
       role: 'alert',
       slot: 'handoff-error',
-      actions: [{ label: 'Dismiss', ariaLabel: 'Dismiss hand off error', variant: 'text', onClick: state.onDismissError }]
+      actions: [
+        ...(autoHandoff ? [handOffAction('Hand off now')] : []),
+        { label: 'Dismiss', ariaLabel: 'Dismiss hand off error', variant: 'text', onClick: state.onDismissError }
+      ]
     })
   }
-  if (showsLongConversationBanner(calls, dismissedAt)) {
+  if (showsBanner) {
     banners.push({
       id: 'long-conversation',
       severity: 'info',
       title: `Long conversation, ${calls} calls`,
       detail: (
         <>
-          Hand off to continue in a fresh conversation with a summary. Nothing is blocked.
-          {handOff.reason && <span id={reasonId}>{` ${handOff.reason}${handOff.reason.endsWith('…') ? '' : '.'}`}</span>}
+          {autoHandoff
+            ? 'Automatic handoff is on: this conversation hands off by itself when it is safe. Hand off now to continue in a fresh conversation with a summary.'
+            : 'Hand off to continue in a fresh conversation with a summary. Nothing is blocked.'}
+          {handOff.reason && <span id={reasonId}>{reasonText(handOff.reason)}</span>}
         </>
       ),
       role: 'region',
       label: 'Long conversation',
       slot: 'long-conversation-banner',
       actions: [
-        {
-          label: 'Hand off',
-          variant: 'ghost',
-          ariaDisabled: handOff.disabled,
-          describedBy: handOff.reason ? reasonId : undefined,
-          className: ARIA_DISABLED_DIM_CLASS,
-          onClick: handOff.run
-        },
+        handOffAction(autoHandoff ? 'Hand off now' : 'Hand off'),
         { label: 'Dismiss', ariaLabel: 'Dismiss long conversation notice', variant: 'text', onClick: state.onDismissBanner }
       ]
     })
@@ -173,11 +193,13 @@ export function longConversationEntries(state: LongConversationState): ComposerB
 export function useLongConversationBanners(sessionId: string): ComposerBanner[] {
   const entry = useTokenGuardCallsStore((s) => s.bySession[sessionId])
   const error = useTokenGuardCallsStore((s) => s.handoffError[sessionId] ?? null)
+  const autoHandoff = useSettingsStore((s) => s.settings.autoHandoff !== false)
   const handOff = useHandOff(sessionId)
   return longConversationEntries({
     calls: entry?.calls ?? 0,
     dismissedAt: entry?.bannerDismissedAt ?? null,
     error,
+    autoHandoff,
     handOff,
     reasonId: `long-conversation-banner-reason-${sessionId}`,
     onDismissError: () => {

@@ -217,6 +217,7 @@ export function initStores(): void {
   })
   window.refract.onTokenGuardLaunchWarning(showTokenGuardWarning)
   window.refract.onTokenGuardCalls((payload) => useTokenGuardCallsStore.getState().setCalls(payload))
+  window.refract.onTokenGuardAutoHandoff((payload) => useTokenGuardCallsStore.getState().applyAutoHandoff(payload))
   window.refract.onAdvisorRosterDetected((payload) => useAdvisorRosterStore.getState().setDetected(payload))
   window.refract.onMemoryWarning((warning) => {
     useMemoryStore.getState().setWarning(warning)
