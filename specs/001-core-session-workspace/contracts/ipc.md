@@ -312,3 +312,13 @@ Main sends a notification when a Session becomes `needs-you` or finishes (`worki
 | `ui:reveal-checklist-item` | `{ sessionId, itemId }` | Emitted when the user clicks a checklist alarm notification, after `ui:open-session`. |
 
 `refract_checklist` accepts the same fields on its item schema and ops, and `get` returns, for a timed item, `dueAt`, `timeState`, `startedAt`, `completedAt` and, for any completed item, `timeTakenSeconds`.
+
+## Advisor off until chosen (issue #2631, FR-848)
+
+| Channel | Change |
+|---|---|
+| `tokenGuard.get()` | `defaults` no longer carries `modelRoles.advisor` or `advisor.reviewMode`; `values` carries them only when stored. |
+| `tokenGuard.set("modelRoles.advisor", id)` | Writes the role and, when `advisor.reviewMode` is not stored, `advisor.reviewMode: "agent-end"` too. A stored review mode is kept. |
+| `tokenGuard.reset("modelRoles.advisor")` | Clears the role. |
+| `tokenGuard.reset("advisor.reviewMode")` | Clears that key. |
+| `tokenGuard.resetAll()` | Writes neither advisor key. |
