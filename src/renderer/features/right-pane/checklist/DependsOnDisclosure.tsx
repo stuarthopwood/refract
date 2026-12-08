@@ -14,8 +14,8 @@ interface DependsOnProps {
   item: ChecklistItem
 }
 
-/** The picker, mounted only while the disclosure is open so a closed row does not follow every other item's change. */
-function DependsOnPicker({ sessionId, item }: DependsOnProps) {
+/** The picker, mounted only while it is wanted so a closed row does not follow every other item's change. */
+export function DependsOnPicker({ sessionId, item }: DependsOnProps) {
   const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
   const chosen = item.dependsOn ?? []
   const options = dependencyOptions(items ?? [], item.id, CHECKLIST_CAPS.maxDependsOn)

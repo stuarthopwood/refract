@@ -1,8 +1,9 @@
 // The repo has no jsdom, so the form renders to a string and its key handling is tested as a pure helper.
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ItemNote } from '@/state/checklist-drafts'
+import { AskValueDrawer } from './AskValueDrawer'
 import { ItemForm, ItemNoteLine } from './ItemForm'
 import { ASK_UNAVAILABLE_REASON, handleFormKey, type ItemFormMode } from './item-controls'
 
@@ -11,10 +12,9 @@ interface RenderOptions {
   text?: string
   agentRunning?: boolean
   inFlight?: boolean
-  timeFields?: ReactNode
 }
 
-const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false, timeFields }: RenderOptions = {}): string =>
+const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false }: RenderOptions = {}): string =>
   renderToStaticMarkup(
     createElement(ItemForm, {
       itemText: 'Write the spec',
@@ -22,17 +22,20 @@ const render = ({ mode = 'ask', text = '', agentRunning = true, inFlight = false
       text,
       agentRunning,
       inFlight,
-      timeFields,
-      onModeChange: () => {},
       onTextChange: () => {},
       onSend: () => {},
       onClose: () => {}
     })
   )
 
+const renderAskValue = ({ agentRunning = true, needsValue = false }: { agentRunning?: boolean; needsValue?: boolean }): string =>
+  renderToStaticMarkup(
+    createElement(AskValueDrawer, { itemText: 'Write the spec', text: '', agentRunning, inFlight: false, needsValue, onTextChange: () => {}, onSend: () => {}, onClose: () => {} })
+  )
+
 const tag = (html: string, pattern: RegExp): string => pattern.exec(html)?.[0] ?? ''
 const submitTag = (html: string): string => tag(html, /<button[^>]*type="submit"[^>]*>/)
-const askRadioTag = (html: string): string => tag(html, /<button[^>]*role="radio"[^>]*value="ask"[^>]*>/)
+const askRadioTag = (html: string): string => tag(html, /<button[^>]*role="radio"[^>]*>(?=\s*Ask agent)/)
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
 describe('ItemForm', () => {
@@ -118,34 +121,14 @@ describe('ItemForm', () => {
   })
 
   it('no_agent_ask_is_disabled_with_visible_reason', () => {
-    const html = render({ mode: 'value', agentRunning: false })
+    const html = renderAskValue({ agentRunning: false })
     expect(askRadioTag(html)).toMatch(/\sdisabled=""/)
     expect(textOf(html)).toContain(ASK_UNAVAILABLE_REASON)
     const reasonId = /aria-describedby="([^"]+)"/.exec(askRadioTag(html))?.[1] ?? ''
     expect(html).toContain(`<p id="${reasonId}"`)
-    const running = render({ mode: 'ask', agentRunning: true })
+    const running = renderAskValue({ agentRunning: true })
     expect(askRadioTag(running)).not.toMatch(/\sdisabled=""/)
     expect(textOf(running)).not.toContain(ASK_UNAVAILABLE_REASON)
-  })
-})
-
-describe('ItemForm time box slot', () => {
-  const slot = createElement('fieldset', { 'data-slot': 'checklist-time-box' }, 'Time box fields')
-
-  it('mounts_the_time_box_fields_inside_the_form_after_the_send_button', () => {
-    const html = render({ timeFields: slot })
-    expect(html).toContain('data-slot="checklist-time-box"')
-    expect(html.indexOf('data-slot="checklist-time-box"')).toBeGreaterThan(html.indexOf('type="submit"'))
-    expect(html.indexOf('data-slot="checklist-time-box"')).toBeLessThan(html.lastIndexOf('</form>'))
-  })
-
-  it('renders_nothing_extra_when_no_fields_are_given', () => {
-    expect(render()).not.toContain('checklist-time-box')
-  })
-
-  it('the_send_counter_and_label_are_unchanged_by_the_slot', () => {
-    expect(textOf(render({ text: 'abc', timeFields: slot }))).toContain('3 of 4096 bytes')
-    expect(render({ timeFields: slot })).toContain('aria-label="Question for Write the spec"')
   })
 })
 

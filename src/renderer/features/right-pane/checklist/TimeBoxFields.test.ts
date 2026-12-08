@@ -22,12 +22,13 @@ const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/
 const labels = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)"/g)].map((match) => match[1] ?? '')
 
 describe('TimeBoxFieldsView', () => {
-  it('offers_the_four_kinds_as_one_labelled_radio_group_with_the_current_one_checked', () => {
+  it('offers_the_four_kinds_as_one_labelled_segmented_choice_with_the_current_one_pressed', () => {
     const html = render({ draft: { kind: 'due' } })
     expect(html).toContain('aria-label="Time box for Write the spec"')
-    for (const label of ['None', 'Duration', 'Due time', 'Window']) expect(textOf(html)).toContain(label)
-    expect(/<button[^>]*value="due"[^>]*>/.exec(html)?.[0]).toContain('aria-checked="true"')
-    expect(/<button[^>]*value="window"[^>]*>/.exec(html)?.[0]).toContain('aria-checked="false"')
+    const radio = (label: string): string => new RegExp(`<button[^>]*role="radio"[^>]*>(?=\\s*${label}\\s*<)`).exec(html)?.[0] ?? ''
+    expect(['None', 'Duration', 'Due', 'Window'].map((label) => radio(label) !== '')).toEqual([true, true, true, true])
+    expect(radio('Due')).toContain('aria-checked="true"')
+    expect(radio('Window')).toContain('aria-checked="false"')
   })
 
   it('none_shows_no_inputs_bell_or_warning', () => {
