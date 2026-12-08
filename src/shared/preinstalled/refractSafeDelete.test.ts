@@ -200,6 +200,8 @@ const BLOCKED: Array<[string, string, string]> = [
   ['rm -rf ".\\\r\n."', 'target ".."', 'rm'],
   // A quoted star is still a wildcard to PowerShell, and a nested brace list must stay dynamic.
   ['rm -rf \'*\'', 'target "*"', 'rm'],
+  ['rm -rf "*"', 'target "*"', 'rm'],
+  ['cmd /c del "*"', 'target "*"', 'del'],
   ['pwsh -c "Remove-Item \'*\' -Recurse"', 'target "*"', 'remove-item'],
   ['powershell -c "Remove-Item \\"*\\""', 'target "*"', 'remove-item'],
   ['pwsh -c "Remove-Item -Path:\'*\'"', 'target "*"', 'remove-item'],
@@ -209,6 +211,11 @@ const BLOCKED: Array<[string, string, string]> = [
   // A backslash before a flag or inside an assignment is dropped by bash.
   ['find . \\-delete', 'starts at "."', 'find'],
   ['env A\\=1 rm -rf .', 'target "."', 'rm'],
+  // A pwsh script block or a brace sequence must not hide the delete.
+  ['pwsh -c "{ Remove-Item -Recurse * }"', 'target "*"', 'remove-item'],
+  ['pwsh -c "{ echo a }; Remove-Item -Recurse ."', 'target "."', 'remove-item'],
+  ['pwsh -c "if (1) { Remove-Item -Recurse . }"', 'target "."', 'remove-item'],
+  ['rm -rf {a..b}', 'target "{a..b}"', 'rm'],
 ]
 
 const ALLOWED = [
@@ -285,6 +292,8 @@ const ALLOWED = [
   "find . -path ./node_modules -prune -o -name '*.log' -delete",
   'pnpm --filter x exec vitest run',
   'rm -rf "ab\\\r\ncd"',
+  'pwsh -c "{ Remove-Item -Recurse build }"',
+  'pwsh -c "{ echo a }; Remove-Item -Recurse build"',
 ]
 
 // Wraps a command in `bash -c '...'` the given number of times.
@@ -402,6 +411,7 @@ describe('refract-safe-delete hook', () => {
 
 const APPROVAL = 'ask the user to approve that exact command'
 const SPLIT_TEXT = 'split it into simpler commands'
+const UNREADABLE_TEXT = 'this git command cannot be read safely'
 
 // [command, text the reason must name, or null when the command word cannot be read]
 type GitRow = [command: string, name: string | null]
@@ -416,6 +426,7 @@ function expectApprovalRoute(result: Block | undefined, name: string | null): vo
   expect(result?.reason).toContain(APPROVAL)
   expect(result?.reason).not.toContain(SPLIT_TEXT)
   if (name !== null) expect(result?.reason).toContain(name)
+  else expect(result?.reason).toContain(UNREADABLE_TEXT)
 }
 
 const CLEAN = 'git clean'
@@ -426,7 +437,7 @@ const RESTORE = 'git restore'
 const BRANCH_D = 'git branch -D'
 const WORKTREE_F = 'git worktree remove -f'
 
-// T1976, T1978 and the G4 cluster and abbreviation forms.
+// Discard commands with cluster and abbreviation forms.
 const GIT_BLOCKED: GitRow[] = [
   ['git clean -fd', CLEAN],
   ['git clean -f', CLEAN],
@@ -510,7 +521,7 @@ const GIT_BLOCKED: GitRow[] = [
   ['git branch --delet --forc x', BRANCH_D],
   ['git branch -d -f x', BRANCH_D],
   ['git branch $F x', 'git branch'],
-  // T1978: global options are skipped, with their values, before the subcommand is read.
+  // Global options are skipped, with their values, before the subcommand is read.
   ['git -C sub clean -fd', CLEAN],
   ['git -c core.x=1 reset --hard', RESET_HARD],
   ['git --git-dir=d --work-tree=w checkout .', CHECKOUT],
@@ -521,6 +532,30 @@ const GIT_BLOCKED: GitRow[] = [
   ['git --paginate reset --hard', RESET_HARD],
   ['git --exec-path=p reset --hard', RESET_HARD],
   ['git --bare reset --hard', RESET_HARD],
+  // Whole-tree spellings through checkout and restore.
+  ['git checkout ~', CHECKOUT],
+  ['git checkout C:/', CHECKOUT],
+  ['git checkout /c', CHECKOUT],
+  ['git checkout /mnt/c', CHECKOUT],
+  ['git checkout -- /mnt/c', CHECKOUT],
+  ['git restore ~', RESTORE],
+  ['git restore C:/', RESTORE],
+  ['git restore /c', RESTORE],
+  ['git restore /mnt/c', RESTORE],
+  ['git restore -- /c', RESTORE],
+  // An unquoted brace list is a variable-like expansion; a short -s is not the staged-only -S.
+  ['git checkout a{b,c}', CHECKOUT],
+  ['git restore -s HEAD~1 .', RESTORE],
+  ['git restore --staged $X', RESTORE],
+  ['git reset src/*', 'git reset'],
+  ["git reset 'src/*'", 'git reset'],
+  ['git clean $X', CLEAN],
+  ['git clean -- x', CLEAN],
+  ['git worktree $A x', 'git worktree'],
+  ['git submodule foreach --recursive \'git clean -fd\'', CLEAN],
+  ['find . -exec git clean -fd +', CLEAN],
+  ['find . -exec git clean -fd', CLEAN],
+  ['find . -exec sudo git clean -fd \\;', CLEAN],
 ]
 
 const GIT_ALLOWED = [
@@ -575,6 +610,21 @@ const GIT_ALLOWED = [
   'xargs -I{} git restore a.ts',
   'echo x | xargs git status',
   'find . -exec git status \\;',
+  'git checkout -B "$X"',
+  'git checkout --orphan "$X"',
+  "git checkout 'a{b,c}'",
+  'git restore -s "$REV" a.ts',
+  'git restore --source "$REV" a.ts',
+  'git restore -S -s "$REV" .',
+  'git clean -n -- $X',
+  'git submodule foreach',
+  "git submodule foreach 'git status'",
+  "git submodule foreach 'git clean -n'",
+  'sudo git clean -n',
+  "bash -c 'git checkout main'",
+  'find . -exec git status {} +',
+  'xargs -I@ git restore a.ts',
+  'C:\\Program Files\\Tool\\tool.exe clean -fd',
 ]
 
 // Fail closed: the command word or an option cannot be read, so no command name can be shown.
@@ -598,11 +648,16 @@ const GIT_UNREADABLE: GitRow[] = [
   ['g\\it clean -fd', CLEAN],
   ['git $x "unclosed', null],
   ['git -c alias.x=y x "unclosed', null],
-  [`echo ${'a'.repeat(100_001)}; gi''t clean -fd`, null],
+  ['git -c', null],
+  ['git -c $K=v status', null],
+  ['git -$X status', null],
+  ['git c* -fd', null],
+  ['git_config_count=1 git status', null],
+  ['$(which git) clean -fd', null],
 ]
 
-// T1989 (N11 to N13, G1 to G4): every token read as written and with backslashes dropped, brace tokens dynamic.
-const ROUND3: GitRow[] = [
+// Every token is read as written and with backslashes dropped, and brace tokens count as variables.
+const BACKSLASH_AND_BRACE_FORMS: GitRow[] = [
   ['git c\\lean -fd', CLEAN],
   ['git re\\set --hard', 'git reset'],
   ['git check\\out .', CHECKOUT],
@@ -643,7 +698,7 @@ const ESCAPES: GitRow[] = [
   ['git-reset --hard', RESET_HARD],
 ]
 
-// T1979 and T1989 (G5, G6): under xargs or find -exec without a replace token the input is appended.
+// Under xargs or find -exec without a replace token the input is appended.
 const APPENDED_INPUT: GitRow[] = [
   ['git ls-files -m | xargs git checkout --', CHECKOUT],
   ['echo . | xargs git restore', RESTORE],
@@ -705,7 +760,7 @@ const WRAPPERS: Array<[string, (command: string) => string]> = [
   ['three nested shells', (c) => nest(c, 3)],
 ]
 
-const ROUND3_WRAPPERS: Array<[string, (command: string) => string]> = [
+const BACKSLASH_WRAPPERS: Array<[string, (command: string) => string]> = [
   ['nothing', (c) => c],
   ['sudo', (c) => `sudo ${c}`],
   ['bash -c', (c) => `bash -c '${c.replace(/'/g, "'\\''")}'`],
@@ -716,6 +771,7 @@ const ROUND3_WRAPPERS: Array<[string, (command: string) => string]> = [
 const DELETERS: Array<[string, string, string | null]> = [
   ['r\\m -rf .', 'rm', 'target "."'],
   ['{rm,-rf,.}', 'rm', null],
+  ['{-delete,x} .', 'find', null],
   ['exec -a x rm -rf /x', 'rm', 'target "/x"'],
   ['iex "rm -rf ."', 'rm', 'target "."'],
   ['Invoke-Expression "rm -rf ."', 'rm', 'target "."'],
@@ -734,7 +790,7 @@ describe('refract-safe-delete git rules', () => {
     expectApprovalRoute(await verdict(command), name)
   })
 
-  it.each(ROUND3)('blocks the round 3 form %j', async (command, name) => {
+  it.each(BACKSLASH_AND_BRACE_FORMS)('blocks the backslash or brace form %j', async (command, name) => {
     expectApprovalRoute(await verdict(command), name)
   })
 
@@ -742,8 +798,8 @@ describe('refract-safe-delete git rules', () => {
     expectApprovalRoute(await verdict(command), name)
   })
 
-  it.each(ROUND3.flatMap(([c, name]) => ROUND3_WRAPPERS.map(([w, wrap]) => [w, wrap(c), name] as const)))(
-    'blocks the round 3 form behind %s: %j',
+  it.each(BACKSLASH_AND_BRACE_FORMS.flatMap(([c, name]) => BACKSLASH_WRAPPERS.map(([w, wrap]) => [w, wrap(c), name] as const)))(
+    'blocks the backslash or brace form behind %s: %j',
     async (_wrapper, command, name) => {
       expectApprovalRoute(await verdict(command), name)
     },
@@ -790,7 +846,13 @@ describe('refract-safe-delete git rules', () => {
   it('blocks input over 100 KB that holds a git discard word and lets the same size of plain text run', async () => {
     const filler = 'a'.repeat(100_001)
     expectApprovalRoute(await verdict(`echo ${filler}; git clean -fd`), null)
+    expectApprovalRoute(await verdict(`echo ${filler}; gi''t clean -fd`), null)
     expect(await verdict(`echo ${filler}`)).toBeUndefined()
+  })
+
+  it('installs the main file, a newline, then the git rules file, in that order', () => {
+    const bundled = readFileSync(fileURLToPath(new URL('../../../src-tauri/src/preinstalled/bundled.rs', import.meta.url)), 'utf8')
+    expect(bundled).toMatch(/include_str!\("[^"]*\/refract-safe-delete\.js"\),\s*"\\n",\s*include_str!\("[^"]*\/refract-safe-delete-git\.js"\)/)
   })
 
   it('names the approval route for oversized text that mentions git and the parse failure for text that does not', async () => {
