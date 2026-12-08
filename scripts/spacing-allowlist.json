@@ -12,6 +12,5 @@
   { "file": "src/renderer/components/ui/sidebar.tsx", "text": "top-1.5", "count": 3, "reason": "shadcn menu-action centred on its row by size variant" },
   { "file": "src/renderer/components/ui/sidebar.tsx", "text": "top-2.5", "count": 2, "reason": "shadcn menu-action centred on its row by size variant" },
   { "file": "src/renderer/features/chat/readout/ContextUsageReadout.tsx", "text": "bottom-0.5", "count": 1, "reason": "2px baseline of the usage bar inside its track" },
-  { "file": "src/renderer/features/right-pane/checklist/ChecklistItemControls.tsx", "text": "-ml-[9px]", "count": 1, "reason": "cancels the sm button's 8px padding plus its 1px border so the chevron sits on the status icon column" },
   { "file": "src/renderer/features/chat-nav/MessageStepButtons.tsx", "text": "bottom-[3.25rem]", "count": 1, "reason": "sits 52px above the composer so it clears the send row" }
 ]

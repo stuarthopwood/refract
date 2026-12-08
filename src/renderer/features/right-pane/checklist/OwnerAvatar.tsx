@@ -30,7 +30,7 @@ export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigne
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
         {/* flex-wrap: at narrow panes the assignee drops to a second line instead of overhanging the row. */}
-        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-0.5">
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-1">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
