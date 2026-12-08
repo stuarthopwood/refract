@@ -3,6 +3,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ButtonModule from '@/components/ui/button'
+import type * as IconButtonModule from '@/components/IconButton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
@@ -14,7 +15,8 @@ import type * as ItemFormModule from './ItemForm'
 
 const captured = vi.hoisted(() => ({
   disclosureRef: null as { current: unknown } | null,
-  onSend: null as (() => void) | null
+  onSend: null as (() => void) | null,
+  valueSet: null as { onClick: (event: unknown) => void; ref: { current: unknown } | undefined; id: string | undefined } | null
 }))
 
 vi.mock('@/state/checklist-item-send', () => ({ sendItemAction: vi.fn() }))
@@ -32,8 +34,20 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
   return {
     ...actual,
     Button: (props: Parameters<typeof ButtonModule.Button>[0] & { ref?: { current: unknown } }) => {
-      if (props['aria-expanded'] !== undefined && props.ref) captured.disclosureRef = props.ref
+      if (props['aria-expanded'] !== undefined && props.ref && props['aria-label']?.startsWith('Value set for') !== true) captured.disclosureRef = props.ref
       return actual.Button(props)
+    }
+  }
+})
+
+// The tooltip trigger wraps the Button's onClick, so the Value set handler is read from the IconButton props, before that wrapping.
+vi.mock('@/components/IconButton', async (importOriginal) => {
+  const actual = await importOriginal<typeof IconButtonModule>()
+  return {
+    ...actual,
+    IconButton: (props: Parameters<typeof IconButtonModule.IconButton>[0] & { ref?: { current: unknown } }) => {
+      if (props.label.startsWith('Value set for')) captured.valueSet = { onClick: props.onClick as (event: unknown) => void, ref: props.ref, id: props.id }
+      return actual.IconButton(props)
     }
   }
 })
@@ -133,6 +147,43 @@ describe('focus after a value is sent', () => {
       await vi.waitFor(() => expect(sendItemAction).toHaveBeenCalledOnce())
       await vi.waitFor(() => expect(remounted.focus).toHaveBeenCalledOnce())
       expect(clickedFrom.focus).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('focus after the Value set control closes its form', () => {
+  const key = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
+  const withValue = makeItem({ id: 'a', text: 'Write the spec', value: '1.2.3' })
+
+  beforeEach(() => {
+    captured.disclosureRef = null
+    captured.valueSet = null
+    useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+  })
+
+  it('closing_the_form_from_value_set_returns_focus_to_value_set_not_to_ask', () => {
+    useChecklistDraftsStore.getState().open(key, 'value')
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: withValue, agentRunning: true })))
+
+    const valueSet = captured.valueSet
+    const askRef = captured.disclosureRef
+    expect(valueSet).not.toBeNull()
+    expect(askRef).not.toBeNull()
+
+    // However the control is found (its ref, its id or the click's own element), the Value set element must be the one focused.
+    const askControl = { focus: vi.fn() }
+    const valueSetControl = { focus: vi.fn() }
+    if (askRef) askRef.current = askControl
+    if (valueSet?.ref) valueSet.ref.current = valueSetControl
+    vi.stubGlobal('document', { body: {}, activeElement: valueSetControl, getElementById: (id: string) => (id === valueSet?.id ? valueSetControl : null) })
+
+    try {
+      valueSet?.onClick({ currentTarget: valueSetControl, target: valueSetControl })
+      expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+      expect(valueSetControl.focus).toHaveBeenCalledOnce()
+      expect(askControl.focus).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
     }

@@ -120,4 +120,11 @@ describe('DependsOnPanel waited-on links', () => {
     expect(html).not.toContain('Go to #')
     expect(waitedOnButtons(DependsOnPanel(panelProps(unblocked, true)))).toHaveLength(0)
   })
+
+  it('a_closed_panel_on_a_waiting_item_renders_no_waiting_links', () => {
+    const html = renderToStaticMarkup(createElement(DependsOnPanel, panelProps(waiting, false)))
+    expect(html).not.toContain('Waiting on')
+    expect(html).not.toContain('Go to #')
+    expect(waitedOnButtons(DependsOnPanel(panelProps(waiting, false)))).toHaveLength(0)
+  })
 })

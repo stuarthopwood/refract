@@ -132,6 +132,25 @@ describe('ChecklistRow', () => {
     expect(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' }))).toMatch(/<span class="sr-only">Complete<\/span>/)
   })
 
+  it('an_in_progress_row_without_a_time_box_still_shows_the_status_word', () => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress' }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(html).toMatch(/<span>In progress<\/span>/)
+  })
+
+  it('an_in_progress_row_with_a_time_chip_drops_the_status_word_from_the_rail', () => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } }))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(textOf(html)).not.toContain('In progress')
+  })
+
+  it('every_id_the_tick_is_described_by_exists_when_the_time_chip_replaces_the_status_word', () => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } }))
+    const ids = /aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) expect(html).toContain(`id="${id}"`)
+  })
+
   it('completed_by_visible', () => {
     expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' })))).toContain('Completed by the agent')
     expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))).toContain('Completed by you')
