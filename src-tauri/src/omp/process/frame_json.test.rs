@@ -27,7 +27,7 @@ fn on_small_stack(body: impl FnOnce() + Send + 'static) {
 fn a_5000_message_tree_parses_and_nests_past_ten_thousand_levels() {
     on_small_stack(|| {
         let frame = parse_frame(&linear_tree(MESSAGES)).expect("parses");
-        assert!(exceeds_depth(&frame, 10_000));
+        assert!(frame.depth() > 10_000);
         assert_eq!(frame["leafId"], "m");
     });
 }
@@ -35,8 +35,7 @@ fn a_5000_message_tree_parses_and_nests_past_ten_thousand_levels() {
 #[test]
 fn a_200_level_frame_parses() {
     let frame = parse_frame(&format!("{}{}", "[".repeat(200), "]".repeat(200))).unwrap();
-    assert!(exceeds_depth(&frame, 199));
-    assert!(!exceeds_depth(&frame, 200));
+    assert_eq!(frame.depth(), 200);
 }
 
 #[test]
@@ -92,8 +91,8 @@ fn a_shallow_frame_drops_and_keeps_its_content_until_then() {
 fn only_a_frame_nested_past_the_limit_exceeds_it() {
     let at_limit = parse_frame(&format!("{}{}", "[".repeat(128), "]".repeat(128))).unwrap();
     let past = parse_frame(&format!("{}{}", "[".repeat(129), "]".repeat(129))).unwrap();
-    assert!(!exceeds_depth(&at_limit, MAX_EVENT_DEPTH));
-    assert!(exceeds_depth(&past, MAX_EVENT_DEPTH));
+    assert!(at_limit.depth() <= MAX_EVENT_DEPTH);
+    assert!(past.depth() > MAX_EVENT_DEPTH);
 }
 
 #[test]
@@ -107,8 +106,9 @@ fn a_deep_tree_missing_its_final_brace_errors_without_overflowing_the_stack() {
 #[test]
 fn a_deep_value_then_a_syntax_error_in_an_outer_map_errors_without_overflowing() {
     on_small_stack(|| {
-        let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
-        assert!(parse_frame(&format!(r#"{{"a":{deep},"b":!}}"#)).is_err());
+        let deep = format!("{}{}", "[".repeat(50_000), "]".repeat(50_000));
+        let err = parse_frame(&format!(r#"{{"a":{deep},"b":!}}"#)).unwrap_err();
+        assert!(!err.to_string().contains("deeper than"), "{err}");
     });
 }
 
@@ -117,4 +117,58 @@ fn a_shallow_frame_parses_to_exactly_what_serde_json_gives() {
     let text = r#"{"n":[0,-1,-9223372036854775808,18446744073709551615,1.5,-2.5e300,1e-7],"s":"a\"b\\c\n\u00e9\ud83d\ude00","t":true,"f":false,"z":null,"o":{"x":[],"y":{}},"a":[[1],[{"k":"v"}],[]]}"#;
     let expected: Value = serde_json::from_str(text).unwrap();
     assert_eq!(parse_frame(text).unwrap().into_inner(), expected);
+}
+
+#[test]
+fn a_frame_nested_past_the_hard_cap_is_refused_before_it_is_parsed() {
+    on_small_stack(|| {
+        let levels = MAX_FRAME_DEPTH + 1;
+        let text = format!("{}{}", "[".repeat(levels), "]".repeat(levels));
+        let err = parse_frame(&text).unwrap_err();
+        assert!(err.to_string().contains("deeper than"), "{err}");
+    });
+}
+
+#[test]
+fn a_frame_at_the_hard_cap_still_parses_and_reports_its_depth() {
+    on_small_stack(|| {
+        let text = format!(
+            "{}{}",
+            "[".repeat(MAX_FRAME_DEPTH),
+            "]".repeat(MAX_FRAME_DEPTH)
+        );
+        assert_eq!(parse_frame(&text).unwrap().depth(), MAX_FRAME_DEPTH);
+    });
+}
+
+#[test]
+fn the_depth_scan_stops_as_soon_as_it_passes_the_cap() {
+    assert_eq!(
+        frame_depth(&"[".repeat(MAX_FRAME_DEPTH + 50)),
+        MAX_FRAME_DEPTH + 1
+    );
+}
+
+#[test]
+fn brackets_inside_strings_and_escaped_quotes_do_not_count_as_depth() {
+    let open = "[".repeat(MAX_FRAME_DEPTH + 10);
+    let text = format!(r#"{{"k":"{open}\"{open}","b":[1]}}"#);
+    let frame = parse_frame(&text).unwrap();
+    assert_eq!(frame.depth(), 2);
+    assert!(frame.depth() <= MAX_EVENT_DEPTH);
+}
+
+#[test]
+fn a_string_ending_in_an_escaped_backslash_closes_so_the_next_bracket_counts() {
+    let frame = parse_frame(r#"{"a":"x\\","b":[1]}"#).unwrap();
+    assert_eq!(frame.depth(), 2);
+}
+
+#[test]
+fn debug_of_a_100000_level_frame_does_not_recurse() {
+    on_small_stack(|| {
+        let text = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        let frame = parse_frame(&text).unwrap();
+        assert_eq!(format!("{frame:?}"), "DeepValue(..)");
+    });
 }

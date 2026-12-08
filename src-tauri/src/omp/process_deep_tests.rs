@@ -2,6 +2,8 @@
 // must parse and free on every path of `process.rs`. Each test runs on a 2 MiB stack, the size at
 // which a recursive parse or drop overflows.
 
+use std::future::Future;
+
 use base64::Engine;
 
 use super::*;
@@ -196,6 +198,54 @@ fn a_chunked_payload_over_the_ceiling_is_still_rejected() {
     assert!(err.to_string().contains("exceeds"), "{err}");
 }
 
+#[test]
+fn a_chunk_set_whose_parts_do_not_sum_to_its_byte_length_is_rejected() {
+    let inner = test_inner();
+    let mut rx = register(&inner, "refract-1");
+    for index in 0..2 {
+        let part = json!({
+            "type": "rpc_chunk",
+            "chunkId": "short",
+            "index": index,
+            "count": 2,
+            "byteLength": 10,
+            "data": "AAAA",
+        });
+        handle_line(&part.to_string(), &inner);
+    }
+    let err = rx
+        .try_recv()
+        .expect("the pending request failed")
+        .unwrap_err();
+    assert!(err.to_string().contains("expected 10"), "{err}");
+}
+
+#[test]
+fn a_response_nested_past_the_hard_cap_is_refused_and_its_request_gets_nothing() {
+    on_small_stack(|| {
+        let inner = test_inner();
+        let mut rx = register(&inner, "refract-1");
+        let levels = frame_json::MAX_FRAME_DEPTH + 1;
+        handle_line(&response_with("refract-1", &nested(levels)), &inner);
+        assert!(
+            rx.try_recv().is_err(),
+            "an over-cap response is not delivered"
+        );
+    });
+}
+
+#[test]
+fn a_non_response_frame_between_the_event_limit_and_the_hard_cap_is_rejected() {
+    on_small_stack(|| {
+        let inner = test_inner();
+        let (tx, mut events) = mpsc::unbounded_channel();
+        inner.events_subs.lock().unwrap().push(tx);
+        let deep = format!(r#"{{"type":"agent_event","payload":{}}}"#, nested(90_000));
+        handle_line(&deep, &inner);
+        assert!(events.try_recv().is_err());
+    });
+}
+
 /// Answers every command with a `DEPTH`-deep `data` array.
 const DEEP_STUB: &str = r#"
 const depth = Number(process.argv[2]);
@@ -239,9 +289,7 @@ async fn ask_deep_stub(deep_ok: bool) -> Result<DeepValue, ProcessError> {
     result
 }
 
-fn on_small_stack_runtime<T: Send + 'static>(
-    body: impl std::future::Future<Output = T> + Send + 'static,
-) -> T {
+fn on_small_stack_runtime<T: Send + 'static>(body: impl Future<Output = T> + Send + 'static) -> T {
     std::thread::Builder::new()
         .stack_size(SMALL_STACK)
         .spawn(move || {
@@ -259,10 +307,7 @@ fn on_small_stack_runtime<T: Send + 'static>(
 #[test]
 fn request_deep_returns_a_response_nested_past_the_event_limit() {
     let frame = on_small_stack_runtime(ask_deep_stub(true)).expect("the deep answer arrives");
-    assert!(frame_json::exceeds_depth(
-        &frame,
-        frame_json::MAX_EVENT_DEPTH
-    ));
+    assert!(frame.depth() > frame_json::MAX_EVENT_DEPTH);
 }
 
 #[test]
