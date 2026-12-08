@@ -163,6 +163,9 @@ const isCommand = (n) => DELETERS.has(n) || n === 'find' || n === 'git' || DASHE
 const DISCARD_WORD = /\b(?:clean|reset|checkout|restore|worktree|branch)\b/i
 const TRIGGER = new RegExp(`${DELETER_WORD.source}|\\bgit\\b|${DISCARD_WORD.source}`, 'i')
 const normalise = (text) => text.replace(/['"\\$`{}]/g, '')
+// `${IFS}` and `$IFS$9` split a word at run time, so a variable also reads as a gap between the words around it.
+const spaced = (text) => text.replace(/['"\\`]/g, '').replace(/\$\d/g, ' ').replace(/[${}]/g, ' ')
+const readings = (text) => [normalise(text), spaced(text)]
 
 // A word is read as written and with backslashes dropped (`s\udo`); the first reading that names a command wins.
 function reading(text, isName) {
@@ -174,9 +177,9 @@ function reading(text, isName) {
 
 // Past a work or nesting limit, or on text that never closes, the hook cannot vouch for the command, so it blocks when that mentions git or a deleter.
 function guard(text) {
-  const plain = normalise(text)
-  if (!TRIGGER.test(plain)) return null
-  return /\bgit\b/i.test(plain) ? gitBlock('') : UNPARSEABLE
+  const forms = readings(text)
+  if (!forms.some((f) => TRIGGER.test(f))) return null
+  return forms.some((f) => /\bgit\b/i.test(f)) ? gitBlock('') : UNPARSEABLE
 }
 
 // A command word the walker cannot name (a variable, glob or brace list, or a Windows path split at a space) is judged on its own text.
@@ -188,13 +191,13 @@ function opaqueCommand(tokens, at, scope) {
   }
   if (!word.dynamic && !word.wild) return null
   // A word that opens with a substitution is judged through its own scan of that span.
-  const text = /^(?:\$\(|`)/.test(word.text) ? '' : normalise(word.text)
-  const deleter = DELETER_WORD.exec(text)
+  const forms = /^(?:\$\(|`)/.test(word.text) ? [''] : readings(word.text)
+  const deleter = DELETER_WORD.exec(forms[0])
   if (deleter) {
     const name = deleter[0].toLowerCase()
     return blockReason(name === '-delete' ? 'find' : name, 'dynamic', word)
   }
-  if (/\bgit\b/i.test(text) && DISCARD_WORD.test(text)) return gitBlock('')
+  if (forms.some((f) => /\bgit\b/i.test(f) && DISCARD_WORD.test(f))) return gitBlock('')
   const rest = tokens.slice(at + 1)
   return rest.some((t) => t.dynamic || GIT_SUBCOMMANDS.has(normalise(t.text))) ? gitBlock('') : null
 }
@@ -232,7 +235,8 @@ function dashedGit(tokens, at, cmd) {
   return [...tokens.slice(0, at), { ...tokens[at], text: 'git' }, { ...tokens[at], text: cmd.slice(4), dynamic: false, wild: false }, ...tokens.slice(at + 1)]
 }
 
-// find runs the command after -exec; a `{}` there is the replace token, and without one the files are appended.
+// find runs the command after -exec as a statement of its own; a `{}` there is the replace token, and without one the files are appended.
+// A deleter is left to checkFind.
 function checkFindGit(args, scope) {
   for (let k = 0; k < args.length; k++) {
     if (!FIND_EXEC.has(unslashed(args[k]))) continue
@@ -240,9 +244,8 @@ function checkFindGit(args, scope) {
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)
     const { at } = commandIndex(part)
-    const name = at < part.length ? reading(part[at].text, (n) => n === 'git' || DASHED_GIT.test(n)) : ''
-    if (name !== 'git' && !DASHED_GIT.test(name)) continue
-    const reason = checkGit(dashedGit(part, at, name), at, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
+    if (at < part.length && DELETERS.has(reading(part[at].text, isCommand))) continue
+    const reason = checkStatement(part, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
     if (reason) return reason
   }
   return null

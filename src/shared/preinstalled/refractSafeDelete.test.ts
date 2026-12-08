@@ -623,6 +623,10 @@ const GIT_ALLOWED = [
   'xargs -I{} git restore a.ts',
   'echo x | xargs git status',
   'find . -exec git status \\;',
+  'find . -exec git status {} \\;',
+  'find . -exec echo {} \\;',
+  'git commit -m "$MSG"',
+  'echo ${HOME}',
   'git checkout -B "$X"',
   'git checkout --orphan "$X"',
   "git checkout 'a{b,c}'",
@@ -719,6 +723,8 @@ const ESCAPES: GitRow[] = [
   ['env A\\=1 git clean -fd', CLEAN],
   ['GIT_CONFIG\\_COUNT=1 git status', null],
   ['git-clean -fd', CLEAN],
+  ['g\\it-clean -fd', CLEAN],
+  ['git-cl\\ean -fd', CLEAN],
   ['/mingw64/libexec/git-core/git-clean -fd', CLEAN],
   ['git-reset --hard', RESET_HARD],
   ['A+=1 git clean -fd', CLEAN],
@@ -729,6 +735,24 @@ const ESCAPES: GitRow[] = [
   ['find . -exec sudo git-reset --hard \\;', RESET_HARD],
   ['find . -ok git-clean -fd \\;', CLEAN],
   ['find . -execdir git-branch -D x \\;', BRANCH_D],
+]
+
+// A command word that is a variable or a quote trick, an IFS-split git, and find handing the command to a shell.
+const DYNAMIC_FORMS: GitRow[] = [
+  ["find . -exec $'git' clean -fd \\;", null],
+  ["find . -exec $'git-clean' -fd \\;", null],
+  ["find . -exec g$'i't clean -fd \\;", null],
+  ['find . -exec ${X}git-clean -fd \\;', null],
+  ['git${IFS}clean${IFS}-fd', null],
+  ['git$IFS$9clean$IFS$9-fd', null],
+  ['git${IFS}checkout${IFS}.', null],
+  ['git${IFS}reset${IFS}--hard', null],
+  ['git$clean -fd', null],
+  ["find . -exec sh -c 'git clean -fd' \\;", CLEAN],
+  ["find . -exec bash -c 'git clean -fd' _ {} \\;", CLEAN],
+  ["find . -exec env sh -c 'git clean -fd' \\;", CLEAN],
+  ["find . -exec env -S 'git clean -fd' \\;", CLEAN],
+  ['find . -exec eval git clean -fd \\;', CLEAN],
 ]
 
 // Under xargs or find -exec without a replace token the input is appended.
@@ -828,6 +852,10 @@ describe('refract-safe-delete git rules', () => {
   })
 
   it.each(ESCAPES)('blocks %j with the approval route', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
+  it.each(DYNAMIC_FORMS)('blocks %j with the approval route', async (command, name) => {
     expectApprovalRoute(await verdict(command), name)
   })
 
