@@ -2,7 +2,7 @@
 // Files go in `<REFRACT_FAKE_OMP_SERVE_ROOT>/<cwd basename>/`; `serve-procs.jsonl` maps pid to dir. A `prompt` containing `HOLD`
 // stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued`.
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
-// `REFRACT_FAKE_OMP_TREE_SEED` seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals; `..._TREE_CHUNK_BYTES`: N chunks get_tree (#2534).
+// `REFRACT_FAKE_OMP_TREE_SEED` seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals; `..._TREE_CHUNK_BYTES`: N chunks get_tree.
 // `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs`.
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -32,7 +32,7 @@ export const chunkLines = (text, part, chunkId) => {
   );
 };
 
-export function createServe({ emit, writeLine, root, cwd, pid, env }) {
+export function createServe({ emit, writeLine, substituteText, root, cwd, pid, env }) {
   const dir = path.join(root, path.basename(cwd));
   let prewalkArmed = false;
   mkdirSync(dir, { recursive: true });
@@ -148,7 +148,7 @@ export function createServe({ emit, writeLine, root, cwd, pid, env }) {
         return reply({ data: { messages: [], totalMessages: 0 } });
       case 'get_tree': {
         if (!tree) return reply();
-        const text = tree.getTreeFrame(cmd.id);
+        const text = substituteText(tree.getTreeFrame(cmd.id));
         const part = Number(env.REFRACT_FAKE_OMP_TREE_CHUNK_BYTES) || 0;
         if (part > 0) for (const line of chunkLines(text, part, `tree-${cmd.id}`)) writeLine(line);
         else writeLine(text);

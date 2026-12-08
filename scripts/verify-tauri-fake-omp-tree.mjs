@@ -56,7 +56,7 @@ export function createTree({ seedPath, file: initialFile, cwd, newPath }) {
     },
     /**
      * The whole `get_tree` response as JSON text, built without recursion: OMP nests one level per message, and a deep tree would
-     * overflow node's own stack in `JSON.stringify` long before it reaches the Rust parser under test (#2534).
+     * overflow node's own stack in `JSON.stringify` long before it reaches the Rust parser under test.
      */
     getTreeFrame(id) {
       const marks = labels();

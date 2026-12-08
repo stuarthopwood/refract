@@ -1,5 +1,8 @@
 // Splits the child's stdout bytes into lines, refusing any line of `max` bytes or more.
 
+/// Capacity kept after an oversized line is dropped, so one huge line does not pin its memory.
+const RETAINED_CAPACITY: usize = 64 * 1024;
+
 /// Buffers stdout reads and hands each complete, non-empty line to a callback.
 pub(super) struct LineSplitter {
     buf: Vec<u8>,
@@ -53,6 +56,7 @@ impl LineSplitter {
                 self.discarding = true;
             }
             self.buf.clear();
+            self.buf.shrink_to(RETAINED_CAPACITY);
         }
         self.scanned = self.buf.len();
     }

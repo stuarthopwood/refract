@@ -224,6 +224,8 @@ async function main() {
     debugLog(`pid=${process.pid} EMIT ${line}`);
     process.stdout.write(line + '\n');
   }
+  // Tape `$var` values are whole JSON strings; skipping the parse when none appears keeps a deeply nested frame off node's recursive stringify.
+  const substituteText = (text) => (text.includes('"$') ? JSON.stringify(substitute(JSON.parse(text), vars)) : text);
 
   async function advance() {
     while (cursor < tape.length) {
@@ -246,7 +248,7 @@ async function main() {
           debugLog(`pid=${process.pid} WRITE ${text.slice(0, 120)} (${text.length} chars)`);
           process.stdout.write(text + '\n');
         };
-        serve = createServe({ emit, writeLine, root, cwd: process.cwd(), pid: process.pid, env: process.env });
+        serve = createServe({ emit, writeLine, substituteText, root, cwd: process.cwd(), pid: process.pid, env: process.env });
         waitingFor = null;
         return;
       }
