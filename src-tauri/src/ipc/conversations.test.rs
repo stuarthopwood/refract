@@ -191,6 +191,7 @@ impl crate::omp::transcript::synthesis_labels::SynthesisLookup for StubLookup {
         crate::omp::transcript::synthesis_labels::SubagentLabels {
             role: Some(format!("role-of-{tool_call_id}")),
             overall_goal: Some("Ship it".to_string()),
+            stage_title: Some("Ship the flag".to_string()),
         }
     }
 }

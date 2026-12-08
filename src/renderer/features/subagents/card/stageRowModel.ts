@@ -4,7 +4,7 @@ import { plainSummary, stageHeading } from '../../chat/stageMeta'
 import { SUBAGENT_STATUS_LABEL } from '../subagentStatus'
 import type { StageItem, SubAgentItem } from '../viewModel/types'
 
-export type StageRowView = Pick<StageItem, 'agents' | 'cleanTitle' | 'outcomeSummary' | 'rawLabel' | 'status'>
+export type StageRowView = Pick<StageItem, 'agents' | 'cleanTitle' | 'outcomeSummary' | 'status'>
 
 /** The Stage row's spoken name: heading, roll-up, "Running" while running, and the duration once settled (a ticking value is never spoken). */
 export function stageAccessibleName(stage: Pick<StageItem, 'number' | 'cleanTitle' | 'rollupText' | 'status' | 'durationMs'>): string {
@@ -28,14 +28,11 @@ export interface StageRowModel {
   outcome?: string
   /** `outcome` as plain words, for a tooltip or an accessible description. */
   outcomePlain?: string
-  /** Shown only in the header tooltip, and only when it says more than the clean title. */
-  rawLabel?: string
 }
 
 export function stageRowModel(view: StageRowView): StageRowModel {
   const { agents } = view
   const outcome = view.outcomeSummary?.trim() || (view.status === 'running' ? agents.find((agent) => agent.status === 'running')?.liveDetail?.trim() : undefined)
-  const rawLabel = view.rawLabel?.trim()
   const solo = agents.length === 1 ? (agents[0] ?? null) : null
   const repeatsTitle = solo != null && repeatsStageTitle(solo.displayName, view.cleanTitle)
   return {
@@ -43,7 +40,6 @@ export function stageRowModel(view: StageRowView): StageRowModel {
     parallelCount: agents.length > 1 ? agents.length : 0,
     outcome: outcome || undefined,
     outcomePlain: outcome ? plainSummary(outcome) : undefined,
-    rawLabel: rawLabel && rawLabel !== view.cleanTitle ? rawLabel : undefined
   }
 }
 

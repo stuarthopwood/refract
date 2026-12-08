@@ -3,7 +3,7 @@ import type { SubagentRecentStep } from '../../../../shared/model'
 import type { AgentPersona } from '../../../../shared/agentPersonas'
 import { agentDisplay } from './agentDisplay'
 import { formatElapsed } from '../../chat/formatElapsed'
-import { extractContextLabel, resolveStageDependencies, stageOutcomeText, stageRollupText, stripShellSetup, type StageDependency } from '../../chat/stageMeta'
+import { resolveStageDependencies, stageOutcomeText, stageRollupText, stripShellSetup, type StageDependency } from '../../chat/stageMeta'
 import { overallStatus } from '../../chat/subagentChainStatus'
 import { formatHeaderStats } from '../card/headerStats'
 import { countStagesAndAgents } from '../stageCounts'
@@ -44,6 +44,8 @@ export interface AgentInput {
   background?: boolean
   role?: string
   overallGoal?: string
+  /** The Stage's own synthesised title; read from whichever agent of the Stage carries it, like `overallGoal`. */
+  stageTitle?: string
   /** The one-line summary of the agent's result (its first useful line), already extracted by the entry point. */
   resultSummary?: string
   taskSummary?: string
@@ -58,8 +60,6 @@ export interface StageInput {
   id: string
   /** The Stage's identity across surfaces (`stageKeyOf`); numbering looks it up. */
   stageKey: string
-  /** The shared `task()` context, when the source has one. */
-  context?: string
   /** The `agent://` ids this Stage's source text names, already extracted by the entry point. */
   agentRefs: readonly string[]
   agents: AgentInput[]
@@ -143,16 +143,16 @@ export function deriveScenario(stages: readonly StageInput[], numbers?: StageNum
     const rollupText = stageRollupText(counts, agents.length, status === 'running')
     const { startedAt, endedAt } = stageTimeRange(agents)
     const durationMs = startedAt != null && endedAt != null ? endedAt - startedAt : undefined
-    const names = agents.map((agent) => agent.name)
+    const names = agents.map((agent) => agentDisplay(agent, agent.name).displayName)
     const overallGoal = agents.find((agent) => agent.overallGoal)?.overallGoal
-    const rawLabel = input.context ? extractContextLabel(input.context, false) : null
+    const stageTitle = agents.find((agent) => agent.stageTitle)?.stageTitle
     const triggeredBy = draft.dependencies.length > 0 ? draft.dependencies.map((d) => d.agentId).join(', ') : undefined
     const derived = agents.map((agent) => deriveAgent(agent, triggeredBy))
     const outcomeSummary = agents.length === 1 ? derived[0]!.whatItDid : stageOutcomeText(counts, agents.length, status === 'running')
     return {
       id: input.id,
       number: draft.stageIndex,
-      cleanTitle: cleanTitle({ overallGoal, context: input.context, names }),
+      cleanTitle: cleanTitle({ stageTitle, names }),
       status,
       counts,
       rollupText,
@@ -160,7 +160,6 @@ export function deriveScenario(stages: readonly StageInput[], numbers?: StageNum
       isSingleAgent: agents.length === 1,
       dependencies: draft.dependencies,
       agents: derived,
-      ...(rawLabel ? { rawLabel } : {}),
       ...(overallGoal ? { overallGoal } : {}),
       ...(outcomeSummary ? { outcomeSummary } : {}),
       ...(startedAt != null ? { startedAt } : {}),

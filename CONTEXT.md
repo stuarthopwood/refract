@@ -200,8 +200,12 @@ The muted elapsed-time line under a **Session**'s turn in the transcript (spec 0
 _Avoid_: Turn timer (ambiguous: the banner no longer has one)
 
 **Stage**:
-The subagents started by one `task()` call, or by `task()` calls issued together within the same owning assistant message, numbered in turn order (issue #563; gate round 2 architect addendum A: keyed on that message's own id, not transcript adjacency -- reopened history carries no subagent timing to split a later serial call on a different signal). Two or more agents in a Stage are connected by a **Spine** (issue #565). Its name is the first line of its batch brief, after its number ("Stage 1 · Quality gate for #923", issue #941).
+The subagents started by one `task()` call, or by `task()` calls issued together within the same owning assistant message, numbered in turn order (issue #563; gate round 2 architect addendum A: keyed on that message's own id, not transcript adjacency -- reopened history carries no subagent timing to split a later serial call on a different signal). Two or more agents in a Stage are connected by a **Spine** (issue #565). Its title, after its number, is its **Stage title** ("Stage 1 · Audit both gates"), else its agent names joined with `, `; never the first line of its batch brief (issue #2557, FR-841).
 _Avoid_: Batch (in UI text), gate, phase (a phase is a **Todo phase**)
+
+**Stage title**:
+A short title of about 6 words, at most 80 characters, written from the agents' own assignments in the same cached `tiny`-role call as the **Overall goal** and **Role**, so two Stages that share one batch brief still differ. Absent when the `tiny` role is unset or the call fails; the **Stage** then shows its agent names (issue #2557, ADR 0013 Q5).
+_Avoid_: Stage name, label, heading, batch brief line
 
 **Todo task**:
 One item in a **Todo phase** of the agent's own todo list (OMP `todoPhases`), shown in the Todo panel and the Todo **Readout** (issue #1432). In user-facing text "task" means only this; delegated work is a subagent, a **Stage** or a Delegate. The one exception is the model role label "Task" in Settings, the model picker and the composer chip (#1879), which names OMP's `task` role that runs **Subagents**; its description says so. The model role id `task` and the `task()` tool name are protocol identifiers and stay.

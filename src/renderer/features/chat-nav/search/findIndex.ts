@@ -7,7 +7,7 @@ import { groupTurnStages } from '../../chat/groupTurnStages'
 import { reuseUnchangedTurns, splitIntoTurns, type Turn } from '../../chat/splitIntoTurns'
 import { extractTaskGoalPreview, plainSummary, stageHeading } from '../../chat/stageMeta'
 import { rowVisibility } from '../../chat/transcriptRowVisibility'
-import { repeatsStageTitle, stageRowModel } from '../../subagents/card/stageRowModel'
+import { stageRowModel } from '../../subagents/card/stageRowModel'
 import type { SubAgentItem } from '../../subagents/viewModel'
 import { deriveHeader } from '../../subagents/viewModel/derive'
 import type { StageNumbers } from '../../subagents/viewModel/numbering'
@@ -92,14 +92,13 @@ function personaText(displayName: string, title: string | undefined): string {
 }
 
 /**
- * One agent's words as `SubagentCardBody` draws them: a single-agent Stage's flat line is the role, else the name when it adds to
- * the Stage title; a full card is name, role, then the outcome as plain text.
+ * One agent's words as `SubagentCardBody` draws them: a single-agent Stage's flat line is the role (the name is in the Stage header, as the title or the chip);
+ * a full card is name, role, then the outcome as plain text.
  */
-function agentCardRuns(agent: SubAgentItem, flat: boolean, stageTitle: string | null): Array<string | undefined> {
+function agentCardRuns(agent: SubAgentItem, flat: boolean): Array<string | undefined> {
   const { displayName, title, role, whatItDid } = agent
   if (!flat) return [personaText(displayName, title), role, whatItDid ? plainSummary(whatItDid) : undefined]
-  if (role) return [role]
-  return repeatsStageTitle(displayName, stageTitle) ? [] : [personaText(displayName, title)]
+  return role ? [role] : []
 }
 
 function subagentsCardText(stages: readonly StageGroup[]): string {
@@ -114,7 +113,7 @@ function subagentsCardText(stages: readonly StageGroup[]): string {
     const flat = stage.items.length === 1
     // Under the header: the Stage's brief, else a lone agent's goal preview (`ChainStageLine`).
     lines.push(stage.context ?? (flat ? (extractTaskGoalPreview(stage.items[0]!.task) ?? undefined) : undefined))
-    for (const agent of view.agents) lines.push(...agentCardRuns(agent, flat, view.cleanTitle))
+    for (const agent of view.agents) lines.push(...agentCardRuns(agent, flat))
   }
   return lines.filter((line): line is string => !!line).join('\n')
 }

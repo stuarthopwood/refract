@@ -493,6 +493,10 @@ async fn apply_synthesis(agent: &SessionAgent, tool_call_id: &str, synthesis: &S
                     entry.overall_goal = synthesis.overall_goal.clone();
                     changed = true;
                 }
+                if synthesis.stage_title.is_some() {
+                    entry.stage_title = synthesis.stage_title.clone();
+                    changed = true;
+                }
                 if let Some(Some(role)) = synthesis.roles.get(entry.spec_index as usize) {
                     entry.role = Some(role.clone());
                     changed = true;

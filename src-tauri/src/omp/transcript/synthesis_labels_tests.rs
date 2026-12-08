@@ -17,6 +17,7 @@ type Entry = (Option<String>, Vec<Option<String>>);
 #[derive(Default)]
 struct FakeLookup {
     entries: Mutex<HashMap<String, Entry>>,
+    titles: Mutex<HashMap<String, String>>,
     reads: AtomicUsize,
 }
 
@@ -34,20 +35,34 @@ impl FakeLookup {
             .unwrap()
             .insert(tool_call_id.to_string(), (Some(goal.to_string()), roles));
     }
+
+    fn put_title(&self, tool_call_id: &str, title: &str) {
+        self.titles
+            .lock()
+            .unwrap()
+            .insert(tool_call_id.to_string(), title.to_string());
+    }
 }
 
 impl SynthesisLookup for FakeLookup {
     fn labels(&self, tool_call_id: &str, spec_index: u32) -> SubagentLabels {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        self.entries
+        let stage_title = self.titles.lock().unwrap().get(tool_call_id).cloned();
+        let labels = self
+            .entries
             .lock()
             .unwrap()
             .get(tool_call_id)
             .map(|(goal, roles)| SubagentLabels {
                 role: roles.get(spec_index as usize).cloned().flatten(),
                 overall_goal: goal.clone(),
+                stage_title: None,
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        SubagentLabels {
+            stage_title,
+            ..labels
+        }
     }
 }
 
@@ -198,4 +213,52 @@ fn a_labelled_copy_leaves_the_shared_history_unlabelled() {
     };
     assert_eq!(role(&copy), Some(Some("Builder".to_string())));
     assert_eq!(role(&shared), Some(None));
+}
+
+#[test]
+fn a_title_labels_every_row_of_one_call_and_is_omitted_when_unknown() {
+    let lookup = Arc::new(FakeLookup::default());
+    lookup.put_title("call-1", "Wire the flag end to end");
+    let mut state = TranscriptState::new();
+    state.set_synthesis_lookup(lookup);
+    state.apply_frame(&task_start(), false);
+
+    let shown = rows(&state);
+    assert_eq!(shown.len(), 2);
+    for row in &shown {
+        assert_eq!(row["stageTitle"], "Wire the flag end to end");
+    }
+
+    let mut bare = TranscriptState::new();
+    bare.set_synthesis_lookup(FakeLookup::with("call-1", "Goal", &[None, None]));
+    bare.apply_frame(&task_start(), false);
+    for row in rows(&bare) {
+        assert!(row.get("stageTitle").is_none(), "{row}");
+    }
+}
+
+#[test]
+fn a_title_that_lands_after_the_row_labels_it_on_the_next_pass() {
+    let lookup = Arc::new(FakeLookup::default());
+    let mut state = TranscriptState::new();
+    state.set_synthesis_lookup(lookup.clone());
+    state.apply_frame(&task_start(), false);
+    assert!(rows(&state)[0].get("stageTitle").is_none());
+
+    lookup.put_title("call-1", "Wire the flag end to end");
+    assert!(state.relabel_subagents());
+    assert_eq!(rows(&state)[1]["stageTitle"], "Wire the flag end to end");
+}
+
+#[test]
+fn history_replay_picks_the_title_up_from_the_cache() {
+    let lookup = Arc::new(FakeLookup::default());
+    lookup.put_title("call-1", "Wire the flag end to end");
+    let mut state = TranscriptState::from_history(&history());
+
+    assert!(state.set_synthesis_lookup(lookup));
+
+    for row in rows(&state) {
+        assert_eq!(row["stageTitle"], "Wire the flag end to end");
+    }
 }

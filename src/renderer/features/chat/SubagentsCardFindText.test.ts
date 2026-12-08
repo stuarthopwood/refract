@@ -52,7 +52,7 @@ function card(stages: Array<{ title?: string; agents: AgentSpec[] }>): { dom: st
     stage.agents.forEach((agent, specIndex) => {
       const id = `c${stageIndex}:${agent.name}`
       items.push(
-        subagentItem({ name: agent.name, id, toolCallId: `c${stageIndex}`, messageId: `m${stageIndex}`, specIndex, ...(stage.title ? { context: stage.title } : {}) })
+        subagentItem({ name: agent.name, id, toolCallId: `c${stageIndex}`, messageId: `m${stageIndex}`, specIndex, ...(stage.title ? { stageTitle: stage.title } : {}) })
       )
       summaries.push(subagentSummary({ nameOrTask: agent.name, id, toolCallId: `c${stageIndex}`, specIndex, role: agent.role, cardSummary: agent.outcome }))
     })
@@ -102,7 +102,7 @@ describe('Subagents card Find text', () => {
     expect(occurrences(single.dom, 'Flumped')).toBe(occurrences(single.indexed, 'Flumped'))
   })
 
-  it('should_count_an_agent_name_that_only_repeats_the_stage_title_the_same_in_both', () => {
+  it('should_count_a_solo_untitled_stage_name_once_as_the_header_title_in_both', () => {
     expect(occurrences(bare.indexed, 'Orbolt')).toBeGreaterThan(0)
     expect(occurrences(bare.dom, 'Orbolt')).toBe(occurrences(bare.indexed, 'Orbolt'))
   })
@@ -110,5 +110,23 @@ describe('Subagents card Find text', () => {
   it('should_keep_the_stage_number_and_title_as_two_separate_runs', () => {
     expect(multi.indexed.split('\n')).toEqual(expect.arrayContaining(['Stage 1', 'Wibble the widgets']))
     expect(occurrences(multi.dom, 'Stage 1')).toBe(occurrences(multi.indexed, 'Stage 1'))
+  })
+
+  it('should_show_an_untitled_multi_agent_stage_as_stage_number_then_the_agent_names_in_both', () => {
+    const untitled = card([{ agents: [{ name: 'Alpha' }, { name: 'Beta' }] }])
+    const domLines = untitled.dom.split('\n')
+    const stageAt = domLines.indexOf('Stage 1')
+    expect(stageAt).toBeGreaterThanOrEqual(0)
+    expect(domLines[stageAt + 1]).toBe('Alpha, Beta')
+    expect(untitled.indexed.split('\n').slice(0, 4)).toEqual(['Subagents', '1 stage, 2 agents', 'Stage 1', 'Alpha, Beta'])
+    expect(occurrences(untitled.dom, 'Alpha')).toBe(occurrences(untitled.indexed, 'Alpha'))
+  })
+
+  it('should_count_a_solo_untitled_stage_role_and_name_the_same_in_both', () => {
+    const solo = card([{ agents: [{ name: 'Xenon', role: 'Yarrow' }] }])
+    for (const query of ['Yarrow', 'Xenon']) {
+      expect(occurrences(solo.indexed, query)).toBeGreaterThan(0)
+      expect(occurrences(solo.dom, query)).toBe(occurrences(solo.indexed, query))
+    }
   })
 })

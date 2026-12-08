@@ -36,7 +36,7 @@
 // collapsed (`StageContextBrief.tsx` no longer applies `inert` to the whole container -- only an
 // overflowing focusable descendant gets `tabindex="-1"`, restored on expand). Three new Stages:
 // (7) Stage 8, NO context, two agent names sharing a 3-char prefix ("PfxOne"/"PfxTwo") and
-// nothing else to label from -- the `sharedNamePrefix` fallback, "Stage 8 · Pfx", never
+// nothing else to title it from -- the agent-names fallback, "Stage 8 · PfxOne, PfxTwo", never
 // exercised before gate round 2; (8) Stage 9, a SOLO Stage with NO context at all -- its own
 // agent name ("SoloBare") becomes the WHOLE label, "Stage 9 · SoloBare" (gate round 2 fix, item
 // 1's "a solo Stage's own name is not just a bare 'Stage N' fallback" case, the no-context half

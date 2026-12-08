@@ -5,6 +5,7 @@ use super::*;
 fn synthesis(goal: &str) -> Synthesis {
     Synthesis {
         overall_goal: Some(goal.to_string()),
+        stage_title: Some(format!("Title for {goal}")),
         roles: vec![Some("Builder".to_string()), None],
     }
 }
@@ -72,6 +73,65 @@ fn the_file_is_a_camel_case_map_keyed_by_tool_call_id_and_leaves_no_temp_file() 
     assert_eq!(value["t1"]["roles"][0], "Builder");
     assert!(value["t1"]["roles"][1].is_null());
     assert!(tmp_files(dir.path()).is_empty());
+}
+
+#[test]
+fn the_title_is_written_camel_case_and_every_spec_index_reads_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = SynthesisCache::load(dir.path());
+    cache
+        .insert_and_persist("t1", synthesis("Ship it"))
+        .unwrap();
+    let raw = std::fs::read(dir.path().join("subagent-synthesis.json")).unwrap();
+    let value: Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(value["t1"]["stageTitle"], "Title for Ship it");
+
+    let reloaded = SynthesisCache::load(dir.path());
+    for index in 0..2 {
+        assert_eq!(
+            reloaded.labels("t1", index).stage_title.as_deref(),
+            Some("Title for Ship it")
+        );
+    }
+}
+
+#[test]
+fn an_entry_with_no_title_reads_as_none_and_writes_no_key() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("subagent-synthesis.json"),
+        r#"{"old": {"overallGoal": "Fine", "roles": ["A"]}}"#,
+    )
+    .unwrap();
+    let mut cache = SynthesisCache::load(dir.path());
+    assert_eq!(cache.labels("old", 0).stage_title, None);
+    assert_eq!(cache.labels("old", 0).overall_goal.as_deref(), Some("Fine"));
+
+    let mut untitled = synthesis("No title");
+    untitled.stage_title = None;
+    cache.insert_and_persist("t2", untitled).unwrap();
+    let raw = std::fs::read(dir.path().join("subagent-synthesis.json")).unwrap();
+    let value: Value = serde_json::from_slice(&raw).unwrap();
+    assert!(value["t2"].get("stageTitle").is_none());
+}
+
+#[test]
+fn an_over_long_or_blank_title_in_the_file_is_clamped_on_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = "x".repeat(500);
+    std::fs::write(
+        dir.path().join("subagent-synthesis.json"),
+        format!(
+            r#"{{"long": {{"stageTitle": "{long}", "roles": []}}, "blank": {{"stageTitle": "  ", "overallGoal": "Goal", "roles": []}}}}"#
+        ),
+    )
+    .unwrap();
+    let cache = SynthesisCache::load(dir.path());
+    assert_eq!(
+        cache.labels("long", 0).stage_title.unwrap().chars().count(),
+        80
+    );
+    assert_eq!(cache.labels("blank", 0).stage_title, None);
 }
 
 #[test]

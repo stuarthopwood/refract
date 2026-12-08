@@ -17,8 +17,7 @@ export interface Repository extends ProjectTrustFields {
   mcpPolicy?: McpPolicy;
   // Folders omp always asks about for this Project's Sessions (#2525); absolute paths, absent when none.
   restrictedFolders?: string[];
-  // NEVER persisted in `registry.json` -- the remote can change on disk with no Refract action.
-  // Optional only because it is absent until that first computation.
+  // NEVER persisted in `registry.json` (the remote can change on disk with no Refract action); absent until first computed.
   remote?: RepositoryRemote;
 }
 
@@ -28,8 +27,7 @@ export type ProjectColor = { kind: 'preset'; id: string } | { kind: 'custom'; he
 /** `unknown` means detection could not confirm either way, never conflated with a confirmed `none`. */
 export type RepositoryRemote =
   | { kind: 'none' }
-  // `owner` and `repo` come from the remote URL path (credentials never included); absent when the
-  // path does not hold two segments.
+  // `owner` and `repo` come from the remote URL path (no credentials); absent when it holds fewer than two segments.
   | { kind: 'has'; host: string; owner?: string; repo?: string }
   | { kind: 'unknown' };
 
@@ -93,8 +91,7 @@ export type ReadoutKind =
 /** One-shot composer-clock alarm (#1426); `fireAtMs` is a UTC epoch in ms and `active` turns false once it fires. */
 export interface Alarm { id: string; label: string; fireAtMs: number; active: boolean }
 /** Alarm list and label caps; the Rust store enforces the same values (`store/alarms.rs`). */
-export const MAX_ALARMS = 20
-export const MAX_ALARM_LABEL_CHARS = 80
+export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
 export type PersonalAgentOrbPlacement = 'chat' | 'composer' | 'row';
@@ -377,6 +374,8 @@ export interface SubagentSummary {
   role?: string;
   /** The orchestration's goal, at most 120 characters; the same on every agent of one `toolCallId`. */
   overallGoal?: string;
+  /** The Stage's own title, at most 80 characters, written from the agents' assignments and never the shared context. Omitted when unknown. */
+  stageTitle?: string;
   /** Files the agent touched: at most 50, deduplicated, first-seen order. Live only, so best-effort. */
   filesTouched?: string[];
   /** The agent's last steps, newest last, at most 5. Live only. */
@@ -456,6 +455,7 @@ export type TranscriptItem =
       role?: string;
       /** From the synthesis cache only; at most 120 characters, the same on every agent of one `toolCallId`. */
       overallGoal?: string;
+      stageTitle?: string;
       messageId: string;
     }
   | {

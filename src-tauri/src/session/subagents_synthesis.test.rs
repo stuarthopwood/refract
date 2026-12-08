@@ -182,8 +182,15 @@ fn the_prompt_asks_for_the_json_shape_and_never_leaks_the_tool_call_id() {
     let mut input = input(1);
     input.tool_call_id = "toolcall-secret".into();
     let prompt = build_prompt(&input);
-    assert!(prompt.contains(r#"{"overallGoal": "...", "roles": ["..."]}"#));
+    assert!(prompt.contains(r#"{"stageTitle": "...", "overallGoal": "...", "roles": ["..."]}"#));
     assert!(!prompt.contains("toolcall-secret"));
+}
+
+#[test]
+fn the_prompt_tells_the_model_to_title_the_stage_from_the_agents_not_the_context() {
+    let prompt = build_prompt(&input(2));
+    assert!(prompt.contains("stageTitle: a title of about six words, at most 80 characters"));
+    assert!(prompt.contains("leave the Context out of it"));
 }
 
 // ---- parse_reply ----
@@ -261,6 +268,51 @@ fn wrong_typed_and_blank_entries_are_dropped_and_the_rest_kept() {
 fn newlines_inside_a_label_collapse_to_one_line() {
     let parsed = parse_reply(r#"{"overallGoal": "Ship\n  the   card"}"#, 0).unwrap();
     assert_eq!(parsed.overall_goal.as_deref(), Some("Ship the card"));
+}
+
+#[test]
+fn a_stage_title_is_kept_cut_on_a_char_boundary_and_a_title_only_reply_parses() {
+    let long = "é".repeat(200);
+    let reply = format!(r#"{{"stageTitle": "{long}"}}"#);
+    let parsed = parse_reply(&reply, 2).unwrap();
+    assert_eq!(parsed.stage_title.unwrap().chars().count(), 80);
+    assert_eq!(parsed.overall_goal, None);
+    assert_eq!(parsed.roles, vec![None, None]);
+
+    let kept = parse_reply(r#"{"stageTitle": "Wire the flag\n  end to end"}"#, 0).unwrap();
+    assert_eq!(
+        kept.stage_title.as_deref(),
+        Some("Wire the flag end to end")
+    );
+}
+
+#[test]
+fn a_blank_or_wrong_typed_stage_title_is_dropped_and_the_goal_still_parses() {
+    for title in ["\"  \"", "7", "null", "[\"a\"]"] {
+        let reply = format!(r#"{{"stageTitle": {title}, "overallGoal": "Do it"}}"#);
+        let parsed = parse_reply(&reply, 1).unwrap();
+        assert_eq!(parsed.stage_title, None, "{title}");
+        assert_eq!(parsed.overall_goal.as_deref(), Some("Do it"), "{title}");
+    }
+    assert_eq!(parse_reply(r#"{"stageTitle": "  "}"#, 1), None);
+}
+
+#[test]
+fn a_title_read_back_from_a_hand_edited_file_is_clamped_like_a_reply() {
+    let clamped = Synthesis {
+        stage_title: Some("x".repeat(500)),
+        overall_goal: None,
+        roles: Vec::new(),
+    }
+    .clamped();
+    assert_eq!(clamped.stage_title.unwrap().chars().count(), 80);
+    let blank = Synthesis {
+        stage_title: Some("  ".into()),
+        overall_goal: None,
+        roles: Vec::new(),
+    }
+    .clamped();
+    assert_eq!(blank.stage_title, None);
 }
 
 #[test]

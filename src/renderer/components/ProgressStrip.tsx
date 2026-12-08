@@ -123,7 +123,7 @@ export function ProgressStrip({ value, max, label, doneText, state = 'ok', segme
           return (
             <Tooltip key={index}>
               <TooltipTrigger asChild>{block}</TooltipTrigger>
-              <TooltipContent>{segment.label}</TooltipContent>
+              <TooltipContent className="break-words">{segment.label}</TooltipContent>
             </Tooltip>
           )
         })
