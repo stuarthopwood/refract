@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeItem } from './checklist-fixtures'
-import { byteLength, canRefocusAfterSend, canRunWithAgent, deliveryLine, derivePresentation, dismissForm, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, runWithAgentLabel, runWithAgentReason, sendBlock, sendLabel, shouldFocusOnOpen, showsRunWithAgent, submitAndRefocus } from './item-controls'
+import { byteLength, canRefocusAfterSend, canRunWithAgent, deliveryLine, derivePresentation, dismissForm, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, runWithAgentReason, sendBlock, sendLabel, shouldFocusOnOpen, showsRunWithAgent, submitAndRefocus } from './item-controls'
 
 describe('item-controls', () => {
   it('awaiting_input_when_requires_value_and_no_value', () => {
@@ -102,9 +102,14 @@ describe('item-controls', () => {
     expect(focus).toHaveBeenCalledOnce()
   })
 
-  it('run_with_agent_label_says_what_the_step_is_doing', () => {
-    expect(runWithAgentLabel(makeItem({ id: 'a' }))).toBe('Run with agent')
-    expect(runWithAgentLabel(makeItem({ id: 'a', status: 'in_progress' }))).toBe('Agent is doing this item')
+  it('a_shared_step_the_agent_is_running_stays_shown_but_cannot_be_sent_again_and_needs_no_reason', () => {
+    for (const owner of ['agent', 'either'] as const) {
+      const working = makeItem({ id: 'a', owner, status: 'in_progress' })
+      expect(showsRunWithAgent(working)).toBe(true)
+      expect(canRunWithAgent(working)).toBe(false)
+      expect(runWithAgentReason(working, true)).toBeNull()
+      expect(runWithAgentReason(working, false)).toBeNull()
+    }
   })
 
   it('run_with_agent_reason_names_every_unfinished_dependency_without_first', () => {
@@ -119,9 +124,16 @@ describe('item-controls', () => {
     expect(runWithAgentReason(plain, false)).toContain('not running')
   })
 
-  it('run_with_agent_reason_is_null_when_the_row_already_says_why', () => {
-    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true }), true)).toBeNull()
-    expect(runWithAgentReason(makeItem({ id: 'a', status: 'in_progress' }), false)).toBeNull()
+  it('run_with_agent_reason_for_a_row_that_needs_a_value_says_to_add_one_first', () => {
+    const reason = 'Add a value first, then the agent can do this item.'
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true }), true)).toBe(reason)
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'agent' }), true)).toBe(reason)
+    expect(runWithAgentReason(makeItem({ id: 'a', requiresValue: true, value: 'v', valueBy: 'developer' }), true)).toBeNull()
+  })
+
+  it('run_with_agent_reason_is_null_when_the_button_is_not_shown', () => {
+    expect(runWithAgentReason(makeItem({ id: 'a', owner: 'human' }), false)).toBeNull()
+    expect(runWithAgentReason(makeItem({ id: 'a', status: 'complete' }), false)).toBeNull()
   })
 
   it('a_note_is_stale_once_the_revision_or_the_status_moves', () => {

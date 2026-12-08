@@ -1,19 +1,22 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Button } from '@/components/ui/button'
 import { TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { markupText } from '@/features/settings/markupText'
 import type * as DraftsModule from '@/state/checklist-drafts'
 import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
+import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { sendItemAction } from '@/state/checklist-item-send'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import type * as AskValueDrawerModule from './AskValueDrawer'
+import type * as ButtonModule from '@/components/ui/button'
 import { ChecklistItemControls, ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
 import { drawerTriggerId } from './row-drawers'
 import { dismissForm, submitAndRefocus, type ItemFormMode } from './item-controls'
 
-const captured = vi.hoisted(() => ({ onSend: null as ((mode: 'ask' | 'value') => void) | null }))
+const captured = vi.hoisted(() => ({ onSend: null as ((mode: 'ask' | 'value') => void) | null, onRun: null as ((event: unknown) => void) | null }))
 
 vi.mock('@/state/checklist-item-send', () => ({ sendItemAction: vi.fn() }))
 
@@ -36,6 +39,19 @@ vi.mock('./AskValueDrawer', async (importOriginal) => {
   }
 })
 
+// Records the Run with agent button's click handler and still renders the real button.
+vi.mock('@/components/ui/button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>()
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      const label = props['aria-label']
+      if (typeof label === 'string' && label.startsWith('Run with agent')) captured.onRun = props.onClick as (event: unknown) => void
+      return actual.Button(props)
+    }
+  }
+})
+
 type Props = Parameters<typeof ChecklistItemControlsView>[0]
 
 const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props => ({
@@ -45,7 +61,6 @@ const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props =
   agentRunning: true,
   inFlight: false,
   note: undefined,
-  focused: false,
   onToggle: () => {},
   onNeedsValue: () => {},
   onRunWithAgent: () => {},
@@ -151,32 +166,58 @@ describe('ChecklistItemControls', () => {
     expect(blocked).not.toHaveBeenCalled()
   })
 
-  it('run_with_agent_stays_mounted_aria_disabled_while_in_progress', () => {
+  it('run_with_agent_stays_one_aria_disabled_busy_button_with_its_label_while_in_progress', () => {
     const onRunWithAgent = vi.fn()
-    const working = makeItem({ id: 'a', status: 'in_progress' })
+    const working = makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress' })
     const markup = html(working)
-    // The in-flight control is an icon-only spinner button, so its words are the aria-label.
-    const tagMatch = /<button[^>]*aria-label="Agent is doing this item: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
-    expect(tagMatch).toContain('aria-disabled="true"')
-    expect(tagMatch).toContain('aria-busy="true"')
-    expect(tagMatch).not.toMatch(/\sdisabled=""/)
+    const tag = runTag(markup)
+    expect(tag).toContain('aria-disabled="true"')
+    expect(tag).toContain('aria-busy="true"')
+    expect(tag).not.toMatch(/\sdisabled=""/)
+    // The name starts with the visible label (WCAG 2.5.3) and says in words that the agent has the item.
+    expect(tag).toContain('aria-label="Run with agent: Write the spec (Agent is doing this item)"')
+    expect(markupText(markup)).toContain('Run with agent')
+    expect(tag).not.toContain('aria-describedby')
     const button = buttonWith(view(working, { onRunWithAgent }), isRunWithAgent)
     ;(button?.props.onClick as () => void)()
     expect(onRunWithAgent).not.toHaveBeenCalled()
-    expect(markupText(markup)).not.toContain('Run with agent')
+  })
+
+  describe('focus survives the state change', () => {
+    // Element types from the root down to the Run with agent button: the same path and type mean React keeps the same DOM node, and so focus.
+    const pathToRun = (root: ReactNode, trail: unknown[] = []): unknown[] | null => {
+      let found: unknown[] | null = null
+      Children.forEach(root, (child) => {
+        if (found !== null || !isValidElement<Record<string, unknown>>(child)) return
+        const next = [...trail, child.type]
+        found = isRunWithAgent(child.props) ? next : pathToRun(child.props.children as ReactNode, next)
+      })
+      return found
+    }
+
+    it('idle_in_flight_and_working_render_the_same_element_at_the_same_place', () => {
+      const idle = pathToRun(view(makeItem({ id: 'a' })))
+      expect(idle).not.toBeNull()
+      expect(pathToRun(view(makeItem({ id: 'a' }), { inFlight: true }))).toEqual(idle)
+      expect(pathToRun(view(makeItem({ id: 'a', status: 'in_progress' })))).toEqual(idle)
+      expect(pathToRun(view(makeItem({ id: 'a', status: 'in_progress' }), { agentRunning: false }))).toEqual(idle)
+    })
   })
 
   it.each([
-    { owner: 'agent', status: 'next', shown: true },
-    { owner: 'either', status: 'next', shown: true },
-    { owner: 'human', status: 'next', shown: false },
-    { owner: 'agent', status: 'complete', shown: false },
-    { owner: 'either', status: 'complete', shown: false },
-    { owner: 'human', status: 'complete', shown: false },
-    { owner: 'agent', status: 'in_progress', shown: false },
-    { owner: 'either', status: 'in_progress', shown: false }
-  ] as const)('run_with_agent_label_for_a_$owner_step_that_is_$status_is_shown_$shown', ({ owner, status, shown }) => {
-    const markup = html(makeItem({ id: 'a', owner, status }))
+    { owner: 'agent', status: 'next', waiting: false, shown: true },
+    { owner: 'either', status: 'next', waiting: false, shown: true },
+    { owner: 'either', status: 'next', waiting: true, shown: true },
+    { owner: 'human', status: 'next', waiting: false, shown: false },
+    { owner: 'human', status: 'next', waiting: true, shown: false },
+    { owner: 'agent', status: 'complete', waiting: false, shown: false },
+    { owner: 'either', status: 'complete', waiting: false, shown: false },
+    { owner: 'human', status: 'complete', waiting: false, shown: false },
+    { owner: 'agent', status: 'in_progress', waiting: false, shown: true },
+    { owner: 'either', status: 'in_progress', waiting: false, shown: true },
+    { owner: 'human', status: 'in_progress', waiting: false, shown: false }
+  ] as const)('Run with agent for a $owner step that is $status and waiting=$waiting is shown=$shown', ({ owner, status, waiting, shown }) => {
+    const markup = html(makeItem({ id: 'a', owner, status, ...(waiting ? { dependsOn: ['3'], waitingOn: ['3'] } : {}) }))
     expect(markupText(markup).includes('Run with agent')).toBe(shown)
     expect(runTag(markup) !== '').toBe(shown)
   })
@@ -232,27 +273,42 @@ describe('ChecklistItemControls', () => {
   })
 
   it('hint_is_text_linked_by_aria_describedby', () => {
-    const markup = html(makeItem({ id: 'a' }), { agentRunning: false, focused: true })
+    const markup = html(makeItem({ id: 'a' }), { agentRunning: false, open: true })
     const describedBy = /aria-describedby="([^"]+)"/.exec(markup)?.[1] ?? ''
     expect(describedBy).not.toBe('')
     expect(markup).toMatch(new RegExp(`<p id="${describedBy}" class="(?![^"]*sr-only)[^"]*text-xs`))
     expect(markupText(markup)).toContain('The agent is not running')
   })
 
-  // Focus leaving this item's controls (a click elsewhere) hides the hint between that click's mousedown and mouseup; an in-flow hint would slide a control below it out from under the pointer, so the click lands on nothing (#2226).
   describe('hint layout', () => {
     const hintClasses = (markup: string): string => /<p id="[^"]*-do-hint" class="([^"]*)"/.exec(markup)?.[1] ?? ''
+    const stopped = 'The agent is not running, so it cannot do this item.'
 
-    it('a_hint_shown_only_by_focus_floats_over_what_follows_without_taking_the_pointer', () => {
-      const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, focused: true }))
-      expect(classes).toContain('absolute')
-      expect(classes).toContain('pointer-events-none')
+    it('a_blocked_run_with_agent_has_one_visible_reason_the_tooltip_and_the_description_stays_for_screen_readers', () => {
+      // Focus on this button or on Ask or Schedule beside it must never float a second copy of the reason over what follows.
+      const item = makeItem({ id: 'a' })
+      const props = { agentRunning: false }
+      const markup = html(item, props)
+      expect(hintClasses(markup)).toContain('sr-only')
+      expect(hintClasses(markup)).not.toContain('absolute')
+      expect(describedText(markup, runTag(markup))).toBe(stopped)
+      expect(tooltipTexts(view(item, props))).toEqual([stopped])
     })
 
     it('a_hint_shown_by_an_open_form_stays_in_the_flow', () => {
       const classes = hintClasses(html(makeItem({ id: 'a' }), { agentRunning: false, open: true }))
       expect(classes).toContain('text-xs text-muted-foreground')
       expect(classes).not.toContain('absolute')
+    })
+
+    it('a_row_that_needs_a_value_keeps_a_disabled_run_with_agent_that_says_why', () => {
+      const needing = makeItem({ id: 'a', requiresValue: true })
+      const markup = html(needing)
+      const tag = runTag(markup)
+      const reason = 'Add a value first, then the agent can do this item.'
+      expect(tag).toContain('aria-disabled="true"')
+      expect(describedText(markup, tag)).toBe(reason)
+      expect(tooltipTexts(view(needing))).toEqual([reason])
     })
   })
 
@@ -399,6 +455,43 @@ describe('ChecklistItemControls', () => {
     ] as const)('$name reaches the send path as the chosen action with the typed text unchanged', ({ mode, agentRunning }) => {
       sendFrom(agentRunning, mode)
       expect(sendItemAction).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', itemId: 'a', action: mode, text: typed, agentRunning })
+    })
+  })
+
+  describe('running with the agent from the container', () => {
+    beforeEach(() => {
+      captured.onRun = null
+      useChecklistStore.getState().takeAnnouncement('s1')
+      vi.mocked(sendItemAction).mockReset()
+      // The tooltip trigger composes its own click handler, which clears a timer on `window`; this suite has no DOM.
+      vi.stubGlobal('window', { clearTimeout, setTimeout })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const press = (agentRunning: boolean): void => {
+      const item = makeItem({ id: 'a', text: 'Write the spec' })
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item, agentRunning })))
+      expect(captured.onRun).not.toBeNull()
+      captured.onRun?.({})
+    }
+
+    it('pressing_sends_the_complete_action_for_the_item', () => {
+      press(true)
+      expect(sendItemAction).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', itemId: 'a', action: 'complete', agentRunning: true })
+    })
+
+    it('pressing_announces_the_start_in_the_checklist_live_region', () => {
+      press(true)
+      expect(useChecklistStore.getState().takeAnnouncement('s1')?.message).toBe('Running with agent: Write the spec')
+    })
+
+    it('a_press_on_a_blocked_button_sends_and_announces_nothing', () => {
+      press(false)
+      expect(sendItemAction).not.toHaveBeenCalled()
+      expect(useChecklistStore.getState().takeAnnouncement('s1')).toBeNull()
     })
   })
 })

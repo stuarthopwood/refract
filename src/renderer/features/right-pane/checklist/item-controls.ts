@@ -26,23 +26,21 @@ export const canRunWithAgent = (item: ChecklistItem): boolean => {
   return !item.requiresValue || (item.value !== undefined && item.value !== '' && item.valueBy === 'developer')
 }
 
+/** The visible label on the one "Run with agent" button, whatever state the item is in. */
 export const RUN_WITH_AGENT_LABEL = 'Run with agent'
 export const IN_PROGRESS_LABEL = 'Agent is doing this item'
+export const NEEDS_VALUE_REASON = 'Add a value first, then the agent can do this item.'
 
-/** What the button says on its face; an item the agent is on stays shown, with its state in words. */
-export const runWithAgentLabel = (item: ChecklistItem): string => (item.status === 'in_progress' ? IN_PROGRESS_LABEL : RUN_WITH_AGENT_LABEL)
+/** The button's accessible name: it starts with the visible label (WCAG 2.5.3) and, while the agent has the item, says so in words. */
+export const runWithAgentName = (item: ChecklistItem): string => `${RUN_WITH_AGENT_LABEL}: ${item.text}${item.status === 'in_progress' ? ` (${IN_PROGRESS_LABEL})` : ''}`
 
-/** Why "Run with agent" cannot go: the one text the tooltip, the accessible description and the line beside the button share; null when it can, or when the label or the row's own needs-value line already says so. */
+/** Why "Run with agent" cannot go: the one text the tooltip, the accessible description and the line beside the button share; null when it can, when the button is not shown, or when the agent already has the item. */
 export const runWithAgentReason = (item: ChecklistItem, agentRunning: boolean): string | null => {
-  if (item.status === 'in_progress') return null
+  if (!showsRunWithAgent(item) || item.status === 'in_progress') return null
   if (isWaiting(item)) return waitingLabel(item.waitingOn ?? [])
   if (!agentRunning) return 'The agent is not running, so it cannot do this item.'
-  if (needsValueToTick(item)) return null
-  return canRunWithAgent(item) ? null : 'Add a value first, then the agent can do this item.'
+  return canRunWithAgent(item) ? null : NEEDS_VALUE_REASON
 }
-
-/** The reason line is shown only where the developer is working, so a stopped agent is not repeated on every row. */
-export const showsRunWithAgentReason = (reason: string | null, open: boolean, focused: boolean): boolean => reason !== null && (open || focused)
 
 const encoder = new TextEncoder()
 

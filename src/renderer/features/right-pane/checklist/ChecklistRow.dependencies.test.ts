@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
 import { dependsOnLabel } from './DependsOnDisclosure'
 import { makeItem } from './checklist-fixtures'
-import { canRunWithAgent, runWithAgentLabel, runWithAgentReason } from './item-controls'
+import { canRunWithAgent, runWithAgentReason } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { useChecklistHighlightStore } from '@/state/checklist-highlight'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -90,7 +90,7 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
   it('a_waiting_row_renders_its_run_button_aria_disabled_with_the_reason_attached', () => {
     for (const item of [chain, join]) {
       const html = render(item)
-      const runButton = html.match(new RegExp(`<button[^>]*aria-label="${runWithAgentLabel(item)}: ${item.text}"[^>]*>`))?.[0]
+      const runButton = html.match(new RegExp(`<button[^>]*aria-label="Run with agent: ${item.text}"[^>]*>`))?.[0]
       expect(runButton, item.id).toContain('aria-disabled="true"')
       expect(runButton, item.id).toContain('aria-describedby=')
     }

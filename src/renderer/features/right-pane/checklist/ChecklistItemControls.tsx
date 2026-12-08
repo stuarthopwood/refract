@@ -1,7 +1,8 @@
 import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
-import { Spinner } from '@/components/ui/spinner'
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/IconButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
@@ -22,11 +23,11 @@ import {
   derivePresentation,
   dismissForm,
   isNoteStale,
-  runWithAgentLabel,
+  RUN_WITH_AGENT_LABEL,
+  runWithAgentName,
   runWithAgentReason,
   shouldFocusOnOpen,
   showsRunWithAgent,
-  showsRunWithAgentReason,
   submitAndRefocus,
   itemTargetSession,
   type ItemFormMode
@@ -39,8 +40,6 @@ interface ControlsViewProps {
   agentRunning: boolean
   inFlight: boolean
   note: ItemNote | undefined
-  /** Focus is somewhere inside this item's controls. */
-  focused: boolean
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
   /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
@@ -58,8 +57,6 @@ interface ControlsViewProps {
   drawer?: ReactNode
   /** The DOM id of the control that opened the Ask / Value drawer, which a close returns focus to. */
   triggerId?: string
-  onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
   /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
   onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
@@ -74,13 +71,6 @@ interface ControlsViewProps {
 /** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
 const VALUE_TITLE_MAX = 200
 
-/** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
-function hintClassName(shown: boolean, open: boolean): string {
-  if (!shown) return 'sr-only'
-  if (open) return 'text-xs text-muted-foreground'
-  return 'pointer-events-none absolute left-0 top-full z-10 mt-1 w-max max-w-full rounded-sm border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md'
-}
-
 /** The per-item buttons and the one open form; a pure view so it can be tested without a DOM. */
 export function ChecklistItemControlsView({
   item,
@@ -89,7 +79,6 @@ export function ChecklistItemControlsView({
   agentRunning,
   inFlight,
   note,
-  focused,
   rootRef,
   disclosureRef,
   valueSetRef,
@@ -100,8 +89,6 @@ export function ChecklistItemControlsView({
   belowRail,
   drawer,
   triggerId,
-  onFocusWithin,
-  onBlurWithin,
   onToggle,
   onNeedsValue,
   onRunWithAgent,
@@ -115,14 +102,14 @@ export function ChecklistItemControlsView({
   const awaitingInput = derivePresentation(item) === 'awaiting_input'
   const runWithAgent = showsRunWithAgent(item)
   const reason = runWithAgent ? runWithAgentReason(item, agentRunning) : null
-  const reasonShown = showsRunWithAgentReason(reason, open, focused)
+  const reasonVisible = reason !== null && open
   const working = item.status === 'in_progress'
   const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
   return (
-    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
+    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1">
       <ChecklistRail
         metadata={[
           ...metaStart,
@@ -174,48 +161,34 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {runWithAgent &&
-            (working ? (
-              <IconButton
-                size="icon-xs"
-                label={`${runWithAgentLabel(item)}: ${item.text}`}
-                // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-                aria-disabled={runBlocked}
-                aria-busy
-                aria-describedby={runBlocked && reason !== null ? hintId : undefined}
-                onClick={() => {
-                  if (!runBlocked) onRunWithAgent()
-                }}
-              >
-                <Spinner />
-              </IconButton>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    className="aria-disabled:text-muted-foreground"
-                    type="button"
-                    variant="ghost"
-                    size="xs-compact"
-                    aria-disabled={runBlocked}
-                    aria-label={`${runWithAgentLabel(item)}: ${item.text}`}
-                    aria-describedby={runBlocked && reason !== null ? hintId : undefined}
-                    loading={inFlight}
-                    onClick={() => {
-                      if (!runBlocked) onRunWithAgent()
-                    }}
-                  >
-                    {runWithAgentLabel(item)}
-                  </Button>
-                </TooltipTrigger>
-                {reason !== null && <TooltipContent>{reason}</TooltipContent>}
-              </Tooltip>
-            ))}
+          {runWithAgent && (
+            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className={cn(ARIA_DISABLED_DIM_CLASS, 'aria-disabled:hover:bg-transparent aria-disabled:hover:text-foreground')}
+                  type="button"
+                  variant="ghost"
+                  size="xs-compact"
+                  aria-disabled={runBlocked}
+                  aria-label={runWithAgentName(item)}
+                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                  loading={inFlight || working}
+                  onClick={() => {
+                    if (!runBlocked) onRunWithAgent()
+                  }}
+                >
+                  {RUN_WITH_AGENT_LABEL}
+                </Button>
+              </TooltipTrigger>
+              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+            </Tooltip>
+          )}
         </>
       </ChecklistRail>
       {belowRail}
       {reason !== null && (
-        <p id={hintId} className={hintClassName(reasonShown, open)}>
+        <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
           {reason}
         </p>
       )}
@@ -297,7 +270,6 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const closeTarget = () => (openedFromValueSet.current ? valueSetTarget : disclosureTarget)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
-  const [focused, setFocused] = useState(false)
   const text = draft?.text ?? ''
 
   useEffect(() => {
@@ -332,7 +304,6 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       agentRunning={agentRunning}
       inFlight={inFlight}
       note={note}
-      focused={focused}
       rootRef={rootRef}
       disclosureRef={disclosureRef}
       valueSetRef={valueSetRef}
@@ -343,16 +314,15 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       belowRail={belowRail}
       drawer={sideDrawer}
       triggerId={openDrawer?.triggerId}
-      onFocusWithin={() => setFocused(true)}
-      onBlurWithin={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-      }}
       onToggle={(returnFocusTo) => (open ? dismissForm(() => drafts().closeDrawer(key), returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
       onNeedsValue={(openedFrom) => {
         openForm(openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
-      onRunWithAgent={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
+      onRunWithAgent={() => {
+        useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
+        void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })
+      }}
       onTextChange={(next) => drafts().setText(key, next)}
       onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
       onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}

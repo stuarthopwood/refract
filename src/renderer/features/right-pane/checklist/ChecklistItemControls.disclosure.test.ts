@@ -107,7 +107,6 @@ describe('Value set toggle', () => {
     agentRunning: true,
     inFlight: false,
     note: undefined,
-    focused: false,
     onToggle: () => {},
     onNeedsValue: () => {},
     onRunWithAgent: () => {},
