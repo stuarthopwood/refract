@@ -16,6 +16,7 @@ use crate::store::settings::{ApprovalMode, SettingsStore};
 
 mod ask_answers;
 mod ask_frame;
+mod auto_handoff_steps;
 mod chat;
 mod chat_restore;
 mod checklist_cards;
@@ -30,6 +31,7 @@ mod frame;
 pub mod goal;
 mod handoff;
 mod handoff_queue;
+mod lane_state;
 mod lane_support;
 mod launch;
 mod launch_failure;

@@ -41,7 +41,13 @@ async fn stopping_for_a_handoff_kills_this_sessions_process_and_no_other() {
     // No frame listener runs in the fixture, so the wait for `Stopped` may give up; only the kill is asserted.
     let _ = fx.agent.stop_own_process_for_handoff().await;
 
-    assert!(own.request(json!({ "type": "get_state" }), 2_000).await.is_err());
-    assert!(other.request(json!({ "type": "get_state" }), 5_000).await.is_ok());
+    assert!(own
+        .request(json!({ "type": "get_state" }), 2_000)
+        .await
+        .is_err());
+    assert!(other
+        .request(json!({ "type": "get_state" }), 5_000)
+        .await
+        .is_ok());
     fx.stop_live_session("other").await;
 }
