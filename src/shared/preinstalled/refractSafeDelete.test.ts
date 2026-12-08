@@ -110,6 +110,11 @@ const BLOCKED: Array<[string, string, string]> = [
   ['rm -rf {\\},..}', 'target "{\\},..}"', 'rm'],
   ['rm -rf {a\\},..}', 'target "{a\\},..}"', 'rm'],
   ['rm -rf x{a\\},..}', 'target "x{a\\},..}"', 'rm'],
+  ['rm -rf {\\{,..}', 'target "{\\{,..}"', 'rm'],
+  ['rm -rf x{a\\{,..}', 'target "x{a\\{,..}"', 'rm'],
+  ["rm -rf {a,'}',..}", 'target "{a,},..}"', 'rm'],
+  ['rm -rf {a,"}",..}', 'target "{a,},..}"', 'rm'],
+  ["rm -rf {a,'{',..}", 'target "{a,{,..}"', 'rm'],
   ['A+=1 rm -rf .', 'target "."', 'rm'],
   ['find $HOME -delete', 'starts at "$HOME"', 'find'],
   ['sudo find .. -delete', 'starts at ".."', 'find'],
@@ -688,6 +693,9 @@ const BACKSLASH_AND_BRACE_FORMS: GitRow[] = [
   ['git branch {a\\},--force} -d x', 'git branch'],
   ['git worktree {a\\},remove} p', 'git worktree'],
   ['git reset {a\\},--hard}', 'git reset'],
+  ['git branch {\\{,-D} x', 'git branch'],
+  ["git branch {x,'}',-D} y", 'git branch'],
+  ["git checkout -- {a,'}',.}", 'git checkout'],
 ]
 
 // Nested braces, per-token backslashes, a dynamic -c key, cmd variables, an escaped env assignment and a dashed git binary.
