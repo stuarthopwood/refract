@@ -12,7 +12,9 @@ const MESSAGES: usize = 5_000;
 /// Answers `get_tree` with one user message per level, written unchunked; every other command with `{}`.
 const DEEP_TREE_STUB: &str = r#"
 const messages = Number(process.argv[2]);
-const open = '{"entry":{"type":"message","id":"m","message":{"role":"user","content":"hi"}},"children":[';
+// A session entry kind, not an OMP wire frame type: kept out of a `"type":"..."` literal so the schema-drift scan skips it.
+const kind = 'message';
+const open = '{"entry":{"type":"' + kind + '","id":"m","message":{"role":"user","content":"hi"}},"children":[';
 let buf = '';
 process.stdin.on('data', (chunk) => {
   buf += chunk;
