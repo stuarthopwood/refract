@@ -1,3 +1,6 @@
+use std::future::Future;
+use std::pin::Pin;
+
 use super::*;
 
 #[test]
@@ -240,4 +243,138 @@ fn the_rare_tools_value_is_read_under_whichever_key_omp_lists() {
         effective_from_list(&json!({}))["tools.commands"],
         json!(true)
     );
+}
+
+#[test]
+fn no_advisor_key_has_a_refract_default() {
+    for key in ["modelRoles.advisor", "advisor.reviewMode"] {
+        assert_eq!(default_for(key), Some(Value::Null), "{key}");
+        assert!(!defaults().contains_key(key), "{key}");
+    }
+    let none = effective_from_list(&json!({}));
+    assert!(!none.contains_key("modelRoles.advisor"));
+    assert!(!none.contains_key("advisor.reviewMode"));
+}
+
+/// Serves `modelRoles` from `roles` and records every call's argv.
+struct RoleOmp {
+    roles: Value,
+    calls: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+impl RoleOmp {
+    fn new(roles: Value) -> Self {
+        Self {
+            roles,
+            calls: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The `config set` calls as `(key, parsed json)`.
+    fn sets(&self) -> Vec<(String, Value)> {
+        let calls = self.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|c| c[1] == "set")
+            .map(|c| (c[2].clone(), serde_json::from_str(&c[5]).unwrap()))
+            .collect()
+    }
+
+    fn resets(&self) -> Vec<String> {
+        let calls = self.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|c| c[1] == "reset")
+            .map(|c| c[2].clone())
+            .collect()
+    }
+}
+
+impl OmpExecutor for RoleOmp {
+    fn call<'a>(
+        &'a self,
+        args: &'a [String],
+        _failure_message: &'a str,
+        _strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.calls.lock().unwrap().push(args.to_vec());
+            match args[1].as_str() {
+                "get" => Ok(json!({ "value": self.roles }).to_string()),
+                _ => Ok("{}".to_string()),
+            }
+        })
+    }
+}
+
+fn config_file(name: &str, text: Option<&str>) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("refract-values-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("config.yml");
+    if let Some(text) = text {
+        std::fs::write(&file, text).unwrap();
+    }
+    file
+}
+
+#[tokio::test]
+async fn choosing_an_advisor_with_no_stored_review_mode_turns_review_on() {
+    for (name, text) in [
+        ("absent", None),
+        ("other-keys", Some("advisor:\n  enabled: true\n")),
+    ] {
+        let file = config_file(&format!("advisor-new-{name}"), text);
+        let omp = RoleOmp::new(json!({ "default": "p/m:high" }));
+        write_key(&omp, "modelRoles.advisor", &json!("p/a:auto"), Some(&file))
+            .await
+            .unwrap();
+        assert_eq!(
+            omp.sets(),
+            vec![
+                (
+                    "modelRoles".to_string(),
+                    json!({ "advisor": "p/a:auto", "default": "p/m:high" })
+                ),
+                ("advisor.reviewMode".to_string(), json!("agent-end")),
+            ],
+            "{name}"
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[tokio::test]
+async fn choosing_an_advisor_keeps_a_stored_review_mode() {
+    let file = config_file(
+        "advisor-turn",
+        Some("advisor:\n  enabled: true\n  reviewMode: turn\n"),
+    );
+    let omp = RoleOmp::new(json!({}));
+    write_key(&omp, "modelRoles.advisor", &json!("p/a:auto"), Some(&file))
+        .await
+        .unwrap();
+    let keys: Vec<String> = omp.sets().into_iter().map(|(k, _)| k).collect();
+    assert_eq!(keys, vec!["modelRoles".to_string()]);
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
+#[tokio::test]
+async fn resetting_the_advisor_clears_the_role_and_the_review_mode_resets_on_its_own() {
+    let omp = RoleOmp::new(json!({ "advisor": "p/a:auto", "default": "p/m:high" }));
+    write_key(&omp, "modelRoles.advisor", &Value::Null, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        omp.sets(),
+        vec![("modelRoles".to_string(), json!({ "default": "p/m:high" }))]
+    );
+    assert!(omp.resets().is_empty());
+
+    let omp = RoleOmp::new(json!({}));
+    write_key(&omp, "advisor.reviewMode", &Value::Null, None)
+        .await
+        .unwrap();
+    assert_eq!(omp.resets(), vec!["advisor.reviewMode".to_string()]);
+    assert!(omp.sets().is_empty());
 }

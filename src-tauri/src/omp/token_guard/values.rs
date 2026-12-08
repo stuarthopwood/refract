@@ -102,8 +102,8 @@ pub fn default_for(key: &str) -> Option<Value> {
         "providers.cacheRetention" => json!("long"),
         "task.maxConcurrency" => json!(6),
         "autolearn.autoContinue" => json!(false),
-        "advisor.reviewMode" => json!("agent-end"),
-        "modelRoles.advisor" => json!("github-copilot/gemini-4-argon:auto"),
+        // Refract never picks an advisor for the user (#2631): unset until one is chosen.
+        "advisor.reviewMode" | "modelRoles.advisor" => Value::Null,
         "grep.contextBefore" => json!(0),
         "grep.contextAfter" => json!(1),
         "read.defaultLimit" => json!(1000),
@@ -391,6 +391,23 @@ fn is_unset(key: &str, value: &Value) -> bool {
     value.is_null() && default_for(key).is_some_and(|d| d.is_null())
 }
 
+const ADVISOR_ROLE_KEY: &str = "modelRoles.advisor";
+const REVIEW_MODE_KEY: &str = "advisor.reviewMode";
+
+/// Whether the global config file itself holds a review mode. `omp config list` cannot say: it
+/// shows omp's own `turn` for an unset key. A file or shape this cannot read counts as stored, so
+/// a choice is never overwritten.
+async fn review_mode_is_stored(config: Option<&Path>) -> bool {
+    let Some(config) = config else {
+        return false;
+    };
+    match tokio::fs::read_to_string(config).await {
+        Ok(text) => config_yaml::string_at(&text, &["advisor", "reviewMode"])
+            .map_or(true, |stored| stored.is_some()),
+        Err(err) => err.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Writes one key to the global omp config. The advisor role is read-merge-written because `omp config get modelRoles.advisor` is unsupported.
 pub async fn write_key(
     executor: &dyn OmpExecutor,
@@ -398,6 +415,13 @@ pub async fn write_key(
     value: &Value,
     config: Option<&Path>,
 ) -> Result<(), String> {
+    if key == ADVISOR_ROLE_KEY && value.is_null() {
+        // `omp config reset modelRoles.advisor` would not drop the key from the role record.
+        return set_model_role_with(executor, "advisor", None)
+            .await
+            .map(|_| ())
+            .map_err(omp_error);
+    }
     if is_unset(key, value) {
         let args = ["config", "reset", key, "--json"].map(String::from);
         return executor
@@ -407,12 +431,18 @@ pub async fn write_key(
             .map_err(omp_error);
     }
     validate(key, value)?;
-    if key == "modelRoles.advisor" {
+    if key == ADVISOR_ROLE_KEY {
         let selector = value.as_str().unwrap_or_default();
-        return set_model_role_with(executor, "advisor", Some(selector))
+        set_model_role_with(executor, "advisor", Some(selector))
             .await
-            .map(|_| ())
-            .map_err(omp_error);
+            .map_err(omp_error)?;
+        // Choosing an advisor turns review on as before, unless the user already chose a cadence.
+        if !review_mode_is_stored(config).await {
+            set_config_with(executor, REVIEW_MODE_KEY, &json!("agent-end"), &[])
+                .await
+                .map_err(omp_error)?;
+        }
+        return Ok(());
     }
     if key == RARE_TOOLS_KEY {
         return write_rare_tools(executor, value, config).await;
@@ -434,6 +464,10 @@ pub async fn set(
         // A write that fails midway (the rare-tools rename) may have changed omp anyway.
         forget();
         return Err(err);
+    }
+    // Choosing an advisor may also have written its review mode, which the snapshot lacks.
+    if key == ADVISOR_ROLE_KEY && !value.is_null() {
+        forget();
     }
     let mut global = current(executor).await?;
     // An unset key has no value in the snapshot, as in a fresh `omp config list`.
