@@ -240,8 +240,9 @@ function checkFindGit(args, scope) {
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)
     const { at } = commandIndex(part)
-    if (at >= part.length || reading(part[at].text, (n) => n === 'git') !== 'git') continue
-    const reason = checkGit(part, at, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
+    const name = at < part.length ? reading(part[at].text, (n) => n === 'git' || DASHED_GIT.test(n)) : ''
+    if (name !== 'git' && !DASHED_GIT.test(name)) continue
+    const reason = checkGit(dashedGit(part, at, name), at, { ...scope, xargs: { repl: ['{}'], direct: !part.some((t) => t.text.includes('{}')) } })
     if (reason) return reason
   }
   return null

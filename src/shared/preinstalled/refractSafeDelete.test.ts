@@ -106,6 +106,11 @@ const BLOCKED: Array<[string, string, string]> = [
   ['find -delete', 'working folder', 'find'],
   ['find . -exec rm -rf {} +', 'starts at "."', 'find'],
   ['find ~ -exec rmdir {} \\;', 'starts at "~"', 'find'],
+  ['find . \\-exec rm -rf . \\;', 'starts at "."', 'find'],
+  ['rm -rf {\\},..}', 'target "{\\},..}"', 'rm'],
+  ['rm -rf {a\\},..}', 'target "{a\\},..}"', 'rm'],
+  ['rm -rf x{a\\},..}', 'target "x{a\\},..}"', 'rm'],
+  ['A+=1 rm -rf .', 'target "."', 'rm'],
   ['find $HOME -delete', 'starts at "$HOME"', 'find'],
   ['sudo find .. -delete', 'starts at ".."', 'find'],
   // Path forms.
@@ -277,6 +282,8 @@ const ALLOWED = [
   'echo $(pwd)',
   'find $(pwd)/dist -name x -delete',
   'rm -rf "{a,b}"',
+  'rm -rf ./foo/{bar}',
+  'rm -rf {a\\\\},b}',
   'echo "unclosed',
   'pnpm -C x exec vitest run',
   // The standard commit idiom: an apostrophe and a deleter word in a heredoc body are data.
@@ -625,6 +632,11 @@ const GIT_ALLOWED = [
   'find . -exec git status {} +',
   'xargs -I@ git restore a.ts',
   'C:\\Program Files\\Tool\\tool.exe clean -fd',
+  'git commit -m "fix {a,b}"',
+  'git-clean -n',
+  'git-lfs pull',
+  'git -c us\\er.name=x status',
+  'git branch {a\\\\},-D} x',
 ]
 
 // Fail closed: the command word or an option cannot be read, so no command name can be shown.
@@ -672,6 +684,10 @@ const BACKSLASH_AND_BRACE_FORMS: GitRow[] = [
   ['git worktree remove --forc{e..e} x', 'git worktree'],
   ['git branch -$F x', 'git branch'],
   ['git branch -d$F x', 'git branch'],
+  ['git branch {a\\},-D} x', 'git branch'],
+  ['git branch {a\\},--force} -d x', 'git branch'],
+  ['git worktree {a\\},remove} p', 'git worktree'],
+  ['git reset {a\\},--hard}', 'git reset'],
 ]
 
 // Nested braces, per-token backslashes, a dynamic -c key, cmd variables, an escaped env assignment and a dashed git binary.
@@ -696,6 +712,14 @@ const ESCAPES: GitRow[] = [
   ['git-clean -fd', CLEAN],
   ['/mingw64/libexec/git-core/git-clean -fd', CLEAN],
   ['git-reset --hard', RESET_HARD],
+  ['A+=1 git clean -fd', CLEAN],
+  ['A[0]=1 git clean -fd', CLEAN],
+  ['sudo git-clean -fd', CLEAN],
+  ['find . -exec git-clean -fd \\;', CLEAN],
+  ['find . -exec git-clean -fd {} +', CLEAN],
+  ['find . -exec sudo git-reset --hard \\;', RESET_HARD],
+  ['find . -ok git-clean -fd \\;', CLEAN],
+  ['find . -execdir git-branch -D x \\;', BRANCH_D],
 ]
 
 // Under xargs or find -exec without a replace token the input is appended.

@@ -132,7 +132,7 @@ function tokenize(command, dialect, windowsQuotes) {
   const posix = dialect === 'posix'
   const escape = posix ? '\\' : dialect === 'pwsh' ? '`' : ''
   const statements = [], subs = [], pending = [], pipes = [], feeds = []
-  let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null
+  let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null, escaped = false
 
   const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: 0 })
   const add = (char, quoted) => {
@@ -197,6 +197,9 @@ function tokenize(command, dialect, windowsQuotes) {
   for (let i = 0; i < command.length; i++) {
     const c = command[i]
     const next = command[i + 1]
+    // Bash reads `\}` as a literal brace, so it must not close a brace list; a `\\` pair is consumed by the escape branch.
+    const afterBackslash = escaped
+    escaped = false
     const skip = posix && c === '\\' ? continuation(command, i) : 0
     if (quote === "'") {
       if (c === "'") quote = ''
@@ -261,9 +264,10 @@ function tokenize(command, dialect, windowsQuotes) {
     else {
       if (c === '$' && dialect !== 'cmd') current().dynamic = true
       if (c === '{') current().brace++
-      else if (c === '}' && token && token.brace > 0) token.brace--
+      else if (c === '}' && token && token.brace > 0 && !afterBackslash) token.brace--
       else if (posix && token && token.brace > 0 && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
       add(c, false)
+      escaped = posix && c === '\\'
     }
   }
   if (quote || pending.length > 0) unterminated = true
@@ -334,7 +338,7 @@ function commandIndex(tokens) {
     const text = tokens[i].text
     const name = reading(text, (n) => WRAPPERS.has(n) || PACKAGE_MANAGERS.has(n))
     const wraps = WRAPPERS.get(name)
-    if (/^[A-Za-z_]\w*=/.test(dropSlashes(text))) i++
+    if (/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(dropSlashes(text))) i++
     else if (name === 'if' && conditionEnd(tokens, i) >= 0) i = conditionEnd(tokens, i)
     else if (wraps) {
       const flagsEnd = skipFlags(tokens, i + 1, wraps.values)
