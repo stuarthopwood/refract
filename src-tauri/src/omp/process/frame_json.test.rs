@@ -95,3 +95,26 @@ fn only_a_frame_nested_past_the_limit_exceeds_it() {
     assert!(!exceeds_depth(&at_limit, MAX_EVENT_DEPTH));
     assert!(exceeds_depth(&past, MAX_EVENT_DEPTH));
 }
+
+#[test]
+fn a_deep_tree_missing_its_final_brace_errors_without_overflowing_the_stack() {
+    on_small_stack(|| {
+        let text = linear_tree(MESSAGES);
+        assert!(parse_frame(&text[..text.len() - 1]).is_err());
+    });
+}
+
+#[test]
+fn a_deep_value_then_a_syntax_error_in_an_outer_map_errors_without_overflowing() {
+    on_small_stack(|| {
+        let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        assert!(parse_frame(&format!(r#"{{"a":{deep},"b":!}}"#)).is_err());
+    });
+}
+
+#[test]
+fn a_shallow_frame_parses_to_exactly_what_serde_json_gives() {
+    let text = r#"{"n":[0,-1,-9223372036854775808,18446744073709551615,1.5,-2.5e300,1e-7],"s":"a\"b\\c\n\u00e9\ud83d\ude00","t":true,"f":false,"z":null,"o":{"x":[],"y":{}},"a":[[1],[{"k":"v"}],[]]}"#;
+    let expected: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(parse_frame(text).unwrap().into_inner(), expected);
+}
