@@ -1,5 +1,5 @@
 // No jsdom: the row is rendered to a string and its switch is exercised through the props the real
-// switch row receives (the PersonalAgentSection.test.ts pattern). #2670, U01.
+// switch row receives (the PersonalAgentSection.test.ts pattern).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,7 +36,7 @@ function render(settings: Record<string, unknown>): string {
 
 const helpText = (html: string): string => html.match(new RegExp(`<span id="${ID}-description"[^>]*>(.*?)</span>`))?.[1] ?? ''
 
-describe('Settings > Automatic handoff (#2670, FR-001, FR-014)', () => {
+describe('Settings > Automatic handoff', () => {
   beforeEach(() => mocks.setAutoHandoff.mockReset())
 
   it('builds_exactly_one_row_from_the_shared_switch_row_labelled_Automatic_handoff', () => {
@@ -54,10 +54,10 @@ describe('Settings > Automatic handoff (#2670, FR-001, FR-014)', () => {
     expect(helpText(html).length).toBeGreaterThan(0)
   })
 
-  it('says_on_applies_from_the_next_conversation_and_off_applies_at_once', () => {
-    const help = helpText(render({})).toLowerCase()
-    expect(help).toMatch(/\bon\b[^.]*next conversation/)
-    expect(help).toMatch(/\boff\b[^.]*at once/)
+  it('describes_the_threshold_idle_summary_subagents_and_when_each_state_applies', () => {
+    expect(helpText(render({}))).toBe(
+      'At 500 model calls, the agent hands off to a fresh Conversation when it is idle and carries a summary. Running subagents are stopped. On applies from the next Conversation. Off applies at once.'
+    )
   })
 
   it.each([

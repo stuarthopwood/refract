@@ -21,6 +21,8 @@ const state = (extra: Partial<LongConversationState> = {}): LongConversationStat
   dismissedAt: null,
   error: null,
   autoHandoff: false,
+  stoodDown: false,
+  sessionStopped: false,
   handOff: { disabled: false, reason: null, run: () => {} },
   reasonId: 'reason-id',
   onDismissError: () => {},
@@ -93,7 +95,7 @@ describe('longConversationEntries', () => {
     const entries = longConversationEntries(state({ calls: 10, error: 'It broke' }))
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ id: 'handoff-error', severity: 'error', title: 'Hand off failed', detail: 'It broke', role: 'alert', slot: 'handoff-error' })
-    expect(entries[0]?.actions).toMatchObject([{ label: 'Dismiss', ariaLabel: 'Dismiss hand off error', variant: 'text' }])
+    expect(entries[0]?.actions).toMatchObject([{ label: 'Dismiss', ariaLabel: 'Dismiss handoff error', variant: 'text' }])
   })
 
   it('lists the error before the banner when both apply', () => {
@@ -132,18 +134,31 @@ describe('longConversationEntries', () => {
   })
 })
 
-describe('longConversationEntries with Automatic handoff (#2670, U03, FR-013, SC-003, SC-007)', () => {
+describe('longConversationEntries with Automatic handoff', () => {
   const markup = (detail: unknown): string => renderToStaticMarkup(createElement('div', null, detail as ReactElement))
+  const onDetail = 'Automatic handoff is on. Refract hands off to a fresh Conversation when the agent is idle, with a summary.'
+  const stoodDownDetail = 'Automatic handoff stopped after an error. Hand off now to continue in a fresh Conversation with a summary.'
 
   it('says "Automatic handoff is on" and keeps Hand off now before Dismiss when the setting is on', () => {
     const [entry, ...rest] = longConversationEntries(state({ autoHandoff: true }))
     expect(rest).toEqual([])
     expect(entry).toMatchObject({ id: 'long-conversation', severity: 'info', title: 'Long conversation, 500 calls', role: 'region', slot: 'long-conversation-banner' })
-    expect(markup(entry?.detail)).toContain('Automatic handoff is on')
+    expect(markup(entry?.detail)).toBe(`<div>${onDetail}</div>`)
     expect(entry?.actions?.map((a) => [a.label, a.variant, a.ariaLabel])).toEqual([
       ['Hand off now', 'ghost', undefined],
       ['Dismiss', 'text', 'Dismiss long conversation notice']
     ])
+  })
+
+  it('says automatic handoff stopped after an error once it has stood down for the Conversation', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: true, stoodDown: true }))
+    expect(markup(entry?.detail)).toBe(`<div>${stoodDownDetail}</div>`)
+    expect(entry?.actions?.map((a) => a.label)).toEqual(['Hand off now', 'Dismiss'])
+  })
+
+  it('keeps the setting-off text when the setting is off, even after a stand-down', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: false, stoodDown: true }))
+    expect(markup(entry?.detail)).toBe('<div>Hand off to continue in a fresh conversation with a summary. Nothing is blocked.</div>')
   })
 
   it('keeps Hand off now working like Hand off: it runs the same callback and stays aria-disabled with its reason', () => {
@@ -174,19 +189,40 @@ describe('longConversationEntries with Automatic handoff (#2670, U03, FR-013, SC
     )
   })
 
-  it('shows the failure error with Hand off now before Dismiss when the setting is on', () => {
+  it('shows the failure error with a labelled Hand off now before Dismiss when the setting is on', () => {
     const run = vi.fn()
     const entries = longConversationEntries(state({ autoHandoff: true, calls: 10, error: 'The summary turn failed.', handOff: { disabled: false, reason: null, run } }))
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ id: 'handoff-error', severity: 'error', title: 'Hand off failed', detail: 'The summary turn failed.', role: 'alert', slot: 'handoff-error' })
-    expect(entries[0]?.actions?.map((a) => a.label)).toEqual(['Hand off now', 'Dismiss'])
+    expect(entries[0]?.actions?.map((a) => [a.label, a.ariaLabel])).toEqual([
+      ['Hand off now', 'Hand off now after the failure'],
+      ['Dismiss', 'Dismiss handoff error']
+    ])
     entries[0]?.actions?.[0]?.onClick()
     expect(run).toHaveBeenCalledOnce()
   })
 
-  it('disables the failure banner\'s Hand off now while a hand off is running', () => {
+  it('hides Hand off now on the failure banner while the Session is stopped', () => {
+    const [entry] = longConversationEntries(state({ autoHandoff: true, calls: 10, error: 'Restart the Session.', sessionStopped: true }))
+    expect(entry?.actions?.map((a) => a.label)).toEqual(['Dismiss'])
+  })
+
+  it('disables the failure banner\'s Hand off now while a handoff is running', () => {
     const [entry] = longConversationEntries(state({ autoHandoff: true, error: 'x', handOff: { disabled: true, reason: 'Handing off…', run: () => {} } }))
     expect(entry?.actions?.[0]).toMatchObject({ label: 'Hand off now', ariaDisabled: true, describedBy: 'reason-id' })
+  })
+
+  it('separates the reason from an error that has no full stop', () => {
+    const reason = 'Available when the Session is idle'
+    const [entry] = longConversationEntries(state({ autoHandoff: true, calls: 10, error: 'It broke', handOff: { disabled: true, reason, run: () => {} } }))
+    expect(markup(entry?.detail)).toBe(`<div>It broke.<span id="reason-id"> ${reason}.</span></div>`)
+  })
+
+  it('does not double the stop of an error that already ends in one', () => {
+    const [entry] = longConversationEntries(
+      state({ autoHandoff: true, calls: 10, error: 'It broke.', handOff: { disabled: true, reason: 'Handing off…', run: () => {} } })
+    )
+    expect(markup(entry?.detail)).toBe('<div>It broke.<span id="reason-id"> Handing off…</span></div>')
   })
 
   it('leaves the failure banner as it is today when the setting is off', () => {
