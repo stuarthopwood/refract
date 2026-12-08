@@ -84,7 +84,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelD
       data-slot="conversation-tree-row"
       data-entry-id={entry.id}
       aria-current={isLeaf ? 'true' : undefined}
-      className="relative flex min-w-0 flex-col gap-1 border-b border-border py-2 pr-2 last:border-b-0"
+      className="relative flex min-w-0 flex-col gap-1 border-b border-divider py-2 pr-2 last:border-b-0"
       style={{ paddingLeft: `${0.5 + Math.min(depth, MAX_TREE_INDENT) * 0.75}rem` }}
     >
       {isLeaf && <ActiveIndicatorBar />}

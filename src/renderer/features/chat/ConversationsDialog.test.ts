@@ -134,7 +134,6 @@ function mount(over: Partial<DialogProps> = {}) {
       mounted.render()
     },
     select(file: string) {
-      mounted.rows().find((row) => (row.props.conversation as ConversationInfo).file === file)?.props.onSelect
       ;(mounted.rows().find((row) => (row.props.conversation as ConversationInfo).file === file)?.props.onSelect as (file: string) => void)(file)
       mounted.render()
     }
@@ -155,6 +154,7 @@ beforeEach(() => {
     busy: false,
     setActionError: vi.fn(),
     setNotice: vi.fn(),
+    clearComposerFocus: vi.fn(),
     focusComposerAfterClose
   }
   fakes.remove = { deleting: new Set<string>(), status: '', failure: '', ask: vi.fn(), clearNotice: vi.fn() }
@@ -241,6 +241,7 @@ describe('Conversations dialog selection (FR-881, FR-883, FR-885, Scenario 105)'
     expect(fakes.remove.clearNotice).toHaveBeenCalledOnce()
     expect(fakes.actions.setActionError).toHaveBeenCalledWith(null)
     expect(fakes.actions.setNotice).toHaveBeenCalledWith(null)
+    expect(fakes.actions.clearComposerFocus).toHaveBeenCalledOnce()
   })
 
   it('Given a history, When the list read fails, Then the failure is shown as an error, not as an empty history, and no tree is read', async () => {
@@ -319,8 +320,15 @@ describe('Conversations dialog keyboard (FR-881, FR-885)', () => {
   // Stands in for the list element: the dialog finds a row by its file and focuses its select control.
   function attachList(view: ReturnType<typeof mount>, files: string[]) {
     const ul = find(view.tree, 'ul' as never)[0] as AnyElement
-    ;(ul.props.ref as { current: unknown }).current = {
-      children: files.map((file) => ({ dataset: { conversationFile: file }, querySelector: () => ({ focus: () => focused(file) }) }))
+    const listRef = ul.props.ref as { current: unknown }
+    listRef.current = {
+      children: files.map((file) => ({
+        dataset: { conversationFile: file },
+        querySelector: (selector: string) => {
+          expect(selector).toBe('[data-choice-item]')
+          return { focus: () => focused(file) }
+        }
+      }))
     }
   }
 

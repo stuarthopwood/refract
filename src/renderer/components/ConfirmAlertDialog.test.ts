@@ -110,3 +110,27 @@ describe('ConfirmAlertDialog secondary action', () => {
     expect(closeWhile(false)).toBe(1)
   })
 })
+
+describe('ConfirmAlertDialog close focus', () => {
+  const closeFocus = (onCloseAutoFocus: DialogProps['onCloseAutoFocus']) => {
+    const [content] = find(dialog({ onCloseAutoFocus }), AlertDialogContent) as [ReactElement<Record<string, unknown>>]
+    const event = { preventDefault: vi.fn() }
+    ;(content.props.onCloseAutoFocus as (event: unknown) => void)(event)
+    return event
+  }
+
+  it('hands the close event to the caller', () => {
+    const onCloseAutoFocus = vi.fn()
+    const event = closeFocus(onCloseAutoFocus)
+    expect(onCloseAutoFocus).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
+  it('stops Radix restoring focus when the caller moved it, whether it returns true or nothing', () => {
+    expect(closeFocus(() => true).preventDefault).toHaveBeenCalledOnce()
+    expect(closeFocus(() => undefined).preventDefault).toHaveBeenCalledOnce()
+  })
+
+  it('lets Radix restore focus when the caller returns false', () => {
+    expect(closeFocus(() => false).preventDefault).not.toHaveBeenCalled()
+  })
+})

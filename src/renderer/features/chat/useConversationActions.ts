@@ -1,6 +1,6 @@
 // Rewind and Fork on one Conversation entry, shared by the Conversations dialog and the chat log's message actions.
 // The IPC round trips live in plain async functions so they test without a DOM; the hook adds the state around them.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { isOpening, useSessionsStore } from '@/state/sessions-store'
 import { useChatScrollStore } from '@/state/scroll-store'
 import { useDraftStore } from '@/state/draft-store'
@@ -68,6 +68,27 @@ export function focusComposer(sessionId: string): void {
   document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"] [aria-label="Message"]`)?.focus()
 }
 
+/**
+ * Composer focus owed after a Rewind. Claiming does not clear it: the Conversations dialog and its Rewind confirmation can
+ * both close in the same commit, Radix fires their close handlers in either order, and each must keep the composer
+ * focused rather than let the other's Radix restore take it back to a trigger.
+ */
+export function composerFocusHandoff() {
+  let pending = false
+  return {
+    arm: () => {
+      pending = true
+    },
+    reset: () => {
+      pending = false
+    },
+    claim(focus: () => void): boolean {
+      if (pending) focus()
+      return pending
+    }
+  }
+}
+
 interface RewindRequest {
   entry: ConversationTreeEntry
   draft: RewindDraft
@@ -95,6 +116,8 @@ export interface ConversationActions {
   confirmRewind: () => Promise<void>
   focusComposerIfPending: () => boolean
   focusComposerAfterClose: (event: Event) => boolean
+  /** Forget a Rewind's owed composer focus; the Conversations dialog calls it on opening so a stale one never steals its close. */
+  clearComposerFocus: () => void
 }
 
 /**
@@ -108,7 +131,7 @@ export function useConversationActions(sessionId: string, onDone?: (kind: 'fork'
   const [working, setWorking] = useState<'rewind' | 'fork' | null>(null)
   const [actionError, setActionError] = useState<{ entryId: string; message: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const composerFocusPending = useRef(false)
+  const [handoff] = useState(composerFocusHandoff)
   const busy = working !== null
 
   const fork = useCallback(
@@ -131,11 +154,12 @@ export function useConversationActions(sessionId: string, onDone?: (kind: 'fork'
   const requestRewind = useCallback(
     (entry: ConversationTreeEntry, draft: RewindDraft) => {
       if (busy || reason) return
+      handoff.reset()
       setSummarize(false)
       setActionError(null)
       setRewindRequest({ entry, draft })
     },
-    [busy, reason]
+    [busy, reason, handoff]
   )
 
   /** Rewind to a message and leave the composer draft alone. */
@@ -160,24 +184,19 @@ export function useConversationActions(sessionId: string, onDone?: (kind: 'fork'
         setNotice(SUMMARY_CANCELLED_NOTICE)
         return
       }
-      composerFocusPending.current = true
+      handoff.arm()
       onDone?.('rewind')
     } finally {
       setWorking(null)
     }
-  }, [busy, rewindRequest, sessionId, summarize, onDone])
+  }, [busy, rewindRequest, sessionId, summarize, onDone, handoff])
 
   /**
    * For the `onCloseAutoFocus` of whichever dialog closes after a Rewind took effect: Radix would otherwise restore
    * focus to the control that opened it, which the new transcript has usually removed. Returns true when it moved
    * focus to the composer instead.
    */
-  const focusComposerIfPending = useCallback((): boolean => {
-    if (!composerFocusPending.current) return false
-    composerFocusPending.current = false
-    focusComposer(sessionId)
-    return true
-  }, [sessionId])
+  const focusComposerIfPending = useCallback((): boolean => handoff.claim(() => focusComposer(sessionId)), [handoff, sessionId])
 
   const focusComposerAfterClose = useCallback(
     (event: Event): boolean => {
@@ -208,6 +227,7 @@ export function useConversationActions(sessionId: string, onDone?: (kind: 'fork'
     cancelRewind,
     confirmRewind,
     focusComposerIfPending,
-    focusComposerAfterClose
+    focusComposerAfterClose,
+    clearComposerFocus: handoff.reset
   }
 }

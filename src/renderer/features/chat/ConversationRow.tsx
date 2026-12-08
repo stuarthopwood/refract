@@ -52,7 +52,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
     }
   }
   return (
-    <li data-conversation-file={conversation.file} className="relative flex min-w-0 items-center gap-1 border-b border-border last:border-b-0">
+    <li data-conversation-file={conversation.file} className="relative flex min-w-0 items-center gap-1 border-b border-divider last:border-b-0">
       {selected && <ActiveIndicatorBar />}
       <Tooltip>
         <TooltipTrigger asChild aria-describedby={undefined}>

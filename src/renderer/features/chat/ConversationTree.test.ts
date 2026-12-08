@@ -83,11 +83,9 @@ describe('Conversation tree row (FR-197)', () => {
     }
   })
 
-  it('Given a message cut inside an emoji sequence, When its row renders, Then the name does not end in half a character', () => {
-    const html = row({ entry: entry({ text: `${'a'.repeat(39)}👩‍👩‍👧‍👦 and more` }) })
-    const snippet = html.match(/aria-label="Rewind to here: ([^"]*)"/)?.[1] ?? ''
-    expect(snippet).not.toMatch(/[\uD800-\uDBFF](?:…)?$/)
-    expect(snippet.endsWith('…')).toBe(true)
+  it('Given a message cut inside an emoji sequence, When its row renders, Then the action names end on a whole sequence', () => {
+    const html = row({ entry: entry({ text: `${'a'.repeat(32)}👩‍👩‍👧‍👦 and more` }) })
+    expect([...html.matchAll(/aria-label="Rewind to here: ([^"]*)"/g)].map((match) => match[1])).toEqual([`${'a'.repeat(32)}…`])
   })
 })
 

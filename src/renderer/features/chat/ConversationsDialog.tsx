@@ -72,6 +72,7 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
     if (!next && busy) return
     setOpen(next)
     if (!next) return
+    conversation.clearComposerFocus()
     remove.clearNotice()
     setActionError(null)
     setNotice(null)
@@ -132,11 +133,11 @@ export function ConversationsDialog({ sessionId, idle, canSwitch, switching, onS
               Conversations
             </DialogTitle>
             <DialogDescription>
-              Select a Conversation to see its messages. Rewind continues the current Conversation from a message. Fork copies it up to a message into a new one. {FILES_NOT_CHANGED}
+              Select a Conversation to see its messages. Press Enter or choose Open to switch. Rewind continues the current Conversation from a message. Fork copies it up to a message into a new one. {FILES_NOT_CHANGED}
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-col gap-3 sm:flex-row sm:gap-4">
-            <div className="flex max-h-[40%] min-h-0 min-w-0 shrink-0 flex-col gap-2 overflow-x-hidden overflow-y-auto border-b border-border pb-3 sm:max-h-none sm:w-2/5 sm:border-b-0 sm:pb-0">
+            <div className="flex max-h-[40vh] min-h-0 min-w-0 shrink-0 flex-col gap-2 overflow-x-hidden overflow-y-auto border-b border-divider pb-3 sm:max-h-none sm:w-2/5 sm:border-b-0 sm:pb-0">
               {loadingHistory ? (
                 <InlineStatus tone="loading" density="compact">Loading…</InlineStatus>
               ) : loadError ? null : conversations.length === 0 ? (
