@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
+import { dependsOnLabel } from './DependsOnDisclosure'
 import { makeItem } from './checklist-fixtures'
 import { canDoItem, doItemHint, doItemLabel } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -35,18 +36,14 @@ const join = makeItem({ id: 'i4', status: 'upcoming', agentCompletable: true, de
 const free = makeItem({ id: 'i1', status: 'next', agentCompletable: true })
 
 describe('ChecklistRow dependencies', () => {
-  it('shows_the_waiting_line_the_hint_and_a_disabled_do_button_together', () => {
+  it('names_who_it_waits_on_in_the_deps_toggle_with_the_hint_and_a_disabled_do_button_together', () => {
     for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
       const html = render(item)
-      expect(html).toContain('data-waiting-line')
-      expect(visibleText(html)).toContain(line)
+      expect(html).not.toContain('data-waiting-line')
+      expect(html).toContain(`aria-label="${dependsOnLabel(item.dependsOn?.length ?? 0)} for ${item.text}. ${line}"`)
       expect(canDoItem(item)).toBe(false)
       expect(doItemHint(item, true)).toBe(`${line} first.`)
     }
-  })
-
-  it('renders_each_waited_on_id_as_a_link_button', () => {
-    expect(render(join)).toContain('aria-label="Go to #i3"')
   })
 
   it('shows_nothing_extra_on_an_item_that_waits_on_nothing', () => {
@@ -84,9 +81,9 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
       const html = render(item)
       const waiting = item.waitingOn ?? []
       const count = (item.dependsOn ?? []).length
-      expect(html.includes('data-waiting-line'), item.id).toBe(waiting.length > 0)
+      expect(html.includes('Waiting on #'), item.id).toBe(waiting.length > 0)
       expect(canDoItem(item), item.id).toBe(waiting.length === 0)
-      expect(html, item.id).toContain(count === 0 ? '>Depends on</span>' : `>Depends on (${count})</span>`)
+      expect(html, item.id).toContain(count === 0 ? `aria-label="Depends on for ${item.text}"` : `>${count} ${count === 1 ? 'dep' : 'deps'}</button>`)
     }
   })
 

@@ -200,6 +200,26 @@ describe('ProgressStrip without segments', () => {
     expect(render({ state: 'warning' })).toContain('bg-severity-warning')
     expect(render({ state: 'error' })).toContain('bg-severity-error')
   })
+
+  it('thin_draws_a_3px_borderless_bar_with_the_same_progressbar_values', () => {
+    // Mutation: ignore `thin`, or keep the 8px bordered track.
+    const html = render({ thin: true, value: 26, max: 29, label: '26 of 29 complete', valueText: '26 of 29 complete' })
+    const bar = html.match(/<div role="progressbar"[^>]*class="([^"]*)"/)![1]!
+    expect(bar).toMatch(/\bh-\[3px\]/)
+    expect(bar).not.toMatch(/\bh-2\b/)
+    expect(bar).not.toMatch(/\bborder\b/)
+    expect(html).toContain('aria-valuenow="26"')
+    expect(html).toContain('aria-valuemax="29"')
+    expect(html).toContain('aria-valuetext="26 of 29 complete"')
+    expect(html).toContain('26 of 29 complete')
+  })
+
+  it('the_default_bar_stays_8px_with_its_border', () => {
+    const bar = render({ value: 1, max: 4 }).match(/<div role="progressbar"[^>]*class="([^"]*)"/)![1]!
+    expect(bar).toMatch(/\bh-2\b/)
+    expect(bar).toMatch(/\bborder\b/)
+    expect(bar).not.toContain('h-[3px]')
+  })
 })
 
 describe('nextAnnouncement', () => {

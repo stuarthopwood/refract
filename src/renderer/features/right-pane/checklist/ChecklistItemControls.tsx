@@ -1,13 +1,14 @@
-import { ChevronDownIcon, ChevronRightIcon, PencilLineIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/IconButton'
 import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { sendItemAction } from '@/state/checklist-item-send'
 import { useSessionsStore } from '@/state/sessions-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ItemForm, ItemNoteLine } from './ItemForm'
+import { ChecklistRail } from './ChecklistRail'
 import { TimeBoxFields } from './TimeBoxFields'
 import {
   canDoItem,
@@ -38,18 +39,33 @@ interface ControlsViewProps {
   focused: boolean
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
+  /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
+  valueSetRef?: Ref<HTMLButtonElement>
   textareaRef?: Ref<HTMLTextAreaElement>
   timeFields?: ReactNode
+  /** Rail metadata before the value item (time, bell, deps), in display order; falsy entries are skipped. */
+  metaStart?: readonly ReactNode[]
+  /** Rail metadata after the value item (took, waiting-on, status). */
+  metaEnd?: readonly ReactNode[]
+  /** An action placed before Ask or provide a value. */
+  actionsStart?: ReactNode
+  /** Full-width lines directly under the rail: the needs-a-value reason, a refusal, the depends-on picker. */
+  belowRail?: ReactNode
   onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onToggle: () => void
-  onNeedsValue: () => void
+  /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
+  onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
+  /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
+  onNeedsValue: (openedFrom?: 'valueSet') => void
   onDoItem: () => void
   onModeChange: (mode: ItemFormMode) => void
   onTextChange: (text: string) => void
   onSend: () => void
   onClose: () => void
 }
+
+/** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
+const VALUE_TITLE_MAX = 200
 
 /** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
 function hintClassName(shown: boolean, open: boolean): string {
@@ -70,8 +86,13 @@ export function ChecklistItemControlsView({
   focused,
   rootRef,
   disclosureRef,
+  valueSetRef,
   textareaRef,
   timeFields,
+  metaStart = [],
+  metaEnd = [],
+  actionsStart,
+  belowRail,
   onFocusWithin,
   onBlurWithin,
   onToggle,
@@ -90,54 +111,94 @@ export function ChecklistItemControlsView({
   const hintShown = showsDoItemHint(hint, open, focused)
   const working = item.status === 'in_progress'
   const doBlocked = !canDoItem(item) || !agentRunning || inFlight
-  // A spinner leads the Do button while the agent works; on its own line it sits on the status icon column like the chevron.
-  const doOnOwnLine = doItem && (working || inFlight)
-  const Chevron = open ? ChevronDownIcon : ChevronRightIcon
+  const hasValue = item.value !== undefined && item.value !== ''
+  const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
   return (
     <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
-      {/* The negative margin cancels the `sm` button's `px-2` plus its 1px transparent border, so the chevron and spinner land exactly on the status icon column while hit areas and focus rings stay inside the row padding. */}
-      <div className={cn('-ml-[9px] flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
-        <Button
-          ref={disclosureRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls={open ? formId : undefined}
-          aria-label={`Ask or provide a value for ${item.text}`}
-          onClick={onToggle}
-        >
-          <Chevron aria-hidden />
-          Ask or provide a value
-        </Button>
-        {awaitingInput && (
-          <Button type="button" variant="outline" size="sm" aria-label={`Needs a value: ${item.text}`} onClick={onNeedsValue}>
-            <PencilLineIcon aria-hidden />
-            Needs a value
-          </Button>
-        )}
-        {doItem && (
-          <Button
-            className={working ? undefined : 'aria-disabled:text-muted-foreground'}
-            type="button"
-            variant="ghost"
-            size="sm"
-            // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-            aria-disabled={doBlocked}
-            aria-busy={working || undefined}
-            aria-label={`${doItemLabel(item)}: ${item.text}`}
-            aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-            loading={inFlight && !working}
-            onClick={() => {
-              if (!doBlocked) onDoItem()
-            }}
-          >
-            {working && <Spinner />}
-            {doItemLabel(item)}
-          </Button>
-        )}
-      </div>
+      <ChecklistRail
+        metadata={[
+          ...metaStart,
+          hasValue && (
+            <IconButton
+              ref={valueSetRef}
+              size="icon-xs"
+              label={`Value set for ${item.text}`}
+              description={valueTitle}
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              onClick={open ? () => onToggle('valueSet') : () => onNeedsValue('valueSet')}
+            >
+              <BracesIcon aria-hidden />
+            </IconButton>
+          ),
+          ...metaEnd
+        ]}
+      >
+        <>
+          {actionsStart}
+          {awaitingInput ? (
+            // One control, not two: the Needs a value call to action is also the form's toggle and focus-return target.
+            <Button
+              ref={disclosureRef}
+              type="button"
+              variant="outline"
+              size="xs-compact"
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              aria-label={`Needs a value: ${item.text}`}
+              onClick={open ? () => onToggle('disclosure') : () => onNeedsValue()}
+            >
+              <PencilLineIcon aria-hidden />
+              Needs a value
+            </Button>
+          ) : (
+            <IconButton
+              ref={disclosureRef}
+              size="icon-xs"
+              label={`Ask or provide a value for ${item.text}`}
+              aria-expanded={open}
+              aria-controls={open ? formId : undefined}
+              onClick={() => onToggle('disclosure')}
+            >
+              <MessageSquareTextIcon aria-hidden />
+            </IconButton>
+          )}
+          {doItem &&
+            (working ? (
+              <IconButton
+                size="icon-xs"
+                label={`${doItemLabel(item)}: ${item.text}`}
+                // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
+                aria-disabled={doBlocked}
+                aria-busy
+                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
+                onClick={() => {
+                  if (!doBlocked) onDoItem()
+                }}
+              >
+                <Spinner />
+              </IconButton>
+            ) : (
+              <Button
+                className="aria-disabled:text-muted-foreground"
+                type="button"
+                variant="ghost"
+                size="xs-compact"
+                aria-disabled={doBlocked}
+                aria-label={`${doItemLabel(item)}: ${item.text}`}
+                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
+                loading={inFlight}
+                onClick={() => {
+                  if (!doBlocked) onDoItem()
+                }}
+              >
+                {doItemLabel(item)}
+              </Button>
+            ))}
+        </>
+      </ChecklistRail>
+      {belowRail}
       {hint !== null && (
         <p id={hintId} className={hintClassName(hintShown, open)}>
           {hint}
@@ -145,7 +206,13 @@ export function ChecklistItemControlsView({
       )}
       <ItemNoteLine note={note} />
       {open && (
-        <div id={formId}>
+        <div id={formId} className="flex flex-col gap-1">
+          {hasValue && (
+            <p className="whitespace-pre-wrap break-words text-xs">
+              <span className="text-muted-foreground">Value: </span>
+              {item.value}
+            </p>
+          )}
           <ItemForm
             itemText={item.text}
             mode={mode}
@@ -170,10 +237,15 @@ interface ChecklistItemControlsProps {
   checklistId: string
   item: ChecklistItem
   agentRunning: boolean
+  /** The row's rail metadata, actions and under-rail lines; see `ChecklistItemControlsView`. */
+  metaStart?: readonly ReactNode[]
+  metaEnd?: readonly ReactNode[]
+  actionsStart?: ReactNode
+  belowRail?: ReactNode
 }
 
 /** Wires one item's controls to the drafts store and the send path; only this item's slice re-renders it. */
-export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning }: ChecklistItemControlsProps) {
+export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning, metaStart, metaEnd, actionsStart, belowRail }: ChecklistItemControlsProps) {
   // The turn goes to the step's Manager, so whether "the agent" is running is that Session's state, not the open panel's.
   const targetId = itemTargetSession(item, sessionId)
   const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
@@ -185,6 +257,13 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const note = stored !== undefined && !isNoteStale(stored.stamp, item) ? stored : undefined
   const rootRef = useRef<HTMLDivElement>(null)
   const disclosureRef = useRef<HTMLButtonElement>(null)
+  // Read at focus time: sending a value can swap "Needs a value" for the Ask control, so the clicked-from element may be gone.
+  const disclosureTarget = { focus: () => disclosureRef.current?.focus() }
+  const valueSetRef = useRef<HTMLButtonElement>(null)
+  const valueSetTarget = { focus: () => valueSetRef.current?.focus() }
+  // The control the open form came from; every open sets it and every close path returns focus there.
+  const openedFromValueSet = useRef(false)
+  const closeTarget = () => (openedFromValueSet.current ? valueSetTarget : disclosureTarget)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const [focused, setFocused] = useState(false)
@@ -198,7 +277,10 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
 
   const drafts = useChecklistDraftsStore.getState
   // With no agent there is nobody to ask, so the form opens on the value.
-  const openForm = (next?: ItemFormMode) => drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+  const openForm = (next?: ItemFormMode, fromValueSet = false) => {
+    openedFromValueSet.current = fromValueSet
+    drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+  }
   const stillWanted = () =>
     canRefocusAfterSend({
       openKey: drafts().openKey,
@@ -219,22 +301,27 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       focused={focused}
       rootRef={rootRef}
       disclosureRef={disclosureRef}
+      valueSetRef={valueSetRef}
       textareaRef={textareaRef}
       timeFields={<TimeBoxFields sessionId={sessionId} item={item} />}
+      metaStart={metaStart}
+      metaEnd={metaEnd}
+      actionsStart={actionsStart}
+      belowRail={belowRail}
       onFocusWithin={() => setFocused(true)}
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={() => (open ? dismissForm(drafts().close, disclosureRef.current) : openForm())}
-      onNeedsValue={() => {
-        openForm('value')
+      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
+      onNeedsValue={(openedFrom) => {
+        openForm('value', openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
       onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
       onModeChange={(next) => drafts().setMode(key, next)}
       onTextChange={(next) => drafts().setText(key, next)}
-      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), disclosureRef.current, stillWanted)}
-      onClose={() => dismissForm(drafts().close, disclosureRef.current)}
+      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), closeTarget(), stillWanted)}
+      onClose={() => dismissForm(drafts().close, closeTarget())}
     />
   )
 }

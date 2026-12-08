@@ -35,6 +35,12 @@ const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemR
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
+// Text a sighted user sees: screen-reader-only spans are dropped.
+const visibleTextOf = (html: string): string => textOf(html.replace(/<span class="sr-only">[^<]*<\/span>/g, ''))
+const timedRow = (status: 'in_progress' | 'blocked'): ChecklistItem => makeItem({ id: 'a', status, startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } })
+// The markup of each element the tick is described by, from its id to the next element that carries an id.
+const describedElements = (html: string): string[] =>
+  (/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []).map((id) => new RegExp(`id="${id}"[^>]*>.*?(?=id="|$)`, 's').exec(html)?.[0] ?? '')
 
 describe('ChecklistRow assignee', () => {
   it('a_step_assigned_to_the_open_session_says_Yours_in_text_the_tick_is_described_by', () => {
@@ -59,6 +65,33 @@ describe('ChecklistRow assignee', () => {
 
   it('an_assigned_step_keeps_its_tick_enabled_because_no_control_follows_assignee', () => {
     expect(tickTag(render(makeItem({ id: 'a', owner: 'human', assignee: 'm2' }), { assigneeName: 'Priya Shah' }))).toContain('aria-disabled="false"')
+  })
+
+  it('the_Yours_chip_refuses_to_shrink_so_it_never_overlaps_the_assignee_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const chipTag = /<[^>]*data-slot="assigned-to-open-session"[^>]*>/.exec(html)?.[0] ?? ''
+    const classes = (/class="([^"]*)"/.exec(chipTag)?.[1] ?? '').split(/\s+/)
+    expect(classes).toContain('shrink-0')
+  })
+
+  it('the_owner_cluster_wraps_so_Yours_and_Next_drop_to_a_second_line_instead_of_overlapping_the_avatar', () => {
+    // Mutation: drop flex-wrap from the cluster span and Yours and Next squeeze onto the avatar's line.
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const clusterTag = /<span[^>]*>(?=<div[^>]*data-slot="owner-avatar")/.exec(html)?.[0] ?? ''
+    expect(clusterTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(clusterTag)?.[1] ?? '').split(/\s+/)).toContain('flex-wrap')
+  })
+
+  it('the_Next_badge_refuses_to_shrink_so_it_never_overlaps_the_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const badgeTag = /<[^>]*data-slot="next-badge"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(badgeTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(badgeTag)?.[1] ?? '').split(/\s+/)).toContain('shrink-0')
+  })
+
+  it('a_long_assignee_name_stays_whole_in_the_rows_accessible_name', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork-of-the-north-marsh' })
+    expect(html).toContain('aria-label="Shared, assigned to frosty-stork-of-the-north-marsh"')
   })
 })
 
@@ -120,17 +153,68 @@ describe('ChecklistRow', () => {
   })
 
   it('every_row_names_its_owner_to_assistive_tech_in_the_ticks_description', () => {
-    for (const [owner, label] of [['human', 'Yours'], ['agent', "Agent's"], ['either', 'Either of you']] as const) {
+    for (const [owner, label] of [['human', 'Human'], ['agent', 'Agent'], ['either', 'Shared']] as const) {
       const html = render(makeItem({ id: 'a', owner }))
       const ownerId = /aria-describedby="([^"\s]+)/.exec(tickTag(html))?.[1] ?? ''
-      const escaped = label.replaceAll("'", '&#x27;')
-      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${escaped}"`))
+      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${label}"`))
     }
   })
 
   it('status_word_visible_for_blocked_and_screen_reader_only_for_complete', () => {
     expect(render(makeItem({ id: 'a', status: 'blocked' }))).toMatch(/<span>Blocked<\/span>/)
     expect(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' }))).toMatch(/<span class="sr-only">Complete<\/span>/)
+  })
+
+  it('an_in_progress_row_without_a_time_box_still_shows_the_status_word', () => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress' }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(html).toMatch(/<span>In progress<\/span>/)
+  })
+
+  it('an_in_progress_row_with_a_time_chip_drops_the_status_word_from_the_rail', () => {
+    const html = render(timedRow('in_progress'))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).not.toContain('In progress')
+  })
+
+  it('an_in_progress_row_with_a_time_chip_still_announces_in_progress_through_the_ticks_description', () => {
+    const html = render(timedRow('in_progress'))
+    expect(html).toMatch(/<span class="sr-only">In progress<\/span>/)
+    expect(describedElements(html).some((element) => /<svg[^>]*>.*<\/svg><span class="sr-only">In progress<\/span>/.test(element))).toBe(true)
+  })
+
+  // A box that cannot produce a due instant says nothing about time, so no chip renders and the word must stay visible.
+  it.each<[string, ChecklistItem['timeBox']]>([
+    ['a_window_box_whose_end_is_not_a_date', { kind: 'window', start: '2026-12-04T10:00:00Z', end: 'not a date' }],
+    ['a_due_box_whose_time_is_not_a_date', { kind: 'due', at: 'not a date' }]
+  ])('an_in_progress_row_with_%s_renders_no_chip_so_the_word_In_progress_stays_visible', (_name, timeBox) => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('In progress')
+    expect(describedElements(html).some((element) => element.includes('<span>In progress</span>'))).toBe(true)
+  })
+
+  it('a_blocked_row_with_a_time_chip_keeps_the_word_Blocked_visible_and_announced', () => {
+    const html = render(timedRow('blocked'))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('Blocked')
+    expect(describedElements(html).some((element) => element.includes('<span>Blocked</span>'))).toBe(true)
+  })
+
+  it.each(['in_progress', 'blocked'] as const)('every_id_the_tick_is_described_by_exists_when_a_%s_row_has_a_time_chip', (status) => {
+    const html = render(timedRow(status))
+    const ids = /aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) expect(html).toContain(`id="${id}"`)
+  })
+
+  it('an_untimed_row_shows_its_status_word_and_the_tick_is_described_by_it', () => {
+    for (const [status, word] of [['in_progress', 'In progress'], ['blocked', 'Blocked']] as const) {
+      const html = render(makeItem({ id: 'a', status }))
+      expect(visibleTextOf(html)).toContain(word)
+      expect(html).not.toContain(`<span class="sr-only">${word}</span>`)
+      expect(describedElements(html).some((element) => element.includes(`<span>${word}</span>`))).toBe(true)
+    }
   })
 
   it('completed_by_visible', () => {
@@ -140,9 +224,33 @@ describe('ChecklistRow', () => {
     expect(textOf(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
   })
 
-  it('value_shown_as_plain_text', () => {
+  it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
     const html = render(makeItem({ id: 'a', requiresValue: true, value: 'line1\nline2' }))
-    expect(html).toMatch(/whitespace-pre-wrap break-words[^>]*><span[^>]*>Value: <\/span>line1\nline2/)
+    expect(html).toContain('aria-label="Value set for Item a"')
+    expect(html).not.toContain('>Value: </span>')
+  })
+
+  it('the_rail_lists_only_what_applies_in_the_documented_order', () => {
+    // Mutation: reorder the entries or show one that does not apply.
+    const full = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'], value: 'x' }))
+    const at = (word: string): number => full.indexOf(word)
+    expect(at('Overdue')).toBeGreaterThan(-1)
+    expect(at('Overdue')).toBeLessThan(at('>2 deps<'))
+    expect(at('>2 deps<')).toBeLessThan(at('aria-label="Value set for'))
+    expect(full).toContain('aria-label="2 deps for Item a. Waiting on #b"')
+    const plain = render(makeItem({ id: 'a' }))
+    expect(plain).not.toContain('checklist-rail-metadata')
+    expect(plain).not.toContain('checklist-rail-separator')
+  })
+
+  it('the_bell_follows_the_time_chip_and_precedes_the_dependency_toggle_in_the_rail', () => {
+    // Mutation: swap the time chip and the bell.
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'] }))
+    const chip = html.indexOf('Overdue')
+    const bell = html.indexOf('data-slot="checklist-alarm-bell"')
+    expect(chip).toBeGreaterThan(-1)
+    expect(bell).toBeGreaterThan(chip)
+    expect(bell).toBeLessThan(html.indexOf('2 deps'))
   })
 
   it('empty_value_shows_no_value_line', () => {
@@ -249,7 +357,7 @@ describe('ChecklistRow controls', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
     // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
     expect(out.match(/aria-controls=/g)).toHaveLength(2)
-    expect(out.match(/<span class="truncate">Depends on/g)).toHaveLength(2)
+    expect(out.match(/aria-label="Depends on for /g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })

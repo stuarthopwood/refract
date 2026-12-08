@@ -197,7 +197,7 @@ describe('ChecklistPanel', () => {
   it('only_complete_items_count_as_done', () => {
     const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b', status: 'next' }), makeItem({ id: 'c', status: 'in_progress' }), makeItem({ id: 'd', status: 'blocked' })]
     seed({ loaded: true, checklist: makeChecklist({ items }) })
-    expect(textOf(render())).toContain('1 of 4 items complete')
+    expect(textOf(render())).toContain('1 of 4 complete')
   })
 
   it('to_do_is_the_default_and_hides_complete_items_but_not_the_count', () => {
@@ -205,7 +205,7 @@ describe('ChecklistPanel', () => {
     seed({ loaded: true, checklist: makeChecklist({ items }) })
     const html = render()
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['b', 'c'])
-    expect(textOf(html)).toContain('1 of 3 items complete')
+    expect(textOf(html)).toContain('1 of 3 complete')
     expect(html).toContain('aria-label="Checklist view"')
     expect(html).toMatch(/data-state="active"[^>]*>To do</)
   })
@@ -249,14 +249,38 @@ describe('ChecklistPanel', () => {
     expect(textOf(render())).toContain('Ship it')
   })
 
-  it('header_counts_completed_items_in_item_wording', () => {
+  it('header_counts_completed_items_without_the_word_items', () => {
     seed({
       loaded: true,
       checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] })
     })
-    expect(textOf(render())).toContain('1 of 2 items complete')
+    expect(textOf(render())).toContain('1 of 2 complete')
     seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a' })] }) })
-    expect(textOf(render())).toContain('0 of 1 item complete')
+    expect(textOf(render())).toContain('0 of 1 complete')
+    expect(textOf(render())).not.toContain('item complete')
+  })
+
+  it('header_holds_one_thin_progressbar_counting_the_whole_checklist_under_the_title', () => {
+    const items = [...Array.from({ length: 26 }, (_, index) => makeItem({ id: `c${index}`, status: 'complete' })), ...Array.from({ length: 3 }, (_, index) => makeItem({ id: `o${index}` }))]
+    seed({ loaded: true, checklist: makeChecklist({ title: 'Ship it', items }) })
+    for (const view of ['todo', 'mine', 'all'] as const) {
+      setView(view)
+      const html = render()
+      expect(html.match(/role="progressbar"/g)).toHaveLength(1)
+      expect(html).toContain('aria-valuenow="26"')
+      expect(html).toContain('aria-valuemax="29"')
+      expect(html).toContain('aria-valuetext="26 of 29 complete"')
+      expect(textOf(html)).toContain('26 of 29 complete')
+      expect(textOf(html).indexOf('Ship it')).toBeLessThan(textOf(html).indexOf('26 of 29 complete'))
+      expect(html).toMatch(/role="progressbar"[^>]*class="[^"]*\bh-\[3px\]/)
+    }
+  })
+
+  it('an_empty_checklist_shows_no_bar_and_no_count', () => {
+    seed({ loaded: true, checklist: makeChecklist({ items: [] }) })
+    const html = render()
+    expect(html).not.toContain('role="progressbar"')
+    expect(textOf(html)).not.toContain('complete')
   })
 })
 
@@ -327,7 +351,7 @@ describe('ChecklistPanel Mine tab', () => {
     seed({ loaded: true, checklist: makeChecklist({ items: [...items, makeItem({ id: 'd', owner: 'human' })] }) })
     setView('mine')
     const html = render()
-    expect(textOf(html)).toContain('1 of 4 items complete')
+    expect(textOf(html)).toContain('1 of 4 complete')
     // Do it shows for the either-owned step only: not for a human-owned one, an agent-owned one is not listed, and the complete one has none.
     expect(html.match(/aria-label="Do this item: [^"]*"/g)).toEqual(['aria-label="Do this item: Item c"'])
   })

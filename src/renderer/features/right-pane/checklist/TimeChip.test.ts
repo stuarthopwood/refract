@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { TimeChipView } from './TimeChip'
+import { markupText } from '../../settings/markupText'
 import { makeItem } from './checklist-fixtures'
 
 const start = Date.parse('2026-12-04T10:00:00Z')
@@ -37,6 +38,36 @@ describe('TimeChipView', () => {
 
   it('icon_is_hidden_so_the_name_is_the_text', () => {
     expect(render(running, start)).toContain('aria-hidden="true"')
+  })
+
+  it('an_hours_long_chip_keeps_its_words_and_puts_the_exact_minutes_in_the_tooltip', () => {
+    // Mutation: drop the title, or show the exact minutes as the visible text.
+    const overdue = render(running, start + (15 + 3381) * 60_000)
+    expect(overdue).toContain('Overdue 2d 8h')
+    expect(overdue).toContain('title="3381 minutes overdue"')
+    const left = render({ ...running, timeBox: { kind: 'duration', minutes: 120 } }, start + 25 * 60_000)
+    expect(left).toContain('1h 35m left')
+    expect(left).toContain('title="95 minutes left"')
+  })
+
+  it('the_tooltip_says_minute_in_the_singular_for_one', () => {
+    expect(render(running, start + 14 * 60_000)).toContain('title="1 minute left"')
+    expect(render(running, start + 16 * 60_000)).toContain('title="1 minute overdue"')
+  })
+
+  it('the_exact_minutes_are_sr_only_text_after_the_words_and_the_name_is_not_doubled', () => {
+    const html = render(running, start + (15 + 3381) * 60_000)
+    expect(html).toContain('<span class="sr-only">, 3381 minutes overdue</span>')
+    expect(html).not.toMatch(/aria-description|aria-label|aria-labelledby/)
+    // The visible words stay as they were; the minutes only follow them.
+    expect(markupText(html)).toBe('Overdue 2d 8h, 3381 minutes overdue')
+    expect(html).toContain('<span>Overdue 2d 8h</span>')
+  })
+
+  it('a_chip_that_already_says_the_exact_minutes_adds_no_sr_only_repeat', () => {
+    const html = render(running, start + 11 * 60_000)
+    expect(html).not.toContain('sr-only')
+    expect(html).toContain('title="4 minutes left"')
   })
 
   it('untimed_and_complete_steps_have_no_chip', () => {

@@ -2,15 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VOICE_CREDIT, REPLY_VOICE_CONVERSION_NOTE, REPLY_VOICE_CREDIT, ReplyVoiceCredit } from './ReplyVoiceCredit'
+import { markupText } from './markupText'
 
-function visibleText(html: string): string {
-  let previous = html
-  for (;;) {
-    const next = previous.replace(/<[^>]+>/g, '')
-    if (next === previous) return next
-    previous = next
-  }
-}
+const visibleText = markupText
 
 describe('Reply voice credit (#2502, FR-017)', () => {
   it('states_the_exact_credit_sentence_as_text_with_the_licence_link_and_the_ONNX_note', () => {

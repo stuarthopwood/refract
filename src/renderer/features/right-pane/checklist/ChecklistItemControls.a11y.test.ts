@@ -15,24 +15,28 @@ type Props = Parameters<typeof ChecklistItemControlsView>[0]
 
 const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
   renderToStaticMarkup(
-    createElement(ChecklistItemControlsView, {
-      item,
-      open: false,
-      mode: 'ask',
-      text: '',
-      agentRunning: true,
-      inFlight: false,
-      note: undefined,
-      focused: false,
-      onToggle: () => {},
-      onNeedsValue: () => {},
-      onDoItem: () => {},
-      onModeChange: () => {},
-      onTextChange: () => {},
-      onSend: () => {},
-      onClose: () => {},
-      ...overrides
-    })
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ChecklistItemControlsView, {
+        item,
+        open: false,
+        mode: 'ask',
+        text: '',
+        agentRunning: true,
+        inFlight: false,
+        note: undefined,
+        focused: false,
+        onToggle: () => {},
+        onNeedsValue: () => {},
+        onDoItem: () => {},
+        onModeChange: () => {},
+        onTextChange: () => {},
+        onSend: () => {},
+        onClose: () => {},
+        ...overrides
+      })
+    )
   )
 
 const row = (item: ChecklistItem): string =>
@@ -80,10 +84,10 @@ describe('ChecklistItemControls accessibility', () => {
   it('in_progress_uses_text_and_icon', () => {
     const item = makeItem({ id: 'a', status: 'in_progress' })
     const markup = controls(item)
-    const button = /<button[^>]*aria-disabled="true"[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
-    expect(textOf(button)).toContain('Agent is doing this item')
+    // The in-flight control is a spinner icon button named by its aria-label; the row's status line keeps the visible words.
+    const button = /<button(?=[^>]*aria-label="Agent is doing this item: [^"]*")(?=[^>]*aria-disabled="true")[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
     expect(button).toMatch(/<svg/)
-    // The row's status line carries an aria-hidden icon and the visible word.
+    expect(textOf(button).trim()).toBe('')
     const status = /<span id="[^"]*-status"[^>]*>.*?<\/span><\/span>/.exec(row(item))?.[0] ?? ''
     expect(status).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(textOf(status)).toContain('In progress')
@@ -111,7 +115,7 @@ describe('ChecklistItemControls accessibility', () => {
     const controlsFound = focusables(markup)
     expect(controlsFound.length).toBeGreaterThanOrEqual(6)
     for (const control of controlsFound) expect(control.name, `${control.tag} has no accessible name`).not.toBe('')
-    expect(markup).toContain('aria-label="Ask or provide a value for Write the spec"')
+    expect(markup).not.toContain('aria-label="Ask or provide a value for Write the spec"')
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
     expect(markup).toContain('aria-label="Do this item: Write the spec"')
     expect(markup).toContain('aria-label="Question for Write the spec"')
@@ -123,7 +127,6 @@ describe('ChecklistItemControls accessibility', () => {
     expect(markup).not.toMatch(/tabindex="[1-9]/)
     const names = focusables(markup).map((control) => control.name)
     expect(names).toEqual([
-      'Ask or provide a value for Write the spec',
       'Needs a value: Write the spec',
       'Do this item: Write the spec',
       'Ask the agent',
@@ -131,5 +134,55 @@ describe('ChecklistItemControls accessibility', () => {
       'Question for Write the spec',
       'Send'
     ])
+  })
+})
+
+describe('ChecklistItemControls compact rail controls', () => {
+  const attr = (tag: string, name: string): string | undefined => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]
+  const buttonNamed = (markup: string, name: string): string => new RegExp(`<button[^>]*aria-label="${name}"[^>]*>(?:(?!</button>)[\\s\\S])*</button>`).exec(markup)?.[0] ?? ''
+  const opening = (button: string): string => /^<button[^>]*>/.exec(button)?.[0] ?? ''
+
+  it('value_set_reports_whether_its_form_is_open_and_controls_that_form', () => {
+    const item = makeItem({ id: 'a', text: 'Write the spec', value: 'v' })
+    const closed = opening(buttonNamed(controls(item), 'Value set for Write the spec'))
+    expect(attr(closed, 'aria-expanded')).toBe('false')
+    expect(attr(closed, 'aria-controls')).toBeUndefined()
+
+    const openMarkup = controls(item, { open: true })
+    const open = opening(buttonNamed(openMarkup, 'Value set for Write the spec'))
+    const controlled = attr(open, 'aria-controls')
+    expect(attr(open, 'aria-expanded')).toBe('true')
+    expect(controlled).toBeTruthy()
+    expect(openMarkup).toContain(`<div id="${controlled}"`)
+  })
+
+  it('value_set_tooltip_carries_a_short_value_whole_and_truncates_a_long_one', () => {
+    // The tooltip text is also the button's accessible description, rendered as an sr-only span the button points at.
+    const descriptionOf = (value: string): string | undefined => {
+      const markup = controls(makeItem({ id: 'a', text: 'Write the spec', value }))
+      const id = attr(opening(buttonNamed(markup, 'Value set for Write the spec')), 'aria-describedby')
+      return new RegExp(`<span id="${id}" class="sr-only">([^<]*)</span>`).exec(markup)?.[1]
+    }
+    expect(descriptionOf('v1.2')).toBe('Value: v1.2')
+    expect(descriptionOf('x'.repeat(500))).toBe(`Value: ${'x'.repeat(200)}…`)
+  })
+
+  it('an_item_awaiting_input_shows_only_needs_a_value_and_no_ask_control', () => {
+    const markup = controls(makeItem({ id: 'a', text: 'Write the spec', requiresValue: true }))
+    const names = focusables(markup).map((control) => control.name)
+    expect(names.filter((name) => name.startsWith('Needs a value'))).toEqual(['Needs a value: Write the spec'])
+    expect(names.filter((name) => name.includes('Ask or provide'))).toEqual([])
+    expect(textOf(markup)).not.toMatch(/\bAsk\b/)
+  })
+
+  it('ask_and_zero_dependency_depends_on_are_icon_only_buttons_named_by_their_existing_labels', () => {
+    const markup = row(makeItem({ id: 'a', text: 'Write the spec' }))
+    for (const name of ['Ask or provide a value for Write the spec', 'Depends on for Write the spec']) {
+      const button = buttonNamed(markup, name)
+      expect(button, name).not.toBe('')
+      expect(attr(opening(button), 'data-size'), name).toBe('icon-xs')
+      expect(button, name).toMatch(/<svg[^>]*aria-hidden="true"/)
+      expect(textOf(button).trim(), name).toBe('')
+    }
   })
 })

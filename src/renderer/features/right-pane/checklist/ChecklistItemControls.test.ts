@@ -1,6 +1,7 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistItemControlsView } from './ChecklistItemControls'
 import { makeItem } from './checklist-fixtures'
@@ -41,7 +42,8 @@ const collect = (node: ReactNode, match: (props: Record<string, unknown>) => boo
 const buttonWith = (root: ReactElement, match: (props: Record<string, unknown>) => boolean): ReactElement<Record<string, unknown>> | undefined =>
   collect(root, match)[0]
 
-const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string => renderToStaticMarkup(createElement(ChecklistItemControlsView, baseProps(item, overrides)))
+const html = (item: ChecklistItem, overrides: Partial<Props> = {}): string =>
+  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControlsView, baseProps(item, overrides))))
 const textOf = (markup: string): string => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const isDisclosure = (props: Record<string, unknown>): boolean => 'aria-expanded' in props
 const isDoItem = (props: Record<string, unknown>): boolean => props['aria-disabled'] !== undefined && !('aria-expanded' in props)
@@ -101,8 +103,10 @@ describe('ChecklistItemControls', () => {
     const onDoItem = vi.fn()
     const working = makeItem({ id: 'a', status: 'in_progress' })
     const markup = html(working)
-    const tagMatch = /<button[^>]*>(?:(?!<\/button>).)*Agent is doing this item/.exec(markup)?.[0] ?? ''
+    // The in-flight control is an icon-only spinner button, so its words are the aria-label.
+    const tagMatch = /<button[^>]*aria-label="Agent is doing this item: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
     expect(tagMatch).toContain('aria-disabled="true"')
+    expect(tagMatch).toContain('aria-busy="true"')
     expect(tagMatch).not.toMatch(/\sdisabled=""/)
     const button = buttonWith(view(working, { onDoItem }), isDoItem)
     ;(button?.props.onClick as () => void)()
@@ -147,36 +151,49 @@ describe('ChecklistItemControls', () => {
     expect(markup).toContain(`<p id="${describedBy}" class="sr-only"`)
   })
 
-  // No layout engine here, so these pin the classes; the live check proves the pixels (#2149).
-  describe('alignment with the status icon column', () => {
-    const controlsRow = (item: ChecklistItem, overrides: Partial<Props> = {}): string => /<div class="([^"]*)"><button/.exec(html(item, overrides))?.[1] ?? ''
+  describe('rail layout', () => {
+    const railOf = (item: ChecklistItem, overrides: Partial<Props> = {}): string => /<div data-testid="checklist-rail"[\s\S]*?(?=<p |<\/div>$)/.exec(html(item, overrides))?.[0] ?? ''
+    const dotsOf = (markup: string): number => markup.match(/data-slot="checklist-rail-separator"/g)?.length ?? 0
 
-    it.each([
-      ['next', 'next'],
-      ['upcoming', 'upcoming'],
-      ['complete', 'complete']
-    ] as const)('offsets_the_controls_row_by_the_button_padding_in_%s', (_label, status) => {
-      const classes = controlsRow(makeItem({ id: 'a', status }))
-      expect(classes).toContain('-ml-[9px]')
-      expect(classes).not.toMatch(/-ml-2(\s|$)/)
-      expect(classes).toContain('flex-wrap')
-      expect(classes).not.toContain('flex-col')
+    it('actions_sit_on_the_rail_right_and_an_item_with_nothing_to_say_has_no_metadata_side', () => {
+      // Mutation: render the metadata wrapper unconditionally, or move the buttons out of the actions side.
+      const markup = html(makeItem({ id: 'a' }))
+      expect(markup).toContain('data-slot="checklist-rail-actions"')
+      expect(markup).not.toContain('checklist-rail-metadata')
+      expect(markup.indexOf('checklist-rail-actions')).toBeLessThan(markup.indexOf('Ask or provide a value'))
     })
 
-    it('puts_do_this_item_on_its_own_line_while_the_agent_works_so_the_spinner_lands_on_the_column', () => {
-      const working = controlsRow(makeItem({ id: 'a', status: 'in_progress' }))
-      expect(working).toContain('-ml-[9px]')
-      expect(working).toContain('flex-col')
-      expect(working).toContain('items-start')
-      expect(working).not.toContain('flex-wrap')
+    it('metadata_before_and_after_the_value_reads_in_order_joined_by_dots', () => {
+      // Mutation: put the value first, or drop the `·` between entries.
+      const markup = html(makeItem({ id: 'a', value: 'x' }), { metaStart: [createElement('span', { key: 't' }, 'TIME'), false, createElement('span', { key: 'd' }, 'DEPS')], metaEnd: [createElement('span', { key: 'w' }, 'WAITING')] })
+      expect(markup.indexOf('TIME')).toBeLessThan(markup.indexOf('DEPS'))
+      expect(markup.indexOf('DEPS')).toBeLessThan(markup.indexOf('aria-label="Value set for Item a"'))
+      expect(markup.indexOf('aria-label="Value set for Item a"')).toBeLessThan(markup.indexOf('WAITING'))
+      expect(dotsOf(markup)).toBe(3)
     })
 
-    it('puts_do_this_item_on_its_own_line_while_a_send_is_in_flight', () => {
-      expect(controlsRow(makeItem({ id: 'a' }), { inFlight: true })).toContain('flex-col')
+    it('a_single_metadata_entry_has_no_leading_dot', () => {
+      expect(dotsOf(html(makeItem({ id: 'a', value: 'x' })))).toBe(0)
     })
 
-    it('keeps_a_human_item_on_one_wrapping_row', () => {
-      expect(controlsRow(makeItem({ id: 'a', owner: 'human', status: 'in_progress' }))).toContain('flex-wrap')
+    it('value_set_is_a_rail_button_that_opens_the_value_form', () => {
+      const onNeedsValue = vi.fn()
+      // The rail takes its metadata as a prop, not as children, so the walk starts from that prop.
+      const rail = buttonWith(view(makeItem({ id: 'a', value: 'x' }), { onNeedsValue }), (props) => 'metadata' in props)
+      const valueSet = buttonWith(createElement('div', null, rail?.props.metadata as ReactNode), (props) => props.label === 'Value set for Item a')
+      expect(valueSet).toBeDefined()
+      ;(valueSet?.props.onClick as () => void)()
+      expect(onNeedsValue).toHaveBeenCalledOnce()
+      expect(html(makeItem({ id: 'a' }))).not.toContain('Value set')
+      expect(html(makeItem({ id: 'a', value: '' }))).not.toContain('Value set')
+    })
+
+    it('an_open_form_shows_the_stored_value_as_plain_text', () => {
+      expect(html(makeItem({ id: 'a', value: 'line1\nline2' }), { open: true })).toMatch(/whitespace-pre-wrap break-words[^>]*><span[^>]*>Value: <\/span>line1\nline2/)
+    })
+
+    it('the_do_button_keeps_the_rail_while_the_agent_works', () => {
+      expect(railOf(makeItem({ id: 'a', status: 'in_progress' }))).toContain('aria-busy="true"')
     })
   })
 

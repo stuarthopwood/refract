@@ -18,6 +18,12 @@ describe('timeAnnouncements', () => {
     expect(timeAnnouncements(overdue.states, items, minute(20)).lines).toEqual([])
   })
 
+  it('an_overdue_step_is_spoken_in_the_chips_duration_format', () => {
+    // The line is built from the chip label, so a late wake-up reads "1h 35m", not "95 min".
+    const items = [running('a', 15)]
+    expect(timeAnnouncements(timeStates(items, minute(5)), items, minute(15 + 95)).lines).toEqual(['Step a: Overdue 1h 35m'])
+  })
+
   it('a_step_first_seen_already_overdue_is_not_news', () => {
     const items = [running('a', 15)]
     expect(timeAnnouncements(new Map(), items, minute(30)).lines).toEqual([])
