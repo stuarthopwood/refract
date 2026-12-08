@@ -1,6 +1,8 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { WorkflowIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DependencyLinks } from '@/components/DependencyLinks'
 import { MultiSelectChecklist } from '@/components/MultiSelectChecklist'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
@@ -61,18 +63,26 @@ export function DependsOnToggle({ item, disclosure }: { item: ChecklistItem; dis
       </IconButton>
     )
   }
+  const label = isWaiting(item) ? `${name}. ${waitingLabel(item.waitingOn ?? [])}` : name
   return (
-    <IconButton
-      id={disclosure.toggleId}
-      size="xs"
-      className="px-1"
-      label={isWaiting(item) ? `${name}. ${waitingLabel(item.waitingOn ?? [])}` : name}
-      aria-expanded={disclosure.open}
-      aria-controls={disclosure.contentId}
-      onClick={disclosure.toggle}
-    >
-      {dependsOnLabel(count)}
-    </IconButton>
+    <Tooltip>
+      {/* The accessible name already says all the tooltip does, so it is not also the description. */}
+      <TooltipTrigger asChild aria-describedby={undefined}>
+        <Button
+          id={disclosure.toggleId}
+          type="button"
+          variant="ghost"
+          size="xs-compact"
+          aria-label={label}
+          aria-expanded={disclosure.open}
+          aria-controls={disclosure.contentId}
+          onClick={disclosure.toggle}
+        >
+          {dependsOnLabel(count)}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 

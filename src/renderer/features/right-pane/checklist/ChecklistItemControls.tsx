@@ -39,6 +39,8 @@ interface ControlsViewProps {
   focused: boolean
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
+  /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
+  valueSetRef?: Ref<HTMLButtonElement>
   textareaRef?: Ref<HTMLTextAreaElement>
   timeFields?: ReactNode
   /** Rail metadata before the value item (time, bell, deps), in display order; falsy entries are skipped. */
@@ -51,7 +53,8 @@ interface ControlsViewProps {
   belowRail?: ReactNode
   onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
   onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onToggle: () => void
+  /** `returnFocusTo` names which control a close gives focus back to; the default is the Ask or Needs a value control. */
+  onToggle: (returnFocusTo?: 'valueSet') => void
   onNeedsValue: () => void
   onDoItem: () => void
   onModeChange: (mode: ItemFormMode) => void
@@ -82,6 +85,7 @@ export function ChecklistItemControlsView({
   focused,
   rootRef,
   disclosureRef,
+  valueSetRef,
   textareaRef,
   timeFields,
   metaStart = [],
@@ -116,12 +120,13 @@ export function ChecklistItemControlsView({
           ...metaStart,
           hasValue && (
             <IconButton
+              ref={valueSetRef}
               size="icon-xs"
               label={`Value set for ${item.text}`}
               description={valueTitle}
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
-              onClick={open ? onToggle : onNeedsValue}
+              onClick={open ? () => onToggle('valueSet') : onNeedsValue}
             >
               <BracesIcon aria-hidden />
             </IconButton>
@@ -137,12 +142,11 @@ export function ChecklistItemControlsView({
               ref={disclosureRef}
               type="button"
               variant="outline"
-              size="xs"
-              className="px-1"
+              size="xs-compact"
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
               aria-label={`Needs a value: ${item.text}`}
-              onClick={open ? onToggle : onNeedsValue}
+              onClick={open ? () => onToggle() : onNeedsValue}
             >
               <PencilLineIcon aria-hidden />
               Needs a value
@@ -154,7 +158,7 @@ export function ChecklistItemControlsView({
               label={`Ask or provide a value for ${item.text}`}
               aria-expanded={open}
               aria-controls={open ? formId : undefined}
-              onClick={onToggle}
+              onClick={() => onToggle()}
             >
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
@@ -176,10 +180,10 @@ export function ChecklistItemControlsView({
               </IconButton>
             ) : (
               <Button
-                className="px-1 aria-disabled:text-muted-foreground"
+                className="aria-disabled:text-muted-foreground"
                 type="button"
                 variant="ghost"
-                size="xs"
+                size="xs-compact"
                 aria-disabled={doBlocked}
                 aria-label={`${doItemLabel(item)}: ${item.text}`}
                 aria-describedby={doBlocked && hint !== null ? hintId : undefined}
@@ -254,6 +258,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const disclosureRef = useRef<HTMLButtonElement>(null)
   // Read at focus time: sending a value can swap "Needs a value" for the Ask control, so the clicked-from element may be gone.
   const disclosureTarget = { focus: () => disclosureRef.current?.focus() }
+  const valueSetRef = useRef<HTMLButtonElement>(null)
+  const valueSetTarget = { focus: () => valueSetRef.current?.focus() }
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const [focused, setFocused] = useState(false)
@@ -288,6 +294,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       focused={focused}
       rootRef={rootRef}
       disclosureRef={disclosureRef}
+      valueSetRef={valueSetRef}
       textareaRef={textareaRef}
       timeFields={<TimeBoxFields sessionId={sessionId} item={item} />}
       metaStart={metaStart}
@@ -298,7 +305,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       onBlurWithin={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
-      onToggle={() => (open ? dismissForm(drafts().close, disclosureTarget) : openForm())}
+      onToggle={(returnFocusTo) => (open ? dismissForm(drafts().close, returnFocusTo === 'valueSet' ? valueSetTarget : disclosureTarget) : openForm())}
       onNeedsValue={() => {
         openForm('value')
         textareaRef.current?.focus()

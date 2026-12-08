@@ -57,8 +57,9 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const needsValue = needsValueToTick(item)
   const status = displayStatus(item, isNext ? item.id : null)
   const { Icon, className, word, showWord: glyphShowsWord } = CHECKLIST_STATUS_GLYPH[status]
-  // The Next badge already says it, so the status line does not repeat it.
-  const showWord = glyphShowsWord && status !== 'next'
+  const timed = showsBell(item)
+  // The Next badge already says it, and the time chip already says a timed step is running or overdue, so the status line repeats neither.
+  const showWord = glyphShowsWord && status !== 'next' && !timed
   const ownerId = `${id}-owner`
   const badgeId = `${id}-next`
   const yoursId = `${id}-yours`
@@ -69,7 +70,6 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
   const dependsOn = useDependsOnDisclosure()
-  const timed = showsBell(item)
   const depCount = item.dependsOn?.length ?? 0
   const showDeps = !complete
   const tookShown = complete && timeLabel(item, 0) !== null

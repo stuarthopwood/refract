@@ -95,6 +95,7 @@ Decided (Stuart, 2026-10-21, #1144): one rule for the space between a control's 
 |---|---|
 | Text tokens inside running text (the composer's slash command pill, the inline attachment chips in the message box) | 4 px |
 | Pills, chips and badges up to 24 px tall, `xs` and `sm` buttons | 8 px |
+| `xs-compact` text buttons in a dense rail (the checklist row's "Needs a value", "Do this item" and "N deps") | 4 px |
 | Text buttons 32 px and taller (`default`, `lg`) | 8 px (10 px before #1252 moved the app to the 8px grid) |
 
 - The side next to a leading or trailing icon uses the same padding (8 px) since #1252: the 2 px tightening through `has-data-[icon=inline-start]` and `has-data-[icon=inline-end]` no longer applies, because 6 px is off the 8px grid.
