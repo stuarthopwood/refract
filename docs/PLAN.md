@@ -145,6 +145,10 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2699 (`ac9f16ff1`); milestone `v1` |
 | p2 later | #2683 | **UI Polish, Personal Agent (p2, child of #2222):** show your profile avatar on your messages instead of "Y" | Filed 2026-12-04 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2717 | **Feat, Session list (p2, child of #2225):** Pull from origin in the Project title menu | Filed 2026-12-05 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2784 | **UI Polish, Session list (p2, `design`, child of #2225):** Projects header on one row with Projects and per-project counts | Filed 2026-12-08 (Stuart, grilled); `todo`; milestone `v1`; layout rules R8, R10 |
+| p2 later | #2785 | **UI Polish, Session list (p2, `design`, child of #2225):** empty Project shows 0 and stays collapsed, no "No sessions yet" row | Filed 2026-12-08 (Stuart, grilled); `todo`; milestone `v1`; needs #2784 for the count; R10, R4 |
+| p2 later | #2786 | **UI Polish, Session list (p2, `design`, child of #2225):** group the Session menu into Lifecycle, Workspace, Visibility and Destructive; #2717's Pull item keeps its slot | Filed 2026-12-08 (Stuart, grilled); `todo`; milestone `v1`; needs #2484 merged first; R8 |
+| p2 later | #2787 | **UI Polish, Session list (p2, `design`, child of #2225):** line-2 metadata rail with persona, role, subagent and lane counts (task ratio deferred, no data source) | Filed 2026-12-08 (Stuart, grilled); `todo`; milestone `v1`; R1, R2, R6, R7 |
 | p2 later | #2766 | **Bug, Repositories (p2, `worktree`):** `repositories_rename_recomputes_the_real_remote_for_a_configured_origin` fails in the full `cargo test` run and passes alone (shared process state suspected) | Filed 2026-12-07 (found gating PR #2765); `todo`; no milestone |
 | p2 later | #2769 | **Chore, Chat (p2, child of #2222):** Find in chat: follow-ups from #2564 review | Filed 2026-12-07 (#2564 review, PR #2770); `todo`; no milestone |
 | p3 later | #2496 | **UI Polish, Chat (p3, `design`, child of #2222):** centre the Subagents card running time, chevron and icon on the title line | Filed 2026-12-01 (Stuart); **Done**: merged via PR #2701 (`290c5c5a6`); milestone `v1` |
@@ -245,7 +249,7 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 2. #1272: done 2026-11-30: 846 (PR #2465, `40b24ebb4`) and 2062 (PR #2464, `d5eb223e2`); 1098 stays open (blocked); the remaining children (1089, 1097) are v3 to v5; 2078 closed 2026-12-04, superseded by #2675
 3. #2227: done 2026-12-01: 2106 (PR #2472, `f89305323`); no open v2 child remains
 4. #1901: done 2026-12-01: 1947 (PR #2473, `556b5e2ad`) and 2341 (PR #2480, `9b526baf8`); no open v2 child remains
-5. #2225: done 2026-12-01: 453 (PR #2470, `4ebce1db5`); the remaining children are v3 to v5
+5. #2225: done 2026-12-01: 453 (PR #2470, `4ebce1db5`); new 2026-12-08: 2788 (Sort sessions, p3); 2784, 2785, 2786 and 2787 are v1 (see the Queue); the remaining older children are v3 to v5
 6. #2050: done 2026-12-01: 760 (PR #2471, `62fb4bd57`); no open v2 child remains
 7. #1135: 1060 done 2026-12-01 (PR #2479, `554ff7acb`); 1061 done 2026-12-01 (PR #2491, `6c7612858`)
 8. #2231: done 2026-12-01: 1954 (PR #2478, `fc5a85f9b`); 1639 Part B (blocked) and 1701 Part B (blocked) remain; new 2026-12-02: 2526, 2528, 2529; new 2026-12-04: 2677, 2678, 2679
@@ -304,6 +308,7 @@ Epic #1136 has only #2333, which is blocked on omp.
 | p3 later | #2678 | **Chore, Token guard (p3, child of #2231):** token guard `maxEffortByModel` and `peerMessaging` | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2679 | **Chore, OMP transport (p3, child of #2231):** key Conversations by the OMP session id | Filed 2026-12-04 (Stuart); `todo`; milestone `v2` |
 | p3 later | #2775 | **Chore, OMP transport (p3, child of #2231):** harden rpc_chunk reassembly limits | Filed 2026-12-08; `todo`; follows #2534 |
+| p3 later | #2788 | **Feat, Session list (p3, child of #2225):** Sort sessions by recent activity, name or status | Filed 2026-12-08 (Stuart, grilled); `todo`; milestone `v2`; after #2784 |
 
 | # | Issue | Work | Status | Needs | Files touched |
 |---|---|---|---|---|---|
