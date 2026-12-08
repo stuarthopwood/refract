@@ -50,7 +50,8 @@ function readOptions(a, opts) {
 }
 
 // A name git reads as one file, folder or ref: not a glob, magic, a variable, or a spelling of the whole tree.
-const plainName = (t) => !t.dynamic && !t.wild && !GLOB.test(t.text) && !t.text.startsWith(':') && !pointsAtFolderOrRoot(t.text)
+// A backslash is a path separator to cmd and pwsh but dropped by bash, so a spelling that reads as `..` under either one counts.
+const plainName = (t) => !t.dynamic && !t.wild && !GLOB.test(t.text) && !t.text.startsWith(':') && !pointsAtFolderOrRoot(t.text) && !(t.raw && pointsAtFolderOrRoot(t.raw))
 
 function pathspecRule(name) {
   const label = `git ${name}`
@@ -130,7 +131,8 @@ function subcommandAt(a) {
   while (a[i]?.text.startsWith('-')) {
     const x = a[i].text
     const key = x === '-c' ? a[i + 1] : null
-    if (a[i].dynamic || (x === '-c' && (!key || GIT_CONFIG_EXEC.test(key.text) || (key.dynamic && key.text.split('=')[0].includes('$'))))) return -1
+    const staticKey = key && /^([A-Za-z0-9_.-]+)=/.exec(key.text.replace(/\\/g, ''))
+    if (a[i].dynamic || (x === '-c' && (!staticKey || GIT_CONFIG_EXEC.test(staticKey[1])))) return -1
     if (x === '-c' || GIT_VALUE_FLAGS.has(x)) i += 2
     else if (GIT_FLAGS.has(x) || GIT_JOINED_VALUE.test(x)) i++
     else return -1
@@ -155,7 +157,7 @@ function gitBlock(label) {
 }
 
 const EVALS = new Set(['eval', 'iex', 'invoke-expression'])
-const isCommand = (n) => DELETERS.has(n) || n === 'find' || n === 'git' || EVALS.has(n) || SHELLS.has(n)
+const isCommand = (n) => DELETERS.has(n) || n === 'find' || n === 'git' || DASHED_GIT.test(n) || EVALS.has(n) || SHELLS.has(n)
 const DISCARD_WORD = /\b(?:clean|reset|checkout|restore|worktree|branch)\b/i
 const TRIGGER = new RegExp(`${DELETER_WORD.source}|\\bgit\\b|${DISCARD_WORD.source}`, 'i')
 const normalise = (text) => text.replace(/['"\\$`{}]/g, '')
@@ -215,16 +217,23 @@ function checkGit(tokens, at, scope) {
     const reason = checkForeach(args, scope)
     if (reason) return reason
   }
-  let label = tokens.slice(0, at).some((t) => GIT_ENV.test(t.text)) ? '' : null
+  let label = tokens.slice(0, at).some((t) => GIT_ENV.test(t.text.replace(/\\/g, ''))) ? '' : null
   if (label === null) label = gitLabel(args, appended)
-  if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: t.text.replace(/\\/g, '') })), appended)
+  if (label === null && args.some((t) => t.text.includes('\\'))) label = gitLabel(args.map((t) => ({ ...t, text: t.text.replace(/\\/g, ''), raw: t.text })), appended)
   return label === null ? null : gitBlock(label)
+}
+
+// `git-clean` is the binary behind `git clean`, so it is read as that command.
+const DASHED_GIT = /^git-[a-z]+$/
+function dashedGit(tokens, at, cmd) {
+  if (cmd === 'git') return tokens
+  return [...tokens.slice(0, at), { ...tokens[at], text: 'git' }, { ...tokens[at], text: cmd.slice(4), dynamic: false, wild: false }, ...tokens.slice(at + 1)]
 }
 
 // find runs the command after -exec; a `{}` there is the replace token, and without one the files are appended.
 function checkFindGit(args, scope) {
   for (let k = 0; k < args.length; k++) {
-    if (!FIND_EXEC.has(args[k].text)) continue
+    if (!FIND_EXEC.has(args[k].text.replace(/\\/g, ''))) continue
     let end = k + 1
     while (end < args.length && !/^\\?[;+]$/.test(args[end].text)) end++
     const part = args.slice(k + 1, end)

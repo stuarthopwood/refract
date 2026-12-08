@@ -198,6 +198,17 @@ const BLOCKED: Array<[string, string, string]> = [
   ['cmd /c "if not exist x rd /s /q ."', 'target "."', 'rd'],
   // A backslash CR LF inside double quotes is a line continuation: the parts join to `..`.
   ['rm -rf ".\\\r\n."', 'target ".."', 'rm'],
+  // A quoted star is still a wildcard to PowerShell, and a nested brace list must stay dynamic.
+  ['rm -rf \'*\'', 'target "*"', 'rm'],
+  ['pwsh -c "Remove-Item \'*\' -Recurse"', 'target "*"', 'remove-item'],
+  ['powershell -c "Remove-Item \\"*\\""', 'target "*"', 'remove-item'],
+  ['pwsh -c "Remove-Item -Path:\'*\'"', 'target "*"', 'remove-item'],
+  ['rm -rf {{x},..}', 'target "{{x},..}"', 'rm'],
+  ['rm -rf x{{a},..}', 'target "x{{a},..}"', 'rm'],
+  ['rm -rf {a{b},.}', 'target "{a{b},.}"', 'rm'],
+  // A backslash before a flag or inside an assignment is dropped by bash.
+  ['find . \\-delete', 'starts at "."', 'find'],
+  ['env A\\=1 rm -rf .', 'target "."', 'rm'],
 ]
 
 const ALLOWED = [
@@ -545,6 +556,8 @@ const GIT_ALLOWED = [
   'git restore -S .',
   'git branch -d x',
   "git branch --list 'feat/*'",
+  'git checkout HEAD@{1}',
+  'git -c user.name="$N" status',
   'git worktree remove x',
   'git worktree add ../wt-$N b',
   'git status',
@@ -604,6 +617,30 @@ const ROUND3: GitRow[] = [
   ['git worktree remove --forc{e..e} x', 'git worktree'],
   ['git branch -$F x', 'git branch'],
   ['git branch -d$F x', 'git branch'],
+]
+
+// Nested braces, per-token backslashes, a dynamic -c key, cmd variables, an escaped env assignment and a dashed git binary.
+const ESCAPES: GitRow[] = [
+  ['git {{x},clean} -fd', null],
+  ['git reset {{x},--hard}', 'git reset'],
+  ['git branch {{x},-D} y', 'git branch'],
+  ['git worktree remove {{x},-f} y', 'git worktree'],
+  ['git checkout -- {{x},.}', CHECKOUT],
+  ['git checkout {HEAD@{0},.}', CHECKOUT],
+  ['git check\\out src\\..', CHECKOUT],
+  ['git res\\tore .\\..', RESTORE],
+  ['find . \\-exec git clean -fd \\;', CLEAN],
+  ['git -c `echo alias.x`=\'!rm -rf .\' x', null],
+  ["git -c {alias.x,color.ui}='!rm -rf .' x", null],
+  ['cmd /c git restore %CD%', RESTORE],
+  ['cmd /c git reset %F%', 'git reset'],
+  ['cmd /c git %S%', null],
+  ['cmd /c %G% clean -fd', null],
+  ['env A\\=1 git clean -fd', CLEAN],
+  ['GIT_CONFIG\\_COUNT=1 git status', null],
+  ['git-clean -fd', CLEAN],
+  ['/mingw64/libexec/git-core/git-clean -fd', CLEAN],
+  ['git-reset --hard', RESET_HARD],
 ]
 
 // T1979 and T1989 (G5, G6): under xargs or find -exec without a replace token the input is appended.
@@ -701,6 +738,10 @@ describe('refract-safe-delete git rules', () => {
     expectApprovalRoute(await verdict(command), name)
   })
 
+  it.each(ESCAPES)('blocks %j with the approval route', async (command, name) => {
+    expectApprovalRoute(await verdict(command), name)
+  })
+
   it.each(ROUND3.flatMap(([c, name]) => ROUND3_WRAPPERS.map(([w, wrap]) => [w, wrap(c), name] as const)))(
     'blocks the round 3 form behind %s: %j',
     async (_wrapper, command, name) => {
@@ -750,6 +791,12 @@ describe('refract-safe-delete git rules', () => {
     const filler = 'a'.repeat(100_001)
     expectApprovalRoute(await verdict(`echo ${filler}; git clean -fd`), null)
     expect(await verdict(`echo ${filler}`)).toBeUndefined()
+  })
+
+  it('names the approval route for oversized text that mentions git and the parse failure for text that does not', async () => {
+    const filler = 'a'.repeat(100_001)
+    expectApprovalRoute(await verdict(`echo ${filler}; git status`), null)
+    expect((await verdict(`echo ${filler}; reset`))?.reason).toBe(UNPARSEABLE)
   })
 })
 

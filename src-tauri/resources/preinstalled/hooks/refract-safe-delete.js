@@ -41,6 +41,7 @@ const ESCAPABLE = '"\'\\$`;&|()<>#'
 const DQ_ESCAPABLE = '"\\$`'
 
 const endsWord = (c) => c === undefined || ' \t\r\n;&|)<>0123456789'.includes(c)
+const unslashed = (t) => t.text.replace(/\\/g, '')
 // Bash drops a backslash before a newline (or CRLF) as a line continuation.
 const continuation = (text, i) => (text[i + 1] === '\n' ? 1 : text[i + 1] === '\r' ? (text[i + 2] === '\n' ? 2 : 1) : 0)
 
@@ -132,15 +133,15 @@ function tokenize(command, dialect, windowsQuotes) {
   const statements = [], subs = [], pending = [], pipes = [], feeds = []
   let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null
 
-  const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: false })
+  const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: 0 })
   const add = (char, quoted) => {
     const t = current()
     const ntPrefix = char === '?' && /^[\\/]{1,2}$/.test(t.text)
     t.text += char
-    if ((char === '*' && !quoted) || (char === '?' && !ntPrefix) || (char === '[' && !quoted)) t.wild = true
+    if (char === '*' || (char === '?' && !ntPrefix) || (char === '[' && !quoted)) t.wild = true
   }
   const endToken = () => {
-    if (token) tokens.push(token)
+    if (token) tokens.push(dialect === 'cmd' && /%[^%]+%/.test(token.text) ? { ...token, dynamic: true } : token)
     token = null
   }
   const endStatement = () => {
@@ -258,9 +259,9 @@ function tokenize(command, dialect, windowsQuotes) {
     } else if (c === ' ' || c === '\t' || c === '\r') endToken()
     else {
       if (c === '$' && dialect !== 'cmd') current().dynamic = true
-      if (c === '{') current().brace = true
-      else if (c === '}' && token) token.brace = false
-      else if (posix && token && token.brace && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
+      if (c === '{') current().brace++
+      else if (c === '}' && token && token.brace > 0) token.brace--
+      else if (posix && token && token.brace > 0 && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
       add(c, false)
     }
   }
@@ -332,7 +333,7 @@ function commandIndex(tokens) {
     const text = tokens[i].text
     const name = reading(text, (n) => WRAPPERS.has(n) || PACKAGE_MANAGERS.has(n))
     const wraps = WRAPPERS.get(name)
-    if (/^[A-Za-z_]\w*=/.test(text)) i++
+    if (/^[A-Za-z_]\w*=/.test(text.replace(/\\/g, ''))) i++
     else if (name === 'if' && conditionEnd(tokens, i) >= 0) i = conditionEnd(tokens, i)
     else if (wraps) {
       const flagsEnd = skipFlags(tokens, i + 1, wraps.values)
@@ -420,7 +421,7 @@ function checkDeleter(cmd, args, xargs) {
   return null
 }
 
-const isFindDelete = (args, k) => args[k].text === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(args[k].text) && k + 1 < args.length && DELETERS.has(baseName(args[k + 1].text)))
+const isFindDelete = (args, k) => unslashed(args[k]) === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(unslashed(args[k])) && k + 1 < args.length && DELETERS.has(reading(args[k + 1].text, (n) => DELETERS.has(n))))
 const isOr = (text) => text === '-o' || text === '-or'
 
 // Whether the expression before the delete leaves only some files: every `-o` branch needs a plain filter, and a negated one does not count.
@@ -460,7 +461,7 @@ function checkFind(args) {
   let i = 0
   while (i < args.length && ['-H', '-L', '-P'].includes(args[i].text)) i++
   const starts = []
-  while (i < args.length && !/^(?:[-!(]|\\!)/.test(args[i].text)) starts.push(args[i++])
+  while (i < args.length && !/^\\*[-!(]/.test(args[i].text)) starts.push(args[i++])
   const action = args.findIndex((_, k) => k >= i && isFindDelete(args, k))
   if (action < 0 || narrows(args.slice(i), action - i)) return null
   if (starts.length === 0) return blockReason('find', 'find')
@@ -500,7 +501,7 @@ function checkStatement(rawTokens, scope) {
   const args = [...switches, ...tokens.slice(at + 1)]
   if (DELETERS.has(cmd)) return checkDeleter(cmd, args, here.xargs)
   if (cmd === 'find') return checkFind(args) || checkFindGit(args, here)
-  if (cmd === 'git') return checkGit(tokens, at, here)
+  if (cmd === 'git' || DASHED_GIT.test(cmd)) return checkGit(dashedGit(tokens, at, cmd), at, here)
   if (EVALS.has(cmd) && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
   if (SHELLS.has(cmd)) return checkShell(cmd, args, here)
   return opaqueCommand(tokens, at, here)
