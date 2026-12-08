@@ -576,7 +576,7 @@ No violations; the Complexity Tracking table stays empty.
 ## Amendment 2026-12-08: Advisor off until chosen (issue #2631)
 
 - `token_guard/values.rs`: `default_for` returns `Value::Null` for `advisor.reviewMode` and `modelRoles.advisor`, so `defaults()` omits them; the migration (`migrate.rs`), the legacy overlay (`overlay.rs`, `legacy.rs`) and `reset_all` follow with no further change. `write_key` routes an unset `modelRoles.advisor` to the existing role write with no selector (`config reset` is not supported for a role); `set` for a non-null advisor also writes `advisor.reviewMode` `agent-end` when the snapshot has no review mode.
-- Renderer: `changedRows` skips a key with no default; `AdvisorModelRow` `unsetLabel` becomes "Off".
+- Renderer: `changedRows` skips a key with no default; `AdvisorModelRow` `unsetLabel` becomes "Uses Slow when on".
 - No new IPC channel, dependency or component. A stored advisor is left alone (FR-848 (c)).
 
-**Constitution check (this amendment)**: I. no new dependency; II. unit tests co-located with the code, shared components reused; III. the advisor state is said in words ("Off"); IV. no new control; V. no new IPC, file format or capability. No violations.
+**Constitution check (this amendment)**: I. no new dependency; II. unit tests co-located with the code, shared components reused; III. the advisor state is said in words ("Uses Slow when on"); IV. no new control; V. no new IPC, file format or capability. No violations.

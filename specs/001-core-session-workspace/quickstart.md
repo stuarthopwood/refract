@@ -276,7 +276,7 @@ pnpm build        # must pass before a change lands on main
 3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
 
 **Advisor off until chosen (issue #2631, FR-848, SC-212)**
-1. On a scratch build with a fresh `REFRACT_DATA_DIR` and no advisor chosen, open Settings > Models. Expect: the Advisor row reads "Off", and `omp config list` shows no `modelRoles.advisor` and no `advisor.reviewMode` written by Refract. Choose an advisor. Expect: both keys are written (`agent-end` for the review mode) and the next Session uses it. Reset the row. Expect: Off again. With an advisor stored before the update, expect it unchanged, and "Optimise token usage" to leave it alone.
+1. On a scratch build with a fresh `REFRACT_DATA_DIR` and no advisor chosen, open Settings > Models. Expect: the Advisor row reads "Uses Slow when on" (the advisor itself stays off until turned on in Settings > Agent > Second opinion), and `omp config list` shows no `modelRoles.advisor` and no `advisor.reviewMode` written by Refract. Choose an advisor. Expect: both keys are written (`agent-end` for the review mode) and the next Session uses it. Reset the row. Expect: "Uses Slow when on" again. With an advisor stored before the update, expect it unchanged, and "Optimise token usage" to leave it alone.
 
 ## First-task gates
 

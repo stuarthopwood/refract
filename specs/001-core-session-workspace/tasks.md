@@ -7742,7 +7742,7 @@ Assessment: written before the build. `token_guard/values.rs` defaults `advisor.
 
 ### Group B: renderer
 
-- [x] T1973 [US1] #2631: RED renderer tests: `AdvisorModelRow` shows Off when unset; the `advisorRowSave.ts` announcement says "Advisor turned off"; `advanced/changedRows.ts` skips keys with no default (a chosen advisor and `advisor.reviewMode` are not listed); `focusCheckedOrFirstControl` focuses a non-first checked radio (the RED, after Save or Reset) and falls back to option 0 when none is checked, per FR-848, SC-212, scenario 101
+- [x] T1973 [US1] #2631: RED renderer tests: `AdvisorModelRow` shows "Uses Slow when on" when unset; the `advisorRowSave.ts` clear announcement says "Advisor model cleared; uses Slow when the Advisor is on"; `advanced/changedRows.ts` skips keys with no default (a chosen advisor and `advisor.reviewMode` are not listed); `focusCheckedOrFirstControl` focuses a non-first checked radio (the RED, after Save or Reset) and falls back to option 0 when none is checked, per FR-848, SC-212, scenario 101
 - [x] T1974 [US1] #2631: renderer fixes for T1973: `AdvancedRow.tsx` drops the checked-radio part from `FIRST_CONTROL` and `focusCheckedOrFirstControl` looks up `[role="radio"][aria-checked="true"]:not(:disabled)` first, then `FIRST_CONTROL`, at both the Save and Reset sites; the old-default announcement assertion in `advisorRowSave.test.ts` is updated, per FR-848
 
 ### Group C: gate

@@ -318,7 +318,7 @@ Main sends a notification when a Session becomes `needs-you` or finishes (`worki
 | Channel | Change |
 |---|---|
 | `tokenGuard.get()` | `defaults` no longer carries `modelRoles.advisor` or `advisor.reviewMode`; `values` carries them only when stored. |
-| `tokenGuard.set("modelRoles.advisor", id)` | Writes the role and, when `advisor.reviewMode` is not stored, `advisor.reviewMode: "agent-end"` too. A stored review mode is kept. |
+| `tokenGuard.set("modelRoles.advisor", id)` | Writes the role and, when `advisor.reviewMode` is not stored, `advisor.reviewMode: "agent-end"` too. A stored review mode is kept. It does not turn the Advisor on (`advisor.enabled` is untouched). |
 | `tokenGuard.reset("modelRoles.advisor")` | Clears the role. |
 | `tokenGuard.reset("advisor.reviewMode")` | Clears that key. |
 | `tokenGuard.resetAll()` | Writes neither advisor key. |
