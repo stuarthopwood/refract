@@ -24,7 +24,12 @@ pub const BUNDLED: &[BundledItem] = &[
     BundledItem {
         kind: Kind::Hook,
         name: "refract-safe-delete",
-        content: include_str!("../../resources/preinstalled/hooks/refract-safe-delete.js"),
+        // The hook must install as one import-free file; the split keeps each source under the 600-line cap.
+        content: concat!(
+            include_str!("../../resources/preinstalled/hooks/refract-safe-delete.js"),
+            "\n",
+            include_str!("../../resources/preinstalled/hooks/refract-safe-delete-git.js")
+        ),
     },
 ];
 
