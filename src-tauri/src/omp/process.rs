@@ -1,9 +1,14 @@
 // Drives one `omp --mode rpc-ui` child: spawn, JSONL framing, `rpc_chunk` reassembly, request
 // correlation, ready-wait and stop. Non-response frames go to subscribers as raw `Value`.
 
+mod chunk_base64;
+pub(crate) mod frame_json;
 mod latency;
+mod line_splitter;
+pub use frame_json::DeepValue;
 pub use latency::RpcSample;
 
+use chunk_base64::base64_decode;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -190,7 +195,7 @@ struct Inner {
     exited: AtomicBool,
     request_counter: AtomicU64,
     latency: latency::RpcLatency,
-    pending: StdMutex<HashMap<String, oneshot::Sender<Result<Value, ProcessError>>>>,
+    pending: StdMutex<HashMap<String, oneshot::Sender<Result<DeepValue, ProcessError>>>>,
     chunks: StdMutex<HashMap<String, ChunkAssembly>>,
     stderr_tail: StdMutex<StderrTail>,
     stdin: TokioMutex<Option<tokio::process::ChildStdin>>,
@@ -362,8 +367,25 @@ impl OmpProcess {
     }
 
     /// Sends `cmd` with a fresh `id` (overwriting any caller value) and resolves on the matching
-    /// `response`, or fails on timeout.
-    pub async fn request(&self, mut cmd: Value, timeout_ms: u64) -> Result<Value, ProcessError> {
+    /// `response`, or fails on timeout. A response nested past the event limit is refused, so
+    /// the returned `Value` is always safe to drop recursively.
+    pub async fn request(&self, cmd: Value, timeout_ms: u64) -> Result<Value, ProcessError> {
+        let res = self.request_deep(cmd, timeout_ms).await?;
+        if res.depth() > frame_json::MAX_EVENT_DEPTH {
+            return Err(ProcessError::new(
+                "OmpProcess: response is nested too deeply for this command",
+            ));
+        }
+        Ok(res.into_inner())
+    }
+
+    /// Like `request`, for a command whose answer may nest past 128 levels (`get_tree`); the
+    /// `DeepValue` frees it without recursion.
+    pub async fn request_deep(
+        &self,
+        mut cmd: Value,
+        timeout_ms: u64,
+    ) -> Result<DeepValue, ProcessError> {
         if self.inner.exited.load(Ordering::SeqCst) {
             return Err(ProcessError::new("OmpProcess: process has exited"));
         }
@@ -512,10 +534,8 @@ async fn exit_wait_task(mut child: Child, inner: Arc<Inner>) {
 }
 
 async fn stdout_reader_task(mut stdout: ChildStdout, inner: Arc<Inner>) {
-    let mut buf: Vec<u8> = Vec::new();
+    let mut lines = line_splitter::LineSplitter::new(MAX_REASSEMBLED_BYTES);
     let mut read_buf = [0u8; 8192];
-    // Bytes before this index are known newline-free, so a long line is not rescanned per read.
-    let mut scanned = 0usize;
     loop {
         let n = match stdout.read(&mut read_buf).await {
             Ok(0) => break,
@@ -525,24 +545,7 @@ async fn stdout_reader_task(mut stdout: ChildStdout, inner: Arc<Inner>) {
                 break;
             }
         };
-        buf.extend_from_slice(&read_buf[..n]);
-        while let Some(rel) = buf[scanned..].iter().position(|&b| b == b'\n') {
-            let pos = scanned + rel;
-            let line = String::from_utf8_lossy(&buf[..pos]).into_owned();
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                handle_line(trimmed, &inner);
-            }
-            // Positions shift after this drain, so the next search restarts from the front.
-            buf.drain(..=pos);
-            scanned = 0;
-        }
-        scanned = buf.len();
-        if buf.len() as u64 > MAX_REASSEMBLED_BYTES {
-            log::error!("OmpProcess: stdout buffered {} bytes with no newline (ceiling {MAX_REASSEMBLED_BYTES}); dropping", buf.len());
-            buf.clear();
-            scanned = 0;
-        }
+        lines.push(&read_buf[..n], |line| handle_line(line, &inner));
     }
 }
 
@@ -565,7 +568,7 @@ async fn stderr_reader_task(mut stderr: ChildStderr, inner: Arc<Inner>) {
 }
 
 fn handle_line(line: &str, inner: &Arc<Inner>) {
-    let parsed: Value = match serde_json::from_str(line) {
+    let parsed = match frame_json::parse_frame(line) {
         Ok(value) => value,
         Err(err) => {
             // Logs length only: a stdout line can carry secrets.
@@ -576,17 +579,16 @@ fn handle_line(line: &str, inner: &Arc<Inner>) {
             return;
         }
     };
-    handle_parsed(parsed, inner);
+    handle_parsed(parsed, line.len(), inner);
 }
 
-fn handle_parsed(parsed: Value, inner: &Arc<Inner>) {
+fn handle_parsed(parsed: DeepValue, raw_len: usize, inner: &Arc<Inner>) {
     let frame_type = match parsed.get("type").and_then(Value::as_str) {
         Some(t) => t.to_string(),
         None => {
             // Logs length only: same reason as the unparseable-line case.
             log::error!(
-                "OmpProcess: skipping malformed frame (no string type), length {} bytes",
-                parsed.to_string().len()
+                "OmpProcess: skipping malformed frame (no string type), length {raw_len} bytes"
             );
             return;
         }
@@ -595,10 +597,10 @@ fn handle_parsed(parsed: Value, inner: &Arc<Inner>) {
         handle_chunk(parsed, inner);
         return;
     }
-    dispatch_frame(&frame_type, parsed, inner);
+    dispatch_frame(&frame_type, parsed, raw_len, inner);
 }
 
-fn dispatch_frame(frame_type: &str, frame: Value, inner: &Arc<Inner>) {
+fn dispatch_frame(frame_type: &str, frame: DeepValue, raw_len: usize, inner: &Arc<Inner>) {
     if frame_type == "response" {
         let id = frame.get("id").and_then(Value::as_str).map(str::to_string);
         if let Some(id) = id {
@@ -610,6 +612,14 @@ fn dispatch_frame(frame_type: &str, frame: Value, inner: &Arc<Inner>) {
         // Responses are consumed by request() only; they are never broadcast as a frame.
         return;
     }
+    // Only a response may be deep: every other frame is cloned and fanned out to subscribers.
+    if frame.depth() > frame_json::MAX_EVENT_DEPTH {
+        log::error!(
+            "OmpProcess: dropping a {frame_type} frame nested too deeply, length {raw_len} bytes"
+        );
+        return;
+    }
+    let frame = frame.into_inner();
     if frame_type == "ready" {
         // Recorded BEFORE `broadcast_event`; see `Inner::ready_frame` (#512).
         *inner.ready_frame.lock().unwrap() = Some(frame.clone());
@@ -620,7 +630,7 @@ fn dispatch_frame(frame_type: &str, frame: Value, inner: &Arc<Inner>) {
 /// rpc_chunk reassembly: validates `chunkId`/`index`/`count`/`byteLength`, rejects interleaved or
 /// duplicate sequences, enforces the 64 MiB ceiling and decodes strictly as UTF-8. Any failure
 /// drops the assembly and fails every pending request.
-fn handle_chunk(frame: Value, inner: &Arc<Inner>) {
+fn handle_chunk(frame: DeepValue, inner: &Arc<Inner>) {
     if let Err(err) = try_handle_chunk(&frame, inner) {
         log::error!("OmpProcess: dropping malformed rpc_chunk: {err}");
         let rejection =
@@ -706,57 +716,10 @@ fn try_handle_chunk(frame: &Value, inner: &Arc<Inner>) -> Result<(), String> {
     }
     let text = String::from_utf8(whole)
         .map_err(|_| "reassembled payload is not valid UTF-8".to_string())?;
-    let parsed: Value = serde_json::from_str(&text)
+    let parsed = frame_json::parse_frame(&text)
         .map_err(|err| format!("reassembled payload is not valid JSON: {err}"))?;
-    handle_parsed(parsed, inner);
+    handle_parsed(parsed, text.len(), inner);
     Ok(())
-}
-
-/// Standard (RFC 4648) base64 decoder; no `base64` crate is a dependency.
-fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
-    fn value(byte: u8) -> Option<u8> {
-        match byte {
-            b'A'..=b'Z' => Some(byte - b'A'),
-            b'a'..=b'z' => Some(byte - b'a' + 26),
-            b'0'..=b'9' => Some(byte - b'0' + 52),
-            b'+' => Some(62),
-            b'/' => Some(63),
-            _ => None,
-        }
-    }
-
-    let stripped: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace() && *b != b'=')
-        .collect();
-    if stripped.len() % 4 == 1 {
-        return Err("invalid length".to_string());
-    }
-
-    let mut out = Vec::with_capacity(stripped.len() * 3 / 4 + 3);
-    let mut group = [0u8; 4];
-    let mut group_len = 0usize;
-    for byte in stripped {
-        let v = value(byte).ok_or_else(|| "invalid character".to_string())?;
-        group[group_len] = v;
-        group_len += 1;
-        if group_len == 4 {
-            out.push((group[0] << 2) | (group[1] >> 4));
-            out.push((group[1] << 4) | (group[2] >> 2));
-            out.push((group[2] << 6) | group[3]);
-            group_len = 0;
-        }
-    }
-    match group_len {
-        0 => {}
-        2 => out.push((group[0] << 2) | (group[1] >> 4)),
-        3 => {
-            out.push((group[0] << 2) | (group[1] >> 4));
-            out.push((group[1] << 4) | (group[2] >> 2));
-        }
-        _ => return Err("invalid length".to_string()),
-    }
-    Ok(out)
 }
 
 async fn finish_ready(process: &OmpProcess, ready_frame: &Value) -> Result<(), ProcessError> {
@@ -1034,3 +997,7 @@ async fn read_tail_bytes(path: &Path, max_bytes: u64) -> Option<String> {
 #[cfg(test)]
 #[path = "process_tests.rs"]
 mod process_tests;
+
+#[cfg(test)]
+#[path = "process_deep_tests.rs"]
+mod process_deep_tests;

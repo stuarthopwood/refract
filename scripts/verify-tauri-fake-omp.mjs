@@ -224,6 +224,8 @@ async function main() {
     debugLog(`pid=${process.pid} EMIT ${line}`);
     process.stdout.write(line + '\n');
   }
+  // Tape `$var` values are whole JSON strings; skipping the parse when none appears keeps a deeply nested frame off node's recursive stringify.
+  const substituteText = (text) => (text.includes('"$') ? JSON.stringify(substitute(JSON.parse(text), vars)) : text);
 
   async function advance() {
     while (cursor < tape.length) {
@@ -242,7 +244,11 @@ async function main() {
         cursor++;
         const root = process.env.REFRACT_FAKE_OMP_SERVE_ROOT;
         if (!root) throw new Error('__serve__ needs REFRACT_FAKE_OMP_SERVE_ROOT');
-        serve = createServe({ emit, root, cwd: process.cwd(), pid: process.pid, env: process.env });
+        const writeLine = (text) => {
+          debugLog(`pid=${process.pid} WRITE ${text.slice(0, 120)} (${text.length} chars)`);
+          process.stdout.write(text + '\n');
+        };
+        serve = createServe({ emit, writeLine, substituteText, root, cwd: process.cwd(), pid: process.pid, env: process.env });
         waitingFor = null;
         return;
       }
