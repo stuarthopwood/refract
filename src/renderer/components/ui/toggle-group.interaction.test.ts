@@ -95,6 +95,17 @@ describe('segmented ToggleGroup selection', () => {
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('b')
   })
 
+  // Radix's Home and End move focus from wherever the previous focus was to the first or last segment; either way the previous focus is a sibling.
+  it.each([
+    ['Home', 'a'],
+    ['End', 'c']
+  ] as const)('selects_the_segment_%s_moves_focus_onto_from_another_segment', (_key, target) => {
+    const onValueChange = vi.fn()
+    const { context } = segmentedGroup({ value: 'b', onValueChange })
+    ;(segment(context, { value: target }).props as Props).onFocus(focusEvent('sibling'))
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(target)
+  })
+
   it('does_not_select_a_segment_when_focus_arrives_from_outside_the_group', () => {
     const onValueChange = vi.fn()
     const { context } = segmentedGroup({ value: 'a', onValueChange })
