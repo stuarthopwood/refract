@@ -16,12 +16,12 @@ const send = (action: 'ask' | 'value' | 'complete', text: string | undefined, ag
 beforeEach(() => {
   useChecklistStore.setState({ bySession: {}, revealRequest: null })
   useChecklistStore.getState().applyUpdate({ sessionId: 's1', checklist: makeChecklist({ rev: 3, items: [makeItem({ id: 'a' })] }), by: 'developer' })
-  drafts.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+  drafts.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
   mutate.mockReset()
   itemMessage.mockReset()
   get.mockReset()
   vi.stubGlobal('window', { refract: { checklist: { mutate, itemMessage, get } } })
-  drafts.getState().open(key)
+  drafts.getState().openDrawer(key, 'askValue', 'trigger-a')
   drafts.getState().setText(key, 'typed')
 })
 
@@ -89,7 +89,7 @@ describe('sendItemAction', () => {
 
     expect(itemMessage).toHaveBeenCalledWith('s1', 'p1', 'a', 3, 'complete', undefined)
     expect(drafts.getState().drafts[key]?.text).toBe('typed')
-    expect(drafts.getState().openKey).toBe(key)
+    expect(drafts.getState().openDrawers[key]?.kind).toBe('askValue')
     expect(drafts.getState().inFlight[key]).toBeUndefined()
   })
 

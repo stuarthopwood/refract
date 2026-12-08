@@ -12,7 +12,6 @@ type Props = Parameters<typeof ChecklistItemControlsView>[0]
 const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props => ({
   item,
   open: false,
-  mode: 'ask',
   text: '',
   agentRunning: true,
   inFlight: false,
@@ -21,7 +20,6 @@ const baseProps = (item: ChecklistItem, overrides: Partial<Props> = {}): Props =
   onToggle: () => {},
   onNeedsValue: () => {},
   onDoItem: () => {},
-  onModeChange: () => {},
   onTextChange: () => {},
   onSend: () => {},
   onClose: () => {},

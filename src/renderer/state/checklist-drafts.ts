@@ -23,15 +23,25 @@ export interface ItemDraftKey {
 /** Item ids restart per checklist, so the checklist id is part of the key. */
 export const draftKey = ({ sessionId, checklistId, itemId }: ItemDraftKey): string => JSON.stringify([sessionId, checklistId, itemId])
 
+/** Which drawer one row has open: the three drawers share a row's space, so a row holds at most one. */
+export type DrawerKind = 'schedule' | 'deps' | 'askValue'
+
+export interface OpenDrawer {
+  kind: DrawerKind
+  /** The DOM id of the control that opened it, which a close returns focus to. */
+  triggerId: string
+}
+
 interface DraftsState {
-  /** The one item whose form is open; opening another closes it. */
-  openKey: string | null
+  /** Each row's open drawer, keyed like `drafts`; rows are independent, so several rows can have one open. */
+  openDrawers: Record<string, OpenDrawer>
   drafts: Record<string, ItemDraft>
   inFlight: Record<string, true>
   notes: Record<string, StampedNote>
-  open: (key: string, mode?: ItemFormMode) => void
-  /** Closes the form and keeps its draft. */
-  close: () => void
+  /** Opens `kind` on the row, replacing any other drawer there; opening the kind already open closes it. */
+  openDrawer: (key: string, kind: DrawerKind, triggerId: string) => void
+  /** Closes the row's drawer and keeps its draft. */
+  closeDrawer: (key: string) => void
   setMode: (key: string, mode: ItemFormMode) => void
   setText: (key: string, text: string) => void
   beginSend: (key: string) => void
@@ -62,9 +72,9 @@ const evict = (state: DraftsState, drop: (key: string) => boolean): Partial<Draf
   const drafts = keepWhere(state.drafts, drop)
   const inFlight = keepWhere(state.inFlight, drop)
   const notes = keepWhere(state.notes, drop)
-  const openKey = state.openKey !== null && drop(state.openKey) ? null : state.openKey
-  if (drafts === state.drafts && inFlight === state.inFlight && notes === state.notes && openKey === state.openKey) return state
-  return { drafts, inFlight, notes, openKey }
+  const openDrawers = keepWhere(state.openDrawers, drop)
+  if (drafts === state.drafts && inFlight === state.inFlight && notes === state.notes && openDrawers === state.openDrawers) return state
+  return { drafts, inFlight, notes, openDrawers }
 }
 
 const keyParts = (key: string): ItemDraftKey => {
@@ -73,19 +83,18 @@ const keyParts = (key: string): ItemDraftKey => {
 }
 
 export const useChecklistDraftsStore = create<DraftsState>((set) => ({
-  openKey: null,
+  openDrawers: {},
   drafts: {},
   inFlight: {},
   notes: {},
-  open: (key, mode) =>
+  openDrawer: (key, kind, triggerId) =>
     set((state) => {
-      const held = state.drafts[key]
-      const next: ItemDraft = { mode: mode ?? held?.mode ?? 'ask', text: held?.text ?? '' }
+      if (state.openDrawers[key]?.kind === kind) return { openDrawers: without(state.openDrawers, key) }
       // A delivery line is news only for the form that just sent; a refusal belongs to the kept draft.
-      const notes = state.notes[key]?.kind === 'delivery' ? without(state.notes, key) : state.notes
-      return { openKey: key, drafts: held !== undefined && held.mode === next.mode ? state.drafts : { ...state.drafts, [key]: next }, notes }
+      const notes = kind === 'askValue' && state.notes[key]?.kind === 'delivery' ? without(state.notes, key) : state.notes
+      return { openDrawers: { ...state.openDrawers, [key]: { kind, triggerId } }, notes }
     }),
-  close: () => set((state) => (state.openKey === null ? state : { openKey: null })),
+  closeDrawer: (key) => set((state) => (key in state.openDrawers ? { openDrawers: without(state.openDrawers, key) } : state)),
   setMode: (key, mode) => set((state) => ({ drafts: { ...state.drafts, [key]: { text: state.drafts[key]?.text ?? '', mode } } })),
   setText: (key, text) => set((state) => ({ drafts: { ...state.drafts, [key]: { mode: state.drafts[key]?.mode ?? 'ask', text } } })),
   beginSend: (key) => set((state) => ({ inFlight: { ...state.inFlight, [key]: true }, notes: without(state.notes, key) })),
@@ -95,7 +104,7 @@ export const useChecklistDraftsStore = create<DraftsState>((set) => ({
     set((state) => ({
       inFlight: without(state.inFlight, key),
       drafts: without(state.drafts, key),
-      openKey: state.openKey === key ? null : state.openKey,
+      openDrawers: state.openDrawers[key]?.kind === 'askValue' ? without(state.openDrawers, key) : state.openDrawers,
       notes: note === null ? without(state.notes, key) : { ...state.notes, [key]: { ...note, stamp } }
     })),
   settle: (key, note, stamp) =>
@@ -112,3 +121,6 @@ export const useChecklistDraftsStore = create<DraftsState>((set) => ({
 
 /** One item's slice, with the same object back while only another item changes. */
 export const selectItemDraft = (state: Pick<DraftsState, 'drafts'>, key: string): ItemDraft | undefined => state.drafts[key]
+
+/** One row's open drawer, or `undefined`; stable while only other rows change. */
+export const selectOpenDrawer = (state: Pick<DraftsState, 'openDrawers'>, key: string): OpenDrawer | undefined => state.openDrawers[key]

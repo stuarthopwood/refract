@@ -103,7 +103,6 @@ describe('Value set toggle', () => {
   const baseProps = (item: ChecklistItem, overrides: Partial<Props>): Props => ({
     item,
     open: false,
-    mode: 'ask',
     text: '',
     agentRunning: true,
     inFlight: false,
@@ -112,7 +111,6 @@ describe('Value set toggle', () => {
     onToggle: () => {},
     onNeedsValue: () => {},
     onDoItem: () => {},
-    onModeChange: () => {},
     onTextChange: () => {},
     onSend: () => {},
     onClose: () => {},
@@ -141,11 +139,11 @@ describe('focus after a value is sent', () => {
   beforeEach(() => {
     captured.disclosureRef = null
     captured.onSend = null
-    useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+    useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
   })
 
   it('a_successful_send_focuses_the_disclosure_control_that_is_mounted_by_then_not_the_one_clicked_from', async () => {
-    useChecklistDraftsStore.getState().open(key, 'value')
+    useChecklistDraftsStore.getState().openDrawer(key, 'askValue', 'checklist-item-ask-a')
     useChecklistDraftsStore.getState().setText(key, '1.2.3')
     renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: needsValue, agentRunning: true })))
 
@@ -185,11 +183,11 @@ describe('focus after the Value set control closes its form', () => {
   beforeEach(() => {
     captured.disclosureRef = null
     captured.valueSet = null
-    useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+    useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
   })
 
   it('closing_the_form_from_value_set_returns_focus_to_value_set_not_to_ask', () => {
-    useChecklistDraftsStore.getState().open(key, 'value')
+    useChecklistDraftsStore.getState().openDrawer(key, 'askValue', 'checklist-item-value-set-a')
     renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistItemControls, { sessionId: 's1', checklistId: 'p1', item: withValue, agentRunning: true })))
 
     const valueSet = captured.valueSet
@@ -206,7 +204,7 @@ describe('focus after the Value set control closes its form', () => {
 
     try {
       valueSet?.onClick({ currentTarget: valueSetControl, target: valueSetControl })
-      expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+      expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
       expect(valueSetControl.focus).toHaveBeenCalledOnce()
       expect(askControl.focus).not.toHaveBeenCalled()
     } finally {
@@ -241,7 +239,7 @@ describe('focus after the form closes by any path', () => {
     render()
     const control = opener === 'valueSet' ? captured.valueSet : captured.ask
     control?.onClick({})
-    expect(useChecklistDraftsStore.getState().openKey).toBe(key)
+    expect(useChecklistDraftsStore.getState().openDrawers[key]?.kind).toBe('askValue')
     render()
   }
 
@@ -254,7 +252,7 @@ describe('focus after the form closes by any path', () => {
     captured.onClose = null
     refs.active = true
     refs.slots = []
-    useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+    useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
     vi.mocked(sendItemAction).mockReset()
     vi.mocked(sendItemAction).mockResolvedValue(true)
   })
@@ -268,7 +266,7 @@ describe('focus after the form closes by any path', () => {
     openFrom('valueSet')
     const { askControl, valueSetControl } = stubFocusTargets()
     captured.valueSet?.onClick({})
-    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
     expect(valueSetControl.focus).toHaveBeenCalledOnce()
     expect(askControl.focus).not.toHaveBeenCalled()
   })
@@ -277,7 +275,7 @@ describe('focus after the form closes by any path', () => {
     openFrom('valueSet')
     const { askControl, valueSetControl } = stubFocusTargets()
     captured.onClose?.()
-    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
     expect(valueSetControl.focus).toHaveBeenCalledOnce()
     expect(askControl.focus).not.toHaveBeenCalled()
   })
@@ -286,7 +284,7 @@ describe('focus after the form closes by any path', () => {
     openFrom('valueSet')
     const { askControl, valueSetControl } = stubFocusTargets()
     handleFormKey(escape, { send: () => captured.onSend?.(), close: () => captured.onClose?.() })
-    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
     expect(valueSetControl.focus).toHaveBeenCalledOnce()
     expect(askControl.focus).not.toHaveBeenCalled()
   })
@@ -340,7 +338,7 @@ describe('focus after the form closes by any path', () => {
     openFrom('valueSet')
     const { askControl, valueSetControl } = stubFocusTargets()
     captured.ask?.onClick({})
-    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
     expect(askControl.focus).toHaveBeenCalledOnce()
     expect(valueSetControl.focus).not.toHaveBeenCalled()
   })
@@ -353,7 +351,7 @@ describe('focus after the form closes by any path', () => {
     const needsValueControl = { focus: vi.fn() }
     if (captured.needsValue?.ref) captured.needsValue.ref.current = needsValueControl
     captured.needsValue?.onClick({})
-    expect(useChecklistDraftsStore.getState().openKey).toBeNull()
+    expect(useChecklistDraftsStore.getState().openDrawers[key]).toBeUndefined()
     expect(needsValueControl.focus).toHaveBeenCalledOnce()
     expect(valueSetControl.focus).not.toHaveBeenCalled()
   })

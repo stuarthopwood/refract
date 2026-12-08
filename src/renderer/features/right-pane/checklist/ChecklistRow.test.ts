@@ -333,7 +333,7 @@ describe('ChecklistRow controls', () => {
       )
     )
 
-  beforeEach(() => useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} }))
+  beforeEach(() => useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} }))
 
   it('controls_render_per_item', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
@@ -348,7 +348,7 @@ describe('ChecklistRow controls', () => {
     const a = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
     const b = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'b' })
     const store = useChecklistDraftsStore.getState()
-    store.open(a)
+    store.openDrawer(a, 'askValue', 'trigger-a')
     store.setText(a, 'which file?')
     store.beginSend(a)
     expect(a).not.toBe(b)

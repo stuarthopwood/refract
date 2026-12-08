@@ -119,13 +119,10 @@ describe('item-controls', () => {
     expect(shouldFocusOnOpen(false, false)).toBe(false)
   })
 
-  it('focus_after_a_send_needs_this_item_open_or_none_open_and_focus_still_here', () => {
-    const base = { openKey: 'k', key: 'k', focusInsideItem: true, focusOnBody: false }
-    expect(canRefocusAfterSend(base)).toBe(true)
-    expect(canRefocusAfterSend({ ...base, openKey: null })).toBe(true)
-    expect(canRefocusAfterSend({ ...base, openKey: 'other' })).toBe(false)
-    expect(canRefocusAfterSend({ ...base, focusInsideItem: false, focusOnBody: true })).toBe(true)
-    expect(canRefocusAfterSend({ ...base, focusInsideItem: false })).toBe(false)
+  it('focus_after_a_send_needs_focus_still_in_the_item_or_on_the_body', () => {
+    expect(canRefocusAfterSend({ focusInsideItem: true, focusOnBody: false })).toBe(true)
+    expect(canRefocusAfterSend({ focusInsideItem: false, focusOnBody: true })).toBe(true)
+    expect(canRefocusAfterSend({ focusInsideItem: false, focusOnBody: false })).toBe(false)
   })
 
   it('focus_does_not_return_when_the_developer_moved_on', async () => {

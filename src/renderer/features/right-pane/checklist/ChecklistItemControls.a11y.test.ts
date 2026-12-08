@@ -21,7 +21,6 @@ const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =
       createElement(ChecklistItemControlsView, {
         item,
         open: false,
-        mode: 'ask',
         text: '',
         agentRunning: true,
         inFlight: false,
@@ -30,7 +29,6 @@ const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =
         onToggle: () => {},
         onNeedsValue: () => {},
         onDoItem: () => {},
-        onModeChange: () => {},
         onTextChange: () => {},
         onSend: () => {},
         onClose: () => {},
@@ -118,7 +116,7 @@ describe('ChecklistItemControls accessibility', () => {
     expect(markup).not.toContain('aria-label="Ask or provide a value for Write the spec"')
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
     expect(markup).toContain('aria-label="Do this item: Write the spec"')
-    expect(markup).toContain('aria-label="Question for Write the spec"')
+    expect(markup).toContain('aria-label="Value for Write the spec"')
     expect(markup).toContain('aria-label="What to send"')
   })
 
@@ -129,9 +127,9 @@ describe('ChecklistItemControls accessibility', () => {
     expect(names).toEqual([
       'Needs a value: Write the spec',
       'Do this item: Write the spec',
-      'Ask the agent',
-      'Provide a value',
-      'Question for Write the spec',
+      'Ask agent',
+      'Provide value',
+      'Value for Write the spec',
       'Send'
     ])
   })
