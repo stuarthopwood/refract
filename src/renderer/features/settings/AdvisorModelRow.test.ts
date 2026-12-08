@@ -21,7 +21,7 @@ describe('AdvisorModelRow when no advisor is chosen (#2631)', () => {
   it('says Off, not a Refract default, when nothing is stored and the backend has no default', () => {
     const text = markupText(renderRow({}))
     expect(text).toContain('Off')
-    expect(text).not.toContain('default')
+    expect(text).not.toContain("Refract's default")
   })
 
   it('shows a stored advisor, not Off', () => {

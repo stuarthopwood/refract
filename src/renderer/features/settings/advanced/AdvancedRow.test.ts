@@ -191,6 +191,15 @@ describe('focusCheckedOrFirstControl (#2631)', () => {
     expect(focused).toEqual([0])
   })
 
+  it('skips a disabled checked radio and focuses the first enabled control', () => {
+    const focused: number[] = []
+    const radios = [0, 1].map((i) => radio(i === 1, () => focused.push(i)))
+    const checked = radios[1]
+    if (checked !== undefined) checked.disabled = true
+    focusCheckedOrFirstControl(fakeRow(radios))
+    expect(focused).toEqual([0])
+  })
+
   it('focuses a switch row control', () => {
     const focus = vi.fn()
     focusCheckedOrFirstControl(fakeRow([{ tag: 'button', attrs: { role: 'switch' }, focus }, resetButton(vi.fn())]))
