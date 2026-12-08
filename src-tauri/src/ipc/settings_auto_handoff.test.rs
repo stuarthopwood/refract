@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 
 async fn make_state() -> (AppState, EventSink) {
-    let dir = crate::test_scratch::path(format!("refract-auto-handoff-ipc-{}", uuid::Uuid::new_v4()));
+    let dir =
+        crate::test_scratch::path(format!("refract-auto-handoff-ipc-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     let registry = Arc::new(AsyncMutex::new(RegistryStore::open(&dir).await.unwrap()));
     let settings = Arc::new(AsyncMutex::new(SettingsStore::open(&dir).await.unwrap()));

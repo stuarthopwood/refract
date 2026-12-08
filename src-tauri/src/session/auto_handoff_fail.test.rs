@@ -17,7 +17,8 @@ fn a_finished_handoff_still_blocks_a_second_one_in_the_same_conversation() {
 }
 
 #[test]
-fn a_failure_releases_the_guard_so_the_manual_hand_off_now_still_works_but_blocks_automatic_retry() {
+fn a_failure_releases_the_guard_so_the_manual_hand_off_now_still_works_but_blocks_automatic_retry()
+{
     let mut state = State::default();
     assert!(state.begin());
     state.finish_failed();
@@ -28,8 +29,10 @@ fn a_failure_releases_the_guard_so_the_manual_hand_off_now_still_works_but_block
 
 #[test]
 fn a_conversation_reset_gives_the_new_conversation_a_clean_state() {
-    let mut state = State::default();
-    state.notified_at_calls = Some(500);
+    let mut state = State {
+        notified_at_calls: Some(500),
+        ..State::default()
+    };
     state.begin();
     state.finish_ok();
     state.reset();

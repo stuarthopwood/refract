@@ -100,7 +100,10 @@ async fn the_new_conversations_first_turn_is_the_summary_then_continue() {
     let text = launch.strip_prefix("launch:").unwrap();
     assert!(text.starts_with("Goal: ship it\nNext: run tests"), "{text}");
     assert!(text.trim_end().ends_with("continue"), "{text}");
-    assert!(!text.contains("forced"), "a tool-driven handoff is not marked forced: {text}");
+    assert!(
+        !text.contains("forced"),
+        "a tool-driven handoff is not marked forced: {text}"
+    );
 }
 
 #[tokio::test]
@@ -111,10 +114,7 @@ async fn a_forced_handoff_asks_for_a_forced_summary_and_marks_it() {
     let calls = fake.calls();
     assert_eq!(calls[0], "summary(forced=true)");
     assert!(calls[3].contains("forced"), "{}", calls[3]);
-    assert_eq!(
-        fake.phases(),
-        [(Phase::Started, true), (Phase::Done, true)]
-    );
+    assert_eq!(fake.phases(), [(Phase::Started, true), (Phase::Done, true)]);
 }
 
 #[tokio::test]
@@ -122,11 +122,20 @@ async fn a_failed_summary_cancels_and_stops_nothing_and_reports_why() {
     let state = Mutex::new(State::default());
     let fake = Fake::default();
     let outcome = run(&state, &fake, true).await;
-    assert!(matches!(&outcome, Outcome::Failed(reason) if reason.contains("no summary")), "{outcome:?}");
+    assert!(
+        matches!(&outcome, Outcome::Failed(reason) if reason.contains("no summary")),
+        "{outcome:?}"
+    );
     assert_eq!(names(&fake.calls()), ["summary"]);
     let events = fake.events.lock().unwrap().clone();
     assert_eq!(events.last().unwrap().0, Phase::Failed);
-    assert!(events.last().unwrap().2.as_deref().unwrap().contains("no summary"));
+    assert!(events
+        .last()
+        .unwrap()
+        .2
+        .as_deref()
+        .unwrap()
+        .contains("no summary"));
 }
 
 #[tokio::test]
@@ -170,7 +179,10 @@ async fn a_second_trigger_during_a_handoff_is_a_no_op() {
     let (first, second) = tokio::join!(first, second);
     assert_eq!(first, Outcome::Done);
     assert_eq!(second, Outcome::Skipped);
-    assert_eq!(names(&fake.calls()), ["summary", "cancel", "stop", "launch"]);
+    assert_eq!(
+        names(&fake.calls()),
+        ["summary", "cancel", "stop", "launch"]
+    );
 }
 
 #[tokio::test]

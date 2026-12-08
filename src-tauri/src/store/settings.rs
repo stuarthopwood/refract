@@ -224,10 +224,10 @@ pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
 use settings_setters::personal_agent_messageable;
-#[path = "voice.rs"]
-pub mod voice;
 #[path = "auto_handoff.rs"]
 mod auto_handoff;
+#[path = "voice.rs"]
+pub mod voice;
 use right_pane::RightPaneState;
 
 pub struct SettingsStore {

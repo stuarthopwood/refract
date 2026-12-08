@@ -31,7 +31,10 @@ fn a_conversation_that_began_with_the_setting_off_ignores_it_being_turned_on() {
 
 #[test]
 fn a_conversation_that_began_with_the_setting_on_notifies_at_the_threshold() {
-    assert_eq!(next_step(&State::for_conversation(true), 500, true), Step::Notify);
+    assert_eq!(
+        next_step(&State::for_conversation(true), 500, true),
+        Step::Notify
+    );
 }
 
 #[test]

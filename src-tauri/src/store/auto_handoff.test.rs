@@ -10,9 +10,12 @@ async fn open(value: Option<Value>) -> (SettingsStore, std::path::PathBuf) {
     if let Some(value) = value {
         file["autoHandoff"] = value;
     }
-    tokio::fs::write(dir.join("settings.json"), serde_json::to_vec(&file).unwrap())
-        .await
-        .unwrap();
+    tokio::fs::write(
+        dir.join("settings.json"),
+        serde_json::to_vec(&file).unwrap(),
+    )
+    .await
+    .unwrap();
     (SettingsStore::open(&dir).await.unwrap(), dir)
 }
 
@@ -26,7 +29,13 @@ async fn a_missing_key_and_a_fresh_store_load_as_on() {
 
 #[tokio::test]
 async fn a_non_boolean_value_loads_as_on_not_off() {
-    for bad in [json!("false"), json!(0), json!(null), json!([false]), json!({})] {
+    for bad in [
+        json!("false"),
+        json!(0),
+        json!(null),
+        json!([false]),
+        json!({}),
+    ] {
         assert!(open(Some(bad.clone())).await.0.get().auto_handoff, "{bad}");
     }
 }

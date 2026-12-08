@@ -22,7 +22,8 @@ fn the_handoff_thresholds_are_the_values_the_spec_names() {
 #[test]
 fn the_rust_thresholds_equal_the_renderer_constants() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/shared/tokenGuard.ts");
-    let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let source =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     assert_eq!(
         ts_number(&source, "LONG_CONVERSATION_BANNER_CALLS"),
         AUTO_HANDOFF_CALLS

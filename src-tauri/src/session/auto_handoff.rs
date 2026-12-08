@@ -12,6 +12,8 @@ pub struct State {
     pub done: bool,
     /// An automatic handoff failed: no automatic retry, but the manual button still works.
     pub failed: bool,
+    /// The setting was off when the Conversation began: turning it on later does not apply to it.
+    pub off_at_start: bool,
 }
 
 /// What the next settled turn should do.
@@ -24,6 +26,13 @@ pub enum Step {
 }
 
 impl State {
+    pub fn for_conversation(setting_on: bool) -> Self {
+        Self {
+            off_at_start: !setting_on,
+            ..Self::default()
+        }
+    }
+
     /// Claims the one automatic handoff of this Conversation.
     pub fn begin(&mut self) -> bool {
         if self.in_progress || self.done || self.failed {
@@ -60,15 +69,42 @@ impl State {
 /// The decision at a settled turn. Turning the setting off stops the notice and the forced path at
 /// once; a handoff already running, finished or failed leaves the Conversation alone.
 pub fn next_step(state: &State, calls: u32, setting_on: bool) -> Step {
-    if !setting_on || state.in_progress || state.done || state.failed {
+    if !setting_on || state.off_at_start || state.in_progress || state.done || state.failed {
         return Step::Idle;
     }
+    let threshold = effective_threshold();
     match state.notified_at_calls {
-        None if calls >= AUTO_HANDOFF_CALLS => Step::Notify,
+        None if calls >= threshold => Step::Notify,
         None => Step::Idle,
         Some(at) if calls >= at.saturating_add(AUTO_HANDOFF_GRACE) => Step::Force,
         Some(_) => Step::Wait,
     }
+}
+
+/// `next_step`, except a forced handoff waits while a turn is running: it would cut the turn off.
+pub fn next_step_at(state: &State, calls: u32, setting_on: bool, mid_turn: bool) -> Step {
+    match next_step(state, calls, setting_on) {
+        Step::Force if mid_turn => Step::Wait,
+        step => step,
+    }
+}
+
+/// The call count that triggers the notice. Only a debug build honours the override, so a shipped
+/// Refract cannot be pushed into handing off early by an environment variable.
+pub fn threshold(is_debug: bool, env_value: Option<&str>) -> u32 {
+    env_value
+        .filter(|_| is_debug)
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|&value| value > 0)
+        .unwrap_or(AUTO_HANDOFF_CALLS)
+}
+
+pub fn effective_threshold() -> u32 {
+    #[cfg(debug_assertions)]
+    let env_value = std::env::var("REFRACT_TEST_AUTO_HANDOFF_CALLS").ok();
+    #[cfg(not(debug_assertions))]
+    let env_value: Option<String> = None;
+    threshold(cfg!(debug_assertions), env_value.as_deref())
 }
 
 /// The one-line notice the agent sees once, at the threshold.
@@ -104,3 +140,7 @@ mod tests;
 #[cfg(test)]
 #[path = "auto_handoff_fail.test.rs"]
 mod fail_tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_settings.test.rs"]
+mod settings_tests;
