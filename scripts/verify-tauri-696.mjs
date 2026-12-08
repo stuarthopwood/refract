@@ -218,6 +218,15 @@ async function main() {
     const currentFileOf = async (id) => (await ipcConversations(id)).find((x) => x.isCurrent)?.file ?? null;
 
     await addRepository(cdp, repoDir);
+    // An untrusted Project raises a "Trust this Project?" dialog on the first Session start, which blocks the create.
+    const repoId = await cdp.evaluate(`window.refract.repositories.list().then((r) => r.value.find((x) => x.path === ${JSON.stringify(repoDir)} || x.name === ${JSON.stringify(repoName)})?.id)`);
+    if (!repoId) throw new Error(`${LOG}: added repository ${repoName} not found in repositories.list`);
+    const trusted = await cdp.evaluate(`window.refract.repositories.setTrusted(${JSON.stringify(repoId)}, true)`);
+    if (!trusted?.ok) throw new Error(`${LOG}: setTrusted failed: ${JSON.stringify(trusted)}`);
+    // The IPC call bypasses the renderer's repositories store, so reload to re-read the trust state.
+    await cdp.send('Page.reload', {});
+    await sleep(1500);
+    await cdp.waitFor(`document.body.innerText.includes(${JSON.stringify(repoName)}) && !document.body.innerText.includes('Not trusted')`, { timeoutMs: 30_000, label: 'Project shows as trusted after reload' });
 
     // --- 1 and 2 share Session A. ---
     const a = await newSession('A');
