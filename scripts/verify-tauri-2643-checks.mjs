@@ -64,7 +64,8 @@ export async function checkRowBell({ cdp, check, shot, call, pid, rowSel, itemId
   check(off.name === `Bell off, schedule for ${itemText}` && off.stored.viaIpc === false && off.stored.viaTool === false, 'turning the Bell switch off and saving makes the row bell read "Bell off, schedule for <text>" and the stored item has alarm.on=false', off);
 
   await openDrawer('off');
-  await cdp.evaluate(`${closeButton}.focus(); 1`);
+  // Escape with focus on the Close button only dismisses that button's own tooltip, so focus a plain control (the Bell switch) in the drawer.
+  await cdp.evaluate(`${bellSwitch}.focus(); 1`);
   for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await cdp.waitFor(`!${region}`, { timeoutMs: 5000, label: 'Escape closed the Schedule and reminder drawer' });
   const returned = await cdp.evaluate(`document.activeElement === ${bellButton('off')}`);

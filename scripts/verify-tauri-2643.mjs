@@ -215,7 +215,7 @@ async function main() {
         const chips = {};
         for (const row of document.querySelectorAll('[data-checklist-item]')) {
           const c = row.querySelector('[data-slot="checklist-time-chip"]');
-          chips[row.getAttribute('data-checklist-item')] = c ? { text: c.textContent.trim(), tone: /severity-error/.test(c.className) ? 'red' : /severity-warning/.test(c.className) ? 'amber' : 'calm' } : null;
+          chips[row.getAttribute('data-checklist-item')] = c ? { text: (c.querySelector('span:not(.sr-only)')?.textContent ?? '').trim(), tone: /severity-error/.test(c.className) ? 'red' : /severity-warning/.test(c.className) ? 'amber' : 'calm' } : null;
         }
         return { at: Date.now(), chips, toasts: Array.from(document.querySelectorAll('[data-slot="checklist-alarm-toast"]')).map((t) => t.querySelector('p')?.textContent ?? ''), alarms: (window.__alarms ?? []).length };
       })()`);
@@ -304,8 +304,8 @@ async function main() {
     const kinds = ['S1 duration', 'S2 due', 'S3 window'].map((t) => byText(items, t).timeBox?.kind);
     check(JSON.stringify(kinds) === JSON.stringify(['duration', 'due', 'window']), 'stored time boxes are one duration, one due and one window', kinds);
     check(/^(29|30) min left$/.test(s.chips[idS('S1 duration')]?.text ?? ''), 'S1 (duration, in progress) shows "30 min left"', s.chips[idS('S1 duration')]);
-    check(/^(119|120) min left$/.test(s.chips[idS('S2 due')]?.text ?? ''), 'S2 (due in 2 h) shows "120 min left"', s.chips[idS('S2 due')]);
-    check(/^Starts in (59|60) min$/.test(s.chips[idS('S3 window')]?.text ?? ''), 'S3 (window in 1 h) shows "Starts in 60 min"', s.chips[idS('S3 window')]);
+    check(/^(1h 59m|2h) left$/.test(s.chips[idS('S2 due')]?.text ?? ''), 'S2 (due in 2 h) shows "2h left"', s.chips[idS('S2 due')]);
+    check(/^Starts in (59 min|1h)$/.test(s.chips[idS('S3 window')]?.text ?? ''), 'S3 (window in 1 h) shows "Starts in 1h"', s.chips[idS('S3 window')]);
     check(s.chips[idS('S5 undated')] === null, 'S5 (no box) has no chip', s.chips[idS('S5 undated')]);
     await shot('a-set-chips.png');
     await checkGroupsAndRail('phase A, three live boxes');
