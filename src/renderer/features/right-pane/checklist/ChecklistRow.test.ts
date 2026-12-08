@@ -69,7 +69,8 @@ describe('ChecklistRow assignee', () => {
 
   it('the_Yours_chip_refuses_to_shrink_so_it_never_overlaps_the_assignee_avatar', () => {
     const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
-    const classes = /data-slot="assigned-to-open-session"[^>]*class="([^"]*)"/.exec(html)?.[1].split(/\s+/)
+    const chipTag = /<[^>]*data-slot="assigned-to-open-session"[^>]*>/.exec(html)?.[0] ?? ''
+    const classes = (/class="([^"]*)"/.exec(chipTag)?.[1] ?? '').split(/\s+/)
     expect(classes).toContain('shrink-0')
   })
 
