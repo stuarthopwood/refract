@@ -48,7 +48,11 @@ impl SessionAgent {
     /// Claims the Conversation's one handoff, so an automatic run or the agent's tool cannot start beside it.
     pub async fn hand_off(&self) -> Result<(), AgentError> {
         // Refused before claiming, so a click that cannot run leaves the Conversation's guard alone.
-        if !is_idle_with_process(&self.state.lock().await) {
+        let idle = {
+            let state = self.state.lock().await;
+            is_idle_with_process(&state)
+        };
+        if !idle {
             return Err(not_idle());
         }
         if !self.auto_handoff().lock().unwrap().begin_manual() {
