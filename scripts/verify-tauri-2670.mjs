@@ -154,7 +154,7 @@ async function withApp(name, { autoHandoff = true, extraEnv: appEnv = {} }, body
       if (!r.ok) throw new Error(`chat.send failed: ${JSON.stringify(r)}`);
     };
     const events = () => cdp.evaluate(`window.__ah`);
-    const banner = () => cdp.evaluate(`document.querySelector('[data-slot="long-conversation-banner"]')?.innerText ?? ''`);
+    const banner = (slot = 'long-conversation-banner') => cdp.evaluate(`document.querySelector('[data-slot="${slot}"]')?.innerText ?? ''`);
     const shot = (file) => cdp.screenshot(path.join(EVIDENCE, file));
     await body({ cdp, sid, pid: firstRecord.pid, firstRecord, records, prompts, jobs, hostCall, inject, send, events, banner, shot, files, dir });
   } catch (err) {
@@ -182,8 +182,9 @@ async function toolHandoff(ctx, { withJob, checkChecklist }) {
   const goalObjective = 'Ship the lexer';
   const goalBudget = 50000;
   if (checkChecklist) {
-    const got = await hostCall('refract_checklist', { action: 'get', full: true }, pid);
-    const add = await hostCall('refract_checklist', { action: 'update', baseRev: got.body.seenRev, requestId: 'live-2670', ops: [{ op: 'add', item: { text: 'Write the lexer', owner: 'either', group: 'Build' } }] }, pid);
+    const created = await hostCall('refract_checklist', { action: 'create', requestId: 'live-2670-create', title: 'Lexer', items: [{ text: 'Parse the input' }] }, pid);
+    check(!created.isError && created.body.error === undefined && !!created.body.seenRev, `${tag}: the agent created the checklist`, created.body);
+    const add = await hostCall('refract_checklist', { action: 'update', baseRev: created.body.seenRev, requestId: 'live-2670', ops: [{ op: 'add', item: { text: 'Write the lexer', owner: 'either', group: 'Build' } }] }, pid);
     check(!add.isError && add.body.error === undefined, `${tag}: the agent added a checklist row`, add.body);
     before = (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
     // Away and Plan are one working-mode axis, so Away is the mode carried here.
@@ -211,10 +212,7 @@ async function toolHandoff(ctx, { withJob, checkChecklist }) {
     check(true, `${tag}: the next prompt carried the notice (call count, ${GRACE}, refract_handoff)`, withNotice.message.slice(0, 200));
     await sleep(500);
     await shot(`${tag === 'A' ? 'A-banner-setting-on' : 'C-banner'}.png`);
-    if (tag === 'A') {
-      const text = await banner();
-      check(text.includes('Automatic handoff is on') && text.includes('Hand off now'), 'A: the banner says "Automatic handoff is on" with Hand off now', text);
-    }
+    // The banner only shows from 500 calls, past this run's notice and grace, so scenario H covers its automatic copy.
     const call = await hostCall('refract_handoff', { summary: SUMMARY }, pid);
     check(!call.isError && call.body.ok === true, `${tag}: refract_handoff was accepted`, call.body);
     inject({ __serve_settle__: true }, pid);
@@ -285,16 +283,17 @@ async function scenarioB(ctx) {
 async function scenarioD(ctx) {
   const { pid, records, prompts, send, banner, shot, events, files } = ctx;
   check(!toolNames(ctx.firstRecord).includes('refract_handoff'), 'D: refract_handoff is not offered with the setting off', toolNames(ctx.firstRecord));
-  await send(`work CALLS:${THRESHOLD + 1}`);
+  await send('work CALLS:500');
   const text = await until(async () => {
     const t = await banner();
     return t.includes('Long Conversation') ? t : null;
-  }, { label: 'long-conversation banner' });
+  }, { timeoutMs: 60_000, label: 'long-conversation banner' });
   await sleep(500);
   await shot('D-banner-setting-off.png');
   check(!text.includes('Automatic handoff is on') && /Hand off/.test(text) && !text.includes('Hand off now'), 'D: today\'s banner shows (Hand off, no "Automatic handoff is on")', text);
+  const promptsBefore = prompts().filter((p) => p.pid === pid).length;
   await send('next step');
-  await until(() => prompts().filter((p) => p.pid === pid).length >= 3, { label: 'next prompt reached omp' });
+  await until(() => prompts().filter((p) => p.pid === pid).length > promptsBefore, { label: 'next prompt reached omp' });
   check(!prompts().some((p) => p.message.includes('Long conversation:')), 'D: no notice rides any prompt', prompts().map((p) => p.message.slice(0, 80)));
   await send(`past the grace CALLS:${GRACE + 1}`);
   await sleep(6000);
@@ -325,7 +324,7 @@ async function scenarioF(ctx) {
   const snapshot = listed.value?.find((s) => s.id === sid);
   check(!!snapshot && snapshot.status !== 'stopped', 'F: the Session is not Stopped after the failed handoff', snapshot);
   const text = await until(async () => {
-    const t = await banner();
+    const t = await banner('handoff-error');
     return t.includes('Hand off now') ? t : null;
   }, { label: 'banner with Hand off now' });
   await shot('F-banner-failed.png');
@@ -343,6 +342,19 @@ async function scenarioF(ctx) {
   const after = await events();
   const startsAfter = after.filter((e) => e.phase === 'started').length;
   check(startsBefore === 1 && startsAfter === 1, 'F: past notice + 100 calls no second automatic handoff starts', { startsBefore, startsAfter, phases: after.map((e) => e.phase) });
+}
+
+/** With Automatic handoff on and the notice threshold out of reach, the 500-call banner offers Hand off now. */
+async function scenarioH(ctx) {
+  const { send, banner, shot, inject, pid } = ctx;
+  await send('work CALLS:500 HOLD');
+  const text = await until(async () => {
+    const t = await banner();
+    return t.includes('Long Conversation') ? t : null;
+  }, { timeoutMs: 60_000, label: 'long-conversation banner' });
+  await shot('H-banner-automatic-on.png');
+  check(text.includes('Automatic handoff is on') && text.includes('Hand off now'), 'H: the banner says "Automatic handoff is on" with Hand off now', text);
+  inject({ __serve_settle__: true }, pid);
 }
 
 /** The Long Conversation chip with its Hand off button must stay inside a 280px Session pane while the Session works. */
@@ -381,6 +393,7 @@ try {
   await withApp('C', {}, (ctx) => toolHandoff(ctx, { withJob: true, checkChecklist: true }));
   await withApp('D', { autoHandoff: false }, scenarioD);
   await withApp('F', { extraEnv: { REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH: '1' } }, scenarioF);
+  await withApp('H', { extraEnv: { REFRACT_TEST_AUTO_HANDOFF_CALLS: '1000' } }, scenarioH);
   await withApp('G', { autoHandoff: false }, scenarioG);
 } catch (err) {
   crashed = err;
