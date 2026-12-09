@@ -42,8 +42,9 @@ const rowOf = (text) => `Array.from(document.querySelectorAll('[role="dialog"] [
 const treeButton = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`;
 const composer = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Message"]')`;
 const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')?.closest('li')`;
-const chevron = (id) => `(${sessionLi(id)})?.querySelector('[data-testid="session-conversations"] button[aria-expanded]')`;
-const groupOf = (id) => `document.getElementById('${id}-conversations')`;
+// The History button in a Session row opens the popover that lists its Conversations (accessible name "Conversations (N)").
+const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Conversations'))`;
+const POPOVER = `document.querySelector('[data-slot="popover-content"]')`;
 
 async function main() {
   const failures = [];
@@ -317,8 +318,10 @@ async function main() {
     const c = await newSession('C');
     await openSession(c.id);
     await scenario('s4-fork-switcher-current', 'Fork shows the new Conversation as current, with no reattach mismatch', async () => {
-      await cdp.click(chevron(c.id));
-      await cdp.waitFor(`(${groupOf(c.id)})?.querySelectorAll('[data-conversation-file]').length === 1`, { timeoutMs: 20_000, label: 'nested list expanded with one Conversation' });
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 1`, { timeoutMs: 20_000, label: 'History popover open with one Conversation' });
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed before the tree dialog opens' });
       const before = await ipcConversations(c.id);
       const oldFile = before.find((x) => x.isCurrent)?.file;
       await openTree(c.id);
@@ -335,10 +338,14 @@ async function main() {
       check(!/mismatch|Reattach verification/i.test(page), 'no reattach mismatch notice is shown');
       await waitForSessionStatus(cdp, c.id, 'idle');
 
-      // The expanded nested list in the Session row follows the fork without a reload.
-      await cdp.waitFor(`(${groupOf(c.id)})?.querySelectorAll('[data-conversation-file]').length === 2`, { timeoutMs: 20_000, label: 'nested list shows 2 Conversations' });
-      const nestedCurrent = await cdp.evaluate(`(${groupOf(c.id)}).querySelector('[data-conversation-file] [aria-current="true"]')?.closest('li')?.dataset.conversationFile ?? null`);
-      check(nestedCurrent === currents[0]?.file, `the Session row's nested list marks the forked Conversation current (${nestedCurrent})`);
+      // The History popover reads the new Conversation list without a reload.
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 2`, { timeoutMs: 20_000, label: 'History popover shows 2 Conversations' });
+      const popoverCurrent = await cdp.evaluate(`(${POPOVER}).querySelector('[data-conversation-file] [aria-current="true"]')?.closest('li')?.dataset.conversationFile ?? null`);
+      check(popoverCurrent === currents[0]?.file, `the History popover marks the forked Conversation current (${popoverCurrent})`);
+      check((await cdp.evaluate(`(${historyButton(c.id)})?.getAttribute('aria-label')`)) === 'Conversations (2)', 'the History button name carries the new count');
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed' });
 
       // The header switcher's history dialog does the same.
       await cdp.click(`document.querySelector('[data-session-pane="${c.id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`);
