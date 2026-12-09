@@ -222,7 +222,8 @@ async function main() {
     const selectConversation = async (file) => {
       await cdp.click(`(${liOf(file)}).querySelector('[aria-label^="Select "]')`);
       await cdp.waitFor(`(${liOf(file)}).querySelector('[aria-label^="Select "]').getAttribute('aria-pressed') === 'true'`, { timeoutMs: 10_000, label: 'row selected' });
-      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'selected tree settled' });
+      const settled = `(() => { const p = document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"]'); const t = (${liOf(file)}).querySelector('[aria-label^="Select "]').getAttribute('aria-label').slice('Select '.length); return !!p && p.textContent.includes(t) && !p.textContent.includes('Loading…') && !!p.querySelector('[data-slot="conversation-tree-row"], [role="alert"]'); })()`;
+      await cdp.waitForStable(settled, { timeoutMs: 15_000, label: 'selected tree settled' });
     };
     const currentFileOf = async (id) => (await ipcConversations(id)).find((x) => x.isCurrent)?.file ?? null;
 
@@ -472,7 +473,7 @@ async function main() {
       const openLabel = await cdp.evaluate(`(${liOf(target.file)}).querySelector('[data-action="open"]')?.getAttribute('aria-label') ?? null`);
       check(openLabel === `Open ${target.title}`, `the non-current row offers "Open ${target.title}" (got ${JSON.stringify(openLabel)})`);
       check(await cdp.evaluate(`!(${liOf(original.file)}).querySelector('[data-action="open"]')`), 'the current row has no Open button');
-      await cdp.click(`(${liOf(target.file)}).querySelector('[data-action="open"]')`);
+      await cdp.click(`(${liOf(target.file)}).querySelector('[data-action="open"]')`, { requireHit: true });
       await cdp.waitFor(`!${DIALOG}`, { timeoutMs: 30_000, label: 'dialog closed after Open' });
       await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(c.id)}).then((r) => r.ok && r.value.find((x) => x.isCurrent)?.file === ${JSON.stringify(target.file)})`, { timeoutMs: 30_000, label: 'target is the current Conversation' });
       await waitForSessionStatus(cdp, c.id, 'idle', { timeoutMs: 30_000 });
