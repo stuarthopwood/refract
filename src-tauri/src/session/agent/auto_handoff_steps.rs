@@ -150,3 +150,7 @@ impl HandoffSteps for AgentHandoffSteps {
 #[cfg(test)]
 #[path = "auto_handoff_steps.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_carry.test.rs"]
+mod carry_tests;
