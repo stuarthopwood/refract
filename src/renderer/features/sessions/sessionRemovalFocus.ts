@@ -32,6 +32,11 @@ export function handOffFocusAfterRemoval(removedId: string, env: RemovalFocusEnv
   })
 }
 
+/** Whether the row's open button held focus when its row unmounted: only then is focus about to be stranded. */
+export function openButtonHeldFocus(active: Element | null, button: Element | null): boolean {
+  return active !== null && active === button
+}
+
 export const documentRemovalFocusEnv: RemovalFocusEnv = {
   openIds: sessionOpenIds,
   focusStranded: () => isFocusStranded(document.activeElement, null),

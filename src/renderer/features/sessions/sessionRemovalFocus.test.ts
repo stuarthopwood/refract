@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { neighbourSessionId } from '@/lib/focus'
-import { handOffFocusAfterRemoval, removalFocusTarget, type RemovalFocusEnv } from './sessionRemovalFocus'
+import { handOffFocusAfterRemoval, openButtonHeldFocus, removalFocusTarget, type RemovalFocusEnv } from './sessionRemovalFocus'
 
 describe('neighbourSessionId', () => {
   it('Given a Session with rows after it, Then the next row is the neighbour', () => {
@@ -28,6 +28,25 @@ describe('removalFocusTarget', () => {
 
   it('Given the removed Session was the only row, Then focus goes to the Session list', () => {
     expect(removalFocusTarget(['a'], 'a')).toEqual({ kind: 'list' })
+  })
+})
+
+describe('openButtonHeldFocus', () => {
+  const button = { id: 'open-b' } as unknown as Element
+  const other = { id: 'menu-b' } as unknown as Element
+
+  it('Given the row open button is the focused element at unmount, Then focus is about to be stranded', () => {
+    expect(openButtonHeldFocus(button, button)).toBe(true)
+  })
+
+  it('Given another element holds focus, Then the row leaves focus alone', () => {
+    expect(openButtonHeldFocus(other, button)).toBe(false)
+  })
+
+  it('Given nothing is focused, or the row has no open button, Then the row leaves focus alone', () => {
+    expect(openButtonHeldFocus(null, button)).toBe(false)
+    expect(openButtonHeldFocus(button, null)).toBe(false)
+    expect(openButtonHeldFocus(null, null)).toBe(false)
   })
 })
 

@@ -84,3 +84,46 @@ describe('createFirstMessageAnnouncer', () => {
     expect(announce.mock.calls).toEqual([['s2']])
   })
 })
+
+describe('a first message that arrives as a reset carrying the user message', () => {
+  it('Given a new Conversation was emptied first, When its first message arrives as reset([user]), upsert(user), upsert(assistant), Then the Session settling announces once', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset()])
+    announcer.onPatch('s1', false, [reset(user('u1')), upsert(user('u1')), upsert(agent)])
+    announcer.onStatus('s1', 'idle')
+    announcer.onStatus('s1', 'idle')
+    expect(announce.mock.calls).toEqual([['s1']])
+  })
+
+  it('Given an existing Conversation is opened with reset([user, assistant]) and no empty reset before it, When the Session settles, Then nothing is announced', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset(user('u1'), agent)])
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('Given a Conversation emptied first, When an existing one is opened over a snapshot and its reset, Then nothing is announced', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset()])
+    announcer.onSnapshot('s1', [user('u1'), agent])
+    announcer.onPatch('s1', true, [reset(user('u1'), agent)])
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('Given the transcript already held a user message, When a reset with a user message lands, Then nothing is announced', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', true, [reset(user('u1'), agent)])
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('Given a first message armed from a reset, When a reset without a user message lands before it settles, Then it disarms', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset()])
+    announcer.onPatch('s1', false, [reset(user('u1'))])
+    announcer.onPatch('s1', true, [reset()])
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+})

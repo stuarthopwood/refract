@@ -31,6 +31,7 @@ import { SessionDetailsCard } from './SessionDetailsCard'
 import { describeStartProgress, describeStartProgressLabel } from './startProgressDisplay'
 import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from './sessionDisplay'
 import { useSessionRowActions } from './useSessionRowActions'
+import { useRemovalFocusHandOff } from './useRemovalFocusHandOff'
 import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
 import { DeleteResidueLine, DeleteResidueRetry, residueStatusText } from './DeleteResidueRow'
 import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
@@ -126,6 +127,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     actions, handleMenuCloseAutoFocus
   } = row
   useEnterOnAppear(rowRef, session.createdAt)
+  useRemovalFocusHandOff(session.id, openButtonRef)
 
   // One shared app-level tick forces the once-a-minute re-render for the relative time text.
   useMinuteTick()
