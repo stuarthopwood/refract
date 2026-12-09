@@ -18,7 +18,7 @@ Four things make it safe to leave running: an **asleep** agent (idle-stopped) is
 
 ### User Story 1 - A timed step runs at its time (Priority: P1)
 
-The developer turns on **Run automatically** for a step with a time box and picks when: **At due time**, **At window start**, or **At a set time**. Refract sends the "complete this step" turn at that moment. The chat shows it as the "complete this step" card, labelled as scheduled. The step's chip shows that a run is armed and when.
+The developer turns on **Run automatically** for a step with a time box and picks when: **Due time**, **Window start**, or **Set time**. Refract sends the "complete this step" turn at that moment. The chat shows it as the "complete this step" card, labelled as scheduled. The step's chip shows that a run is armed and when.
 
 **Why this priority**: It is the feature. Stuart is testing checklists now (p0).
 
@@ -27,10 +27,10 @@ The developer turns on **Run automatically** for a step with a time box and pick
 **Acceptance Scenarios**:
 
 1. **Given** an agent-capable step due at 14:00 with **Run automatically** at due time and an idle agent, **When** the clock reaches 14:00, **Then** one "complete this step" turn reaches the agent within 5 s and the chat card reads as scheduled.
-2. **Given** a step with a window 14:00 to 15:00 and **At window start**, **When** 14:00 arrives, **Then** the turn goes out at 14:00, not at 15:00.
-3. **Given** a step with a duration of 30 minutes and **At a set time** 16:15, **When** 16:15 arrives, **Then** the turn goes out and the step is stamped as started by that turn like any "complete this step" send.
+2. **Given** a step with a window 14:00 to 15:00 and **Window start**, **When** 14:00 arrives, **Then** the turn goes out at 14:00, not at 15:00.
+3. **Given** a step with a duration of 30 minutes and **Set time** 16:15, **When** 16:15 arrives, **Then** the turn goes out and the step is stamped as started by that turn like any "complete this step" send.
 4. **Given** a step that already ran on schedule, **When** the scheduler passes again or Refract restarts, **Then** no second turn is sent for that arming.
-5. **Given** a step with **Run automatically** on, **When** the developer sets or edits it, **Then** the control refuses a moment that has already passed and says to use **Run now**.
+5. **Given** a step with **Run automatically** on, **When** the developer sets or edits it, **Then** the control refuses a moment that has already passed and says to use **Run with agent**.
 
 ---
 
@@ -121,7 +121,7 @@ The developer turns on **Run automatically** for a step with a time box and pick
 - **FR-008**: A moment that passed while Refract was closed, or that the scheduler finds more than 2 minutes late, MUST be recorded as missed and MUST NOT send anything. A step is shown as **Missed** with **Run now** until the developer presses **Run now**, turns the setting off, edits the moment or completes the step.
 - **FR-009**: On launch the scheduler MUST examine the checklist file of every non-archived Session that has one, not only those already loaded, so an armed step in an unopened Session runs on time and one in the past is Missed.
 - **FR-010**: **Run now** MUST send the same turn at once, under the FR-004 and FR-005 rules, labelled **Run now**, and MUST clear Missed.
-- **FR-011**: A scheduled moment MUST be in the future when it is set; a past moment is refused with a message that points at **Run now**. A step that is complete is never armed, and completing an armed step cancels the schedule.
+- **FR-011**: A scheduled moment MUST be in the future when it is set; a past moment is refused with a message that points at **Run with agent**. A step that is complete is never armed, and completing an armed step cancels the schedule. Decided (Skippy, delegated by Stuart 2026-12-09): setup of a past time points at Run with agent, which is always present when the run fields are; a missed run (FR-008) points at **Run now**.
 - **FR-012**: The send record and the envelope MUST carry a trigger (`scheduled` or `runNow`); a button press carries none. An old record or envelope without one reads as a button press.
 - **FR-013**: The chat MUST show the turn as the "complete this step" card with a **Scheduled** or **Run now** label, and the label MUST be in the card's accessible name.
 - **FR-014**: The state of a step (armed with its moment, missed, ran) MUST be shown on its row as text, by a chip and in its accessible name, and MUST NOT rely on colour alone.
@@ -170,9 +170,9 @@ The developer turns on **Run automatically** for a step with a time box and pick
 
 ### Session 2026-12-06 (Skippy, delegated by Stuart, unattended)
 
-- Decided (Skippy, delegated by Stuart 2026-12-06): **When to run** is one of three triggers: due time, window start, set time. A duration step has no due instant until it starts, and starting is what the run does, so a duration step offers **At a set time** only; a **Due** box offers due time and set time; a **Window** box offers all three. Every trigger needs a time box (FR-001).
+- Decided (Skippy, delegated by Stuart 2026-12-06): **When to run** is one of three triggers: due time, window start, set time. A duration step has no due instant until it starts, and starting is what the run does, so a duration step offers **Set time** only; a **Due** box offers due time and set time; a **Window** box offers all three. Every trigger needs a time box (FR-001).
 - Decided (Skippy, delegated by Stuart 2026-12-06): **Only the developer sets it.** The agent can read the setting but not write it, so it cannot schedule itself (FR-002).
-- Decided (Skippy, delegated by Stuart 2026-12-06): **No past moments.** A moment in the past is refused when set, with a pointer to **Run now** (FR-011).
+- Decided (Skippy, delegated by Stuart 2026-12-06): **No past moments.** A moment in the past is refused when set, with a pointer to **Run with agent** (FR-011).
 - Decided (Skippy, delegated by Stuart 2026-12-06): **Lateness limit is 2 minutes.** A moment found later than that (sleep, stall) is Missed, as is anything past at launch (FR-008).
 - Decided (Skippy, delegated by Stuart 2026-12-06): **Edit re-arms; once only.** Any edit of the setting, box or set time resets the record; one arming fires at most once (FR-007).
 - Decided (Skippy, delegated by Stuart 2026-12-06): **A failed run is Missed, not retried.** It is restored as a refused send and shows Missed with Run now, so there is no retry loop on an agent that cannot start (FR-015).

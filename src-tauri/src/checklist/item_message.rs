@@ -5,12 +5,12 @@
 use super::dependencies::check_can_start;
 use super::developer_ops::{apply_developer, check_item_unseen_agent_change};
 use super::model::{
-    Actor, Checklist, ChecklistFile, ItemOwner, ItemStatus, SendAction, MAX_ITEM_MESSAGE_BYTES,
-    MAX_VALUE_BYTES,
+    Actor, Checklist, ChecklistFile, ItemOwner, ItemStatus, SendAction, Trigger,
+    MAX_ITEM_MESSAGE_BYTES, MAX_VALUE_BYTES,
 };
 use super::ops::{find, ChecklistError, ChecklistOp, ErrorCode};
 use super::records::{accept_complete, add_send_record};
-use crate::agent_tools::checklist_envelope::{complete_body, wrap};
+use crate::agent_tools::checklist_envelope::{complete_body, wrap, wrap_with_trigger};
 
 /// An accepted call: the checklist as it now stands, the `rev` the turn and its record carry, and
 /// the exact turn text to send. `changed` is false for `ask`, which touches nothing but the record.
@@ -22,8 +22,10 @@ pub struct Prepared {
     pub changed: bool,
 }
 
-/// Applies one item action to `file` for the turn that goes to `session_id`. On any error `file`
-/// is left exactly as it was.
+/// Applies one item action to `file` for the turn that goes to `session_id`. `trigger` says what
+/// started a "complete this step" turn and is `None` for the button; an ask or a value has no
+/// trigger, so one is refused. On any error `file` is left exactly as it was.
+#[allow(clippy::too_many_arguments)]
 pub fn prepare(
     file: &mut ChecklistFile,
     checklist_id: &str,
@@ -32,12 +34,18 @@ pub fn prepare(
     action: SendAction,
     text: Option<&str>,
     session_id: &str,
+    trigger: Option<Trigger>,
 ) -> Result<Prepared, ChecklistError> {
     find(active_list(file, checklist_id)?, item_id)?;
+    if trigger.is_some() && action != SendAction::Complete {
+        return Err(ChecklistError::field(ErrorCode::InvalidInput, "trigger"));
+    }
     match action {
         SendAction::Ask => ask(file, checklist_id, item_id, text, session_id),
         SendAction::Value => value(file, checklist_id, item_id, base_rev, text, session_id),
-        SendAction::Complete => complete(file, checklist_id, item_id, base_rev, session_id),
+        SendAction::Complete => {
+            complete(file, checklist_id, item_id, base_rev, session_id, trigger)
+        }
     }
 }
 
@@ -132,6 +140,7 @@ fn complete(
     item_id: &str,
     base_rev: u64,
     session_id: &str,
+    trigger: Option<Trigger>,
 ) -> Result<Prepared, ChecklistError> {
     let list = active_list(file, checklist_id)?;
     let item = &list.items[find(list, item_id)?];
@@ -158,13 +167,14 @@ fn complete(
     // Developer-edited text must never be labelled as the agent's own.
     let agent_wrote = item.created_by == Actor::Agent && !item.edited_by_developer;
     let step = item.text.clone();
-    let (rev, turn) = accept_complete(file, item_id, session_id, |rev| {
-        wrap(
+    let (rev, turn) = accept_complete(file, item_id, session_id, trigger, |rev| {
+        wrap_with_trigger(
             checklist_id,
             item_id,
             rev,
             SendAction::Complete,
-            &complete_body(&step, agent_wrote),
+            trigger,
+            &complete_body(&step, agent_wrote, trigger),
         )
     })
     .ok_or_else(|| ChecklistError::item(ErrorCode::NotAgentCompletable, item_id))?;

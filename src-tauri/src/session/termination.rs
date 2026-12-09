@@ -90,7 +90,7 @@ async fn is_stopped_on_request_marker_valid(session: &Session) -> bool {
 }
 
 /// Requested stop (flag or valid marker) means clean, else read the tail; also used by `session::manager` for agentless Sessions.
-pub(super) async fn resolve_termination_for(
+pub(crate) async fn resolve_termination_for(
     session: &Session,
     stopped_on_request: bool,
 ) -> TerminationDetectionResult {

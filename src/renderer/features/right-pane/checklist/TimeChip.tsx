@@ -1,9 +1,10 @@
-import { CircleAlertIcon, ClockIcon, TriangleAlertIcon, type LucideIcon } from 'lucide-react'
+import { CalendarClockIcon, CircleAlertIcon, CircleCheckIcon, ClockIcon, TriangleAlertIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import type { DrawerTrigger } from './row-drawers'
+import { autoRunChip, type AutoRunChip as AutoRunChipData } from './checklist-status'
 import { timeLabel, timeState, timeTitle, type TimeState } from './time-box'
 
 const LOOK: Partial<Record<TimeState, { Icon: LucideIcon; className: string }>> = {
@@ -60,4 +61,28 @@ export function ScheduleButton({ item, trigger }: { item: ChecklistItem; trigger
       Schedule
     </Button>
   )
+}
+
+const RUN_LOOK: Record<AutoRunChipData['state'], { Icon: LucideIcon; className: string }> = {
+  armed: { Icon: CalendarClockIcon, className: 'text-muted-foreground' },
+  ran: { Icon: CircleCheckIcon, className: 'text-muted-foreground' },
+  missed: { Icon: TriangleAlertIcon, className: 'text-severity-warning' }
+}
+
+/** The scheduled run's state in words and an icon, never colour alone; it does not animate. */
+export function AutoRunChipView({ chip }: { chip: AutoRunChipData | null }) {
+  if (chip === null) return null
+  const { Icon, className } = RUN_LOOK[chip.state]
+  return (
+    <span data-slot="checklist-run-chip" data-run-state={chip.state} className={cn('inline-flex items-center gap-1 text-xs', className)}>
+      <Icon aria-hidden className="size-4 shrink-0" />
+      <span>{chip.text}</span>
+    </span>
+  )
+}
+
+/** The row's run chip, read from the one shared clock so an armed run turns missed without waiting for a snapshot. */
+export function AutoRunChip({ item }: { item: ChecklistItem }) {
+  const now = useChecklistClockStore((state) => state.now)
+  return <AutoRunChipView chip={autoRunChip(item, now)} />
 }

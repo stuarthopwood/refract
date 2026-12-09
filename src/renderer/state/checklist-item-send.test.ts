@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeChecklist, makeItem } from '../features/right-pane/checklist/checklist-fixtures'
 import { draftKey, useChecklistDraftsStore } from './checklist-drafts'
 import { isNoteStale } from '../features/right-pane/checklist/item-controls'
-import { sendItemAction } from './checklist-item-send'
+import { runItemNow, sendItemAction } from './checklist-item-send'
 import { selectSessionChecklist, useChecklistStore } from './checklist-store'
 
 const mutate = vi.fn()
@@ -169,5 +169,33 @@ describe('sendItemAction', () => {
     await send('complete', undefined, true)
 
     expect(itemMessage.mock.calls[0]?.[0]).toBe('s1')
+  })
+})
+
+describe('runItemNow', () => {
+  const runNow = vi.fn()
+  beforeEach(() => {
+    runNow.mockReset()
+    vi.stubGlobal('window', { refract: { checklist: { mutate, itemMessage, get, runNow } } })
+  })
+
+  it('sends_one_run_now_with_the_ids_and_rev_and_never_the_item_message', async () => {
+    runNow.mockResolvedValue({ ok: true, value: { delivery: 'sent', checklist: makeChecklist({ rev: 4, items: [makeItem({ id: 'a' })] }) } })
+
+    expect(await runItemNow({ sessionId: 's1', itemId: 'a', agentRunning: true })).toBe(true)
+
+    expect(runNow).toHaveBeenCalledOnce()
+    expect(runNow).toHaveBeenCalledWith('s1', 'p1', 'a', 3)
+    expect(itemMessage).not.toHaveBeenCalled()
+    expect(selectSessionChecklist(useChecklistStore.getState(), 's1').checklist?.rev).toBe(4)
+  })
+
+  it('a_stale_revision_refusal_shows_the_existing_refresh_message_and_adopts_the_current_list', async () => {
+    runNow.mockResolvedValue({ ok: true, value: { error: { code: 'item_changed', message: 'The item changed.' }, checklist: makeChecklist({ rev: 6, items: [makeItem({ id: 'a' })] }) } })
+
+    expect(await runItemNow({ sessionId: 's1', itemId: 'a', agentRunning: true })).toBe(false)
+
+    expect(selectSessionChecklist(useChecklistStore.getState(), 's1').checklist?.rev).toBe(6)
+    expect(drafts.getState().notes[key]).toMatchObject({ kind: 'refusal', message: expect.stringContaining('The item changed.') })
   })
 })

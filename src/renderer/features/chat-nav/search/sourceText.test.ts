@@ -147,4 +147,9 @@ describe('itemSearchText', () => {
   it('returns_null_for_a_subagent_item_the_card_owns', () => {
     expect(itemSearchText({ kind: 'subagent', id: 'x', toolCallId: 'c', specIndex: 0, name: 'n', task: 't', status: 'done', startedAt: 1 } as TranscriptItem, hide)).toBeNull()
   })
+
+  it('find_searches_the_trigger_label_of_a_scheduled_turn', () => {
+    const scheduled: TranscriptItem = { ...(items[0] as TranscriptItem & { kind: 'user' }), id: 'u3', source: { kind: 'checklist-item', checklistId: 'p1', itemId: 'i1', action: 'complete', trigger: 'scheduled' } }
+    expect(itemSearchText(scheduled, hide)?.text).toBe('Scheduled: asked the agent to complete this step')
+  })
 })

@@ -1,17 +1,25 @@
-// The checklist alarm scheduler: one task for the app that raises each step's
-// warning and due alarm once. What was raised lives in the file's `timers` (stamped through
-// `timers::stamp_*`), so a restart never repeats an alarm. The clock and the place alarms go are
-// traits, so the tests drive `pass` with a fake clock and never sleep.
+// The checklist alarm scheduler: one task for the app that raises each step's warning and due
+// alarm once and starts each step's scheduled run once. What was raised or run lives in the file's
+// `timers` (stamped through `timers::stamp_*`), so a restart never repeats either. The clock and
+// the places alarms and runs go are traits, so the tests drive `pass` with a fake clock and never
+// sleep.
 
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::model::{ChecklistFile, ChecklistItem, ItemStatus, TimerEntry};
+use tokio::task::JoinSet;
+
+use super::auto_run::{self, plan_run_gated, run_instant, AutoRunState, RunPlan, SendGate};
+use super::model::{Checklist, ChecklistFile, ChecklistItem, ItemStatus, TimerEntry};
+use super::run_sink::{dispatch, RunSink, ScheduledRun};
+use super::send_claims::{HeldRun, SendGuard};
 use super::store::{ChecklistStore, LiveSession};
 use super::time_box::{due_at, warn_at};
-use super::timers::{find_entry, rearm, set_snooze, stamp_due_fired, stamp_warned};
+use super::timers::{
+    find_entry, rearm, set_snooze, stamp_due_fired, stamp_run_missed, stamp_warned,
+};
 use crate::usage::timeutil::parse_iso_ms;
 
 /// Longest sleep: a clock moved back or an edit the store did not announce is noticed within it.
@@ -61,6 +69,31 @@ pub trait AlarmSink: Send + Sync + 'static {
     /// the registry that answers is behind an async lock.
     fn live(&self, session_id: &str) -> impl Future<Output = Option<LiveSession>> + Send;
     fn raise(&self, alarm: RaisedAlarm);
+    /// A scheduled run was stamped: the checklist as it now reads and each scheduled step's state.
+    fn runs_changed(
+        &self,
+        session_id: &str,
+        checklist: Checklist,
+        runs: Vec<(String, AutoRunState)>,
+    ) -> impl Future<Output = ()> + Send;
+}
+
+/// Tells the panel where each scheduled step stands, read after a run was stamped.
+pub async fn announce_runs(
+    store: &ChecklistStore,
+    live: &LiveSession,
+    sink: &impl AlarmSink,
+    now: i64,
+) {
+    let read = store
+        .read(live, |file| {
+            let list = file.active.clone()?;
+            Some((list, auto_run::states(file, now)))
+        })
+        .await;
+    if let Ok(Some((list, runs))) = read {
+        sink.runs_changed(live.id(), list, runs).await;
+    }
 }
 
 /// What one step needs now. Each flag is a write; `raise` is what is shown.
@@ -72,6 +105,7 @@ struct Plan {
     rearm_warned: bool,
     rearm_due: bool,
     raise: Option<AlarmKind>,
+    run: RunPlan,
 }
 
 impl Plan {
@@ -80,7 +114,8 @@ impl Plan {
             || self.stamp_due
             || self.clear_snooze
             || self.rearm_warned
-            || self.rearm_due)
+            || self.rearm_due
+            || matches!(self.run, RunPlan::Send | RunPlan::Miss))
     }
 }
 
@@ -95,9 +130,20 @@ fn is_done(stamp: Option<i64>, instant: i64, now: i64) -> bool {
     instant <= now && stamp.is_some_and(|s| s >= instant)
 }
 
-fn plan_item(item: &ChecklistItem, entry: Option<&TimerEntry>, now: i64, silent: bool) -> Plan {
+fn plan_item(
+    item: &ChecklistItem,
+    entry: Option<&TimerEntry>,
+    now: i64,
+    silent: bool,
+    gate: &SendGate,
+) -> Plan {
+    // A Session seen for the first time had its instants pass while the app was closed: missed.
+    let run = plan_run_gated(item, entry, now, silent, gate);
     if item.status == ItemStatus::Complete || item.time_box.is_none() {
-        return Plan::default();
+        return Plan {
+            run,
+            ..Plan::default()
+        };
     }
     let due = due_at(item);
     let warn = warn_at(item);
@@ -119,6 +165,7 @@ fn plan_item(item: &ChecklistItem, entry: Option<&TimerEntry>, now: i64, silent:
         rearm_warned: ahead(warned, warn),
         rearm_due: ahead(due_fired, due),
         raise: None,
+        run,
     };
     let bell = item.alarm.as_ref().is_some_and(|a| a.on);
     if silent || !bell {
@@ -142,32 +189,45 @@ fn plan_item(item: &ChecklistItem, entry: Option<&TimerEntry>, now: i64, silent:
 
 /// The earliest instant after `now` that a step wants to be looked at again.
 fn next_instant(item: &ChecklistItem, entry: Option<&TimerEntry>, now: i64) -> Option<i64> {
-    if item.status == ItemStatus::Complete || item.time_box.is_none() {
+    if item.status == ItemStatus::Complete {
         return None;
     }
     let snooze = entry.and_then(|e| stamp_ms(e.snoozed_until.as_ref()));
-    [warn_at(item), due_at(item), snooze]
+    let alarms = if item.time_box.is_some() {
+        [warn_at(item), due_at(item), snooze]
+    } else {
+        [None; 3]
+    };
+    alarms
         .into_iter()
+        .chain([run_instant(item)])
         .flatten()
         .filter(|&at| at > now)
         .min()
 }
 
-/// What a read of one Session's file finds: whether a write is due and when to look again.
+/// What a read of one Session's file finds: whether a write is due, which runs to hold behind a
+/// send that is out, and when to look again.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Scan {
     ripe: bool,
+    hold: Vec<HeldRun>,
     next: Option<i64>,
 }
 
-fn scan(file: &ChecklistFile, now: i64, silent: bool) -> Scan {
+fn scan(file: &ChecklistFile, now: i64, silent: bool, gate: &SendGate) -> Scan {
     let mut out = Scan::default();
     let Some(list) = file.active.as_ref() else {
         return out;
     };
     for item in &list.items {
         let entry = find_entry(file, &list.id, &item.id);
-        out.ripe |= !plan_item(item, entry, now, silent).is_empty();
+        let plan = plan_item(item, entry, now, silent, gate);
+        out.ripe |= !plan.is_empty();
+        if plan.run == RunPlan::Hold {
+            out.hold
+                .extend(run_instant(item).map(|at| (item.id.clone(), at)));
+        }
         out.next = match (out.next, next_instant(item, entry, now)) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -184,32 +244,48 @@ struct Fired {
     due_ms: Option<i64>,
 }
 
-/// Stamps what is due at `now` and returns the alarms to raise. The stamps are the only change, so
-/// `rev` and the agent's `userChanges` stay as they were.
-fn fire(file: &mut ChecklistFile, now: i64, silent: bool) -> Vec<Fired> {
+#[derive(Default)]
+struct Fires {
+    alarms: Vec<Fired>,
+    sends: Vec<ScheduledRun>,
+    /// A run was stamped Missed, so the panel is told even when nothing is sent.
+    missed: bool,
+}
+
+/// Stamps what is due at `now` and returns the alarms and runs to start. Only stamps change, so
+/// `rev` stays; a run is stamped by `dispatch` after its send, outside this write.
+fn fire(file: &mut ChecklistFile, now: i64, silent: bool, gate: &SendGate) -> Fires {
     let Some(list) = file.active.as_ref() else {
-        return Vec::new();
+        return Fires::default();
     };
-    let list_id = list.id.clone();
+    let (list_id, rev) = (list.id.clone(), list.rev);
     let plans: Vec<(Plan, &ChecklistItem)> = list
         .items
         .iter()
         .map(|item| {
             let entry = find_entry(file, &list_id, &item.id);
-            (plan_item(item, entry, now, silent), item)
+            (plan_item(item, entry, now, silent, gate), item)
         })
         .filter(|(plan, _)| !plan.is_empty())
         .collect();
     let mut stamps = Vec::with_capacity(plans.len());
-    let mut fired = Vec::new();
+    let mut out = Fires::default();
     for (plan, item) in plans {
         if let Some(kind) = plan.raise {
-            fired.push(Fired {
+            out.alarms.push(Fired {
                 checklist_id: list_id.clone(),
                 item_id: item.id.clone(),
                 kind,
                 item_text: item.text.clone(),
                 due_ms: due_at(item),
+            });
+        }
+        if plan.run == RunPlan::Send {
+            out.sends.push(ScheduledRun {
+                checklist_id: list_id.clone(),
+                item_id: item.id.clone(),
+                rev,
+                instant: run_instant(item).unwrap_or(now),
             });
         }
         stamps.push((item.id.clone(), plan));
@@ -221,6 +297,10 @@ fn fire(file: &mut ChecklistFile, now: i64, silent: bool) -> Vec<Fired> {
         if plan.stamp_due {
             stamp_due_fired(file, &list_id, &item_id, now);
         }
+        if plan.run == RunPlan::Miss {
+            stamp_run_missed(file, &list_id, &item_id, now);
+            out.missed = true;
+        }
         if plan.rearm_warned || plan.rearm_due {
             rearm(file, &list_id, &item_id, plan.rearm_warned, plan.rearm_due);
         }
@@ -228,17 +308,35 @@ fn fire(file: &mut ChecklistFile, now: i64, silent: bool) -> Vec<Fired> {
             set_snooze(file, &list_id, &item_id, None);
         }
     }
-    fired
+    out
 }
 
-/// One look at every loaded Session: stamps what is due, raises the alarms and returns how long
-/// to sleep. A Session seen for the first time is `silent`: what already passed while the app
-/// was closed is stamped without an alarm, and a snooze still ahead is kept.
-pub async fn pass(
+/// Sends one Session's ripe runs in checklist order, one at a time, then tells the panel. A send
+/// is never cancelled on purpose, so a slow wake only holds this task; the claim it holds is freed
+/// by `_claim` however the task ends.
+async fn send_in_order<S: AlarmSink + RunSink>(
+    store: Arc<ChecklistStore>,
+    live: LiveSession,
+    sink: Arc<S>,
+    runs: Vec<ScheduledRun>,
+    now: i64,
+    _claim: SendGuard,
+) {
+    for run in &runs {
+        dispatch(&store, &live, &*sink, run, now).await;
+    }
+    announce_runs(&store, &live, &*sink, now).await;
+}
+
+/// One look at every loaded Session: stamps what is due, raises alarms, hands each Session's runs
+/// to a task in `sends` and returns the sleep. A first-seen Session is `silent`: past instants are
+/// stamped without an alarm, runs Missed.
+pub async fn pass<S: AlarmSink + RunSink>(
     store: &Arc<ChecklistStore>,
     clock: &dyn Clock,
-    sink: &impl AlarmSink,
+    sink: &Arc<S>,
     seen: &mut HashSet<String>,
+    sends: &mut JoinSet<()>,
 ) -> Duration {
     let now = clock.now_ms();
     let ids = store.loaded_ids().await;
@@ -249,19 +347,36 @@ pub async fn pass(
             continue;
         };
         let silent = !seen.contains(&id);
-        let Ok(found) = store.read(&live, |file| scan(file, now, silent)).await else {
+        let claims = store.claims();
+        let busy = claims.is_busy(&id);
+        let held = claims.held(&id);
+        if !busy {
+            // Planned below; a failed write puts them back.
+            claims.clear_held(&id);
+        }
+        let gate = SendGate { busy, held: &held };
+        let Ok(found) = store
+            .read(&live, |file| scan(file, now, silent, &gate))
+            .await
+        else {
             continue;
         };
+        claims.hold(&id, found.hold);
         next = match (next, found.next) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
         if found.ripe {
-            let applied = store.apply(&live, |file| Ok(fire(file, now, silent))).await;
+            let applied = store
+                .apply(&live, |file| Ok(fire(file, now, silent, &gate)))
+                .await;
             // A failed write leaves the stamps unsaved; the Session stays unseen so the retry
             // is not mistaken for a late alarm.
-            let Ok(fired) = applied else { continue };
-            for f in fired {
+            let Ok(fires) = applied else {
+                claims.hold(&id, held);
+                continue;
+            };
+            for f in fires.alarms {
                 sink.raise(RaisedAlarm {
                     session_id: id.clone(),
                     checklist_id: f.checklist_id,
@@ -271,6 +386,30 @@ pub async fn pass(
                     due_ms: f.due_ms,
                 });
             }
+            // Claimed before the task starts, so a pass that runs while a send is out skips it.
+            let keys: Vec<_> = fires.sends.iter().map(|run| run.key(&id)).collect();
+            let guard = if keys.is_empty() {
+                None
+            } else {
+                claims.begin(keys)
+            };
+            if let Some(guard) = guard {
+                let task =
+                    send_in_order(store.clone(), live, sink.clone(), fires.sends, now, guard);
+                sends.spawn(task);
+            } else {
+                // A send started since this pass looked: wait for it instead of dropping the runs.
+                claims.hold(
+                    &id,
+                    fires
+                        .sends
+                        .iter()
+                        .map(|run| (run.item_id.clone(), run.instant)),
+                );
+                if fires.missed {
+                    announce_runs(store, &live, &**sink, now).await;
+                }
+            }
         }
         seen.insert(id);
     }
@@ -279,10 +418,18 @@ pub async fn pass(
 }
 
 /// The scheduler's task: look, then sleep until the next instant, a store write or the cap.
-pub async fn run(store: Arc<ChecklistStore>, clock: impl Clock, sink: impl AlarmSink) {
+pub async fn run(store: Arc<ChecklistStore>, clock: impl Clock, sink: impl AlarmSink + RunSink) {
+    let sink = Arc::new(sink);
     let mut seen = HashSet::new();
+    let mut sends = JoinSet::new();
     loop {
-        let wait = pass(&store, &clock, &sink, &mut seen).await;
+        let wait = pass(&store, &clock, &sink, &mut seen, &mut sends).await;
+        // Dropping `sends` when this task ends aborts the sends still in flight.
+        while let Some(joined) = sends.try_join_next() {
+            if let Err(err) = joined {
+                log::warn!("refract-tauri: a scheduled send task failed: {err}");
+            }
+        }
         tokio::select! {
             _ = store.changed().notified() => {}
             _ = tokio::time::sleep(wait) => {}

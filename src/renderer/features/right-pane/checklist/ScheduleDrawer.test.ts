@@ -16,7 +16,7 @@ const render = (item: ChecklistItem): string =>
 // The time field's own picker button is not one of the inputs the kind decides.
 const labels = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)"/g)].map((match) => match[1] ?? '').filter((label) => !label.startsWith('Time box for') && label !== 'Choose time')
 
-const boxed = (timeBox: ChecklistItem['timeBox']): ChecklistItem => makeItem({ id: 'a', text: 'Write the spec', timeBox })
+const boxed = (timeBox: ChecklistItem['timeBox']): ChecklistItem => makeItem({ id: 'a', text: 'Write the spec', owner: 'human', timeBox })
 
 describe('ScheduleDrawer per-kind inputs', () => {
   it.each([

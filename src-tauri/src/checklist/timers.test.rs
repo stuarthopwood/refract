@@ -155,7 +155,7 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
         "i1".into(),
         5,
         60_000,
-        move |list| tx.send(list.rev).unwrap(),
+        move |list, _| tx.send(list.rev).unwrap(),
     )
     .await
     .unwrap();
@@ -175,4 +175,99 @@ async fn a_snooze_emits_the_update_and_leaves_rev_and_user_changes_alone() {
         .unwrap();
     assert_eq!((after.0, after.1), before);
     assert_eq!(after.2, 1);
+}
+
+#[test]
+fn a_run_stamp_alone_keeps_the_entry_and_a_blank_one_is_dropped() {
+    let mut file = file_with(vec![item("i1")]);
+    stamp_run_missed(&mut file, "p1", "i1", 5_000);
+    assert!(!is_blank(find_entry(&file, "p1", "i1").unwrap()));
+    stamp_run_fired(&mut file, "p1", "i1", 6_000);
+
+    prune(&mut file);
+    assert_eq!(file.timers.len(), 1);
+    rearm_run(&mut file, "p1", "i1");
+
+    assert!(file.timers.is_empty());
+}
+
+#[test]
+fn rearm_run_clears_both_run_stamps_and_keeps_the_alarm_ones() {
+    let mut file = file_with(vec![item("i1")]);
+    stamped(&mut file, "i1");
+    stamp_run_fired(&mut file, "p1", "i1", 4_000);
+    stamp_run_missed(&mut file, "p1", "i1", 5_000);
+
+    rearm_run(&mut file, "p1", "i1");
+
+    let entry = find_entry(&file, "p1", "i1").unwrap();
+    assert!(entry.run_fired_at.is_none() && entry.run_missed_at.is_none());
+    assert!(entry.warned_at.is_some() && entry.due_fired_at.is_some());
+}
+
+#[test]
+fn rearm_run_clears_a_stamp_that_is_ahead_of_a_clock_moved_back() {
+    let mut file = file_with(vec![item("i1")]);
+    stamp_run_fired(&mut file, "p1", "i1", 9_000_000);
+
+    rearm_run(&mut file, "p1", "i1");
+
+    assert!(file.timers.is_empty());
+}
+
+#[test]
+fn rearm_run_for_a_step_with_no_entry_changes_nothing() {
+    let mut file = file_with(vec![item("i1")]);
+    rearm_run(&mut file, "p1", "i1");
+    assert!(file.timers.is_empty());
+}
+
+#[test]
+fn prune_drops_run_stamps_of_gone_or_complete_steps() {
+    let mut done = item("i2");
+    done.status = ItemStatus::Complete;
+    let mut file = file_with(vec![item("i1"), done]);
+    for id in ["i1", "i2", "gone"] {
+        stamp_run_fired(&mut file, "p1", id, 1_000);
+    }
+
+    prune(&mut file);
+
+    assert_eq!(file.timers.len(), 1);
+    assert_eq!(file.timers[0].item_id, "i1");
+}
+
+#[tokio::test]
+async fn a_run_stamp_written_through_the_store_leaves_rev_and_user_changes_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(ChecklistStore::new(dir.path().to_path_buf()));
+    let live = |id: &str| LiveSession::check(id, |_| true, |_| false).unwrap();
+    store
+        .apply(&live("s1"), |f| {
+            f.active = Some(checklist(vec![item("i1")]));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let summary = |f: &ChecklistFile| {
+        let list = f.active.clone().unwrap();
+        (list.rev, user_changes(&list, READER).changes.len())
+    };
+    let before = store.read(&live("s1"), summary).await.unwrap();
+
+    store
+        .apply(&live("s1"), |f| {
+            stamp_run_fired(f, "p1", "i1", 60_000);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let after = store.read(&live("s1"), summary).await.unwrap();
+    assert_eq!(after, before);
+    let stamped = store
+        .read(&live("s1"), |f| f.timers[0].run_fired_at.clone())
+        .await
+        .unwrap();
+    assert_eq!(stamped, Some(iso(60_000)));
 }

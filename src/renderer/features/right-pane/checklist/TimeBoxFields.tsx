@@ -7,7 +7,8 @@ import { NumberField } from '@/components/ui/NumberField'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { TimeField } from '@/components/ui/TimeField'
-import { CHECKLIST_CAPS } from '../../../../shared/checklist'
+import { CHECKLIST_CAPS, type AutoRunWhen } from '../../../../shared/checklist'
+import type { AutoRunDraft } from './auto-run-input'
 import type { TimeBoxDraft, TimeBoxKind } from './time-box-input'
 
 const KINDS: readonly { value: TimeBoxKind; label: string }[] = [
@@ -18,6 +19,9 @@ const KINDS: readonly { value: TimeBoxKind; label: string }[] = [
 ]
 
 const DATE_HINT = 'YYYY-MM-DD, or empty for the next time it is'
+
+// The switch is named by this visible label alone (WCAG 2.5.3); the choice group below names the step.
+const AUTO_RUN_SWITCH_LABEL = 'Send this step to the agent by itself'
 
 /** Enter inside a text field saves the time box; the surrounding form would otherwise send its note instead. */
 export function savesOnEnter(event: { key: string; target: EventTarget }): boolean {
@@ -170,5 +174,70 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
         </Button>
       </div>
     </div>
+  )
+}
+
+interface AutoRunFieldsViewProps {
+  itemText: string
+  choices: readonly { value: AutoRunWhen; label: string }[]
+  draft: AutoRunDraft
+  error: string | null
+  saving: boolean
+  onToggle: (on: boolean) => void
+  onDraftChange: (change: Partial<AutoRunDraft>) => void
+  onSave: () => void
+}
+
+/** The step's scheduled run: a switch, when it fires, and a set time when that is the choice; a pure view so it renders without a DOM. */
+export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onToggle, onDraftChange, onSave }: AutoRunFieldsViewProps) {
+  const id = useId()
+  const errorId = `${id}-error`
+  return (
+    <fieldset
+      data-slot="checklist-auto-run"
+      className="flex flex-col gap-2 border-0 p-0"
+      onKeyDown={(event: KeyboardEvent) => {
+        if (!savesOnEnter(event) || !draft.on) return
+        event.preventDefault()
+        onSave()
+      }}
+    >
+      <legend className="sr-only">Run automatically</legend>
+      <div className="flex items-start gap-2">
+        <Switch id={`${id}-on`} size="sm" checked={draft.on} aria-busy={saving || undefined} onCheckedChange={onToggle} />
+        <FieldLabel htmlFor={`${id}-on`}>{AUTO_RUN_SWITCH_LABEL}</FieldLabel>
+      </div>
+      {draft.on && (
+        <>
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label={`When to run ${itemText}`}
+            value={draft.when}
+            onValueChange={(value) => {
+              if (value !== '') onDraftChange({ when: value as AutoRunWhen })
+            }}
+            className="w-full flex-wrap"
+          >
+            {choices.map(({ value, label }) => (
+              <ToggleGroupItem key={value} value={value}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {draft.when === 'at' && <DateTimeRow label="Run" itemText={itemText} date={draft.date} time={draft.time} onDate={(date) => onDraftChange({ date })} onTime={(time) => onDraftChange({ time })} />}
+          {error !== null && (
+            <InlineStatus id={errorId} tone="error" density="compact" className="px-0">
+              {error}
+            </InlineStatus>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" size="sm" variant="outline" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
+              Save run
+            </Button>
+          </div>
+        </>
+      )}
+    </fieldset>
   )
 }

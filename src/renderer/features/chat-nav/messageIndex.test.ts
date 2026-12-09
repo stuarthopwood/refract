@@ -19,6 +19,11 @@ describe('buildMessageIndex checklist turns', () => {
   it('outline_keeps_the_words_of_an_ask_turn', () => {
     expect(buildMessageIndex(items)[1]!.firstLine).toBe('Is this safe?')
   })
+
+  it('outline_names_the_trigger_of_a_run_now_turn', () => {
+    const runNow: TranscriptItem = { kind: 'user', id: 'u3', text: ENVELOPE, at: 3, source: { kind: 'checklist-item', checklistId: 'p1', itemId: 'i1', action: 'complete', trigger: 'runNow' } }
+    expect(buildMessageIndex([runNow])[0]!.firstLine).toBe('Run now: asked the agent to complete this step')
+  })
 })
 
 describe('buildMessageIndex message-only navigation', () => {

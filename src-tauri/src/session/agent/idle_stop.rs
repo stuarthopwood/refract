@@ -1,5 +1,6 @@
 // Idle stop (#846): the settle probe the reaper runs before stopping, and the marker it leaves.
 
+use std::fmt;
 use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
@@ -8,7 +9,7 @@ use tokio::sync::Notify;
 use super::super::{pause, AgentError, AgentState, SessionAgent, SessionStatus};
 
 /// The `stopReason` an idle stop records; a passive open starts the agent again.
-pub(in crate::session) const REASON: &str = "idle-timeout";
+pub(crate) const REASON: &str = "idle-timeout";
 /// `get_state` is cheap, so a slow answer means the agent is busy.
 const SETTLE_PROBE_TIMEOUT_MS: u64 = 3_000;
 /// A prompt reaches OMP before the status frame that shows it, so for this long a sent prompt keeps
@@ -66,34 +67,119 @@ impl State {
     }
 }
 
+/// The value of each input to the quiet test; `blockers` names those that veto an idle stop.
+#[derive(Clone, Debug)]
+pub(in crate::session) struct QuietBreakdown {
+    status: SessionStatus,
+    stop_requested: bool,
+    stopping: bool,
+    sent_recently: bool,
+    pause: Option<&'static str>,
+    pending: usize,
+    queued_follow_up: usize,
+    queued_steering: usize,
+    queued_handoff: bool,
+    running_subagent: bool,
+    running_side_chat: bool,
+}
+
+impl QuietBreakdown {
+    // The only place the rule lives: each input paired with whether it vetoes an idle stop.
+    fn inputs(&self) -> [(&'static str, bool); 11] {
+        [
+            ("not-idle", self.status != SessionStatus::Idle),
+            ("stop-requested", self.stop_requested),
+            ("stopping", self.stopping),
+            ("sent-recently", self.sent_recently),
+            ("paused", self.pause.is_some()),
+            ("pending", self.pending > 0),
+            ("queued-follow-up", self.queued_follow_up > 0),
+            ("queued-steering", self.queued_steering > 0),
+            ("queued-handoff", self.queued_handoff),
+            ("running-subagent", self.running_subagent),
+            ("running-side-chat", self.running_side_chat),
+        ]
+    }
+
+    pub(in crate::session) fn is_quiet(&self) -> bool {
+        !self.inputs().iter().any(|(_, blocks)| *blocks)
+    }
+
+    /// The names of the inputs that veto the stop; empty when quiet.
+    pub(in crate::session) fn blockers(&self) -> impl Iterator<Item = &'static str> {
+        self.inputs()
+            .into_iter()
+            .filter_map(|(name, blocks)| blocks.then_some(name))
+    }
+}
+
+impl fmt::Display for QuietBreakdown {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "status={:?} stop_requested={} stopping={} sent_recently={} pause={:?} pending={} queued_follow_up={} queued_steering={} queued_handoff={} running_subagent={} running_side_chat={} blocked_by=",
+            self.status,
+            self.stop_requested,
+            self.stopping,
+            self.sent_recently,
+            self.pause,
+            self.pending,
+            self.queued_follow_up,
+            self.queued_steering,
+            self.queued_handoff,
+            self.running_subagent,
+            self.running_side_chat,
+        )?;
+        let mut first = true;
+        for name in self.blockers() {
+            if !first {
+                f.write_str(",")?;
+            }
+            f.write_str(name)?;
+            first = false;
+        }
+        if first {
+            f.write_str("none")?;
+        }
+        Ok(())
+    }
+}
+
 impl SessionAgent {
     /// When the status last changed since this app started.
     pub(in crate::session) async fn last_activity_ms(&self) -> Option<i64> {
         self.state.lock().await.idle_stop.last_activity_ms
     }
 
-    /// The quiet test, run by the caller under the state lock so the answer and the write that follows
-    /// it cannot be split by a message. Side chat and subagents count once OMP has reported them;
-    /// before that `settle_probe`'s `isSettled` is the guard.
-    fn quiet_locked(state: &AgentState) -> bool {
-        state.status == SessionStatus::Idle
-            && !state.stop_requested
-            && !state.idle_stop.stopping
-            && !state.idle_stop.sent_recently()
-            && pause::wire_value(state).is_none()
-            && state.pending.is_empty()
-            && state.queue_follow_up.is_empty()
-            && state.queue_steering.is_empty()
-            && state.queued_handoff.is_none()
-            && !state.subagents.has_running()
-            && !state.side_chat.has_running()
+    /// Every input of the quiet test, read from one locked state. `quiet_locked` is derived from it,
+    /// so the reaper's diagnostic cannot disagree with the stop decision. Side chat and subagents
+    /// count once OMP has reported them; before that `settle_probe`'s `isSettled` is the guard.
+    fn quiet_breakdown_locked(state: &AgentState) -> QuietBreakdown {
+        QuietBreakdown {
+            status: state.status,
+            stop_requested: state.stop_requested,
+            stopping: state.idle_stop.stopping,
+            sent_recently: state.idle_stop.sent_recently(),
+            pause: pause::wire_value(state),
+            pending: state.pending.len(),
+            queued_follow_up: state.queue_follow_up.len(),
+            queued_steering: state.queue_steering.len(),
+            queued_handoff: state.queued_handoff.is_some(),
+            running_subagent: state.subagents.has_running(),
+            running_side_chat: state.side_chat.has_running(),
+        }
     }
 
-    /// Whether nothing is in flight: idle, no approval or question pending, empty queues, not paused,
-    /// no handoff, no running subagent or side question.
-    pub(in crate::session) async fn is_quiet(&self) -> bool {
+    /// The quiet test, run by the caller under the state lock so the answer and the write that follows
+    /// it cannot be split by a message.
+    fn quiet_locked(state: &AgentState) -> bool {
+        Self::quiet_breakdown_locked(state).is_quiet()
+    }
+
+    /// The inputs `is_quiet` reads, for the reaper's per-tick diagnostic.
+    pub(in crate::session) async fn quiet_breakdown(&self) -> QuietBreakdown {
         self.ensure_pause_loaded().await;
-        Self::quiet_locked(&*self.state.lock().await)
+        Self::quiet_breakdown_locked(&*self.state.lock().await)
     }
 
     /// Re-checks quiet and claims the stop in one lock section; false means something arrived first.
@@ -108,23 +194,90 @@ impl SessionAgent {
         true
     }
 
+    /// A checklist send starts a Session that is stopped with no process and was never run (`not-started`
+    /// or no reason), by the same allow-list a passive open uses. Only checklist sends call this:
+    /// a bare chat send to such a Session still fails, as the renderer opens it explicitly first.
+    /// An idle-stopped agent is left to `wake_after_idle_stop`; any other stop reason, an archived
+    /// Session and a crashed one stay refused (the send then fails as no live agent).
+    pub(in crate::session::agent) async fn start_unstarted_for_checklist_send(
+        &self,
+    ) -> Result<(), AgentError> {
+        let reason = {
+            let state = self.state.lock().await;
+            let unstarted = state.process.is_none()
+                && state.status == SessionStatus::Stopped
+                && matches!(state.stop_reason, None | Some("not-started"));
+            if !unstarted {
+                return Ok(());
+            }
+            state.stop_reason
+        };
+        let archived = self
+            .registry
+            .lock()
+            .await
+            .get_session(&self.session_id)
+            .is_none_or(|session| session.archived_at.is_some());
+        if archived {
+            return Ok(());
+        }
+        let terminated_unexpectedly = self.resolve_termination().await.terminated_unexpectedly;
+        if crate::ipc::sessions_agent::can_auto_start(reason, terminated_unexpectedly) {
+            self.start().await?;
+        }
+        Ok(())
+    }
+
+    /// Whether a checklist send would be refused for a stop already on record, so the caller can
+    /// refuse it before any item write. A running agent is never refused. A stopped one is when its
+    /// worktree is gone (labelled here, as a passive open does: the Session record holds no stop
+    /// reason, so the worktree and the transcript are the only persisted evidence), its reason is
+    /// `worktree-missing`, `start-failed` or `agent-exited`, it crashed, or it is archived.
+    pub(crate) async fn checklist_send_refused(&self) -> bool {
+        self.mark_worktree_missing_if_invalid().await;
+        let reason = {
+            let state = self.state.lock().await;
+            if state.process.is_some() || state.status != SessionStatus::Stopped {
+                return false;
+            }
+            state.stop_reason
+        };
+        if reason == Some("worktree-missing") {
+            return true;
+        }
+        let archived = self
+            .registry
+            .lock()
+            .await
+            .get_session(&self.session_id)
+            .is_none_or(|session| session.archived_at.is_some());
+        archived
+            || !crate::ipc::sessions_agent::can_auto_start(
+                reason,
+                self.resolve_termination().await.terminated_unexpectedly,
+            )
+    }
+
     /// A send that meets an idle stop waits for it to end, then starts the agent again, rather than
-    /// writing to the closing process.
+    /// writing to the closing process. An agent an idle stop already ended (no process, stopped for
+    /// `idle-timeout`) starts again too: a send to it must not fail only because the reaper ran first.
     pub(in crate::session::agent) async fn wake_after_idle_stop(&self) -> Result<(), AgentError> {
         let finished = {
             let state = self.state.lock().await;
-            if !state.idle_stop.stopping {
-                return Ok(());
-            }
-            state.idle_stop.finished.clone()
+            state
+                .idle_stop
+                .stopping
+                .then(|| state.idle_stop.finished.clone())
         };
-        loop {
-            // Created before the check, so an end between the check and the wait is not missed.
-            let ended = finished.notified();
-            if !self.state.lock().await.idle_stop.stopping {
-                break;
+        if let Some(finished) = finished {
+            loop {
+                // Created before the check, so an end between the check and the wait is not missed.
+                let ended = finished.notified();
+                if !self.state.lock().await.idle_stop.stopping {
+                    break;
+                }
+                ended.await;
             }
-            ended.await;
         }
         let stopped_while_idle = {
             let state = self.state.lock().await;

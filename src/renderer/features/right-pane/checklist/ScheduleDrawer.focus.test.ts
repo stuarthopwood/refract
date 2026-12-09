@@ -10,12 +10,14 @@ import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import type * as ChecklistStoreModule from '@/state/checklist-store'
 import { useChecklistStore } from '@/state/checklist-store'
 import type * as SessionsModule from '@/state/sessions-store'
+import type * as ClockModule from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
+import { autoRunToggleAnnouncement, PAST_RUN_MESSAGE } from './auto-run-input'
 import { focusFirstControl } from './ChecklistDrawer'
 import { ChecklistItemControls } from './ChecklistItemControls'
 import { ChecklistRow } from './ChecklistRow'
 import { ScheduleDrawer } from './ScheduleDrawer'
-import { makeItem } from './checklist-fixtures'
+import { makeChecklist, makeItem } from './checklist-fixtures'
 import { drawerId, drawerTriggerId, type DrawerTriggerName } from './row-drawers'
 
 const runtime = vi.hoisted(() => ({ active: false, cells: [] as unknown[], cursor: 0, context: undefined as unknown }))
@@ -58,6 +60,11 @@ vi.mock('@/state/checklist-store', async (importOriginal) => {
   const live = Object.assign((selector: Parameters<typeof real.useChecklistStore>[0]) => selector(real.useChecklistStore.getState()), real.useChecklistStore)
   return { ...real, useChecklistStore: live }
 })
+vi.mock('@/state/checklist-clock', async (importOriginal) => {
+  const real = await importOriginal<typeof ClockModule>()
+  const live = Object.assign((selector: Parameters<typeof real.useChecklistClockStore>[0]) => selector(real.useChecklistClockStore.getState()), real.useChecklistClockStore)
+  return { ...real, useChecklistClockStore: live }
+})
 vi.mock('@/state/sessions-store', async (importOriginal) => {
   const real = await importOriginal<typeof SessionsModule>()
   const live = Object.assign((selector: Parameters<typeof real.useSessionsStore>[0]) => selector(real.useSessionsStore.getState()), real.useSessionsStore)
@@ -67,7 +74,7 @@ vi.mock('@/state/sessions-store', async (importOriginal) => {
 type Props = Record<string, unknown>
 
 /** The drawer's own components; everything else (Radix, inputs, the Save button) stays an opaque element. */
-const EXPANDED: Record<string, true | undefined> = { ScheduleDrawer: true, TimeBoxFieldsView: true, ToggleGroup: true, SegmentedToggleGroup: true, ToggleGroupItem: true }
+const EXPANDED: Record<string, true | undefined> = { ScheduleDrawer: true, AutoRunFields: true, AutoRunFieldsView: true, TimeBoxFieldsView: true, ToggleGroup: true, SegmentedToggleGroup: true, ToggleGroupItem: true }
 
 const walk = (node: ReactNode, out: ReactElement<Props>[]): ReactElement<Props>[] => {
   if (Array.isArray(node)) {
@@ -235,5 +242,199 @@ describe('the drawer key', () => {
   it('re_rendering_the_same_drawer_keeps_its_key_so_it_does_not_remount', () => {
     open('schedule')
     expect(drawerKey()).toBe(drawerKey())
+  })
+})
+
+describe('the Run automatically fields in the Schedule drawer', () => {
+  const originals = { setAutoRun: useChecklistStore.getState().setAutoRun, announce: useChecklistStore.getState().announce }
+  const setAutoRun = vi.fn((_sessionId: string, _itemId: string, _autoRun: unknown) => Promise.resolve())
+  const announce = vi.fn()
+  const due = { kind: 'due', at: '2026-12-04T10:00:00Z' } as const
+  const armed = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: due, autoRun: { when: 'due' } })
+  const unarmed = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: due })
+
+  const holdItem = (item: ChecklistItem, pending = false): void =>
+    useChecklistStore.setState({
+      bySession: {
+        s1: { checklist: makeChecklist({ items: [item] }), toolUnavailable: false, loaded: true, error: null, errorCode: null, pending: pending ? { [ITEM_ID]: true } : {}, refusals: {}, announcement: null, supersededIds: [], seq: 0 }
+      }
+    })
+
+  beforeEach(() => {
+    runtime.cells = []
+    runtime.active = true
+    useChecklistStore.setState({ setAutoRun, announce, bySession: {} })
+    setAutoRun.mockClear()
+    announce.mockClear()
+  })
+  afterEach(() => {
+    runtime.active = false
+    useChecklistStore.setState({ ...originals, bySession: {} })
+  })
+
+  // The drawer awaits the store and then the answer, so a single microtask is not enough.
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+  const named = (elements: ReactElement<Props>[], name: string): ReactElement<Props> | undefined => elements.find((element) => typeof element.type === 'function' && element.type.name === name)
+  /** The run form as the drawer currently renders it, with the controls a user acts on. */
+  const runForm = (item: ChecklistItem) => {
+    const elements = rerender(createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item }))
+    const fields = named(elements, 'AutoRunFields')
+    const view = named(elements, 'AutoRunFieldsView')
+    const switchEl = elements.find((element) => typeof element.props.id === 'string' && element.props.id.endsWith('-on') && typeof element.props.onCheckedChange === 'function')
+    const saveButton = elements.find((element) => element.props.children === 'Save run')
+    return {
+      key: fields?.key ?? null,
+      hasSwitch: switchEl !== undefined,
+      hasSaveRun: saveButton !== undefined,
+      on: switchEl?.props.checked as boolean | undefined,
+      draft: view?.props.draft as { on: boolean; when: string; date: string; time: string } | undefined,
+      error: (view?.props.error ?? null) as string | null,
+      toggle: (on: boolean): void => (switchEl?.props.onCheckedChange as (on: boolean) => void)(on),
+      change: (change: object): void => (view?.props.onDraftChange as (change: object) => void)(change),
+      saveRun: (): void => (view?.props.onSave as () => void)()
+    }
+  }
+
+  // There is no DOM here: React keeps the focused node exactly while the form's element keeps its key, so an unchanged key across the re-render is what keeps document.activeElement where the developer put it.
+  it('toggling_a_saved_run_off_keeps_the_form_element_so_focus_stays_on_the_switch', async () => {
+    const saved = makeItem({ ...unarmed, autoRun: { when: 'at', at: '2099-01-01T10:30:00Z' } })
+    holdItem(saved)
+    const before = runForm(saved)
+    before.toggle(false)
+    holdItem(unarmed)
+    await settled()
+    const after = runForm(unarmed)
+    expect(before.key).not.toBeNull()
+    expect(after.key).toBe(before.key)
+    expect(after.hasSwitch).toBe(true)
+    expect(after.on).toBe(false)
+  })
+
+  it('a_successful_save_that_changes_the_saved_run_keeps_the_form_element_so_focus_stays_on_save_run', async () => {
+    holdItem(armed)
+    runForm(armed).change({ when: 'at', date: '2099-01-01', time: '10:30' })
+    const before = runForm(armed)
+    before.saveRun()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, { when: 'at', at: new Date(2099, 0, 1, 10, 30).toISOString().replace(/\.\d{3}Z$/, 'Z') })
+    // Rust answers with a different moment than the one typed, so the form can only agree with the step by following it.
+    holdItem(makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 1, 3, 12, 0).toISOString().replace(/\.\d{3}Z$/, 'Z') } }))
+    await settled()
+    const after = runForm(makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 1, 3, 12, 0).toISOString().replace(/\.\d{3}Z$/, 'Z') } }))
+    expect(before.key).not.toBeNull()
+    expect(after.key).toBe(before.key)
+    expect(after.hasSaveRun).toBe(true)
+    expect(after.draft).toEqual({ on: true, when: 'at', date: '2099-02-03', time: '12:00' })
+  })
+
+  it('a_new_time_box_kind_still_gives_the_form_a_fresh_key_so_its_choices_match_the_box', () => {
+    expect(runForm(armed).key).not.toBe(runForm(makeItem({ ...armed, timeBox: { kind: 'duration', minutes: 15 }, autoRun: undefined })).key)
+  })
+
+  it('when_the_saved_run_changes_the_draft_follows_it_without_remounting', () => {
+    holdItem(armed)
+    runForm(armed).change({ when: 'at', date: '2099-01-01', time: '10:30' })
+    expect(runForm(armed).draft).toMatchObject({ on: true, when: 'at', date: '2099-01-01' })
+    const moved = makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 4, 6, 7, 45).toISOString().replace(/\.\d{3}Z$/, 'Z') } })
+    expect(runForm(moved).draft).toEqual({ on: true, when: 'at', date: '2099-05-06', time: '07:45' })
+    expect(runForm(unarmed).draft).toMatchObject({ on: false })
+  })
+
+  // The form kept the edit from before the save, so a run that later returns to the saved source (Rust cleared it) must not bring the edit back.
+  it('after_a_successful_save_a_later_change_to_the_step_is_not_hidden_by_the_old_edit', async () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    holdItem(armed)
+    await settled()
+    expect(runForm(armed).draft).toMatchObject({ on: true, when: 'due' })
+    holdItem(unarmed)
+    expect(runForm(unarmed).on).toBe(false)
+  })
+
+  it('a_refused_save_keeps_what_the_developer_typed_so_they_can_correct_it', async () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    await settled()
+    expect(runForm(unarmed).on).toBe(true)
+  })
+
+  it('a_refused_toggle_off_puts_the_switch_back_and_says_the_run_stays_on', async () => {
+    holdItem(armed)
+    runForm(armed).toggle(false)
+    expect(runForm(armed).on).toBe(false)
+    expect(announce).not.toHaveBeenCalled()
+    await settled()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, null)
+    expect(runForm(armed).on).toBe(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'kept'))
+  })
+
+  it('a_toggle_off_that_fails_outright_resets_the_switch_and_says_the_run_stays_on', async () => {
+    holdItem(armed)
+    setAutoRun.mockImplementationOnce(() => Promise.reject(new Error('bridge down')))
+    runForm(armed).toggle(false)
+    await settled()
+    await settled()
+    expect(runForm(armed).on).toBe(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'kept'))
+  })
+
+  it('a_toggle_off_that_took_effect_stays_off_and_is_announced_once_it_did', async () => {
+    holdItem(armed)
+    runForm(armed).toggle(false)
+    holdItem(unarmed)
+    expect(announce).not.toHaveBeenCalled()
+    await settled()
+    runForm(unarmed)
+    expect(runForm(unarmed).on).toBe(false)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'off'))
+  })
+
+  it('a_save_in_flight_announces_it_and_leaves_the_switch_and_the_store_alone', () => {
+    holdItem(unarmed, true)
+    runForm(unarmed).toggle(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'saving'))
+    expect(runForm(unarmed).on).toBe(false)
+    expect(setAutoRun).not.toHaveBeenCalled()
+  })
+
+  it('switching_off_a_run_that_was_never_saved_does_not_call_the_store', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    expect(runForm(unarmed).on).toBe(true)
+    runForm(unarmed).toggle(false)
+    expect(setAutoRun).not.toHaveBeenCalled()
+    expect(announce).toHaveBeenLastCalledWith('s1', autoRunToggleAnnouncement('Write the spec', 'off'))
+  })
+
+  it('a_past_set_time_sets_the_error_and_never_reaches_the_store', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).change({ when: 'at', date: '2020-01-01', time: '08:00' })
+    runForm(unarmed).saveRun()
+    expect(runForm(unarmed).error).toBe(PAST_RUN_MESSAGE)
+    expect(setAutoRun).not.toHaveBeenCalled()
+  })
+
+  it('a_valid_choice_is_sent_to_the_store_and_clears_the_error', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, { when: 'due' })
+    expect(runForm(unarmed).error).toBeNull()
+  })
+})
+
+describe('an agent-owned step in the Schedule drawer', () => {
+  it('lists_the_time_box_choices_then_Save_then_the_run_switch_its_choices_and_Save_run', () => {
+    const item = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' } })
+    runtime.active = false
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item })))
+    // Stepper and tooltip-trigger buttons carry no text; the named controls are what the footer order is about.
+    const buttons = [...html.matchAll(/<button\b([^>]*)>([^<]*)/g)]
+      .map((match) => `${/role="(\w+)"/.exec(match[1] ?? '')?.[1] ?? 'button'}:${match[2]?.trim() ?? ''}`)
+      .filter((name) => name !== 'button:')
+    expect(buttons).toEqual(['radio:None', 'radio:Duration', 'radio:Due', 'radio:Window', 'switch:', 'button:Save', 'switch:', 'radio:Due time', 'radio:Set time', 'button:Save run'])
   })
 })

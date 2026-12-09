@@ -6,6 +6,11 @@ use super::chat_restore::{empty_restored_queue, parse_restored_queue};
 use super::{
     AgentError, SessionAgent, SessionStatus, ABORT_SETTLE_TIMEOUT_MS, DEFAULT_REQUEST_TIMEOUT_MS,
 };
+use crate::omp::token_guard::shake::SHAKE_PROMPT_WAIT_MS;
+
+/// The longest a scheduled run or Run now waits for an in-flight shake before it sends anyway, so
+/// nothing on that send path waits longer than this (SC-001). A user's prompt waits as before.
+pub const SCHEDULED_SHAKE_WAIT_MS: u64 = 3_000;
 
 /// How a Session message reached its target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,26 +63,50 @@ impl SessionAgent {
     /// Delivers another Session's envelope: held while paused, steered into the turn in
     /// progress while busy, never decorated, since the envelope text must reach the target verbatim.
     pub async fn send_session_message(&self, text: String) -> Result<MessageDelivery, AgentError> {
-        self.deliver_verbatim(text, true).await
+        self.deliver_verbatim(text, true, SHAKE_PROMPT_WAIT_MS)
+            .await
     }
 
     /// Delivers a checklist item turn the same way: its text is an envelope the agent must see
     /// byte for byte, and it must not eat the notice meant for the developer's next prompt.
     pub async fn send_checklist_item(&self, text: String) -> Result<MessageDelivery, AgentError> {
-        self.deliver_verbatim(text, false).await
+        self.start_unstarted_for_checklist_send().await?;
+        self.deliver_verbatim(text, false, SHAKE_PROMPT_WAIT_MS)
+            .await
+    }
+
+    /// Delivers a checklist item turn a scheduled run or Run now sends: it interrupts a busy
+    /// target instead of waiting behind its turn. OMP may still report a steer as queued, but it
+    /// reaches the running turn rather than after it, so it counts as sent.
+    pub async fn send_checklist_item_steered(
+        &self,
+        text: String,
+    ) -> Result<MessageDelivery, AgentError> {
+        self.start_unstarted_for_checklist_send().await?;
+        Ok(
+            match self
+                .deliver_verbatim(text, true, SCHEDULED_SHAKE_WAIT_MS)
+                .await?
+            {
+                MessageDelivery::Queued => MessageDelivery::Sent,
+                other => other,
+            },
+        )
     }
 
     /// `steer` interrupts a busy target; without it a busy target queues the text as a follow-up.
+    /// `shake_wait_ms` bounds the wait for an in-flight shake.
     async fn deliver_verbatim(
         &self,
         text: String,
         steer: bool,
+        shake_wait_ms: u64,
     ) -> Result<MessageDelivery, AgentError> {
         if self.hold_if_paused(&text, &None).await?.is_some() {
             return Ok(delivery_of(true, &Value::Null));
         }
         let res = self
-            .send_unheld_with(text, None, false, false, steer)
+            .send_unheld_with(text, None, false, false, steer, shake_wait_ms)
             .await?;
         Ok(delivery_of(false, &res))
     }
@@ -90,8 +119,15 @@ impl SessionAgent {
         images: Option<Vec<Value>>,
         force_follow_up: bool,
     ) -> Result<Value, AgentError> {
-        self.send_unheld_with(text, images, force_follow_up, true, false)
-            .await
+        self.send_unheld_with(
+            text,
+            images,
+            force_follow_up,
+            true,
+            false,
+            SHAKE_PROMPT_WAIT_MS,
+        )
+        .await
     }
 
     /// `decorate` adds the working-mode wrapper to an idle send; Session messages pass `false`.
@@ -103,9 +139,10 @@ impl SessionAgent {
         force_follow_up: bool,
         decorate: bool,
         steer: bool,
+        shake_wait_ms: u64,
     ) -> Result<Value, AgentError> {
         self.wake_after_idle_stop().await?;
-        crate::session::token_guard::await_shake(self).await;
+        crate::session::token_guard::await_shake(self, shake_wait_ms).await;
         crate::session::working_mode::director_mcp::wait_for_settle(self).await?;
         if decorate {
             self.queue_notice_if_due().await;
@@ -383,3 +420,7 @@ impl SessionAgent {
 #[cfg(test)]
 #[path = "chat.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chat_scheduled.test.rs"]
+mod scheduled_scenarios;

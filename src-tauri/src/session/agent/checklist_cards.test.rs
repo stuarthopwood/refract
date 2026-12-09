@@ -57,6 +57,7 @@ fn card_source() -> Option<MessageSource> {
         checklist_id: "c1".into(),
         item_id: "i1".into(),
         action: SendAction::Ask,
+        trigger: None,
     })
 }
 
@@ -208,6 +209,7 @@ async fn live_and_reload_produce_equal_items() {
         action: SendAction::Ask,
         text_hash: text_hash(&turn()),
         session_id: "s1".into(),
+        trigger: None,
     }];
     let session_dir = dir.to_string_lossy().into_owned();
     let file = path.to_string_lossy().into_owned();

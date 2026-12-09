@@ -23,6 +23,9 @@ export function idleStopMinutesOf(settings: { idleStopMinutes?: IdleStopMinutes 
   return settings.idleStopMinutes === undefined ? DEFAULT_IDLE_STOP_MINUTES : settings.idleStopMinutes;
 }
 
+/** The `stopReason` Rust records when the idle reaper stops a Session (`session/agent/idle_stop.rs`). */
+export const IDLE_TIMEOUT_STOP_REASON = 'idle-timeout';
+
 /** What a stopped-while-idle Session reads as; the limit may have changed since the stop, so it names no minutes. */
 export const IDLE_STOPPED_TEXT = 'Stopped while idle';
 
@@ -31,5 +34,5 @@ export const IDLE_STOPPED_TEXT = 'Stopped while idle';
  * `can_auto_start` (`ipc/sessions_agent.rs`) except `worktree-missing`, which keeps its stop banner and a disabled composer.
  */
 export function isWakeableStop(stopReason: string | undefined): boolean {
-  return stopReason === undefined || stopReason === 'not-started' || stopReason === 'idle-timeout';
+  return stopReason === undefined || stopReason === 'not-started' || stopReason === IDLE_TIMEOUT_STOP_REASON;
 }

@@ -24,6 +24,8 @@
     "verify:tauri-008": "node scripts/verify-tauri-008.mjs",
     "verify:tauri-1856": "node scripts/verify-tauri-1856.mjs",
     "verify:tauri-2230": "node scripts/verify-tauri-2230.mjs",
+    "verify:tauri-2644": "node scripts/verify-tauri-2644-real.mjs",
+    "verify:tauri-2644-fake": "node scripts/verify-tauri-2644.mjs",
     "probe:token-guard": "node scripts/token-guard-probe/run.mjs",
     "verify:tauri-081": "node scripts/verify-tauri-081.mjs",
     "verify:tauri-084": "node scripts/verify-tauri-084.mjs",

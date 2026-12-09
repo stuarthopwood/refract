@@ -1,5 +1,7 @@
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
+import { isWakeableStop } from '../../../../shared/idleStop'
 import type { ChecklistItemAction, ChecklistItemDelivery } from '../../../../shared/ipc-checklist'
+import type { SessionRuntimeView } from '../../../../shared/ipc'
 import { needsValueToTick } from './checklist-tick'
 import { isWaiting, waitingLabel } from './checklist-dependencies'
 
@@ -16,6 +18,10 @@ export const derivePresentation = (item: ChecklistItem): ItemPresentation => {
 
 /** The Session a send-a-turn action goes to: the step's Manager when it has one, else the Session whose panel is open. Only the target changes; no control is hidden or disabled by `assignee`, because the developer's authority is never scoped by role. */
 export const itemTargetSession = (item: Pick<ChecklistItem, 'assignee'>, openSessionId: string): string => item.assignee ?? openSessionId
+
+/** Whether a "Run now" send is accepted: a live agent takes it, and so does a Session Rust starts first (`isWakeableStop`: idle-stopped, `not-started` or no reason). `agent-exited`, `worktree-missing`, `start-failed`, an archived Session and a crashed one are refused, as Rust refuses them. */
+export const canRunNowTo = (agentRunning: boolean, stopReason: SessionRuntimeView['stopReason'], terminatedUnexpectedly = false, archived = false): boolean =>
+  agentRunning || (!archived && !terminatedUnexpectedly && isWakeableStop(stopReason))
 
 /** Whether "Run with agent" is shown at all; an item the agent is on stays shown, as the in-flight indicator. */
 export const showsRunWithAgent = (item: ChecklistItem): boolean => item.agentCompletable && item.owner !== 'human' && item.status !== 'complete'
