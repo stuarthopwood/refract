@@ -5,9 +5,7 @@ use crate::ipc::sessions_lifecycle::delete_in_flight;
 use crate::session::agent::SessionAgent;
 use crate::store::registry::Session;
 
-/// Held by every test that primes the process-wide `omp` path cache, so one test cannot restore the
-/// other's stub as the "previous" path and leave it behind.
-static OMP_CACHE_GUARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+use crate::session::agent::pause_subagents::fixture::OMP_CACHE_GUARD;
 
 /// The worktree directory is never created, so a start that passes the guard stops at
 /// `worktree-missing` and never spawns a process.

@@ -133,6 +133,23 @@ pub fn effective_threshold() -> u32 {
     threshold(cfg!(debug_assertions), env_value.as_deref())
 }
 
+/// Whether the launch of the new Conversation is made to fail, for the live check of the recovery.
+pub fn fail_launch_seam(is_debug: bool, env_value: Option<&str>) -> bool {
+    is_debug && env_value == Some("1")
+}
+
+/// True once, when a debug build is asked to fail the launch; a shipped Refract never does.
+pub fn take_launch_failure() -> bool {
+    static USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let env_value = if cfg!(debug_assertions) {
+        std::env::var("REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH").ok()
+    } else {
+        None
+    };
+    fail_launch_seam(cfg!(debug_assertions), env_value.as_deref())
+        && !USED.swap(true, std::sync::atomic::Ordering::SeqCst)
+}
+
 /// The one-line notice the agent sees once, at the threshold.
 pub fn notice_text(calls: u32) -> String {
     format!(
@@ -174,3 +191,7 @@ mod settings_tests;
 #[cfg(test)]
 #[path = "auto_handoff_settle.test.rs"]
 mod settle_tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_seam.test.rs"]
+mod seam_tests;

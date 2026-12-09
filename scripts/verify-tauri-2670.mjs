@@ -21,6 +21,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = process.env.REFRACT_2670_ROOT;
 const EXE = process.env.REFRACT_2670_EXE;
 if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2670_ROOT and REFRACT_2670_EXE');
+if (!/[\\/]scratch[\\/]/.test(ROOT)) throw new Error('REFRACT_2670_ROOT must sit under a scratch folder: its usage.db files are deleted');
 const EVIDENCE = path.join(ROOT, 'evidence');
 const THRESHOLD = 5;
 const GRACE = 100;

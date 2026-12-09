@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::auto_handoff_steps::AgentHandoffSteps;
 use super::SessionAgent;
-use crate::session::auto_handoff::{at_settle, notice_text, Settle, State};
+use crate::session::auto_handoff::{at_settle, next_step, notice_text, Settle, State, Step};
 use crate::session::auto_handoff_run::{event_payload, run, Outcome, Phase};
 use crate::session::token_guard::{current_calls, current_conversation_id};
 
@@ -38,6 +38,40 @@ impl SessionAgent {
         Ok(())
     }
 
+    /// Queues the long-Conversation notice once, from the send path, so a Session that is idle and
+    /// already past the threshold still hears it. The settle path shares the same one-time claim.
+    pub(super) async fn queue_notice_if_due(&self) {
+        let setting_on = self.settings.lock().await.get().auto_handoff;
+        let calls = current_calls(self).await;
+        let due = {
+            let mut state = self.auto_handoff.lock().unwrap();
+            let due = next_step(&state, calls, setting_on) == Step::Notify;
+            if due {
+                state.notified_at_calls = Some(calls);
+            }
+            due
+        };
+        if due {
+            self.post_notice(calls).await;
+        }
+    }
+
+    async fn post_notice(&self, calls: u32) {
+        self.state
+            .lock()
+            .await
+            .pending_agent_notice
+            .push(notice_text(calls));
+        let conversation = current_conversation_id(self).await;
+        self.events().emit_token_guard_auto_handoff(event_payload(
+            self.session_id(),
+            &conversation,
+            Phase::Notified,
+            false,
+            None,
+        ));
+    }
+
     /// Runs on every genuine settle. `true` means a handoff owns this settle, so the post-turn shake
     /// must not also run against a Conversation that is about to be replaced.
     pub(super) async fn on_auto_handoff_settle(&self) -> bool {
@@ -64,19 +98,7 @@ impl SessionAgent {
         match decision {
             Settle::Nothing => false,
             Settle::Notify => {
-                self.state
-                    .lock()
-                    .await
-                    .pending_agent_notice
-                    .push(notice_text(calls));
-                let conversation = current_conversation_id(self).await;
-                self.events().emit_token_guard_auto_handoff(event_payload(
-                    self.session_id(),
-                    &conversation,
-                    Phase::Notified,
-                    false,
-                    None,
-                ));
+                self.post_notice(calls).await;
                 false
             }
             Settle::Run { forced } => {
@@ -105,3 +127,7 @@ mod tests;
 #[cfg(test)]
 #[path = "auto_handoff_gap.test.rs"]
 mod gap_tests;
+
+#[cfg(test)]
+#[path = "auto_handoff_recovery.test.rs"]
+mod recovery_tests;

@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 
 use super::router::{ToolError, INVALID_INPUT};
+use crate::session::subagents_synthesis::is_format_char;
 
 pub const REFRACT_HANDOFF: &str = "refract_handoff";
 
@@ -38,7 +39,7 @@ fn invalid(message: impl Into<String>) -> ToolError {
     ToolError::new(INVALID_INPUT, message)
 }
 
-/// The summary with control characters other than newline and tab removed.
+/// The summary with control and invisible format characters other than newline and tab removed.
 pub fn check_args(args: &Value) -> Result<String, ToolError> {
     let object = args
         .as_object()
@@ -55,7 +56,7 @@ pub fn check_args(args: &Value) -> Result<String, ToolError> {
         .ok_or_else(|| invalid("arguments.summary must be a string"))?;
     let summary: String = raw
         .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .filter(|c| (!c.is_control() && !is_format_char(*c)) || matches!(c, '\n' | '\t'))
         .collect();
     if summary.trim().is_empty() {
         return Err(invalid("arguments.summary must not be empty"));

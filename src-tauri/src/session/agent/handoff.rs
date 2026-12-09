@@ -34,7 +34,27 @@ pub(super) fn handoff_start_error(failed: StartThenSendError) -> AgentError {
 
 impl SessionAgent {
     /// Only while idle with a live process. A failure before the new Conversation exists leaves the old one intact.
+    /// Claims the Conversation's one handoff, so an automatic run or the agent's tool cannot start beside it.
     pub async fn hand_off(&self) -> Result<(), AgentError> {
+        if !self.auto_handoff().lock().unwrap().begin_manual() {
+            return Err(AgentError::new(
+                "handoff-in-progress",
+                "A handoff is already in progress.".to_string(),
+            ));
+        }
+        let result = self.hand_off_claimed().await;
+        match &result {
+            Ok(()) => {
+                self.auto_handoff().lock().unwrap().finish_ok();
+                // The new Conversation starts with a clean handoff state.
+                self.reset_auto_handoff().await;
+            }
+            Err(_) => self.auto_handoff().lock().unwrap().finish_failed(),
+        }
+        result
+    }
+
+    async fn hand_off_claimed(&self) -> Result<(), AgentError> {
         let summary = self.write_handoff_summary().await?;
         self.start_conversation_then_send(FirstMessage {
             text: format!("Continuing from a previous conversation. Handoff summary:\n\n{summary}"),

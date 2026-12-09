@@ -5,13 +5,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::handoff::handoff_start_error;
+use super::handoff_queue::notice_with;
 use super::start_with_message::FirstMessage;
 use super::{AgentError, SessionAgent, SessionStatus};
 use crate::session::auto_handoff::State;
 use crate::session::auto_handoff_run::{event_payload, HandoffSteps, Phase};
 
 const STOP_POLL_MS: u64 = 100;
+// A shorter wait under test, so the never-stops case does not take ten seconds.
+#[cfg(not(test))]
 const STOP_POLL_STEPS: u64 = 100;
+#[cfg(test)]
+const STOP_POLL_STEPS: u64 = 20;
 
 impl SessionAgent {
     /// This Conversation's handoff bookkeeping, for the turn-settled flow and `refract_handoff`.
@@ -53,6 +58,8 @@ impl SessionAgent {
 pub struct AgentHandoffSteps {
     agent: Arc<SessionAgent>,
     conversation_id: String,
+    /// The Conversation file at the stop, so a failed launch can bring the same Conversation back.
+    old_conversation: Mutex<Option<String>>,
 }
 
 impl AgentHandoffSteps {
@@ -60,6 +67,7 @@ impl AgentHandoffSteps {
         Self {
             agent,
             conversation_id,
+            old_conversation: Mutex::new(None),
         }
     }
 }
@@ -86,13 +94,19 @@ impl HandoffSteps for AgentHandoffSteps {
         self.agent.cancel_subagents_for_handoff().await;
     }
 
-    async fn stop_own_process(&self) {
-        if let Err(err) = self.agent.stop_own_process_for_handoff().await {
-            log::warn!("handoff: {err}");
-        }
+    async fn stop_own_process(&self) -> Result<(), AgentError> {
+        let path = self.agent.current_conversation_path().await;
+        *self.old_conversation.lock().unwrap() = path;
+        self.agent.stop_own_process_for_handoff().await
     }
 
     async fn launch_new(&self, first_turn: String) -> Result<(), AgentError> {
+        if crate::session::auto_handoff::take_launch_failure() {
+            return Err(AgentError::new(
+                "handoff-launch-failed",
+                "The new Conversation could not be launched.".to_string(),
+            ));
+        }
         self.agent
             .start_conversation_then_send(FirstMessage {
                 text: first_turn,
@@ -100,6 +114,24 @@ impl HandoffSteps for AgentHandoffSteps {
             })
             .await
             .map_err(handoff_start_error)
+    }
+
+    async fn resume_old(&self) -> Result<(), AgentError> {
+        // A launch that got as far as the new Conversation left a live process: nothing to bring back.
+        if self.agent.has_process().await {
+            return Ok(());
+        }
+        let path = self.old_conversation.lock().unwrap().clone();
+        self.agent.start_with_conversation(path).await
+    }
+
+    async fn notify_failed(&self, reason: String) {
+        self.agent
+            .state
+            .lock()
+            .await
+            .pending_agent_notice
+            .push(notice_with("Handoff failed", &reason));
     }
 
     fn emit(&self, phase: Phase, forced: bool, reason: Option<String>) {

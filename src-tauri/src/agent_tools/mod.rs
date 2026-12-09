@@ -185,3 +185,7 @@ pub async fn overlay_config(
 #[cfg(test)]
 #[path = "mod.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "handoff_registration.test.rs"]
+mod handoff_registration_tests;

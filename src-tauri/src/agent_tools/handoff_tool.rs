@@ -11,6 +11,11 @@ use crate::session::auto_handoff::{effective_threshold, State};
 
 /// Why the call cannot proceed, or `None` when it may.
 pub fn refusal(state: &State, calls: u32, setting_on: bool) -> Option<String> {
+    refusal_at(state, calls, setting_on, effective_threshold())
+}
+
+/// `refusal` with the threshold passed in, so tests never read the debug-only override.
+fn refusal_at(state: &State, calls: u32, setting_on: bool, threshold: u32) -> Option<String> {
     if !setting_on || state.off_at_start {
         return Some("Automatic handoff is off in Settings.".to_string());
     }
@@ -26,7 +31,6 @@ pub fn refusal(state: &State, calls: u32, setting_on: bool) -> Option<String> {
                 .to_string(),
         );
     }
-    let threshold = effective_threshold();
     if calls < threshold {
         return Some(format!(
             "Not available until the Conversation reaches {threshold} model calls (now {calls})."
@@ -50,3 +54,7 @@ pub async fn handoff(agent: &Arc<SessionAgent>, args: &Value) -> Result<Value, T
 #[cfg(test)]
 #[path = "handoff_tool.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "handoff_tool_gate.test.rs"]
+mod gate_tests;

@@ -397,7 +397,7 @@ pub fn parse_card_reply(raw: &str) -> Option<String> {
 
 /// Unicode category Cf: invisible, and the bidi ones reorder the text around them, so a label could
 /// show something other than what it holds or hide a marker from the strippers.
-fn is_format_char(c: char) -> bool {
+pub(crate) fn is_format_char(c: char) -> bool {
     matches!(c,
         '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}' | '\u{890}'..='\u{891}'
         | '\u{8E2}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
