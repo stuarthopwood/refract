@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged, citeScreenshots } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionDecliningTrustIfAsked, pressKey, ARCHIVED_TRIGGER_FINDER, groupState } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, ARCHIVED_TRIGGER_FINDER, groupState } from './verify-tauri-session-list-helpers.mjs';
 import { HISTORY_DIALOG_FINDER, rowButtonFinder } from './verify-439-history-truncate-fixtures.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -131,11 +131,15 @@ async function main() {
       })()`);
     const expanded = (id) => cdp.evaluate(`(${historyButton(id)})?.getAttribute('aria-expanded') ?? null`);
     const openPopover = async (id) => {
-      if ((await expanded(id)) !== 'true') await cdp.click(historyButton(id));
+      if ((await expanded(id)) !== 'true') {
+        await hoverRow(cdp, sessionLi(id));
+        await cdp.click(historyButton(id));
+      }
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'History popover listing Conversations' });
     };
+    // Escape, not a trigger click: Radix sets body pointer-events:none while the modal popover is open.
     const closePopover = async (id) => {
-      if ((await expanded(id)) === 'true') await cdp.click(historyButton(id));
+      if ((await expanded(id)) === 'true') await pressKey(cdp, ...KEY.escape, KEY.escape[1]);
       await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed' });
     };
     const ipcConversations = async (id) => {
@@ -167,6 +171,7 @@ async function main() {
       await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(a.id)}).then((r) => r.ok && r.value.length === 7)`, { timeoutMs: 20_000, label: '7 Conversations listed' });
       const all = await ipcConversations(a.id);
       check(all.length === 7 && all.filter((c) => c.isCurrent).length === 1, `the Session has 7 Conversations, exactly one current (got ${all.length}, ${all.filter((c) => c.isCurrent).length} current)`);
+      await hoverRow(cdp, sessionLi(a.id));
       await cdp.waitFor(`(${historyButton(a.id)})?.getAttribute('aria-label') === 'Conversations (7)'`, { timeoutMs: 20_000, label: 'History button named Conversations (7)' });
       check((await expanded(a.id)) === 'false', `History button reports aria-expanded=false, got ${await expanded(a.id)}`);
       check((await cdp.evaluate(`!(${POPOVER})`)) === true, 'no Conversation popover is mounted while closed');
@@ -176,6 +181,7 @@ async function main() {
 
     // --- 2. Open: 5 newest + "Show all (7)", reveal all, mark the current one. ---
     await scenario('s2-open-cap-showall', 'History button opens 5 newest plus Show all (7); all 7 reveal; current marked', async () => {
+      await hoverRow(cdp, sessionLi(a.id));
       await cdp.click(historyButton(a.id));
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 5`, { timeoutMs: 20_000, label: '5 Conversations shown' });
       check((await expanded(a.id)) === 'true', 'History button reports aria-expanded=true once clicked');
@@ -250,7 +256,7 @@ async function main() {
       await cdp.evaluate(`(${historyButton(a.id)}).focus()`);
       check((await cdp.evaluate(`document.activeElement === (${historyButton(a.id)})`)) === true, 'the History button is focused');
       check((await cdp.evaluate(`document.querySelector('[data-session-open="${a.id}"]')?.closest('li')?.querySelectorAll('[data-session-open]').length`)) === 1, 'the Session has no child Sessions');
-      await pressKey(cdp, ...KEY.enter, KEY.enter[1]);
+      await pressKey(cdp, ...KEY.enter, KEY.enter[1], 0, '\r');
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover opened by Enter' });
       check((await expanded(a.id)) === 'true', 'Enter opened the popover (aria-expanded=true)');
       await cdp.waitFor(`(${POPOVER})?.contains(document.activeElement) === true`, { timeoutMs: 5_000, label: 'focus moved into the popover' });

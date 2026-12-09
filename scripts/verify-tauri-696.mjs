@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionDecliningTrustIfAsked } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -318,9 +318,11 @@ async function main() {
     const c = await newSession('C');
     await openSession(c.id);
     await scenario('s4-fork-switcher-current', 'Fork shows the new Conversation as current, with no reattach mismatch', async () => {
+      await hoverRow(cdp, sessionLi(c.id));
       await cdp.click(historyButton(c.id));
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 1`, { timeoutMs: 20_000, label: 'History popover open with one Conversation' });
-      await cdp.click(historyButton(c.id));
+      // Escape, not a trigger click: Radix sets body pointer-events:none while the modal popover is open.
+      await pressKey(cdp, 27, 'Escape', 'Escape');
       await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed before the tree dialog opens' });
       const before = await ipcConversations(c.id);
       const oldFile = before.find((x) => x.isCurrent)?.file;
@@ -339,12 +341,13 @@ async function main() {
       await waitForSessionStatus(cdp, c.id, 'idle');
 
       // The History popover reads the new Conversation list without a reload.
+      await hoverRow(cdp, sessionLi(c.id));
       await cdp.click(historyButton(c.id));
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 2`, { timeoutMs: 20_000, label: 'History popover shows 2 Conversations' });
       const popoverCurrent = await cdp.evaluate(`(${POPOVER}).querySelector('[data-conversation-file] [aria-current="true"]')?.closest('li')?.dataset.conversationFile ?? null`);
       check(popoverCurrent === currents[0]?.file, `the History popover marks the forked Conversation current (${popoverCurrent})`);
       check((await cdp.evaluate(`(${historyButton(c.id)})?.getAttribute('aria-label')`)) === 'Conversations (2)', 'the History button name carries the new count');
-      await cdp.click(historyButton(c.id));
+      await pressKey(cdp, 27, 'Escape', 'Escape');
       await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed' });
 
       // The header switcher's history dialog does the same.
