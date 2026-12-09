@@ -159,7 +159,8 @@ async function main() {
     };
     const newSession = async (label) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      // The History button's tooltip (still hovered from the earlier scenarios) can sit over the header "+" and swallow its click, so move off and wait until the "+" is the hit-test target.
+      // The History button's tooltip stays open while that button keeps focus (the earlier scenarios leave it focused) and can sit over the header "+", swallowing its click; blur it and move the mouse off, then wait until the "+" is the hit-test target.
+      await cdp.evaluate(`document.activeElement?.blur()`);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
       await cdp.waitFor(`(() => { const plus = Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('[data-quick-create-session]'); if (!plus) return false; const r = plus.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!top && plus.contains(top); })()`, { timeoutMs: 10_000, label: 'header "+" is not covered by a tooltip' });
       await createSessionDecliningTrustIfAsked(cdp, repoName);

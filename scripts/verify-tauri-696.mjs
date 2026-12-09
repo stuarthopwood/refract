@@ -109,8 +109,16 @@ async function main() {
       await cdp.screenshot(path.join(EVIDENCE_DIR, name));
       shots.push(name);
     };
+    // A failed scenario can leave a popover or dialog open; a modal layer would swallow the next scenario's clicks.
+    const dismissOverlays = async () => {
+      for (let i = 0; i < 3 && (await cdp.evaluate(`!!(${POPOVER}) || !!document.querySelector('[role="dialog"], [role="alertdialog"]')`)); i++) {
+        await pressKey(cdp, 27, 'Escape', 'Escape');
+        await sleep(400);
+      }
+    };
     const scenario = async (name, title, fn) => {
       current = { name, title, pass: [], fail: [] };
+      await dismissOverlays();
       try {
         await fn();
       } catch (err) {
