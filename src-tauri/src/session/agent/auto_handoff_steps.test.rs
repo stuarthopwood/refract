@@ -1,4 +1,4 @@
-// The agent-side steps of an automatic handoff (#2670, FR-007): cancel this Session's subagents without
+// The agent-side steps of an automatic handoff: cancel this Session's subagents without
 // pausing it, and stop only this Session's own process. A node stub stands in for omp (see the pause fixture).
 use serde_json::json;
 

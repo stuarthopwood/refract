@@ -1,10 +1,16 @@
-// `refract_handoff` (#2670, FR-004/FR-005/FR-016/SC-005): refusals, input bounds, and the router arm.
+// `refract_handoff`: refusals, input bounds, and the router arm.
 use serde_json::json;
 
-use super::refusal;
+use super::refusal_at;
 use crate::agent_tools::handoff_tool_schema::{check_args, REFRACT_HANDOFF};
 use crate::agent_tools::router::{self, INVALID_INPUT};
 use crate::session::auto_handoff::State;
+
+const THRESHOLD: u32 = 500;
+
+fn refusal(state: &State, calls: u32, setting_on: bool) -> Option<String> {
+    refusal_at(state, calls, setting_on, THRESHOLD)
+}
 
 fn at_threshold() -> State {
     State {

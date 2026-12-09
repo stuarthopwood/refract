@@ -1,4 +1,4 @@
-// The settled-turn wiring of the automatic handoff (#2670): the notice reaches the agent once, a
+// The settled-turn wiring of the automatic handoff: the notice reaches the agent once, a
 // Conversation reset clears the bookkeeping, and the tool request is checked and flagged under one lock.
 use serde_json::{json, Value};
 

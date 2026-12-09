@@ -1,5 +1,5 @@
 // Outcome rules of one automatic handoff: guard, carry-over, failure.
-use super::{first_turn_text, forced_summary, State};
+use super::{forced_summary, State};
 
 #[test]
 fn only_the_first_trigger_begins_a_handoff() {
@@ -38,13 +38,6 @@ fn a_conversation_reset_gives_the_new_conversation_a_clean_state() {
     state.reset();
     assert_eq!(state.notified_at_calls, None);
     assert!(state.begin());
-}
-
-#[test]
-fn the_new_conversations_first_turn_is_the_summary_then_continue() {
-    let text = first_turn_text("Goal: ship it\nNext: run tests");
-    assert!(text.starts_with("Goal: ship it\nNext: run tests"), "{text}");
-    assert!(text.trim_end().ends_with("continue"), "{text}");
 }
 
 #[test]

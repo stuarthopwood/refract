@@ -13,7 +13,7 @@ function stubRefract(result: unknown): void {
   vi.stubGlobal('window', { refract: { settings: { setAutoHandoff: set } } })
 }
 
-describe('settings-store setAutoHandoff (#2670, FR-001)', () => {
+describe('settings-store setAutoHandoff', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { documentElement: { dataset: {} } })
     vi.mocked(notify).mockClear()

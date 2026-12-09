@@ -1,6 +1,6 @@
-// The handoff sequence (#2670, FR-006/007/008/010/011/012, Director ruling d): summary first, then
-// cancel, then stop, then launch; a failed summary stops nothing. A recorded fake stands in for the
-// agent so order, scope and the events are observable without a process.
+// The handoff sequence: summary first, then cancel, then stop, then launch; a failed summary stops
+// nothing. A recorded fake stands in for the agent so order, scope and the events are observable
+// without a process.
 use std::sync::Mutex;
 
 use serde_json::json;

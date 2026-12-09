@@ -1,5 +1,11 @@
-// What a settled turn does about the handoff when the agent called `refract_handoff` (#2670).
-use super::{at_settle, Settle, State};
+// What a settled turn does about the handoff when the agent called `refract_handoff`.
+use super::{at_settle_with, Settle, State};
+
+const THRESHOLD: u32 = 500;
+
+fn at_settle(state: &State, calls: u32, setting_on: bool, mid_turn: bool) -> Settle {
+    at_settle_with(state, calls, setting_on, mid_turn, THRESHOLD)
+}
 
 fn requested() -> State {
     State {
