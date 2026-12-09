@@ -51,6 +51,9 @@ export const STOP_AT_POPOVER = {
 export const POPOVER_PANEL_CLASS =
   'max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-0'
 
+/** The panel's own props; propagation also stops here because the scroll gutter and the panel edge sit outside the inner wrapper. */
+export const POPOVER_PANEL_PROPS = { align: 'end', collisionPadding: 8, className: POPOVER_PANEL_CLASS, ...STOP_AT_POPOVER } as const
+
 /** Frames the rescue waits for the portaled panel to unmount before it gives up. */
 const RESCUE_FRAMES = 30
 
@@ -280,9 +283,7 @@ export function SessionConversationsPopover({
       </PopoverTrigger>
       <PopoverContent
         ref={contentRef}
-        align="end"
-        collisionPadding={8}
-        className={POPOVER_PANEL_CLASS}
+        {...POPOVER_PANEL_PROPS}
         aria-label={`Conversations of ${session.name}`}
         // A switch moves the user into the chat; any other close hands focus back to the History button.
         onCloseAutoFocus={(event) => {
