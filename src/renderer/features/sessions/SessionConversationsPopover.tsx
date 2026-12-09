@@ -153,6 +153,7 @@ function ConversationsPanel({
         showAll={showAll}
         blockedReason={blockedReason}
         deleting={remove.deleting}
+        deleteFailure={remove.failure}
         listRef={listRef}
         onReload={() => void reload()}
         onShowAll={() => setShowAll(true)}

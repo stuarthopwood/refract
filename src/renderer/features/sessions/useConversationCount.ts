@@ -13,7 +13,7 @@ interface ConversationCountDeps {
 export interface ConversationCountController {
   /** Starts reading: the first call reads once and watches for changes; later calls do nothing. */
   arm(): void
-  /** While the open list supplies the count itself, events and responses are ignored so one change costs one read. */
+  /** While the open list supplies the count, events and responses are ignored; a change seen meanwhile is read once on release (cheaper than always reading: an untouched open and close costs nothing). */
   hold(held: boolean): void
   /** The popover opens: holds, then arms, so opening costs no read of its own. */
   open(): void
@@ -26,8 +26,10 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
   let unsubscribe: (() => void) | null = null
   let held = false
   let disposed = false
+  let dirty = false
 
   const read = async () => {
+    dirty = false
     const ticket = guard.next()
     const result = await deps.read(deps.sessionId)
     // A failed read keeps the last known count: the popover itself shows the error.
@@ -37,13 +39,16 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
   const arm = () => {
     if (unsubscribe || disposed) return
     unsubscribe = deps.subscribe((changed) => {
-      if (changed === deps.sessionId && !held) void read()
+      if (changed !== deps.sessionId) return
+      if (held) dirty = true
+      else void read()
     })
     if (!held) void read()
   }
   const hold = (next: boolean) => {
     held = next
     if (next) guard.next()
+    else if (dirty && !disposed) void read()
   }
 
   return {

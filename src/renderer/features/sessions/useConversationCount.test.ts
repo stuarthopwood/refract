@@ -105,7 +105,7 @@ describe('createConversationCount', () => {
     expect(t.read).toHaveBeenCalledTimes(1)
   })
 
-  it('Given the open list supplies the count, When held, Then events and responses cost no read', async () => {
+  it('Given the open list supplies the count, When held, Then events and responses cost no read until it releases', async () => {
     const t = setup()
     t.controller.arm()
     t.controller.hold(true)
@@ -116,7 +116,7 @@ describe('createConversationCount', () => {
     expect(t.read).toHaveBeenCalledTimes(1)
     t.controller.hold(false)
     t.emit('s1')
-    expect(t.read).toHaveBeenCalledTimes(2)
+    expect(t.read).toHaveBeenCalledTimes(3)
   })
 
   it('Given the popover opens on an unarmed row, When open runs, Then no read is issued but changes are still watched', () => {
@@ -128,7 +128,45 @@ describe('createConversationCount', () => {
     expect(t.read).not.toHaveBeenCalled()
     t.controller.hold(false)
     t.emit('s1')
+    expect(t.read).toHaveBeenCalledTimes(2)
+  })
+
+  it('Given a new Conversation started while the popover is open, When it closes, Then the count is read again and shown', async () => {
+    const t = setup()
+    t.controller.open()
+    t.emit('s1')
+    t.controller.hold(false)
     expect(t.read).toHaveBeenCalledTimes(1)
+    t.resolve(0, { ok: true, value: entries(6) })
+    await flush()
+    expect(t.onCount.mock.calls).toEqual([[6]])
+  })
+
+  it('Given nothing changed while the popover was open, When it closes, Then no read is issued', () => {
+    const t = setup()
+    t.controller.open()
+    t.emit('other')
+    t.controller.hold(false)
+    expect(t.read).not.toHaveBeenCalled()
+  })
+
+  it('Given a change was already re-read on close, When the popover opens and closes again untouched, Then it does not read a second time', () => {
+    const t = setup()
+    t.controller.open()
+    t.emit('s1')
+    t.controller.hold(false)
+    t.controller.hold(true)
+    t.controller.hold(false)
+    expect(t.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given a change while open and a dispose before it closes, When it closes, Then nothing is read', () => {
+    const t = setup()
+    t.controller.open()
+    t.emit('s1')
+    t.controller.dispose()
+    t.controller.hold(false)
+    expect(t.read).not.toHaveBeenCalled()
   })
 })
 

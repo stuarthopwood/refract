@@ -46,6 +46,7 @@ function view(over: Partial<SessionConversationListViewProps> = {}): string {
         showAll: false,
         blockedReason: null,
         deleting: new Set<string>(),
+        deleteFailure: '',
         onReload: () => undefined,
         onShowAll: () => undefined,
         onNew: () => undefined,
@@ -175,7 +176,8 @@ describe('the History popover Conversation list', () => {
       ['loaded and failed', { error: 'disk' }, false],
       ['working', { blockedReason: 'The agent is working' }, true],
       ['loading with no rows', { loading: true, conversations: [] }, true],
-      ['reloading with rows', { loading: true, conversations: [conversation(0)] }, false]
+      ['reloading with rows', { loading: true, conversations: [conversation(0)] }, false],
+      ['a delete that failed', { deleteFailure: 'Disk is read-only' }, true]
     ] as const)('Given %s, When the list renders, Then the status slot reserves a line only when one can show', (_name, over, reserved) => {
       const region = view({ conversations: [conversation(0)], ...over }).match(/<div role="status"[^>]*>/)?.[0] ?? ''
       expect(region.includes('min-h-6')).toBe(reserved)
@@ -202,6 +204,27 @@ describe('the History popover Conversation list', () => {
       const retry = view({ error: 'disk', loading: true }).match(/<button[^>]*>Retry<\/button>/)?.[0] ?? ''
       expect(retry).toContain('aria-disabled="true"')
       expect(retry).toContain('aria-disabled:opacity-50')
+    })
+
+    it('Given a delete that failed, When the list renders, Then the message is an alert in the status slot under New conversation and above the rows', () => {
+      const html = view({ conversations: [conversation(0)], deleteFailure: 'Disk is read-only' })
+      const region = html.match(/<div role="status"[\s\S]*?(?=<ul)/)?.[0] ?? ''
+      const alert = region.match(/<p[^>]*role="alert"[^>]*>Disk is read-only<\/p>/)?.[0] ?? ''
+      expect(alert).not.toContain('sr-only')
+      expect(html.indexOf('New conversation')).toBeLessThan(html.indexOf('Disk is read-only'))
+      expect(html.indexOf('Disk is read-only')).toBeLessThan(html.indexOf('<ul'))
+    })
+
+    it('Given a delete failure and a load error together, When the list renders, Then both are announced and neither hides the other', () => {
+      const text = markupText(view({ conversations: [conversation(0)], error: 'disk', deleteFailure: 'Disk is read-only' }))
+      expect(text).toContain('Could not load conversations: disk.')
+      expect(text).toContain('Disk is read-only')
+    })
+
+    it('Given the failure was cleared, When the list renders, Then its alert stays mounted but empty so the next failure is announced', () => {
+      const html = view({ conversations: [conversation(0)], deleteFailure: '' })
+      expect(markupText(html)).not.toContain('Disk is read-only')
+      expect(html.match(/<p[^>]*role="alert"/g)).toHaveLength(2)
     })
   })
 

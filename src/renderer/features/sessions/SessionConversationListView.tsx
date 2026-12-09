@@ -69,6 +69,8 @@ export interface SessionConversationListViewProps {
   /** Why no entry can be opened right now, or null when they can. */
   blockedReason: string | null
   deleting: ReadonlySet<string>
+  /** The last delete's failure message, or empty; shown in the status slot so it appears while the popover is open. */
+  deleteFailure: string
   listRef?: Ref<HTMLUListElement>
   onReload(): void
   onShowAll(): void
@@ -79,7 +81,7 @@ export interface SessionConversationListViewProps {
 
 /** A Session's Conversations as the History popover's plain list: New conversation and its status line, the newest rows, then Show all. */
 export function SessionConversationListView(props: SessionConversationListViewProps) {
-  const { loading, error, conversations, showAll, blockedReason, deleting } = props
+  const { loading, error, conversations, showAll, blockedReason, deleting, deleteFailure } = props
   const reasonId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const newRef = useRef<HTMLButtonElement>(null)
@@ -106,7 +108,7 @@ export function SessionConversationListView(props: SessionConversationListViewPr
 
   const showLoading = loading && conversations.length === 0
   // Space is held only while a line can appear, so an idle or loaded list has no blank band under New conversation.
-  const reserveStatus = blockedReason !== null || showLoading
+  const reserveStatus = blockedReason !== null || showLoading || deleteFailure !== ''
 
   return (
     <div ref={rootRef} data-testid="session-conversations" className="w-full divide-y divide-divider">
@@ -159,6 +161,9 @@ export function SessionConversationListView(props: SessionConversationListViewPr
                 Retry
               </Button>
             )}
+          </div>
+          <div className={deleteFailure ? `${STATUS_INSET_CLASS} py-1` : undefined}>
+            <DialogError message={deleteFailure || null} />
           </div>
         </div>
       </div>
