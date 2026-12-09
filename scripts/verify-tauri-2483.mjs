@@ -260,19 +260,30 @@ async function main() {
     check(cap.maxHeight !== 'none' && parseFloat(cap.maxHeight) <= cap.inner && /^(auto|scroll)$/.test(cap.overflowY), 'the popover panel height is capped by max-height and its overflow-y is auto or scroll', cap);
     try {
       const viewWidth = await cdp.evaluate('innerWidth');
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: 300, deviceScaleFactor: 1, mobile: false });
-      await sleep(600);
-      // Radix measures the room when the panel opens, so the real case is a panel opened in a short window: reopen it there.
-      await press(cdp, KEY.escape);
-      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'closed before reopening in the short window' }).catch(() => {});
-      await pressKey(cdp, 13, 'Enter', 'Enter', 0, '\r');
-      await cdp.waitFor(`${ROW_BUTTONS}.length > 0`, { timeoutMs: 20_000, label: 'popover reopened in the short window' }).catch(() => {});
-      if (await cdp.evaluate(`!!(${popoverButton('Show all')})`)) await cdp.click(popoverButton('Show all'));
-      await cdp.waitFor(`${ROW_BUTTONS}.length === 7`, { timeoutMs: 10_000, label: '7 rows in the short window' }).catch(() => {});
-      await sleep(300);
-      const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); return { overflowY: s.overflowY, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, bottom: p.getBoundingClientRect().bottom, inner: innerHeight }; })()`);
-      check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.bottom <= short.inner + 1, 'in a 300px-tall window the popover panel itself scrolls (scrollHeight > clientHeight) and stays inside the window', short);
-      await shot('03a-short-window.png');
+      const setHeight = async (h) => {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: h, deviceScaleFactor: 1, mobile: false });
+        await sleep(600);
+      };
+      if (await cdp.evaluate(`!!(${POPOVER})`)) {
+        await press(cdp, KEY.escape);
+        await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'closed before reopening in the short window' });
+      }
+      await setHeight(300);
+      // The History trigger starts below a 300px viewport: scroll it into view and prove a pointer can hit it before opening.
+      await cdp.evaluate(`(${historyButton(a.id)})?.scrollIntoView({ block: 'center' })`);
+      await sleep(400);
+      const reach = await cdp.evaluate(`(() => { const b = ${historyButton(a.id)}; if (!b) return null; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { top: r.top, bottom: r.bottom, inner: innerHeight, hit: hit ? hit.tagName : null, inside: r.top >= 0 && r.bottom <= innerHeight, hittable: !!hit && b.contains(hit) }; })()`);
+      check(!!reach && reach.inside && reach.hittable, 'in the 300px window the History trigger is scrolled into view and hit-testable', reach);
+      if (reach?.inside && reach.hittable) {
+        // Radix measures the room when the panel opens, so the real case is a panel opened fresh in the short window, by hover plus click.
+        await hoverRow(cdp, historyButton(a.id));
+        await cdp.click(historyButton(a.id));
+        await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover opened fresh in the short window' });
+        await sleep(400);
+        const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); p.scrollTop = 40; return { overflowY: s.overflowY, maxHeight: s.maxHeight, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, scrollTopAfter: p.scrollTop, bottom: p.getBoundingClientRect().bottom, inner: innerHeight, side: p.getAttribute('data-side') }; })()`);
+        check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.scrollTopAfter > 0 && short.bottom <= short.inner + 1, 'in the 300px window the panel stays inside the window and itself scrolls (scrollHeight > clientHeight, scrollTop moves)', short);
+        await shot('03a-short-window.png');
+      }
     } catch (err) {
       check(false, 'the short-window scroll check ran', String(err));
     } finally {
