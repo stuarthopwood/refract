@@ -4,7 +4,6 @@ import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NumberField } from '@/components/ui/NumberField'
-import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { TimeField } from '@/components/ui/TimeField'
@@ -210,16 +209,22 @@ export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onT
       </div>
       {draft.on && (
         <>
-          <RadioGroup aria-label={`When to run ${itemText}`} value={draft.when} onValueChange={(value) => onDraftChange({ when: value as AutoRunWhen })} className="gap-1">
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label={`When to run ${itemText}`}
+            value={draft.when}
+            onValueChange={(value) => {
+              if (value !== '') onDraftChange({ when: value as AutoRunWhen })
+            }}
+            className="w-full flex-wrap"
+          >
             {choices.map(({ value, label }) => (
-              <RadioGroupItem key={value} value={value} variant="bare">
-                <span aria-hidden className={RADIO_RING_CLASS}>
-                  <RadioGroupIndicator />
-                </span>
+              <ToggleGroupItem key={value} value={value}>
                 {label}
-              </RadioGroupItem>
+              </ToggleGroupItem>
             ))}
-          </RadioGroup>
+          </ToggleGroup>
           {draft.when === 'at' && <DateTimeRow label="Run" itemText={itemText} date={draft.date} time={draft.time} onDate={(date) => onDraftChange({ date })} onTime={(time) => onDraftChange({ time })} />}
           {error !== null && (
             <InlineStatus id={errorId} tone="error" density="compact" className="px-0">

@@ -12,11 +12,12 @@ import { useChecklistStore } from '@/state/checklist-store'
 import type * as SessionsModule from '@/state/sessions-store'
 import type * as ClockModule from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
+import { autoRunToggleAnnouncement, PAST_RUN_MESSAGE } from './auto-run-input'
 import { focusFirstControl } from './ChecklistDrawer'
 import { ChecklistItemControls } from './ChecklistItemControls'
 import { ChecklistRow } from './ChecklistRow'
 import { ScheduleDrawer } from './ScheduleDrawer'
-import { makeItem } from './checklist-fixtures'
+import { makeChecklist, makeItem } from './checklist-fixtures'
 import { drawerId, drawerTriggerId, type DrawerTriggerName } from './row-drawers'
 
 const runtime = vi.hoisted(() => ({ active: false, cells: [] as unknown[], cursor: 0, context: undefined as unknown }))
@@ -73,7 +74,7 @@ vi.mock('@/state/sessions-store', async (importOriginal) => {
 type Props = Record<string, unknown>
 
 /** The drawer's own components; everything else (Radix, inputs, the Save button) stays an opaque element. */
-const EXPANDED: Record<string, true | undefined> = { ScheduleDrawer: true, TimeBoxFieldsView: true, ToggleGroup: true, SegmentedToggleGroup: true, ToggleGroupItem: true }
+const EXPANDED: Record<string, true | undefined> = { ScheduleDrawer: true, AutoRunFields: true, AutoRunFieldsView: true, TimeBoxFieldsView: true, ToggleGroup: true, SegmentedToggleGroup: true, ToggleGroupItem: true }
 
 const walk = (node: ReactNode, out: ReactElement<Props>[]): ReactElement<Props>[] => {
   if (Array.isArray(node)) {
@@ -241,5 +242,134 @@ describe('the drawer key', () => {
   it('re_rendering_the_same_drawer_keeps_its_key_so_it_does_not_remount', () => {
     open('schedule')
     expect(drawerKey()).toBe(drawerKey())
+  })
+})
+
+describe('the Run automatically fields in the Schedule drawer', () => {
+  const originals = { setAutoRun: useChecklistStore.getState().setAutoRun, announce: useChecklistStore.getState().announce }
+  const setAutoRun = vi.fn((_sessionId: string, _itemId: string, _autoRun: unknown) => Promise.resolve())
+  const announce = vi.fn()
+  const due = { kind: 'due', at: '2026-12-04T10:00:00Z' } as const
+  const armed = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: due, autoRun: { when: 'due' } })
+  const unarmed = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: due })
+
+  const holdItem = (item: ChecklistItem, pending = false): void =>
+    useChecklistStore.setState({
+      bySession: {
+        s1: { checklist: makeChecklist({ items: [item] }), toolUnavailable: false, loaded: true, error: null, errorCode: null, pending: pending ? { [ITEM_ID]: true } : {}, refusals: {}, announcement: null, supersededIds: [], seq: 0 }
+      }
+    })
+
+  beforeEach(() => {
+    runtime.cells = []
+    runtime.active = true
+    useChecklistStore.setState({ setAutoRun, announce, bySession: {} })
+    setAutoRun.mockClear()
+    announce.mockClear()
+  })
+  afterEach(() => {
+    runtime.active = false
+    useChecklistStore.setState({ ...originals, bySession: {} })
+  })
+
+  const named = (elements: ReactElement<Props>[], name: string): ReactElement<Props> | undefined => elements.find((element) => typeof element.type === 'function' && element.type.name === name)
+  /** The run form as the drawer currently renders it, with the controls a user acts on. */
+  const runForm = (item: ChecklistItem) => {
+    const elements = rerender(createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item }))
+    const fields = named(elements, 'AutoRunFields')
+    const view = named(elements, 'AutoRunFieldsView')
+    const switchEl = elements.find((element) => typeof element.props['aria-label'] === 'string' && element.props['aria-label'].startsWith('Send this step to the agent by itself'))
+    return {
+      key: fields?.key ?? null,
+      on: switchEl?.props.checked as boolean | undefined,
+      error: (view?.props.error ?? null) as string | null,
+      toggle: (on: boolean): void => (switchEl?.props.onCheckedChange as (on: boolean) => void)(on),
+      change: (change: object): void => (view?.props.onDraftChange as (change: object) => void)(change),
+      saveRun: (): void => (view?.props.onSave as () => void)()
+    }
+  }
+
+  // Focus survives a re-render only while React keeps the same element, so the form's key must not follow the saved run.
+  it('toggling_off_and_saving_a_run_keep_the_forms_key_so_focus_stays_on_the_switch_and_on_save_run', () => {
+    const keys = [armed, unarmed, makeItem({ ...unarmed, autoRun: { when: 'at', at: '2026-12-04T10:30:00Z' } }), makeItem({ ...unarmed, autoRun: { when: 'due' } })].map((item) => runForm(item).key)
+    expect(keys[0]).not.toBeNull()
+    expect(new Set(keys).size).toBe(1)
+  })
+
+  it('a_new_time_box_kind_still_gives_the_form_a_fresh_key_so_its_choices_match_the_box', () => {
+    expect(runForm(armed).key).not.toBe(runForm(makeItem({ ...armed, timeBox: { kind: 'duration', minutes: 15 }, autoRun: undefined })).key)
+  })
+
+  it('when_the_saved_run_changes_the_draft_follows_it_without_remounting', () => {
+    expect(runForm(armed).on).toBe(true)
+    runForm(unarmed)
+    expect(runForm(unarmed).on).toBe(false)
+    runForm(armed)
+    expect(runForm(armed).on).toBe(true)
+  })
+
+  it('a_refused_toggle_off_puts_the_switch_back_to_what_the_step_holds', async () => {
+    holdItem(armed)
+    runForm(armed).toggle(false)
+    expect(runForm(armed).on).toBe(false)
+    await Promise.resolve()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, null)
+    expect(runForm(armed).on).toBe(true)
+  })
+
+  it('a_toggle_off_that_took_effect_stays_off', async () => {
+    holdItem(armed)
+    runForm(armed).toggle(false)
+    holdItem(unarmed)
+    await Promise.resolve()
+    runForm(unarmed)
+    expect(runForm(unarmed).on).toBe(false)
+  })
+
+  it('a_save_in_flight_announces_it_and_leaves_the_switch_and_the_store_alone', () => {
+    holdItem(unarmed, true)
+    runForm(unarmed).toggle(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'saving'))
+    expect(runForm(unarmed).on).toBe(false)
+    expect(setAutoRun).not.toHaveBeenCalled()
+  })
+
+  it('switching_off_a_run_that_was_never_saved_does_not_call_the_store', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    expect(runForm(unarmed).on).toBe(true)
+    runForm(unarmed).toggle(false)
+    expect(setAutoRun).not.toHaveBeenCalled()
+    expect(announce).toHaveBeenLastCalledWith('s1', autoRunToggleAnnouncement('Write the spec', 'off'))
+  })
+
+  it('a_past_set_time_sets_the_error_and_never_reaches_the_store', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).change({ when: 'at', date: '2020-01-01', time: '08:00' })
+    runForm(unarmed).saveRun()
+    expect(runForm(unarmed).error).toBe(PAST_RUN_MESSAGE)
+    expect(setAutoRun).not.toHaveBeenCalled()
+  })
+
+  it('a_valid_choice_is_sent_to_the_store_and_clears_the_error', () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, { when: 'due' })
+    expect(runForm(unarmed).error).toBeNull()
+  })
+})
+
+describe('an agent-owned step in the Schedule drawer', () => {
+  it('lists_the_time_box_choices_then_Save_then_the_run_switch_its_choices_and_Save_run', () => {
+    const item = makeItem({ id: ITEM_ID, text: 'Write the spec', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' } })
+    runtime.active = false
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item })))
+    // Stepper and tooltip-trigger buttons carry no text; the named controls are what the footer order is about.
+    const buttons = [...html.matchAll(/<button\b([^>]*)>([^<]*)/g)]
+      .map((match) => `${/role="(\w+)"/.exec(match[1] ?? '')?.[1] ?? 'button'}:${match[2]?.trim() ?? ''}`)
+      .filter((name) => name !== 'button:')
+    expect(buttons).toEqual(['radio:None', 'radio:Duration', 'radio:Due', 'radio:Window', 'switch:', 'button:Save', 'switch:', 'radio:Due time', 'radio:Set time', 'button:Save run'])
   })
 })

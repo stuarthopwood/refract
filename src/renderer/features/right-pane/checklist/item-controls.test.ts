@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeItem } from './checklist-fixtures'
-import { byteLength, canRefocusAfterSend, canRunWithAgent, deliveryLine, derivePresentation, dismissForm, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, runWithAgentReason, sendBlock, sendLabel, shouldFocusOnOpen, showsRunWithAgent, submitAndRefocus } from './item-controls'
+import { byteLength, canRefocusAfterSend, canRunNowTo, canRunWithAgent, deliveryLine, derivePresentation, dismissForm, effectiveMode, handleFormKey, isNoteStale, isSendChord, refusalLine, runWithAgentReason, sendBlock, sendLabel, shouldFocusOnOpen, showsRunWithAgent, submitAndRefocus } from './item-controls'
 
 describe('item-controls', () => {
   it('awaiting_input_when_requires_value_and_no_value', () => {
@@ -12,6 +12,21 @@ describe('item-controls', () => {
   it('in_progress_from_status', () => {
     expect(derivePresentation(makeItem({ id: 'a', status: 'in_progress' }))).toBe('in_progress')
     expect(derivePresentation(makeItem({ id: 'a', status: 'in_progress', requiresValue: true }))).toBe('in_progress')
+  })
+
+  it.each([
+    ['a_running_agent_takes_it', true, undefined, false, false, true],
+    ['a_running_agent_takes_it_even_with_a_stale_stop_reason', true, 'agent-exited', false, false, true],
+    ['an_idle_stopped_session_is_woken', false, 'idle-timeout', false, false, true],
+    ['a_session_not_started_yet_is_started', false, 'not-started', false, false, true],
+    ['a_session_with_no_stop_reason_is_started', false, undefined, false, false, true],
+    ['an_archived_session_is_refused', false, 'idle-timeout', false, true, false],
+    ['a_crashed_session_is_refused', false, 'idle-timeout', true, false, false],
+    ['agent_exited_is_refused', false, 'agent-exited', false, false, false],
+    ['worktree_missing_is_refused', false, 'worktree-missing', false, false, false],
+    ['start_failed_is_refused', false, 'start-failed', false, false, false]
+  ] as const)('run_now_to_%s', (_name, agentRunning, stopReason, terminatedUnexpectedly, archived, expected) => {
+    expect(canRunNowTo(agentRunning, stopReason, terminatedUnexpectedly, archived)).toBe(expected)
   })
 
   it('run_with_agent_needs_developer_value', () => {

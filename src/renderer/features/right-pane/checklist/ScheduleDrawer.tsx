@@ -1,15 +1,30 @@
 import { useState } from 'react'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { autoRunChoices, autoRunToggleAnnouncement, draftFromAutoRun, resolveAutoRun, showsAutoRun } from './auto-run-input'
+import { autoRunChoices, autoRunToggleAnnouncement, draftFromAutoRun, resolveAutoRun, showsAutoRun, type AutoRunDraft } from './auto-run-input'
 import { AutoRunFieldsView, TimeBoxFieldsView } from './TimeBoxFields'
 import { draftFromItem, resolveTimeBox } from './time-box-input'
 
-/** Wires one step's run form: a past set time is refused here and never sent; off sends `null` at once. */
+/** A change the developer made, tied to the saved run it was made against; once the step's run changes, the form shows the step again. */
+interface RunEdit {
+  source: string
+  draft: AutoRunDraft
+}
+
+/**
+ * Wires one step's run form: a past set time is refused here and never sent; off sends `null` at once. The form stays
+ * mounted across saves, so focus stays where the developer put it; a changed saved run replaces the draft, never the element.
+ */
 function AutoRunFields({ sessionId, item }: { sessionId: string; item: ChecklistItem }) {
-  const [draft, setDraft] = useState(() => draftFromAutoRun(item))
+  const [edit, setEdit] = useState<RunEdit | null>(null)
   const [error, setError] = useState<string | null>(null)
   const saving = useChecklistStore((state) => selectSessionChecklist(state, sessionId).pending[item.id] === true)
+  const source = `${item.autoRun?.when}|${item.autoRun?.at}`
+  const draft = edit !== null && edit.source === source ? edit.draft : draftFromAutoRun(item)
+  const change = (delta: Partial<AutoRunDraft>): void => {
+    setEdit((current) => ({ source, draft: { ...(current !== null && current.source === source ? current.draft : draftFromAutoRun(item)), ...delta } }))
+    setError(null)
+  }
   const save = (): void => {
     if (saving) return
     const resolved = resolveAutoRun(draft, Date.now())
@@ -34,15 +49,17 @@ function AutoRunFields({ sessionId, item }: { sessionId: string; item: Checklist
           announce(sessionId, autoRunToggleAnnouncement(item.text, 'saving'))
           return
         }
-        setDraft((current) => ({ ...current, on }))
-        setError(null)
-        if (!on && item.autoRun !== undefined) void useChecklistStore.getState().setAutoRun(sessionId, item.id, null)
+        change({ on })
+        if (!on && item.autoRun !== undefined) {
+          // Whatever the answer, the switch then shows what the step holds: off when Rust cleared it, on when it refused.
+          void useChecklistStore
+            .getState()
+            .setAutoRun(sessionId, item.id, null)
+            .then(() => setEdit(null))
+        }
         announce(sessionId, autoRunToggleAnnouncement(item.text, on ? 'on' : 'off'))
       }}
-      onDraftChange={(change) => {
-        setDraft((current) => ({ ...current, ...change }))
-        setError(null)
-      }}
+      onDraftChange={change}
       onSave={save}
     />
   )
@@ -82,8 +99,8 @@ export function ScheduleDrawer({ sessionId, item }: ScheduleDrawerProps) {
         }}
         onSave={save}
       />
-      {/* Keyed by the saved run and box kind, so a run Rust cleared or a box that changed resets the form to what the step holds. */}
-      {showsAutoRun(item) && <AutoRunFields key={`${item.timeBox?.kind}|${item.autoRun?.when}|${item.autoRun?.at}`} sessionId={sessionId} item={item} />}
+      {/* Keyed by the box kind only, so a box that changed resets the choices; a saved or cleared run must not remount the form, or focus is lost. */}
+      {showsAutoRun(item) && <AutoRunFields key={item.timeBox?.kind} sessionId={sessionId} item={item} />}
     </div>
   )
 }

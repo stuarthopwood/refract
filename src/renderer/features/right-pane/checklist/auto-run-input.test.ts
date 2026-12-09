@@ -6,6 +6,7 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { AutoRunFieldsView } from './TimeBoxFields'
 import { autoRunChoices, autoRunToggleAnnouncement, draftFromAutoRun, PAST_RUN_MESSAGE, resolveAutoRun, showsAutoRun, type AutoRunDraft } from './auto-run-input'
 import { makeItem } from './checklist-fixtures'
+import { showsRunWithAgent } from './item-controls'
 
 const due = { kind: 'due', at: '2026-12-04T10:00:00Z' } as const
 const windowBox = { kind: 'window', start: '2026-12-04T09:00:00Z', end: '2026-12-04T11:00:00Z' } as const
@@ -19,6 +20,13 @@ describe('showsAutoRun', () => {
     expect(showsAutoRun(step({ agentCompletable: false }))).toBe(false)
     expect(showsAutoRun(makeItem({ id: 'a', owner: 'agent' }))).toBe(false)
     expect(showsAutoRun(step({ status: 'complete' }))).toBe(false)
+  })
+
+  // The past-time message points at Run with agent, so every step that shows the run fields must show that button too.
+  it('every_step_that_shows_the_run_fields_also_shows_run_with_agent', () => {
+    const steps = [step(), step({ timeBox: windowBox }), step({ timeBox: duration }), step({ owner: 'either' }), step({ status: 'in_progress' }), step({ owner: 'human' }), step({ agentCompletable: false }), step({ status: 'complete' }), makeItem({ id: 'a', owner: 'agent' })]
+    for (const candidate of steps) if (showsAutoRun(candidate)) expect(showsRunWithAgent(candidate)).toBe(true)
+    expect(steps.filter(showsAutoRun).length).toBeGreaterThan(0)
   })
 })
 
@@ -35,9 +43,9 @@ describe('resolveAutoRun', () => {
   const NOW = new Date(2026, 11, 4, 9, 0, 0).getTime()
   const at = (date: string, time: string): AutoRunDraft => ({ on: true, when: 'at', date, time })
 
-  it('a_past_set_time_is_refused_with_the_run_now_sentence_and_nothing_is_sent', () => {
+  it('a_past_set_time_is_refused_with_the_run_with_agent_sentence_and_nothing_is_sent', () => {
     expect(resolveAutoRun(at('2026-12-04', '08:00'), NOW)).toEqual({ ok: false, message: PAST_RUN_MESSAGE })
-    expect(PAST_RUN_MESSAGE).toBe('That time has passed. Use Run now to start the step now.')
+    expect(PAST_RUN_MESSAGE).toBe('That time has passed. Use Run with agent to start the step now.')
   })
 
   it('a_future_set_time_becomes_a_utc_instant', () => {
@@ -99,9 +107,12 @@ describe('AutoRunFieldsView', () => {
   it('on_lists_the_choices_for_the_box_and_the_past_time_refusal_is_announced_with_the_save_button', () => {
     const item = step({ timeBox: windowBox })
     const html = render(item, { on: true, when: 'at', date: '2026-12-04', time: '08:00' }, PAST_RUN_MESSAGE)
-    for (const label of ['At due time', 'At window start', 'At a set time']) expect(textOf(html)).toContain(label)
+    for (const label of ['Due time', 'Window start', 'Set time']) expect(textOf(html)).toContain(label)
     expect(textOf(html)).toContain(PAST_RUN_MESSAGE)
-    expect(/<button[^>]*value="at"[^>]*>/.exec(html)?.[0]).toContain('aria-checked="true"')
+    const choice = /<button([^>]*)>Set time/.exec(html)?.[1]
+    expect(choice).toContain('role="radio"')
+    expect(choice).toContain('aria-checked="true"')
+    expect(html).toContain('data-variant="segmented"')
     const errorId = /id="([^"]+-error)"/.exec(html)?.[1]
     expect(errorId).toBeDefined()
     expect(html).toContain(`aria-describedby="${errorId}"`)

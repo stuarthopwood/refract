@@ -30,7 +30,7 @@ The developer turns on **Run automatically** for a step with a time box and pick
 2. **Given** a step with a window 14:00 to 15:00 and **At window start**, **When** 14:00 arrives, **Then** the turn goes out at 14:00, not at 15:00.
 3. **Given** a step with a duration of 30 minutes and **At a set time** 16:15, **When** 16:15 arrives, **Then** the turn goes out and the step is stamped as started by that turn like any "complete this step" send.
 4. **Given** a step that already ran on schedule, **When** the scheduler passes again or Refract restarts, **Then** no second turn is sent for that arming.
-5. **Given** a step with **Run automatically** on, **When** the developer sets or edits it, **Then** the control refuses a moment that has already passed and says to use **Run now**.
+5. **Given** a step with **Run automatically** on, **When** the developer sets or edits it, **Then** the control refuses a moment that has already passed and says to use **Run with agent**.
 
 ---
 
@@ -121,7 +121,7 @@ The developer turns on **Run automatically** for a step with a time box and pick
 - **FR-008**: A moment that passed while Refract was closed, or that the scheduler finds more than 2 minutes late, MUST be recorded as missed and MUST NOT send anything. A step is shown as **Missed** with **Run now** until the developer presses **Run now**, turns the setting off, edits the moment or completes the step.
 - **FR-009**: On launch the scheduler MUST examine the checklist file of every non-archived Session that has one, not only those already loaded, so an armed step in an unopened Session runs on time and one in the past is Missed.
 - **FR-010**: **Run now** MUST send the same turn at once, under the FR-004 and FR-005 rules, labelled **Run now**, and MUST clear Missed.
-- **FR-011**: A scheduled moment MUST be in the future when it is set; a past moment is refused with a message that points at **Run now**. A step that is complete is never armed, and completing an armed step cancels the schedule.
+- **FR-011**: A scheduled moment MUST be in the future when it is set; a past moment is refused with a message that points at **Run with agent**. A step that is complete is never armed, and completing an armed step cancels the schedule. Decided (Skippy, delegated by Stuart 2026-12-09): the past-time refusal points at Run with agent, which is always present when the run fields are.
 - **FR-012**: The send record and the envelope MUST carry a trigger (`scheduled` or `runNow`); a button press carries none. An old record or envelope without one reads as a button press.
 - **FR-013**: The chat MUST show the turn as the "complete this step" card with a **Scheduled** or **Run now** label, and the label MUST be in the card's accessible name.
 - **FR-014**: The state of a step (armed with its moment, missed, ran) MUST be shown on its row as text, by a chip and in its accessible name, and MUST NOT rely on colour alone.

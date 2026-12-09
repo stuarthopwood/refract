@@ -2,12 +2,12 @@ import type { AutoRun, AutoRunWhen, ChecklistItem } from '../../../../shared/che
 import { showsRunWithAgent } from './item-controls'
 import { localInstant, localParts, wire } from './time-box-input'
 
-export const PAST_RUN_MESSAGE = 'That time has passed. Use Run now to start the step now.'
+export const PAST_RUN_MESSAGE = 'That time has passed. Use Run with agent to start the step now.'
 
 const WHEN_LABEL: Readonly<Record<AutoRunWhen, string>> = {
-  due: 'At due time',
-  windowStart: 'At window start',
-  at: 'At a set time'
+  due: 'Due time',
+  windowStart: 'Window start',
+  at: 'Set time'
 }
 
 /** What the form holds for a step's scheduled run: text, so a half-typed time is never lost. */
