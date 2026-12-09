@@ -262,7 +262,14 @@ async function main() {
       const viewWidth = await cdp.evaluate('innerWidth');
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: 300, deviceScaleFactor: 1, mobile: false });
       await sleep(600);
-      await cdp.waitFor(`(() => { const p = ${POPOVER}; return !!p && p.scrollHeight > p.clientHeight + 1; })()`, { timeoutMs: 5000, label: 'popover re-measured in the short window' }).catch(() => {});
+      // Radix measures the room when the panel opens, so the real case is a panel opened in a short window: reopen it there.
+      await press(cdp, KEY.escape);
+      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'closed before reopening in the short window' }).catch(() => {});
+      await pressKey(cdp, 13, 'Enter', 'Enter', 0, '\r');
+      await cdp.waitFor(`${ROW_BUTTONS}.length > 0`, { timeoutMs: 20_000, label: 'popover reopened in the short window' }).catch(() => {});
+      if (await cdp.evaluate(`!!(${popoverButton('Show all')})`)) await cdp.click(popoverButton('Show all'));
+      await cdp.waitFor(`${ROW_BUTTONS}.length === 7`, { timeoutMs: 10_000, label: '7 rows in the short window' }).catch(() => {});
+      await sleep(300);
       const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); return { overflowY: s.overflowY, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, bottom: p.getBoundingClientRect().bottom, inner: innerHeight }; })()`);
       check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.bottom <= short.inner + 1, 'in a 300px-tall window the popover panel itself scrolls (scrollHeight > clientHeight) and stays inside the window', short);
       await shot('03a-short-window.png');
@@ -362,6 +369,8 @@ async function main() {
     seedConversation(only.sessionDir, 1);
     await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(only.id)}).then((r) => r.ok && r.value.length === 2)`, { timeoutMs: 20_000, label: '2 Conversations listed' });
     const currentFile = (await ipc(only.id)).find((c) => c.isCurrent)?.file ?? null;
+    await hoverRow(cdp, historyButton(only.id));
+    await cdp.waitFor(`(() => { const l = (${historyButton(only.id)})?.getAttribute('aria-label') ?? ''; return /\\(\\d+\\)$/.test(l); })()`, { timeoutMs: 20_000, label: 'History count for C' }).catch(() => {});
     await cdp.click(historyButton(only.id));
     await cdp.waitFor(`!!(${entry(1)})`, { timeoutMs: 20_000, label: 'seed-01 entry' });
     await cdp.click(`(${entry(1)})?.querySelector('button[aria-label^="Delete "]')`);
