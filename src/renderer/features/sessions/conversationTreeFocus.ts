@@ -1,7 +1,6 @@
 import type { SessionSummary } from '../../../shared/ipc'
 
-// DOM lookups for moving focus between a Session's open button and its nested Conversation entries.
-// Entries are reached by arrow keys, not Tab, so focus is moved by element rather than by a roving tabindex.
+// DOM ids and focus lookups for a Session's Conversation list.
 
 export function conversationGroupId(sessionId: string): string {
   return `${sessionId}-conversations`
@@ -12,29 +11,7 @@ export function hasConversationList(session: Pick<SessionSummary, 'kind' | 'arch
   return session.kind === 'project' && !session.archivedAt
 }
 
-const ENTRY_SELECTOR = '[data-conversation-entry]'
-
-/** The rendered entries under a Session in order: Conversations, then "Show all", "New conversation" or "Retry". */
-export function conversationEntries(sessionId: string): HTMLElement[] {
-  const group = document.getElementById(conversationGroupId(sessionId))
-  return group ? Array.from(group.querySelectorAll<HTMLElement>(ENTRY_SELECTOR)) : []
-}
-
-export function entryOf(target: EventTarget | null): HTMLElement | null {
-  return target instanceof Element ? target.closest<HTMLElement>(ENTRY_SELECTOR) : null
-}
-
-export function focusFirstConversationEntry(sessionId: string): void {
-  conversationEntries(sessionId)[0]?.focus()
-}
-
+/** Focuses a Session's open button, the fallback when a Conversation control unmounts. */
 export function focusSessionOpenButton(sessionId: string): void {
   document.querySelector<HTMLElement>(`[data-session-open="${CSS.escape(sessionId)}"]`)?.focus()
-}
-
-/** The next Session's open button in document order, or none when this is the last visible one. */
-export function focusNextSessionOpenButton(sessionId: string): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLElement>('.session-open-button'))
-  const index = buttons.findIndex((button) => button.dataset.sessionOpen === sessionId)
-  if (index !== -1) buttons[index + 1]?.focus()
 }
