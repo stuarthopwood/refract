@@ -91,32 +91,18 @@ export function planFocusAtRemoval(
   return focusAfterDelete({ visibleFiles, deleted, focusWasOnRowOrLost })
 }
 
-export type DialogCloseFocus = 'asked-delete-button' | 'keep' | 'rescue'
+export type DialogCloseFocus = 'asked-delete-button' | 'keep' | 'panel' | 'rescue'
 
 /**
  * Where focus goes when the delete dialog closes. Cancel and a refusal return to the asked row's delete button (the
- * dialog opens from a state flag, so Radix has no trigger to give it back to); a confirm leaves it for the removal or
- * the failure to place; otherwise a panel that lost focus is rescued.
+ * dialog opens from a state flag, so Radix has no trigger to give it back to). A confirm leaves it for the removal or
+ * the failure to place, but the removal may be in flight: then focus that the dialog's close dropped goes to the panel
+ * (so Escape and Tab still work from inside it, never from <body>); otherwise a panel that lost focus is rescued.
  */
 export function dialogCloseFocus(input: { askedButtonUsable: boolean; deleteInFlight: boolean; focusInPanel: boolean }): DialogCloseFocus {
   if (input.askedButtonUsable) return 'asked-delete-button'
-  return input.deleteInFlight || input.focusInPanel ? 'keep' : 'rescue'
-}
-
-/** True only on the store update that takes the History button away (Session deleting or archived) while its popover is open. */
-export function buttonGoneUnderOpenPopover(input: { open: boolean; shownBefore: boolean; shownNow: boolean }): boolean {
-  return input.open && input.shownBefore && !input.shownNow
-}
-
-export type RescueStep = 'wait' | 'rescue' | 'stop'
-
-/**
- * The panel is portaled and modal, so focus can only be moved once it has unmounted (Radix would pull it back before):
- * wait for that, then rescue only focus that is truly lost, and give up after a bounded number of frames.
- */
-export function rescueStep(input: { panelConnected: boolean; focusLost: boolean; framesLeft: number }): RescueStep {
-  if (input.panelConnected) return input.framesLeft > 0 ? 'wait' : 'stop'
-  return input.focusLost ? 'rescue' : 'stop'
+  if (input.focusInPanel) return 'keep'
+  return input.deleteInFlight ? 'panel' : 'rescue'
 }
 
 /** After a successful switch focus follows the user into the chat when its pane is there; otherwise Radix returns it to the History button. */

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ConversationInfo } from '../../../shared/model'
 import { capConversations } from './SessionConversationListView'
 import {
-  buttonGoneUnderOpenPopover,
   conversationDeleteReports,
   conversationsBlockedReason,
   conversationsLabel,
@@ -13,7 +12,6 @@ import {
   focusAfterSwitch,
   focusIsOnRowOrLost,
   planFocusAtRemoval,
-  rescueStep,
   runSwitch,
   shownConversationCount,
   showsConversationsButton,
@@ -145,35 +143,6 @@ describe('showsConversationsButton', () => {
   })
 })
 
-describe('buttonGoneUnderOpenPopover', () => {
-  it('Given the button just went away with the popover open (deleted or archived), Then the focus rescue runs', () => {
-    expect(buttonGoneUnderOpenPopover({ open: true, shownBefore: true, shownNow: false })).toBe(true)
-  })
-
-  it.each([
-    ['the popover is closed', { open: false, shownBefore: true, shownNow: false }],
-    ['the button was already gone', { open: true, shownBefore: false, shownNow: false }],
-    ['the button is still there', { open: true, shownBefore: true, shownNow: true }]
-  ])('Given %s, Then no rescue runs', (_name, state) => {
-    expect(buttonGoneUnderOpenPopover(state)).toBe(false)
-  })
-})
-
-describe('rescueStep', () => {
-  it('waits while the panel is still mounted, since Radix would pull focus back', () => {
-    expect(rescueStep({ panelConnected: true, focusLost: true, framesLeft: 5 })).toBe('wait')
-  })
-
-  it('gives up on a panel that never unmounts', () => {
-    expect(rescueStep({ panelConnected: true, focusLost: true, framesLeft: 0 })).toBe('stop')
-  })
-
-  it('rescues lost focus once the panel is gone, and leaves focus the user already placed', () => {
-    expect(rescueStep({ panelConnected: false, focusLost: true, framesLeft: 3 })).toBe('rescue')
-    expect(rescueStep({ panelConnected: false, focusLost: false, framesLeft: 3 })).toBe('stop')
-  })
-})
-
 describe('focusIsOnRowOrLost', () => {
   const away = { rowPresent: true, activeInRow: false, activeIsBody: false, activeInDeleteDialog: false }
 
@@ -213,8 +182,12 @@ describe('dialogCloseFocus', () => {
     expect(dialogCloseFocus({ ...base, askedButtonUsable: true })).toBe('asked-delete-button')
   })
 
-  it('Given a confirm whose delete is still running, Then the removal or failure places focus', () => {
-    expect(dialogCloseFocus({ ...base, deleteInFlight: true })).toBe('keep')
+  it('Given a confirm whose delete is still running and the dialog dropped focus, Then the panel takes it so Escape and Tab never start from <body>', () => {
+    expect(dialogCloseFocus({ ...base, deleteInFlight: true })).toBe('panel')
+  })
+
+  it('Given a confirm whose delete is still running and focus is already inside the panel, Then it stays there', () => {
+    expect(dialogCloseFocus({ ...base, deleteInFlight: true, focusInPanel: true })).toBe('keep')
   })
 
   it('Given the row is gone, Then focus inside the panel stays and focus outside it is rescued', () => {

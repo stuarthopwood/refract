@@ -1,17 +1,16 @@
 import { HistoryIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, KeyboardEvent, PointerEvent, RefObject } from 'react'
 import { isOpening, notifyInfo, notifyPersistentError, useSessionsStore } from '@/state'
 import { IconButton } from '@/components/IconButton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { focusNeighbourSessionRow, focusSessionPane, focusSessionRow } from '@/lib/focus'
+import { focusSessionPane } from '@/lib/focus'
 import type { SessionSummary } from '../../../shared/ipc'
 import { ConversationDeleteDialog } from '../chat/ConversationDeleteDialog'
 import { startNewConversation, switchToConversation } from '../chat/conversationActions'
 import { useConversationDelete } from '../chat/useConversationDelete'
 import { SessionConversationListView } from './SessionConversationListView'
 import {
-  buttonGoneUnderOpenPopover,
   conversationDeleteReports,
   conversationsBlockedReason,
   conversationsLabel,
@@ -19,13 +18,12 @@ import {
   focusAfterSwitch,
   focusIsOnRowOrLost,
   planFocusAtRemoval,
-  rescueStep,
   runSwitch,
   shownConversationCount,
-  showsConversationsButton,
   sortNewestFirst
 } from './sessionConversationsModel'
 import { useConversationCount } from './useConversationCount'
+import { documentRemovalFocusEnv, handOffFocusAfterRemoval } from './sessionRemovalFocus'
 import { useSessionConversations } from './useSessionConversations'
 
 interface ListState {
@@ -54,27 +52,8 @@ export const POPOVER_PANEL_CLASS =
 /** The panel's own props; propagation also stops here because the scroll gutter and the panel edge sit outside the inner wrapper. */
 export const POPOVER_PANEL_PROPS = { align: 'end', collisionPadding: 8, className: POPOVER_PANEL_CLASS, ...STOP_AT_POPOVER } as const
 
-/** Frames the rescue waits for the portaled panel to unmount before it gives up. */
-const RESCUE_FRAMES = 30
-
 const conversationSelector = (file: string) => `[data-conversation-file="${CSS.escape(file)}"]`
 const DELETE_BUTTON = 'button[aria-label^="Delete "]'
-
-/** Radix pulls focus back into a modal panel while it is mounted, so the Session row only gets it once the panel is gone. */
-function rescueFocusOnceUnmounted(sessionId: string, panel: Element | null): void {
-  let framesLeft = RESCUE_FRAMES
-  const tick = () => {
-    const active = document.activeElement
-    const step = rescueStep({ panelConnected: Boolean(panel?.isConnected), focusLost: !active || active === document.body, framesLeft })
-    if (step === 'wait') {
-      framesLeft -= 1
-      requestAnimationFrame(tick)
-    } else if (step === 'rescue' && !focusSessionRow(sessionId)) {
-      focusNeighbourSessionRow(sessionId)
-    }
-  }
-  requestAnimationFrame(tick)
-}
 
 function ConversationsPanel({
   session,
@@ -199,22 +178,13 @@ function ConversationsPanel({
               focusInPanel: Boolean(content?.contains(document.activeElement))
             })
             if (plan === 'asked-delete-button') asked!.focus()
+            else if (plan === 'panel') (content as HTMLElement | null)?.focus()
             else if (plan === 'rescue') onClose()
           }}
         />
       )}
     </div>
   )
-}
-
-interface SessionVisibility {
-  sessions: readonly SessionSummary[]
-  deletingIds: ReadonlySet<string>
-}
-
-const shownOn = (state: SessionVisibility, sessionId: string): boolean => {
-  const found = state.sessions.find((entry) => entry.id === sessionId)
-  return found !== undefined && showsConversationsButton(found, state.deletingIds.has(sessionId))
 }
 
 /** The History icon beside a Session row's ellipsis and the popover listing that Session's Conversations. */
@@ -245,14 +215,12 @@ export function SessionConversationsPopover({
     if (armed) arm()
   }, [armed, arm])
 
-  // The row's own rescue only covers focus inside the row; this panel is portaled, so its focus is stranded when the Session is deleted or archived.
-  useEffect(
-    () =>
-      useSessionsStore.subscribe((state, prev) => {
-        if (state.deletingIds === prev.deletingIds && state.sessions === prev.sessions) return
-        const gone = buttonGoneUnderOpenPopover({ open: openRef.current, shownBefore: shownOn(prev, sessionId), shownNow: shownOn(state, sessionId) })
-        if (gone) rescueFocusOnceUnmounted(sessionId, contentRef.current)
-      }),
+  // The panel is portaled and the History button goes with the row (Session deleted or archived), so the layout
+  // cleanup is the last point where the list is intact: read the neighbour there, hand focus on after the unmount.
+  useLayoutEffect(
+    () => () => {
+      if (openRef.current) handOffFocusAfterRemoval(sessionId, documentRemovalFocusEnv)
+    },
     [sessionId]
   )
 
