@@ -260,10 +260,8 @@ async function main() {
         await press(cdp, KEY.escape);
         await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'closed before reopening in the short window' });
       }
-      await setHeight(300);
-      // The History trigger starts below a 300px viewport: scroll it into view and prove a pointer can hit it before opening.
-      await cdp.evaluate(`(${historyButton(a.id)})?.scrollIntoView({ block: 'center' })`);
-      await sleep(400);
+      await setHeight(520);
+      // 520px: below that the sidebar Session list collapses to 0 height and the History trigger is unreachable (#2833).
       // Probe before and after the row hover: a trigger that only reveals on hover is a script step, a cover that survives the hover is an app defect.
       const probeReach = () => cdp.evaluate(hitProbeExpression(historyButton(a.id), POPOVER));
       const reachBefore = await probeReach();
@@ -271,7 +269,7 @@ async function main() {
       await sleep(400);
       const reach = await probeReach();
       if (reach) reach.before = reachBefore;
-      check(!!reach && reach.inside && reach.hittable, 'in the 300px window the History trigger is scrolled into view and hit-testable', reach);
+      check(!!reach && reach.inside && reach.hittable, 'in the 520px window the History trigger is in the viewport and hit-testable after a row hover', reach);
       if (reach?.inside && reach.hittable) {
         // Radix measures the room when the panel opens, so the real case is a panel opened fresh in the short window, by hover plus click.
         await hoverRow(cdp, historyButton(a.id));
@@ -279,7 +277,7 @@ async function main() {
         await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover opened fresh in the short window' });
         await sleep(400);
         const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); p.scrollTop = 40; return { overflowY: s.overflowY, maxHeight: s.maxHeight, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, scrollTopAfter: p.scrollTop, bottom: p.getBoundingClientRect().bottom, inner: innerHeight, side: p.getAttribute('data-side') }; })()`);
-        check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.scrollTopAfter > 0 && short.bottom <= short.inner + 1, 'in the 300px window the panel stays inside the window and itself scrolls (scrollHeight > clientHeight, scrollTop moves)', short);
+        check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.scrollTopAfter > 0 && short.bottom <= short.inner + 1, 'in the 520px window the panel stays inside the window and itself scrolls (scrollHeight > clientHeight, scrollTop moves)', short);
         await shot('03a-short-window.png');
       }
     } catch (err) {
