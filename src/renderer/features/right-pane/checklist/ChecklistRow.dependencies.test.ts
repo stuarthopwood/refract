@@ -124,6 +124,21 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
     expect(html).toMatch(/<span data-dependency-label[^>]*absolute/)
   })
 
+  it('shows_both_dependency_labels_in_the_accent_text_colour_on_a_muted_chip_and_keeps_the_ring', () => {
+    hover('i4')
+    const blocks = render(chain)
+    hover('i2')
+    const dependsOn = render(join)
+    for (const [html, relation] of [[blocks, 'blocks'], [dependsOn, 'depends on']] as const) {
+      const label = html.match(/<span data-dependency-label[^>]*>/)?.[0]
+      expect(label, relation).toMatch(/class="[^"]*\btext-accent-text\b/)
+      expect(label, relation).toContain('forced-colors:text-[CanvasText]')
+      expect(label, relation).toMatch(/class="[^"]*\bbg-muted\b/)
+      expect(label, relation).not.toMatch(/\btext-foreground\b/)
+      expect(html.match(/<li[^>]*>/)?.[0], relation).toContain('ring-2 ring-inset ring-ring')
+    }
+  })
+
   it('reserves_the_labels_height_above_every_row_so_the_label_never_covers_text', () => {
     for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpt-4\b/)
   })
