@@ -67,6 +67,14 @@ describe('theme contrast pairs', () => {
     expect(PAIRS.find((p) => p.fg === 'foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
     expect(PAIRS.find((p) => p.fg === 'muted-foreground' && p.bg === 'background')).toMatchObject({ min: 4.5 });
   });
+
+  it('pairs_hold_the_history_popover_delete_icon_rest_and_hover_colours_to_3_on_the_menu_surface', () => {
+    // The Conversation delete icon rests at `muted-foreground` and turns `destructive` on hover and focus, over the popover's `--menu-surface`.
+    for (const fg of ['muted-foreground', 'destructive']) {
+      const pair = PAIRS.find((p) => p.fg === fg && p.bg === 'menu-surface' && !p.onlyThemes);
+      expect(pair?.min, fg).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 describe('dark high contrast pair table', () => {
