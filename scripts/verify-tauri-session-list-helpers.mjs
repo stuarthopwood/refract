@@ -90,9 +90,9 @@ export async function hoverRow(cdp, finderExpr) {
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
 }
 
-/** Real keydown/keyup pair; Chromium needs both `key` and `code` set, not just `windowsVirtualKeyCode`. `modifiers` is CDP's bitmask (Shift=8). */
-export async function pressKey(cdp, windowsVirtualKeyCode, key, code, modifiers = 0) {
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode, key, code, modifiers });
+/** Real keydown/keyup pair; Chromium needs both `key` and `code` set, not just `windowsVirtualKeyCode`. `modifiers` is CDP's bitmask (Shift=8). `text` is the character a printing or activating key produces (Enter on a button needs '\r', or no keypress and no click follow). */
+export async function pressKey(cdp, windowsVirtualKeyCode, key, code, modifiers = 0, text = undefined) {
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode, key, code, modifiers, ...(text === undefined ? {} : { text, unmodifiedText: text }) });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode, key, code, modifiers });
 }
 

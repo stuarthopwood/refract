@@ -186,7 +186,7 @@ async function main() {
       reached = await focusOnHistory(a.id);
     }
     check(reached, 'keyboard: Tab from the Session open button reaches the History button');
-    await press(cdp, KEY.enter);
+    await pressKey(cdp, 13, 'Enter', 'Enter', 0, '\r');
     await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover by Enter' }).catch(() => {});
     check((await expanded(a.id)) === 'true', 'keyboard: Enter opens the popover (aria-expanded true)');
     await cdp.waitFor(`(${POPOVER})?.contains(document.activeElement) === true`, { timeoutMs: 5000, label: 'focus in popover' }).catch(() => {});
@@ -262,6 +262,7 @@ async function main() {
       const viewWidth = await cdp.evaluate('innerWidth');
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: 300, deviceScaleFactor: 1, mobile: false });
       await sleep(600);
+      await cdp.waitFor(`(() => { const p = ${POPOVER}; return !!p && p.scrollHeight > p.clientHeight + 1; })()`, { timeoutMs: 5000, label: 'popover re-measured in the short window' }).catch(() => {});
       const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); return { overflowY: s.overflowY, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, bottom: p.getBoundingClientRect().bottom, inner: innerHeight }; })()`);
       check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.bottom <= short.inner + 1, 'in a 300px-tall window the popover panel itself scrolls (scrollHeight > clientHeight) and stays inside the window', short);
       await shot('03a-short-window.png');
@@ -283,6 +284,7 @@ async function main() {
     await cdp.evaluate(`(${entry(3)})?.querySelector('button').focus()`);
     await press(cdp, KEY.tab);
     check((await cdp.evaluate(`document.activeElement === (${del})`)) === true, 'Tab from the entry reaches its delete button');
+    await cdp.waitFor(`getComputedStyle(${del}).color === ${JSON.stringify(destructive)}`, { timeoutMs: 3000, label: 'delete icon colour transition settled' }).catch(() => {});
     const focused = await colour(del);
     check(focused === destructive, 'delete icon colour on focus-visible is --destructive', { focused, destructive });
     await shot('02-delete-focus-visible.png');
