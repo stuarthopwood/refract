@@ -287,7 +287,7 @@ async function scenarioD(ctx) {
   await send(`work CALLS:${THRESHOLD + 1}`);
   const text = await until(async () => {
     const t = await banner();
-    return t.includes('Long conversation') ? t : null;
+    return t.includes('Long Conversation') ? t : null;
   }, { label: 'long-conversation banner' });
   await sleep(500);
   await shot('D-banner-setting-off.png');

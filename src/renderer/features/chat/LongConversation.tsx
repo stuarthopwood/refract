@@ -5,6 +5,7 @@
 // threshold per Conversation, never per call and never on load; Hand off progress is announced
 // through a second polite status.
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react'
+import { cn } from '@/lib/utils'
 import type { ComposerBanner } from './composerBanners'
 import { Button } from '@/components/ui/button'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
@@ -22,7 +23,7 @@ import { ReadoutItem } from './readout/ReadoutItem'
 export function handOffReason(status: string | undefined, handingOff: boolean): string | null {
   if (handingOff) return 'Handing off…'
   if (status === 'idle') return null
-  return status === 'stopped' ? 'Restart the Session to hand off.' : 'Available when the Session is idle'
+  return status === 'stopped' ? 'Start the agent to hand off.' : 'Available when the Session is idle'
 }
 
 function useHandOff(sessionId: string) {
@@ -93,8 +94,9 @@ interface ChipViewProps {
 // The reason is visually hidden so the narrow Status line keeps one short row; the button still points at it.
 export function LongConversationChipView({ calls, reason, disabled, reasonId, onHandOff }: ChipViewProps) {
   return (
-    <ReadoutItem>
-      <span>{`Long Conversation, ${calls} model calls`}</span>
+    <ReadoutItem className="min-w-0 max-w-full shrink">
+      <span aria-hidden className="min-w-0 truncate" title={`Long Conversation, ${calls} calls`}>{`Long Conversation, ${calls} calls`}</span>
+      <span className="sr-only">{`Long Conversation, ${calls} model calls`}</span>
       <Button
         type="button"
         variant="ghost"
@@ -102,7 +104,7 @@ export function LongConversationChipView({ calls, reason, disabled, reasonId, on
         aria-label="Hand off this Conversation"
         aria-disabled={disabled}
         aria-describedby={reason ? reasonId : undefined}
-        className={ARIA_DISABLED_DIM_CLASS}
+        className={cn(ARIA_DISABLED_DIM_CLASS, 'shrink-0')}
         onClick={onHandOff}
       >
         Hand off
@@ -256,6 +258,10 @@ export function useLongConversationBanners(sessionId: string): ComposerBanner[] 
   const handOff = useHandOff(sessionId)
   const handOffNowFocused = useRef(false)
 
+  useEffect(() => {
+    if (error === null) handOffNowFocused.current = false
+  }, [error])
+
   // Runs after the commit that removed the button, when focus has already fallen back to <body>.
   useLayoutEffect(() => {
     const active = document.activeElement
@@ -278,6 +284,7 @@ export function useLongConversationBanners(sessionId: string): ComposerBanner[] 
     errorReasonId: `long-conversation-error-reason-${sessionId}`,
     bannerReasonId: `long-conversation-banner-reason-${sessionId}`,
     onDismissError: () => {
+      handOffNowFocused.current = false
       useTokenGuardCallsStore.getState().dismissHandoffError(sessionId)
       focusSessionPane(sessionId)
     },

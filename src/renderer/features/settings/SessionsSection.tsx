@@ -74,7 +74,7 @@ export function SessionsSection() {
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
       </SettingsGroup>
-      <SettingsGroup title="Long conversations">
+      <SettingsGroup title="Long Conversations">
         <AutoHandoffSetting />
       </SettingsGroup>
       <UseManagersGroup />

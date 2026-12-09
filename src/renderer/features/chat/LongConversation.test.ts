@@ -76,12 +76,12 @@ describe('handOffReason', () => {
   })
 
   it('says a handoff is in flight, whatever the status', () => {
-    expect(handOffReason('idle', true)).toBe('Handing off...')
-    expect(handOffReason('stopped', true)).toBe('Handing off...')
+    expect(handOffReason('idle', true)).toBe('Handing off…')
+    expect(handOffReason('stopped', true)).toBe('Handing off…')
   })
 
   it('tells the user to restart a stopped Session', () => {
-    expect(handOffReason('stopped', false)).toBe('Restart the Session to hand off.')
+    expect(handOffReason('stopped', false)).toBe('Start the agent to hand off.')
   })
 
   it.each(['running', 'starting', undefined])('says the Session must be idle while it is %s', (status) => {
@@ -105,16 +105,18 @@ describe('LongConversationChipView', () => {
   const chip = (extra: Partial<Parameters<typeof LongConversationChipView>[0]> = {}): string =>
     renderToStaticMarkup(createElement(LongConversationChipView, { calls: 320, reason: null, disabled: false, reasonId: 'chip-reason', onHandOff: () => {}, ...extra }))
 
-  it('shows the count in model calls and a Hand off button named for the Conversation', () => {
+  it('shows the short visible count and a Hand off button named for the Conversation', () => {
     const html = chip()
-    expect(html).toContain('Long Conversation, 320 model calls')
+    expect(html).toContain('title="Long Conversation, 320 calls"')
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*>Long Conversation, 320 calls<\/span>/)
+    expect(html).toMatch(/<span class="sr-only">Long Conversation, 320 model calls<\/span>/)
     expect(html).toMatch(/<button[^>]*aria-label="Hand off this Conversation"[^>]*>Hand off<\/button>/)
   })
 
   it('keeps the reason out of the readout row but linked to the button', () => {
-    const html = chip({ disabled: true, reason: 'Restart the Session to hand off.' })
+    const html = chip({ disabled: true, reason: 'Start the agent to hand off.' })
     expect(html).toContain('aria-describedby="chip-reason"')
-    expect(html).toMatch(/<span id="chip-reason" class="sr-only">Restart the Session to hand off\.<\/span>/)
+    expect(html).toMatch(/<span id="chip-reason" class="sr-only">Start the agent to hand off\.<\/span>/)
     expect(html).toContain('aria-disabled="true"')
   })
 
@@ -193,8 +195,8 @@ describe('longConversationEntries', () => {
   })
 
   it('does not add a second stop to a reason that already ends in one', () => {
-    const [entry] = longConversationEntries(state({ handOff: { disabled: true, reason: 'Restart the Session to hand off.', run: () => {} } }))
-    expect(markup(entry?.detail)).toContain('> Restart the Session to hand off.<')
+    const [entry] = longConversationEntries(state({ handOff: { disabled: true, reason: 'Start the agent to hand off.', run: () => {} } }))
+    expect(markup(entry?.detail)).toContain('> Start the agent to hand off.<')
     expect(markup(entry?.detail)).not.toContain('..')
   })
 
@@ -325,7 +327,7 @@ describe('longConversationEntries with Automatic handoff', () => {
   ])('never leaves a button describedby id without its text in the same banner (%s)', (_name, base) => {
     const reasons = [
       { disabled: true, reason: 'Available when the Session is idle', run: () => {} },
-      { disabled: true, reason: 'Restart the Session to hand off.', run: () => {} },
+      { disabled: true, reason: 'Start the agent to hand off.', run: () => {} },
       { disabled: true, reason: 'Handing off…', run: () => {} }
     ]
     for (const handOff of reasons) {
