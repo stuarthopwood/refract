@@ -1,14 +1,20 @@
-// IPC handler for `settings.setPersonalAgentCharacter(enabled)` (#2512).
+// IPC handlers for `settings.setPersonalAgentCharacter(enabled)` and
+// `settings.setPersonalAgentCharacterId(id)` (#2512).
 use serde_json::Value;
 
 use super::settings::require_bool;
-use super::{AppState, Dispatcher, HandlerFuture, IpcError};
+use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
+use crate::avatar::manifest::is_known_character_id;
 
 pub fn register(d: &mut Dispatcher) {
     // A string literal, so scripts/check-parity.mjs can see the registration.
     d.register(
         "settings.setPersonalAgentCharacter",
         settings_set_personal_agent_character,
+    );
+    d.register(
+        "settings.setPersonalAgentCharacterId",
+        settings_set_personal_agent_character_id,
     );
 }
 
@@ -20,6 +26,29 @@ pub fn settings_set_personal_agent_character(state: AppState, args: Vec<Value>) 
             .lock()
             .await
             .set_personal_agent_character(enabled)
+            .await
+            .map_err(|err| IpcError::new("settings-write-failed", err.to_string()))?;
+        let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
+        state.session_manager.emit_settings_changed(&value_json);
+        Ok(value_json)
+    })
+}
+
+pub fn settings_set_personal_agent_character_id(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let id = match arg_str(&args, 0) {
+            Some(id) if is_known_character_id(id) => id.to_string(),
+            _ => {
+                return Err(invalid_argument(
+                    "settings.setPersonalAgentCharacterId expects the id of a bundled character",
+                ))
+            }
+        };
+        let value = state
+            .settings
+            .lock()
+            .await
+            .set_personal_agent_character_id(&id)
             .await
             .map_err(|err| IpcError::new("settings-write-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
@@ -121,5 +150,53 @@ mod tests {
 
         assert_eq!(err.code, "settings-write-failed");
         assert!(emitted.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_or_non_string_id_is_refused_without_a_write_or_an_event() {
+        let (state, events) = make_state().await;
+        let emitted: Arc<StdMutex<Vec<Value>>> = Arc::default();
+        let sink = emitted.clone();
+        events.set_settings_probe(move |value| sink.lock().unwrap().push(value.clone()));
+
+        for args in [
+            vec![json!("skippy")],
+            vec![json!("")],
+            vec![json!("BOT-2")],
+            vec![json!(1)],
+            vec![json!(null)],
+            vec![],
+        ] {
+            let err = settings_set_personal_agent_character_id(state.clone(), args.clone())
+                .await
+                .expect_err("only a bundled id is accepted");
+            assert_eq!(err.code, "invalid-argument", "{args:?}");
+        }
+        assert_eq!(
+            state.settings.lock().await.get().personal_agent_character_id,
+            "bot-1"
+        );
+        assert!(emitted.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bundled_id_persists_and_emits_the_whole_settings_row_once() {
+        let (state, events) = make_state().await;
+        let emitted: Arc<StdMutex<Vec<Value>>> = Arc::default();
+        let sink = emitted.clone();
+        events.set_settings_probe(move |value| sink.lock().unwrap().push(value.clone()));
+
+        let result = settings_set_personal_agent_character_id(state.clone(), vec![json!("girl-1")])
+            .await
+            .expect("a bundled id is accepted");
+
+        assert_eq!(result["personalAgentCharacterId"], json!("girl-1"));
+        assert_eq!(
+            state.settings.lock().await.get().personal_agent_character_id,
+            "girl-1"
+        );
+        let emitted = emitted.lock().unwrap();
+        assert_eq!(emitted.len(), 1, "exactly one settings:changed per call");
+        assert_eq!(emitted[0], result);
     }
 }

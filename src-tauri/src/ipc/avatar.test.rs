@@ -3,13 +3,42 @@ use crate::avatar::test_support::{make_state, personal_id, project_id};
 use serde_json::json;
 
 #[tokio::test]
-async fn get_manifest_returns_the_validated_bundled_view() {
+async fn get_characters_lists_the_six_bundled_characters_and_the_default() {
     let state = make_state().await;
-    let view = avatar_get_manifest(state, vec![]).await.expect("manifest");
-    assert_eq!(view["id"], "default");
+    let view = avatar_get_characters(state, vec![])
+        .await
+        .expect("characters");
+    assert_eq!(view["defaultCharacterId"], "bot-1");
+    let ids: Vec<_> = view["characters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["bot-1", "bot-2", "bot-3", "bot-4", "girl-1", "holo-1"]);
+    assert_eq!(view["characters"][0]["frames"]["idle"], "idle.png");
+}
+
+#[tokio::test]
+async fn get_manifest_follows_the_selected_character_and_defaults_to_bolt() {
+    let state = make_state().await;
+    let view = avatar_get_manifest(state.clone(), vec![])
+        .await
+        .expect("manifest");
+    assert_eq!(view["id"], "bot-1");
     assert_eq!(view["canvasResolution"], 512);
-    assert_eq!(view["frames"]["idle"], "idle.png");
     assert_eq!(view["emotionToFrame"]["sleepy"], "idle");
+
+    state
+        .settings
+        .lock()
+        .await
+        .set_personal_agent_character_id("holo-1")
+        .await
+        .unwrap();
+    let view = avatar_get_manifest(state, vec![]).await.expect("manifest");
+    assert_eq!(view["id"], "holo-1");
+    assert_eq!(view["shortName"], "Halo");
 }
 
 #[tokio::test]

@@ -1,4 +1,5 @@
-// `avatar.getManifest`, `avatar.getState` and `avatar.userActive` (spec 152, contract avatar-ipc.md).
+// `avatar.getCharacters`, `avatar.getManifest`, `avatar.getState` and `avatar.userActive` (spec 152,
+// contract avatar-ipc.md).
 
 use std::time::Instant;
 
@@ -6,10 +7,11 @@ use serde_json::Value;
 
 use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 use crate::avatar::driver::AvatarSignal;
-use crate::avatar::manifest::{AvatarManifest, BUNDLED_MANIFEST_JSON};
+use crate::avatar::manifest::bundled_catalog;
 
 pub fn register(d: &mut Dispatcher) {
     // String literals, so scripts/check-parity.mjs can see the registrations.
+    d.register("avatar.getCharacters", avatar_get_characters);
     d.register("avatar.getManifest", avatar_get_manifest);
     d.register("avatar.getState", avatar_get_state);
     d.register("avatar.userActive", avatar_user_active);
@@ -24,15 +26,20 @@ fn session_id_arg<'a>(args: &'a [Value], channel: &str) -> Result<&'a str, IpcEr
     }
 }
 
-pub fn avatar_get_manifest(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
+/// Every bundled character plus the default id, for the Settings picker.
+pub fn avatar_get_characters(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        // Bundled and tested, so a failure here is a build defect, not a user error.
-        let manifest = AvatarManifest::from_json_str(BUNDLED_MANIFEST_JSON)
-            .map_err(|err| IpcError::new("manifest-invalid", err.to_string()))?;
-        manifest
-            .validate()
-            .map_err(|err| IpcError::new("manifest-invalid", err.to_string()))?;
-        Ok(serde_json::to_value(manifest.view()).expect("the view is always JSON-serialisable"))
+        Ok(serde_json::to_value(bundled_catalog().view())
+            .expect("the view is always JSON-serialisable"))
+    })
+}
+
+/// The manifest of the selected character; the catalog is validated once at first use.
+pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let id = state.settings.lock().await.get().personal_agent_character_id;
+        Ok(serde_json::to_value(bundled_catalog().resolve(&id).view())
+            .expect("the view is always JSON-serialisable"))
     })
 }
 

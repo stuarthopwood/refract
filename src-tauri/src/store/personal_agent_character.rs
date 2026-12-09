@@ -2,16 +2,33 @@
 use serde_json::{json, Map, Value};
 
 use super::{Settings, SettingsStore};
+use crate::avatar::manifest::{is_known_character_id, DEFAULT_CHARACTER_ID};
 
 pub(super) const KEY: &str = "personalAgentCharacter";
+pub(super) const ID_KEY: &str = "personalAgentCharacterId";
 
 /// Default on: an absent or non-boolean value reads as on.
 pub(super) fn parse(object: &Map<String, Value>) -> bool {
     object.get(KEY).and_then(Value::as_bool).unwrap_or(true)
 }
 
+/// An absent, non-string or unknown stored id reads as the default character, so a stale value
+/// (a retired character, a hand edit) never reaches the renderer.
+pub(super) fn parse_id(object: &Map<String, Value>) -> String {
+    object
+        .get(ID_KEY)
+        .and_then(Value::as_str)
+        .filter(|id| is_known_character_id(id))
+        .unwrap_or(DEFAULT_CHARACTER_ID)
+        .to_string()
+}
+
 pub(super) fn write(map: &mut Map<String, Value>, settings: &Settings) {
     map.insert(KEY.to_string(), json!(settings.personal_agent_character));
+    map.insert(
+        ID_KEY.to_string(),
+        json!(settings.personal_agent_character_id),
+    );
 }
 
 impl SettingsStore {
@@ -22,6 +39,15 @@ impl SettingsStore {
     ) -> std::io::Result<Settings> {
         let next = Settings {
             personal_agent_character: enabled,
+            ..self.data.clone()
+        };
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setPersonalAgentCharacterId(id)`; the caller has checked the id is bundled.
+    pub async fn set_personal_agent_character_id(&mut self, id: &str) -> std::io::Result<Settings> {
+        let next = Settings {
+            personal_agent_character_id: id.to_string(),
             ..self.data.clone()
         };
         self.persist_whole(next).await
@@ -89,5 +115,53 @@ mod tests {
         let reopened = SettingsStore::open(&dir).await.unwrap();
         assert!(reopened.get().personal_agent_character);
         assert_eq!(reopened.serialize_for_disk()[KEY], json!(true));
+    }
+
+    #[test]
+    fn parse_id_defaults_to_bolt_and_maps_unknown_or_malformed_values_to_it() {
+        assert_eq!(parse_id(&Map::new()), "bot-1");
+        for bad in [json!("skippy"), json!("default"), json!(""), json!(3), json!(null)] {
+            let object = json!({ ID_KEY: bad });
+            assert_eq!(parse_id(object.as_object().unwrap()), "bot-1", "{object}");
+        }
+        let object = json!({ ID_KEY: "girl-1" });
+        assert_eq!(parse_id(object.as_object().unwrap()), "girl-1");
+    }
+
+    #[tokio::test]
+    async fn a_fresh_store_picks_bolt() {
+        let store = SettingsStore::open(&scratch_dir().await).await.unwrap();
+        assert_eq!(store.get().personal_agent_character_id, "bot-1");
+    }
+
+    #[tokio::test]
+    async fn a_saved_id_round_trips_and_leaves_the_switch_alone() {
+        let dir = scratch_dir().await;
+        let mut store = SettingsStore::open(&dir).await.unwrap();
+        store.set_personal_agent_character(false).await.unwrap();
+        let saved = store.set_personal_agent_character_id("holo-1").await.unwrap();
+        assert_eq!(saved.personal_agent_character_id, "holo-1");
+
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        let settings = reopened.get();
+        assert_eq!(settings.personal_agent_character_id, "holo-1");
+        assert!(!settings.personal_agent_character);
+        assert_eq!(reopened.serialize_for_disk()[ID_KEY], json!("holo-1"));
+        let wire = serde_json::to_value(&settings).unwrap();
+        assert_eq!(wire[ID_KEY], json!("holo-1"));
+        assert!(!settings.extra.contains_key(ID_KEY));
+    }
+
+    #[tokio::test]
+    async fn a_stored_unknown_id_reads_as_bolt() {
+        let dir = scratch_dir().await;
+        tokio::fs::write(
+            dir.join("settings.json"),
+            json!({ ID_KEY: "skippy" }).to_string(),
+        )
+        .await
+        .unwrap();
+        let store = SettingsStore::open(&dir).await.unwrap();
+        assert_eq!(store.get().personal_agent_character_id, "bot-1");
     }
 }
