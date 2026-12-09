@@ -1,5 +1,5 @@
 // Scratch-confinement guard, evidence copying and the hit-test probe for scripts/verify-tauri-2483.mjs.
-import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pressKey } from './verify-tauri-session-list-helpers.mjs';
@@ -19,6 +19,14 @@ export function assertUnderScratch(dir, name) {
   const realProbe = sameCase(realpathSync(probe));
   const realScratch = sameCase(realpathSync(scratchDir));
   if (!strictlyUnder(realProbe + path.sep, realScratch + path.sep) && realProbe !== realScratch) throw refuse();
+}
+
+/** Confines `root` to a direct %TEMP%\scratch\2483-* folder, then empties its data, serve and shots subfolders by literal path so a rerun starts from a clean app. */
+export function resetRunRoot(root, name) {
+  assertUnderScratch(root, name);
+  const resolved = path.resolve(root);
+  if (path.dirname(resolved) !== scratchDir || !path.basename(resolved).startsWith('2483-')) throw new Error(`${name} must be a direct child of ${scratchDir} named 2483-*`);
+  for (const sub of ['data', 'serve', 'shots']) rmSync(path.join(resolved, sub), { recursive: true, force: true });
 }
 
 /** Validates and creates the optional evidence folder; returns its path or null when not requested. */
@@ -175,26 +183,35 @@ export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, log
   mark('session-delete-focus');
 }
 
-/** Deletes a Session from the Manage sessions table through the real path (kebab menu, Delete, keyboard confirm) and asserts focus stays inside that surface: the sidebar hand-off is for the tree layout only. Leaves the screen open for the caller to close; returns the evidence. */
+/** Deletes a Session from the Manage sessions table through the real path (kebab menu, Delete, keyboard confirm) and asserts focus stays inside that surface: the sidebar hand-off is for the tree layout only. Leaves the screen open for the caller to close. */
 export async function runManageSessionsDeleteFocusCheck({ cdp, check, sleep, mark }) {
-  const rowIds = `Array.from(document.querySelectorAll('[aria-label="All sessions across projects"] [data-session-open]')).map((b) => b.getAttribute('data-session-open'))`;
-  const inList = (id) => `(${MANAGE_LIST})?.querySelector('[data-session-open="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
+  // The table layout (SessionRowTable.tsx) carries no data-session-open, so its rows are the list's own items and the Session is named by its kebab label.
+  const rows = `Array.from(document.querySelectorAll('[aria-label="All sessions across projects"] > li'))`;
+  const rowState = () => cdp.evaluate(`({ surfaceOpen: !!document.querySelector('[aria-label="Back to chat"]'), listPresent: !!(${MANAGE_LIST}), rows: ${rows}.length })`);
+  const logRows = async (when) => console.log(`manage-sessions-rows ${new Date().toISOString()} ${when}: selector '[aria-label="All sessions across projects"] > li', ${JSON.stringify(await rowState())}`);
   await cdp.click(`document.querySelector('[data-profile-name-button]')`);
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Manage sessions')`);
-  await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]') && ${rowIds}.length >= 2`, { timeoutMs: 15_000, label: 'Manage sessions open with at least two rows' });
-  const id = (await cdp.evaluate(rowIds))[0];
-  const kebab = KEBAB_OF(`(${inList(id)})?.closest('li')`);
+  await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]') && ${rows}.length >= 2`, { timeoutMs: 15_000, label: 'Manage sessions open with at least two rows' }).catch(async (err) => {
+    await logRows('wait timed out');
+    throw err;
+  });
+  await logRows('wait satisfied');
+  const rowsBefore = (await rowState()).rows;
+  const victim = `window.__manageVictim`;
+  const name = await cdp.evaluate(`(() => { const li = ${rows}[0]; window.__manageVictim = li; return (${KEBAB_OF(victim)})?.getAttribute('aria-label') ?? null; })()`);
+  const kebab = KEBAB_OF(victim);
   await cdp.evaluate(`(() => { clearInterval(window.__manageFocusPoll); window.__manageFocus = []; let last = ''; window.__manageFocusPoll = setInterval(() => { const d = ${MANAGE_ACTIVE}; const k = JSON.stringify([d.tag, d.label, d.body, d.inSidebar, d.inSurface]); if (k !== last) { last = k; window.__manageFocus.push(d); } }, 25); })()`);
   const startedAt = Date.now();
   await deleteThroughKebabAndDialog(cdp, kebab);
-  await cdp.waitFor(`!${inList(id)}`, { timeoutMs: 60_000, label: `Manage sessions row ${id} gone` }).catch(() => {});
+  await cdp.waitFor(`!${victim}.isConnected`, { timeoutMs: 60_000, label: `Manage sessions row "${name}" gone` }).catch(() => {});
   const goneAt = Date.now();
   await sleep(1000);
   const after = await cdp.evaluate(MANAGE_ACTIVE);
   const timeline = await cdp.evaluate('window.__manageFocus.slice()');
   await cdp.evaluate(`clearInterval(window.__manageFocusPoll)`);
-  console.log(`manage-sessions-delete-focus ${id}: startedAt ${startedAt}, goneAt ${goneAt}, after ${JSON.stringify(after)}, timeline ${JSON.stringify(timeline)}`);
-  check(!(await cdp.evaluate(inList(id))), `the Manage sessions row ${id} was deleted through the kebab menu and the confirm dialog`, { after, timeline });
+  const rowsAfter = (await rowState()).rows;
+  console.log(`manage-sessions-delete-focus "${name}": startedAt ${startedAt}, goneAt ${goneAt}, rows ${rowsBefore} -> ${rowsAfter}, after ${JSON.stringify(after)}, timeline ${JSON.stringify(timeline)}`);
+  check(!!name && (await cdp.evaluate(`!${victim}.isConnected`)) && rowsAfter === rowsBefore - 1, `the Manage sessions row "${name}" was deleted through the kebab menu and the confirm dialog`, { rowsBefore, rowsAfter, after, timeline });
   check(!timeline.some((d) => d.inSidebar) && !after.body && after.inSurface, 'deleting a Session from Manage sessions never moves focus into the sidebar and leaves it inside the Manage sessions surface, not on the page body', { after, timeline });
   await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
   await cdp.waitFor(`!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 10_000, label: 'back in chat' });

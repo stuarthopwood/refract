@@ -12,7 +12,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
 import { runLayoutChecks } from './verify-tauri-2483-layout.mjs';
-import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression, diagnoseNewConversation, runSessionDeleteFocusChecks, FAILED_DELETE_SNAPSHOT } from './verify-tauri-2483-probes.mjs';
+import { resetRunRoot, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression, diagnoseNewConversation, runSessionDeleteFocusChecks, FAILED_DELETE_SNAPSHOT } from './verify-tauri-2483-probes.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -21,8 +21,8 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = process.env.REFRACT_2483_ROOT;
 const EXE = process.env.REFRACT_2483_EXE;
 if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2483_ROOT and REFRACT_2483_EXE');
-// Scratch only: the run deletes files under ROOT, so it must sit strictly inside %TEMP%\scratch.
-assertUnderScratch(ROOT, 'REFRACT_2483_ROOT');
+// Scratch only: the run deletes files under ROOT, so it must sit strictly inside %TEMP%\scratch; the previous run's data, serve and shots folders are emptied first.
+resetRunRoot(ROOT, 'REFRACT_2483_ROOT');
 mkdirSync(ROOT, { recursive: true });
 const EVIDENCE = prepareEvidenceDir(process.env.REFRACT_2483_EVIDENCE);
 const SHOTS = path.join(ROOT, 'shots');
