@@ -52,7 +52,8 @@ fn is_personal_in(store: &RegistryStore, session_id: &str) -> bool {
 }
 
 async fn is_personal(registry: &tokio::sync::Mutex<RegistryStore>, session_id: &str) -> bool {
-    is_personal_in(&registry.lock().await, session_id)
+    let store = registry.lock().await;
+    is_personal_in(&store, session_id)
 }
 
 /// Tracks the Session, seeds its pose from the current status (the watch only reports changes), then
