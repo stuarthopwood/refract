@@ -46,7 +46,7 @@ const PRODUCTION_BUDGETS: ChangesStatusBudgets = ChangesStatusBudgets {
     diff: Duration::from_secs(5),
     overall: Duration::from_secs(10),
 };
-// Tests get longer budgets: a parallel `cargo test` run on Windows can push the git spawns past 10 s (#2813).
+// Tests get longer budgets: a parallel `cargo test` run on Windows can push the git spawns past 10 s.
 const TEST_BUDGETS: ChangesStatusBudgets = ChangesStatusBudgets {
     status: Duration::from_secs(60),
     diff: Duration::from_secs(30),

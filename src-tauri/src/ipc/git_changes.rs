@@ -10,7 +10,7 @@ use crate::fs::worktree_access::{read_guard_bounded, write_guard_bounded};
 use crate::git::changes_diff::diff_text;
 use crate::git::changes_discard::{discard_files, DiscardGroup};
 use crate::git::changes_status::{
-    commit as git_commit, read_changes_status, stage_files, unstage_files, ChangesStatusError,
+    commit as git_commit, read_changes_status, stage_files, unstage_files,
 };
 use crate::git::git::{GitError, GitErrorCode};
 use crate::git::repo_trust::RepoTrust;
@@ -131,7 +131,7 @@ pub(super) async fn finish_mutation(state: &AppState, session_id: &str) {
 }
 
 /// A status read that timed out or failed must never look like success to a mutation.
-fn status_unreadable(_error: ChangesStatusError) -> IpcError {
+fn status_unreadable() -> IpcError {
     map_git_error(GitError::new(
         GitErrorCode::GitFailed,
         "Couldn't read this worktree's Git status",
@@ -237,7 +237,7 @@ pub fn git_changes_stage_all(state: AppState, args: Vec<Value>) -> HandlerFuture
                 .map_err(map_git_error)?;
             let snapshot = read_changes_status(&worktree_path, &base_branch)
                 .await
-                .map_err(status_unreadable)?;
+                .map_err(|_| status_unreadable())?;
             let paths: Vec<String> = match group.as_str() {
                 "changes" => snapshot
                     .groups
@@ -282,7 +282,7 @@ pub fn git_changes_unstage_all(state: AppState, args: Vec<Value>) -> HandlerFutu
                 .map_err(map_git_error)?;
             let snapshot = read_changes_status(&worktree_path, &base_branch)
                 .await
-                .map_err(status_unreadable)?;
+                .map_err(|_| status_unreadable())?;
             let paths: Vec<String> = snapshot
                 .groups
                 .staged

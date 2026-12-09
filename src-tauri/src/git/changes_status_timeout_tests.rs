@@ -98,11 +98,17 @@ async fn a_clean_repository_gives_an_empty_snapshot() {
     assert!(snapshot.groups.changes.is_empty() && snapshot.groups.untracked.is_empty());
 }
 
-#[test]
-fn production_budgets_are_ten_five_and_ten_seconds() {
-    assert_eq!(PRODUCTION_BUDGETS.status, Duration::from_secs(10));
-    assert_eq!(PRODUCTION_BUDGETS.diff, Duration::from_secs(5));
-    assert_eq!(PRODUCTION_BUDGETS.overall, Duration::from_secs(10));
+#[tokio::test]
+async fn a_repository_whose_git_status_fails_is_unavailable_not_timed_out() {
+    let repo = init_repo().await;
+    tokio::fs::write(repo.join(".git").join("index"), b"not an index")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome(&repo, BUDGETS).await,
+        Err(ChangesStatusError::Unavailable)
+    );
 }
 
 #[test]

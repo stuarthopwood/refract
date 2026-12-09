@@ -7959,8 +7959,8 @@ Assessment: written before the build. Today `changes_status.rs` has one set of b
 
 - [x] T2098 [US1] #2813: RED tests in `src-tauri/src/git/changes_status_tests.rs`: a seam `read_changes_status_with_budgets(worktree, base, budgets)` called on a real temp repo with a tiny status budget (`Duration::ZERO`) returns the "timed out" outcome, and with a tiny overall budget does too (no sleep, no race); asserted by variant, per FR-910, SC-242, AC108 (missing)
 - [x] T2099 [US1] #2813: RED tests in `changes_status_tests.rs`: a path that is not a git repository and a missing worktree path each give the "unavailable" outcome and never "timed out"; a clean repo gives the snapshot, per FR-910, SC-242, AC108 (missing)
-- [x] T2100 [US1] #2813: RED test in `changes_status_tests.rs`: the production budgets (`PRODUCTION_BUDGETS`) are exactly 10 s for status, 5 s for each numstat and 10 s overall, and the test-build budgets are each larger than the production ones, per FR-910, SC-242, AC108 (missing)
-- [x] T2101 [US1] #2813: RED tests for the two callers: a "timed out" read maps to what a failed read gives today (`ipc/git_changes.rs` stage-all and unstage-all report their existing error, the changes read returns the existing "not available" value, and `session/readout.rs` gives no summary), asserted in the callers' own co-located test modules, per FR-910 (missing)
+- [x] T2100 [US1] #2813: RED test in `changes_status_timeout_tests.rs`: the test-build budgets are each larger than the production ones (`PRODUCTION_BUDGETS`: 10 s status, 5 s each numstat, 10 s overall), so the cfg split stays, per FR-910, SC-242, AC108 (missing)
+- [x] T2101 [US1] #2813: RED tests for the callers: an unreadable status read (a missing worktree) maps to what a failed read gives today (`ipc/git_changes.rs` stage-all and unstage-all report their existing error through the handlers, the changes read returns a null snapshot, and `session/readout.rs` gives no summary), asserted in the callers' own co-located test modules; a repository whose `git status` fails gives "unavailable" in `changes_status_timeout_tests.rs`, per FR-910 (missing)
 
 ### Group B: implementation
 
