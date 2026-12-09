@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged, citeScreenshots } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate, pressKey, ARCHIVED_TRIGGER_FINDER, groupState } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, pressKey, ARCHIVED_TRIGGER_FINDER, groupState } from './verify-tauri-session-list-helpers.mjs';
 import { HISTORY_DIALOG_FINDER, rowButtonFinder } from './verify-439-history-truncate-fixtures.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -145,7 +145,7 @@ async function main() {
     };
     const newSession = async (label) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      await createSessionViaQuickCreate(cdp, repoName);
+      await createSessionDecliningTrustIfAsked(cdp, repoName);
       const found = await latestSessionIdAndName(cdp, repoName, before);
       await waitForSessionStatus(cdp, found.id, 'idle');
       const sent = await cdp.evaluate(`window.refract.chat.send(${JSON.stringify(found.id)}, ${JSON.stringify(`First message of ${label}`)})`);

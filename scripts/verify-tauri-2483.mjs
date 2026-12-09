@@ -11,7 +11,7 @@ import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertEx
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
-import { addRepository, createSessionViaQuickCreate, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -127,7 +127,7 @@ async function main() {
     const focusOnHistory = (id) => cdp.evaluate(`document.activeElement === (${historyButton(id)})`);
     const newSession = async (message) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      await createSessionViaQuickCreate(cdp, repoName);
+      await createSessionDecliningTrustIfAsked(cdp, repoName);
       const found = await latestSessionIdAndName(cdp, repoName, before);
       await waitForSessionStatus(cdp, found.id, 'idle');
       if (message) {
