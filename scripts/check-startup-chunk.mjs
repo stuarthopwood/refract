@@ -11,9 +11,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // and token names Lezer's Markdown grammar declares. The chat's remark/micromark stack uses none of them.
 export const MARKERS = ['\u037c', 'cm-editor', 'cm-content', 'cm-scroller', 'tabFocusMode', 'ATXHeading1', 'FencedCode'];
 
-// A built frame is `assets/<frame>-<hash>.png` (a source path keeps `assets/<id>/<frame>.png`); an inlined one is a PNG
-// data URI. Keep the frame names in step with AVATAR_FRAME_KEYS in features/character/types.ts.
-export const FRAME_REFERENCE = /assets\/(?:[\w-]+\/)?(?:idle|working|thinking|excited|surprised|concerned)(?:-[\w-]+)?\.png|data:image\/png;base64,/;
+// A built frame is `assets/<frame>-<hash>.png` (a source path keeps `assets/<id>/<frame>.png`). There is no data-URI branch:
+// every frame is over 90 KB and tauri.vite.config.ts leaves Vite's 4 KB assetsInlineLimit alone, so a frame is never
+// inlined, and a PNG data URI is just as likely some unrelated icon. Keep the frame names in step with AVATAR_FRAME_KEYS in
+// features/character/types.ts.
+export const FRAME_REFERENCE = /assets\/(?:[\w-]+\/)?(?:idle|working|thinking|excited|surprised|concerned)(?:-[\w-]+)?\.png/;
 
 // `from"./x.js"` and a bare `import"./x.js"` are static edges; `import("./x.js")` has a paren, so it is the dynamic edge.
 const STATIC_IMPORT = /(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+\.js)["']/g;
