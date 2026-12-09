@@ -505,26 +505,30 @@ async function main() {
     const refusalFocus = await cdp.evaluate(`({ onButton: document.activeElement === (${currentDelete}), popoverOpen: !!(${POPOVER}), active: ${DESCRIBE_ACTIVE} })`);
     check(refusalFocus.onButton && refusalFocus.popoverOpen && !refusalFocus.active?.body, 'after a refused delete focus returns to that row\'s delete button and the popover stays open', refusalFocus);
     mark('refusal-focus');
-    // L10: a failed delete is reported in the popover's status slot. The failure is real: seed-04's dialog is opened, seed-04 is made current through the IPC, then the stale dialog is confirmed and Rust refuses.
+    // L10: a failed delete is reported in the popover's own role=alert line, never in its role=status slot and never as a toast while the panel is mounted. The failure is real: seed-04's dialog is opened, seed-04 is made current through the IPC, then the stale dialog is confirmed and Rust refuses.
     const seed04 = (await ipc(d.id)).find((c) => c.file.includes('_seed-04.jsonl'))?.file ?? null;
     await cdp.click(deleteOf(4));
     await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation for seed-04' });
+    const dialogTitle = await cdp.evaluate(`(${alert})?.querySelector('[data-slot="alert-dialog-title"]')?.textContent.trim().match(/^Delete “(.*)”\\?$/)?.[1] ?? null`);
     const switchedBehind = seed04 ? await cdp.evaluate(`window.refract.conversations.open(${JSON.stringify(d.id)}, ${JSON.stringify(seed04)}).then((r) => r.ok)`) : false;
-    let toastShown = false;
     if (switchedBehind) {
       await cdp.click(confirmButton);
-      toastShown = await cdp.waitFor(`!!document.querySelector('[data-sonner-toast] [data-close-button]')`, { timeoutMs: 15_000, label: 'failure toast' }).catch(() => false);
-    }
-    if (toastShown) {
-      check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open while the failure toast is up');
-      // The toast sits outside Radix's layer, so under the modal popover it inherits body pointer-events:none and cannot be clicked (#2831). Recorded, not judged.
-      observe('failure toast at rest under the modal popover', await cdp.evaluate(toastHitProbeExpression(TOAST_CLOSE)));
+      await cdp.waitFor(`(window.__deleteResults ?? []).some((r) => r && r.ok === false)`, { timeoutMs: 15_000, label: 'the stale delete failed' }).catch(() => false);
+      await cdp.waitFor(`!(${alert})`, { timeoutMs: 10_000, label: 'delete dialog closed' }).catch(() => {});
       const failureText = await cdp.evaluate(`(window.__deleteResults ?? []).filter((r) => r && r.ok === false).map((r) => r.error?.message ?? null).pop() ?? null`);
-      const slotText = () => cdp.evaluate(STATUS_SLOT);
-      const inSlot = failureText ? await cdp.waitFor(`(${STATUS_SLOT}).includes(${JSON.stringify(failureText)})`, { timeoutMs: 5000, label: 'failure text in the popover status slot' }).catch(() => false) : false;
-      check(!!inSlot, 'the delete failure text appears in the popover\'s status slot', { failureText, slotText: await slotText() });
+      // DialogError prefixes the line with a screen-reader-only "Error: ", so the alert's text is exactly that prefix plus the line.
+      const expectedLine = failureText && dialogTitle ? `Could not delete “${dialogTitle}”: ${failureText}` : null;
+      const POPOVER_ALERTS = `Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="alert"]')).map((el) => el.textContent.trim()).filter(Boolean)`;
+      const inAlert = expectedLine ? await cdp.waitFor(`(${POPOVER_ALERTS}).includes(${JSON.stringify(`Error: ${expectedLine}`)})`, { timeoutMs: 5000, label: 'failure line in the popover alert' }).catch(() => false) : false;
+      observe('failed delete: alerts, statuses and toasts', await cdp.evaluate(`({ alerts: Array.from(document.querySelectorAll('[role="alert"]')).map((el) => ({ text: el.textContent.trim(), inPopover: !!el.closest('[data-slot="popover-content"]') })), statuses: Array.from(document.querySelectorAll('[role="status"]')).map((el) => ({ text: el.textContent.trim(), inPopover: !!el.closest('[data-slot="popover-content"]') })), toasts: Array.from(document.querySelectorAll('[data-sonner-toast]')).map((el) => el.textContent.trim()) })`));
+      check(!!inAlert, 'the delete failure line "Could not delete “<title>”: <message>" is in the popover\'s role=alert', { dialogTitle, failureText, expectedLine, alerts: await cdp.evaluate(POPOVER_ALERTS) });
+      check(!!failureText && !(await cdp.evaluate(STATUS_SLOT)).includes(failureText), 'the failure text is not in the popover\'s role=status slot', { failureText, slotText: await cdp.evaluate(STATUS_SLOT) });
+      check((await cdp.evaluate(`Array.from(document.querySelectorAll('[data-sonner-toast]')).every((el) => !el.textContent.includes(${JSON.stringify(failureText ?? '')}))`)) === true, 'no failure toast repeats the line while the popover is mounted', failureText);
+      check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open after the failed delete');
+      // A toast left from an earlier step sits outside Radix's layer, so under the modal popover it inherits body pointer-events:none and cannot be clicked (#2831). Recorded, not judged.
+      if (await cdp.evaluate(`!!${TOAST_CLOSE}`)) observe('toast at rest under the modal popover', await cdp.evaluate(toastHitProbeExpression(TOAST_CLOSE)));
     } else {
-      skipCheck('delete failure text in the popover status slot', switchedBehind ? 'the stale delete produced no toast within 15 s' : 'could not make seed-04 current behind the open dialog');
+      skipCheck('delete failure line in the popover alert', 'could not make seed-04 current behind the open dialog');
     }
     mark('failure-toast');
 
@@ -542,13 +546,11 @@ async function main() {
     check((await cdp.evaluate(labelOf)) === `Conversations (${countN})`, `the History label still reads "Conversations (${countN})" after closing`, await cdp.evaluate(labelOf));
     await openPopover(d.id);
     const diag = await diagnoseNewConversation({ cdp, sessionId: d.id, button: popoverButton('New conversation'), popover: POPOVER, labelOf, expected: countN + 1, sleep });
-    const grown = diag.grown;
     observe('New conversation click diagnostics (b)', diag.report);
     await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'popover closes after New conversation' }).catch(() => {});
-    check(grown, `New conversation adds one Conversation (IPC list is ${countN + 1})`, diag.report.timeline);
+    check(diag.grown, `New conversation adds one Conversation (IPC list is ${countN + 1})`, diag.report.timeline);
     await cdp.waitFor(`${labelOf} === 'Conversations (${countN + 1})'`, { timeoutMs: 15_000, label: `label settles to ${countN + 1}` }).catch(() => {});
     check((await cdp.evaluate(labelOf)) === `Conversations (${countN + 1})`, `after creating a Conversation the History label settles to "Conversations (${countN + 1})"`, await cdp.evaluate(labelOf));
-    observe('conversations IPC calls after the label wait (b)', await cdp.evaluate('window.__ipcLog'));
     const labels = await cdp.evaluate('window.__labels');
     observe('History label sequence', labels);
     check(labels.every((l) => l === 'Conversations' || l === `Conversations (${countN})` || l === `Conversations (${countN + 1})`), 'the History label never shows a count other than N or N + 1', labels);

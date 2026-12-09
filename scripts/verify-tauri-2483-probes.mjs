@@ -57,9 +57,9 @@ export function toastHitProbeExpression(closeExpr) {
   })()`;
 }
 
-/** Sends the first message of the started Conversation over the app's own IPC (what a UI send ends in), never by writing the file: the label must grow from the renderer's announce, not from a test-made event. */
+/** Sends the first message of the started Conversation over the app's own IPC (what a UI send ends in), never by writing the file: the label must grow from the renderer's announce, not from a test-made event. The streamed reply keeps the turn open past the transcript-patch debounce, as a real model turn does. */
 async function sendFirstMessage(cdp, sessionId) {
-  return cdp.evaluate(`window.refract.chat.send(${JSON.stringify(sessionId)}, 'First message of the new Conversation')`);
+  return cdp.evaluate(`window.refract.chat.send(${JSON.stringify(sessionId)}, 'First message of the new Conversation STREAM_REPLY:two')`);
 }
 
 /** Clicks the popover's New conversation button while logging what decides the outcome: the button's state and hit-test, every conversations.* IPC call with timing, and the list length over time. A started Conversation is listed only after its first message, so once startNew has answered the helper sends that message through chat.send and the closed History label must follow without any further help. */
