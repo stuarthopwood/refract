@@ -7971,7 +7971,7 @@ Assessment: written before the build. Today `changes_status.rs` has one set of b
 ### Group C: verification (run by the Manager under the build slot, with the cargo environment from the lane brief)
 
 - [x] T2105 [US1] #2813: `cargo test git::changes_status` passes, including the deterministic timeout tests from T2098 to T2100, with each new test shown RED by mutation (remove the `timed_out()` mapping, restore, `git diff --quiet`), per SC-242, AC108
-- [x] T2106 [US1] #2813: the load proof: `cargo test git::` with `RUST_TEST_THREADS=16` three times in a row while the machine is under load, all three green and no `Option::unwrap()` on a `None` in `changes_status_tests`; logs under `%TEMP%\scratch\2813-impl\evidence`; marked to be run by the Manager under the build slot, per SC-242
+- [x] T2106 [US1] #2813: the load proof: `cargo test git::` with `RUST_TEST_THREADS=16` three times in a row while the machine is under load, all three green and no `Option::unwrap()` on a `None` in `changes_status_tests`; logs under `%TEMP%\scratch\2813-hold\evidence`; marked to be run by the Manager under the build slot, per SC-242
 - [x] T2107 [US1] #2813: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `pnpm check:file-size` (nothing added to `scripts/file-size-baseline.json`) and `pnpm check:comment-density` pass, per SC-242
 - [x] T2108 [US1] #2813: the full `pnpm ci:local` at the final HEAD, under the build slot; #2766 is the only allowed failure, per SC-242
 
