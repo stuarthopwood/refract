@@ -7989,6 +7989,7 @@ Coverage (manual analyze, 2026-12-09): FR-910 T2098, T2099, T2100, T2101, T2102,
 
 - [X] T2133 [US1] #2487: `src-tauri/src/preinstalled/user_items.rs`: add `MAX_LISTED_DESCRIPTION_CHARS = 1024` and a description clip that cuts on the last whitespace at or before character 1,024 (characters, not bytes), trims trailing whitespace and appends "…", or hard-cuts at 1,024 characters plus "…" when there is no whitespace; 1,024 or fewer is unchanged; use it in `skills()` (about line 158) and `hooks()` (about line 180); drop the `MAX_DESCRIPTION_CHARS` import so only `MAX_NAME_CHARS` comes from `commands.rs`; `commands.rs` stays unchanged; every T2130 to T2132 test goes GREEN, each shown RED by mutation (log under `%TEMP%\scratch\2487-fix\evidence`), per FR-921, FR-922, SC-247, AC110 (missing)
 - [X] T2134 [US1] #2487: confirm no renderer change is needed: `SettingRow.tsx` (about lines 58 to 60) wraps the full description with no clamp and no Show more, and no renderer file, IPC contract or `FILE_VERSION` changes, per FR-922, AC110 (partial)
+- [X] T2138 [US1] #2487: renderer change superseding T2134: `src/renderer/features/settings/PreinstalledRow.tsx` passes `layout="stacked"` to every row, and `src/renderer/components/settings/SettingRow.tsx` (description span) adds `overflow-wrap: anywhere`; `scripts/verify-tauri-2487.mjs` measures overflow and action-button squeeze at 390, 448 and 640 px, per FR-924, AC110
 
 ### Group C: live check and verification
 

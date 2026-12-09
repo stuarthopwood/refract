@@ -110,6 +110,21 @@ const OVERFLOW_PROBE = (id) => `(() => {
   return { wide, descRight: Math.round(desc.getBoundingClientRect().right), viewport: window.innerWidth, pane: { scrollWidth: pane.scrollWidth, clientWidth: pane.clientWidth } };
 })()`;
 
+/** The row is the nearest ancestor of the description that holds buttons; each button must fit its own content and the group must sit inside the row. */
+const BUTTON_PROBE = (id) => `(() => {
+  const desc = ${byId(id)};
+  if (!desc) return null;
+  let row = desc.parentElement;
+  while (row && row !== document.body && !row.querySelector('button')) row = row.parentElement;
+  if (!row || row === document.body) return null;
+  const rr = row.getBoundingClientRect();
+  const buttons = Array.from(row.querySelectorAll('button'));
+  const squeezed = buttons.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => ({ text: b.textContent.trim(), scrollWidth: b.scrollWidth, clientWidth: b.clientWidth, scrollHeight: b.scrollHeight, clientHeight: b.clientHeight }));
+  const rects = buttons.map((b) => b.getBoundingClientRect());
+  const insideRow = rects.every((r) => r.left >= rr.left - 1 && r.right <= rr.right + 1);
+  return { count: buttons.length, squeezed, insideRow, row: { left: Math.round(rr.left), right: Math.round(rr.right) }, buttons: buttons.map((b, i) => ({ text: b.textContent.trim(), left: Math.round(rects[i].left), right: Math.round(rects[i].right) })) };
+})()`;
+
 async function main() {
   seed();
   const launcherExe = buildLauncher(path.join(ROOT, 'launcher'));
@@ -175,39 +190,28 @@ async function main() {
     check(token === `${SKILLS[2].description.slice(0, MAX_LISTED)}\u2026` && token === expectedListed(SKILLS[2].description), 'the unbroken token description is 1,024 characters plus the ellipsis', { length: token.length, tail: token.slice(-24) });
     summary.tokenChars = token.length;
 
-    // 2. 390px wide: viewport override (CDP cannot resize the window); no row, ancestor or the settings pane scrolls sideways.
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
-    await cdp.waitFor(`window.innerWidth === 390`, { timeoutMs: 5_000, label: 'viewport is 390px wide' });
-    await sleep(600);
-    const narrow = {};
-    for (const [label, id] of [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]]) {
-      await cdp.evaluate(`${byId(id)}.scrollIntoView({ block: 'center' })`);
-      await sleep(200);
-      narrow[label] = await cdp.evaluate(OVERFLOW_PROBE(id));
-      const p = narrow[label];
-      check(p !== null && p.wide.length === 0 && p.descRight <= p.viewport && p.pane.scrollWidth <= p.pane.clientWidth, `@390px the ${label} row has no horizontal overflow (row, ancestors, settings pane)`, p);
-      await cdp.screenshot(path.join(EVIDENCE, `narrow-390-${label}.png`));
+    // 2. Three widths (viewport override; CDP cannot resize the window): no sideways overflow and no squeezed action buttons for every seeded row.
+    const rows = [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]];
+    summary.widths = {};
+    for (const width of [390, 448, 640]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await cdp.waitFor(`window.innerWidth === ${width}`, { timeoutMs: 5_000, label: `viewport is ${width}px wide` });
+      await sleep(600);
+      const measured = {};
+      for (const [label, id] of rows) {
+        await cdp.evaluate(`${byId(id)}.scrollIntoView({ block: 'center' })`);
+        await sleep(200);
+        const overflow = await cdp.evaluate(OVERFLOW_PROBE(id));
+        const buttons = await cdp.evaluate(BUTTON_PROBE(id));
+        measured[label] = { overflow, buttons };
+        check(overflow !== null && overflow.wide.length === 0 && overflow.descRight <= overflow.viewport && overflow.pane.scrollWidth <= overflow.pane.clientWidth, `@${width}px the ${label} row has no horizontal overflow (row, ancestors, settings pane)`, overflow);
+        check(buttons !== null && buttons.count > 0 && buttons.squeezed.length === 0 && buttons.insideRow, `@${width}px the ${label} row's action buttons are whole, unclipped and inside the row`, buttons);
+        await cdp.screenshot(path.join(EVIDENCE, `${width === 640 ? 'wide' : 'narrow'}-${width}-${label}.png`));
+      }
+      check((await textOf(longId)) === want, `@${width}px the long description text is unchanged (the cut is in the app, not the layout)`, { length: (await textOf(longId)).length });
+      summary.widths[width] = measured;
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
     }
-    const stillWhole = (await textOf(longId)) === want;
-    check(stillWhole, '@390px the long description text is unchanged (the cut is in the app, not the layout)', { length: (await textOf(longId)).length });
-    summary.narrow = narrow;
-    await cdp.send('Emulation.clearDeviceMetricsOverride');
-
-    // 3. ~560px wide: the buttons stack under the text, so no description is squeezed to a sliver beside them.
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 800, deviceScaleFactor: 1, mobile: false });
-    await cdp.waitFor(`window.innerWidth === 560`, { timeoutMs: 5_000, label: 'viewport is 560px wide' });
-    await sleep(600);
-    const MIN_WIDTH = 240;
-    const mid = {};
-    for (const [label, id] of [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]]) {
-      await cdp.evaluate(`${byId(id)}.scrollIntoView({ block: 'center' })`);
-      await sleep(200);
-      mid[label] = await cdp.evaluate(`Math.round(${byId(id)}.getBoundingClientRect().width)`);
-      check(mid[label] >= MIN_WIDTH, `@560px the ${label} description is at least ${MIN_WIDTH}px wide (not squeezed beside the buttons)`, { width: mid[label] });
-      await cdp.screenshot(path.join(EVIDENCE, `mid-560-${label}.png`));
-    }
-    summary.mid560Widths = mid;
-    await cdp.send('Emulation.clearDeviceMetricsOverride');
   } catch (err) {
     failures.push(`exception: ${err?.stack ?? err}`);
     console.log(`exception: ${err?.stack ?? err}`);
