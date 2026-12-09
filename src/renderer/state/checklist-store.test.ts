@@ -36,6 +36,28 @@ describe('useChecklistStore.applyUpdate', () => {
     expect(read('s1').checklist?.rev).toBe(6)
   })
 
+  describe('scheduled run states', () => {
+    const armed = makeItem({ id: 'i1', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' } })
+    const withState = (autoRunState: 'armed' | 'ran' | 'missed') => makeChecklist({ rev: 5, items: [{ ...armed, autoRunState }] })
+
+    it('accepts_an_equal_rev_update_when_a_run_moved_on', () => {
+      update('s1', withState('armed'))
+      expect(update('s1', withState('ran'))).toBe(true)
+      expect(read('s1').checklist?.items[0]?.autoRunState).toBe('ran')
+    })
+
+    it('keeps_a_settled_run_against_a_late_equal_rev_snapshot_that_still_says_armed', () => {
+      update('s1', withState('missed'))
+      expect(update('s1', withState('armed'))).toBe(false)
+      expect(read('s1').checklist?.items[0]?.autoRunState).toBe('missed')
+    })
+
+    it('still_drops_an_equal_rev_update_that_changes_no_run_state', () => {
+      update('s1', makeChecklist({ rev: 5, title: 'first', items: [armed] }))
+      expect(update('s1', makeChecklist({ rev: 5, title: 'second', items: [armed] }))).toBe(false)
+    })
+  })
+
   it('separate_sessions_do_not_interfere', () => {
     update('s1', makeChecklist({ rev: 9 }))
     expect(update('s2', makeChecklist({ rev: 1 }))).toBe(true)
@@ -217,6 +239,35 @@ describe('useChecklistStore.mutateItem', () => {
     })
     return { promise, resolve }
   }
+
+  it('a_result_that_cleared_a_run_leaves_a_row_notice_saying_why_and_keeps_the_reason_out_of_the_stored_checklist', async () => {
+    seed(makeItem({ id: 'i1', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' } }))
+    mutate.mockResolvedValue({ ok: true, value: { ...makeChecklist({ rev: 5, items: [makeItem({ id: 'i1' })] }), autoRunCleared: 'time_box_removed' } })
+
+    await useChecklistStore.getState().setAutoRun('s1', 'i1', null)
+
+    expect(read('s1').refusals.i1).toEqual({ code: 'auto_run_cleared', message: 'Scheduled run turned off because its time box was removed', op: 'time' })
+    expect(read('s1').checklist).not.toHaveProperty('autoRunCleared')
+    expect(read('s1').checklist?.rev).toBe(5)
+  })
+
+  it('a_result_that_cleared_a_run_also_puts_the_reason_with_the_step_in_the_live_region', async () => {
+    seed(makeItem({ id: 'i1', text: 'Deploy', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' } }))
+    mutate.mockResolvedValue({ ok: true, value: { ...makeChecklist({ rev: 5, items: [makeItem({ id: 'i1', text: 'Deploy' })] }), autoRunCleared: 'time_box_removed' } })
+
+    await useChecklistStore.getState().setAutoRun('s1', 'i1', null)
+
+    expect(read('s1').announcement?.message).toBe('Deploy: Scheduled run turned off because its time box was removed')
+  })
+
+  it('a_result_with_no_cleared_run_adds_no_notice', async () => {
+    seed()
+    mutate.mockResolvedValue({ ok: true, value: makeChecklist({ rev: 5 }) })
+
+    await useChecklistStore.getState().setAutoRun('s1', 'i1', null)
+
+    expect(read('s1').refusals).toEqual({})
+  })
 
   it('sends_base_rev_as_rendered', async () => {
     seed()

@@ -13,21 +13,20 @@ use super::checklist_args::{offending_field, Args};
 use super::checklist_schema::CHECKLIST;
 use super::router::{ToolError, INVALID_INPUT};
 use crate::checklist::alarms::{Clock, SystemClock};
+use crate::checklist::auto_run::{run_states, RunStates};
 use crate::checklist::changes::{acknowledge, issue_seen_rev, peer_changes, user_changes};
 use crate::checklist::create::{
     check_request_id, create, is_structural, record_request, recorded_ids, CreateArgs,
     CreateOutcome,
 };
 use crate::checklist::manager_ops::{apply_scoped, check_assignees, Caller};
-use crate::checklist::model::{Actor, Checklist, ChecklistFile};
+use crate::checklist::model::{Actor, Checklist, ChecklistFile, TimerEntry};
 use crate::checklist::ops::{decode_ops, ChecklistError, ErrorCode};
 use crate::checklist::records::clear_resolved;
 use crate::checklist::result::{build_result, error_payload, none_result, ResultInput, TreeView};
 use crate::checklist::store::{ChecklistStore, LiveSession, StoreError};
 use crate::checklist::tree::{Role, TreeCaller};
-use crate::checklist::tree_live::{audience_live, resolve_live};
 use crate::events::checklist::emit_checklist_update;
-use crate::store::session_tree;
 
 /// Everything the handler needs from the app, so tests supply a fake.
 pub trait Host: Send + Sync {
@@ -60,6 +59,8 @@ enum Outcome {
     Done {
         value: Value,
         checklist: Box<Checklist>,
+        /// Where each scheduled step's run stands; filled in for a write, which is announced.
+        runs: RunStates,
         wrote: bool,
         opened: bool,
     },
@@ -101,6 +102,7 @@ fn store_error(error: StoreError) -> ToolError {
 
 fn full_result(
     list: &Checklist,
+    timers: &[TimerEntry],
     reader: &str,
     role: Option<Role>,
     duplicate: bool,
@@ -119,6 +121,7 @@ fn full_result(
             role,
             peers: peer_changes(list, reader),
         }),
+        timers: Some(timers),
     })
 }
 
@@ -126,8 +129,19 @@ fn done(list: &Checklist, value: Value, wrote: bool, opened: bool) -> Outcome {
     Outcome::Done {
         value,
         checklist: Box::new(list.clone()),
+        runs: Vec::new(),
         wrote,
         opened,
+    }
+}
+
+/// Reads the run states of a write's result from the file as it stands once the write is complete.
+fn settle_runs(out: &mut Outcome, file: &ChecklistFile) {
+    if let Outcome::Done {
+        checklist, runs, ..
+    } = out
+    {
+        *runs = run_states(checklist, file, now_ms());
     }
 }
 
@@ -148,7 +162,7 @@ fn do_create(
             list.ensure_reader(reader);
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, role, true, Some(("ids", &ids)));
+            let value = full_result(list, &file.timers, reader, role, true, Some(("ids", &ids)));
             Ok(done(list, value, false, false))
         }
         CreateOutcome::Created { file: next, ids } => {
@@ -156,9 +170,10 @@ fn do_create(
             let list = file.active.as_mut().expect("a created file has a list");
             let seen = user_changes(list, reader).seen_rev;
             issue_seen_rev(list, reader, seen);
-            let value = full_result(list, reader, role, false, Some(("ids", &ids)));
-            let out = done(list, value, true, true);
+            let value = full_result(list, &file.timers, reader, role, false, Some(("ids", &ids)));
+            let mut out = done(list, value, true, true);
             clear_resolved(file);
+            settle_runs(&mut out, file);
             Ok(out)
         }
     }
@@ -183,7 +198,14 @@ fn do_update(
     {
         let seen = user_changes(list, reader).seen_rev;
         issue_seen_rev(list, reader, seen);
-        let value = full_result(list, reader, role, true, Some(("addedIds", &ids)));
+        let value = full_result(
+            list,
+            &file.timers,
+            reader,
+            role,
+            true,
+            Some(("addedIds", &ids)),
+        );
         return Ok(done(list, value, false, false));
     }
     let applied = match scope {
@@ -209,14 +231,18 @@ fn do_update(
     issue_seen_rev(&mut next, reader, seen);
     let value = full_result(
         &next,
+        &file.timers,
         reader,
         role,
         false,
         Some(("addedIds", &applied.added_ids)),
     );
-    let out = done(&next, value, true, false);
+    let mut out = done(&next, value, true, false);
+    let checklist_id = next.id.clone();
     *list = next;
+    applied.reconciled.rearm_timers(file, &checklist_id);
     clear_resolved(file);
+    settle_runs(&mut out, file);
     Ok(out)
 }
 
@@ -273,6 +299,7 @@ fn do_get(
         tree: role
             .zip(peers)
             .map(|(role, peers)| TreeView { role, peers }),
+        timers: Some(&file.timers),
     });
     Ok(done(list, value, false, false))
 }
@@ -327,12 +354,13 @@ fn announce<T: Host>(
     move |outcome| {
         if let Outcome::Done {
             checklist,
+            runs,
             wrote: true,
             opened,
             ..
         } = outcome
         {
-            emit_checklist_update(&emit, &audience, checklist, Actor::Agent, *opened);
+            emit_checklist_update(&emit, &audience, checklist, runs, Actor::Agent, *opened);
         }
     }
 }
@@ -500,73 +528,6 @@ pub async fn checklist_with(
         }
         Err(other) => Err(store_error(other)),
     }
-}
-
-struct AppHost {
-    agent: Arc<crate::session::SessionAgent>,
-    call_id: String,
-    store: Arc<ChecklistStore>,
-}
-
-impl Host for AppHost {
-    fn caller_id(&self) -> &str {
-        self.agent.tool_session_id()
-    }
-    async fn tree_caller(&self) -> Option<TreeCaller> {
-        let manager = self.agent.tool_manager()?;
-        resolve_live(self.agent.tool_registry(), &manager, self.caller_id()).await
-    }
-    async fn audience(&self, owner: &str) -> Vec<String> {
-        match self.agent.tool_manager() {
-            Some(manager) => audience_live(self.agent.tool_registry(), &manager, owner).await,
-            None => vec![owner.to_string()],
-        }
-    }
-    async fn live_children(&self, home_id: &str) -> Vec<String> {
-        let sessions = self.agent.tool_registry().lock().await.snapshot().sessions;
-        session_tree::live_children(&sessions, home_id)
-            .map(|s| s.id.clone())
-            .collect()
-    }
-    fn store(&self) -> &Arc<ChecklistStore> {
-        &self.store
-    }
-    async fn is_live(&self, id: &str) -> bool {
-        let registry = self.agent.tool_registry().lock().await;
-        registry.get_session(id).is_some()
-    }
-    fn is_deleting(&self, id: &str) -> bool {
-        crate::ipc::sessions_lifecycle::delete_in_flight::is_deleting(id)
-    }
-    async fn ask(&self, card: crate::session::agent::PendingRequest) -> Result<(), ToolError> {
-        let rx = self
-            .agent
-            .tool_router()
-            .wait_for(&approval::request_id(&self.call_id));
-        self.agent.tool_raise_approval(card).await;
-        super::router::approval_outcome(rx.await.ok())
-    }
-    fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {
-        let events = self.agent.tool_events().clone();
-        move |payload| events.emit_checklist_update(payload)
-    }
-}
-
-/// Entry for the router: the store is the manager's one shared store.
-pub async fn checklist(
-    agent: &Arc<crate::session::SessionAgent>,
-    call_id: &str,
-    args: &Value,
-) -> Result<Value, ToolError> {
-    let manager = agent
-        .tool_manager()
-        .ok_or_else(|| ToolError::new("session_gone", "the app is shutting down"))?;
-    let host = AppHost {
-        agent: agent.clone(),
-        call_id: call_id.to_string(),
-        store: manager.checklists().clone(),
-    };
-    checklist_with(&host, call_id, args).await
 }
 
 #[cfg(test)]

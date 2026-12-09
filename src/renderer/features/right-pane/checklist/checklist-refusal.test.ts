@@ -29,11 +29,17 @@ describe('refusalMessage', () => {
   it('other_refusals_show_their_own_message', () => {
     expect(refusalMessage({ code: 'unknown_session', message: 'gone', op: 'tick' })).toBe('gone')
   })
+
+  it('no_time_box_and_moment_passed_say_what_to_do_in_plain_words', () => {
+    expect(refusalMessage({ code: 'no_time_box', message: 'raw', op: 'time' })).toBe('Give this step a time box before it can run automatically.')
+    expect(refusalMessage({ code: 'moment_passed', message: 'raw', op: 'time' })).toBe('That time has passed. Use Run now to start the step now.')
+  })
 })
 
 describe('refusalTone', () => {
-  it('item_changed_is_a_notice_and_everything_else_an_error', () => {
+  it('item_changed_is_a_notice_a_cleared_run_is_plain_text_and_everything_else_an_error', () => {
     expect(refusalTone({ code: 'item_changed', message: 'm', op: 'tick' })).toBe('notice')
+    expect(refusalTone({ code: 'auto_run_cleared', message: 'm', op: 'time' })).toBe('info')
     expect(refusalTone({ code: 'unknown_session', message: 'm', op: 'tick' })).toBe('error')
   })
 })

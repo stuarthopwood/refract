@@ -400,7 +400,7 @@ export type MessageSource =
   /** A child Session's first turn, from its parent (#2062); the name comes from the Session list. */
   | { kind: 'parent'; sessionId: string }
   | { kind: 'developer'; managerId: string; managerName: string; developer: string }
-  | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
+  | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete'; trigger?: 'scheduled' | 'runNow' };
 
 /** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
 export type NoticeSource = 'extension' | 'prewalk';

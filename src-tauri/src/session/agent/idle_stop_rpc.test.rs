@@ -181,3 +181,202 @@ async fn a_message_sent_during_an_idle_stop_that_lost_the_race_is_delivered() {
     assert_eq!(prompts, ["<env/>"]);
     fx.finish().await;
 }
+
+/// A Session whose agent has no process, stopped for `reason`, the state a finished stop leaves.
+async fn stopped_fixture(reason: Option<&'static str>) -> Fixture {
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    {
+        let mut state = fx.agent.state.lock().await;
+        state.status = SessionStatus::Stopped;
+        state.stop_reason = reason;
+    }
+    fx
+}
+
+async fn steered_send(fx: &Fixture) -> Result<serde_json::Value, crate::session::AgentError> {
+    within(fx.agent.send_unheld_with(
+        "<env/>".to_string(),
+        None,
+        false,
+        false,
+        true,
+        crate::omp::token_guard::shake::SHAKE_PROMPT_WAIT_MS,
+    ))
+    .await
+}
+
+#[tokio::test]
+async fn an_agent_an_idle_stop_ended_is_still_found_with_no_process() {
+    let fx = stopped_fixture(Some(REASON)).await;
+
+    let found = fx
+        .manager
+        .get_agent(&fx.agent.session_id)
+        .expect("the agent object outlives an idle stop");
+    assert!(Arc::ptr_eq(&found, &fx.agent));
+    let state = found.state.lock().await;
+    assert!(state.process.is_none());
+    assert!(!state.idle_stop.stopping);
+    assert_eq!(state.stop_reason, Some(REASON));
+    drop(state);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_send_to_an_agent_an_idle_stop_already_ended_starts_it_first() {
+    let fx = stopped_fixture(Some(REASON)).await;
+
+    // The scratch Session's worktree is missing, so a start attempt fails with that code, where a
+    // send that never tried to start would fail with `agent-not-running`.
+    let err = steered_send(&fx).await.unwrap_err();
+    assert_eq!(err.code, "worktree-missing");
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_send_to_an_agent_stopped_for_another_reason_does_not_start_it() {
+    for reason in [
+        None,
+        Some("agent-exited"),
+        Some("start-failed"),
+        Some("not-started"),
+    ] {
+        let fx = stopped_fixture(reason).await;
+
+        let err = steered_send(&fx).await.unwrap_err();
+
+        assert_eq!(err.code, "agent-not-running", "{reason:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_checklist_send_starts_a_session_that_was_never_started() {
+    for reason in [None, Some("not-started"), Some(REASON)] {
+        for steered in [true, false] {
+            let fx = stopped_fixture(reason).await;
+
+            let sent = if steered {
+                within(fx.agent.send_checklist_item_steered("<env/>".to_string())).await
+            } else {
+                within(fx.agent.send_checklist_item("<env/>".to_string())).await
+            };
+
+            // The scratch Session's worktree is missing, so a start attempt fails with that code,
+            // where a send that never tried to start would fail with `agent-not-running`.
+            let err = sent.unwrap_err();
+            assert_eq!(err.code, "worktree-missing", "{reason:?} steered={steered}");
+            fx.finish().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_checklist_send_does_not_start_a_session_stopped_for_a_refused_reason() {
+    for reason in [
+        Some("agent-exited"),
+        Some("start-failed"),
+        Some("worktree-missing"),
+    ] {
+        let fx = stopped_fixture(reason).await;
+
+        let err = fx
+            .agent
+            .send_checklist_item_steered("<env/>".to_string())
+            .await
+            .unwrap_err();
+
+        assert_eq!(err.code, "agent-not-running", "{reason:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_checklist_send_does_not_start_an_archived_session() {
+    let fx = stopped_fixture(Some("not-started")).await;
+    let registry = fx.agent.registry().clone();
+    registry
+        .lock()
+        .await
+        .update_session(
+            &fx.agent.session_id,
+            crate::store::registry::SessionPatch {
+                archived_at: Some(Some("2026-11-12T00:00:00.000Z".to_string())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let err = fx
+        .agent
+        .send_checklist_item_steered("<env/>".to_string())
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "agent-not-running");
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_checklist_send_does_not_start_a_crashed_session() {
+    for reason in [None, Some("not-started")] {
+        let fx = stopped_fixture(reason).await;
+        // The last turn ended on a tool call with no result: the agent died mid-tool.
+        let transcript = crate::test_scratch::path(format!(
+            "refract-idle-stop-crashed-{}.jsonl",
+            uuid::Uuid::new_v4()
+        ));
+        let entry_type = "message";
+        let call = serde_json::json!({ "type": entry_type, "message": { "role": "assistant", "content": [{ "type": "toolCall", "id": "c1", "name": "bash", "arguments": {} }] } });
+        std::fs::write(&transcript, format!("{call}\n")).unwrap();
+        fx.agent
+            .registry()
+            .lock()
+            .await
+            .update_session(
+                &fx.agent.session_id,
+                crate::store::registry::SessionPatch {
+                    current_conversation: Some(Some(transcript.to_string_lossy().into_owned())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let err = fx
+            .agent
+            .send_checklist_item_steered("<env/>".to_string())
+            .await
+            .unwrap_err();
+
+        // A start would fail as `worktree-missing` (the fixture has no worktree), so this code means
+        // the crash was seen first and no start was tried.
+        assert_eq!(err.code, "agent-not-running", "{reason:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_agent_with_a_recorded_refused_reason_refuses_a_checklist_send_up_front() {
+    for reason in [
+        Some("agent-exited"),
+        Some("start-failed"),
+        Some("worktree-missing"),
+    ] {
+        let fx = stopped_fixture(reason).await;
+        assert!(fx.agent.checklist_send_refused().await, "{reason:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_running_agent_never_refuses_a_checklist_send_up_front() {
+    let fx = fixture_with(Stub::default()).await;
+    assert!(!fx.agent.checklist_send_refused().await);
+    fx.finish().await;
+}

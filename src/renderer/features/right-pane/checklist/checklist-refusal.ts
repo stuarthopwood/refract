@@ -1,8 +1,9 @@
+import { AUTO_RUN_CLEARED_CODE } from './auto-run'
 import type { ItemRefusal } from '@/state/checklist-store'
 import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
 
-/** `item_changed` is a benign race, not a failure; anything else is a refusal worth an error. */
-export const refusalTone = (refusal: ItemRefusal): 'notice' | 'error' => (refusal.code === 'item_changed' ? 'notice' : 'error')
+/** `item_changed` is a notice and anything else an error. A cleared scheduled run is plain text: the panel's live region already speaks it, so a status role here would read it twice. */
+export const refusalTone = (refusal: ItemRefusal): 'info' | 'notice' | 'error' => (refusal.code === AUTO_RUN_CLEARED_CODE ? 'info' : refusal.code === 'item_changed' ? 'notice' : 'error')
 
 /**
  * The line shown under a refused item. `item_changed` follows what the agent holds the item at now:
@@ -12,6 +13,8 @@ export const refusalTone = (refusal: ItemRefusal): 'notice' | 'error' => (refusa
 export function refusalMessage(refusal: ItemRefusal): string {
   if (refusal.code === 'invalid_time_box') return 'That time box was not accepted. Check the minutes, times and dates, then try again.'
   if (refusal.code === 'invalid_alarm') return 'That alarm was not accepted. Warn me needs a whole number of minutes within the limit.'
+  if (refusal.code === 'no_time_box') return 'Give this step a time box before it can run automatically.'
+  if (refusal.code === 'moment_passed') return 'That time has passed. Use Run now to start the step now.'
   if (refusal.code !== 'item_changed') return refusal.message
   if (refusal.op === 'dependencies') return 'The agent changed this item. Check its dependencies, then try again if you still want to.'
   if (refusal.op === 'time') return 'The agent changed this item. Check its time box, then try again if you still want to.'

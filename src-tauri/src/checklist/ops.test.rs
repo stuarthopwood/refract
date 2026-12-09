@@ -1,6 +1,8 @@
 use serde_json::{json, Value};
 
 use super::*;
+use crate::checklist::assign::assign_item;
+use crate::checklist::model::AutoRunWhen;
 use crate::checklist::test_support::{checklist, completed, item};
 
 fn invalid(field: &'static str) -> ChecklistError {
@@ -90,6 +92,7 @@ fn forty_first_item_too_large() {
         time_box: None,
         alarm: None,
         assignee: None,
+        auto_run: None,
     };
     assert_eq!(
         add_item(&mut list, None, &new, 2, Actor::Agent),
@@ -137,10 +140,10 @@ fn add_op_unknown_owner_invalid_input() {
 }
 
 #[test]
-fn error_code_all_has_twenty_one() {
-    assert_eq!(ErrorCode::ALL.len(), 21);
+fn error_code_all_has_twenty_three() {
+    assert_eq!(ErrorCode::ALL.len(), 23);
     let names: std::collections::HashSet<_> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(names.len(), 21);
+    assert_eq!(names.len(), 23);
     assert_eq!(
         ErrorCode::NotAgentCompletable.as_str(),
         "not_agent_completable"
@@ -150,6 +153,42 @@ fn error_code_all_has_twenty_one() {
     assert_eq!(ErrorCode::NotAssignee.as_str(), "not_assignee");
     assert_eq!(ErrorCode::ReadOnlyRole.as_str(), "read_only_role");
     assert_eq!(ErrorCode::InvalidAssignee.as_str(), "invalid_assignee");
+    assert_eq!(ErrorCode::NoTimeBox.as_str(), "no_time_box");
+    assert_eq!(ErrorCode::MomentPassed.as_str(), "moment_passed");
+}
+
+#[test]
+fn set_auto_run_op_decodes_an_object_or_null_and_needs_the_key() {
+    let set = decode_op(
+        &json!({"op": "setAutoRun", "id": "i1", "autoRun": {"when": "at", "at": "2030-01-01T00:00:00.000Z"}}),
+    )
+    .unwrap();
+    assert_eq!(
+        set,
+        ChecklistOp::SetAutoRun {
+            id: "i1".into(),
+            auto_run: Some(AutoRun {
+                when: AutoRunWhen::At,
+                at: Some("2030-01-01T00:00:00.000Z".into())
+            })
+        }
+    );
+    let off = decode_op(&json!({"op": "setAutoRun", "id": "i1", "autoRun": null})).unwrap();
+    assert_eq!(
+        off,
+        ChecklistOp::SetAutoRun {
+            id: "i1".into(),
+            auto_run: None
+        }
+    );
+    assert_eq!(
+        decode_op(&json!({"op": "setAutoRun", "id": "i1"})),
+        Err(invalid("op"))
+    );
+    assert_eq!(
+        decode_op(&json!({"op": "setAutoRun", "id": "i1", "autoRun": {"when": "soon"}})),
+        Err(invalid("op"))
+    );
 }
 
 #[test]
@@ -217,6 +256,7 @@ fn new_with(text: &str, depends_on: Option<Vec<String>>) -> NewItem {
         time_box: None,
         alarm: None,
         assignee: None,
+        auto_run: None,
     }
 }
 

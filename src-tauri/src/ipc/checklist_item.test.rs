@@ -7,8 +7,8 @@ use crate::checklist::records::has_send_record;
 use crate::checklist::store::{ChecklistStore, LiveSession};
 use crate::checklist::test_support::{checklist, developer_item, item};
 
-struct FakeHost {
-    store: Arc<ChecklistStore>,
+pub(super) struct FakeHost {
+    pub(super) store: Arc<ChecklistStore>,
     _dir: tempfile::TempDir,
     agent: bool,
     reply: Mutex<Result<MessageDelivery, &'static str>>,
@@ -23,7 +23,9 @@ struct FakeHost {
     /// The Sessions with a live agent; `None` gives every Session one when `agent` is set.
     live_agents: Option<Vec<String>>,
     /// Every Session `deliver` was called for, in order.
-    delivered_to: Mutex<Vec<String>>,
+    pub(super) delivered_to: Mutex<Vec<String>>,
+    /// The `steer` flag of every `deliver` call, in order.
+    pub(super) steered: Mutex<Vec<bool>>,
 }
 
 impl Host for FakeHost {
@@ -53,14 +55,20 @@ impl Host for FakeHost {
 }
 
 impl ItemHost for FakeHost {
-    fn has_agent(&self, id: &str) -> bool {
+    async fn has_agent(&self, id: &str) -> bool {
         match &self.live_agents {
             Some(live) => live.iter().any(|s| s == id),
             None => self.agent,
         }
     }
-    async fn deliver(&self, id: &str, _text: String) -> Result<MessageDelivery, AgentError> {
+    async fn deliver(
+        &self,
+        id: &str,
+        _text: String,
+        steer: bool,
+    ) -> Result<MessageDelivery, AgentError> {
         self.delivered_to.lock().unwrap().push(id.to_string());
+        self.steered.lock().unwrap().push(steer);
         if self.vanish_on_deliver {
             self.gone.store(true, Ordering::SeqCst);
         }
@@ -74,7 +82,7 @@ impl ItemHost for FakeHost {
     }
 }
 
-fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
+pub(super) fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
     let dir = tempfile::tempdir().unwrap();
     FakeHost {
         store: Arc::new(ChecklistStore::new(dir.path().to_path_buf())),
@@ -88,10 +96,11 @@ fn host(agent: bool, reply: Result<MessageDelivery, &'static str>) -> FakeHost {
         tree: None,
         live_agents: None,
         delivered_to: Mutex::new(Vec::new()),
+        steered: Mutex::new(Vec::new()),
     }
 }
 
-async fn seed(host: &FakeHost, list: Checklist) {
+pub(super) async fn seed(host: &FakeHost, list: Checklist) {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store
         .apply(&live, |file| {
@@ -102,7 +111,7 @@ async fn seed(host: &FakeHost, list: Checklist) {
         .unwrap();
 }
 
-async fn file(host: &FakeHost) -> ChecklistFile {
+pub(super) async fn file(host: &FakeHost) -> ChecklistFile {
     let live = LiveSession::check("s1", |_| true, |_| false).unwrap();
     host.store.read(&live, Clone::clone).await.unwrap()
 }
@@ -112,9 +121,112 @@ fn status_of(file: &ChecklistFile) -> ItemStatus {
 }
 
 async fn send(host: &FakeHost, action: SendAction, text: Option<&str>) -> Value {
-    item_message_with(host, "s1", "p1", "i1", 1, action, text.map(str::to_string))
+    button_press(host, "s1", "p1", "i1", 1, action, text.map(str::to_string))
         .await
         .unwrap()
+}
+
+/// The button's call: no trigger, no steer.
+async fn button_press(
+    host: &impl ItemHost,
+    session_id: &str,
+    checklist_id: &str,
+    item_id: &str,
+    base_rev: u64,
+    action: SendAction,
+    text: Option<String>,
+) -> Result<Value, IpcError> {
+    item_message_with(
+        host,
+        session_id,
+        checklist_id,
+        item_id,
+        base_rev,
+        action,
+        text,
+        None,
+        false,
+    )
+    .await
+}
+
+async fn complete_as(
+    host: &FakeHost,
+    trigger: Option<Trigger>,
+    steer: bool,
+) -> Result<Value, IpcError> {
+    item_message_with(
+        host,
+        "s1",
+        "p1",
+        "i1",
+        1,
+        SendAction::Complete,
+        None,
+        trigger,
+        steer,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn scheduled_and_run_now_turns_steer_and_the_button_does_not() {
+    for (trigger, steer) in [
+        (None, false),
+        (Some(Trigger::Scheduled), true),
+        (Some(Trigger::RunNow), true),
+    ] {
+        let host = host(true, Ok(MessageDelivery::Sent));
+        seed(&host, checklist(vec![item("i1")])).await;
+        complete_as(&host, trigger, steer).await.unwrap();
+        assert_eq!(*host.steered.lock().unwrap(), [steer], "{trigger:?}");
+        assert_eq!(file(&host).await.send_records[0].trigger, trigger);
+    }
+}
+
+#[tokio::test]
+async fn a_refused_deliver_restores_the_item_for_every_trigger() {
+    for trigger in [None, Some(Trigger::Scheduled), Some(Trigger::RunNow)] {
+        for code in ["prompt-failed", "agent-not-running"] {
+            let host = host(true, Err(code));
+            seed(&host, checklist(vec![item("i1")])).await;
+            let err = complete_as(&host, trigger, trigger.is_some())
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, "prompt-failed", "{trigger:?} {code}");
+            let after = file(&host).await;
+            assert_eq!(status_of(&after), ItemStatus::Upcoming);
+            assert!(after.send_records.is_empty());
+            assert!(after.pending_complete.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failed_undo_still_says_restore_failed_for_a_triggered_turn() {
+    let mut host = host(true, Err("agent-not-running"));
+    host.vanish_on_deliver = true;
+    seed(&host, checklist(vec![item("i1")])).await;
+    let err = complete_as(&host, Some(Trigger::Scheduled), true)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "restore-failed");
+}
+
+#[tokio::test]
+async fn a_scheduled_turn_goes_to_the_assignee_while_a_tree_member_else_the_panel() {
+    for (members, expected) in [(vec!["s1", "m1"], "m1"), (vec!["s1"], "s1")] {
+        let mut host = host(true, Ok(MessageDelivery::Sent));
+        host.tree = Some(("s1".into(), members.iter().map(|m| m.to_string()).collect()));
+        let mut it = item("i1");
+        it.assignee = Some("m1".into());
+        seed(&host, checklist(vec![it])).await;
+        complete_as(&host, Some(Trigger::Scheduled), true)
+            .await
+            .unwrap();
+        assert_eq!(*host.delivered_to.lock().unwrap(), [expected]);
+        assert_eq!(file(&host).await.send_records[0].session_id, expected);
+    }
 }
 
 #[tokio::test]
@@ -123,7 +235,7 @@ async fn a_managers_item_send_edits_the_home_list_and_every_member_hears_it() {
     host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
     seed(&host, checklist(vec![developer_item("i1")])).await;
 
-    let out = item_message_with(
+    let out = button_press(
         &host,
         "m1",
         "p1",
@@ -183,7 +295,7 @@ async fn an_unassigned_items_turn_goes_to_the_panels_own_session() {
     host.tree = Some(("s1".into(), vec!["s1".into(), "m1".into()]));
     seed(&host, checklist(vec![developer_item("i1")])).await;
 
-    item_message_with(
+    button_press(
         &host,
         "m1",
         "p1",
@@ -218,7 +330,7 @@ async fn an_assignee_with_no_live_agent_is_refused_and_nothing_is_stored() {
     host.live_agents = Some(vec!["s1".into()]);
     seed(&host, assigned_to_m1()).await;
 
-    let err = item_message_with(
+    let err = button_press(
         &host,
         "s1",
         "p1",
@@ -248,7 +360,7 @@ async fn no_live_agent_ask_and_complete_fail_agent_not_running() {
     let host = host(false, Ok(MessageDelivery::Sent));
     seed(&host, one_developer_item()).await;
     for action in [SendAction::Ask, SendAction::Complete] {
-        let err = item_message_with(&host, "s1", "p1", "i1", 1, action, Some("why".into()))
+        let err = button_press(&host, "s1", "p1", "i1", 1, action, Some("why".into()))
             .await
             .unwrap_err();
         assert_eq!(err.code, "agent-not-running");
@@ -260,7 +372,7 @@ async fn no_live_agent_ask_and_complete_fail_agent_not_running() {
 async fn value_with_no_agent_is_refused_here_and_stored_via_mutate() {
     let host = host(false, Ok(MessageDelivery::Sent));
     seed(&host, checklist(vec![developer_item("i1")])).await;
-    let err = item_message_with(
+    let err = button_press(
         &host,
         "s1",
         "p1",
@@ -297,7 +409,7 @@ async fn state_and_record_stored_before_send() {
 async fn refused_send_undoes_complete_and_removes_record() {
     let host = host(true, Err("agent-not-running"));
     seed(&host, one_developer_item()).await;
-    let err = item_message_with(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
+    let err = button_press(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
         .await
         .unwrap_err();
     assert_eq!(err.code, "prompt-failed");
@@ -314,7 +426,7 @@ async fn refused_send_undoes_complete_and_removes_record() {
 async fn refused_send_after_value_keeps_the_value() {
     let host = host(true, Err("agent-not-running"));
     seed(&host, checklist(vec![developer_item("i1")])).await;
-    item_message_with(
+    button_press(
         &host,
         "s1",
         "p1",
@@ -352,14 +464,14 @@ async fn returns_sent_queued_held() {
 async fn only_a_delivery_failure_reports_prompt_failed() {
     let host = host(true, Err("agent-not-running"));
     seed(&host, one_developer_item()).await;
-    let err = item_message_with(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
+    let err = button_press(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
         .await
         .unwrap_err();
     assert_eq!(err.code, "prompt-failed");
 
     let no_agent = self::host(false, Ok(MessageDelivery::Sent));
     seed(&no_agent, one_developer_item()).await;
-    let err = item_message_with(&no_agent, "s1", "p1", "i1", 1, SendAction::Complete, None)
+    let err = button_press(&no_agent, "s1", "p1", "i1", 1, SendAction::Complete, None)
         .await
         .unwrap_err();
     assert_ne!(err.code, "prompt-failed");
@@ -370,7 +482,7 @@ async fn a_failed_undo_reports_restore_failed_not_prompt_failed() {
     let mut host = host(true, Err("agent-not-running"));
     host.vanish_on_deliver = true;
     seed(&host, one_developer_item()).await;
-    let err = item_message_with(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
+    let err = button_press(&host, "s1", "p1", "i1", 1, SendAction::Complete, None)
         .await
         .unwrap_err();
     assert_eq!(err.code, "restore-failed");

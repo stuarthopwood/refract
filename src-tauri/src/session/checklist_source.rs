@@ -5,28 +5,28 @@ use std::sync::Arc;
 
 use crate::agent_tools::checklist_envelope::parse;
 use crate::checklist::model::SendRecord;
-use crate::checklist::records::is_recorded;
+use crate::checklist::records::find_recorded;
 use crate::omp::transcript::{MessageSource, TranscriptItem};
 
 /// The source and unescaped body of `text` when it is exactly one envelope that a send record
-/// vouches for on all five fields; otherwise `None`, and the turn stays plain text.
+/// vouches for on all five fields; otherwise `None`, and the turn stays plain text. The trigger
+/// comes from that record, never from the envelope text.
 pub fn match_checklist_item(text: &str, records: &[SendRecord]) -> Option<(MessageSource, String)> {
     let envelope = parse(text)?;
     // The hash covers the whole delivered turn, so it is taken from the original text.
-    if !is_recorded(
+    let record = find_recorded(
         records,
         &envelope.checklist_id,
         &envelope.item_id,
         envelope.rev,
         envelope.action,
         text,
-    ) {
-        return None;
-    }
+    )?;
     let source = MessageSource::ChecklistItem {
         checklist_id: envelope.checklist_id,
         item_id: envelope.item_id,
         action: envelope.action,
+        trigger: record.trigger,
     };
     Some((source, envelope.body))
 }

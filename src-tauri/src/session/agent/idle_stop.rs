@@ -8,7 +8,7 @@ use tokio::sync::Notify;
 use super::super::{pause, AgentError, AgentState, SessionAgent, SessionStatus};
 
 /// The `stopReason` an idle stop records; a passive open starts the agent again.
-pub(in crate::session) const REASON: &str = "idle-timeout";
+pub(crate) const REASON: &str = "idle-timeout";
 /// `get_state` is cheap, so a slow answer means the agent is busy.
 const SETTLE_PROBE_TIMEOUT_MS: u64 = 3_000;
 /// A prompt reaches OMP before the status frame that shows it, so for this long a sent prompt keeps
@@ -108,23 +108,90 @@ impl SessionAgent {
         true
     }
 
+    /// A checklist send starts a Session that is stopped with no process and was never run (`not-started`
+    /// or no reason), by the same allow-list a passive open uses. Only checklist sends call this:
+    /// a bare chat send to such a Session still fails, as the renderer opens it explicitly first.
+    /// An idle-stopped agent is left to `wake_after_idle_stop`; any other stop reason, an archived
+    /// Session and a crashed one stay refused (the send then fails as no live agent).
+    pub(in crate::session::agent) async fn start_unstarted_for_checklist_send(
+        &self,
+    ) -> Result<(), AgentError> {
+        let reason = {
+            let state = self.state.lock().await;
+            let unstarted = state.process.is_none()
+                && state.status == SessionStatus::Stopped
+                && matches!(state.stop_reason, None | Some("not-started"));
+            if !unstarted {
+                return Ok(());
+            }
+            state.stop_reason
+        };
+        let archived = self
+            .registry
+            .lock()
+            .await
+            .get_session(&self.session_id)
+            .is_none_or(|session| session.archived_at.is_some());
+        if archived {
+            return Ok(());
+        }
+        let terminated_unexpectedly = self.resolve_termination().await.terminated_unexpectedly;
+        if crate::ipc::sessions_agent::can_auto_start(reason, terminated_unexpectedly) {
+            self.start().await?;
+        }
+        Ok(())
+    }
+
+    /// Whether a checklist send would be refused for a stop already on record, so the caller can
+    /// refuse it before any item write. A running agent is never refused. A stopped one is when its
+    /// worktree is gone (labelled here, as a passive open does: the Session record holds no stop
+    /// reason, so the worktree and the transcript are the only persisted evidence), its reason is
+    /// `worktree-missing`, `start-failed` or `agent-exited`, it crashed, or it is archived.
+    pub(crate) async fn checklist_send_refused(&self) -> bool {
+        self.mark_worktree_missing_if_invalid().await;
+        let reason = {
+            let state = self.state.lock().await;
+            if state.process.is_some() || state.status != SessionStatus::Stopped {
+                return false;
+            }
+            state.stop_reason
+        };
+        if reason == Some("worktree-missing") {
+            return true;
+        }
+        let archived = self
+            .registry
+            .lock()
+            .await
+            .get_session(&self.session_id)
+            .is_none_or(|session| session.archived_at.is_some());
+        archived
+            || !crate::ipc::sessions_agent::can_auto_start(
+                reason,
+                self.resolve_termination().await.terminated_unexpectedly,
+            )
+    }
+
     /// A send that meets an idle stop waits for it to end, then starts the agent again, rather than
-    /// writing to the closing process.
+    /// writing to the closing process. An agent an idle stop already ended (no process, stopped for
+    /// `idle-timeout`) starts again too: a send to it must not fail only because the reaper ran first.
     pub(in crate::session::agent) async fn wake_after_idle_stop(&self) -> Result<(), AgentError> {
         let finished = {
             let state = self.state.lock().await;
-            if !state.idle_stop.stopping {
-                return Ok(());
-            }
-            state.idle_stop.finished.clone()
+            state
+                .idle_stop
+                .stopping
+                .then(|| state.idle_stop.finished.clone())
         };
-        loop {
-            // Created before the check, so an end between the check and the wait is not missed.
-            let ended = finished.notified();
-            if !self.state.lock().await.idle_stop.stopping {
-                break;
+        if let Some(finished) = finished {
+            loop {
+                // Created before the check, so an end between the check and the wait is not missed.
+                let ended = finished.notified();
+                if !self.state.lock().await.idle_stop.stopping {
+                    break;
+                }
+                ended.await;
             }
-            ended.await;
         }
         let stopped_while_idle = {
             let state = self.state.lock().await;

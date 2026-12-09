@@ -44,7 +44,7 @@ mod project_approval_watch;
 mod queued_handoff;
 mod requests;
 mod start_with_message;
-mod status;
+pub(crate) mod status;
 mod sync_from_state;
 mod tool_host;
 mod transcript_labels;

@@ -152,7 +152,8 @@ fn accepted(status: ItemStatus) -> (ChecklistFile, u64) {
     let mut it = item("i1");
     it.status = status;
     let mut file = file_with(vec![it]);
-    let (marker, _) = accept_complete(&mut file, "i1", "s1", |_| "do it".to_string()).unwrap();
+    let (marker, _) =
+        accept_complete(&mut file, "i1", "s1", None, |_| "do it".to_string()).unwrap();
     (file, marker)
 }
 
@@ -208,7 +209,7 @@ fn accept_one_entry() {
         "do it"
     ));
     assert_eq!(
-        accept_complete(&mut file, "i1", "s1", |_| "again".to_string()),
+        accept_complete(&mut file, "i1", "s1", None, |_| "again".to_string()),
         None
     );
     assert_eq!(file.pending_complete.len(), 1);
@@ -219,7 +220,7 @@ fn accept_complete_hashes_the_text_it_returns() {
     let mut file = file_with(vec![item("i1")]);
 
     let (marker, text) =
-        accept_complete(&mut file, "i1", "s1", |rev| format!("turn at {rev}")).unwrap();
+        accept_complete(&mut file, "i1", "s1", None, |rev| format!("turn at {rev}")).unwrap();
 
     assert_eq!(text, format!("turn at {marker}"));
     assert!(has_send_record(
@@ -249,7 +250,7 @@ fn accept_complete_envelope_carries_the_new_rev() {
     let mut file = file_with(vec![item("i1")]);
     let before = file.active.as_ref().unwrap().rev;
 
-    let (marker, text) = accept_complete(&mut file, "i1", "s1", |rev| {
+    let (marker, text) = accept_complete(&mut file, "i1", "s1", None, |rev| {
         crate::agent_tools::checklist_envelope::wrap("p1", "i1", rev, SendAction::Complete, "b")
     })
     .unwrap();
@@ -263,9 +264,11 @@ fn accept_complete_envelope_carries_the_new_rev() {
 #[test]
 fn refused_accept_never_builds_the_text() {
     let mut file = file_with(vec![item("i1")]);
-    accept_complete(&mut file, "i1", "s1", |_| "first".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", None, |_| "first".to_string()).unwrap();
 
-    let second = accept_complete(&mut file, "i1", "s1", |_| panic!("builder must not run"));
+    let second = accept_complete(&mut file, "i1", "s1", None, |_| {
+        panic!("builder must not run")
+    });
 
     assert_eq!(second, None);
 }
@@ -387,7 +390,7 @@ fn stale_entry_on_load_cleared_by_same_rule() {
     let mut second = item("i2");
     second.status = ItemStatus::Next;
     file.active.as_mut().unwrap().items.push(second);
-    accept_complete(&mut file, "i2", "s1", |_| "x".to_string()).unwrap();
+    accept_complete(&mut file, "i2", "s1", None, |_| "x".to_string()).unwrap();
     agent(&mut file, set_status("i2", "blocked"));
 
     assert!(settle_all(&mut file));
@@ -405,7 +408,7 @@ fn accept_and_refuse_complete_leave_waiting_on_derived() {
     let mut file = file_with(vec![item("i1"), dependent]);
     assert!(item_of(&file, "i2").waiting_on.is_empty());
 
-    accept_complete(&mut file, "i1", "s1", |_| "turn".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", None, |_| "turn".to_string()).unwrap();
     assert_eq!(item_of(&file, "i2").waiting_on, ["i1"]);
 
     file.active.as_mut().unwrap().items[1].waiting_on.clear();
@@ -417,7 +420,7 @@ fn accept_and_refuse_complete_leave_waiting_on_derived() {
 fn accept_complete_stamps_started_at_and_refuse_clears_it() {
     let mut file = file_with(vec![item("i1")]);
 
-    accept_complete(&mut file, "i1", "s1", |_| "turn".to_string()).unwrap();
+    accept_complete(&mut file, "i1", "s1", None, |_| "turn".to_string()).unwrap();
     assert!(item_of(&file, "i1").started_at.is_some());
 
     assert!(refuse_complete(&mut file, "i1"));

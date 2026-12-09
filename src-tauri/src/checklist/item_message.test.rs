@@ -20,7 +20,7 @@ fn run(
     text: Option<&str>,
 ) -> Result<Prepared, ChecklistError> {
     let base = rev_of(file);
-    prepare(file, "p1", "i1", base, action, text, "s1")
+    prepare(file, "p1", "i1", base, action, text, "s1", None)
 }
 
 /// A refused call leaves the file byte-for-byte as it was.
@@ -134,6 +134,7 @@ fn complete_checks_order_unknown_then_not_completable_then_value_required() {
         SendAction::Complete,
         None,
         "s1",
+        None,
     )
     .unwrap_err();
     let not_completable = refused(&mut file, SendAction::Complete, None);
@@ -203,11 +204,11 @@ fn stale_base_rev_is_item_changed_on_value_and_complete() {
         let mut file = file_with(vec![touched.clone()]);
         let before = file.clone();
 
-        let err = prepare(&mut file, "p1", "i1", 3, action, Some("x"), "s1").unwrap_err();
+        let err = prepare(&mut file, "p1", "i1", 3, action, Some("x"), "s1", None).unwrap_err();
 
         assert_eq!(err.code, ErrorCode::ItemChanged);
         assert_eq!(file, before);
-        assert!(prepare(&mut file, "p1", "i1", 5, action, Some("x"), "s1").is_ok());
+        assert!(prepare(&mut file, "p1", "i1", 5, action, Some("x"), "s1", None).is_ok());
     }
 }
 
@@ -261,8 +262,17 @@ fn a_refused_call_writes_no_record() {
     let mut file = file_with(vec![item("i1")]);
 
     refused(&mut file, SendAction::Ask, Some(" "));
-    let wrong_list =
-        prepare(&mut file, "p9", "i1", 1, SendAction::Ask, Some("x"), "s1").unwrap_err();
+    let wrong_list = prepare(
+        &mut file,
+        "p9",
+        "i1",
+        1,
+        SendAction::Ask,
+        Some("x"),
+        "s1",
+        None,
+    )
+    .unwrap_err();
 
     assert_eq!(
         wrong_list,
@@ -287,6 +297,7 @@ fn do_this_item_is_refused_while_waiting_and_works_after_the_dependency_complete
         SendAction::Complete,
         None,
         "s1",
+        None,
     )
     .unwrap_err();
     assert_eq!(err.code, ErrorCode::WaitingOnDependency);
@@ -303,8 +314,160 @@ fn do_this_item_is_refused_while_waiting_and_works_after_the_dependency_complete
         SendAction::Complete,
         None,
         "s1",
+        None,
     )
     .unwrap();
     assert!(out.changed);
     assert!(file.pending_complete.iter().any(|e| e.item_id == "i2"));
+}
+
+#[test]
+fn a_trigger_rides_in_the_turn_and_the_send_record() {
+    for trigger in [Trigger::Scheduled, Trigger::RunNow] {
+        let mut file = file_with(vec![item("i1")]);
+        let base = rev_of(&file);
+
+        let out = prepare(
+            &mut file,
+            "p1",
+            "i1",
+            base,
+            SendAction::Complete,
+            None,
+            "s1",
+            Some(trigger),
+        )
+        .unwrap();
+
+        assert_eq!(parse(&out.text).unwrap().trigger, Some(trigger));
+        assert_eq!(file.send_records.last().unwrap().trigger, Some(trigger));
+        assert_eq!(file.pending_complete.len(), 1);
+    }
+}
+
+#[test]
+fn the_button_turn_carries_no_trigger() {
+    let mut file = file_with(vec![item("i1")]);
+
+    let out = run(&mut file, SendAction::Complete, None).unwrap();
+
+    assert_eq!(parse(&out.text).unwrap().trigger, None);
+    assert_eq!(file.send_records.last().unwrap().trigger, None);
+}
+
+#[test]
+fn a_trigger_on_an_ask_or_value_is_refused_and_changes_nothing() {
+    for action in [SendAction::Ask, SendAction::Value] {
+        let mut file = file_with(vec![item("i1")]);
+        let before = file.clone();
+        let base = rev_of(&file);
+
+        let err = prepare(
+            &mut file,
+            "p1",
+            "i1",
+            base,
+            action,
+            Some("x"),
+            "s1",
+            Some(Trigger::RunNow),
+        )
+        .unwrap_err();
+
+        assert_eq!(
+            err,
+            ChecklistError::field(ErrorCode::InvalidInput, "trigger")
+        );
+        assert_eq!(file, before);
+    }
+}
+
+fn complete_with(
+    file: &mut ChecklistFile,
+    trigger: Option<Trigger>,
+) -> Result<Prepared, ChecklistError> {
+    let base = rev_of(file);
+    prepare(
+        file,
+        "p1",
+        "i1",
+        base,
+        SendAction::Complete,
+        None,
+        "s1",
+        trigger,
+    )
+}
+
+#[test]
+fn every_trigger_changes_the_item_exactly_as_the_button_does() {
+    let mut by_button = file_with(vec![item("i1")]);
+    let button = complete_with(&mut by_button, None).unwrap();
+    for trigger in [Trigger::Scheduled, Trigger::RunNow] {
+        let mut file = file_with(vec![item("i1")]);
+
+        let out = complete_with(&mut file, Some(trigger)).unwrap();
+
+        assert_eq!(out.checklist.items, button.checklist.items);
+        assert_eq!(file.pending_complete, by_button.pending_complete);
+        assert_eq!(out.rev, button.rev);
+    }
+}
+
+#[test]
+fn a_refused_complete_refuses_for_every_trigger_and_writes_no_record() {
+    let mut human = item("i1");
+    human.owner = ItemOwner::Human;
+    let mut done = item("i1");
+    done.status = ItemStatus::Complete;
+    let mut needs = item("i1");
+    needs.requires_value = true;
+    for it in [human, done, needs] {
+        for trigger in [None, Some(Trigger::Scheduled), Some(Trigger::RunNow)] {
+            let mut file = file_with(vec![it.clone()]);
+            let before = file.clone();
+
+            let err = complete_with(&mut file, trigger).unwrap_err();
+
+            assert!(
+                matches!(
+                    err.code,
+                    ErrorCode::NotAgentCompletable | ErrorCode::ValueRequired
+                ),
+                "{err:?}"
+            );
+            assert_eq!(file, before);
+            assert!(file.send_records.is_empty());
+        }
+    }
+    let mut pending = file_with(vec![item("i1")]);
+    complete_with(&mut pending, Some(Trigger::Scheduled)).unwrap();
+    let before = pending.clone();
+    assert_eq!(
+        complete_with(&mut pending, Some(Trigger::RunNow))
+            .unwrap_err()
+            .code,
+        ErrorCode::NotAgentCompletable
+    );
+    assert_eq!(pending, before);
+}
+
+#[test]
+fn removing_the_send_record_works_whatever_the_trigger() {
+    for trigger in [None, Some(Trigger::Scheduled), Some(Trigger::RunNow)] {
+        let mut file = file_with(vec![item("i1")]);
+        let out = complete_with(&mut file, trigger).unwrap();
+
+        let removed = crate::checklist::records::remove_send_record(
+            &mut file,
+            "p1",
+            "i1",
+            out.rev,
+            SendAction::Complete,
+            &out.text,
+        );
+
+        assert!(removed);
+        assert!(file.send_records.is_empty());
+    }
 }
