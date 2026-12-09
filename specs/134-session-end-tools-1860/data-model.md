@@ -17,7 +17,7 @@ No registry schema change; no new persisted field. Everything below is in-memory
 | Refused target | `target == caller` or `target` in `ancestors(caller)` or `target.is_personal()` |
 | Inside own tree | `tree_gate::inside_own_tree(sessions, caller, target, None)` |
 | Cascade set | `[target] + descendants(target)` filtered to `archived_at.is_none()`; order deepest first for the writes, tree order for the card |
-| Needs card | `needs_card(tool, inside_own_tree, yolo)` (table in plan.md) |
+| Needs card | `needs_card(tool, inside_own_tree, clean, yolo)` (table in plan.md; `clean` matters only for delete) |
 
 ## Request types (Rust)
 

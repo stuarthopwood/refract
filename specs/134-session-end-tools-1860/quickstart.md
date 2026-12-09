@@ -16,7 +16,7 @@ Seed: Project with Session A (the caller, ask mode), child B, grandchild C, unre
 8. **Resume stopped**: resume a stopped Session -> `session_not_running`; resume a running unpaused one -> `invalid_state`.
 9. **Stop**: stop D -> card (ask mode), approve -> stopped; stop again -> `session_not_running`.
 10. **Unarchive and gate**: unarchive an archived child of a parent with 4 live children -> `child_limit`; after one is archived it succeeds; only the named Session is restored.
-11. **Delete in yolo**: with A in `yolo`, delete C -> card still appears; approve -> `outcome: "deleting"` at once, the row shows deleting, then disappears; list a Session whose parent was deleted and confirm it is a root; an archived child of the deleted Session keeps its link.
+11. **Delete**: with A in `yolo`, delete C (outside A's tree) -> card still appears; approve -> `outcome: "deleting"` at once, the row shows deleting, then disappears; list a Session whose parent was deleted and confirm it is a root; an archived child of the deleted Session keeps its link. Then delete a clean child of A in ask mode and in `yolo`: no card. Dirty the worktree of another child of A (an untracked file) and delete it: card, in both modes.
 12. **Delete refusal**: delete D while its worktree is held (open file) -> `delete_refused`, row unchanged.
 13. **No toast**: every error returned to the agent shows no renderer toast.
 
