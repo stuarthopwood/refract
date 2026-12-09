@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
-import { SessionConversationsPopover } from './SessionConversationsPopover'
+import { POPOVER_PANEL_CLASS, STOP_AT_POPOVER, SessionConversationsPopover } from './SessionConversationsPopover'
 
 vi.mock('@/state', () => ({
   isOpening: () => false,
@@ -23,13 +23,40 @@ function render(): string {
 describe('the History button', () => {
   it('Given an untouched row, When it renders, Then it is a closed popover trigger named Conversations with no description and reads no Conversations', () => {
     const html = render()
-    expect(html).toMatch(/<button[^>]*aria-label="Conversations"/)
-    expect(html).toContain('aria-haspopup="dialog"')
-    expect(html).toContain('aria-expanded="false"')
+    const trigger = html.match(/<button[^>]*aria-label="Conversations"[^>]*>/)?.[0] ?? ''
+    expect(trigger).toContain('aria-haspopup="dialog"')
+    expect(trigger).toContain('aria-expanded="false"')
+    expect(trigger).not.toContain('aria-describedby')
     expect(html).not.toContain('aria-describedby')
   })
 
   it('Given the popover is closed, When it renders, Then the list body is not mounted', () => {
     expect(render()).not.toContain('New conversation')
+  })
+})
+
+describe('the popover panel', () => {
+  // The panel is portaled and cannot render to a string, so its size contract is pinned on the class it is given;
+  // the live check (verify-tauri-2483.mjs, "height") measures it in a real window.
+  it('Given a long list, When the panel is sized, Then it is capped by the available height and scrolls inside', () => {
+    const classes = POPOVER_PANEL_CLASS.split(' ')
+    expect(classes).toContain('max-h-[min(30rem,var(--radix-popover-content-available-height))]')
+    expect(classes).toContain('overflow-y-auto')
+    expect(classes).toContain('w-[min(20rem,var(--radix-popover-content-available-width))]')
+  })
+})
+
+describe('events leaving the popover', () => {
+  const handlers = Object.entries(STOP_AT_POPOVER)
+
+  it('Given the handlers on the popover content, Then they cover the context menu, click, pointer and key events', () => {
+    expect(Object.keys(STOP_AT_POPOVER).sort()).toEqual(['onClick', 'onContextMenu', 'onKeyDown', 'onPointerDown'])
+  })
+
+  it.each(handlers)('Given %s, When it fires, Then it stops propagation to the Session row and leaves the default action alone', (_name, handler) => {
+    const event = { stopPropagation: vi.fn(), preventDefault: vi.fn() }
+    ;(handler as (event: typeof event) => void)(event)
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1)
+    expect(event.preventDefault).not.toHaveBeenCalled()
   })
 })
