@@ -8013,6 +8013,6 @@ Coverage (manual analyze, 2026-12-09): FR-921 T2130, T2131, T2133, T2135. FR-922
 ### Group C: verification
 
 - [X] T2152 [US1] #2683: scoped `pnpm exec vitest run` of the new test and the existing tests of the touched files, `pnpm typecheck`, `pnpm check:comment-density` and `pnpm check:file-size` pass; no Rust file, IPC contract or `FILE_VERSION` changes, per SC-248
-- [ ] T2153 [US1] #2683: docs and verify: search `docs/` and `CONTEXT.md` for text saying the message avatar shows the repository host's account only (expect none), `docs/PLAN.md` row for #2683 and `docs/plan.html` per the plan rules (done by the Manager, not this lane), then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-248
+- [X] T2153 [US1] #2683: docs and verify: search `docs/` and `CONTEXT.md` for text saying the message avatar shows the repository host's account only (expect none), `docs/PLAN.md` row for #2683 and `docs/plan.html` per the plan rules (done by the Manager, not this lane), then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-248
 
 Coverage (manual analyze, 2026-12-09): FR-925 T2149, T2151. FR-926 T2150, T2151. FR-927 T2149. SC-248 T2149, T2151, T2152, T2153. AC111 T2149 to T2151. Phase 255 runs T2149..T2153.

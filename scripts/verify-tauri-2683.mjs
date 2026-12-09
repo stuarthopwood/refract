@@ -119,8 +119,9 @@ async function main() {
     copyFileSync(src, dest);
     const exeHash = sha256OfFile(dest);
     const exeMtime = statSync(dest).mtime.toISOString();
-    const headTime = spawnSync('git', ['-C', REPO_ROOT, 'log', '-1', '--format=%cI'], { encoding: 'utf8', windowsHide: true }).stdout.trim();
-    check('exe was built after the HEAD commit', Date.parse(exeMtime) >= Date.parse(headTime), `exe mtime ${exeMtime}, HEAD committed ${headTime}`);
+    // Docs-only or script-only commits do not rebuild the exe, so staleness is judged against the last commit that touched the product.
+    const headTime = spawnSync('git', ['-C', REPO_ROOT, 'log', '-1', '--format=%cI', '--', 'src', 'src-tauri', 'package.json'], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+    check('exe was built after the last product commit', Date.parse(exeMtime) >= Date.parse(headTime), `exe mtime ${exeMtime}, last product commit ${headTime}`);
 
     const photos = { [PROFILE_ACCOUNT]: solidPngDataUrl([230, 90, 20]), [OTHER_ACCOUNT]: solidPngDataUrl([30, 160, 80]) };
     const fetchedAt = new Date().toISOString();
