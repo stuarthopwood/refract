@@ -1,5 +1,6 @@
 // Idle stop (#846): the settle probe the reaper runs before stopping, and the marker it leaves.
 
+use std::fmt;
 use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
@@ -66,27 +67,119 @@ impl State {
     }
 }
 
+/// The value of each input to the quiet test; `blockers` names those that veto an idle stop.
+#[derive(Clone, Debug)]
+pub(in crate::session) struct QuietBreakdown {
+    status: SessionStatus,
+    stop_requested: bool,
+    stopping: bool,
+    sent_recently: bool,
+    pause: Option<&'static str>,
+    pending: usize,
+    queued_follow_up: usize,
+    queued_steering: usize,
+    queued_handoff: bool,
+    running_subagent: bool,
+    running_side_chat: bool,
+}
+
+impl QuietBreakdown {
+    // The only place the rule lives: each input paired with whether it vetoes an idle stop.
+    fn inputs(&self) -> [(&'static str, bool); 11] {
+        [
+            ("not-idle", self.status != SessionStatus::Idle),
+            ("stop-requested", self.stop_requested),
+            ("stopping", self.stopping),
+            ("sent-recently", self.sent_recently),
+            ("paused", self.pause.is_some()),
+            ("pending", self.pending > 0),
+            ("queued-follow-up", self.queued_follow_up > 0),
+            ("queued-steering", self.queued_steering > 0),
+            ("queued-handoff", self.queued_handoff),
+            ("running-subagent", self.running_subagent),
+            ("running-side-chat", self.running_side_chat),
+        ]
+    }
+
+    pub(in crate::session) fn is_quiet(&self) -> bool {
+        !self.inputs().iter().any(|(_, blocks)| *blocks)
+    }
+
+    /// The names of the inputs that veto the stop; empty when quiet.
+    pub(in crate::session) fn blockers(&self) -> impl Iterator<Item = &'static str> {
+        self.inputs()
+            .into_iter()
+            .filter_map(|(name, blocks)| blocks.then_some(name))
+    }
+}
+
+impl fmt::Display for QuietBreakdown {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "status={:?} stop_requested={} stopping={} sent_recently={} pause={:?} pending={} queued_follow_up={} queued_steering={} queued_handoff={} running_subagent={} running_side_chat={} blocked_by=",
+            self.status,
+            self.stop_requested,
+            self.stopping,
+            self.sent_recently,
+            self.pause,
+            self.pending,
+            self.queued_follow_up,
+            self.queued_steering,
+            self.queued_handoff,
+            self.running_subagent,
+            self.running_side_chat,
+        )?;
+        let mut first = true;
+        for name in self.blockers() {
+            if !first {
+                f.write_str(",")?;
+            }
+            f.write_str(name)?;
+            first = false;
+        }
+        if first {
+            f.write_str("none")?;
+        }
+        Ok(())
+    }
+}
+
 impl SessionAgent {
     /// When the status last changed since this app started.
     pub(in crate::session) async fn last_activity_ms(&self) -> Option<i64> {
         self.state.lock().await.idle_stop.last_activity_ms
     }
 
+    /// Every input of the quiet test, read from one locked state. `quiet_locked` is derived from it,
+    /// so the reaper's diagnostic cannot disagree with the stop decision. Side chat and subagents
+    /// count once OMP has reported them; before that `settle_probe`'s `isSettled` is the guard.
+    fn quiet_breakdown_locked(state: &AgentState) -> QuietBreakdown {
+        QuietBreakdown {
+            status: state.status,
+            stop_requested: state.stop_requested,
+            stopping: state.idle_stop.stopping,
+            sent_recently: state.idle_stop.sent_recently(),
+            pause: pause::wire_value(state),
+            pending: state.pending.len(),
+            queued_follow_up: state.queue_follow_up.len(),
+            queued_steering: state.queue_steering.len(),
+            queued_handoff: state.queued_handoff.is_some(),
+            running_subagent: state.subagents.has_running(),
+            running_side_chat: state.side_chat.has_running(),
+        }
+    }
+
     /// The quiet test, run by the caller under the state lock so the answer and the write that follows
-    /// it cannot be split by a message. Side chat and subagents count once OMP has reported them;
-    /// before that `settle_probe`'s `isSettled` is the guard.
+    /// it cannot be split by a message.
     fn quiet_locked(state: &AgentState) -> bool {
-        state.status == SessionStatus::Idle
-            && !state.stop_requested
-            && !state.idle_stop.stopping
-            && !state.idle_stop.sent_recently()
-            && pause::wire_value(state).is_none()
-            && state.pending.is_empty()
-            && state.queue_follow_up.is_empty()
-            && state.queue_steering.is_empty()
-            && state.queued_handoff.is_none()
-            && !state.subagents.has_running()
-            && !state.side_chat.has_running()
+        Self::quiet_breakdown_locked(state).is_quiet()
+    }
+
+    /// The inputs `is_quiet` reads, for the reaper's per-tick diagnostic.
+    pub(in crate::session) async fn quiet_breakdown(&self) -> QuietBreakdown {
+        self.ensure_pause_loaded().await;
+        Self::quiet_breakdown_locked(&*self.state.lock().await)
     }
 
     /// Whether nothing is in flight: idle, no approval or question pending, empty queues, not paused,

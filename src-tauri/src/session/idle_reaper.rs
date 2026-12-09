@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::agent::status::idle_stop::QuietBreakdown;
 use super::cleanup::run::now_ms;
 use super::cleanup::scheduler::run_schedule;
 use super::{SessionAgent, SessionManager};
@@ -77,9 +78,10 @@ async fn idle_limit_ms(manager: &SessionManager) -> Option<i64> {
     Some(i64::from(minutes) * 60_000)
 }
 
-async fn candidate(manager: &SessionManager, agent: &SessionAgent) -> Candidate {
+async fn candidate(manager: &SessionManager, agent: &SessionAgent) -> (Candidate, QuietBreakdown) {
     let id = agent.session_id().to_string();
-    let quiet = agent.is_quiet().await;
+    let inputs = agent.quiet_breakdown().await;
+    let quiet = inputs.is_quiet();
     let registry_ms = manager
         .registry
         .lock()
@@ -91,14 +93,15 @@ async fn candidate(manager: &SessionManager, agent: &SessionAgent) -> Candidate 
     let focus = manager.window_focus();
     let window = focus.snapshot();
     let visible = manager.is_visible(&id);
-    Candidate {
+    let candidate = Candidate {
         quiet,
         watched: visible && window.focused,
         last_activity_ms,
         last_shown_ms: focus.last_shown_ms(&id),
         focus_lost_ms: window.focus_lost_ms.filter(|_| visible),
         id,
-    }
+    };
+    (candidate, inputs)
 }
 
 async fn tick(manager: &SessionManager) {
@@ -106,15 +109,19 @@ async fn tick(manager: &SessionManager) {
         return;
     };
     let mut candidates = Vec::new();
+    let mut breakdowns = Vec::new();
     for agent in manager.live_agents() {
-        candidates.push(candidate(manager, &agent).await);
+        let (entry, breakdown) = candidate(manager, &agent).await;
+        candidates.push(entry);
+        breakdowns.push(breakdown);
     }
     let now = now_ms();
     let stopping = select_idle(Trigger::Timer, now, limit_ms, &candidates);
-    // Diagnostic for live checks: shows which input kept a Session from being stopped.
-    for c in &candidates {
+    // Diagnostic for live checks: shows which input kept a Session from being stopped, and for a
+    // quiet-blocked Session which `is_quiet` input did it (`blocked_by`).
+    for (c, inputs) in candidates.iter().zip(&breakdowns) {
         log::debug!(
-            "idle_reaper: session={} quiet={} watched={} last_activity_ms={:?} last_shown_ms={:?} focus_lost_ms={:?} limit_ms={limit_ms} now_ms={now} decision={}",
+            "idle_reaper: session={} quiet={} watched={} last_activity_ms={:?} last_shown_ms={:?} focus_lost_ms={:?} limit_ms={limit_ms} now_ms={now} decision={} {inputs}",
             c.id,
             c.quiet,
             c.watched,
@@ -144,7 +151,7 @@ async fn stop_if_still_idle(manager: &SessionManager, id: &str) {
     let Some(limit_ms) = idle_limit_ms(manager).await else {
         return;
     };
-    let fresh = candidate(manager, &agent).await;
+    let (fresh, _) = candidate(manager, &agent).await;
     if select_idle(Trigger::Timer, now_ms(), limit_ms, &[fresh]).is_empty() {
         return;
     }

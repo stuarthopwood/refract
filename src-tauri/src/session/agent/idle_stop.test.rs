@@ -200,3 +200,132 @@ fn an_idle_stop_owns_the_status_while_stopping_and_once_recorded() {
     state.stopping = true;
     assert!(state.owns_status(None));
 }
+
+/// The names the breakdown reports once `mutate` has run on an otherwise quiet agent.
+async fn blockers_after(mutate: impl FnOnce(&mut AgentState)) -> Vec<&'static str> {
+    let fx = quiet_fixture().await;
+    mutate(&mut *fx.agent.state.lock().await);
+    fx.agent.quiet_breakdown().await.blockers().collect()
+}
+
+#[tokio::test]
+async fn a_quiet_agent_has_no_blocking_input() {
+    let fx = quiet_fixture().await;
+    let breakdown = fx.agent.quiet_breakdown().await;
+    assert!(breakdown.is_quiet());
+    assert_eq!(breakdown.blockers().count(), 0);
+    assert!(breakdown.to_string().ends_with("blocked_by=none"));
+}
+
+#[tokio::test]
+async fn each_blocking_input_alone_is_named_and_makes_the_agent_not_quiet() {
+    assert_eq!(
+        blockers_after(|state| state.status = SessionStatus::Working).await,
+        vec!["not-idle"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.stop_requested = true).await,
+        vec!["stop-requested"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.idle_stop.stopping = true).await,
+        vec!["stopping"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.idle_stop.note_send()).await,
+        vec!["sent-recently"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.pause.hold_for_test(Vec::new())).await,
+        vec!["paused"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.pending.push(approval())).await,
+        vec!["pending"]
+    );
+}
+
+#[tokio::test]
+async fn queued_work_and_running_helpers_are_named_as_blockers() {
+    assert_eq!(
+        blockers_after(|state| state.queue_follow_up.push("next".to_string())).await,
+        vec!["queued-follow-up"]
+    );
+    assert_eq!(
+        blockers_after(|state| state.queue_steering.push("steer".to_string())).await,
+        vec!["queued-steering"]
+    );
+    assert_eq!(
+        blockers_after(|state| {
+            state.queued_handoff = Some(QueuedHandoff {
+                generation: 1,
+                action: HandoffAction::New {
+                    prompt: "go".to_string(),
+                },
+                sender: None,
+                asked: false,
+            });
+        })
+        .await,
+        vec!["queued-handoff"]
+    );
+
+    let fx = quiet_fixture().await;
+    seed_running_subagent(&fx.agent).await;
+    let breakdown = fx.agent.quiet_breakdown().await;
+    assert_eq!(
+        breakdown.blockers().collect::<Vec<_>>(),
+        vec!["running-subagent"]
+    );
+
+    let fx = quiet_fixture().await;
+    fx.agent
+        .with_side_chat_state(|side_chat| side_chat.mark_running_for_test("topic-1"))
+        .await;
+    let breakdown = fx.agent.quiet_breakdown().await;
+    assert_eq!(
+        breakdown.blockers().collect::<Vec<_>>(),
+        vec!["running-side-chat"]
+    );
+}
+
+#[tokio::test]
+async fn the_breakdown_and_the_quiet_answer_never_disagree() {
+    let fx = quiet_fixture().await;
+    for status in [
+        SessionStatus::Idle,
+        SessionStatus::Working,
+        SessionStatus::NeedsYou,
+        SessionStatus::Stopped,
+    ] {
+        fx.agent.state.lock().await.status = status;
+        assert_eq!(
+            fx.agent.is_quiet().await,
+            fx.agent.quiet_breakdown().await.is_quiet(),
+            "status {status:?}"
+        );
+    }
+}
+
+#[test]
+fn the_log_text_prints_every_input_value_and_lists_every_blocker() {
+    let breakdown = QuietBreakdown {
+        status: SessionStatus::Working,
+        stop_requested: false,
+        stopping: false,
+        sent_recently: true,
+        pause: Some("user"),
+        pending: 2,
+        queued_follow_up: 1,
+        queued_steering: 0,
+        queued_handoff: false,
+        running_subagent: false,
+        running_side_chat: true,
+    };
+    assert_eq!(
+        breakdown.to_string(),
+        "status=Working stop_requested=false stopping=false sent_recently=true pause=Some(\"user\") \
+         pending=2 queued_follow_up=1 queued_steering=0 queued_handoff=false running_subagent=false \
+         running_side_chat=true blocked_by=not-idle,sent-recently,paused,pending,queued-follow-up,running-side-chat"
+    );
+}
